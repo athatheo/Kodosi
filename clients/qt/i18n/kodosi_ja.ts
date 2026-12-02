@@ -4419,6 +4419,14 @@
         <source>Open devices</source>
         <translation>デバイスを開く</translation>
     </message>
+    <message>
+        <source>Sending %1 to %2</source>
+        <translation>%2 に %1 を送信中</translation>
+    </message>
+    <message>
+        <source>%1 sent to %2</source>
+        <translation>%2 に %1 を送信しました</translation>
+    </message>
 </context>
 <context>
     <name>SettingsView</name>
@@ -5263,6 +5271,10 @@
         <source>Kodosi cannot read this picture.</source>
         <translation>Kodosi はこの画像を読み込めません。</translation>
     </message>
+    <message>
+        <source>Kodosi cannot read this file.</source>
+        <translation>Kodosi はこのファイルを読み込めません。</translation>
+    </message>
 </context>
 <context>
     <name>kodosi::AppearanceModel</name>
@@ -5345,14 +5357,6 @@
     <message>
         <source>Kodosi got a canvas answer it cannot read.</source>
         <translation>Kodosi が読み取れないキャンバスの応答を受け取りました。</translation>
-    </message>
-    <message>
-        <source>Kodosi could not read this file.</source>
-        <translation>Kodosi はこのファイルを読み込めませんでした。</translation>
-    </message>
-    <message>
-        <source>The canvas takes files up to 32 MB.</source>
-        <translation>キャンバスに置けるファイルは 32 MB までです。</translation>
     </message>
     <message>
         <source>Up to date</source>
@@ -5767,10 +5771,6 @@
 <context>
     <name>kodosi::SessionChat</name>
     <message>
-        <source>A message takes up to %1 pictures, %2 MB in all.</source>
-        <translation>1 つのメッセージに添付できる画像は %1 枚、合計 %2 MB までです。</translation>
-    </message>
-    <message>
         <source>Approve</source>
         <translation>承認</translation>
     </message>
@@ -5823,6 +5823,10 @@
     <message>
         <source>worked for %1</source>
         <translation>%1 作業</translation>
+    </message>
+    <message>
+        <source>A message takes up to %1 files, %2 MB in all.</source>
+        <translation>1 つのメッセージに添付できるファイルは %1 個、合計 %2 MB までです。</translation>
     </message>
 </context>
 <context>

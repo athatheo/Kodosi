@@ -204,28 +204,29 @@ QString SessionCatalogModel::attentionText(const QString& id) const
     return words.isEmpty() ? signLabel(*found) : words;
 }
 
-void SessionCatalogModel::receivePicture(const QJsonObject& event)
+void SessionCatalogModel::receiveFile(const QJsonObject& event)
 {
     const auto id = event.value(QStringLiteral("sessionId")).toString();
     if (!session(id))
         return;
     const auto state = event.value(QStringLiteral("state")).toString();
     if (state == QStringLiteral("failed")) {
-        m_pictures.remove(id);
-        emit picturesChanged();
-        emit pictureFailed(id, event.value(QStringLiteral("message")).toString());
+        m_sending.remove(id);
+        emit sendingChanged();
+        emit sendFailed(id, event.value(QStringLiteral("message")).toString());
         return;
     }
     const auto total = event.value(QStringLiteral("total")).toDouble();
     const auto sent = state == QStringLiteral("sent") ? total : event.value(QStringLiteral("sent")).toDouble();
-    const QVariantMap picture { { QStringLiteral("fraction"), total > 0 ? std::min(1.0, sent / total) : 0.0 },
+    const QVariantMap file { { QStringLiteral("name"), event.value(QStringLiteral("name")).toString() },
+        { QStringLiteral("fraction"), total > 0 ? std::min(1.0, sent / total) : 0.0 },
         { QStringLiteral("arrived"), state == QStringLiteral("sent") } };
-    m_pictures.insert(id, picture);
-    emit picturesChanged();
+    m_sending.insert(id, file);
+    emit sendingChanged();
     if (state == QStringLiteral("sent")) {
-        QTimer::singleShot(2000, this, [this, id, picture] {
-            if (m_pictures.value(id) == picture && m_pictures.remove(id) > 0)
-                emit picturesChanged();
+        QTimer::singleShot(2000, this, [this, id, file] {
+            if (m_sending.value(id) == file && m_sending.remove(id) > 0)
+                emit sendingChanged();
         });
     }
 }

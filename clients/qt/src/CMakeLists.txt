@@ -343,10 +343,11 @@ qt_add_qml_module(kodosi-ui
         qml/Chat/ChatAskCard.qml
         qml/Chat/ChatDock.qml
         qml/Chat/ChatFacts.qml
+        qml/Chat/ChatFiles.qml
         qml/Chat/ChatHandOff.qml
         qml/Chat/ChatPeerMenu.qml
-        qml/Chat/ChatPictures.qml
         qml/Chat/ChatPictureViewer.qml
+        qml/Chat/ChatPictures.qml
         qml/Chat/ChatSettings.qml
         qml/Chat/ChatStep.qml
         qml/Chat/ChatThread.qml

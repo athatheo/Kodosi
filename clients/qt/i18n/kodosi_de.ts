@@ -4449,6 +4449,14 @@
         <source>Open devices</source>
         <translation>Geräte öffnen</translation>
     </message>
+    <message>
+        <source>Sending %1 to %2</source>
+        <translation>%1 wird an %2 gesendet</translation>
+    </message>
+    <message>
+        <source>%1 sent to %2</source>
+        <translation>%1 an %2 gesendet</translation>
+    </message>
 </context>
 <context>
     <name>SettingsView</name>
@@ -5300,6 +5308,10 @@
         <source>Kodosi cannot read this picture.</source>
         <translation>Kodosi kann dieses Bild nicht lesen.</translation>
     </message>
+    <message>
+        <source>Kodosi cannot read this file.</source>
+        <translation>Kodosi kann diese Datei nicht lesen.</translation>
+    </message>
 </context>
 <context>
     <name>kodosi::AppearanceModel</name>
@@ -5383,14 +5395,6 @@
     <message>
         <source>Kodosi got a canvas answer it cannot read.</source>
         <translation>Kodosi hat eine Canvas-Antwort erhalten, die es nicht lesen kann.</translation>
-    </message>
-    <message>
-        <source>Kodosi could not read this file.</source>
-        <translation>Kodosi konnte diese Datei nicht lesen.</translation>
-    </message>
-    <message>
-        <source>The canvas takes files up to 32 MB.</source>
-        <translation>Das Canvas nimmt Dateien bis 32 MB an.</translation>
     </message>
     <message>
         <source>Up to date</source>
@@ -5806,10 +5810,6 @@
 <context>
     <name>kodosi::SessionChat</name>
     <message>
-        <source>A message takes up to %1 pictures, %2 MB in all.</source>
-        <translation>Eine Nachricht nimmt bis zu %1 Bilder mit zusammen %2 MB.</translation>
-    </message>
-    <message>
         <source>Approve</source>
         <translation>Freigeben</translation>
     </message>
@@ -5863,6 +5863,10 @@
     <message>
         <source>worked for %1</source>
         <translation>%1 gearbeitet</translation>
+    </message>
+    <message>
+        <source>A message takes up to %1 files, %2 MB in all.</source>
+        <translation>Eine Nachricht nimmt bis zu %1 Dateien mit zusammen %2 MB.</translation>
     </message>
 </context>
 <context>

@@ -15,7 +15,6 @@ use uuid::Uuid;
 
 use super::context::{Contexts, LocalMachine, TerminalContext};
 use super::emulator::{SessionTerminalHandle, TerminalEffect};
-use super::picture::{self, Picture};
 use super::status::ProgramStatusRecords;
 use super::subscribers::{MAX_RAW_BYTES, Subscribers};
 use super::title::titles_look_same;
@@ -24,11 +23,12 @@ use super::{
     SessionChange, Subscription, TYPING, TerminalFace, TerminalLook, TerminalPixelGeometry,
     TerminalSize, agent_asks, someone_typing,
 };
+use super::{Paste, SentFile};
 use crate::{
     Error, Result,
     canvas::{Canvas, CanvasHandle},
     chat::{ChatHandle, SessionChat},
-    network::{CheckpointCut, HostPicture, HostRequest, PublishedFrame, TerminalControl},
+    network::{CheckpointCut, FileUse, HostFile, HostRequest, PublishedFrame, TerminalControl},
     text::Text,
 };
 
@@ -77,8 +77,8 @@ enum Request {
         connection: Uuid,
         write: PendingWrite,
     },
-    Picture {
-        picture: Picture,
+    Paste {
+        paste: Paste,
         reply: oneshot::Sender<Result<()>>,
     },
     Send {
@@ -167,10 +167,11 @@ impl TerminalSession {
         canvas: CanvasHandle,
         chat: SessionChat,
         host_look: watch::Receiver<TerminalLook>,
-        pictures: PathBuf,
+        files: PathBuf,
         changes: mpsc::Sender<SessionChange>,
     ) -> Result<Self> {
         let clear_line = clear_line_keys(&program);
+        let shell = crate::agents::shell_name(&program);
         let launch_directory = directory.clone();
         canvas.moved_to(directory.clone());
         let SessionChat {
@@ -252,6 +253,7 @@ impl TerminalSession {
             account: None,
             agent: RunningAgent::default(),
             clear_line,
+            shell,
             start: None,
             typed_line: None,
             output_at: None,
@@ -277,7 +279,7 @@ impl TerminalSession {
             chat,
             host_look,
             look,
-            pictures,
+            files,
             saving: JoinSet::new(),
             stopped: false,
             rested: false,
@@ -337,12 +339,11 @@ impl TerminalSession {
         await_reply(admission, response)
     }
 
-    pub(crate) fn paste_picture(
-        &self,
-        picture: Picture,
-    ) -> impl Future<Output = Result<()>> + Send + use<> {
+    /// Pastes the path of `paste` as a person's input: of a picture, which the session keeps, or
+    /// of files of this computer.
+    pub(crate) fn paste(&self, paste: Paste) -> impl Future<Output = Result<()>> + Send + use<> {
         let (reply, response) = oneshot::channel();
-        await_reply(self.send(Request::Picture { picture, reply }), response)
+        await_reply(self.send(Request::Paste { paste, reply }), response)
     }
 
     pub(crate) fn send_input(
@@ -798,6 +799,8 @@ struct LocalActor {
     account: Option<u8>,
     agent: RunningAgent,
     clear_line: &'static str,
+    /// The name of the program that the session started, which decides how a paste types a path.
+    shell: String,
     start: Option<StartLine>,
     typed_line: Option<TypedLine>,
     output_at: Option<tokio::time::Instant>,
@@ -826,8 +829,8 @@ struct LocalActor {
     published_chat: (Option<TerminalFace>, u8, Option<AgentRuns>),
     host_look: watch::Receiver<TerminalLook>,
     look: TerminalLook,
-    pictures: PathBuf,
-    saving: JoinSet<SavedPicture>,
+    files: PathBuf,
+    saving: JoinSet<SavedFile>,
     /// The agent stopped in the middle of a task when the last host stopped.
     stopped: bool,
     /// The agent rested since it came back, so work it reports now is new work.
@@ -838,10 +841,12 @@ struct LocalActor {
     next_refresh: tokio::time::Instant,
 }
 
-/// A picture of a view on another computer is pasted only while that view may type.
-struct SavedPicture {
+/// A file of a view on another computer is pasted only while that view may type. `None` is a file
+/// that the session does not keep, which the view then sends.
+struct SavedFile {
     authorization: Option<CancellationToken>,
-    path: Result<PathBuf>,
+    path: Result<Option<PathBuf>>,
+    following: bool,
     completion: InputCompletion,
 }
 
@@ -1768,8 +1773,24 @@ impl LocalActor {
             Request::Input { connection, write } => {
                 return self.accept_input(connection, write).await;
             }
-            Request::Picture { picture, reply } => {
-                self.save_picture(None, picture, InputCompletion::Local(reply));
+            Request::Paste {
+                paste: Paste::Picture(picture),
+                reply,
+            } => {
+                self.save_file(
+                    None,
+                    picture.into_file(),
+                    false,
+                    InputCompletion::Local(reply),
+                );
+            }
+            Request::Paste {
+                paste: Paste::Files(paths),
+                reply,
+            } => {
+                let text = super::paste_text(&self.shell, paths.iter().map(PathBuf::as_path));
+                self.paste_text(None, &text, InputCompletion::Local(reply))
+                    .await;
             }
             Request::Send { write, message } => self.accept_command_input(write, message),
             Request::Read { history, reply } => {
@@ -2019,31 +2040,70 @@ impl LocalActor {
                     .host_control(connection_id, authorization, control, reply)
                     .await;
             }
-            HostRequest::Picture {
+            HostRequest::File {
                 authorization,
-                picture,
+                file,
+                to,
+                following,
                 reply,
-                ..
-            } => match picture {
-                HostPicture::Whole(picture) => {
-                    self.save_picture(Some(authorization), picture, InputCompletion::Remote(reply));
-                }
-                HostPicture::Known { digest, format } => {
-                    let path = self.pictures.join(picture::name(&digest, format));
-                    if path.is_file() {
-                        self.paste_saved(SavedPicture {
-                            authorization: Some(authorization),
-                            path: Ok(path),
-                            completion: InputCompletion::Remote(reply),
-                        })
-                        .await;
-                    } else {
-                        drop(reply.send(Ok(serde_json::json!({"missing": true}))));
-                    }
-                }
-            },
+            } => self.host_file(authorization, file, to, following, reply),
         }
         None
+    }
+
+    fn host_file(
+        &mut self,
+        authorization: CancellationToken,
+        file: HostFile,
+        to: FileUse,
+        following: bool,
+        reply: oneshot::Sender<std::result::Result<serde_json::Value, Text>>,
+    ) {
+        if authorization.is_cancelled() {
+            drop(reply.send(Err(text!(
+                "This connection to the session is no longer authorized."
+            ))));
+            return;
+        }
+        match (file, to) {
+            (HostFile::Whole(file), FileUse::Paste) => {
+                self.save_file(
+                    Some(authorization),
+                    file,
+                    following,
+                    InputCompletion::Remote(reply),
+                );
+            }
+            (HostFile::Known { name, size, digest }, FileUse::Paste) => {
+                let folder = self.files.clone();
+                self.saving.spawn(async move {
+                    let path = tokio::task::spawn_blocking(move || {
+                        super::kept_file(&folder, &name, size, &digest)
+                    })
+                    .await
+                    .map_err(|error| Error::Other(format!("The file was not found: {error}")));
+                    SavedFile {
+                        authorization: Some(authorization),
+                        path,
+                        following,
+                        completion: InputCompletion::Remote(reply),
+                    }
+                });
+            }
+            (HostFile::Whole(file), FileUse::Canvas | FileUse::Page) => {
+                let canvas = self.canvas.clone();
+                tokio::spawn(async move {
+                    let attached = canvas
+                        .attach(file, to == FileUse::Page)
+                        .await
+                        .map(|key| serde_json::json!({ "key": key }));
+                    drop(reply.send(attached));
+                });
+            }
+            (HostFile::Known { .. }, FileUse::Canvas | FileUse::Page) => {
+                drop(reply.send(Ok(serde_json::json!({"missing": true}))));
+            }
+        }
     }
 
     fn document(
@@ -2070,48 +2130,70 @@ impl LocalActor {
         });
     }
 
-    fn save_picture(
+    fn save_file(
         &mut self,
         authorization: Option<CancellationToken>,
-        picture: Picture,
+        file: SentFile,
+        following: bool,
         completion: InputCompletion,
     ) {
-        let folder = self.pictures.clone();
+        let folder = self.files.clone();
         self.saving.spawn(async move {
-            let path = tokio::task::spawn_blocking(move || picture::save(&folder, &picture))
+            let path = tokio::task::spawn_blocking(move || super::keep_file(&folder, &file))
                 .await
-                .map_err(|error| Error::Other(format!("The picture was not saved: {error}")))
-                .and_then(|saved| saved);
-            SavedPicture {
+                .map_err(|error| Error::Other(format!("The file was not kept: {error}")))
+                .and_then(|kept| kept.map(Some));
+            SavedFile {
                 authorization,
                 path,
+                following,
                 completion,
             }
         });
     }
 
-    async fn paste_saved(&mut self, saved: SavedPicture) {
-        let SavedPicture {
+    async fn paste_saved(&mut self, saved: SavedFile) {
+        let SavedFile {
             authorization,
             path,
+            following,
             completion,
         } = saved;
-        let write = match path {
-            Ok(_)
-                if authorization
-                    .as_ref()
-                    .is_some_and(CancellationToken::is_cancelled) =>
-            {
-                Err(Error::Stale)
+        match path {
+            Ok(Some(path)) => {
+                let text = super::paste_text(&self.shell, [path.as_path()]);
+                let text = if following { format!(" {text}") } else { text };
+                self.paste_text(authorization, &text, completion).await;
             }
-            Ok(path) => self
-                .emulator
-                .paste(picture::paste_text(&path))
+            Ok(None) => match completion {
+                InputCompletion::Remote(reply) => {
+                    drop(reply.send(Ok(serde_json::json!({"missing": true}))));
+                }
+                InputCompletion::Local(reply) => drop(reply.send(Err(Error::NotFound))),
+            },
+            Err(error) => completion.send(Err(error)),
+        }
+    }
+
+    /// Types `text` as a paste of a person, in the bracketed paste marks that the program asked for.
+    async fn paste_text(
+        &mut self,
+        authorization: Option<CancellationToken>,
+        text: &str,
+        completion: InputCompletion,
+    ) {
+        let write = if authorization
+            .as_ref()
+            .is_some_and(CancellationToken::is_cancelled)
+        {
+            Err(Error::Stale)
+        } else {
+            self.emulator
+                .paste(text.to_owned())
                 .await
                 .and_then(|bytes| {
                     PendingWrite::new(Bytes::from(bytes), &self.input_budget, authorization)
-                }),
-            Err(error) => Err(error),
+                })
         };
         match write {
             Ok(mut write) => {
@@ -2396,8 +2478,6 @@ impl LocalActor {
         drop(self.emulator.shutdown().await);
         drop(self.pty);
         self.saving.abort_all();
-        let pictures = self.pictures.clone();
-        drop(tokio::task::spawn_blocking(move || std::fs::remove_dir_all(pictures)).await);
         self.completed.send_replace(Some(completion));
         drop(
             self.changes

@@ -228,6 +228,7 @@ Item {
                     parts: Mentions.said(mine.text, Mentions.mentionTargets(entry.line.mentions || [], root.chat.peers))
                     handoff: entry.line.handoff || null
                     pictures: entry.line.pictures || []
+                    files: entry.line.files || []
                     chat: root.chat
                     look: root.look
                     onLinkActivated: link => root.linkActivated(link)
@@ -260,7 +261,7 @@ Item {
                     readonly property real wordsEnd: handed.active ? handed.y + handed.height
                         : words.visible ? words.y + words.implicitHeight : tiles.visible ? tiles.y + tiles.height : who.height
 
-                    implicitHeight: Math.max(28, other.wordsEnd)
+                    implicitHeight: Math.max(28, otherFiles.visible ? otherFiles.y + otherFiles.height : other.wordsEnd)
                     Accessible.role: Accessible.StaticText
                     Accessible.name: qsTr("%1: %2").arg(entry.line.byName || "", (handed.item as ChatHandOff)?.words ?? Mentions.plain(other.parts))
 
@@ -325,6 +326,15 @@ Item {
                             look: root.look
                             widest: other.width - 38
                         }
+                    }
+                    ChatFiles {
+                        id: otherFiles
+
+                        x: 38
+                        y: other.wordsEnd + 8
+                        files: entry.line.files || []
+                        widest: other.width - 38
+                        look: root.look
                     }
                 }
             }

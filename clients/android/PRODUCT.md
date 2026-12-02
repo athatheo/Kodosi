@@ -39,19 +39,20 @@ of a task goes on with one tap. Hardware keyboards type directly into the
 terminal, and landscape mode hides the header while typing.
 
 Sessions with chat-capable agents support toggling between the terminal screen and chat view in the
-header. Dragging scrolls
-the terminal (or sends scroll-wheel events when a program enables mouse reporting). Text selection,
-copy/paste (including images), shared link rules, header renaming, live agent setting changes (with
-a notice when queued for the next turn), and Android's predictive back gesture are all supported. In
-the chat view, a long press on a message, also one that still waits for the agent, or on a finished
-agent answer offers to copy it as written, to select part of it, or to read it aloud in the voice of
-its language. The answer that ends a turn also has the keys that copy it and read it aloud right
-under it. Typing `@` lists your other running agents to mention, and a long press on one hands its
-work over instead. The picture key in the composer adds pictures from the system photo picker, and a
-picture pasted into the field joins the message too; they wait above your words until Send takes
-them, with or without words. The chat shows the pictures of messages, those that a tool gave the
-agent once you open its step, and those that the agent shows. A tap opens a picture large over the
-chat: pinching or a double tap zooms, a swipe goes to the chat's other pictures, Share sends or
+header. Dragging scrolls the terminal (or sends scroll-wheel events when a program enables mouse
+reporting). Text selection, copy/paste, shared link rules, header renaming, live agent setting
+changes (with a notice when queued for the next turn), and Android's predictive back gesture are all
+supported. Pictures and other files pasted or dropped onto the terminal go to the session's
+computer, which types their paths. In the chat view, a long press on a message, also one that still
+waits for the agent, or on a finished agent answer offers to copy it as written, to select part of
+it, or to read it aloud in the voice of its language. The answer that ends a turn also has the keys
+that copy it and read it aloud right under it. Typing `@` lists your other running agents to
+mention, and a long press on one hands its work over instead. The attach key in the composer adds
+pictures from the system photo picker or any files from the system file picker, and pictures and
+files pasted or dropped into the field join the message too; they wait above your words until Send
+takes them, with or without words. The chat shows the pictures of messages, those that a tool gave
+the agent once you open its step, and those that the agent shows. A tap opens a picture large over
+the chat: pinching or a double tap zooms, a swipe goes to the chat's other pictures, Share sends or
 saves it, and Back, the close key, or a swipe down closes it.
 
 In the chat view, the mic key beside Send lets you talk instead of typing. Your words appear as your

@@ -83,6 +83,11 @@ or Paste on iPhone). Kodosi saves it on the session's host machine and pastes it
 agent can attach it, showing upload progress for remote sessions. An agent's own paste shortcut
 (such as Ctrl+V in Claude Code) still reads the clipboard of the machine where the agent runs.
 
+To give an agent any other file, drop it on the terminal or paste a copied file. In a session on
+your own computer, Kodosi types the file's path; in a session on another computer, it first sends
+the file there, up to 32 MB per file, and types the path of the copy, which the session keeps until
+it closes.
+
 To give an agent an isolated copy of a Git repository, hover the repository folder in the sidebar,
 click the branch button, and enter a branch name. Kodosi opens the session in a new Git worktree,
 and removes it automatically when the session closes if nothing changed. You can configure where
@@ -190,11 +195,12 @@ The first time you start one of these agents, Kodosi asks whether it opens in it
 its chat. Leave **Make this my default for every agent** ticked to keep your answer. You can change
 it later under **Opens in** when you start a session, or in **Settings › Agents** on a computer.
 
-To send pictures with your message, paste them into the message field, drop them on the chat, or
-pick them with the picture button on iPhone, iPad and Android. Kodosi compresses them before they
-go. The copy button under the answer that ends a turn copies that answer as written, and on a
-computer, pointing at a message of yours shows the same button beside it. On a phone or tablet,
-touch and hold any message, also one that still waits for the agent, to copy it.
+To send pictures or other files with your message, paste them into the message field, drop them on
+the chat, or pick them with the attach button on iPhone, iPad and Android. Kodosi compresses
+pictures before they go and sends other files as they are. The copy button under the answer that
+ends a turn copies that answer as written, and on a computer, pointing at a message of yours shows
+the same button beside it. On a phone or tablet, touch and hold any message, also one that still
+waits for the agent, to copy it.
 
 The chat shows the pictures themselves: yours, those pasted into the agent's terminal, those that a
 tool gave the agent, inside that step, and those that the agent draws, on their own. Click or tap a

@@ -2,8 +2,6 @@ package com.kodosi.mobile.canvas
 
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
-import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
@@ -44,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
+import com.kodosi.mobile.SentFiles
 import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.ui.ActionIcon
@@ -163,8 +162,7 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
             try {
                 model.runAction {
                     for (uri in uris) {
-                        val file = readPickedFile(context, uri)
-                        model.canvas.attach(sessionId, file.first, file.second)?.let {
+                        SentFiles.withCopy(context, uri) { model.canvas.attach(sessionId, it.absolutePath) }?.let {
                             selected = it
                             part = "files"
                             model.preferences.canvasPart(sessionId, "files", true)
@@ -493,59 +491,6 @@ private fun Picture(bytes: ByteArray, name: String, modifier: Modifier) {
         }
     }
 }
-
-internal suspend fun readPickedFile(context: android.content.Context, uri: Uri): Pair<String, ByteArray> =
-    withContext(Dispatchers.IO) {
-        val name =
-            context.contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                if (!cursor.moveToFirst()) {
-                    null
-                } else {
-                    if (!cursor.isNull(1) &&
-                        cursor.getLong(1) > CanvasStore.MAX_FILE_BYTES
-                    ) {
-                        throw RuntimeFailure(context.getString(R.string.file_too_large))
-                    }
-                    cursor.getString(0)
-                }
-            } ?: "file"
-        val data = context.contentResolver.openInputStream(uri)?.use { input ->
-            val chunks = mutableListOf<ByteArray>()
-            var total = 0
-            while (total <= CanvasStore.MAX_FILE_BYTES) {
-                val chunk = ByteArray(minOf(8192, CanvasStore.MAX_FILE_BYTES + 1 - total))
-                val count = input.read(chunk)
-                if (count < 0) break
-                val received = if (count == 0) {
-                    val single = input.read()
-                    if (single < 0) break
-                    byteArrayOf(single.toByte())
-                } else if (count == chunk.size) {
-                    chunk
-                } else {
-                    chunk.copyOf(count)
-                }
-                chunks += received
-                total += received.size
-            }
-            if (total > CanvasStore.MAX_FILE_BYTES) throw RuntimeFailure(context.getString(R.string.file_too_large))
-            ByteArray(total).also { result ->
-                var offset = 0
-                for (chunk in chunks) {
-                    chunk.copyInto(result, offset)
-                    offset += chunk.size
-                }
-            }
-        }
-            ?: throw RuntimeFailure(context.getString(R.string.file_unavailable))
-        name to data
-    }
 
 /** A name of a file can hold a line break, which would end the line that the agent reads. */
 private fun writtenOut(text: String): String = buildString {

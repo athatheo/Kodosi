@@ -4449,6 +4449,14 @@
         <source>Open devices</source>
         <translation>Vedi i dispositivi</translation>
     </message>
+    <message>
+        <source>Sending %1 to %2</source>
+        <translation>Invio di %1 a %2</translation>
+    </message>
+    <message>
+        <source>%1 sent to %2</source>
+        <translation>%1 inviato a %2</translation>
+    </message>
 </context>
 <context>
     <name>SettingsView</name>
@@ -5300,6 +5308,10 @@
         <source>Kodosi cannot read this picture.</source>
         <translation>Kodosi non riesce a leggere questa immagine.</translation>
     </message>
+    <message>
+        <source>Kodosi cannot read this file.</source>
+        <translation>Kodosi non riesce a leggere questo file.</translation>
+    </message>
 </context>
 <context>
     <name>kodosi::AppearanceModel</name>
@@ -5383,14 +5395,6 @@
     <message>
         <source>Kodosi got a canvas answer it cannot read.</source>
         <translation>Kodosi ha ricevuto una risposta del canvas che non riesce a leggere.</translation>
-    </message>
-    <message>
-        <source>Kodosi could not read this file.</source>
-        <translation>Kodosi non è riuscito a leggere questo file.</translation>
-    </message>
-    <message>
-        <source>The canvas takes files up to 32 MB.</source>
-        <translation>Il canvas accetta file fino a 32 MB.</translation>
     </message>
     <message>
         <source>Up to date</source>
@@ -5806,10 +5810,6 @@
 <context>
     <name>kodosi::SessionChat</name>
     <message>
-        <source>A message takes up to %1 pictures, %2 MB in all.</source>
-        <translation>Un messaggio accetta fino a %1 immagini, %2 MB in tutto.</translation>
-    </message>
-    <message>
         <source>Approve</source>
         <translation>Approva</translation>
     </message>
@@ -5863,6 +5863,10 @@
     <message>
         <source>worked for %1</source>
         <translation>ha lavorato per %1</translation>
+    </message>
+    <message>
+        <source>A message takes up to %1 files, %2 MB in all.</source>
+        <translation>Un messaggio accetta fino a %1 file, %2 MB in tutto.</translation>
     </message>
 </context>
 <context>

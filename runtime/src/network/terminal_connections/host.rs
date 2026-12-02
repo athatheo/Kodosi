@@ -10,13 +10,13 @@ use super::{
     pacer::Pacer,
     peers::Media,
     route::{Finder, Role, Route},
-    wire::{Accept, ControlResult, End, Frame, PictureOffer, PictureState, PictureStep, Refuse},
+    wire::{Accept, ControlResult, End, FileArrival, FileOffer, FileStep, FileUse, Frame, Refuse},
     *,
 };
 use crate::{
     canvas::{MOST_PIPE_FRAME, PIPE_QUEUE},
-    network::{CheckpointCut, HostPicture, TerminalStatus},
-    terminal::{Picture, TERMINAL_PICTURE_MAX_BYTES, TerminalMetadata},
+    network::{CheckpointCut, HostFile, TerminalStatus},
+    terminal::{MOST_FILE_BYTES, SentFile, TerminalMetadata},
     text::Text,
 };
 
@@ -29,14 +29,31 @@ const UNCONFIRMED_INPUT: u64 = 256 * 1024;
 const STATUS_SPACING: Duration = Duration::from_secs(1);
 
 type Reply = oneshot::Receiver<std::result::Result<Value, Text>>;
-type PictureAnswer =
-    std::pin::Pin<Box<dyn Future<Output = (PictureOffer, std::result::Result<bool, Text>)> + Send>>;
+type FileAnswer =
+    std::pin::Pin<Box<dyn Future<Output = (FileOffer, std::result::Result<Taken, Text>)> + Send>>;
 
-static PICTURE_MEMORY: tokio::sync::Semaphore =
-    tokio::sync::Semaphore::const_new(4 * TERMINAL_PICTURE_MAX_BYTES);
+static FILE_MEMORY: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4 * MOST_FILE_BYTES);
+
+/// What the session did with a file that a viewer offered.
+enum Taken {
+    /// It keeps no file of these bytes yet, so the viewer sends them.
+    Missing,
+    /// With the path of the file that the canvas took.
+    Done(Option<String>),
+}
+
+impl Taken {
+    fn of(answer: &Value) -> Self {
+        if answer.get("missing") == Some(&Value::Bool(true)) {
+            Self::Missing
+        } else {
+            Self::Done(answer.get("key").and_then(Value::as_str).map(str::to_owned))
+        }
+    }
+}
 
 struct Receiving {
-    offer: PictureOffer,
+    offer: FileOffer,
     bytes: Vec<u8>,
     asked: tokio::time::Instant,
     _memory: tokio::sync::SemaphorePermit<'static>,
@@ -676,8 +693,8 @@ struct Stream<'a, T> {
     link: watch::Receiver<Option<Media>>,
     leaving: mpsc::Receiver<Leaving>,
     leaving_to: mpsc::Sender<Leaving>,
-    picture: Option<Receiving>,
-    picture_answer: Option<PictureAnswer>,
+    file: Option<Receiving>,
+    file_answer: Option<FileAnswer>,
 }
 
 enum Skip {
@@ -728,8 +745,8 @@ impl<'a, T: Transport> Stream<'a, T> {
             link,
             leaving,
             leaving_to,
-            picture: None,
-            picture_answer: None,
+            file: None,
+            file_answer: None,
         }
     }
 
@@ -769,9 +786,9 @@ impl<'a, T: Transport> Stream<'a, T> {
                 Some(frame) = self.finder.next() => {
                     self.channel.send(&frame).await?;
                 }
-                answer = async { match self.picture_answer.as_mut() { Some(answer) => answer.await, None => std::future::pending().await } }, if self.picture_answer.is_some() => {
-                    self.picture_answer = None;
-                    self.picture_answered(answer).await?;
+                answer = async { match self.file_answer.as_mut() { Some(answer) => answer.await, None => std::future::pending().await } }, if self.file_answer.is_some() => {
+                    self.file_answer = None;
+                    self.file_answered(answer).await?;
                 }
                 _ = heartbeat.tick() => {
                     if self.heard.elapsed() >= CHANNEL_SILENCE {
@@ -1323,32 +1340,41 @@ impl<'a, T: Transport> Stream<'a, T> {
                 self.videos.remove(&pipe);
             }
             frame @ Frame::PathOffer { .. } => self.finder.heard(frame),
-            Frame::Picture(offer) => self.offered(offer).await?,
-            Frame::PicturePart { id, offset, bytes } => self.part(id, offset, &bytes).await?,
+            Frame::File(offer) => self.offered(offer).await?,
+            Frame::FilePart { id, offset, bytes } => self.part(id, offset, &bytes).await?,
             _ => return Err(invalid("Unsupported terminal viewer frame.")),
         }
         Ok(())
     }
 
-    /// Replaces any in-flight picture transfer; a viewer only sends a new offer after abandoning
-    /// the previous one.
-    async fn offered(&mut self, offer: PictureOffer) -> Result<()> {
+    /// Replaces any in-flight file transfer; a viewer only sends a new offer after abandoning the
+    /// previous one.
+    async fn offered(&mut self, offer: FileOffer) -> Result<()> {
         let digest = crate::hex::hash_from_hex(&offer.sha256)
-            .filter(|_| offer.size > 0 && offer.size <= TERMINAL_PICTURE_MAX_BYTES as u64)
-            .ok_or_else(|| invalid("The picture offer is not valid."))?;
-        self.picture = None;
-        self.picture_answer = None;
-        let reply = self
-            .submit_picture(HostPicture::Known {
-                digest,
-                format: offer.format,
+            .filter(|_| {
+                offer.size <= MOST_FILE_BYTES as u64 && crate::terminal::is_file_name(&offer.name)
             })
+            .ok_or_else(|| invalid("The file offer is not valid."))?;
+        self.file = None;
+        self.file_answer = None;
+        if offer.to != FileUse::Paste {
+            return self.file_answered((offer, Ok(Taken::Missing))).await;
+        }
+        let reply = self
+            .submit_file(
+                HostFile::Known {
+                    name: offer.name.clone(),
+                    size: offer.size,
+                    digest,
+                },
+                &offer,
+            )
             .await?;
-        self.picture_answer = Some(Box::pin(async move {
+        self.file_answer = Some(Box::pin(async move {
             let known = match tokio::time::timeout(CONTROL_TIMEOUT, reply).await {
-                Ok(Ok(Ok(answer))) => Ok(answer.get("missing") != Some(&Value::Bool(true))),
+                Ok(Ok(Ok(answer))) => Ok(Taken::of(&answer)),
                 Ok(Ok(Err(message))) => Err(message),
-                _ => Err(text!("The session did not take the picture.")),
+                _ => Err(text!("The session did not take the file.")),
             };
             (offer, known)
         }));
@@ -1357,90 +1383,91 @@ impl<'a, T: Transport> Stream<'a, T> {
 
     async fn part(&mut self, id: Uuid, offset: u64, bytes: &[u8]) -> Result<()> {
         let Some(receiving) = self
-            .picture
+            .file
             .as_mut()
             .filter(|receiving| receiving.offer.id == id && offset == receiving.bytes.len() as u64)
         else {
-            return Err(invalid("A picture part arrived out of order."));
+            return Err(invalid("A file part arrived out of order."));
         };
         if offset + bytes.len() as u64 > receiving.offer.size {
-            return Err(invalid("A picture part exceeds its picture."));
+            return Err(invalid("A file part exceeds its file."));
         }
         receiving.bytes.extend_from_slice(bytes);
         let received = receiving.bytes.len() as u64;
         self.channel
-            .send(&Frame::PictureState(PictureState {
+            .send(&Frame::FileArrival(FileArrival {
                 id,
                 received,
                 at: u64::try_from(receiving.asked.elapsed().as_micros()).unwrap_or(u64::MAX),
-                step: PictureStep::Receiving,
+                step: FileStep::Receiving,
                 message: None,
+                key: None,
             }))
             .await?;
         if received == receiving.offer.size
-            && let Some(receiving) = self.picture.take()
+            && let Some(receiving) = self.file.take()
         {
-            self.paste(receiving).await?;
+            self.arrived(receiving).await?;
         }
         Ok(())
     }
 
-    async fn paste(&mut self, receiving: Receiving) -> Result<()> {
+    async fn arrived(&mut self, receiving: Receiving) -> Result<()> {
         let Receiving {
             offer,
             bytes,
             _memory: memory,
             ..
         } = receiving;
-        let picture = Picture::new(Bytes::from(bytes))
+        let file = SentFile::new(Bytes::from(bytes), offer.name.clone())
             .ok()
-            .filter(|picture| picture.sha256() == offer.sha256 && picture.format == offer.format);
-        let Some(picture) = picture else {
-            return self
-                .picture_answered((
-                    offer,
-                    Err(text!("The picture arrived damaged. Paste it again.")),
-                ))
-                .await;
+            .filter(|file| file.sha256() == offer.sha256);
+        let Some(file) = file else {
+            let damaged = Err(text!("The file arrived damaged. Send it again."));
+            self.file_answer = Some(Box::pin(std::future::ready((offer, damaged))));
+            return Ok(());
         };
-        let reply = self.submit_picture(HostPicture::Whole(picture)).await?;
-        self.picture_answer = Some(Box::pin(async move {
-            let pasted = match tokio::time::timeout(CONTROL_TIMEOUT, reply).await {
-                Ok(Ok(Ok(_))) => Ok(true),
+        let reply = self.submit_file(HostFile::Whole(file), &offer).await?;
+        self.file_answer = Some(Box::pin(async move {
+            let taken = match tokio::time::timeout(CONTROL_TIMEOUT, reply).await {
+                Ok(Ok(Ok(answer))) => match Taken::of(&answer) {
+                    Taken::Missing => Err(text!("The session did not take the file.")),
+                    done @ Taken::Done(_) => Ok(done),
+                },
                 Ok(Ok(Err(message))) => Err(message),
-                _ => Err(text!("The session did not take the picture.")),
+                _ => Err(text!("The session did not take the file.")),
             };
             drop(memory);
-            (offer, pasted)
+            (offer, taken)
         }));
         Ok(())
     }
 
-    async fn picture_answered(
+    async fn file_answered(
         &mut self,
-        (offer, answer): (PictureOffer, std::result::Result<bool, Text>),
+        (offer, answer): (FileOffer, std::result::Result<Taken, Text>),
     ) -> Result<()> {
         let (id, size) = (offer.id, offer.size);
-        let state = move |step, message: Option<Text>| {
-            Frame::PictureState(PictureState {
+        let arrival = move |step, message: Option<Text>, key: Option<String>| {
+            Frame::FileArrival(FileArrival {
                 id,
-                received: if step == PictureStep::Pasted { size } else { 0 },
+                received: if step == FileStep::Done { size } else { 0 },
                 at: 0,
                 step,
                 message,
+                key,
             })
         };
         let frame = match answer {
-            Ok(true) => state(PictureStep::Pasted, None),
-            Err(message) => state(PictureStep::Refused, Some(message)),
-            Ok(false) => {
+            Ok(Taken::Done(key)) => arrival(FileStep::Done, None, key),
+            Err(message) => arrival(FileStep::Refused, Some(message), None),
+            Ok(Taken::Missing) => {
                 let memory = u32::try_from(offer.size)
                     .ok()
-                    .and_then(|size| PICTURE_MEMORY.try_acquire_many(size).ok());
+                    .and_then(|size| FILE_MEMORY.try_acquire_many(size).ok());
                 match memory {
                     Some(memory) => {
-                        let frame = state(PictureStep::Receiving, None);
-                        self.picture = Some(Receiving {
+                        self.file = Some(Receiving {
                             bytes: Vec::with_capacity(
                                 usize::try_from(offer.size).unwrap_or_default(),
                             ),
@@ -1448,13 +1475,19 @@ impl<'a, T: Transport> Stream<'a, T> {
                             asked: tokio::time::Instant::now(),
                             _memory: memory,
                         });
-                        frame
+                        if size == 0
+                            && let Some(receiving) = self.file.take()
+                        {
+                            return self.arrived(receiving).await;
+                        }
+                        arrival(FileStep::Receiving, None, None)
                     }
-                    None => state(
-                        PictureStep::Refused,
+                    None => arrival(
+                        FileStep::Refused,
                         Some(text!(
-                            "The other computer is receiving other pictures. Paste it again in a moment."
+                            "The other computer is receiving other files. Send it again in a moment."
                         )),
+                        None,
                     ),
                 }
             }
@@ -1466,13 +1499,15 @@ impl<'a, T: Transport> Stream<'a, T> {
         clippy::needless_pass_by_ref_mut,
         reason = "exclusive borrow keeps the non-Sync pending futures Send across the await"
     )]
-    async fn submit_picture(&mut self, picture: HostPicture) -> Result<Reply> {
+    async fn submit_file(&mut self, file: HostFile, offer: &FileOffer) -> Result<Reply> {
         let (reply, response) = oneshot::channel();
         tokio::time::timeout(
             Duration::from_secs(5),
-            self.requests.send(HostRequest::Picture {
+            self.requests.send(HostRequest::File {
                 authorization: self.controller.authorization.clone(),
-                picture,
+                file,
+                to: offer.to,
+                following: offer.following,
                 reply,
             }),
         )

@@ -92,8 +92,8 @@ final class SessionController {
         store.live.inputError(for: sessionId)
     }
 
-    var picture: TerminalPicture? {
-        store.live.picture(for: sessionId)
+    var file: TerminalFile? {
+        store.live.file(for: sessionId)
     }
 
     var canType: Bool {

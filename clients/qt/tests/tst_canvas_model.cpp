@@ -5,6 +5,7 @@
 #include "runtime/RuntimeBridge.hpp"
 
 #include <QClipboard>
+#include <QDir>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -164,6 +165,37 @@ private slots:
         const auto before = commands.values.size();
         model.apply(answer(commands, part(key, 2, 0, 9, QByteArrayLiteral("x"))));
         QCOMPARE(commands.values.size(), before);
+    }
+
+    void aFileGoesToTheCanvasByItsPathAndAPagesFilesComeBackOnceEachIsAnswered()
+    {
+        Commands commands;
+        kodosi::SessionCatalogModel sessions;
+        kodosi::CanvasModel model(commands, sessions);
+        const auto id = test::id(1);
+        const auto plan = QStringLiteral("/home/ana/plan.md");
+        QVERIFY(model.attach(id, QUrl::fromLocalFile(plan)));
+        const auto attached = commands.last(QStringLiteral("canvas.attach"));
+        QCOMPARE(attached.value(QStringLiteral("sessionId")).toString(), id);
+        QCOMPARE(attached.value(QStringLiteral("path")).toString(), QDir::toNativeSeparators(plan));
+        QVERIFY(!attached.value(QStringLiteral("page")).toBool());
+
+        QSignalSpy given(&model, &kodosi::CanvasModel::filesGiven);
+        QSignalSpy problems(&model, &kodosi::CanvasModel::problem);
+        model.giveFiles(id, { QUrl::fromLocalFile(QStringLiteral("/home/ana/a.pdf")), QUrl::fromLocalFile(QStringLiteral("/home/ana/b.pdf")) });
+        QCOMPARE(commands.count(QStringLiteral("canvas.attach")), 3);
+        const auto first = commands.values.at(commands.values.size() - 2);
+        const auto second = commands.values.last();
+        QVERIFY(first.value(QStringLiteral("page")).toBool() && second.value(QStringLiteral("page")).toBool());
+        model.apply({ { QStringLiteral("type"), QStringLiteral("canvas.error") }, { QStringLiteral("requestId"), first.value(QStringLiteral("requestId")) },
+            { QStringLiteral("operation"), QStringLiteral("canvas.attach") }, { QStringLiteral("message"), QStringLiteral("Kodosi cannot read a.pdf.") } });
+        QCOMPARE(problems.size(), 1);
+        QCOMPARE(given.size(), 0);
+        model.apply({ { QStringLiteral("type"), QStringLiteral("canvas.result") }, { QStringLiteral("requestId"), second.value(QStringLiteral("requestId")) },
+            { QStringLiteral("operation"), QStringLiteral("canvas.attach") }, { QStringLiteral("sessionId"), id },
+            { QStringLiteral("answer"), QJsonObject { { QStringLiteral("answer"), QStringLiteral("attached") }, { QStringLiteral("key"), QStringLiteral("/work/b.pdf") } } } });
+        QCOMPARE(given.size(), 1);
+        QCOMPARE(given.constFirst().at(1).toStringList(), QStringList { QStringLiteral("/work/b.pdf") });
     }
 
     void askAboutThisTypesOneLineForThePersonToFinish()

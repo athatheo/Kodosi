@@ -1,5 +1,6 @@
 package com.kodosi.mobile.ui
 
+import android.content.ContentResolver
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -11,10 +12,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.content.contentReceiver
-import androidx.compose.foundation.content.hasMediaType
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -44,11 +43,11 @@ import androidx.compose.ui.unit.dp
 import com.kodosi.mobile.R
 
 /**
- * The pictures of a composer's next message: [key] adds them, [attached] shows them above the words,
- * and [paste] takes the pictures that the person pastes into the field or that the keyboard gives it.
- * With [sendable] pictures, Send sends the message without words, and Send waits until the message is [ready].
+ * The files of a composer's next message: [key] adds them, [attached] shows them above the words, and
+ * [paste] takes the files that the person pastes or drops into the field or that the keyboard gives it.
+ * With [sendable] files, Send sends the message without words, and Send waits until the message is [ready].
  */
-class ComposerPictures(
+class ComposerAttachments(
     val sendable: Boolean,
     val ready: Boolean,
     val paste: (List<Uri>) -> Unit,
@@ -70,7 +69,7 @@ fun MessageComposer(
     placeholder: String = stringResource(R.string.write_message),
     stop: (() -> Unit)? = null,
     talk: (() -> Unit)? = null,
-    pictures: ComposerPictures? = null,
+    attachments: ComposerAttachments? = null,
     facts: (@Composable () -> Unit)? = null
 ) {
     val colors = KodosiTheme.colors
@@ -86,7 +85,7 @@ fun MessageComposer(
             cursorBrush = SolidColor(colors.accent),
             modifier = modifier
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                .then(if (pictures != null) Modifier.pastedPictures(pictures.paste) else Modifier)
+                .then(if (attachments != null) Modifier.pastedFiles(attachments.paste) else Modifier)
                 .padding(padding).semantics { contentDescription = placeholder },
             enabled = enabled,
             decorator = { input ->
@@ -100,7 +99,7 @@ fun MessageComposer(
     val keys: @Composable () -> Unit = {
         val fading = fade<Float>()
         val popping = snappy<Float>()
-        val empty = draft.text.isBlank() && pictures?.sendable != true
+        val empty = draft.text.isBlank() && attachments?.sendable != true
         Row {
             AnimatedVisibility(
                 talk != null,
@@ -121,7 +120,7 @@ fun MessageComposer(
                 if (key == TrailingKey.STOP && stop != null) {
                     KodosiStopKey(stop)
                 } else {
-                    KodosiSendKey(enabled && !busy && !empty && pictures?.ready != false, busy, send)
+                    KodosiSendKey(enabled && !busy && !empty && attachments?.ready != false, busy, send)
                 }
             }
         }
@@ -136,10 +135,10 @@ fun MessageComposer(
             )
             .padding(5.dp)
     ) {
-        pictures?.attached?.invoke()
+        attachments?.attached?.invoke()
         if (facts == null) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                pictures?.key?.invoke()
+                attachments?.key?.invoke()
                 field(Modifier.weight(1f), PaddingValues(horizontal = 12.dp, vertical = 11.dp))
                 keys()
             }
@@ -147,7 +146,7 @@ fun MessageComposer(
             field(Modifier.fillMaxWidth(), PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { facts() }
-                pictures?.key?.invoke()
+                attachments?.key?.invoke()
                 keys()
             }
         }
@@ -158,14 +157,13 @@ fun MessageComposer(
 private enum class TrailingKey { SEND, STOP }
 
 @OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.pastedPictures(paste: (List<Uri>) -> Unit): Modifier = contentReceiver { content ->
-    if (!content.hasMediaType(MediaType.Image)) return@contentReceiver content
-    val pictures = mutableListOf<Uri>()
+private fun Modifier.pastedFiles(paste: (List<Uri>) -> Unit): Modifier = contentReceiver { content ->
+    val files = mutableListOf<Uri>()
     val rest = content.consume { item ->
-        val uri = item.uri ?: return@consume false
-        pictures += uri
+        val uri = item.uri?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT } ?: return@consume false
+        files += uri
         true
     }
-    if (pictures.isNotEmpty()) paste(pictures)
+    if (files.isNotEmpty()) paste(files)
     rest
 }

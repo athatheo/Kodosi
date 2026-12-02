@@ -5,7 +5,6 @@ import com.kodosi.mobile.chat.SessionChat
 import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.RuntimeEvent
 import com.kodosi.mobile.runtime.RuntimeFailure
-import com.kodosi.mobile.runtime.UuidV7
 import com.kodosi.mobile.runtime.Words
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.number
@@ -98,16 +97,17 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
 
     /**
      * Sends a message on the chat [pipe], and returns once the runtime has it on its way. The runtime reads the
-     * [pictures] from their files off the main thread.
+     * [pictures] and the other [files] from their files off the main thread.
      */
-    suspend fun sendMessage(pipe: String, id: String, text: String, pictures: List<File>) {
+    suspend fun sendMessage(pipe: String, id: String, text: String, pictures: List<File>, files: List<File>) {
         commands.request(
             "chat.send",
             fields(
                 "pipe" to pipe,
                 "messageId" to id,
                 "text" to text,
-                "pictures" to pictures.map(File::getAbsolutePath)
+                "pictures" to pictures.map(File::getAbsolutePath),
+                "files" to files.map(File::getAbsolutePath)
             )
         )
     }
@@ -173,32 +173,14 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         throw RuntimeFailure(words.didNotWork)
     }
 
-    suspend fun attach(session: String, name: String, bytes: ByteArray, page: Boolean = false): String? {
-        require(bytes.size <= MAX_FILE_BYTES)
-        val epoch = generation
-        val upload = UuidV7.generate()
-        var offset = 0
-        var key: String?
-        do {
-            if (epoch != generation) throw RuntimeFailure(words.accountChanged)
-            val end = minOf(offset + PART_BYTES, bytes.size)
-            key = ask(
-                session,
-                fields(
-                    "type" to "attach",
-                    "upload" to upload,
-                    "name" to name,
-                    "offset" to offset,
-                    "data" to Base64.getEncoder().encodeToString(bytes.copyOfRange(offset, end)),
-                    "last" to (end == bytes.size),
-                    "page" to page
-                )
-            ).string("key")
-            if (epoch != generation) throw RuntimeFailure(words.accountChanged)
-            offset = end
-        } while (offset < bytes.size)
-        return key
-    }
+    /**
+     * Adds the file at [path] of this device to the session's folder on its computer, and gives the key of the file
+     * there. The canvas shows it, unless it is for a [page] of the browser.
+     */
+    suspend fun attach(session: String, path: String, page: Boolean = false): String? = commands.request(
+        "canvas.attach",
+        fields("sessionId" to session, "path" to path, "page" to page)
+    ).value<JsonObject>("answer").string("key")
 
     suspend fun remove(session: String, key: String) {
         ask(session, fields("type" to "remove", "keys" to listOf(key)))
@@ -236,10 +218,9 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         ask(session, fields("type" to "showScreen"))
     }
 
-    companion object {
+    private companion object {
         const val MAX_FILE_BYTES = 32 * 1024 * 1024
-        const val PART_BYTES = 256 * 1024
-        private const val MAX_CACHE_BYTES = 64 * 1024 * 1024
-        private const val PICTURE_REQUESTS = 4
+        const val MAX_CACHE_BYTES = 64 * 1024 * 1024
+        const val PICTURE_REQUESTS = 4
     }
 }

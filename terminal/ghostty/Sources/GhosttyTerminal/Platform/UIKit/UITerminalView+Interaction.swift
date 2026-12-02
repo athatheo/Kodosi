@@ -8,6 +8,7 @@ extension UITerminalView: UIGestureRecognizerDelegate, @preconcurrency UIEditMen
 
     func setupInteractions() {
         addInteraction(editMenuInteraction)
+        addInteraction(UIDropInteraction(delegate: self))
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         tap.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]

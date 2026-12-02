@@ -145,14 +145,20 @@ private enum TerminalCallbacks {
         guard let surface = bridge.rawSurface else {
             return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE
         }
-        let string = TerminalPasteboardContent.text()
-        guard let string else {
-            if let picture = TerminalPasteboardContent.picture() {
-                TerminalDebugLog.log(.input, "clipboard paste read picture bytes=\(picture.count)")
-                Task { @MainActor in bridge.pastePicture(picture) }
-            } else {
-                TerminalDebugLog.log(.input, "clipboard paste read empty")
-            }
+        let string: String
+        switch TerminalPasteboardContent.paste() {
+        case let .text(text):
+            string = text
+        case .files:
+            TerminalDebugLog.log(.input, "clipboard paste read files")
+            Task { @MainActor in bridge.pasteFiles(TerminalPasteboardContent.files()) }
+            return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE
+        case let .picture(picture):
+            TerminalDebugLog.log(.input, "clipboard paste read picture bytes=\(picture.count)")
+            Task { @MainActor in bridge.pastePicture(picture) }
+            return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE
+        case nil:
+            TerminalDebugLog.log(.input, "clipboard paste read empty")
             return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE
         }
 

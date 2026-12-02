@@ -1182,6 +1182,7 @@ async fn send_message(
         message_id: id.to_owned(),
         text: "What is on it?".to_owned(),
         pictures: vec![picture.to_owned()],
+        files: Vec::new(),
     };
     runtime.command(
         &as_client(runtime, send),
@@ -1408,6 +1409,7 @@ async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_wh
             message_id: "x".repeat(crate::chat::MOST_MESSAGE_ID + 1),
             text: "Keep this id".to_owned(),
             pictures: Vec::new(),
+            files: Vec::new(),
         },
     ))
     .unwrap();
@@ -1441,15 +1443,76 @@ async fn a_pasted_picture_leaves_without_where_it_was_taken_and_with_its_pixels(
             Origin::App,
         );
         let (sent, reply) = loop {
-            if let crate::network::TestRemoteRequest::Picture { picture, reply } =
+            if let crate::network::TestRemoteRequest::File { file, reply, .. } =
                 requests.recv().await.expect("the picture")
             {
-                break (picture, reply);
+                break (file, reply);
             }
         };
-        assert_bare(picture, &sent);
-        reply.send(Ok(())).unwrap();
+        assert_bare(
+            picture,
+            &crate::terminal::Picture::new(sent.bytes).expect("a picture"),
+        );
+        reply.send(Ok(None)).unwrap();
         complete_next_job(&mut runtime).await;
+    }
+}
+
+#[tokio::test]
+async fn pasted_files_go_to_a_session_of_another_computer_one_after_the_other_a_photo_without_where_it_was_taken()
+ {
+    let (mut runtime, root) = registry_fixture();
+    let remote = remote_session(Uuid::now_v7(), Uuid::now_v7());
+    let (_view, mut requests, _updates) = open_view(&mut runtime, &remote).await;
+    let files = [
+        ("A plan.md", &b"# Plan"[..]),
+        ("photo.jpg", crate::terminal::picture_fixtures::PHOTO),
+    ];
+    let paths = files
+        .iter()
+        .map(|(name, bytes)| {
+            let path = root.path().join(name);
+            std::fs::write(&path, bytes).unwrap();
+            path.to_string_lossy().into_owned()
+        })
+        .collect();
+    let paste = Command::Files {
+        request_id: Uuid::now_v7().to_string(),
+        session_id: remote.id.to_string(),
+        expected_runtime_incarnation_id: remote.incarnation_id.to_string(),
+        paths,
+    };
+    runtime.command(
+        &as_client(&runtime, paste),
+        Uuid::now_v7(),
+        CancellationToken::new(),
+        Origin::App,
+    );
+    for (index, (name, bytes)) in files.into_iter().enumerate() {
+        let (file, to, following, reply) = loop {
+            if let crate::network::TestRemoteRequest::File {
+                file,
+                to,
+                following,
+                reply,
+            } = requests.recv().await.expect("the file")
+            {
+                break (file, to, following, reply);
+            }
+        };
+        assert_eq!(
+            (file.name.as_str(), to, following),
+            (name, crate::network::FileUse::Paste, index > 0)
+        );
+        if name == "photo.jpg" {
+            crate::terminal::picture_fixtures::assert_bare(
+                bytes,
+                &crate::terminal::Picture::new(file.bytes).expect("a picture"),
+            );
+        } else {
+            assert_eq!(&file.bytes[..], bytes);
+        }
+        reply.send(Ok(None)).unwrap();
     }
 }
 
@@ -1476,6 +1539,7 @@ async fn a_message_sent_again_while_it_waits_goes_once_and_its_last_request_hear
         message_id: id.clone(),
         text: "What is on it?".to_owned(),
         pictures: vec![photo],
+        files: Vec::new(),
     };
     runtime.command(
         &as_client(&runtime, send),
@@ -3075,6 +3139,7 @@ async fn hosted(runtime: &mut Runtime, folder: &Path) -> (Uuid, TerminalSession)
             marked: watch::channel(None).0,
             counted: None,
             counting: false,
+            files: (Uuid::now_v7(), PathBuf::new()),
         },
     );
     runtime.publish_catalog();
@@ -6781,6 +6846,7 @@ async fn saved_terminals_wait_for_an_app_and_stay_saved_until_they_start() {
         owner: None,
         line: None,
         worktree: None,
+        files: None,
         canvas: Vec::new(),
         browser: None,
         screen: false,
@@ -6801,6 +6867,49 @@ async fn saved_terminals_wait_for_an_app_and_stay_saved_until_they_start() {
 
 #[cfg(feature = "host")]
 #[tokio::test]
+async fn the_files_sent_to_a_session_stay_where_its_agent_read_them_while_it_comes_back() {
+    let root = tempfile::tempdir().unwrap();
+    let files = crate::terminal::files_root(root.path());
+    let (first, again, closed) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    for folder in [first, closed] {
+        std::fs::create_dir_all(files.join(folder.to_string())).unwrap();
+    }
+    let mut host = restore::Restore::load(root.path());
+    host.save(vec![restore::Saved {
+        id: again,
+        name: "Fix login".to_owned(),
+        folder: None,
+        sharing: None,
+        owner: None,
+        line: None,
+        worktree: None,
+        files: Some(first),
+        canvas: Vec::new(),
+        browser: None,
+        screen: false,
+        chat: None,
+        quiet_settings: None,
+        busy: false,
+    }]);
+    host.saved().await;
+
+    keep_files(
+        root.path(),
+        restore::Restore::load(root.path()).returning_files(),
+    )
+    .await;
+    let kept = files.join(first.to_string()).is_dir();
+    let left = files.join(closed.to_string()).exists();
+    drop(std::fs::remove_dir_all(&files));
+    assert!(
+        kept,
+        "the session came back as another, with the files of the first"
+    );
+    assert!(!left, "a session that does not come back keeps no files");
+}
+
+#[cfg(feature = "host")]
+#[tokio::test]
 async fn an_agent_cut_off_by_an_update_goes_on_and_one_cut_off_otherwise_waits() {
     let root = tempfile::tempdir().unwrap();
     let saved = |busy: bool| restore::Saved {
@@ -6811,6 +6920,7 @@ async fn an_agent_cut_off_by_an_update_goes_on_and_one_cut_off_otherwise_waits()
         owner: None,
         line: Some("claude --resume 7f1c".to_owned()),
         worktree: None,
+        files: None,
         canvas: Vec::new(),
         browser: None,
         screen: false,
@@ -6877,6 +6987,7 @@ async fn a_saved_screen_keeps_its_newest_lines_until_its_terminal_comes_back() {
         owner: None,
         line: None,
         worktree: None,
+        files: None,
         canvas: Vec::new(),
         browser: None,
         screen: false,
@@ -7170,6 +7281,7 @@ async fn a_restored_terminal_rejoins_its_project_for_its_account_and_leaves_a_re
             marked: watch::channel(None).0,
             counted: None,
             counting: false,
+            files: (Uuid::now_v7(), PathBuf::new()),
         },
     );
     assert_eq!(
@@ -7405,6 +7517,7 @@ async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless
             marked: watch::channel(None).0,
             counted: None,
             counting: false,
+            files: (Uuid::now_v7(), PathBuf::new()),
         },
     );
     let snapshot = |messages: Value| json!({"projectId": project, "messages": messages});
@@ -7559,6 +7672,7 @@ async fn an_agent_back_from_an_update_hears_continue_once_it_rests() {
             marked: watch::channel(None).0,
             counted: None,
             counting: false,
+            files: (Uuid::now_v7(), PathBuf::new()),
         },
     );
     runtime.restart.continue_when_ready(id, Instant::now());
@@ -7952,6 +8066,7 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
             marked: watch::channel(None).0,
             counted: None,
             counting: false,
+            files: (Uuid::now_v7(), PathBuf::new()),
         },
     );
     let conversation = &mut runtime.local.get_mut(&id).unwrap().conversation;
@@ -8143,6 +8258,7 @@ async fn an_agent_shows_the_model_and_the_window_that_it_tells_its_chat_it_runs(
             marked: watch::channel(None).0,
             counted: None,
             counting: false,
+            files: (Uuid::now_v7(), PathBuf::new()),
         },
     );
     let tell = |runtime: &mut Runtime, helpers, agent, model: &str, context: Option<&str>| {

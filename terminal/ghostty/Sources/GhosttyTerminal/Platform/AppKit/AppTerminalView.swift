@@ -13,6 +13,18 @@ open class AppTerminalView: NSView {
     }
     public var onFocusChange: ((Bool) -> Void)?
 
+    /// Files dropped on the terminal go to its paste delegate, as pasted files do, while it takes them.
+    public var takesDroppedFiles = false {
+        didSet {
+            guard takesDroppedFiles != oldValue else { return }
+            if takesDroppedFiles {
+                registerForDraggedTypes([.fileURL])
+            } else {
+                unregisterDraggedTypes()
+            }
+        }
+    }
+
     open weak var delegate: (any TerminalSurfaceViewDelegate)? {
         get { core.delegate }
         set { core.delegate = newValue }
@@ -144,6 +156,19 @@ open class AppTerminalView: NSView {
             .input,
             "selection copied to clipboard"
         )
+        return true
+    }
+
+    override open func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        TerminalPasteboardContent.files(from: sender.draggingPasteboard).isEmpty ? [] : .copy
+    }
+
+    override open func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let files = TerminalPasteboardContent.files(from: sender.draggingPasteboard)
+        guard takesDroppedFiles, !files.isEmpty,
+              let delegate = delegate as? any TerminalSurfacePasteDelegate
+        else { return false }
+        delegate.terminalDidPasteFiles(files)
         return true
     }
 

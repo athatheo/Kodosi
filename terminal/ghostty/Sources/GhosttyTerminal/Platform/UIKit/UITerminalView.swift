@@ -21,6 +21,8 @@ open class UITerminalView: UIView {
     weak var observedScene: UIWindowScene?
     public var onFocusChange: ((Bool) -> Void)?
     public var onCursorRowChange: ((ClosedRange<CGFloat>) -> Void)?
+    /// Items dropped on the terminal go to its paste delegate, as pasted files do, while it takes them.
+    public var takesDroppedFiles = false
     var reportedCursorRow: ClosedRange<CGFloat>?
 
     open weak var delegate: (any TerminalSurfaceViewDelegate)? {
@@ -123,9 +125,7 @@ open class UITerminalView: UIView {
                 self?.copySelectedTextToPasteboard()
             })
         }
-        if surface != nil, UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs
-            || UIPasteboard.general.hasImages
-        {
+        if surface != nil, TerminalPasteboardContent.canPaste() {
             elements.append(UIAction(
                 title: "Paste",
                 image: UIImage(systemName: "doc.on.clipboard")
@@ -193,9 +193,7 @@ open class UITerminalView: UIView {
         case #selector(copy(_:)):
             return surface?.hasSelection() == true
         case #selector(paste(_:)):
-            return surface != nil
-                && (UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs
-                    || UIPasteboard.general.hasImages)
+            return surface != nil && TerminalPasteboardContent.canPaste()
         case #selector(selectAll(_:)):
             return surface != nil
         default:

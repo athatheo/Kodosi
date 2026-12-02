@@ -5,26 +5,29 @@ import Testing
 
 struct TerminalPasteboardContentTests {
     @Test
-    func `file urls take priority over Finder display names`() {
-        let text = TerminalPasteboardContent.text(
-            string: "Screenshot 2026.png",
-            urls: [URL(fileURLWithPath: "/Users/me/Desktop/Screenshot 2026.png")]
-        )
+    func `files copied in Finder paste as files, not as their names`() {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let file = URL(fileURLWithPath: "/Users/me/Desktop/Screenshot 2026.png")
+        pasteboard.clearContents()
+        pasteboard.writeObjects([file as NSURL, "Screenshot 2026.png" as NSString])
 
-        #expect(text == "'/Users/me/Desktop/Screenshot 2026.png'")
+        #expect(TerminalPasteboardContent.paste(from: pasteboard) == .files)
+        #expect(TerminalPasteboardContent.files(from: pasteboard) == [file])
     }
 
     @Test
-    func `multiple urls remain distinct shell words`() {
+    func `copied links paste as their addresses`() {
         let text = TerminalPasteboardContent.text(
-            string: nil,
+            string: "Example",
             urls: [
                 URL(fileURLWithPath: "/tmp/a b"),
                 URL(string: "https://example.com/path?q=1")!,
+                URL(string: "https://example.com/other")!,
             ]
         )
 
-        #expect(text == "'/tmp/a b' 'https://example.com/path?q=1'")
+        #expect(text == "https://example.com/path?q=1 https://example.com/other")
     }
 
     @Test

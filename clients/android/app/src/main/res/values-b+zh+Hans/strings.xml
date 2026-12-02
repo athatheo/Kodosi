@@ -330,8 +330,12 @@
     <string name="remove_from_canvas">从画布移除</string>
     <string name="remove_all_from_canvas">全部从画布移除</string>
     <string name="move_to_trash">移到回收站</string>
-    <string name="file_too_large">画布只接受 32 MB 以内的文件。</string>
+    <string name="file_too_large">Kodosi 可发送最大 %1$d MB 的文件。</string>
     <string name="file_unavailable">此文件不可用。</string>
+    <string name="file_unreadable">Kodosi 无法读取此文件。</string>
+    <plurals name="paste_too_many_files">
+        <item quantity="other">Kodosi 每次最多向另一台电脑上的会话发送 %1$d 个文件。</item>
+    </plurals>
     <string name="uploading">正在发送文件</string>
     <string name="loading">正在加载</string>
     <string name="reading_usage">正在读取套餐用量</string>
@@ -626,12 +630,14 @@
     <string name="chat_recap">回顾</string>
     <string name="chat_reads_before_next_step">%1$s 会在下一步之前读取此消息。</string>
     <string name="chat_reads_after_turn">%1$s 会在这一轮结束后读取此消息。</string>
-    <string name="chat_add_picture">添加图片</string>
+    <string name="chat_attach">添加附件</string>
+    <string name="photos">照片</string>
     <string name="chat_picture">图片</string>
+    <string name="chat_file">文件</string>
     <string name="chat_picture_of">第 %1$d 张，共 %2$d 张</string>
     <string name="picture_unreadable">Kodosi 无法读取此图片。</string>
-    <plurals name="chat_pictures_too_many">
-        <item quantity="other">一条消息最多可包含 %1$d 张图片，合计不超过 %2$d MB。</item>
+    <plurals name="chat_files_too_many">
+        <item quantity="other">一条消息最多可包含 %1$d 个文件，合计不超过 %2$d MB。</item>
     </plurals>
     <string name="chat_waiting_for">正在等待 %1$s</string>
     <string name="chat_needs_terminal_view">此命令需要终端视图</string>

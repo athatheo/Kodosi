@@ -11,6 +11,7 @@ struct KodosiMobileApp: App {
 
     init() {
         BarAppearance.apply(AppFont(rawValue: appFont) ?? .system)
+        FileCopy.removeLeft()
     }
 
     var body: some Scene {

@@ -139,9 +139,11 @@ pub(crate) enum RemoteRequest {
     PipeClose {
         pipe: Uuid,
     },
-    Picture {
-        picture: crate::terminal::Picture,
-        reply: oneshot::Sender<Result<()>>,
+    File {
+        file: crate::terminal::SentFile,
+        to: wire::FileUse,
+        following: bool,
+        reply: oneshot::Sender<Result<Option<String>>>,
     },
     Delivered {
         reply: oneshot::Sender<()>,
