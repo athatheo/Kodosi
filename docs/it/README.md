@@ -71,7 +71,7 @@ amici e l'agente potete modificare insieme i documenti dal vivo, nello stesso mo
 Condividi una sessione attiva con un amico, oppure riunisci sessioni, una chat e un elenco di
 attività in un progetto per le persone e i loro agenti.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Un progetto con una sessione condivisa e una conversazione tra persone e agenti."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Un progetto con una sessione condivisa e una chat tra persone e agenti."></p>
 
 ### Privato e aperto
 

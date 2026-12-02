@@ -71,7 +71,7 @@ amigos y el agente podéis editar documentos en directo a la vez.
 Comparte una sesión en marcha con un amigo, o reúne sesiones, un chat y tareas en un proyecto
 para personas y sus agentes.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Un proyecto con una sesión compartida y una conversación entre personas y agentes."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Un proyecto con una sesión compartida y un chat entre personas y agentes."></p>
 
 ### Privado y abierto
 

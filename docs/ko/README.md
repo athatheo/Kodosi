@@ -70,7 +70,7 @@ Dosi는 다른 에이전트들을 관리해 주는 에이전트예요. 세션들
 실행 중인 세션을 친구와 공유하거나, 사람과 에이전트가 함께 쓰는 프로젝트에 세션, 채팅,
 작업을 한데 모을 수 있어요.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="공유 세션과 사람 및 에이전트 간의 대화가 있는 프로젝트."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="공유 세션과 사람 및 에이전트 간의 채팅이 있는 프로젝트."></p>
 
 ### 비공개, 그리고 오픈 소스
 

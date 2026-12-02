@@ -487,7 +487,7 @@ chat partagé et d'une liste de tâches. Cliquez sur `+` à côté de **Projets*
 dans le projet (ou partagez-y des sessions existantes), puis invitez des amis dès que vous êtes
 prêt.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Un projet réunissant une session partagée et une conversation entre personnes et agents."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Un projet réunissant une session partagée et un chat entre personnes et agents."></p>
 
 - Une session d'un projet est accessible aux membres qui sont amis avec son propriétaire, et chaque
   membre peut partager les siennes. Si quelqu'un y partage des sessions et que vous n'êtes pas encore

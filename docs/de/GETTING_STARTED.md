@@ -486,7 +486,7 @@ Ein Projekt bündelt Sessions aus beliebigen Ordnern und von beliebigen Computer
 einem gemeinsamen Chat und einer Aufgabenliste. Klicke auf `+` neben **Projekte**, starte Sessions
 direkt im Projekt (oder teile bestehende hinein) und lade Freunde ein, sobald du bereit bist.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Ein Projekt mit einer geteilten Session und einer Unterhaltung zwischen Menschen und Agents."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Ein Projekt mit einer geteilten Session und einem Chat zwischen Menschen und Agents."></p>
 
 - Eine Session in einem Projekt steht den Mitgliedern offen, die mit ihrem Besitzer befreundet
   sind, und jedes Mitglied kann seine eigenen teilen. Teilt dort jemand Sessions, mit dem du noch

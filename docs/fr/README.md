@@ -71,7 +71,7 @@ l'agent pouvez modifier des documents en direct ensemble, au même moment.
 Partagez une session en direct avec un ami, ou rassemblez sessions, chat et tâches dans un projet
 commun pour les personnes et leurs agents.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Un projet réunissant une session partagée et une conversation entre personnes et agents."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Un projet réunissant une session partagée et un chat entre personnes et agents."></p>
 
 ### Privé et ouvert
 
