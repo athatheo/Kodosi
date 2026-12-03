@@ -33,7 +33,8 @@ agent, inside that step, and those that the agent draws or that a tool addresses
 own. Opening one shows it large in place, from where you move through the chat's pictures.
 You can switch freely between its terminal and its chat, and anything you do in one shows
 up in the other. The first time you start an agent that has a chat, Kodosi asks whether it opens
-in its terminal or in its chat, and offers to keep the answer for every agent. Typing `@` in a chat
+in its terminal or in its chat, and offers to keep the answer for every agent, which Settings
+changes later. Typing `@` in a chat
 names another of your running agents so the two can talk, and you can hand an agent's work to the
 chat's agent, which reads the first agent's conversation and carries on without disturbing it.
 

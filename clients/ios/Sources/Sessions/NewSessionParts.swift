@@ -1,24 +1,14 @@
-import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
 struct FirstPrompt: View {
     @Environment(\.theme) private var theme
-    @Environment(\.dynamicTypeSize) private var typeSize
-    let agent: AgentInfo
     @Binding var prompt: String
     var typing: FocusState<Bool>.Binding
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-        layout {
-            HStack(alignment: .top, spacing: 8) {
-                Text(verbatim: "❯").foregroundStyle(theme.colors.accent).accessibilityHidden(true)
-                Text(verbatim: agent.program).foregroundStyle(agent.kind.commandInk(in: theme))
-            }
-            .fixedSize()
+        HStack(alignment: .top, spacing: 8) {
+            Text(verbatim: "❯").foregroundStyle(theme.colors.accent).accessibilityHidden(true)
             TextField("First prompt", text: $prompt, prompt: Text("Type a task").foregroundStyle(theme.colors.inkFaint), axis: .vertical)
                 .textFieldStyle(.plain)
                 .lineLimit(1 ... 6)

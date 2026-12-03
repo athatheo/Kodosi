@@ -48,7 +48,7 @@ struct DosiSettingsView: View {
                         IconTile(symbol: .dosi, tint: TileTint.orange, size: 28)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Use Dosi")
-                            Text("Off removes Dosi from this computer.").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                            Text("On this computer").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                         }
                     }
                 }
@@ -115,7 +115,7 @@ struct DosiSettingsView: View {
                     .buttonStyle(.kodosi(.secondary, size: .small)).disabled(deps.dosi.items.isEmpty)
                     .accessibilityIdentifier("settings.dosi.renew")
             }
-            ListRow(String(localized: "Full access"), subtitle: String(localized: "Dosi uses every tool of its agent and does not ask first."),
+            ListRow(String(localized: "Full access"), subtitle: String(localized: "Dosi uses all its agent's tools without asking."),
                     symbol: .shieldCheck, tint: TileTint.green)
         }
         if let message {

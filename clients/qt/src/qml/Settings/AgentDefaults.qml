@@ -51,17 +51,17 @@ ListGroup {
         if (id !== "auto")
             return qsTr("Asks before it changes files or runs commands.")
         if (agent === "claude" || agent === "copilot" || agent === "codex")
-            return qsTr("A safety check approves what is safe and asks you for the rest. The check uses tokens.")
+            return qsTr("Goes ahead when it is safe and asks you otherwise. Uses extra tokens.")
         if (agent === "antigravity")
-            return qsTr("Edits files and runs safe commands on its own, and asks before what it cannot undo.")
-        return qsTr("Accepts its own actions, except what you denied.")
+            return qsTr("Works on its own and asks before anything it cannot undo.")
+        return qsTr("Goes ahead on its own, except what you blocked.")
     }
     function outputLabel(id: string): string {
         return id === "quiet" ? qsTr("Quiet") : id === "detailed" ? qsTr("Detailed") : qsTr("Standard")
     }
     function outputDetail(id: string): string {
-        return id === "quiet" ? qsTr("Shows less of its work.") : id === "detailed" ? qsTr("Shows each step of its work in full.")
-            : qsTr("Shows its work as the agent is set up.")
+        return id === "quiet" ? qsTr("Shows less of its work.") : id === "detailed" ? qsTr("Shows every step in full.")
+            : qsTr("Uses the agent's own setting.")
     }
 
     footer: qsTr("New sessions start with these. What you choose in the launcher changes them too.")

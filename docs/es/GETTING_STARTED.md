@@ -213,8 +213,8 @@ inicia sesión con sus propios pasos en el terminal.
 
 La primera vez que inicias uno de estos agentes, Kodosi te pregunta si se abre en su terminal o en
 su chat. Deja marcado **Usarlo por defecto con todos los agentes** para conservar tu respuesta.
-Puedes cambiarla más tarde en **Se abre en** al iniciar una sesión, o en **Ajustes › Agentes** en un
-ordenador.
+Puedes cambiarla más tarde en **Se abre en** al iniciar una sesión, en **Ajustes › Agentes** en un
+ordenador, o en **Los agentes se abren en** de los Ajustes de un teléfono o una tableta.
 
 Para enviar imágenes u otros archivos con tu mensaje, pégalos en el campo de mensaje, arrástralos al
 chat o elígelos con el botón de adjuntar en iPhone, iPad y Android. Kodosi comprime las imágenes

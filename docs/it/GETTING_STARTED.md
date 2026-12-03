@@ -212,8 +212,9 @@ i suoi passaggi nel terminale.
 
 La prima volta che avvii uno di questi agenti, Kodosi chiede se si apre nel suo terminale o nella
 sua chat. Lascia selezionato **Usalo come predefinito per tutti gli agenti** per mantenere la tua
-risposta. Puoi cambiarla più tardi in **Si apre in** quando avvii una sessione, oppure in
-**Impostazioni › Agenti** su un computer.
+risposta. Puoi cambiarla più tardi in **Si apre in** quando avvii una sessione, in
+**Impostazioni › Agenti** su un computer, oppure in **Gli agenti si aprono in** nelle Impostazioni di
+un telefono o tablet.
 
 Per inviare immagini o altri file con il tuo messaggio, incollali nel campo del messaggio,
 trascinali sulla chat oppure sceglili con il pulsante degli allegati su iPhone, iPad e Android.

@@ -2391,106 +2391,54 @@
         }
       }
     },
-    "A separate part of Kodosi records and controls this Mac for them, so the programs in your terminals do not get these permissions. While someone watches, the menu bar says who, with a button to stop." : {
+    "A session on a new branch gets its own folder. When the session ends, Kodosi deletes it if nothing changed." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein separater Teil von Kodosi nimmt diesen Mac für sie auf und steuert ihn, damit die Programme in deinen Terminals diese Berechtigungen nicht bekommen. Solange jemand zusieht, zeigt die Menüleiste, wer es ist, mit einer Taste zum Beenden."
+            "value" : "Eine Session auf einem neuen Branch bekommt einen eigenen Ordner. Wenn die Session endet, löscht Kodosi ihn, falls sich nichts geändert hat."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ένα ξεχωριστό μέρος του Kodosi καταγράφει και ελέγχει αυτό το Mac για εκείνες, ώστε τα προγράμματα στα τερματικά σας να μην παίρνουν αυτές τις άδειες. Όσο κάποιος παρακολουθεί, η γραμμή μενού δείχνει ποιος, με ένα κουμπί για διακοπή."
+            "value" : "Μια συνεδρία σε νέο branch αποκτά δικό της φάκελο. Όταν τελειώσει η συνεδρία, το Kodosi τον διαγράφει αν δεν άλλαξε τίποτα."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una parte independiente de Kodosi graba y controla este Mac para ellos, así que los programas de tus terminales no reciben estos permisos. Mientras alguien mira, la barra de menús dice quién, con un botón para parar."
+            "value" : "Una sesión en una rama nueva tiene su propia carpeta. Cuando la sesión termina, Kodosi la borra si no cambió nada."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Une partie distincte de Kodosi enregistre et contrôle ce Mac pour eux, afin que les programmes de vos terminaux n’obtiennent pas ces autorisations. Tant que quelqu’un regarde, la barre des menus indique qui, avec un bouton pour arrêter."
+            "value" : "Une session sur une nouvelle branche a son propre dossier. À la fin de la session, Kodosi le supprime si rien n’a changé."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una parte separata di Kodosi registra e controlla questo Mac per loro, così i programmi nei tuoi terminali non ricevono queste autorizzazioni. Mentre qualcuno guarda, la barra dei menu dice chi, con un pulsante per interrompere."
+            "value" : "Una sessione su un nuovo branch ha una sua cartella. Quando la sessione termina, Kodosi la elimina se non è cambiato nulla."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi の独立した部分が、それらのデバイスのためにこの Mac を収録して操作します。そのため、ターミナルのプログラムにはこれらのアクセス権が与えられません。誰かが見ている間は、メニューバーに見ている人と停止ボタンが表示されます。"
+            "value" : "新しいブランチのセッションには専用のフォルダが作られます。セッションが終わったとき、何も変わっていなければ Kodosi が削除します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi의 별도 구성 요소가 그 기기들을 위해 이 Mac을 녹화하고 제어해요. 그래서 터미널의 프로그램은 이 권한을 갖지 않아요. 누군가 보는 동안에는 메뉴 막대에 보는 사람과 중지 버튼이 표시돼요."
+            "value" : "새 브랜치의 세션에는 전용 폴더가 생겨요. 세션이 끝날 때 바뀐 게 없으면 Kodosi가 지워요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi 中一个独立的部分会替它们录制并控制这台 Mac，因此终端中的程序不会获得这些权限。有人观看时，菜单栏会显示是谁，并提供停止按钮。"
-          }
-        }
-      }
-    },
-    "A session on a new branch gets its own folder. Kodosi removes a folder with no changes when its session ends." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eine Session auf einem neuen Branch bekommt einen eigenen Ordner. Kodosi entfernt einen Ordner ohne Änderungen, wenn seine Session endet."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Μια συνεδρία σε νέο branch αποκτά δικό της φάκελο. Το Kodosi αφαιρεί έναν φάκελο χωρίς αλλαγές όταν τελειώνει η συνεδρία του."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Una sesión en una rama nueva tiene su propia carpeta. Kodosi quita una carpeta sin cambios cuando su sesión termina."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Une session sur une nouvelle branche a son propre dossier. Kodosi supprime ce dossier à la fermeture de la session s'il ne contient aucune modification."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Una sessione su un nuovo branch ha una sua cartella. Quando la sessione termina, Kodosi rimuove la cartella se non contiene modifiche."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新しいブランチのセッションには専用のフォルダが作られます。セッションが終了したとき、変更のないフォルダは Kodosi が削除します。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "새 브랜치의 세션에는 전용 폴더가 생겨요. 세션이 끝날 때 변경 사항이 없는 폴더는 Kodosi가 지워요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新分支上的会话有自己的文件夹。会话结束时，Kodosi 会移除没有改动的文件夹。"
+            "value" : "新分支上的会话有自己的文件夹。会话结束时，如果没有改动，Kodosi 会删除它。"
           }
         }
       }
@@ -2803,58 +2751,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加"
-          }
-        }
-      }
-    },
-    "Add %@ to PATH in your shell to use kodosi in other terminals." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Füge %@ in deiner Shell zum PATH hinzu, um kodosi in anderen Terminals zu nutzen."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Προσθέστε το %@ στο PATH του shell σας για να χρησιμοποιείτε το kodosi σε άλλα τερματικά."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añade %@ al PATH de tu shell para usar kodosi en otros terminales."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajoutez %@ au PATH de votre shell pour utiliser kodosi dans d'autres terminaux."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aggiungi %@ al PATH della tua shell per usare kodosi in altri terminali."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ほかのターミナルで kodosi を使うには、シェルの PATH に %@ を追加してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "다른 터미널에서 kodosi를 쓰려면 셸의 PATH에 %@을(를) 추가하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将 %@ 添加到 shell 的 PATH 中，即可在其他终端使用 kodosi。"
           }
         }
       }
@@ -3847,6 +3743,58 @@
         }
       }
     },
+    "After you copy, sites recognize you in your private sessions on this Mac. Passkeys stay in their own browser." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach dem Kopieren erkennen dich Websites in deinen privaten Sessions auf diesem Mac. Passkeys bleiben in ihrem eigenen Browser."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Μετά την αντιγραφή, οι ιστότοποι σας αναγνωρίζουν στις ιδιωτικές συνεδρίες σας σε αυτό το Mac. Τα passkeys μένουν στον δικό τους browser."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Después de copiar, los sitios te reconocen en tus sesiones privadas de este Mac. Las llaves de acceso se quedan en su propio navegador."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Après la copie, les sites vous reconnaissent dans vos sessions privées sur ce Mac. Les clés d’accès restent dans leur navigateur."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dopo la copia, i siti ti riconoscono nelle tue sessioni private su questo Mac. Le passkey restano nel loro browser."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コピーすると、この Mac のプライベートなセッションでサイトにサインインした状態になります。パスキーは元のブラウザに残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "복사하면 이 Mac의 비공개 세션에서도 사이트에 로그인된 상태가 돼요. 패스키는 원래 브라우저에 남아요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制后，网站会在你这台 Mac 上的私有会话中认出你。通行密钥会留在原浏览器中。"
+          }
+        }
+      }
+    },
     "Agents" : {
       "localizations" : {
         "de" : {
@@ -3899,36 +3847,88 @@
         }
       }
     },
-    "Agents in Kodosi terminals always find the kodosi command." : {
+    "Agents can use the kodosi command in any terminal." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agents in Kodosi-Terminals finden den Befehl kodosi immer."
+            "value" : "Agents können den Befehl kodosi in jedem Terminal nutzen."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Οι agents στα τερματικά του Kodosi βρίσκουν πάντα την εντολή kodosi."
+            "value" : "Οι agents μπορούν να χρησιμοποιούν την εντολή kodosi σε κάθε τερματικό."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los agentes de los terminales de Kodosi siempre encuentran el comando kodosi."
+            "value" : "Los agentes pueden usar el comando kodosi en cualquier terminal."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les agents des terminaux Kodosi trouvent toujours la commande kodosi."
+            "value" : "Les agents peuvent utiliser la commande kodosi dans n’importe quel terminal."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gli agenti nei terminali di Kodosi trovano sempre il comando kodosi."
+            "value" : "Gli agenti possono usare il comando kodosi in qualsiasi terminale."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントはどのターミナルでも kodosi コマンドを使えます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트는 어느 터미널에서나 kodosi 명령을 쓸 수 있어요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent 在任何终端中都能使用 kodosi 命令。"
+          }
+        }
+      }
+    },
+    "Agents in Kodosi terminals can always use the kodosi command." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents in Kodosi-Terminals können den Befehl kodosi immer nutzen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Οι agents στα τερματικά του Kodosi μπορούν πάντα να χρησιμοποιούν την εντολή kodosi."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los agentes de los terminales de Kodosi siempre pueden usar el comando kodosi."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les agents des terminaux Kodosi peuvent toujours utiliser la commande kodosi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gli agenti nei terminali di Kodosi possono sempre usare il comando kodosi."
           }
         },
         "ja" : {
@@ -3946,59 +3946,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi 终端中的 Agent 总能找到 kodosi 命令。"
-          }
-        }
-      }
-    },
-    "Agents in Kodosi terminals and in other terminals find the kodosi command." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agents in Kodosi-Terminals und in anderen Terminals finden den Befehl kodosi."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Οι agents στα τερματικά του Kodosi και σε άλλα τερματικά βρίσκουν την εντολή kodosi."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los agentes de los terminales de Kodosi y de otros terminales encuentran el comando kodosi."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les agents des terminaux Kodosi et des autres terminaux trouvent la commande kodosi."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gli agenti nei terminali di Kodosi e in altri terminali trovano il comando kodosi."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi のターミナルでもほかのターミナルでも、エージェントが kodosi コマンドを使えます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 터미널과 다른 터미널 모두에서 에이전트가 kodosi 명령을 쓸 수 있어요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 终端和其他终端中的 Agent 都能找到 kodosi 命令。"
+            "value" : "Kodosi 终端中的 Agent 随时都能使用 kodosi 命令。"
           }
         }
       }
@@ -5927,6 +5875,58 @@
         }
       }
     },
+    "Changing these restarts Kodosi Browser and reloads its pages." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn du diese änderst, startet Kodosi Browser neu und lädt seine Seiten neu."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αν τις αλλάξετε, το Kodosi Browser ξεκινά ξανά και φορτώνει ξανά τις σελίδες του."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiarlas reinicia Kodosi Browser y vuelve a cargar sus páginas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les modifier redémarre Kodosi Browser et recharge ses pages."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se le cambi, Kodosi Browser si riavvia e ricarica le sue pagine."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変更すると Kodosi Browser が再起動し、ページが再読み込みされます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "바꾸면 Kodosi Browser가 다시 시작되고 페이지를 다시 불러와요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改这些设置会重启 Kodosi Browser 并重新加载其页面。"
+          }
+        }
+      }
+    },
     "Chat" : {
       "localizations" : {
         "de" : {
@@ -7123,54 +7123,54 @@
         }
       }
     },
-    "Closing the window quits Kodosi. Your sessions stop, and start again when Kodosi opens." : {
+    "Closing the window quits Kodosi and stops your sessions until it opens again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Schließen des Fensters beendet Kodosi. Deine Sessions werden beendet und starten wieder, wenn Kodosi öffnet."
+            "value" : "Das Schließen des Fensters beendet Kodosi und stoppt deine Sessions, bis es wieder öffnet."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το κλείσιμο του παραθύρου τερματίζει το Kodosi. Οι συνεδρίες σας σταματούν και ξεκινούν ξανά όταν ανοίξει το Kodosi."
+            "value" : "Το κλείσιμο του παραθύρου τερματίζει το Kodosi και σταματά τις συνεδρίες σας μέχρι να ανοίξει ξανά."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Al cerrar la ventana, Kodosi se cierra. Tus sesiones se detienen y vuelven a iniciarse cuando se abre Kodosi."
+            "value" : "Al cerrar la ventana, Kodosi se cierra y tus sesiones se detienen hasta que vuelva a abrirse."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fermer la fenêtre quitte Kodosi. Vos sessions s'arrêtent et redémarrent à l'ouverture de Kodosi."
+            "value" : "Fermer la fenêtre quitte Kodosi et arrête vos sessions jusqu’à sa réouverture."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se chiudi la finestra, esci da Kodosi. Le tue sessioni si fermano e ripartono quando riapri Kodosi."
+            "value" : "Se chiudi la finestra, esci da Kodosi e le tue sessioni si fermano finché non lo riapri."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ウィンドウを閉じると Kodosi が終了します。セッションは停止し、Kodosi を開くと再び開始されます。"
+            "value" : "ウィンドウを閉じると Kodosi が終了し、もう一度開くまでセッションは止まります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "창을 닫으면 Kodosi가 종료돼요. 세션은 멈추고 Kodosi를 열면 다시 시작돼요."
+            "value" : "창을 닫으면 Kodosi가 종료되고, 다시 열 때까지 세션이 멈춰요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关闭窗口会退出 Kodosi。你的会话将停止，并在 Kodosi 打开时重新启动。"
+            "value" : "关闭窗口会退出 Kodosi，你的会话会停止，直到它再次打开。"
           }
         }
       }
@@ -10269,54 +10269,54 @@
         }
       }
     },
-    "Dosi uses every tool of its agent and does not ask first." : {
+    "Dosi uses all its agent's tools without asking." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi nutzt jedes Tool seines Agents und fragt nicht vorher."
+            "value" : "Dosi nutzt alle Tools seines Agents, ohne zu fragen."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Dosi χρησιμοποιεί κάθε εργαλείο του agent του και δεν ρωτά πρώτα."
+            "value" : "Το Dosi χρησιμοποιεί όλα τα εργαλεία του agent του χωρίς να ρωτά."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi usa todas las herramientas de su agente sin preguntar antes."
+            "value" : "Dosi usa todas las herramientas de su agente sin preguntar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi utilise tous les outils de son agent sans demander la permission."
+            "value" : "Dosi utilise tous les outils de son agent sans demander."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi usa tutti gli strumenti del suo agente senza chiedere il permesso."
+            "value" : "Dosi usa tutti gli strumenti del suo agente senza chiedere."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi はエージェントのすべてのツールを確認なしで使います。"
+            "value" : "Dosi は確認なしでエージェントのすべてのツールを使います。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi는 에이전트의 모든 도구를 먼저 묻지 않고 사용해요."
+            "value" : "Dosi는 묻지 않고 에이전트의 모든 도구를 써요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi 会直接使用其 Agent 的所有工具，事先不会询问。"
+            "value" : "Dosi 会直接使用其 Agent 的所有工具，无需询问。"
           }
         }
       }
@@ -11049,6 +11049,58 @@
         }
       }
     },
+    "Files whose viewer is off show as a preview." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien, deren Ansicht aus ist, erscheinen als Vorschau."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Τα αρχεία των οποίων η προβολή είναι ανενεργή εμφανίζονται ως προεπισκόπηση."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los archivos con su visor desactivado se muestran como vista previa."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fichiers dont la visionneuse est désactivée s’affichent en aperçu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I file con il visualizzatore disattivato appaiono come anteprima."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビューアがオフのファイルはプレビューで表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "뷰어가 꺼진 파일은 미리보기로 보여요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看器关闭的文件会以预览显示。"
+          }
+        }
+      }
+    },
     "Find an issue" : {
       "localizations" : {
         "de" : {
@@ -11487,318 +11539,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld 个网站"
-          }
-        }
-      }
-    },
-    "For Kodosi to control this Mac" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Damit Kodosi diesen Mac steuern kann"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Για να ελέγχει το Kodosi αυτό το Mac"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para que Kodosi controle este Mac"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pour que Kodosi contrôle ce Mac"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Per consentire a Kodosi di controllare questo Mac"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi がこの Mac を操作するのに使います"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi가 이 Mac을 제어하는 데 필요해요"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用于 Kodosi 控制这台 Mac"
-          }
-        }
-      }
-    },
-    "For Kodosi to see this Mac" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Damit Kodosi diesen Mac sehen kann"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Για να βλέπει το Kodosi αυτό το Mac"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para que Kodosi vea este Mac"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pour que Kodosi voie ce Mac"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Per consentire a Kodosi di vedere questo Mac"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi がこの Mac の画面を見るのに使います"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi가 이 Mac을 보는 데 필요해요"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用于 Kodosi 查看这台 Mac"
-          }
-        }
-      }
-    },
-    "For programs in your terminals that change other apps" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Für Programme in deinen Terminals, die andere Apps ändern"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Για προγράμματα στα τερματικά σας που αλλάζουν άλλες εφαρμογές"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para los programas de tus terminales que cambian otras apps"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pour les programmes de vos terminaux qui modifient d'autres apps"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Per i programmi nei tuoi terminali che modificano altre app"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ほかの App を変更するターミナルのプログラムに使います"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "다른 앱을 바꾸는 터미널의 프로그램에 필요해요"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用于终端中更改其他 App 的程序"
-          }
-        }
-      }
-    },
-    "For programs in your terminals that control apps" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Für Programme in deinen Terminals, die Apps steuern"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Για προγράμματα στα τερματικά σας που ελέγχουν εφαρμογές"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para los programas de tus terminales que controlan apps"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pour les programmes de vos terminaux qui contrôlent des apps"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Per i programmi nei tuoi terminali che controllano le app"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App を操作するターミナルのプログラムに使います"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "앱을 제어하는 터미널의 프로그램에 필요해요"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用于终端中控制 App 的程序"
-          }
-        }
-      }
-    },
-    "For programs in your terminals that see the screen" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Für Programme in deinen Terminals, die den Bildschirm sehen"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Για προγράμματα στα τερματικά σας που βλέπουν την οθόνη"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para los programas de tus terminales que ven la pantalla"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pour les programmes de vos terminaux qui voient l’écran"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Per i programmi nei tuoi terminali che vedono lo schermo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "画面を見るターミナルのプログラムに使います"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "화면을 보는 터미널의 프로그램에 필요해요"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用于终端中查看屏幕的程序"
-          }
-        }
-      }
-    },
-    "For the sign-ins of Safari and other browsers" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Für die Anmeldungen von Safari und anderen Browsern"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Για τις συνδέσεις του Safari και άλλων browser"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para los accesos de Safari y otros navegadores"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pour les connexions de Safari et d'autres navigateurs"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Per gli accessi di Safari e di altri browser"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Safari やほかのブラウザのサインイン情報に使います"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Safari와 다른 브라우저의 로그인 정보에 필요해요"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用于 Safari 和其他浏览器的登录信息"
           }
         }
       }
@@ -13779,58 +13519,6 @@
         }
       }
     },
-    "It can then use all your sessions, projects and friends. Approve it only if you hold that device." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Es kann dann alle deine Sessions, Projekte und Freunde nutzen. Gib es nur frei, wenn du dieses Gerät in der Hand hast."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Θα μπορεί έπειτα να χρησιμοποιεί όλες τις συνεδρίες, τα έργα και τους φίλους σας. Εγκρίνετέ την μόνο αν κρατάτε αυτή τη συσκευή."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Luego podrá usar todas tus sesiones, proyectos y amigos. Apruébalo solo si tienes ese dispositivo en tus manos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il pourra alors utiliser l'ensemble de vos sessions, projets et amis. Approuvez-le seulement si vous avez cet appareil en main."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Potrà poi usare tutte le tue sessioni, i tuoi progetti e i tuoi amici. Approvalo solo se hai in mano quel dispositivo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "承認すると、そのデバイスはあなたのすべてのセッション、プロジェクト、フレンドを使えるようになります。そのデバイスが手元にある場合にだけ承認してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "승인하면 그 기기가 내 모든 세션, 프로젝트, 친구를 쓸 수 있어요. 그 기기를 직접 가지고 있을 때만 승인하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "批准后，它可以使用你的所有会话、项目和好友。只有当那台设备在你手中时才批准。"
-          }
-        }
-      }
-    },
     "It can use your sessions and projects now." : {
       "localizations" : {
         "de" : {
@@ -13879,6 +13567,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "它现在可以使用你的会话和项目了。"
+          }
+        }
+      }
+    },
+    "It gets all your sessions, projects and friends. Approve it only if you have that device with you." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es bekommt alle deine Sessions, Projekte und Freunde. Gib es nur frei, wenn du dieses Gerät bei dir hast."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αποκτά όλες τις συνεδρίες, τα έργα και τους φίλους σας. Εγκρίνετέ τη μόνο αν έχετε αυτή τη συσκευή μαζί σας."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tendrá todas tus sesiones, proyectos y amigos. Apruébalo solo si tienes ese dispositivo contigo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il aura accès à toutes vos sessions, à vos projets et à vos amis. Approuvez-le seulement si vous avez cet appareil avec vous."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avrà tutte le tue sessioni, i tuoi progetti e i tuoi amici. Approvalo solo se hai quel dispositivo con te."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "そのデバイスで、あなたのすべてのセッション、プロジェクト、フレンドを使えるようになります。そのデバイスが手元にある場合にだけ承認してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "그 기기에서 내 모든 세션, 프로젝트, 친구를 쓸 수 있게 돼요. 그 기기가 내 곁에 있을 때만 승인하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它将获得你的所有会话、项目和好友。只有当那台设备在你身边时才批准。"
           }
         }
       }
@@ -14403,58 +14143,6 @@
         }
       }
     },
-    "Kodosi Browser starts again when you change one of these, and its open pages load again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi Browser startet neu, wenn du eine dieser Einstellungen änderst, und seine offenen Seiten laden neu."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Kodosi Browser ξεκινά ξανά όταν αλλάζετε μία από αυτές τις ρυθμίσεις, και οι ανοιχτές σελίδες του φορτώνουν ξανά."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi Browser se reinicia cuando cambias una de estas opciones, y sus páginas abiertas se vuelven a cargar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi Browser redémarre quand vous modifiez l'un de ces réglages, et ses pages ouvertes se rechargent."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi Browser si riavvia quando cambi una di queste impostazioni, e le sue pagine aperte si ricaricano."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "どちらかを変更すると Kodosi Browser が再起動し、開いているページが再読み込みされます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 중 하나를 바꾸면 Kodosi Browser가 다시 시작되고 열린 페이지를 다시 불러와요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更改其中任一项时，Kodosi Browser 会重新启动，已打开的页面会重新加载。"
-          }
-        }
-      }
-    },
     "Kodosi asks before it downloads an update." : {
       "localizations" : {
         "de" : {
@@ -14611,58 +14299,6 @@
         }
       }
     },
-    "Kodosi downloads updates and installs them while nobody uses it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi lädt Updates und installiert sie, solange niemand es benutzt."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Kodosi κατεβάζει τις ενημερώσεις και τις εγκαθιστά όταν κανείς δεν το χρησιμοποιεί."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi descarga las actualizaciones y las instala cuando nadie lo usa."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi télécharge les mises à jour et les installe lorsque personne ne l'utilise."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi scarica gli aggiornamenti e li installa quando nessuno lo usa."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi はアップデートをダウンロードし、誰も使っていないときにインストールします。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi는 업데이트를 내려받고, 아무도 사용하지 않을 때 설치해요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 会下载更新，并在无人使用时安装。"
-          }
-        }
-      }
-    },
     "Kodosi encrypts everything in this project end to end." : {
       "localizations" : {
         "de" : {
@@ -14815,6 +14451,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kodosi 已收到你的举报。"
+          }
+        }
+      }
+    },
+    "Kodosi installs updates while nobody is using it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi installiert Updates, während niemand es benutzt."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Kodosi εγκαθιστά ενημερώσεις όταν κανείς δεν το χρησιμοποιεί."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi instala las actualizaciones cuando nadie lo está usando."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi installe les mises à jour quand personne ne l’utilise."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi installa gli aggiornamenti quando nessuno lo usa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi は、誰も使っていないときにアップデートをインストールします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi는 아무도 쓰지 않을 때 업데이트를 설치해요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 会在无人使用时安装更新。"
           }
         }
       }
@@ -15027,54 +14715,54 @@
         }
       }
     },
-    "Kodosi shows the language of macOS, or the one that you choose here." : {
+    "Kodosi uses the language of macOS unless you choose another." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi zeigt die Sprache von macOS oder die, die du hier wählst."
+            "value" : "Kodosi nutzt die Sprache von macOS, außer du wählst eine andere."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi εμφανίζεται στη γλώσσα του macOS ή σε αυτή που επιλέγετε εδώ."
+            "value" : "Το Kodosi χρησιμοποιεί τη γλώσσα του macOS, εκτός αν επιλέξετε άλλη."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi usa el idioma de macOS o el que elijas aquí."
+            "value" : "Kodosi usa el idioma de macOS, salvo que elijas otro."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi utilise la langue de macOS, ou celle que vous choisissez ici."
+            "value" : "Kodosi utilise la langue de macOS, sauf si vous en choisissez une autre."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi usa la lingua di macOS o quella che scegli qui."
+            "value" : "Kodosi usa la lingua di macOS, a meno che tu non ne scelga un’altra."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi は macOS の言語、またはここで選んだ言語で表示されます。"
+            "value" : "Kodosi は macOS の言語を使います。ほかの言語も選べます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi는 macOS 언어나 여기서 고른 언어로 표시돼요."
+            "value" : "Kodosi는 macOS 언어를 써요. 다른 언어를 고를 수도 있어요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi 使用 macOS 的语言，或你在这里选择的语言。"
+            "value" : "Kodosi 使用 macOS 的语言，除非你选择其他语言。"
           }
         }
       }
@@ -15803,6 +15491,318 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "允许我的其他设备查看和控制这台 Mac"
+          }
+        }
+      }
+    },
+    "Lets Kodosi control this Mac" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt Kodosi diesen Mac steuern"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επιτρέπει στο Kodosi να ελέγχει αυτό το Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite a Kodosi controlar este Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permet à Kodosi de contrôler ce Mac"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permette a Kodosi di controllare questo Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi がこの Mac を操作できるようにします"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi가 이 Mac을 제어할 수 있게 해요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让 Kodosi 控制这台 Mac"
+          }
+        }
+      }
+    },
+    "Lets Kodosi copy sign-ins from Safari and other browsers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt Kodosi Anmeldungen aus Safari und anderen Browsern kopieren"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επιτρέπει στο Kodosi να αντιγράφει συνδέσεις από το Safari και άλλους browser"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite a Kodosi copiar accesos de Safari y otros navegadores"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permet à Kodosi de copier les connexions de Safari et d’autres navigateurs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permette a Kodosi di copiare gli accessi da Safari e altri browser"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi が Safari やほかのブラウザのサインイン情報をコピーできるようにします"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi가 Safari와 다른 브라우저의 로그인 정보를 복사할 수 있게 해요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让 Kodosi 从 Safari 和其他浏览器复制登录信息"
+          }
+        }
+      }
+    },
+    "Lets Kodosi see this Mac's screen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt Kodosi den Bildschirm dieses Mac sehen"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επιτρέπει στο Kodosi να βλέπει την οθόνη αυτού του Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite a Kodosi ver la pantalla de este Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permet à Kodosi de voir l’écran de ce Mac"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permette a Kodosi di vedere lo schermo di questo Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi がこの Mac の画面を見られるようにします"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi가 이 Mac의 화면을 볼 수 있게 해요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让 Kodosi 查看这台 Mac 的屏幕"
+          }
+        }
+      }
+    },
+    "Lets programs in your terminals change other apps" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt Programme in deinen Terminals andere Apps ändern"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επιτρέπει στα προγράμματα στα τερματικά σας να αλλάζουν άλλες εφαρμογές"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite a los programas de tus terminales cambiar otras apps"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permet aux programmes de vos terminaux de modifier d’autres apps"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permette ai programmi nei tuoi terminali di modificare altre app"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ターミナルのプログラムがほかの App を変更できるようにします"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터미널의 프로그램이 다른 앱을 바꿀 수 있게 해요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让终端中的程序更改其他 App"
+          }
+        }
+      }
+    },
+    "Lets programs in your terminals control apps" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt Programme in deinen Terminals Apps steuern"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επιτρέπει στα προγράμματα στα τερματικά σας να ελέγχουν εφαρμογές"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite a los programas de tus terminales controlar apps"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permet aux programmes de vos terminaux de contrôler des apps"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permette ai programmi nei tuoi terminali di controllare le app"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ターミナルのプログラムが App を操作できるようにします"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터미널의 프로그램이 앱을 제어할 수 있게 해요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让终端中的程序控制 App"
+          }
+        }
+      }
+    },
+    "Lets programs in your terminals see the screen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt Programme in deinen Terminals den Bildschirm sehen"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επιτρέπει στα προγράμματα στα τερματικά σας να βλέπουν την οθόνη"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite a los programas de tus terminales ver la pantalla"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permet aux programmes de vos terminaux de voir l’écran"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permette ai programmi nei tuoi terminali di vedere lo schermo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ターミナルのプログラムが画面を見られるようにします"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터미널의 프로그램이 화면을 볼 수 있게 해요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让终端中的程序查看屏幕"
           }
         }
       }
@@ -19759,58 +19759,6 @@
         }
       }
     },
-    "Off removes Dosi from this computer." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "„Aus“ entfernt Dosi von diesem Computer."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Η απενεργοποίηση αφαιρεί το Dosi από αυτόν τον υπολογιστή."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Al desactivarlo, Dosi se quita de este ordenador."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Désactiver retire Dosi de cet ordinateur."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se lo disattivi, Dosi viene rimosso da questo computer."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "オフにすると、このコンピュータから Dosi が削除されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "끄면 이 컴퓨터에서 Dosi가 제거돼요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭后会从这台电脑上移除 Dosi。"
-          }
-        }
-      }
-    },
     "Offline" : {
       "localizations" : {
         "de" : {
@@ -20067,6 +20015,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在新手机上打开 Kodosi 并登录，然后选择“扫描电脑上的二维码”。"
+          }
+        }
+      }
+    },
+    "On this computer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem Computer"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Σε αυτόν τον υπολογιστή"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En este ordenador"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur cet ordinateur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su questo computer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このコンピュータで"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 컴퓨터에서"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这台电脑上"
           }
         }
       }
@@ -21943,6 +21943,58 @@
         }
       }
     },
+    "Programs in your terminals do not get these permissions. The menu bar shows who is watching, with a button to stop." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programme in deinen Terminals bekommen diese Berechtigungen nicht. Die Menüleiste zeigt, wer zusieht, mit einer Taste zum Beenden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Τα προγράμματα στα τερματικά σας δεν παίρνουν αυτές τις άδειες. Η γραμμή μενού δείχνει ποιος παρακολουθεί, με ένα κουμπί για διακοπή."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los programas de tus terminales no reciben estos permisos. La barra de menús muestra quién está mirando, con un botón para parar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les programmes de vos terminaux n’obtiennent pas ces autorisations. La barre des menus indique qui regarde, avec un bouton pour arrêter."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I programmi nei tuoi terminali non ricevono queste autorizzazioni. La barra dei menu mostra chi sta guardando, con un pulsante per interrompere."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ターミナルのプログラムには、これらのアクセス権は与えられません。見ている人はメニューバーに表示され、停止ボタンもあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터미널의 프로그램은 이 권한을 갖지 않아요. 메뉴 막대에 보고 있는 사람과 중지 버튼이 표시돼요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "终端中的程序不会获得这些权限。菜单栏会显示谁在观看，并提供停止按钮。"
+          }
+        }
+      }
+    },
     "Programs in your terminals have the permissions that you give Kodosi." : {
       "localizations" : {
         "de" : {
@@ -22619,58 +22671,6 @@
         }
       }
     },
-    "Quit Kodosi and open it again to show %@." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Beende Kodosi und öffne es erneut, um es auf %@ anzuzeigen."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Κλείστε και ανοίξτε ξανά το Kodosi για αλλαγή σε %@."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cierra Kodosi y vuelve a abrirlo para verlo en %@."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quittez Kodosi et rouvrez-le pour l'afficher en %@."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiudi Kodosi e riaprilo per vederlo in %@."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ で表示するには、Kodosi を終了してもう一度開いてください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@(으)로 보려면 Kodosi를 종료하고 다시 여세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "退出并重新打开 Kodosi，即可切换为 %@。"
-          }
-        }
-      }
-    },
     "Quit Kodosi?" : {
       "localizations" : {
         "de" : {
@@ -22719,6 +22719,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "退出 Kodosi？"
+          }
+        }
+      }
+    },
+    "Quit and reopen Kodosi to switch to %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beende Kodosi und öffne es erneut, um zu %@ zu wechseln."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Κλείστε και ανοίξτε ξανά το Kodosi για αλλαγή σε %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cierra Kodosi y vuelve a abrirlo para cambiar a %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quittez Kodosi et rouvrez-le pour passer en %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiudi Kodosi e riaprilo per passare a %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ に切り替えるには、Kodosi を終了してもう一度開いてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@(으)로 바꾸려면 Kodosi를 종료하고 다시 여세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出并重新打开 Kodosi，即可切换为 %@。"
           }
         }
       }
@@ -25271,54 +25323,54 @@
         }
       }
     },
-    "Sends Google a code of each form to learn what its fields are for" : {
+    "Sends Google a code for each form to help fill it in" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sendet Google einen Code jedes Formulars, um zu erfahren, wofür seine Felder da sind"
+            "value" : "Sendet Google einen Code für jedes Formular, um beim Ausfüllen zu helfen"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Στέλνει στην Google έναν κωδικό κάθε φόρμας, για να μάθει σε τι χρησιμεύουν τα πεδία της"
+            "value" : "Στέλνει στην Google έναν κωδικό για κάθε φόρμα, για να βοηθά στη συμπλήρωσή της"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Envía a Google un código de cada formulario para saber para qué sirven sus campos"
+            "value" : "Envía a Google un código de cada formulario para ayudar a rellenarlo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Envoie à Google un code de chaque formulaire pour savoir à quoi servent ses champs"
+            "value" : "Envoie à Google un code pour chaque formulaire afin d’aider à le remplir"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Invia a Google un codice di ogni modulo per sapere a cosa servono i suoi campi"
+            "value" : "Invia a Google un codice per ogni modulo per aiutare a compilarlo"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "各フォームのコードを Google に送り、各欄の用途を調べます"
+            "value" : "入力しやすくするため、各フォームのコードを Google に送ります"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "각 양식의 코드를 Google에 보내 입력란의 용도를 알아내요"
+            "value" : "입력을 돕기 위해 각 양식의 코드를 Google에 보내요"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "向 Google 发送每个表单的代码，以了解其各字段的用途"
+            "value" : "向 Google 发送每个表单的代码，帮助填写表单"
           }
         }
       }
@@ -27585,6 +27637,58 @@
         }
       }
     },
+    "Shows documents as printed pages" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt Dokumente als gedruckte Seiten"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δείχνει τα έγγραφα ως τυπωμένες σελίδες"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra los documentos como páginas impresas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiche les documents comme des pages imprimées"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra i documenti come pagine stampate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書類を印刷したページのように表示します"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "문서를 인쇄된 페이지처럼 보여줘요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以打印页面的样式显示文档"
+          }
+        }
+      }
+    },
     "Shows the session beside its canvas" : {
       "localizations" : {
         "de" : {
@@ -28261,158 +28365,106 @@
         }
       }
     },
-    "Sites forget you in your private sessions on this Mac. Their open pages load again." : {
+    "Sites forget you in your private sessions on this Mac, and open pages reload." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Websites vergessen dich in deinen privaten Sessions auf diesem Mac. Ihre offenen Seiten laden neu."
+            "value" : "Websites vergessen dich in deinen privaten Sessions auf diesem Mac, und offene Seiten laden neu."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Οι ιστότοποι σας ξεχνούν στις ιδιωτικές συνεδρίες σας σε αυτό το Mac. Οι ανοιχτές σελίδες τους φορτώνουν ξανά."
+            "value" : "Οι ιστότοποι σας ξεχνούν στις ιδιωτικές συνεδρίες σας σε αυτό το Mac, και οι ανοιχτές σελίδες φορτώνουν ξανά."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los sitios te olvidan en tus sesiones privadas de este Mac. Sus páginas abiertas se vuelven a cargar."
+            "value" : "Los sitios te olvidan en tus sesiones privadas de este Mac, y las páginas abiertas se vuelven a cargar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les sites vous oublient dans vos sessions privées sur ce Mac. Leurs pages ouvertes se rechargent."
+            "value" : "Les sites vous oublient dans vos sessions privées sur ce Mac, et les pages ouvertes se rechargent."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I siti si dimenticano di te nelle tue sessioni private su questo Mac. Le loro pagine aperte si ricaricano."
+            "value" : "I siti si dimenticano di te nelle tue sessioni private su questo Mac, e le pagine aperte si ricaricano."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この Mac のプライベートなセッションで、サイトからサインアウトした状態になります。開いているページは再読み込みされます。"
+            "value" : "この Mac のプライベートなセッションでサイトからサインアウトした状態になり、開いているページは再読み込みされます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 Mac의 비공개 세션에서 사이트 로그인이 풀려요. 열린 페이지는 다시 불러와요."
+            "value" : "이 Mac의 비공개 세션에서 사이트 로그인이 풀리고, 열린 페이지는 다시 불러와요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这台 Mac 上你的私有会话中的网站将不再记得你。已打开的页面会重新加载。"
+            "value" : "这台 Mac 上你的私有会话中的网站将不再记得你，已打开的页面会重新加载。"
           }
         }
       }
     },
-    "Sites shown inside a page, such as YouTube or Google, know you there" : {
+    "Sites inside a page, like a YouTube video, recognize you" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Websites, die in einer Seite erscheinen, etwa YouTube oder Google, erkennen dich dort"
+            "value" : "Websites in einer Seite, etwa ein YouTube-Video, erkennen dich"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Οι ιστότοποι που εμφανίζονται μέσα σε μια σελίδα, όπως το YouTube ή η Google, σας αναγνωρίζουν εκεί"
+            "value" : "Οι ιστότοποι μέσα σε μια σελίδα, όπως ένα βίντεο YouTube, σας αναγνωρίζουν"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los sitios que aparecen dentro de una página, como YouTube o Google, te reconocen allí"
+            "value" : "Los sitios dentro de una página, como un vídeo de YouTube, te reconocen"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les sites affichés dans une page, comme YouTube ou Google, vous y reconnaissent"
+            "value" : "Les sites intégrés à une page, comme une vidéo YouTube, vous reconnaissent"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I siti mostrati dentro una pagina, come YouTube o Google, ti riconoscono lì"
+            "value" : "I siti dentro una pagina, come un video di YouTube, ti riconoscono"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ページ内に表示される YouTube や Google などのサイトが、そこであなたを識別します"
+            "value" : "YouTube の動画など、ページ内のサイトがあなたを識別します"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "페이지 안에 표시되는 YouTube나 Google 같은 사이트가 그곳에서 사용자를 알아봐요"
+            "value" : "YouTube 동영상처럼 페이지 안의 사이트가 나를 알아봐요"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "页面中显示的网站（如 YouTube 或 Google）会在那里认出你"
-          }
-        }
-      }
-    },
-    "Sites then know you in your private sessions on this Mac. Passkeys and sign-ins bound to a device stay in their own browser." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Websites kennen dich dann in deinen privaten Sessions auf diesem Mac. Passkeys und gerätegebundene Anmeldungen bleiben in ihrem eigenen Browser."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Οι ιστότοποι θα σας αναγνωρίζουν στις ιδιωτικές συνεδρίες σας σε αυτό το Mac. Τα passkeys και οι συνδέσεις που δεσμεύονται σε συσκευή μένουν στον δικό τους browser."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Así los sitios te reconocen en tus sesiones privadas de este Mac. Las llaves de acceso y otros accesos ligados a un dispositivo se quedan en su propio navegador."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les sites vous reconnaissent alors dans vos sessions privées sur ce Mac. Les clés d'accès et les connexions liées à un appareil restent dans leur propre navigateur."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Così i siti ti riconoscono nelle tue sessioni private su questo Mac. Le passkey e gli accessi legati a un dispositivo restano nel loro browser."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この Mac のプライベートなセッションで、サイトにサインインした状態になります。パスキーやデバイスに紐づくサインインは、元のブラウザに残ります。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "그러면 이 Mac의 비공개 세션에서도 사이트에 로그인된 상태가 돼요. 패스키와 기기에 묶인 로그인은 원래 브라우저에 남아요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这样，网站会在你这台 Mac 上的私有会话中认出你。通行密钥和绑定设备的登录信息会留在原浏览器中。"
+            "value" : "页面中的网站（如 YouTube 视频）会认出你"
           }
         }
       }
@@ -30035,106 +30087,54 @@
         }
       }
     },
-    "The canvas opens only when you open it. Its keys show what is new." : {
+    "The canvas opens when an agent shows or changes something on it, unless you closed it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Canvas öffnet sich nur, wenn du es öffnest. Seine Schaltflächen zeigen, was neu ist."
+            "value" : "Das Canvas öffnet sich, wenn ein Agent darauf etwas zeigt oder ändert, außer du hast es geschlossen."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το canvas ανοίγει μόνο όταν το ανοίγετε εσείς. Τα κουμπιά του δείχνουν τι είναι νέο."
+            "value" : "Το canvas ανοίγει όταν ένας agent δείχνει ή αλλάζει κάτι σε αυτό, εκτός αν το κλείσατε."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El lienzo solo se abre cuando lo abres tú. Sus botones muestran lo nuevo."
+            "value" : "El lienzo se abre cuando un agente muestra o cambia algo en él, salvo que lo hayas cerrado."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le canvas ne s'ouvre que lorsque vous l'ouvrez. Ses boutons montrent ce qui est nouveau."
+            "value" : "Le canvas s’ouvre quand un agent y montre ou modifie quelque chose, sauf si vous l’avez fermé."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il canvas si apre solo quando lo apri tu. I suoi pulsanti mostrano le novità."
+            "value" : "Il canvas si apre quando un agente vi mostra o cambia qualcosa, a meno che tu non l’abbia chiuso."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "キャンバスは自分で開いたときだけ開きます。新しいものはボタンに表示されます。"
+            "value" : "エージェントがキャンバスに何かを表示したり変更したりすると開きます。自分で閉じた場合は開きません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "캔버스는 직접 열 때만 열려요. 새로운 내용은 버튼에 표시돼요."
+            "value" : "에이전트가 캔버스에 무언가를 보여 주거나 바꾸면 열려요. 직접 닫았다면 열리지 않아요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "画布只在你打开它时才会打开。它的按钮会显示新内容。"
-          }
-        }
-      }
-    },
-    "The canvas opens when the agent shows something on it. A change of a file or the browser on it opens it too, unless you closed it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Canvas öffnet sich, wenn der Agent etwas darauf zeigt. Auch eine Änderung einer Datei oder des Browsers darauf öffnet es, außer du hast es geschlossen."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το canvas ανοίγει όταν ο agent δείχνει κάτι σε αυτό. Το ανοίγει επίσης μια αλλαγή σε ένα αρχείο ή στον browser του, εκτός αν το κλείσατε."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El lienzo se abre cuando el agente muestra algo en él. También lo abre un cambio en un archivo o en el navegador del lienzo, salvo que lo hayas cerrado."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le canvas s'ouvre quand l'agent y montre quelque chose. Une modification d'un fichier ou du navigateur du canvas l'ouvre aussi, sauf si vous l'avez fermé."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il canvas si apre quando l'agente vi mostra qualcosa. Lo apre anche una modifica di un file o del browser del canvas, a meno che tu non l'abbia chiuso."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "エージェントがキャンバスに何かを表示すると、キャンバスが開きます。キャンバス上のファイルやブラウザが変わったときも開きますが、自分で閉じた場合は開きません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "에이전트가 캔버스에 무언가를 보여 주면 캔버스가 열려요. 캔버스의 파일이나 브라우저가 바뀌어도 열리지만, 직접 닫았다면 열리지 않아요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agent 在画布上展示内容时，画布会打开。画布上的文件或浏览器有变化时也会打开，除非你已将它关闭。"
+            "value" : "Agent 在画布上展示或更改内容时，画布会打开，除非你已将它关闭。"
           }
         }
       }
@@ -31461,6 +31461,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "标题"
+          }
+        }
+      }
+    },
+    "To use kodosi in other terminals, add %@ to your PATH." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um kodosi in anderen Terminals zu nutzen, füge %@ zu deinem PATH hinzu."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Για να χρησιμοποιείτε το kodosi σε άλλα τερματικά, προσθέστε το %@ στο PATH σας."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para usar kodosi en otros terminales, añade %@ a tu PATH."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour utiliser kodosi dans d’autres terminaux, ajoutez %@ à votre PATH."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per usare kodosi in altri terminali, aggiungi %@ al tuo PATH."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのターミナルで kodosi を使うには、PATH に %@ を追加してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 터미널에서 kodosi를 쓰려면 PATH에 %@을(를) 추가하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要在其他终端使用 kodosi，请将 %@ 添加到你的 PATH。"
           }
         }
       }
@@ -33129,158 +33181,54 @@
         }
       }
     },
-    "When a viewer is off, the canvas shows a preview of its files." : {
+    "When an agent needs you, finishes or fails" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn eine Ansicht aus ist, zeigt das Canvas eine Vorschau ihrer Dateien."
+            "value" : "Wenn ein Agent dich braucht, fertig ist oder fehlschlägt"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Όταν μια προβολή είναι ανενεργή, το canvas δείχνει προεπισκόπηση των αρχείων της."
+            "value" : "Όταν ένας agent σας χρειάζεται, τελειώνει ή αποτυγχάνει"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si un visor está desactivado, el lienzo muestra una vista previa de sus archivos."
+            "value" : "Cuando un agente te necesita, termina o falla"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quand une visionneuse est désactivée, le canvas affiche un aperçu de ses fichiers."
+            "value" : "Quand un agent a besoin de vous, termine ou échoue"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quando un visualizzatore è disattivato, il canvas mostra un'anteprima dei suoi file."
+            "value" : "Quando un agente ha bisogno di te, finisce o non riesce"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ビューアがオフのときは、キャンバスにファイルのプレビューが表示されます。"
+            "value" : "エージェントがあなたを必要とするとき、完了したとき、失敗したとき"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "뷰어가 꺼져 있으면 캔버스에 파일 미리보기가 표시돼요."
+            "value" : "에이전트가 나를 필요로 하거나, 끝나거나, 실패할 때"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "查看器关闭时，画布会显示其文件的预览。"
-          }
-        }
-      }
-    },
-    "When an agent waits or finishes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wenn ein Agent wartet oder fertig ist"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Όταν ένας agent περιμένει ή τελειώνει"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cuando un agente espera o termina"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quand un agent attend ou termine"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quando un agente attende o finisce"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "エージェントが待機したり完了したりしたとき"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "에이전트가 기다리거나 끝날 때"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "当 Agent 等待或完成时"
-          }
-        }
-      }
-    },
-    "When off, the text fits the canvas" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wenn aus, passt sich der Text dem Canvas an"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Όταν είναι ανενεργό, το κείμενο προσαρμόζεται στο canvas"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Si está desactivado, el texto se ajusta al lienzo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Désactivé, le texte s'adapte au canvas"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se disattivato, il testo si adatta al canvas"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "オフにすると、テキストがキャンバスの幅に合わせて表示されます"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "끄면 텍스트가 캔버스 너비에 맞춰져요"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭后，文本会适应画布宽度"
+            "value" : "Agent 需要你、完成或失败时"
           }
         }
       }
@@ -33597,6 +33545,58 @@
         }
       }
     },
+    "You open the canvas yourself. Its keys show what is new." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du öffnest das Canvas selbst. Seine Schaltflächen zeigen, was neu ist."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ανοίγετε το canvas μόνοι σας. Τα κουμπιά του δείχνουν τι είναι νέο."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abres el lienzo tú. Sus botones muestran lo nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous ouvrez le canvas vous-même. Ses boutons montrent ce qui est nouveau."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apri il canvas tu stesso. I suoi pulsanti mostrano le novità."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャンバスは自分で開きます。新しいものはボタンに表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "캔버스는 직접 열어요. 새로운 내용은 버튼에 표시돼요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画布由你自己打开。它的按钮会显示新内容。"
+          }
+        }
+      }
+    },
     "You see it here before you resume it." : {
       "localizations" : {
         "de" : {
@@ -33805,54 +33805,54 @@
         }
       }
     },
-    "Your phone and your other computers can show this Mac's screen on the canvas of its sessions." : {
+    "Your phone and other computers can show this Mac's screen on the canvas." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dein Telefon und deine anderen Computer können den Bildschirm dieses Mac im Canvas seiner Sessions zeigen."
+            "value" : "Dein Telefon und deine anderen Computer können den Bildschirm dieses Mac im Canvas zeigen."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το τηλέφωνό σας και οι άλλοι υπολογιστές σας μπορούν να εμφανίζουν την οθόνη αυτού του Mac στο canvas των συνεδριών του."
+            "value" : "Το τηλέφωνό σας και οι άλλοι υπολογιστές σας μπορούν να δείχνουν την οθόνη αυτού του Mac στο canvas."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tu teléfono y tus otros ordenadores pueden mostrar la pantalla de este Mac en el lienzo de sus sesiones."
+            "value" : "Tu teléfono y tus otros ordenadores pueden mostrar la pantalla de este Mac en el lienzo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Votre téléphone et vos autres ordinateurs peuvent afficher l’écran de ce Mac sur le canvas de ses sessions."
+            "value" : "Votre téléphone et vos autres ordinateurs peuvent afficher l’écran de ce Mac sur le canvas."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il tuo telefono e gli altri tuoi computer possono mostrare lo schermo di questo Mac nel canvas delle sue sessioni."
+            "value" : "Il tuo telefono e gli altri tuoi computer possono mostrare lo schermo di questo Mac nel canvas."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "スマートフォンやほかのコンピュータで、この Mac のセッションのキャンバスにこの Mac の画面を表示できます。"
+            "value" : "スマートフォンやほかのコンピュータで、この Mac の画面をキャンバスに表示できます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "휴대폰과 다른 컴퓨터에서 이 Mac 세션의 캔버스에 이 Mac의 화면을 보여 줄 수 있어요."
+            "value" : "휴대폰과 다른 컴퓨터에서 이 Mac의 화면을 캔버스에 보여 줄 수 있어요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的手机和其他电脑可以在这台 Mac 的会话画布上显示它的屏幕。"
+            "value" : "你的手机和其他电脑可以在画布上显示这台 Mac 的屏幕。"
           }
         }
       }

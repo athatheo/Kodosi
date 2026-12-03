@@ -86,7 +86,7 @@ ColumnLayout {
             const folder = Models.Account.credentialFolder;
             switch (Models.Account.credentialStore) {
             case "keychain":
-                return qsTr("Kodosi keeps your sign-in in the keychain (Secret Service).");
+                return qsTr("Kodosi keeps your sign-in in the system keychain.");
             case "privateFile":
                 return qsTr("Kodosi keeps your sign-in in private files in %1.").arg(folder);
             case "protectedFile":
@@ -182,8 +182,8 @@ ColumnLayout {
             tint: "#3f7fbf"
             title: qsTr("Language")
             subtitle: Models.DesktopSettings.nextLanguage !== Models.DesktopSettings.currentLanguage
-                ? qsTr("Quit Kodosi and open it again to show %1.").arg(Models.DesktopSettings.languageName(Models.DesktopSettings.nextLanguage))
-                : qsTr("Kodosi shows the language of your system, or the one that you choose here.")
+                ? qsTr("Quit and reopen Kodosi to switch to %1.").arg(Models.DesktopSettings.languageName(Models.DesktopSettings.nextLanguage))
+                : qsTr("Kodosi uses the language of your system unless you choose another.")
 
             KPicker {
                 objectName: "settings.language"
@@ -219,7 +219,7 @@ ColumnLayout {
             tint: KodosiTheme.tileGreen
             title: qsTr("Update automatically")
             subtitle: Models.DesktopSettings.updatesAutomatically
-                ? qsTr("Kodosi installs updates by itself while nobody uses it.")
+                ? qsTr("Kodosi installs updates while nobody is using it.")
                 : qsTr("Kodosi installs updates when you restart it.")
 
             KSwitch {
@@ -239,7 +239,7 @@ ColumnLayout {
             iconName: "bell"
             tint: KodosiTheme.tileRed
             title: qsTr("Notifications")
-            subtitle: qsTr("When an agent waits for you, finishes or fails")
+            subtitle: qsTr("When an agent needs you, finishes or fails")
 
             KSwitch {
                 Accessible.id: objectName
@@ -259,8 +259,8 @@ ColumnLayout {
             tint: KodosiTheme.tileOrange
             title: qsTr("Open the canvas by itself")
             subtitle: Models.DesktopSettings.opensCanvas
-                ? qsTr("The canvas opens when the agent shows something on it. A change of a file or the browser on it opens it too, unless you closed it.")
-                : qsTr("The canvas opens only when you open it. Its keys show what is new.")
+                ? qsTr("The canvas opens when an agent shows or changes something on it, unless you closed it.")
+                : qsTr("You open the canvas yourself. Its keys show what is new.")
 
             KSwitch {
                 Accessible.id: objectName
@@ -280,8 +280,8 @@ ColumnLayout {
             tint: "#54433a"
             title: qsTr("Quit Kodosi")
             subtitle: Models.ApplicationLifecycle.hostForeground
-                ? qsTr("Your sessions keep running in the kodosi host command.")
-                : qsTr("Sessions stop. They start again when Kodosi opens.")
+                ? qsTr("Your sessions keep running after Kodosi quits.")
+                : qsTr("Your sessions stop until Kodosi opens again.")
 
             KButton {
                 Accessible.id: objectName
@@ -304,7 +304,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: !root.inBrowser && sharing.available === true
         title: qsTr("Screen")
-        footer: qsTr("While someone watches, Kodosi shows who, with a way to stop.")
+        footer: qsTr("Kodosi shows who is watching and lets you stop it.")
 
         ListRow {
             iconName: "display"

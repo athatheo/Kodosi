@@ -17,7 +17,7 @@ struct TerminalSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             TerminalPreview(family: TerminalAppearance.fontFamily, size: CGFloat(size.points), lineHeight: 1.1, blinks: false)
-            ListGroup(footer: "Larger text gives a terminal fewer columns while you type in it here.") {
+            ListGroup(footer: "Larger text fits fewer characters on each line.") {
                 ListRow(String(localized: "Appearance"), symbol: .appearance, tint: TileTint.graphite) {
                     SegmentedPill(selection: $themePreference, options: [
                         SegmentOption(value: ThemePreference.system.rawValue, title: String(localized: "Auto")),
@@ -138,7 +138,7 @@ struct NotificationsSection: View {
         ListGroup(title: "Notifications") {
             SwitchRow(String(localized: "Your sessions"),
                       subtitle: denied ? String(localized: "Turn on notifications for Kodosi in Settings")
-                          : String(localized: "When one waits for you, finishes or fails"),
+                          : String(localized: "When an agent needs you, finishes or fails"),
                       symbol: .bell, tint: TileTint.orange,
                       isOn: Binding(get: { model.push.enabled && !denied }, set: { on in
                           if on, denied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {

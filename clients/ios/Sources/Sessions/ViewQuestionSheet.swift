@@ -23,7 +23,7 @@ struct ViewQuestionSheet: View {
                         option(.terminal)
                         option(.chat)
                     }
-                    ListGroup(footer: "You can change it later when you start a session.") {
+                    ListGroup(footer: "You can change it later in Settings.") {
                         Toggle(isOn: $always) { Text("Make this my default for every agent") }
                             .toggleStyle(KodosiSwitchStyle())
                             .padding(.horizontal, 14).padding(.vertical, 8)

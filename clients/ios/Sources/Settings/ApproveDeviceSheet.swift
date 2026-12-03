@@ -73,7 +73,7 @@ struct ApproveDeviceSheet: View {
                 .accessibilityIdentifier("settings.devices.confirmApprove")
             Button("Cancel", role: .cancel) { account.finishApproval() }
         } message: {
-            Text("It can then use all your sessions, projects and friends. Approve it only if you hold that device.")
+            Text("It gets all your sessions, projects and friends. Approve it only if you have that device with you.")
         }
         .onDisappear { account.finishApproval() }
     }

@@ -107,7 +107,7 @@ data class LauncherState(
     val loaded: Boolean = false,
     val agents: List<AgentInfo> = emptyList(),
     val agent: String? = null,
-    val pick: AgentPick? = null,
+    val picks: List<AgentPick> = emptyList(),
     val viewChosen: Boolean = false,
     val models: List<AgentModel> = emptyList(),
     val modelsLoaded: Boolean = false,
@@ -118,6 +118,16 @@ data class LauncherState(
     val readingUsage: Boolean = false
 ) {
     val loadingUsage: Boolean get() = readingUsage && !usageRead
+
+    val pick: AgentPick? get() = picks.firstOrNull { it.agent == agent }
+
+    /** The views that the agents with a chat open in, none until the person chose them, when a start still asks. */
+    val views: Set<Boolean>
+        get() = if (viewChosen) {
+            agents.filter { it.chat }.map { info -> picks.firstOrNull { it.agent == info.agent }?.chat == true }.toSet()
+        } else {
+            emptySet()
+        }
 
     val levels: List<String> get() = models.levels(pick?.model, efforts)
 
@@ -131,7 +141,6 @@ data class LauncherState(
 class Launcher(private val commands: CommandSink, val computer: String) {
     val state: StateFlow<LauncherState>
         field = MutableStateFlow(LauncherState())
-    private var picks: List<AgentPick> = emptyList()
     private var changes = 0
     private var listed: TimeMark? = null
 
@@ -185,7 +194,6 @@ class Launcher(private val commands: CommandSink, val computer: String) {
         state.update {
             it.copy(
                 agent = agent,
-                pick = picks.firstOrNull { pick -> pick.agent == agent },
                 models = emptyList(),
                 efforts = emptyList(),
                 modelsLoaded = agent == null
@@ -205,9 +213,13 @@ class Launcher(private val commands: CommandSink, val computer: String) {
 
     suspend fun choose(pick: AgentPick) {
         val asOf = ++changes
-        val saved = picks.firstOrNull { it.agent == pick.agent }
-        state.update { it.copy(pick = pick, viewChosen = it.viewChosen || pick.chat != (saved?.chat == true)) }
-        picks = picks.filter { it.agent != pick.agent } + pick
+        state.update {
+            val saved = it.picks.firstOrNull { saved -> saved.agent == pick.agent }
+            it.copy(
+                picks = it.picks.filter { saved -> saved.agent != pick.agent } + pick,
+                viewChosen = it.viewChosen || pick.chat != (saved?.chat == true)
+            )
+        }
         val choice = commands.request(
             "provider.choose",
             fields(
@@ -220,11 +232,15 @@ class Launcher(private val commands: CommandSink, val computer: String) {
 
     suspend fun chooseView(chat: Boolean) {
         val asOf = ++changes
-        val chats = state.value.agents.filter { it.chat }.map { it.agent }
-        picks = picks.filter { it.agent !in chats } + chats.map { agent ->
-            (picks.firstOrNull { it.agent == agent } ?: AgentPick(agent)).copy(chat = chat)
+        state.update {
+            val chats = it.agents.filter { info -> info.chat }.map { info -> info.agent }
+            it.copy(
+                picks = it.picks.filter { pick -> pick.agent !in chats } + chats.map { agent ->
+                    (it.picks.firstOrNull { pick -> pick.agent == agent } ?: AgentPick(agent)).copy(chat = chat)
+                },
+                viewChosen = true
+            )
         }
-        state.update { it.copy(pick = picks.firstOrNull { pick -> pick.agent == it.agent }, viewChosen = true) }
         val choice = commands.request(
             "provider.choose",
             fields(
@@ -237,10 +253,7 @@ class Launcher(private val commands: CommandSink, val computer: String) {
 
     private fun adopt(choice: AgentChoice, asOf: Int) {
         if (asOf != changes) return
-        picks = choice.picks
-        state.update {
-            it.copy(pick = picks.firstOrNull { pick -> pick.agent == it.agent }, viewChosen = choice.viewChosen)
-        }
+        state.update { it.copy(picks = choice.picks, viewChosen = choice.viewChosen) }
     }
 
     suspend fun folders(path: String? = null): FolderList {

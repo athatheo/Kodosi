@@ -80,10 +80,10 @@ ColumnLayout {
         }
         EmptyState {
             Layout.fillWidth: true
-            title: root.waiting ? qsTr("Scan or type this code on a device that you use") : qsTr("Approve this computer")
+            title: root.waiting ? qsTr("Scan or type this code on one of your devices") : qsTr("Approve this computer")
             message: root.waiting ? qsTr("On that device, open Settings and choose Add a device.")
                 : root.resetWaits ? qsTr("This computer can start fresh after %1. Until then, your other devices can stop it. If you still have one of them, approve this computer with it instead, and keep your friends and projects.").arg(root.readyAt())
-                : qsTr("A device that you use must approve this computer one time.")
+                : qsTr("One of your devices must approve this computer once.")
         }
         ScanCode {
             Layout.alignment: Qt.AlignHCenter
@@ -472,7 +472,7 @@ ColumnLayout {
 
         PlainLabel {
             color: KodosiTheme.inkMuted
-            text: qsTr("It can then use all your sessions, projects and friends. Approve it only if you hold that device.")
+            text: qsTr("It gets all your sessions, projects and friends. Approve it only if you have that device with you.")
             width: 380
             wrapMode: Text.WordWrap
         }
@@ -576,8 +576,8 @@ ColumnLayout {
             width: 340
             color: KodosiTheme.inkMuted
             text: revoke.removesRecoveryKey ? qsTr("The recovery key stops working. You can make a new one.")
-                : Models.Devices.hasRecoveryKey ? qsTr("It loses your account and the sessions shared with you. If it was lost or stolen, also make a new recovery key.")
-                : qsTr("It loses your account and the sessions shared with you.")
+                : Models.Devices.hasRecoveryKey ? qsTr("It loses access until you approve it again. Kodosi does not undo what it already did. If it was lost or stolen, also make a new recovery key.")
+                : qsTr("It loses access until you approve it again. Kodosi does not undo what it already did.")
             wrapMode: Text.WordWrap
         }
     }

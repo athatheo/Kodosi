@@ -46,7 +46,7 @@ ColumnLayout {
             iconName: "pages"
             tint: KodosiTheme.tileTeal
             title: qsTr("Pages")
-            subtitle: qsTr("When off, the text fits the canvas")
+            subtitle: qsTr("Shows documents as printed pages")
         }
         Choice {
             visible: root.viewers.documents === true
@@ -100,7 +100,7 @@ ColumnLayout {
     }
     ListGroup {
         Layout.fillWidth: true
-        footer: qsTr("When a viewer is off, you save a copy of its files or open them in their own app.")
+        footer: qsTr("Files whose viewer is off can be saved or opened in their own app.")
 
         Choice {
             name: "pdfs"

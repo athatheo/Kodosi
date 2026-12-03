@@ -50,16 +50,16 @@
         <translation>파일을 바꾸거나 명령을 실행하기 전에 물어봐요.</translation>
     </message>
     <message>
-        <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
-        <translation>안전 검사가 안전한 작업은 승인하고 나머지는 물어봐요. 검사에 토큰이 들어요.</translation>
+        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
+        <translation>안전하면 바로 진행하고, 아니면 물어봐요. 토큰이 더 들어요.</translation>
     </message>
     <message>
-        <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
-        <translation>파일 편집과 안전한 명령 실행은 스스로 하고, 되돌릴 수 없는 작업 전에는 물어봐요.</translation>
+        <source>Works on its own and asks before anything it cannot undo.</source>
+        <translation>스스로 작업하고, 되돌릴 수 없는 작업 전에는 물어봐요.</translation>
     </message>
     <message>
-        <source>Accepts its own actions, except what you denied.</source>
-        <translation>거부한 작업을 빼고 자신의 작업을 승인해요.</translation>
+        <source>Goes ahead on its own, except what you blocked.</source>
+        <translation>차단한 것만 빼고 스스로 진행해요.</translation>
     </message>
     <message>
         <source>Quiet</source>
@@ -78,12 +78,12 @@
         <translation>작업을 덜 보여줘요.</translation>
     </message>
     <message>
-        <source>Shows each step of its work in full.</source>
-        <translation>작업의 모든 단계를 자세히 보여줘요.</translation>
+        <source>Shows every step in full.</source>
+        <translation>모든 단계를 자세히 보여줘요.</translation>
     </message>
     <message>
-        <source>Shows its work as the agent is set up.</source>
-        <translation>에이전트 설정대로 작업을 보여줘요.</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>에이전트 자체 설정을 따라요.</translation>
     </message>
     <message>
         <source>New sessions start with these. What you choose in the launcher changes them too.</source>
@@ -341,28 +341,28 @@
         <translation>묻지 않고 모든 명령을 내 권한으로 실행해요.</translation>
     </message>
     <message>
-        <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
-        <translation>안전 검사가 안전한 작업은 승인하고 나머지는 물어봐요. 검사에 토큰이 들어요.</translation>
+        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
+        <translation>안전하면 바로 진행하고, 아니면 물어봐요. 토큰이 더 들어요.</translation>
     </message>
     <message>
-        <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
-        <translation>파일 편집과 안전한 명령 실행은 스스로 하고, 되돌릴 수 없는 작업 전에는 물어봐요.</translation>
+        <source>Works on its own and asks before anything it cannot undo.</source>
+        <translation>스스로 작업하고, 되돌릴 수 없는 작업 전에는 물어봐요.</translation>
     </message>
     <message>
-        <source>Accepts its own actions, except what you denied.</source>
-        <translation>거부한 작업을 빼고 자신의 작업을 승인해요.</translation>
+        <source>Goes ahead on its own, except what you blocked.</source>
+        <translation>차단한 것만 빼고 스스로 진행해요.</translation>
     </message>
     <message>
         <source>Shows less of its work.</source>
         <translation>작업을 덜 보여줘요.</translation>
     </message>
     <message>
-        <source>Shows its work as the agent is set up.</source>
-        <translation>에이전트 설정대로 작업을 보여줘요.</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>에이전트 자체 설정을 따라요.</translation>
     </message>
     <message>
-        <source>Shows each step of its work in full.</source>
-        <translation>작업의 모든 단계를 자세히 보여줘요.</translation>
+        <source>Shows every step in full.</source>
+        <translation>모든 단계를 자세히 보여줘요.</translation>
     </message>
     <message>
         <source>Fast mode</source>
@@ -445,28 +445,28 @@
         <translation>다운로드</translation>
     </message>
     <message>
-        <source>Kodosi Browser starts again when you change one of these, and its open pages load again.</source>
-        <translation>이 중 하나를 바꾸면 Kodosi Browser가 다시 시작되고 열린 페이지를 다시 불러와요.</translation>
+        <source>Changing these restarts Kodosi Browser and reloads its pages.</source>
+        <translation>바꾸면 Kodosi Browser가 다시 시작되고 페이지를 다시 불러와요.</translation>
     </message>
     <message>
         <source>Form predictions from Google</source>
         <translation>Google 양식 예측</translation>
     </message>
     <message>
-        <source>Sends Google a code of each form to learn what its fields are for</source>
-        <translation>각 양식의 코드를 Google에 보내 입력란의 용도를 알아내요</translation>
+        <source>Sends Google a code for each form to help fill it in</source>
+        <translation>입력을 돕기 위해 각 양식의 코드를 Google에 보내요</translation>
     </message>
     <message>
         <source>Cross-site cookies</source>
         <translation>교차 사이트 쿠키</translation>
     </message>
     <message>
-        <source>Sites shown inside a page, such as YouTube or Google, know you there</source>
-        <translation>페이지 안에 표시되는 YouTube나 Google 같은 사이트가 그곳에서 사용자를 알아봐요</translation>
+        <source>Sites inside a page, like a YouTube video, recognize you</source>
+        <translation>YouTube 동영상처럼 페이지 안의 사이트가 나를 알아봐요</translation>
     </message>
     <message>
-        <source>Sites then know you in your private sessions on this computer. Passkeys and sign-ins bound to a device stay in their own browser.</source>
-        <translation>그러면 이 컴퓨터의 비공개 세션에서도 사이트에 로그인된 상태가 돼요. 패스키와 기기에 묶인 로그인은 원래 브라우저에 남아요.</translation>
+        <source>After you copy, sites recognize you in your private sessions on this computer. Passkeys stay in their own browser.</source>
+        <translation>복사하면 이 컴퓨터의 비공개 세션에서도 사이트에 로그인된 상태가 돼요. 패스키는 원래 브라우저에 남아요.</translation>
     </message>
     <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
@@ -519,8 +519,8 @@
         <translation>모두 제거</translation>
     </message>
     <message>
-        <source>Sites forget you in your private sessions on this computer. Their open pages load again.</source>
-        <translation>이 컴퓨터의 비공개 세션에서 사이트 로그인이 풀려요. 열린 페이지는 다시 불러와요.</translation>
+        <source>Sites forget you in your private sessions on this computer, and open pages reload.</source>
+        <translation>이 컴퓨터의 비공개 세션에서 사이트 로그인이 풀리고, 열린 페이지는 다시 불러와요.</translation>
     </message>
 </context>
 <context>
@@ -1497,8 +1497,8 @@
         <translation>이 컴퓨터 승인</translation>
     </message>
     <message>
-        <source>A device that you use must approve this computer one time.</source>
-        <translation>사용 중인 기기에서 이 컴퓨터를 한 번 승인해야 해요.</translation>
+        <source>One of your devices must approve this computer once.</source>
+        <translation>내 기기 중 하나에서 이 컴퓨터를 한 번 승인해야 해요.</translation>
     </message>
     <message>
         <source>QR code of this code</source>
@@ -1653,8 +1653,8 @@
         <translation>%1을(를) 승인할까요?</translation>
     </message>
     <message>
-        <source>It can then use all your sessions, projects and friends. Approve it only if you hold that device.</source>
-        <translation>승인하면 그 기기가 내 모든 세션, 프로젝트, 친구를 쓸 수 있어요. 그 기기를 직접 가지고 있을 때만 승인하세요.</translation>
+        <source>It gets all your sessions, projects and friends. Approve it only if you have that device with you.</source>
+        <translation>그 기기에서 내 모든 세션, 프로젝트, 친구를 쓸 수 있게 돼요. 그 기기가 내 곁에 있을 때만 승인하세요.</translation>
     </message>
     <message>
         <source>Make a new recovery key?</source>
@@ -1697,8 +1697,8 @@
         <translation>새로 시작</translation>
     </message>
     <message>
-        <source>Scan or type this code on a device that you use</source>
-        <translation>쓰고 있는 기기에서 이 코드를 스캔하거나 입력하세요</translation>
+        <source>Scan or type this code on one of your devices</source>
+        <translation>내 기기 중 하나에서 이 코드를 스캔하거나 입력하세요</translation>
     </message>
     <message>
         <source>On that device, open Settings and choose Add a device.</source>
@@ -1729,12 +1729,12 @@
         <translation>복구 키를 더는 쓸 수 없어요. 새 키를 만들 수 있어요.</translation>
     </message>
     <message>
-        <source>It loses your account and the sessions shared with you. If it was lost or stolen, also make a new recovery key.</source>
-        <translation>이 기기는 내 계정과 공유받은 세션에 더 이상 접근할 수 없어요. 분실이나 도난이라면 새 복구 키도 만드세요.</translation>
+        <source>It loses access until you approve it again. Kodosi does not undo what it already did. If it was lost or stolen, also make a new recovery key.</source>
+        <translation>다시 승인할 때까지 접근할 수 없어요. 이미 한 일은 Kodosi가 되돌리지 않아요. 분실이나 도난이라면 새 복구 키도 만드세요.</translation>
     </message>
     <message>
-        <source>It loses your account and the sessions shared with you.</source>
-        <translation>이 기기는 내 계정과 공유받은 세션에 더 이상 접근할 수 없어요.</translation>
+        <source>It loses access until you approve it again. Kodosi does not undo what it already did.</source>
+        <translation>다시 승인할 때까지 접근할 수 없어요. 이미 한 일은 Kodosi가 되돌리지 않아요.</translation>
     </message>
 </context>
 <context>
@@ -1748,8 +1748,8 @@
         <translation>페이지</translation>
     </message>
     <message>
-        <source>When off, the text fits the canvas</source>
-        <translation>끄면 텍스트가 캔버스 너비에 맞춰져요</translation>
+        <source>Shows documents as printed pages</source>
+        <translation>문서를 인쇄된 페이지처럼 보여줘요</translation>
     </message>
     <message>
         <source>Dark pages</source>
@@ -1776,8 +1776,8 @@
         <translation>텍스트 뷰어</translation>
     </message>
     <message>
-        <source>When a viewer is off, you save a copy of its files or open them in their own app.</source>
-        <translation>뷰어가 꺼져 있으면 파일 사본을 저장하거나 해당 앱에서 열어요.</translation>
+        <source>Files whose viewer is off can be saved or opened in their own app.</source>
+        <translation>뷰어가 꺼진 파일은 저장하거나 해당 앱에서 열 수 있어요.</translation>
     </message>
     <message>
         <source>PDF viewer</source>
@@ -1865,8 +1865,8 @@
         <translation>Dosi 사용</translation>
     </message>
     <message>
-        <source>Off removes Dosi from this computer.</source>
-        <translation>끄면 이 컴퓨터에서 Dosi가 제거돼요.</translation>
+        <source>On this computer</source>
+        <translation>이 컴퓨터에서</translation>
     </message>
     <message>
         <source>Account</source>
@@ -1973,8 +1973,8 @@
         <translation>전체 접근 권한</translation>
     </message>
     <message>
-        <source>Dosi uses every tool of its agent and does not ask first.</source>
-        <translation>Dosi는 에이전트의 모든 도구를 먼저 묻지 않고 사용해요.</translation>
+        <source>Dosi uses all its agent&apos;s tools without asking.</source>
+        <translation>Dosi는 묻지 않고 에이전트의 모든 도구를 써요.</translation>
     </message>
 </context>
 <context>
@@ -2539,8 +2539,8 @@
         <translation>내 수락 대기 중</translation>
     </message>
     <message>
-        <source>Kodosi keeps your sign-in in the keychain (Secret Service).</source>
-        <translation>Kodosi는 로그인 정보를 키체인(Secret Service)에 보관해요.</translation>
+        <source>Kodosi keeps your sign-in in the system keychain.</source>
+        <translation>Kodosi는 로그인 정보를 시스템 키체인에 보관해요.</translation>
     </message>
     <message>
         <source>Kodosi keeps your sign-in in private files in %1.</source>
@@ -2631,12 +2631,12 @@
         <translation>언어</translation>
     </message>
     <message>
-        <source>Quit Kodosi and open it again to show %1.</source>
-        <translation>%1(으)로 보려면 Kodosi를 종료하고 다시 여세요.</translation>
+        <source>Quit and reopen Kodosi to switch to %1.</source>
+        <translation>%1(으)로 바꾸려면 Kodosi를 종료하고 다시 여세요.</translation>
     </message>
     <message>
-        <source>Kodosi shows the language of your system, or the one that you choose here.</source>
-        <translation>Kodosi는 시스템 언어나 여기서 고른 언어로 표시돼요.</translation>
+        <source>Kodosi uses the language of your system unless you choose another.</source>
+        <translation>Kodosi는 시스템 언어를 써요. 다른 언어를 고를 수도 있어요.</translation>
     </message>
     <message>
         <source>Same as the system</source>
@@ -2663,8 +2663,8 @@
         <translation>자동으로 업데이트</translation>
     </message>
     <message>
-        <source>Kodosi installs updates by itself while nobody uses it.</source>
-        <translation>Kodosi는 아무도 사용하지 않을 때 업데이트를 스스로 설치해요.</translation>
+        <source>Kodosi installs updates while nobody is using it.</source>
+        <translation>Kodosi는 아무도 쓰지 않을 때 업데이트를 설치해요.</translation>
     </message>
     <message>
         <source>Kodosi installs updates when you restart it.</source>
@@ -2675,32 +2675,32 @@
         <translation>알림</translation>
     </message>
     <message>
-        <source>When an agent waits for you, finishes or fails</source>
-        <translation>에이전트가 기다리거나 끝나거나 실패할 때</translation>
+        <source>When an agent needs you, finishes or fails</source>
+        <translation>에이전트가 나를 필요로 하거나, 끝나거나, 실패할 때</translation>
     </message>
     <message>
         <source>Open the canvas by itself</source>
         <translation>캔버스 자동으로 열기</translation>
     </message>
     <message>
-        <source>The canvas opens when the agent shows something on it. A change of a file or the browser on it opens it too, unless you closed it.</source>
-        <translation>에이전트가 캔버스에 무언가를 보여 주면 캔버스가 열려요. 캔버스의 파일이나 브라우저가 바뀌어도 열리지만, 직접 닫았다면 열리지 않아요.</translation>
+        <source>The canvas opens when an agent shows or changes something on it, unless you closed it.</source>
+        <translation>에이전트가 캔버스에 무언가를 보여 주거나 바꾸면 열려요. 직접 닫았다면 열리지 않아요.</translation>
     </message>
     <message>
-        <source>The canvas opens only when you open it. Its keys show what is new.</source>
-        <translation>캔버스는 직접 열 때만 열려요. 새로운 내용은 버튼에 표시돼요.</translation>
+        <source>You open the canvas yourself. Its keys show what is new.</source>
+        <translation>캔버스는 직접 열어요. 새로운 내용은 버튼에 표시돼요.</translation>
     </message>
     <message>
         <source>Quit Kodosi</source>
         <translation>Kodosi 종료</translation>
     </message>
     <message>
-        <source>Your sessions keep running in the kodosi host command.</source>
-        <translation>세션은 kodosi host 명령에서 계속 실행돼요.</translation>
+        <source>Your sessions keep running after Kodosi quits.</source>
+        <translation>Kodosi를 종료해도 세션은 계속 실행돼요.</translation>
     </message>
     <message>
-        <source>Sessions stop. They start again when Kodosi opens.</source>
-        <translation>세션이 멈춰요. Kodosi를 열면 다시 시작돼요.</translation>
+        <source>Your sessions stop until Kodosi opens again.</source>
+        <translation>Kodosi를 다시 열 때까지 세션이 멈춰요.</translation>
     </message>
     <message>
         <source>Quit</source>
@@ -2711,8 +2711,8 @@
         <translation>화면</translation>
     </message>
     <message>
-        <source>While someone watches, Kodosi shows who, with a way to stop.</source>
-        <translation>누군가 보고 있는 동안 Kodosi가 누구인지와 중단하는 방법을 보여줘요.</translation>
+        <source>Kodosi shows who is watching and lets you stop it.</source>
+        <translation>Kodosi가 누가 보고 있는지 보여 주고, 중단할 수도 있어요.</translation>
     </message>
     <message>
         <source>Let my other devices see and control this computer</source>
@@ -5013,8 +5013,8 @@
         <translation>적용</translation>
     </message>
     <message>
-        <source>A session on a new branch gets its own folder. Kodosi removes a folder with no changes when its session ends.</source>
-        <translation>새 브랜치의 세션에는 전용 폴더가 생겨요. 세션이 끝날 때 변경 사항이 없는 폴더는 Kodosi가 지워요.</translation>
+        <source>A session on a new branch gets its own folder. When the session ends, Kodosi deletes it if nothing changed.</source>
+        <translation>새 브랜치의 세션에는 전용 폴더가 생겨요. 세션이 끝날 때 바뀐 게 없으면 Kodosi가 지워요.</translation>
     </message>
     <message>
         <source>Branch folders</source>
@@ -5482,20 +5482,20 @@
         <translation>최대</translation>
     </message>
     <message>
-        <source>It works in the chat, in a conversation of its own.</source>
-        <translation>채팅에서 자체 대화로 작업합니다.</translation>
+        <source>Works in the chat, in a separate conversation.</source>
+        <translation>채팅에서 별도의 대화로 작업해요.</translation>
     </message>
     <message>
         <source>Its own app runs in the terminal.</source>
         <translation>자체 앱이 터미널에서 실행됩니다.</translation>
     </message>
     <message>
-        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
-        <translation>채팅이 먼저 보여요. 자체 앱은 터미널에서 계속 실행돼요.</translation>
+        <source>You can switch to the terminal at any time.</source>
+        <translation>언제든 터미널로 바꿀 수 있어요.</translation>
     </message>
     <message>
-        <source>Its own app shows first. You can switch to its chat at any time.</source>
-        <translation>자체 앱이 먼저 보여요. 언제든 채팅으로 바꿀 수 있어요.</translation>
+        <source>You can switch to the chat at any time.</source>
+        <translation>언제든 채팅으로 바꿀 수 있어요.</translation>
     </message>
     <message>
         <source>Choose valid terminal settings.</source>

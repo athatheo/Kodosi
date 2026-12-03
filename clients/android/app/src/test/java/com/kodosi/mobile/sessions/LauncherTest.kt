@@ -36,6 +36,7 @@ class LauncherTest {
     fun choosingTheViewForEveryAgentShowsAtOnceOnAgentsWithAChatAndEndsTheQuestion() = runTest {
         load("""{"agent":"copilot"}""")
         assertTrue(launcher.state.value.asksForView)
+        assertEquals(emptySet<Boolean>(), launcher.state.value.views)
         assertFalse(launcher.state.value.copy(agent = "antigravity").asksForView)
 
         val choosing = async(start = CoroutineStart.UNDISPATCHED) { launcher.chooseView(true) }
@@ -44,6 +45,7 @@ class LauncherTest {
         assertEquals(JsonPrimitive(true), change["chat"])
         assertTrue(launcher.state.value.pick?.chat == true)
         assertFalse(launcher.state.value.asksForView)
+        assertEquals(setOf(true), launcher.state.value.views)
         val chosen = choice("""{"agent":"copilot","chat":true}""", viewChosen = true)
         sent.reply("provider.choose", """"result":$chosen""")
         choosing.await()

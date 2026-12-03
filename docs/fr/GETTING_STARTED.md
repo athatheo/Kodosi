@@ -217,7 +217,8 @@ seulement là, et il se connecte avec ses propres étapes dans le terminal.
 La première fois que vous lancez l'un de ces agents, Kodosi vous demande s'il s'ouvre dans son
 terminal ou dans son chat. Laissez **En faire mon choix par défaut pour tous les agents** coché pour
 garder votre réponse. Vous pourrez la modifier plus tard sous **S’ouvre dans** en lançant une
-session, ou dans **Réglages › Agents** sur un ordinateur.
+session, dans **Réglages › Agents** sur un ordinateur, ou sous **Les agents s’ouvrent dans** dans les
+Réglages d’un téléphone ou d’une tablette.
 
 Pour envoyer des images ou d'autres fichiers avec votre message, collez-les dans le champ de
 message, déposez-les sur le chat ou choisissez-les avec le bouton de pièce jointe sur iPhone, iPad

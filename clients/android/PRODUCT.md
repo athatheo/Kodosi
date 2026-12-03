@@ -152,8 +152,10 @@ and choose when it stays awake, with the agents on it. The page also opens from 
 
 **Settings** covers linked devices, recovery key management, theme, the e-paper look, terminal
 font size, the keys of a phone's bar, whether session lists lead with the agent summary before the
-session name, keep-screen-on, document viewers, notifications, app lock, language, open-source
-licenses, legal/support links, sign-out, and account deletion.
+session name, whether agents open in their terminal or their chat, keep-screen-on, document
+viewers, notifications, app lock, language, open-source licenses, legal/support links, sign-out,
+and account deletion. Where agents open applies to all your computers that are on, and Settings
+picks nothing there until you answer the question of a first start, so that question still comes.
 
 Push notifications fire when none of your devices are active. Session and computer names come
 from a local bounded cache (falling back to generic labels when uncached). Waiting alerts use a

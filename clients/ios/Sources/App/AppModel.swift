@@ -201,6 +201,15 @@ final class AppModel {
         return made
     }
 
+    func refreshLaunchers() async {
+        let launchers = account.computers.map { launcher(for: $0.deviceId) }
+        await withDiscardingTaskGroup { group in
+            for launcher in launchers {
+                group.addTask { await launcher.refresh() }
+            }
+        }
+    }
+
     func refresh() {
         sessions.list()
         guard account.userId != nil else { return }

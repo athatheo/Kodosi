@@ -11,7 +11,7 @@ struct DocumentsSection: View {
                 choice("Document viewer", ".docx", symbol: .liveDoc, tint: TileTint.blue, isOn: $viewers.documents)
                     .accessibilityIdentifier("settings.documents.document")
                 if viewers.documents {
-                    choice("Pages", "When off, the text fits the screen", symbol: .pages, tint: TileTint.teal,
+                    choice("Pages", "Shows documents as printed pages", symbol: .pages, tint: TileTint.teal,
                            isOn: $viewers.documentPages)
                         .accessibilityIdentifier("settings.documents.document.pages")
                     choice("Dark pages", "When Kodosi is dark", symbol: .moon, tint: TileTint.graphite, isOn: $viewers.darkDocuments)
@@ -35,7 +35,7 @@ struct DocumentsSection: View {
                        isOn: $viewers.texts)
                     .accessibilityIdentifier("settings.documents.text")
             }
-            ListGroup(footer: "When a viewer is off, the canvas shows a preview of its files.") {
+            ListGroup(footer: "Files whose viewer is off show as a preview.") {
                 choice("PDF viewer", ".pdf", symbol: .doc, tint: TileTint.red, isOn: $viewers.pdfs)
                     .accessibilityIdentifier("settings.documents.pdf")
                 if viewers.pdfs {

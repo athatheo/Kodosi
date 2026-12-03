@@ -2090,6 +2090,58 @@
         }
       }
     },
+    "Agents open in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents öffnen in"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Οι agents ανοίγουν σε"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los agentes se abren en"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les agents s’ouvrent dans"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gli agenti si aprono in"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントを開く場所"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트를 여는 곳"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent 打开位置"
+          }
+        }
+      }
+    },
     "All" : {
       "localizations" : {
         "de" : {
@@ -4378,54 +4430,54 @@
         }
       }
     },
-    "Close Kodosi in the app switcher and open it again to show %@." : {
+    "Close and reopen Kodosi to switch to %@." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schließe Kodosi im App-Umschalter und öffne es erneut, um es auf %@ anzuzeigen."
+            "value" : "Schließe Kodosi und öffne es erneut, um zu %@ zu wechseln."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Κλείστε το Kodosi από την εναλλαγή εφαρμογών και ανοίξτε το ξανά για αλλαγή σε %@."
+            "value" : "Κλείστε και ανοίξτε ξανά το Kodosi για αλλαγή σε %@."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cierra Kodosi en el selector de apps y vuelve a abrirlo para verlo en %@."
+            "value" : "Cierra Kodosi y vuelve a abrirlo para cambiar a %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fermez Kodosi dans le sélecteur d'apps et rouvrez-le pour l'afficher en %@."
+            "value" : "Fermez Kodosi et rouvrez-le pour passer en %@."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chiudi Kodosi dal selettore app e riaprilo per vederlo in %@."
+            "value" : "Chiudi Kodosi e riaprilo per passare a %@."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ で表示するには、App スイッチャーで Kodosi を閉じてから、もう一度開いてください。"
+            "value" : "%@ に切り替えるには、Kodosi を閉じてもう一度開いてください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@(으)로 보려면 앱 전환기에서 Kodosi를 닫고 다시 여세요."
+            "value" : "%@(으)로 바꾸려면 Kodosi를 닫고 다시 여세요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 App 切换器中关闭 Kodosi 并重新打开，即可切换为 %@。"
+            "value" : "关闭并重新打开 Kodosi，即可切换为 %@。"
           }
         }
       }
@@ -6874,6 +6926,58 @@
         }
       }
     },
+    "Files whose viewer is off show as a preview." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien, deren Ansicht aus ist, erscheinen als Vorschau."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Τα αρχεία των οποίων η προβολή είναι ανενεργή εμφανίζονται ως προεπισκόπηση."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los archivos con su visor desactivado se muestran como vista previa."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fichiers dont la visionneuse est désactivée s’affichent en aperçu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I file con il visualizzatore disattivato appaiono come anteprima."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビューアがオフのファイルはプレビューで表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "뷰어가 꺼진 파일은 미리보기로 보여요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看器关闭的文件会以预览显示。"
+          }
+        }
+      }
+    },
     "Find a project" : {
       "localizations" : {
         "de" : {
@@ -7966,58 +8070,6 @@
         }
       }
     },
-    "It can then use all your sessions, projects and friends. Approve it only if you hold that device." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Es kann dann alle deine Sessions, Projekte und Freunde nutzen. Gib es nur frei, wenn du dieses Gerät in der Hand hast."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Θα μπορεί έπειτα να χρησιμοποιεί όλες τις συνεδρίες, τα έργα και τους φίλους σας. Εγκρίνετέ την μόνο αν κρατάτε αυτή τη συσκευή."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Luego podrá usar todas tus sesiones, proyectos y amigos. Apruébalo solo si tienes ese dispositivo en tus manos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il pourra alors utiliser l'ensemble de vos sessions, projets et amis. Approuvez-le seulement si vous avez cet appareil en main."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Potrà poi usare tutte le tue sessioni, i tuoi progetti e i tuoi amici. Approvalo solo se hai in mano quel dispositivo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "承認すると、そのデバイスはあなたのすべてのセッション、プロジェクト、フレンドを使えるようになります。そのデバイスが手元にある場合にだけ承認してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "승인하면 그 기기가 내 모든 세션, 프로젝트, 친구를 쓸 수 있어요. 그 기기를 직접 가지고 있을 때만 승인하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "批准后，它可以使用你的所有会话、项目和好友。只有当那台设备在你手中时才批准。"
-          }
-        }
-      }
-    },
     "It can use your sessions and projects now." : {
       "localizations" : {
         "de" : {
@@ -8118,6 +8170,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "它已结束，或有人将你移除了。"
+          }
+        }
+      }
+    },
+    "It gets all your sessions, projects and friends. Approve it only if you have that device with you." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es bekommt alle deine Sessions, Projekte und Freunde. Gib es nur frei, wenn du dieses Gerät bei dir hast."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αποκτά όλες τις συνεδρίες, τα έργα και τους φίλους σας. Εγκρίνετέ τη μόνο αν έχετε αυτή τη συσκευή μαζί σας."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tendrá todas tus sesiones, proyectos y amigos. Apruébalo solo si tienes ese dispositivo contigo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il aura accès à toutes vos sessions, à vos projets et à vos amis. Approuvez-le seulement si vous avez cet appareil avec vous."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avrà tutte le tue sessioni, i tuoi progetti e i tuoi amici. Approvalo solo se hai quel dispositivo con te."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "そのデバイスで、あなたのすべてのセッション、プロジェクト、フレンドを使えるようになります。そのデバイスが手元にある場合にだけ承認してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "그 기기에서 내 모든 세션, 프로젝트, 친구를 쓸 수 있게 돼요. 그 기기가 내 곁에 있을 때만 승인하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它将获得你的所有会话、项目和好友。只有当那台设备在你身边时才批准。"
           }
         }
       }
@@ -8534,6 +8638,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "键盘"
+          }
+        }
+      }
+    },
+    "Kodosi asks when you first start an agent." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi fragt, wenn du zum ersten Mal einen Agent startest."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Kodosi ρωτά την πρώτη φορά που ξεκινάτε έναν agent."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi pregunta la primera vez que inicias un agente."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi vous demande la première fois que vous lancez un agent."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi te lo chiede la prima volta che avvii un agente."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "初めてエージェントを始めるときに Kodosi が確認します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "처음 에이전트를 시작할 때 Kodosi가 물어봐요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "首次启动 Agent 时，Kodosi 会询问你。"
           }
         }
       }
@@ -9058,58 +9214,6 @@
         }
       }
     },
-    "Kodosi shows the language of this device, or the one that you choose here." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi zeigt die Sprache dieses Geräts oder die, die du hier wählst."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Kodosi εμφανίζεται στη γλώσσα αυτής της συσκευής ή σε αυτή που επιλέγετε εδώ."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi usa el idioma de este dispositivo o el que elijas aquí."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi utilise la langue de cet appareil, ou celle que vous choisissez ici."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi usa la lingua di questo dispositivo o quella che scegli qui."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi はこのデバイスの言語、またはここで選んだ言語で表示されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi는 이 기기의 언어나 여기서 고른 언어로 표시돼요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 使用此设备的语言，或你在这里选择的语言。"
-          }
-        }
-      }
-    },
     "Kodosi stopped" : {
       "localizations" : {
         "de" : {
@@ -9158,6 +9262,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kodosi 已停止"
+          }
+        }
+      }
+    },
+    "Kodosi uses the language of this device unless you choose another." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi nutzt die Sprache dieses Geräts, außer du wählst eine andere."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Kodosi χρησιμοποιεί τη γλώσσα αυτής της συσκευής, εκτός αν επιλέξετε άλλη."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi usa el idioma de este dispositivo, salvo que elijas otro."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi utilise la langue de cet appareil, sauf si vous en choisissez une autre."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi usa la lingua di questo dispositivo, a meno che tu non ne scelga un’altra."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi はこのデバイスの言語を使います。ほかの言語も選べます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi는 이 기기의 언어를 써요. 다른 언어를 고를 수도 있어요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 使用此设备的语言，除非你选择其他语言。"
           }
         }
       }
@@ -9318,54 +9474,54 @@
         }
       }
     },
-    "Larger text gives a terminal fewer columns while you type in it here." : {
+    "Larger text fits fewer characters on each line." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Größerer Text gibt einem Terminal weniger Spalten, solange du hier darin tippst."
+            "value" : "Bei größerem Text passen weniger Zeichen in eine Zeile."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Μεγαλύτερο κείμενο δίνει σε ένα τερματικό λιγότερες στήλες όσο πληκτρολογείτε σε αυτό εδώ."
+            "value" : "Με μεγαλύτερο κείμενο χωρούν λιγότεροι χαρακτήρες σε κάθε γραμμή."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un texto más grande da a una terminal menos columnas mientras escribes en ella aquí."
+            "value" : "Con texto más grande caben menos caracteres en cada línea."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un texte plus grand donne moins de colonnes à un terminal pendant que vous y tapez ici."
+            "value" : "Avec un texte plus grand, chaque ligne contient moins de caractères."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un testo più grande dà a un terminale meno colonne mentre ci scrivi qui."
+            "value" : "Con un testo più grande, ogni riga contiene meno caratteri."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文字を大きくすると、ここで入力している間はターミナルの列数が少なくなります。"
+            "value" : "文字を大きくすると、1行に入る文字数が減ります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "글자가 클수록 여기서 입력하는 동안 터미널의 열 수가 줄어듭니다."
+            "value" : "글자가 클수록 한 줄에 들어가는 글자 수가 줄어요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文字越大，你在这里输入时终端的列数越少。"
+            "value" : "文字越大，每行能显示的字符越少。"
           }
         }
       }
@@ -12278,6 +12434,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "暂不"
+          }
+        }
+      }
+    },
+    "Not the same for every agent." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht für alle Agents gleich."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δεν είναι ίδιο για όλους τους agents."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No es igual para todos los agentes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas le même pour tous les agents."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è uguale per tutti gli agenti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントによって異なります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트마다 달라요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各个 Agent 不同。"
           }
         }
       }
@@ -16130,54 +16338,54 @@
         }
       }
     },
-    "Scan or enter the code that the new device shows" : {
+    "Scan or type the code on the new device" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scanne den Code, den das neue Gerät anzeigt, oder gib ihn ein"
+            "value" : "Scanne den Code auf dem neuen Gerät oder gib ihn ein"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Σαρώστε ή εισαγάγετε τον κωδικό που δείχνει η νέα συσκευή"
+            "value" : "Σαρώστε ή πληκτρολογήστε τον κωδικό της νέας συσκευής"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Escanea o escribe el código que muestra el dispositivo nuevo"
+            "value" : "Escanea o escribe el código del dispositivo nuevo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scannez ou saisissez le code affiché sur le nouvel appareil"
+            "value" : "Scannez ou saisissez le code du nouvel appareil"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scansiona o inserisci il codice mostrato dal nuovo dispositivo"
+            "value" : "Scansiona o inserisci il codice del nuovo dispositivo"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新しいデバイスに表示されたコードをスキャンまたは入力"
+            "value" : "新しいデバイスのコードをスキャンまたは入力"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "새 기기에 표시된 코드 스캔 또는 입력"
+            "value" : "새 기기의 코드를 스캔하거나 입력하세요"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "扫描新设备上的二维码，或输入验证码"
+            "value" : "扫描或输入新设备上的代码"
           }
         }
       }
@@ -17952,6 +18160,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "向对方展示或分享你的邀请。对方添加后会向你发送请求。"
+          }
+        }
+      }
+    },
+    "Shows documents as printed pages" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt Dokumente als gedruckte Seiten"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δείχνει τα έγγραφα ως τυπωμένες σελίδες"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra los documentos como páginas impresas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiche les documents comme des pages imprimées"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra i documenti come pagine stampate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書類を印刷したページのように表示します"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "문서를 인쇄된 페이지처럼 보여줘요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以打印页面的样式显示文档"
           }
         }
       }
@@ -22636,158 +22896,54 @@
         }
       }
     },
-    "When a viewer is off, the canvas shows a preview of its files." : {
+    "When an agent needs you, finishes or fails" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn eine Ansicht aus ist, zeigt das Canvas eine Vorschau ihrer Dateien."
+            "value" : "Wenn ein Agent dich braucht, fertig ist oder fehlschlägt"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Όταν μια προβολή είναι ανενεργή, το canvas δείχνει προεπισκόπηση των αρχείων της."
+            "value" : "Όταν ένας agent σας χρειάζεται, τελειώνει ή αποτυγχάνει"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si un visor está desactivado, el lienzo muestra una vista previa de sus archivos."
+            "value" : "Cuando un agente te necesita, termina o falla"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quand une visionneuse est désactivée, le canvas affiche un aperçu de ses fichiers."
+            "value" : "Quand un agent a besoin de vous, termine ou échoue"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quando un visualizzatore è disattivato, il canvas mostra un'anteprima dei suoi file."
+            "value" : "Quando un agente ha bisogno di te, finisce o non riesce"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ビューアがオフのときは、キャンバスにファイルのプレビューが表示されます。"
+            "value" : "エージェントがあなたを必要とするとき、完了したとき、失敗したとき"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "뷰어가 꺼져 있으면 캔버스에 파일 미리보기가 표시돼요."
+            "value" : "에이전트가 나를 필요로 하거나, 끝나거나, 실패할 때"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "查看器关闭时，画布会显示其文件的预览。"
-          }
-        }
-      }
-    },
-    "When off, the text fits the screen" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wenn aus, passt sich der Text dem Bildschirm an"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Όταν είναι ανενεργό, το κείμενο προσαρμόζεται στην οθόνη"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Si está desactivado, el texto se ajusta a la pantalla"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Désactivé, le texte s'adapte à l'écran"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se disattivato, il testo si adatta allo schermo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "オフにすると、テキストが画面の幅に合わせて表示されます"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "끄면 텍스트가 화면 너비에 맞춰져요"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭后，文本会适应屏幕宽度"
-          }
-        }
-      }
-    },
-    "When one waits for you, finishes or fails" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wenn eine auf dich wartet, fertig ist oder fehlschlägt"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Όταν κάποιο σας περιμένει, τελειώνει ή αποτυγχάνει"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cuando una te espera, termina o falla"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quand l'une d'elles vous attend, termine ou échoue"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quando uno ti aspetta, finisce o non riesce"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "待っているとき、完了したとき、失敗したとき"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "기다리거나 끝나거나 실패할 때"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在等你、完成或失败时"
+            "value" : "Agent 需要你、完成或失败时"
           }
         }
       }
@@ -23104,54 +23260,54 @@
         }
       }
     },
-    "You can change it later when you start a session." : {
+    "You can change it later in Settings." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du kannst das später beim Starten einer Session ändern."
+            "value" : "Du kannst das später in den Einstellungen ändern."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Μπορείτε να το αλλάξετε αργότερα όταν ξεκινάτε μια συνεδρία."
+            "value" : "Μπορείτε να το αλλάξετε αργότερα στις Ρυθμίσεις."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Puedes cambiarlo más tarde al iniciar una sesión."
+            "value" : "Puedes cambiarlo más tarde en Ajustes."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous pourrez le modifier plus tard en lançant une session."
+            "value" : "Vous pourrez le modifier plus tard dans Réglages."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Puoi cambiarlo più tardi quando avvii una sessione."
+            "value" : "Puoi cambiarlo più tardi in Impostazioni."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "あとでセッションを始めるときに変更できます。"
+            "value" : "あとで設定から変更できます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "나중에 세션을 시작할 때 바꿀 수 있어요."
+            "value" : "나중에 설정에서 바꿀 수 있어요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你之后可以在开始会话时更改。"
+            "value" : "你之后可以在设置中更改。"
           }
         }
       }
