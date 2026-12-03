@@ -1,2 +1,2 @@
-{"k":"hello","t":1795270536179,"agent":"copilot","version":"1.0.115-3","cwd":"/home/sam/shop","model":"mai-code-2-flash"}
+{"k":"hello","t":1795270536179,"agent":"copilot","cwd":"/home/sam/shop","model":"mai-code-2-flash"}
 {"k":"history","t":1795270536184,"events":[{"type":"session.model_change","data":{"newModel":"mai-code-2-flash","reasoningEffort":"medium"},"id":"0a37cf01-291f-43b1-a7d4-b62bb3e2bee4","at":1795270535464}]}

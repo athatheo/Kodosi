@@ -17,7 +17,6 @@ class SessionCatalogModel final : public QAbstractListModel {
     Q_PROPERTY(QVariantList folderGroups READ folderGroups NOTIFY folderGroupsChanged FINAL)
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY folderGroupsChanged FINAL)
     Q_PROPERTY(QVariantList listedSessions READ listedSessions NOTIFY folderGroupsChanged FINAL)
-    Q_PROPERTY(QStringList attention READ attention NOTIFY attentionChanged FINAL)
     Q_PROPERTY(QStringList unseen READ unseen NOTIFY attentionChanged FINAL)
     Q_PROPERTY(QVariantMap sending READ sending NOTIFY sendingChanged FINAL)
     Q_PROPERTY(AuthorityState authorityState READ authorityState NOTIFY authorityStateChanged FINAL)

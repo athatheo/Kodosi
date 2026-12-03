@@ -16,7 +16,7 @@ partial class KodosiDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261130090327_MarkUnread";
+    public override string LastMigrationId => "20261203200143_DropResetRequestTime";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -291,9 +291,6 @@ partial class KodosiDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset>("ReadyAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<DateTimeOffset>("RequestedAt")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<byte[]>("SigningPublicKey")

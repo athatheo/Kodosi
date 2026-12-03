@@ -100,11 +100,6 @@ public enum ChatChange: Decodable, Equatable, Sendable {
 public struct ChatTask: Decodable, Equatable, Sendable {
     public let text: String
     public let state: TaskState
-
-    public init(text: String, state: TaskState) {
-        self.text = text
-        self.state = state
-    }
 }
 
 public enum TaskState: String, Decodable, Sendable {
@@ -214,15 +209,6 @@ public struct ChatTool: Decodable, Equatable, Sendable {
 
     private enum Key: String, CodingKey {
         case name, kind, state, target, detail, pictures
-    }
-
-    public init(name: String, kind: ChatToolKind, state: ChatToolState, target: String = "", detail: ChatToolDetail? = nil) {
-        self.name = name
-        self.kind = kind
-        self.state = state
-        self.target = target
-        self.detail = detail
-        pictures = []
     }
 
     public init(from decoder: any Decoder) throws {

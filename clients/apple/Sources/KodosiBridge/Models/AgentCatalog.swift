@@ -22,29 +22,6 @@ public struct AgentInfo: Decodable, Equatable, Identifiable, Sendable {
     public var ownChat: Bool
     public var dosi: Bool
 
-    public init(
-        agent: String, program: String, installed: Bool, accounts: [AgentAccount], install: String, addsAccounts: Bool,
-        reportsUsage: Bool, permissions: [AgentPermissions] = [.ask], outputs: [AgentOutput] = [],
-        defaultPermissions: AgentPermissions = .ask, defaultOutput: AgentOutput = .standard, fast: Bool = false,
-        chat: Bool = false, ownChat: Bool = false, dosi: Bool = false,
-    ) {
-        self.agent = agent
-        self.program = program
-        self.installed = installed
-        self.accounts = accounts
-        self.install = install
-        self.addsAccounts = addsAccounts
-        self.reportsUsage = reportsUsage
-        self.permissions = permissions
-        self.outputs = outputs
-        self.defaultPermissions = defaultPermissions
-        self.defaultOutput = defaultOutput
-        self.fast = fast
-        self.chat = chat
-        self.ownChat = ownChat
-        self.dosi = dosi
-    }
-
     public var id: String {
         agent
     }
@@ -55,13 +32,6 @@ public struct AgentAccount: Decodable, Equatable, Identifiable, Sendable {
     public var command: String
     public var identity: String?
     public var folder: String?
-
-    public init(name: String, command: String, identity: String? = nil, folder: String? = nil) {
-        self.name = name
-        self.command = command
-        self.identity = identity
-        self.folder = folder
-    }
 
     public var id: String {
         name

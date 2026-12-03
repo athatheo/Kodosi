@@ -83,7 +83,6 @@ public sealed class IdentityReset
     public string DeviceId { get; set; } = "";
     public string DeviceLabel { get; set; } = "";
     public byte[] SigningPublicKey { get; set; } = [];
-    public DateTimeOffset RequestedAt { get; set; }
     public DateTimeOffset ReadyAt { get; set; }
 }
 

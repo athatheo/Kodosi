@@ -21,10 +21,6 @@ private func copyTerminalAction(_ action: ghostty_action_s) -> TerminalActionSna
             width: action.action.cell_size.width,
             height: action.action.cell_size.height
         )
-    case GHOSTTY_ACTION_RENDER:
-        .render
-    case GHOSTTY_ACTION_CONFIG_CHANGE:
-        .configChange
     case GHOSTTY_ACTION_OPEN_URL:
         .openURL(
             kind: TerminalOpenURLKind(action.action.open_url.kind),
@@ -64,7 +60,7 @@ private enum TerminalCallbacks {
         let controller = Unmanaged<TerminalController>.fromOpaque(userdata)
             .takeUnretainedValue()
         terminalRunOnMain {
-            controller.handleWakeup()
+            controller.tick()
         }
     }
 

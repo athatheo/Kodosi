@@ -404,17 +404,6 @@
                                       }
                                     ]
                                   },
-                                  "ms": {
-                                    "anyOf": [
-                                      {
-                                        "format": "u64",
-                                        "type": "integer"
-                                      },
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  },
                                   "name": {
                                     "type": "string"
                                   },
@@ -904,16 +893,6 @@
                           "type": "null"
                         }
                       ]
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
                     }
                   },
                   "required": [],
@@ -1365,17 +1344,6 @@
                                       },
                                       {
                                         "const": "other"
-                                      }
-                                    ]
-                                  },
-                                  "ms": {
-                                    "anyOf": [
-                                      {
-                                        "format": "u64",
-                                        "type": "integer"
-                                      },
-                                      {
-                                        "type": "null"
                                       }
                                     ]
                                   },
@@ -2434,17 +2402,6 @@
                                               }
                                             ]
                                           },
-                                          "ms": {
-                                            "anyOf": [
-                                              {
-                                                "format": "u64",
-                                                "type": "integer"
-                                              },
-                                              {
-                                                "type": "null"
-                                              }
-                                            ]
-                                          },
                                           "name": {
                                             "type": "string"
                                           },
@@ -3111,17 +3068,6 @@
                                                 },
                                                 {
                                                   "const": "other"
-                                                }
-                                              ]
-                                            },
-                                            "ms": {
-                                              "anyOf": [
-                                                {
-                                                  "format": "u64",
-                                                  "type": "integer"
-                                                },
-                                                {
-                                                  "type": "null"
                                                 }
                                               ]
                                             },
@@ -3952,16 +3898,6 @@
                                 ]
                               },
                               "model": {
-                                "anyOf": [
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "version": {
                                 "anyOf": [
                                   {
                                     "type": "string"
@@ -13827,10 +13763,6 @@
                     "format": "i64",
                     "type": "integer"
                   },
-                  "requestedAtMs": {
-                    "format": "i64",
-                    "type": "integer"
-                  },
                   "resetId": {
                     "type": "string"
                   },
@@ -13842,7 +13774,6 @@
                   "resetId",
                   "deviceLabel",
                   "thisDevice",
-                  "requestedAtMs",
                   "readyAtMs"
                 ],
                 "type": "object"

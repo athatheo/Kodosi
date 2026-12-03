@@ -40,8 +40,6 @@ private struct ProjectSessions: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @AppStorage(SummaryFirst.storageKey) private var summaryFirst = false
-    @Namespace private var tab
-    @Namespace private var keys
     let projectId: String
     let state: ProjectViewState
     @Bindable var workspace: ProjectWorkspace
@@ -144,7 +142,7 @@ private struct ProjectSessions: View {
     @ContentBuilder
     private func pair(_ current: RuntimeSession) -> some View {
         let open = workspace.showsCanvas && deps.canvas.showsSomething(current)
-        CanvasStage(canvas: open ? current : nil, look: current.terminalLook, front: current.id, wide: $workspace.canvasWide,
+        CanvasStage(canvas: open ? current : nil, look: current.terminalLook, wide: $workspace.canvasWide,
                     width: $workspace.canvasWidth, tab: tabFrame?.offsetBy(dx: -stageFrame.minX, dy: -stageFrame.minY), always: true,
                     chat: deps.workbench.showsChat(current))
         {
@@ -162,7 +160,7 @@ private struct ProjectSessions: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { stageFrame = $0 }
         .padding([.horizontal, .bottom], 6)
         .environment(\.tileRadius, Radius.xl)
-        .environment(\.canvasPlace, CanvasPlace(flight: keys, open: open ? current.id : nil) { session, section in
+        .environment(\.canvasPlace, CanvasPlace(open: open ? current.id : nil) { session, section in
             deps.canvas.show(section, in: session)
             workspace.selectedTerminal = session.id
             workspace.showsCanvas = true
@@ -193,10 +191,7 @@ private struct ProjectSessions: View {
                     if selected {
                         TabPill()
                             .terminalScope(session.terminalLook)
-                            .matchedGeometryEffect(id: "tab", in: tab)
-                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frame in
-                                withAnimation(tabFrame == nil ? nil : theme.motion.snappy) { tabFrame = frame }
-                            }
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { tabFrame = $0 }
                     }
                 }
                 .contentShape(Capsule())
@@ -272,9 +267,7 @@ private struct ProjectSessions: View {
     }
 
     private func open(_ session: RuntimeSession) {
-        withAnimation(theme.motion.snappy) {
-            workspace.selectedTerminal = session.id
-        }
+        workspace.selectedTerminal = session.id
         deps.activateSession(session.id, inProject: projectId)
     }
 

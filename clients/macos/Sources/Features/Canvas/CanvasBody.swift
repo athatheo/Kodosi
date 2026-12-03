@@ -2,7 +2,7 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-struct CanvasBody: View, Animatable {
+struct CanvasBody: View {
     static let band: CGFloat = 38
     nonisolated static let waist: CGFloat = 14
     static let split: CGFloat = 10
@@ -18,18 +18,6 @@ struct CanvasBody: View, Animatable {
     var outline = true
     var shadow = true
 
-    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
-        get { AnimatablePair(AnimatablePair(seam, depth), AnimatablePair(tab?.midX ?? 0, tab?.width ?? 0)) }
-        set {
-            seam = newValue.first.first
-            depth = newValue.first.second
-            if let tab {
-                self.tab = CGRect(x: newValue.second.first - newValue.second.second / 2, y: tab.minY,
-                                  width: newValue.second.second, height: tab.height)
-            }
-        }
-    }
-
     var body: some View {
         let lobes = Lobes(seam: seam, depth: depth, radius: radius)
         let part = min(1, depth / Self.waist)
@@ -38,7 +26,8 @@ struct CanvasBody: View, Animatable {
         let colors = AppTheme(look: look).colors
         let band = colors.band
         ZStack(alignment: .topLeading) {
-            lobes.fill(colors.terminal)
+            Silhouette(lobes: lobes, tab: tab).fill(colors.terminal)
+                .shadow(color: shadow ? theme.colors.shadow.opacity(theme.isDark ? 0.5 : 0.14) : .clear, radius: 10, x: 3, y: 6)
             if let chatEnd {
                 GeometryReader { geometry in
                     colors.chat.frame(width: max(0, min(geometry.size.width, chatEnd)))
@@ -58,8 +47,6 @@ struct CanvasBody: View, Animatable {
                 Neck(tab: tab, radius: radius).fill(band)
             }
         }
-        .compositingGroup()
-        .shadow(color: shadow ? theme.colors.shadow.opacity(theme.isDark ? 0.5 : 0.14) : .clear, radius: 10, x: 3, y: 6)
         .overlay {
             if outline {
                 Outline(lobes: lobes, tab: tab).fill(colors.hairline.opacity(0.7))
@@ -67,6 +54,18 @@ struct CanvasBody: View, Animatable {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// One shape casts the shadow, so that no compositing pass covers the layers of the stage.
+private nonisolated struct Silhouette: Shape {
+    let lobes: Lobes
+    let tab: CGRect?
+
+    func path(in rect: CGRect) -> Path {
+        let body = lobes.path(in: rect)
+        guard let tab else { return body }
+        return body.union(Neck(tab: tab, radius: lobes.radius).path(in: rect))
     }
 }
 
@@ -83,11 +82,10 @@ private nonisolated struct Outline: Shape {
     }
 }
 
-@Animatable
 nonisolated struct Lobes: Shape {
     var seam: CGFloat
     var depth: CGFloat
-    @AnimatableIgnored var radius: CGFloat
+    var radius: CGFloat
 
     static let reach: CGFloat = 20
     static let floor: CGFloat = 5

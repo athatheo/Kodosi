@@ -5,7 +5,6 @@ import GhosttyKit
 @MainActor
 open class AppTerminalView: NSView {
     let core = TerminalSurfaceCoordinator()
-    var metalLayer: CAMetalLayer?
     var inputHandler: TerminalKeyEventHandler?
     var lastPerformKeyEvent: TimeInterval?
     var pointer: NSCursor = .iBeam {
@@ -61,19 +60,9 @@ open class AppTerminalView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// Ghostty gives the view its layer when it creates the surface.
     func commonInit() {
         wantsLayer = true
-
-        let metal = CAMetalLayer()
-        metal.device = MTLCreateSystemDefaultDevice()
-        metal.pixelFormat = .bgra8Unorm
-        metal.framebufferOnly = true
-        metal.contentsScale = NSScreen.main?.backingScaleFactor ?? 2.0
-        metal.isOpaque = false
-        metal.backgroundColor = NSColor.clear.cgColor
-        layer = metal
-        metalLayer = metal
-        layer?.backgroundColor = NSColor.clear.cgColor
 
         inputHandler = TerminalKeyEventHandler(view: self)
         setupTrackingArea()
@@ -108,10 +97,7 @@ open class AppTerminalView: NSView {
             )
         }
         core.onMetricsUpdate = { [weak self] in
-            self?.updateMetalLayerMetrics()
-        }
-        core.onPostRender = { [weak self] in
-            self?.enforceMetalLayerScale()
+            self?.updateLayerScale()
         }
     }
 

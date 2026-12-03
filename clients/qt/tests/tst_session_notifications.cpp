@@ -147,6 +147,8 @@ void SessionNotificationsTest::aProgramNotificationLeavesWhenTheMarkOfItsSession
     fixture.sessions.apply(test::snapshot({ marked(test::session(1)) }));
     fixture.notifications.apply(programNotification(test::id(101), QStringLiteral("Finished")));
     QCOMPARE(fixture.driver.posted.size(), 1);
+    QCOMPARE(fixture.driver.posted.constFirst().title, QStringLiteral("Terminal"));
+    QCOMPARE(fixture.driver.posted.constFirst().body, QStringLiteral("Build · Finished"));
     fixture.sessions.apply(test::snapshot({ marked(test::session(1)) }));
     QVERIFY(fixture.driver.withdrawn.isEmpty());
     fixture.sessions.apply(test::snapshot({ test::session(1) }));

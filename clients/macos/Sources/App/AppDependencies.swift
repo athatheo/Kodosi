@@ -46,7 +46,6 @@ final class AppDependencies {
     }
 
     var question: AppWindow?
-    var freshTerminals: Set<String> = []
     var dosiTouches: [String: DosiTouch] = [:]
     var dosiTouched: Set<String> = []
     var signInPresented = false
@@ -415,7 +414,6 @@ final class AppDependencies {
             settings.save()
         }
         guard let id = created.string("sessionId") else { return nil }
-        freshTerminals.insert(id)
         activateSession(id, inProject: projectId)
         return id
     }
