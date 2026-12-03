@@ -2780,6 +2780,10 @@
         <translation>Αυτά τα έργα κλείνουν για όλους όσους είναι μέσα: %1.</translation>
     </message>
     <message>
+        <source>Your notes stay on this device.</source>
+        <translation>Οι σημειώσεις σας μένουν σε αυτή τη συσκευή.</translation>
+    </message>
+    <message>
         <source>The sessions on this computer keep running. You cannot undo this.</source>
         <translation>Οι συνεδρίες σε αυτόν τον υπολογιστή συνεχίζουν να τρέχουν. Δεν μπορείτε να το αναιρέσετε.</translation>
     </message>

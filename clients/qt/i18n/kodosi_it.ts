@@ -2780,6 +2780,10 @@
         <translation>Questi progetti si chiudono per tutti i loro membri: %1.</translation>
     </message>
     <message>
+        <source>Your notes stay on this device.</source>
+        <translation>Le tue note restano su questo dispositivo.</translation>
+    </message>
+    <message>
         <source>The sessions on this computer keep running. You cannot undo this.</source>
         <translation>Le sessioni su questo computer restano attive. Non puoi annullare questa azione.</translation>
     </message>

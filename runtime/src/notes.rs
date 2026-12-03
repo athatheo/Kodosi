@@ -5,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use notes::{Notes, Push};
+use notes::{Notes, Push, Reach};
 use serde::{Deserialize, Serialize};
 use tokio::{
     sync::{Notify, mpsc, oneshot},
@@ -20,6 +20,8 @@ use crate::{
 };
 
 const FOLDER: &str = "notes";
+const LOCAL: &str = "local";
+const CURRENT: &str = "current";
 const QUIET: Duration = Duration::from_millis(1500);
 const SAID: usize = 64;
 
@@ -65,25 +67,59 @@ struct Desk {
     quiet: Duration,
 }
 
+struct Place {
+    root: PathBuf,
+    name: String,
+    joins: Option<String>,
+    before: Option<oneshot::Receiver<()>>,
+}
+
+impl Place {
+    fn settle(&self) -> io::Result<PathBuf> {
+        kodosi_os::fs::create_private_dir(&self.root)?;
+        let folder = self.root.join(&self.name);
+        kodosi_os::fs::create_private_dir(&folder)?;
+        if let Some(joins) = &self.joins
+            && self.root.join(joins).is_dir()
+        {
+            if Notes::take_in(&folder, &self.root.join(joins))? {
+                drop(std::fs::remove_file(
+                    self.root.join(format!("{joins}.heard.json")),
+                ));
+            } else {
+                tracing::warn!("the notes that this device kept do not fit into this notebook");
+            }
+        }
+        kodosi_os::fs::write_private(&self.root.join(CURRENT), self.name.as_bytes())?;
+        Ok(folder)
+    }
+}
+
 impl Desk {
     fn open(
-        folder: PathBuf,
+        place: Place,
         voice: Voice,
         quiet: Duration,
         unopened: Arc<Mutex<Repeats>>,
-    ) -> io::Result<Self> {
+    ) -> io::Result<(Self, oneshot::Receiver<()>)> {
         let (jobs, mut work) = mpsc::unbounded_channel::<Job>();
+        let (alive, ended) = oneshot::channel::<()>();
+        let said = voice.clone();
         std::thread::Builder::new()
             .name("notes".to_owned())
             .spawn(move || {
-                let opened =
-                    kodosi_os::fs::create_private_dir(&folder).and_then(|()| Notes::open(&folder));
+                let _alive = alive;
+                let mut place = place;
+                if let Some(before) = place.before.take() {
+                    drop(before.blocking_recv());
+                }
+                let opened = place.settle().and_then(|folder| Notes::open(&folder));
                 let mut failures = unopened.lock().unwrap_or_else(PoisonError::into_inner);
                 let mut notes = match opened {
                     Ok(notes) => notes,
                     Err(error) => {
                         if failures.new_failure(&error) {
-                            tracing::warn!(%error, "the notes of this account did not open");
+                            tracing::warn!(%error, "the notes did not open");
                         }
                         return;
                     }
@@ -92,15 +128,17 @@ impl Desk {
                 drop(failures);
                 while let Some(job) = work.blocking_recv() {
                     job(&mut notes);
+                    said.say(notes.sync());
                 }
             })?;
-        Ok(Self {
+        let desk = Self {
             jobs,
             asked: Mutex::default(),
             news: Notify::new(),
             voice,
             quiet,
-        })
+        };
+        Ok((desk, ended))
     }
 
     fn closed(&self) -> bool {
@@ -162,13 +200,16 @@ impl Desk {
 }
 
 struct Open {
-    user: Uuid,
+    name: String,
     desk: Arc<Desk>,
-    _trade: DropGuard,
+    ended: oneshot::Receiver<()>,
+    reach: Reach,
+    trade: Option<DropGuard>,
 }
 
 pub(crate) struct Notebook {
     folder: PathBuf,
+    kept: Option<String>,
     saying: mpsc::Sender<Said>,
     sayings: mpsc::Receiver<Said>,
     generation: u64,
@@ -177,11 +218,35 @@ pub(crate) struct Notebook {
     quiet: Duration,
 }
 
+fn named(name: &str) -> bool {
+    name == LOCAL || Uuid::parse_str(name).is_ok()
+}
+
+fn kept(folder: &Path) -> Option<String> {
+    let current = std::fs::read_to_string(folder.join(CURRENT)).unwrap_or_default();
+    if named(current.trim()) && folder.join(current.trim()).is_dir() {
+        return Some(current.trim().to_owned());
+    }
+    std::fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let written = entry.metadata().ok().filter(std::fs::Metadata::is_dir)?;
+            named(&name).then_some((written.modified().ok()?, name))
+        })
+        .max()
+        .map(|(_, name)| name)
+}
+
 impl Notebook {
-    pub(crate) fn load(data_root: &Path) -> Self {
+    pub(crate) fn load(data_root: &Path, starts_own: bool) -> Self {
+        let folder = data_root.join(FOLDER);
+        let kept = kept(&folder).or_else(|| starts_own.then(|| LOCAL.to_owned()));
         let (saying, sayings) = mpsc::channel(SAID);
         Self {
-            folder: data_root.join(FOLDER),
+            folder,
+            kept,
             saying,
             sayings,
             generation: 0,
@@ -191,52 +256,96 @@ impl Notebook {
         }
     }
 
-    pub(crate) fn account(&mut self, user: Option<Uuid>, network: &BackendClient) -> bool {
+    /// Returns `true` when the open notebook starts to sync.
+    pub(crate) fn follow(
+        &mut self,
+        account: Option<Uuid>,
+        reach: Reach,
+        network: &BackendClient,
+    ) -> bool {
         self.open.take_if(|open| open.desk.closed());
-        if self.open.as_ref().map(|open| open.user) == user {
-            return false;
+        let wanted = account
+            .map(|user| user.to_string())
+            .or_else(|| self.kept.clone());
+        if self.open.as_ref().map(|open| &open.name) != wanted.as_ref() {
+            let before = self.open.take().map(|open| open.ended);
+            self.generation += 1;
+            if let Some(name) = wanted {
+                let joins = account.map(|_| LOCAL.to_owned());
+                self.open(name, joins, before);
+            }
         }
-        self.open = None;
-        self.generation += 1;
-        let Some(user) = user else {
+        let Some(open) = &mut self.open else {
             return false;
         };
+        let syncs = account.filter(|user| open.name == user.to_string());
+        let starts = syncs.is_some() && open.trade.is_none();
+        if syncs.is_none() && open.trade.is_some() {
+            let voice = open.desk.voice.clone();
+            open.desk
+                .give(move |notes| voice.say(notes.suggest(Vec::new())));
+        }
+        if syncs.is_some() != open.trade.is_some() {
+            open.trade = syncs.map(|user| Trade::start(network, &open.desk, &self.folder, user));
+        }
+        let reach = if open.name == LOCAL {
+            Reach::Here
+        } else {
+            reach
+        };
+        if open.reach != reach {
+            open.reach = reach;
+            open.desk.give(move |notes| notes.reach(reach));
+            if reach == Reach::Synced {
+                // The connection is back: what waited goes out now, not after the wait of the last failure.
+                open.desk.ask(|asked| asked.noticed = true);
+            }
+        }
+        starts
+    }
+
+    /// Returns `true` if the notebook of `account` was open.
+    pub(crate) fn orphan(&mut self, account: Uuid) -> bool {
+        let Some(open) = self.open.take_if(|open| open.name == account.to_string()) else {
+            return false;
+        };
+        self.generation += 1;
+        self.open(LOCAL.to_owned(), Some(open.name), Some(open.ended));
+        true
+    }
+
+    fn open(&mut self, name: String, joins: Option<String>, before: Option<oneshot::Receiver<()>>) {
         let voice = Voice {
             saying: self.saying.clone(),
             generation: self.generation,
         };
-        let folder = self.folder.join(user.to_string());
-        let desk = match Desk::open(folder, voice, self.quiet, Arc::clone(&self.unopened)) {
-            Ok(desk) => Arc::new(desk),
-            Err(error) => {
-                tracing::warn!(%error, "the notes of this account did not open");
-                return false;
-            }
+        let place = Place {
+            root: self.folder.clone(),
+            name: name.clone(),
+            joins,
+            before,
         };
-        let trade = Trade {
-            network: network.clone(),
-            heard_file: self.folder.join(format!("{user}.heard.json")),
-            heard: None,
-            desk: Arc::clone(&desk),
-        };
-        let closed = CancellationToken::new();
-        let ended = closed.clone();
-        tokio::spawn(async move {
-            tokio::select! {
-                () = ended.cancelled() => {}
-                () = trade.run() => {}
+        match Desk::open(place, voice, self.quiet, Arc::clone(&self.unopened)) {
+            Ok((desk, ended)) => {
+                self.kept = Some(name.clone());
+                self.open = Some(Open {
+                    name,
+                    desk: Arc::new(desk),
+                    ended,
+                    reach: Reach::default(),
+                    trade: None,
+                });
             }
-        });
-        self.open = Some(Open {
-            user,
-            desk,
-            _trade: closed.drop_guard(),
-        });
-        true
+            Err(error) => tracing::warn!(%error, "the notes did not open"),
+        }
     }
 
-    pub(crate) fn frame(&self, frame: &str) {
-        let Some(open) = &self.open else {
+    pub(crate) fn state(&self) -> Option<u64> {
+        self.open.as_ref().map(|_| self.generation)
+    }
+
+    pub(crate) fn frame(&self, notebook: u64, frame: &str) {
+        let Some(open) = self.open.as_ref().filter(|_| notebook == self.generation) else {
             return;
         };
         let (frame, desk) = (frame.to_owned(), Arc::clone(&open.desk));
@@ -253,7 +362,7 @@ impl Notebook {
     }
 
     pub(crate) fn suggest(&self, names: Vec<String>) {
-        if let Some(open) = &self.open {
+        if let Some(open) = self.open.as_ref().filter(|open| open.trade.is_some()) {
             let voice = open.desk.voice.clone();
             open.desk.give(move |notes| voice.say(notes.suggest(names)));
         }
@@ -318,12 +427,32 @@ enum Step {
 
 struct Trade {
     network: BackendClient,
+    account: Uuid,
     desk: Arc<Desk>,
     heard_file: PathBuf,
     heard: Option<Heard>,
 }
 
 impl Trade {
+    fn start(network: &BackendClient, desk: &Arc<Desk>, root: &Path, account: Uuid) -> DropGuard {
+        let trade = Self {
+            network: network.clone(),
+            account,
+            heard_file: root.join(format!("{account}.heard.json")),
+            heard: None,
+            desk: Arc::clone(desk),
+        };
+        let closed = CancellationToken::new();
+        let ended = closed.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                () = ended.cancelled() => {}
+                () = trade.run() => {}
+            }
+        });
+        closed.drop_guard()
+    }
+
     async fn run(mut self) {
         let file = self.heard_file.clone();
         let Ok(heard) = self
@@ -410,7 +539,10 @@ impl Trade {
             let heard = self.heard;
             let page = self
                 .network
-                .notes_read(heard.map(|heard| (heard.project, heard.sequence)))
+                .notes_read(
+                    self.account,
+                    heard.map(|heard| (heard.project, heard.sequence)),
+                )
                 .await?;
             let start_over = page.lost || heard.is_none_or(|heard| heard.project != page.project);
             let (project, sequence, more) = (page.project, page.sequence, page.more);
@@ -448,7 +580,13 @@ impl Trade {
             };
             let written = self
                 .network
-                .notes_write(heard.project, &push.unit, push.expected, &push.bytes)
+                .notes_write(
+                    self.account,
+                    heard.project,
+                    &push.unit,
+                    push.expected,
+                    &push.bytes,
+                )
                 .await;
             match written {
                 Ok(NoteWrite::Taken(sequence)) => {

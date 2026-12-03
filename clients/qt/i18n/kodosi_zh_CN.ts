@@ -2759,6 +2759,10 @@
         <translation>这些项目将对其中所有人关闭：%1。</translation>
     </message>
     <message>
+        <source>Your notes stay on this device.</source>
+        <translation>笔记会保留在此设备上。</translation>
+    </message>
+    <message>
         <source>The sessions on this computer keep running. You cannot undo this.</source>
         <translation>这台电脑上的会话将继续运行。此操作无法撤销。</translation>
     </message>

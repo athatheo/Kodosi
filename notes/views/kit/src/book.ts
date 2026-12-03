@@ -4,6 +4,7 @@ import {
   type LeafState,
   MOST_FRAME_BYTES,
   type PageEntry,
+  type Reach,
   type ToNotes,
   type ToView,
 } from "@notes/contract";
@@ -34,6 +35,7 @@ interface Hooks {
   arrived(monday: string): void;
   full(leaf: string): void;
   room(): void;
+  held(): void;
 }
 
 const BLANK: Body = { text: "", ink: {} };
@@ -69,6 +71,8 @@ export class Book {
   suggestions: string[] = [];
   ready = false;
   full = false;
+  /** Why the writing stays on this device, while some of it waits. */
+  held: Reach | undefined;
   private pagesRev = 1;
   private seq = 0;
   private readonly leaves = new Map<string, { rev: number; body: Body }>();
@@ -254,6 +258,7 @@ export class Book {
         this.weeks.set(this.thisWeek, true);
         this.ready = true;
         this.full = message.full;
+        this.held = message.unsent ? message.reach : undefined;
         this.keep(message.leaves);
         this.hooks.listed();
         break;
@@ -316,6 +321,10 @@ export class Book {
       case "room":
         this.full = message.full;
         this.hooks.room();
+        break;
+      case "sync":
+        this.held = message.unsent ? message.reach : undefined;
+        this.hooks.held();
         break;
     }
   }

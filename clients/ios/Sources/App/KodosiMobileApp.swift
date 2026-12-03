@@ -41,9 +41,6 @@ struct KodosiMobileApp: App {
                 }
                 .onChange(of: model.account.isReady, initial: true) { _, ready in
                     model.push.accountChanged(ready: ready)
-                    if !ready {
-                        model.notes.release()
-                    }
                 }
                 .onOpenURL { url in
                     if url.scheme == "com.kodosi" {

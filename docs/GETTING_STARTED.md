@@ -103,13 +103,17 @@ mode, turn on **Keep terminals dark** in **Settings › Terminal**.
 
 ### My notes
 
-Once you're signed in, press ⌘P, or choose **My notes** from the menu beside your account, to open
+Press ⌘P, or choose **My notes** from the menu beside your account, to open
 your own notebook in a window of its own. It stays open beside your sessions until you close it, and
 on a Mac or a Windows computer the pin at its top keeps it above your other windows. On a phone, it
 has its own icon in the bar, and **Settings › Next to Sessions** chooses which places have an icon
 there and in what order. On an iPad or an Android tablet, it's one of the tabs. Your notes are yours
 alone: they're end-to-end encrypted, stay in sync across your devices, and nobody you share a
 session or a project with can see them.
+
+A computer has its notebook before you sign in, and the notes you write there join your account when
+you do. Your notes also open with no connection and after you sign out: they stay on that device and
+sync again once you're signed in.
 
 - **Days** has a page for each day. Write what the day is for on the first line and your tasks below
   it, and move between days with the week row at the bottom. Tasks you leave open move to today the

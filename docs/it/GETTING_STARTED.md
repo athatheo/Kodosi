@@ -116,13 +116,17 @@ scuri anche quando Kodosi usa la modalità chiara, attiva **Mantieni i terminali
 
 ### Le mie note
 
-Dopo aver effettuato l'accesso, premi ⌘P oppure scegli **Le mie note** dal menu accanto al tuo
+Premi ⌘P oppure scegli **Le mie note** dal menu accanto al tuo
 account per aprire il tuo taccuino nella sua finestra. Resta aperto accanto alle tue sessioni finché
 non lo chiudi, e su un Mac o un computer Windows la puntina in alto lo tiene sopra le altre
 finestre. Su un telefono ha una propria icona nella barra; in **Impostazioni › Accanto a Sessioni**
 scegli quali luoghi hanno un'icona e in quale ordine. Su un iPad o un tablet Android è una delle
 schede. Le tue note sono soltanto tue: sono crittografate end-to-end, restano sincronizzate sui tuoi
 dispositivi e nessuna delle persone con cui condividi una sessione o un progetto può vederle.
+
+Un computer ha il suo taccuino prima che tu acceda, e ciò che scrivi lì passa al tuo account quando
+accedi. Le tue note si aprono anche senza connessione e dopo l'uscita: restano sul dispositivo e
+tornano a sincronizzarsi quando hai effettuato l'accesso.
 
 - **Giorni** ha una pagina per ogni giorno. Scrivi sulla prima riga a cosa serve la giornata e sotto
   le tue attività, e passa da un giorno all'altro con la riga della settimana in basso. Le attività

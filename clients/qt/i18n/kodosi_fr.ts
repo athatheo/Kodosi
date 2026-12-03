@@ -2780,6 +2780,10 @@
         <translation>Ces projets se ferment pour tous leurs membres&#xa0;: %1.</translation>
     </message>
     <message>
+        <source>Your notes stay on this device.</source>
+        <translation>Vos notes restent sur cet appareil.</translation>
+    </message>
+    <message>
         <source>The sessions on this computer keep running. You cannot undo this.</source>
         <translation>Les sessions de cet ordinateur continuent de fonctionner. Cette action est irréversible.</translation>
     </message>

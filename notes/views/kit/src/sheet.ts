@@ -2,6 +2,7 @@ import {
   type Kind,
   MOST_NAME_CHARS,
   type PageEntry,
+  type Reach,
   type ToNotes,
   type ToView,
 } from "@notes/contract";
@@ -35,6 +36,21 @@ const TURN: KeyframeAnimationOptions = {
   duration: TURNS_FOR,
   easing: "cubic-bezier(.23, 1, .32, 1)",
 };
+
+function held(reach: Reach | undefined): string {
+  switch (reach) {
+    case "offline":
+      return say("Saved on this device. Your notes sync when Kodosi has connected.");
+    case "signIn":
+      return say("Saved on this device. Sign in to sync your notes.");
+    case "approval":
+      return say("Saved on this device. Your notes sync when you approve this device.");
+    case "update":
+      return say("Saved on this device. Update Kodosi to sync your notes.");
+    default:
+      return "";
+  }
+}
 
 export class Sheet {
   private readonly book: Book;
@@ -79,6 +95,7 @@ export class Sheet {
       },
       full: () => this.tell(say("This page is full.")),
       room: () => this.rest(),
+      held: () => this.rest(),
     });
     this.editor = new Editor({
       changed: (drew) => this.wrote(drew),
@@ -486,6 +503,7 @@ export class Sheet {
 
   private tell(words: string, action?: { label: string; run(): void }): void {
     clearTimeout(this.silence);
+    delete this.said.dataset.quiet;
     this.said.replaceChildren(words);
     if (action) {
       const key = button("act", action.label);
@@ -508,11 +526,13 @@ export class Sheet {
 
   private rest(): void {
     if (this.silence !== undefined) return;
-    const words = this.late
+    const asks = this.late
       ? say("Your notes open when Kodosi has connected.")
       : this.book.full
         ? say("Your notes are full and no longer sync. Remove pages that you do not need.")
         : "";
+    const words = asks || held(this.book.held);
+    this.said.toggleAttribute("data-quiet", asks === "");
     if (this.said.textContent !== words) this.said.replaceChildren(words);
   }
 }

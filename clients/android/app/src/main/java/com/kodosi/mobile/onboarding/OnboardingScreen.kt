@@ -50,6 +50,7 @@ import com.kodosi.mobile.account.AccountStore
 import com.kodosi.mobile.account.DeviceCode
 import com.kodosi.mobile.account.DeviceTrust
 import com.kodosi.mobile.account.SignInStage
+import com.kodosi.mobile.notes.NotesKey
 import com.kodosi.mobile.sessions.AgentKind
 import com.kodosi.mobile.sessions.StatusForm
 import com.kodosi.mobile.ui.AgentMark
@@ -80,7 +81,7 @@ import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
 
 @Composable
-fun OnboardingScreen(account: AccountStore, openSignIn: (String) -> Unit) {
+fun OnboardingScreen(account: AccountStore, openSignIn: (String) -> Unit, notes: (() -> Unit)?) {
     val state by account.state.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
     var lastStage by remember { mutableStateOf<SignInStage>(SignInStage.Idle) }
@@ -112,11 +113,11 @@ fun OnboardingScreen(account: AccountStore, openSignIn: (String) -> Unit) {
                 label = "sign-in stage"
             ) { stage ->
                 when (stage) {
-                    SignInStage.Idle, SignInStage.SignedIn -> Welcome(account, failure = null, starting = false)
+                    SignInStage.Idle, SignInStage.SignedIn -> Welcome(account, failure = null, starting = false, notes)
 
-                    SignInStage.Starting -> Welcome(account, failure = null, starting = true)
+                    SignInStage.Starting -> Welcome(account, failure = null, starting = true, notes)
 
-                    is SignInStage.Failed -> Welcome(account, failure = stage.message, starting = false)
+                    is SignInStage.Failed -> Welcome(account, failure = stage.message, starting = false, notes)
 
                     SignInStage.AwaitingBrowser -> Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -147,7 +148,7 @@ private fun stageKey(stage: SignInStage): String = when (stage) {
 }
 
 @Composable
-private fun Welcome(account: AccountStore, failure: String?, starting: Boolean) {
+private fun Welcome(account: AccountStore, failure: String?, starting: Boolean, notes: (() -> Unit)?) {
     val colors = KodosiTheme.colors
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -195,6 +196,7 @@ private fun Welcome(account: AccountStore, failure: String?, starting: Boolean) 
                 Spacer(Modifier.width(5.dp))
                 Text(stringResource(R.string.encrypted_end_to_end), style = KodosiType.caption, color = colors.inkFaint)
             }
+            notes?.let { NotesKey(it, Modifier.padding(top = 12.dp)) }
         }
     }
 }

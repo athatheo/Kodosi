@@ -11,6 +11,7 @@ function opened(sent: ToNotes[], leaves: LeafState[] = []): Book {
     arrived() {},
     full() {},
     room() {},
+    held() {},
   });
   book.open("2026-11-28");
   book.take({
@@ -21,6 +22,8 @@ function opened(sent: ToNotes[], leaves: LeafState[] = []): Book {
     suggestions: [],
     leaves,
     full: false,
+    reach: "synced",
+    unsent: false,
   });
   return book;
 }

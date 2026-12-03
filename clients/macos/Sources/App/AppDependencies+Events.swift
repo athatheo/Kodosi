@@ -33,7 +33,6 @@ extension AppDependencies {
             dosi.reset()
             projects.reset(userId: event.accountUserId); projectWorkspaces.removeAll()
             approvals.reset()
-            releaseNotes()
             reportedVisible = nil
             activationTasks.values.forEach { $0.cancel() }; activationTasks.removeAll()
             accountKnown = true
@@ -45,6 +44,11 @@ extension AppDependencies {
     }
 
     func receive(_ event: RuntimeEvent) throws {
+        // The notebook is of this computer, so its events come whatever the sign-in does.
+        if event.type.hasPrefix("notes.") {
+            notes.receive(event)
+            return
+        }
         guard acceptAccount(event) else { return }
         let delivery = commandSink.receive(event)
         if event.type.hasSuffix(".error") {
@@ -63,7 +67,6 @@ extension AppDependencies {
         case "project", "projects": try receiveProject(event)
         case "dosi": try receiveDosi(event)
         case "sharing": try approvals.receive(event)
-        case "notes": notes.receive(event)
         case "term", "session", "document": receiveTerminal(event)
         default: break
         }
@@ -79,7 +82,6 @@ extension AppDependencies {
         if workbench.selectedProjectId != nil {
             workbench.selectedProjectId = nil
         }
-        releaseNotes()
     }
 
     private func receiveDosi(_ event: RuntimeEvent) throws {
@@ -238,7 +240,6 @@ extension AppDependencies {
             consumeDeepLink()
         case "auth.required":
             askRestore()
-            releaseNotes()
             commandSink.perform("session.list")
         case "auth.restoring":
             askRestore()

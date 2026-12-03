@@ -225,7 +225,9 @@ impl Runtime {
             Command::DocumentClose { .. } => self.close_document(command)?,
             Command::ChatSend { .. } => self.send_to_chat(command)?,
             Command::ChatPicture { .. } => self.fetch_picture(command)?,
-            Command::NotesSend { frame, .. } => self.notes_send(frame),
+            Command::NotesSend {
+                notebook, frame, ..
+            } => self.notes_send(*notebook, frame),
             #[cfg(feature = "host")]
             Command::CanvasShow { .. }
             | Command::CanvasBrowse { .. }

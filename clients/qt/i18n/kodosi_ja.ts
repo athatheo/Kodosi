@@ -2759,6 +2759,10 @@
         <translation>次のプロジェクトは全員に対して閉じられます：%1。</translation>
     </message>
     <message>
+        <source>Your notes stay on this device.</source>
+        <translation>ノートはこのデバイスに残ります。</translation>
+    </message>
+    <message>
         <source>The sessions on this computer keep running. You cannot undo this.</source>
         <translation>このコンピュータのセッションは実行を続けます。この操作は元に戻せません。</translation>
     </message>

@@ -62,8 +62,10 @@ device says so beside the picture, with where the person at the computer allows 
 Everyone has a notebook of their own: a page for each day with what the day is for and its tasks,
 pages they name themselves, and pages of prompts ready to copy into a session. On a computer it has
 a window of its own, which stays open beside the work until the person closes it, and on a phone or
-a tablet it is a page of the app. It syncs across the person's devices and is never shared with
-anyone.
+a tablet it is a page of the app. The notebook lives on the device, and an account only syncs it: a
+computer has one before anyone signs in, a device keeps its notebook open with no connection and
+after a sign-out, and the notes that it wrote with no account join the account that signs in. It is
+never shared with anyone.
 
 A pen writes and draws on any page, while fingers keep scrolling it. Once a pen comes near, the
 page offers its toolbox: a pen and a marker in a few colors and widths, an eraser, a lasso, and

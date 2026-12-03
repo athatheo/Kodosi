@@ -1143,6 +1143,12 @@ svg {
   opacity: 1;
 }
 
+.said[data-quiet] {
+  background: none;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
 .said .act {
   margin-inline-start: 0.625rem;
   font-weight: 600;

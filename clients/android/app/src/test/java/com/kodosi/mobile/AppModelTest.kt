@@ -61,6 +61,26 @@ class AppModelTest {
     }
 
     @Test
+    fun theNotebookOfThePhoneIsKnownWhateverTheSignInDoes() {
+        val model = AppModel(RuntimeEnvironment.getApplication())
+        model.commands.transport = SentCommands().sink.transport
+        model.receive(event("auth.required", ""))
+        model.receive(event("notes.state", """"notebook":1"""))
+        assertEquals(1L, model.notes.notebook.value)
+
+        model.receive(event("""{"type":"auth.finalizing","accountUserId":"ana","accountEpoch":1}"""))
+        model.receive(event("""{"type":"notes.state","accountUserId":"ana","accountEpoch":1,"notebook":2}"""))
+        assertEquals("the sign-in is not confirmed yet", 2L, model.notes.notebook.value)
+        model.receive(
+            event("""{"type":"auth.ready","accountUserId":"ana","accountEpoch":1,"userId":"ana","enrolled":true}""")
+        )
+        model.receive(event("""{"type":"auth.required","accountUserId":null,"accountEpoch":2,"reason":"signedOut"}"""))
+        assertEquals(2L, model.notes.notebook.value)
+        model.receive(event("""{"type":"notes.state","accountUserId":null,"accountEpoch":2}"""))
+        assertEquals(null, model.notes.notebook.value)
+    }
+
+    @Test
     fun aNotificationFollowsOnlyYourOwnRestartOfItsSession() = runTest {
         val sent = SentCommands()
         val model = signedIn(sent)

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -86,6 +87,7 @@ import com.kodosi.mobile.canvas.canvasPart
 import com.kodosi.mobile.dosi.DosiScreen
 import com.kodosi.mobile.machines.ComputerScreen
 import com.kodosi.mobile.machines.MachinesScreen
+import com.kodosi.mobile.notes.NotesKey
 import com.kodosi.mobile.notes.NotesScreen
 import com.kodosi.mobile.onboarding.OnboardingScreen
 import com.kodosi.mobile.people.FriendScreen
@@ -126,6 +128,11 @@ fun App(model: AppModel, openSignIn: (String) -> Unit) {
     val notices = remember { SnackbarHostState() }
     LaunchedEffect(model) { model.notices.collect { notices.showSnackbar(it) } }
     val locked by model.lock.locked.collectAsStateWithLifecycle()
+    val notebook by model.notes.notebook.collectAsStateWithLifecycle()
+    var notesShown by rememberSaveable { mutableStateOf(false) }
+    val target by model.sessionTarget.collectAsStateWithLifecycle()
+    LaunchedEffect(target) { if (target != null) notesShown = false }
+    val openNotes = { notesShown = true }.takeIf { notebook != null }
     val home = rememberSaveableStateHolder()
     var previousUser by rememberSaveable { mutableStateOf(account.userId) }
     SideEffect(account.userId, account.authResolved) {
@@ -181,15 +188,19 @@ fun App(model: AppModel, openSignIn: (String) -> Unit) {
                 when (shown) {
                     Stage.Launch -> Launch()
 
-                    is Stage.Failure -> Failure(shown.message, model::retry, update = shown.update)
+                    is Stage.Failure -> Failure(shown.message, model::retry, update = shown.update, notes = openNotes)
 
                     Stage.Locked -> Locked(model)
 
                     // Home content hides as soon as the app locks, so it does not show during the transition.
                     is Stage.Home -> if (!locked) home.SaveableStateProvider(shown.userId) { Home(model) }
 
-                    Stage.Onboarding -> OnboardingScreen(model.account, openSignIn)
+                    Stage.Onboarding -> OnboardingScreen(model.account, openSignIn, openNotes)
                 }
+            }
+            if (notesShown && notebook != null && !locked && phase == AppModel.Phase.Ready) {
+                BackHandler { notesShown = false }
+                NotesScreen(model) { notesShown = false }
             }
             SnackbarHost(notices, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { KodosiNotice(it) }
         }
@@ -657,7 +668,7 @@ private fun Launch() {
 }
 
 @Composable
-private fun Failure(message: String, retry: () -> Unit, update: Boolean = false) {
+private fun Failure(message: String, retry: () -> Unit, update: Boolean = false, notes: (() -> Unit)? = null) {
     val colors = KodosiTheme.colors
     val context = LocalContext.current
     val links = LocalLinkOpener.current
@@ -680,6 +691,7 @@ private fun Failure(message: String, retry: () -> Unit, update: Boolean = false)
         } else {
             KodosiButton(stringResource(R.string.try_again), onClick = retry)
         }
+        notes?.let { NotesKey(it) }
     }
 }
 

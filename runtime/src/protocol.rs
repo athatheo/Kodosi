@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 134;
+pub const VERSION: u32 = 135;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -740,6 +740,7 @@ pub enum Command {
     NotesSend {
         #[serde(rename = "requestId")]
         request_id: String,
+        notebook: u64,
         frame: String,
     },
     #[serde(rename = "project.show")]
@@ -1714,6 +1715,12 @@ pub enum EventBody {
     },
     #[serde(rename = "notes.frame")]
     NotesFrame { frame: String },
+    /// The open notebook is of the device, not of the account. None is open while the name is absent.
+    #[serde(rename = "notes.state")]
+    NotesState {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        notebook: Option<u64>,
+    },
     #[serde(rename = "provider.result")]
     ProviderResult {
         request_id: String,
@@ -2467,6 +2474,7 @@ impl EventBody {
             Self::ChatResult { .. } => "chat.result",
             Self::ChatError { .. } => "chat.error",
             Self::NotesFrame { .. } => "notes.frame",
+            Self::NotesState { .. } => "notes.state",
             Self::TerminalBell { .. } => "term.bell",
             Self::TerminalAttention { .. } => "term.attention",
             Self::TerminalNotification { .. } => "term.notification",

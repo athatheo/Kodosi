@@ -20,6 +20,20 @@ struct NotesPlace: View {
     }
 }
 
+struct NotesKey: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.notes.notebook != nil {
+            Button { model.notes.raise() } label: {
+                Label("My notes", icon: .notes)
+            }
+            .buttonStyle(.kodosi(.ghost, size: .small))
+            .accessibilityIdentifier("launch.notes")
+        }
+    }
+}
+
 extension View {
     func myNotes(sheet: Bool) -> some View {
         modifier(NotesPresentation(sheet: sheet))
@@ -30,6 +44,8 @@ private struct NotesPresentation: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     let sheet: Bool
+    /// A sheet that is up stays up when the sign-in comes back and the app gets its bar.
+    @State private var up = false
 
     private var notes: MyNotes {
         model.notes
@@ -37,7 +53,7 @@ private struct NotesPresentation: ViewModifier {
 
     private var inSheet: Binding<Bool> {
         Binding(
-            get: { sheet && notes.raised },
+            get: { up && notes.raised },
             set: { shown in
                 if !shown {
                     notes.lower()
@@ -53,6 +69,9 @@ private struct NotesPresentation: ViewModifier {
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
                     .kodosiSheet(fill: theme.colors.lifted)
+            }
+            .onChange(of: notes.raised, initial: true) { _, raised in
+                up = raised && sheet
             }
     }
 }

@@ -10,6 +10,7 @@ WebEngineView {
     property bool up: false
     property bool attached: false
     final property bool ready: false
+    final property double notebook: 0
 
     readonly property string host: `
         new QWebChannel(qt.webChannelTransport, ({ objects: { page } }) => {
@@ -47,6 +48,7 @@ WebEngineView {
     settings.screenCaptureEnabled: false
     settings.webRTCPublicInterfacesOnly: true
 
+    Component.onCompleted: root.notebook = Models.Notes.notebook
     onUpChanged: {
         if (!root.attached)
             return;
@@ -102,7 +104,7 @@ WebEngineView {
         signal reopened()
 
         function sent(frame: string): void {
-            Models.Notes.send(frame);
+            Models.Notes.send(root.notebook, frame);
         }
         function ready(): void {
             root.ready = true;

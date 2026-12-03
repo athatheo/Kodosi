@@ -291,7 +291,7 @@
     <string name="support">Support</string>
     <string name="delete_account">Mein Konto löschen…</string>
     <string name="delete_account_title">Dein Kodosi-Konto löschen?</string>
-    <string name="delete_account_message">Kodosi löscht deine Geräte, Freunde und Freigaben. Deine Projekte werden für alle geschlossen. Was du in anderen Projekten geschrieben hast, bleibt dort. Sessions auf deinen Computern laufen weiter. Das lässt sich nicht rückgängig machen.</string>
+    <string name="delete_account_message">Kodosi löscht deine Geräte, Freunde und Freigaben. Deine Projekte werden für alle geschlossen. Was du in anderen Projekten geschrieben hast, bleibt dort. Sessions auf deinen Computern laufen weiter. Deine Notizen bleiben auf diesem Gerät. Das lässt sich nicht rückgängig machen.</string>
     <string name="confirm_account_deletion">Bestätige das Löschen auf der Kontoseite.</string>
     <string name="open_page">Seite öffnen</string>
     <string name="computer">Computer</string>

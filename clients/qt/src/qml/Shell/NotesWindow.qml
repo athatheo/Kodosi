@@ -7,7 +7,7 @@ import Kodosi.Models 1.0 as Models
 Window {
     id: root
 
-    readonly property bool offered: Models.Account.signedIn && Models.Devices.localDeviceEnrolled && Models.CanvasWeb.available
+    readonly property bool offered: Models.Notes.open && Models.CanvasWeb.available
     readonly property bool drawsTitleBar: Qt.platform.os === "windows"
 
     function open(): void {
@@ -100,6 +100,16 @@ Window {
         interval: 300000
         running: page.active && !root.visible
         onTriggered: page.active = false
+    }
+    Connections {
+        function onNotebookChanged() {
+            if (!page.active)
+                return;
+            page.active = false;
+            page.active = root.offered && root.visible;
+        }
+
+        target: Models.Notes
     }
     Shortcut {
         sequences: Models.Shortcuts.keys.notes
