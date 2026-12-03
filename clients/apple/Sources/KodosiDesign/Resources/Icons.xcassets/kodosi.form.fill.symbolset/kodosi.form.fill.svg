@@ -10,11 +10,21 @@
   <line id="Capline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
   <line id="Baseline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
   <line id="Capline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+  <line id="left-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1547.86" x2="1547.86" y1="600.79" y2="720.12"/>
+  <line id="right-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1652.14" x2="1652.14" y1="600.79" y2="720.12"/>
   <line id="left-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1534" x2="1534" y1="1030.79" y2="1150.12"/>
   <line id="right-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1666" x2="1666" y1="1030.79" y2="1150.12"/>
+  <line id="left-margin-Regular-L" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1534" x2="1534" y1="1460.79" y2="1580.12"/>
+  <line id="right-margin-Regular-L" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1666" x2="1666" y1="1460.79" y2="1580.12"/>
  </g>
  <g id="Symbols">
+  <g id="Regular-S" transform="matrix(1 0 0 1 1547.86 696)">
+   <path d="M57.35 -56.95L24.33 -56.95C13.9 -56.95 8.69 -51.74 8.69 -41.31L8.69 -29.15C8.69 -18.72 13.9 -13.5 24.33 -13.5L57.35 -13.5ZM73 -56.95L73 -13.5L79.95 -13.5C90.38 -13.5 95.59 -18.72 95.59 -29.15L95.59 -41.31C95.59 -51.74 90.38 -56.95 79.95 -56.95ZM23.9 -39.57L47.8 -39.57L47.8 -30.88L23.9 -30.88ZM60.83 -69.99L60.83 -0.47L69.52 -0.47L69.52 -69.99Z"/>
+  </g>
   <g id="Regular-M" transform="matrix(1 0 0 1 1534 1126)">
+   <path d="M72.6 -62.73L30.8 -62.73C17.6 -62.73 11 -56.13 11 -42.93L11 -27.53C11 -14.33 17.6 -7.73 30.8 -7.73L72.6 -7.73ZM92.4 -62.73L92.4 -7.73L101.2 -7.73C114.4 -7.73 121 -14.33 121 -27.53L121 -42.93C121 -56.13 114.4 -62.73 101.2 -62.73ZM30.25 -40.73L60.5 -40.73L60.5 -29.73L30.25 -29.73ZM77 -79.23L77 8.77L88 8.77L88 -79.23Z"/>
+  </g>
+  <g id="Regular-L" transform="matrix(1 0 0 1 1534 1556)">
    <path d="M72.6 -62.73L30.8 -62.73C17.6 -62.73 11 -56.13 11 -42.93L11 -27.53C11 -14.33 17.6 -7.73 30.8 -7.73L72.6 -7.73ZM92.4 -62.73L92.4 -7.73L101.2 -7.73C114.4 -7.73 121 -14.33 121 -27.53L121 -42.93C121 -56.13 114.4 -62.73 101.2 -62.73ZM30.25 -40.73L60.5 -40.73L60.5 -29.73L30.25 -29.73ZM77 -79.23L77 8.77L88 8.77L88 -79.23Z"/>
   </g>
  </g>
