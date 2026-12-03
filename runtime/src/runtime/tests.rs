@@ -8810,7 +8810,7 @@ async fn the_views_of_the_notes_get_the_notebook_of_the_account_that_is_signed_i
             .iter()
             .map(|answer| answer["type"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["saved", "leaf"]
+        ["saved"]
     );
 
     runtime.network_event(BackendEvent {

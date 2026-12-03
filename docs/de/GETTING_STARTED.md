@@ -118,12 +118,13 @@ unter **Einstellungen › Terminal**.
 ### Meine Notizen
 
 Wenn du angemeldet bist, öffnest du mit ⌘P oder über **Meine Notizen** im Menü neben deinem Konto
-dein eigenes Notizbuch über dem Fenster. Auf einem Smartphone hat es ein eigenes Symbol in der
-Leiste; unter **Einstellungen › Neben Sessions** wählst du, welche Orte dort ein Symbol haben und
-in welcher Reihenfolge. Auf einem iPad oder Android-Tablet ist es die erste Zeile in den
-**Einstellungen**. Deine Notizen gehören nur dir: Sie sind Ende-zu-Ende-verschlüsselt, bleiben auf
-deinen Geräten synchron, und niemand, mit dem du eine Session oder ein Projekt teilst, kann sie
-sehen.
+dein eigenes Notizbuch in einem eigenen Fenster. Es bleibt neben deinen Sessions offen, bis du es
+schließt, und auf einem Mac oder Windows-Computer hält die Stecknadel oben im Fenster es über deinen
+anderen Fenstern. Auf einem Smartphone hat es ein eigenes Symbol in der Leiste; unter
+**Einstellungen › Neben Sessions** wählst du, welche Orte dort ein Symbol haben und in welcher
+Reihenfolge. Auf einem iPad oder Android-Tablet ist es einer der Tabs. Deine Notizen gehören nur
+dir: Sie sind Ende-zu-Ende-verschlüsselt, bleiben auf deinen Geräten synchron, und niemand, mit dem
+du eine Session oder ein Projekt teilst, kann sie sehen.
 
 - **Tage** hat für jeden Tag eine Seite. Schreib in die erste Zeile, wofür der Tag da ist, und
   darunter deine Aufgaben; mit der Wochenleiste unten wechselst du zwischen den Tagen. Offene
@@ -137,8 +138,9 @@ sehen.
   sie.
 - Auf einer **Prompts**-Seite schreibst du einen Namen und darunter den Prompt, mit einer Leerzeile
   zwischen den Prompts. Klicke auf die Kopieren-Taste neben einem Namen oder drücke ⌘C (Strg+C),
-  wenn nichts ausgewählt ist, um den Prompt zu kopieren. Das Notizbuch schließt sich, damit du ihn
-  direkt in die Session einfügen kannst.
+  wenn nichts ausgewählt ist, um den Prompt zu kopieren. Auf einem Computer bleibt das Notizbuch
+  offen; auf einem Smartphone oder Tablet macht es Platz für Sessions, damit du den Prompt direkt in
+  eine Session einfügen kannst.
 - Auf dem iPad und auf Android-Tablets schreibst du mit einem Stift in den leeren Teil einer Seite.
 
 ### Schließen, Beenden und macOS-Berechtigungen

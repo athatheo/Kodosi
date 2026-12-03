@@ -1,25 +1,8 @@
 import KodosiDesign
 import SwiftUI
 
-struct NotesSection: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        ListGroup {
-            Button { model.notes.raise(.desk) } label: {
-                ListRow(String(localized: "My notes"), symbol: .notes, tint: TileTint.amber) {
-                    Disclosure()
-                }
-            }
-            .buttonStyle(ListRowButtonStyle())
-            .accessibilityIdentifier("settings.notes")
-        }
-    }
-}
-
 struct NotesPlace: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
 
     private var notes: MyNotes {
         model.notes
@@ -27,12 +10,12 @@ struct NotesPlace: View {
 
     var body: some View {
         ZStack {
-            theme.colors.lifted.ignoresSafeArea()
-            if notes.inSight, notes.frame == .fill {
+            NotesGround().ignoresSafeArea()
+            if notes.raised {
                 NotesView(notes: notes)
             }
         }
-        .onAppear { notes.raise(.fill) }
+        .onAppear { notes.raise() }
         .onDisappear { notes.lower() }
     }
 }
@@ -46,7 +29,6 @@ extension View {
 private struct NotesPresentation: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    @State private var onDesk = false
     let sheet: Bool
 
     private var notes: MyNotes {
@@ -55,7 +37,7 @@ private struct NotesPresentation: ViewModifier {
 
     private var inSheet: Binding<Bool> {
         Binding(
-            get: { sheet && notes.raised && notes.frame == .fill },
+            get: { sheet && notes.raised },
             set: { shown in
                 if !shown {
                     notes.lower()
@@ -71,12 +53,6 @@ private struct NotesPresentation: ViewModifier {
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
                     .kodosiSheet(fill: theme.colors.lifted)
-            }
-            .fullScreenCover(isPresented: $onDesk, onDismiss: notes.lower) {
-                NotesDesk(notes: notes).presentationBackground(.clear)
-            }
-            .onChange(of: notes.inSight && notes.frame == .desk, initial: true) { _, shown in
-                withTransaction(\.disablesAnimations, true) { onDesk = shown }
             }
     }
 }

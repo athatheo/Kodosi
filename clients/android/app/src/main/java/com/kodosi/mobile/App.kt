@@ -86,7 +86,6 @@ import com.kodosi.mobile.canvas.canvasPart
 import com.kodosi.mobile.dosi.DosiScreen
 import com.kodosi.mobile.machines.ComputerScreen
 import com.kodosi.mobile.machines.MachinesScreen
-import com.kodosi.mobile.notes.NotesDesk
 import com.kodosi.mobile.notes.NotesScreen
 import com.kodosi.mobile.onboarding.OnboardingScreen
 import com.kodosi.mobile.people.FriendScreen
@@ -218,7 +217,7 @@ private fun Home(model: AppModel) {
     val adaptive = currentWindowAdaptiveInfoV2()
     val compact = !adaptive.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     var chosen by rememberSaveable { mutableIntStateOf(Place.SESSIONS.ordinal) }
-    val place = Place.entries[chosen].takeUnless { !compact && (it == Place.MORE || it == Place.NOTES) }
+    val place = Place.entries[chosen].takeUnless { !compact && it == Place.MORE }
         ?: Place.SESSIONS
     val tab = place.ordinal
     fun show(next: Place) {
@@ -365,12 +364,11 @@ private fun Home(model: AppModel) {
         if (invite != null) showFriends()
     }
     var addingFriend by rememberSaveable { mutableStateOf(false) }
-    var notesOnDesk by rememberSaveable { mutableStateOf(false) }
     val layout = remember(preferences.barLayout) { BarLayout.of(preferences.barLayout) }
     val keys = if (compact) {
         listOf(Place.SESSIONS) + layout.keyed + layout.last
     } else {
-        listOf(Place.SESSIONS, Place.PROJECTS, Place.DOSI, Place.MACHINES, Place.SETTINGS)
+        listOf(Place.SESSIONS, Place.PROJECTS, Place.DOSI, Place.NOTES, Place.MACHINES, Place.SETTINGS)
     }
     val rest = if (compact) layout.rest else emptyList()
     val toList = { show(layout.last) }.takeIf { place !in keys }
@@ -464,7 +462,6 @@ private fun Home(model: AppModel) {
                             rest = rest.takeIf { layout.endsWithSettings }.orEmpty(),
                             count = count,
                             open = openRest,
-                            notes = { notesOnDesk = true },
                             friends = { stack.add(Destination("friends")) },
                             licenses = { stack.add(Destination("licenses")) },
                             computer = { stack.add(Destination("computer", it)) }
@@ -621,7 +618,6 @@ private fun Home(model: AppModel) {
             }
         }
     }
-    if (notesOnDesk) NotesDesk(model) { notesOnDesk = false }
     starting?.let { request ->
         NewSessionSheet(model, request, dismiss = { starting = null }, started = openHere)
     }

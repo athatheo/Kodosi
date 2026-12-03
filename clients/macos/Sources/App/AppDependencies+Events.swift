@@ -33,7 +33,7 @@ extension AppDependencies {
             dosi.reset()
             projects.reset(userId: event.accountUserId); projectWorkspaces.removeAll()
             approvals.reset()
-            notes.release()
+            releaseNotes()
             freshTerminals.removeAll(); reportedVisible = nil
             activationTasks.values.forEach { $0.cancel() }; activationTasks.removeAll()
             accountKnown = true
@@ -79,7 +79,7 @@ extension AppDependencies {
         if workbench.selectedProjectId != nil {
             workbench.selectedProjectId = nil
         }
-        notes.release()
+        releaseNotes()
     }
 
     private func receiveDosi(_ event: RuntimeEvent) throws {
@@ -146,8 +146,12 @@ extension AppDependencies {
         bringToFront()
     }
 
+    var atWorkbench: Bool {
+        isFront() && !notesFront
+    }
+
     private func showAsked() {
-        if isFront() {
+        if atWorkbench {
             showWindow()
         } else {
             askAttention()
@@ -164,7 +168,6 @@ extension AppDependencies {
         workbench.sharingSessionId = nil
         workbench.reporting = nil
         workbench.blocking = nil
-        notes.lower()
         workbench.section = .sessions
         notified = (session, .now + .seconds(30))
         showNotifiedSession()
@@ -235,7 +238,7 @@ extension AppDependencies {
             consumeDeepLink()
         case "auth.required":
             askRestore()
-            notes.release()
+            releaseNotes()
             commandSink.perform("session.list")
         case "auth.restoring":
             askRestore()
@@ -310,7 +313,7 @@ extension AppDependencies {
     }
 
     func reportVisible() {
-        let report = VisibleReport(sessionIds: shownSessionIds, watching: isFront(), onScreen: windowShown())
+        let report = VisibleReport(sessionIds: shownSessionIds, watching: atWorkbench, onScreen: windowShown())
         guard report != reportedVisible, commandSink.transport != nil else { return }
         reportedVisible = report
         commandSink.perform("session.visible", [

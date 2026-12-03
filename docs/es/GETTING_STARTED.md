@@ -117,11 +117,13 @@ terminales oscuros aunque Kodosi esté en modo claro, activa **Mantener los term
 ### Mis notas
 
 Una vez que hayas iniciado sesión, pulsa ⌘P o elige **Mis notas** en el menú situado junto a tu
-cuenta para abrir tu propio cuaderno sobre la ventana. En un teléfono, tiene su propio icono en la
-barra; en **Ajustes › Junto a Sesiones** eliges qué lugares tienen icono ahí y en qué orden. En un
-iPad o una tableta Android, es la primera fila de **Ajustes**. Tus notas son solo tuyas: están
-cifradas de extremo a extremo, se mantienen sincronizadas en tus dispositivos, y nadie con quien
-compartas una sesión o un proyecto puede verlas.
+cuenta para abrir tu propio cuaderno en su propia ventana. Permanece abierto junto a tus sesiones
+hasta que lo cierres, y en un Mac o un ordenador con Windows la chincheta de la parte superior lo
+mantiene por encima de tus otras ventanas. En un teléfono, tiene su propio icono en la barra; en
+**Ajustes › Junto a Sesiones** eliges qué lugares tienen icono ahí y en qué orden. En un iPad o una
+tableta Android, es una de las pestañas. Tus notas son solo tuyas: están cifradas de extremo a
+extremo, se mantienen sincronizadas en tus dispositivos, y nadie con quien compartas una sesión o
+un proyecto puede verlas.
 
 - **Días** tiene una página para cada día. Escribe en la primera línea para qué es el día y debajo
   tus tareas, y cambia de día con la fila de la semana de la parte inferior. Las tareas que dejes
@@ -134,8 +136,9 @@ compartas una sesión o un proyecto puede verlas.
   nombre desaparece sola, y la papelera situada junto al nombre de una página la quita.
 - En una página de **Prompts**, escribe un nombre y debajo el prompt, y deja una línea vacía entre
   un prompt y otro. Haz clic en el botón de copiar situado junto a un nombre, o pulsa ⌘C (Ctrl+C)
-  sin nada seleccionado, para copiar el prompt. El cuaderno se cierra para que puedas pegarlo
-  directamente en la sesión.
+  sin nada seleccionado, para copiar el prompt. En un ordenador el cuaderno permanece abierto; en un
+  teléfono o una tableta deja paso a Sesiones, para que puedas pegar el prompt directamente en una
+  sesión.
 - En iPad y en tabletas Android, escribe con un lápiz en la parte vacía de una página.
 
 ### Cerrar, salir y permisos de macOS

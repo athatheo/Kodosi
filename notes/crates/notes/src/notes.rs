@@ -35,6 +35,13 @@ pub struct Push {
     pub bytes: Vec<u8>,
 }
 
+#[derive(Debug, Default)]
+pub struct Answer {
+    pub frames: Vec<String>,
+    /// The notebook now has something that the other devices lack.
+    pub changed: bool,
+}
+
 #[derive(Debug)]
 pub struct Notes {
     store: Store,
@@ -48,6 +55,7 @@ pub struct Notes {
     pushed_last: String,
     refused: BTreeMap<String, Unit>,
     full: bool,
+    wrote: bool,
 }
 
 impl Notes {
@@ -66,18 +74,20 @@ impl Notes {
             pushed_last: String::new(),
             refused: BTreeMap::new(),
             full: false,
+            wrote: false,
         })
     }
 
-    pub fn frame(&mut self, frame: &str) -> io::Result<Vec<String>> {
+    pub fn frame(&mut self, frame: &str) -> io::Result<Answer> {
         let Ok(message) = serde_json::from_str::<ToNotes>(frame) else {
-            return Ok(Vec::new());
+            return Ok(Answer::default());
         };
+        self.wrote = false;
         let mut out = Vec::new();
         match message {
             ToNotes::Open { view, today } => {
                 if !date::is_day(&today) {
-                    return Ok(Vec::new());
+                    return Ok(Answer::default());
                 }
                 self.views.insert(view.clone());
                 self.carry(&today, &mut out)?;
@@ -132,10 +142,13 @@ impl Notes {
                 self.views.remove(&view);
             }
         }
-        Ok(out
-            .iter()
-            .filter_map(|message| serde_json::to_string(message).ok())
-            .collect())
+        Ok(Answer {
+            frames: out
+                .iter()
+                .filter_map(|message| serde_json::to_string(message).ok())
+                .collect(),
+            changed: std::mem::take(&mut self.wrote),
+        })
     }
 
     pub fn suggest(&mut self, mut names: Vec<String>) -> Vec<String> {
@@ -385,6 +398,7 @@ impl Notes {
         next.dirty = true;
         self.store.keep(&name, &next)?;
         self.units.insert(name, next);
+        self.wrote = true;
         self.turn(leaf, was, body);
         Ok(true)
     }
@@ -496,6 +510,8 @@ impl Notes {
             return Ok(());
         }
         let rev = self.rev(leaf);
+        // The view that made the edit learns the result from `Saved`.
+        let others = self.views.iter().any(|other| *other != view);
         out.push(ToView::Saved {
             to: view,
             leaf: leaf.to_owned(),
@@ -503,7 +519,7 @@ impl Notes {
             rev,
             body: (merged != mine).then(|| merged.clone()),
         });
-        if merged != now {
+        if merged != now && others {
             out.push(ToView::Leaf {
                 leaf: leaf.to_owned(),
                 rev,
@@ -562,6 +578,7 @@ impl Notes {
             next.dirty = true;
             self.store.keep(PAGES, &next)?;
             self.units.insert(PAGES.to_owned(), next);
+            self.wrote = true;
         }
         let rev = self.turn_list(before, pages.clone());
         out.push(ToView::Pages { rev, pages });
@@ -680,7 +697,8 @@ mod tests {
                 .frame(&format!(
                     r#"{{"type":"open","view":"{view}","today":"{today}"}}"#
                 ))
-                .unwrap(),
+                .unwrap()
+                .frames,
         )
     }
 
@@ -704,7 +722,8 @@ mod tests {
         said(
             &notes
                 .frame(&serde_json::to_string(&message).unwrap())
-                .unwrap(),
+                .unwrap()
+                .frames,
         )
     }
 
@@ -1033,6 +1052,49 @@ mod tests {
         list(&mut notes, "early", 2, &["other"]);
         assert_eq!(notes.pages().len(), 2);
         assert_eq!(text(&notes, "page:ideas"), "words");
+    }
+
+    #[test]
+    fn an_edit_reaches_the_other_views_and_does_not_come_back_to_its_own() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "a", "2026-11-28");
+        open(&mut notes, "b", "2026-11-28");
+        let both = edit(&mut notes, "a", "page:ideas", 1, "One coupon");
+        assert!(matches!(
+            &both[..],
+            [ToView::Saved { .. }, ToView::Leaf { .. }]
+        ));
+        notes.frame(r#"{"type":"close","view":"b"}"#).unwrap();
+        let alone = edit(
+            &mut notes,
+            "a",
+            "page:ideas",
+            2,
+            "One coupon for each order",
+        );
+        assert!(matches!(&alone[..], [ToView::Saved { .. }]));
+    }
+
+    #[test]
+    fn only_a_message_that_changes_the_notebook_leaves_something_for_the_other_devices() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        let mut changes =
+            |message: serde_json::Value| notes.frame(&message.to_string()).unwrap().changed;
+        let open = |today| serde_json::json!({"type": "open", "view": "v", "today": today});
+        let edit = |base, text| {
+            serde_json::json!({"type": "edit", "view": "v", "leaf": "day:2026-11-27", "seq": 1,
+                "base": base, "text": text})
+        };
+        assert!(!changes(open("2026-11-27")));
+        assert!(changes(edit(1, "[ ] Thank Leo")));
+        assert!(!changes(edit(2, "[ ] Thank Leo")));
+        assert!(!changes(
+            serde_json::json!({"type": "week", "view": "v", "monday": "2026-11-16"})
+        ));
+        assert!(changes(open("2026-11-28")));
+        assert!(!changes(serde_json::json!({"type": "close", "view": "v"})));
     }
 
     #[test]

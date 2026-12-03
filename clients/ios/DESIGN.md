@@ -26,5 +26,5 @@ navigation:
   follows the finger to the next picture, and down, where the ground fades to show the chat and a
   long enough swipe closes it.
 - My notes is paper in `lifted`: on iPhone a sheet, or the whole page of its place in the bar, and
-  on iPad a page with index tabs over the dimmed app.
+  on a wide iPad a sheet of paper with index tabs on a desk in `surface`.
 - Desktop-only controls are omitted rather than shown disabled.

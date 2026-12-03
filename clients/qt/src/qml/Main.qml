@@ -114,6 +114,10 @@ ApplicationWindow {
         Models.DesktopState.selectAdjacentSession(offset);
         (stageLoader.item as SessionStage)?.scheduleTerminalFocus();
     }
+    function comeToFront(): void {
+        if (!window.active)
+            Models.DesktopState.bringToFront();
+    }
 
     color: KodosiTheme.ground
     flags: drawsTitleBar
@@ -140,11 +144,19 @@ ApplicationWindow {
     }
 
     Connections {
+        function onNotesRequested() {
+            notes.open();
+        }
         function onQuitRequested() {
             window.quitDialog().request(false);
         }
 
         target: Models.Tray
+    }
+    Binding {
+        target: Models.Tray
+        property: "notesOffered"
+        value: notes.offered
     }
     Connections {
         function onRestartOffered() {
@@ -246,7 +258,7 @@ ApplicationWindow {
                         window.settingsView().section = 2
                 }
                 onAboutRequested: window.aboutDialog().open()
-                onNotesRequested: notes.toggle()
+                onNotesRequested: notes.open()
                 onMachinesRequested: computer => window.machinesSheet().openAt(computer)
             }
             Item {
@@ -483,8 +495,10 @@ ApplicationWindow {
         id: paletteLoader
         active: false
         sourceComponent: CommandPalette {
+            notesOffered: notes.offered
             onNewTerminalRequested: window.openLauncher("")
             onNewProjectRequested: window.openNewProject()
+            onNotesRequested: notes.open()
             onResumeRequested: window.historyView().openModal()
         }
     }
@@ -495,48 +509,70 @@ ApplicationWindow {
     }
     StartupOverlay {}
     SharingApprovalDialog {}
-    NotesSheet {
+    NotesWindow {
         id: notes
-
-        keepsTitleBar: window.drawsTitleBar
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         enabled: !window.modalOpen
         sequences: Models.Shortcuts.keys.newTerminal
 
-        onActivated: window.openLauncher("")
+        onActivated: {
+            window.comeToFront();
+            window.openLauncher("");
+        }
     }
     Shortcut {
         autoRepeat: false
+        context: Qt.ApplicationShortcut
         enabled: !window.modalOpen
         sequences: Models.Shortcuts.keys.sameAgent
 
-        onActivated: Models.SessionActions.createSameAgent()
+        onActivated: {
+            window.comeToFront();
+            Models.SessionActions.createSameAgent();
+        }
     }
     Shortcut {
         autoRepeat: false
+        context: Qt.ApplicationShortcut
         enabled: !window.modalOpen
         sequences: Models.Shortcuts.keys.quickTerminal
 
-        onActivated: Models.SessionActions.createQuick()
+        onActivated: {
+            window.comeToFront();
+            Models.SessionActions.createQuick();
+        }
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         enabled: !window.modalOpen
         sequences: Models.Shortcuts.keys.goTo.concat(["Ctrl+K"])
 
-        onActivated: window.commandPalette().open()
+        onActivated: {
+            window.comeToFront();
+            window.commandPalette().open();
+        }
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         enabled: !window.modalOpen
         sequences: Models.Shortcuts.keys.resume
 
-        onActivated: window.historyView().openModal()
+        onActivated: {
+            window.comeToFront();
+            window.historyView().openModal();
+        }
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         enabled: !window.modalOpen
         sequences: Models.Shortcuts.keys.settings.concat(["Ctrl+,"])
 
-        onActivated: Models.DesktopState.activeView = Models.DesktopState.Settings
+        onActivated: {
+            window.comeToFront();
+            Models.DesktopState.activeView = Models.DesktopState.Settings;
+        }
     }
     Shortcut {
         enabled: !window.modalOpen && Models.DesktopState.activeView === Models.DesktopState.Sessions
@@ -594,10 +630,10 @@ ApplicationWindow {
         onActivated: Models.Dosi.stop()
     }
     Shortcut {
-        enabled: !window.modalOpen && !notes.visible && notes.offered
+        enabled: !window.modalOpen && notes.offered
         sequences: Models.Shortcuts.keys.notes
 
-        onActivated: notes.toggle()
+        onActivated: notes.open()
     }
     Shortcut {
         enabled: !window.modalOpen

@@ -328,17 +328,27 @@ int main(int argc, char* argv[])
     if (engine.rootObjects().isEmpty())
         return EXIT_FAILURE;
     auto* window = qobject_cast<QWindow*>(engine.rootObjects().first());
-    if (!window)
+    auto* notesWindow = window ? window->findChild<QWindow*>(QStringLiteral("window.notes")) : nullptr;
+    if (!notesWindow)
         return EXIT_FAILURE;
 #ifdef Q_OS_WIN
-    if (auto* quick = qobject_cast<QQuickWindow*>(window)) {
-        auto* frame = new kodosi::WindowFrame(*quick);
-        frame->setColor(quick->color());
-        QObject::connect(quick, &QQuickWindow::colorChanged, frame, &kodosi::WindowFrame::setColor);
-    }
+    const auto frame = [](QWindow* framed) {
+        auto* frame = new kodosi::WindowFrame(*framed);
+        if (auto* quick = qobject_cast<QQuickWindow*>(framed)) {
+            frame->setColor(quick->color());
+            QObject::connect(quick, &QQuickWindow::colorChanged, frame, &kodosi::WindowFrame::setColor);
+        }
+        return frame;
+    };
+    frame(window);
+    auto* notesFrame = frame(notesWindow);
+    notesFrame->setOnTop(desktop.notesOnTop());
+    QObject::connect(&desktop, &kodosi::DesktopStateModel::notesOnTopChanged, notesFrame,
+        [notesFrame, &desktop] { notesFrame->setOnTop(desktop.notesOnTop()); });
 #endif
     files.setTransientParent(window);
     desktop.attachWindow(window, windowSize);
+    desktop.attachNotesWindow(notesWindow);
     if (quietly)
         window->showMinimized();
     const auto open = [&](const kodosi::AppActivation& activation) {

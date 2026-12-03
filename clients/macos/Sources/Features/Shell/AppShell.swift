@@ -39,7 +39,6 @@ struct AppShell: View {
             if workbench.showsPalette {
                 CommandPalette()
             }
-            NotesLayer(yields: sheet != nil || workbench.showsPalette)
             ZStack {
                 if let sheet, sheet != .launcher {
                     sheetLayer(sheet).transition(.opacity)
@@ -54,14 +53,14 @@ struct AppShell: View {
         .ignoresSafeArea()
         .kodosiPopoverLayer()
         .overlay {
-            if workbench.questionShown {
+            if deps.question == .main {
                 theme.dim
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
                     .transition(.opacity)
             }
         }
-        .animation(theme.motion.fade, value: workbench.questionShown)
+        .animation(theme.motion.fade, value: deps.question == .main)
         .buttonStyle(.kodosi(.secondary))
         .textFieldStyle(WellTextFieldStyle()).toggleStyle(KodosiSwitchStyle())
         .blockConfirmation(item: $workbench.blocking, name: \.name) { target in deps.people.block(handle: target.handle) }
@@ -89,7 +88,7 @@ struct AppShell: View {
     }
 
     private var covered: Bool {
-        sheet != nil || deps.notes.raised || picture != nil
+        sheet != nil || picture != nil
     }
 
     private enum Sheet: Equatable {

@@ -65,9 +65,9 @@ shows each place as a tab with its name and has no More.
 
 ### My notes
 On a narrow screen, My notes is a place of the bar when it has a key there, and else a sheet that
-opens from the page of the bar's last key. A copy from the page, or Escape, lowers it, and the
-place then gives way to Sessions, where a copied prompt is going. On a wide iPad screen it opens
-from Settings as a page over the dimmed app, where an Apple Pencil draws wherever the page is empty.
+opens from the page of the bar's last key. On a wide iPad screen it is one of the tabs, and an
+Apple Pencil draws wherever the page is empty. A copy from the page, or Escape, lowers it, and the
+place then gives way to Sessions, where a copied prompt is going.
 
 ### Remote Dosi
 Dosi runs on your computers. You pick which of your computers to message, and that machine's Dosi

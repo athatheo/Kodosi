@@ -7,18 +7,33 @@ struct KodosiDesktopApp: App {
     @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
 
     var body: some Scene {
-        Window("Kodosi", id: "main") {
+        Window("Kodosi", id: AppWindow.main.rawValue) {
             RootView()
+                .frame(minWidth: AppDelegate.minimumWindowSize.width, minHeight: AppDelegate.minimumWindowSize.height)
                 .environment(appDelegate.dependencies)
                 .kodosiTheme()
                 .defaultAppStorage(appDelegate.storageBootstrap.defaults)
         }
         .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
         .defaultSize(width: 1280, height: 820)
         .defaultLaunchBehavior(.presented)
         .commands { KodosiCommands(dependencies: appDelegate.dependencies) }
+        Window("My notes", id: AppWindow.notes.rawValue) {
+            NotesWindowView()
+                .environment(\.appWindow, .notes)
+                .environment(appDelegate.dependencies)
+                .kodosiTheme(ground: false)
+                .defaultAppStorage(appDelegate.storageBootstrap.defaults)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: 780, height: 720)
+        .defaultLaunchBehavior(.suppressed)
+        // The scene's own entry in the Window menu would open the window for a person with no account.
+        .commandsRemoved()
         MenuBarExtra(isInserted: .constant(appDelegate.dependencies.settings.keepRunning)) {
-            MenuBarMenu()
+            MenuBarMenu(dependencies: appDelegate.dependencies)
         } label: {
             Image("MenuBarMark").accessibilityLabel(Text("Kodosi"))
         }
@@ -26,12 +41,12 @@ struct KodosiDesktopApp: App {
 }
 
 private struct MenuBarMenu: View {
-    @Environment(\.openWindow) private var openWindow
+    let dependencies: AppDependencies
 
     var body: some View {
-        Button("Open Kodosi") {
-            openWindow(id: "main")
-            MainWindowLocator.activate()
+        Button("Open Kodosi") { dependencies.showWindow() }
+        if dependencies.account.isReady {
+            Button("My notes") { dependencies.openNotes() }
         }
         Divider()
         Button("Quit Kodosi") { NSApp.terminate(nil) }
@@ -42,6 +57,7 @@ struct RootView: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         Group {
@@ -94,7 +110,19 @@ struct RootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { GroundBackdrop() }
-        .onAppear { deps.openMainWindow = { [openWindow] in openWindow(id: "main") } }
+        .onAppear {
+            deps.openMainWindow = { [openWindow] in openWindow(id: AppWindow.main.rawValue) }
+            deps.showNotesWindow = { [openWindow] in
+                openWindow(id: AppWindow.notes.rawValue)
+                AppWindow.notes.bringToFront()
+            }
+            // A dismissal makes the window of a scene that never opened.
+            deps.closeNotesWindow = { [dismissWindow] in
+                if AppWindow.notes.window?.isVisible == true {
+                    dismissWindow(id: AppWindow.notes.rawValue)
+                }
+            }
+        }
     }
 
     private static func describe(_ failure: RuntimeStartFailure) -> String {

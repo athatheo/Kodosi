@@ -38,7 +38,7 @@ struct RestPlaces: View {
                         if let place = item.place {
                             openRoute(place)
                         } else {
-                            model.notes.raise(.fill)
+                            model.notes.raise()
                         }
                     }, mark: {
                         switch item {

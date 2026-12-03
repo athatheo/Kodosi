@@ -1,5 +1,6 @@
 import type { Color, Ink, Stroke } from "@notes/contract";
 import { say } from "@notes/words";
+import { arrange } from "./dom";
 import { capture, erases, finished, NEW_DRAWING, redrawn, tall } from "./drawing";
 import {
   inDrawing,
@@ -8,6 +9,7 @@ import {
   type Point,
   redraw,
   resize,
+  sameInks,
   scaleOf,
   sheet,
   strokeId,
@@ -83,7 +85,7 @@ function alike(one: Page, other: Page): boolean {
     one.lines.every(
       (line, at) => line.kind === other.lines[at]?.kind && line.text === other.lines[at]?.text,
     ) &&
-    (one.inks === other.inks || JSON.stringify(one.inks) === JSON.stringify(other.inks))
+    sameInks(one.inks, other.inks)
   );
 }
 
@@ -396,29 +398,13 @@ export class Editor {
       }
       return element;
     });
-    this.place(children);
+    arrange(this.root, children);
     for (const element of this.unfilled) {
       if (element.isConnected) continue;
       this.unfilled.delete(element);
       this.filler?.unobserve(element);
     }
     this.mark();
-  }
-
-  private place(children: readonly HTMLElement[]): void {
-    const kept = new Set<Node>(children);
-    let at = this.root.firstChild;
-    const drop = () => {
-      const gone = at;
-      at = at?.nextSibling ?? null;
-      gone?.remove();
-    };
-    for (const child of children) {
-      while (at && !kept.has(at)) drop();
-      if (child === at) at = at.nextSibling;
-      else this.root.insertBefore(child, at);
-    }
-    while (at) drop();
   }
 
   private run(): HTMLElement {
@@ -508,8 +494,7 @@ export class Editor {
     );
   }
 
-  private placeOf(node: Node, offset: number): Place | undefined {
-    const nodes = this.nodes();
+  private placeOf(node: Node, offset: number, nodes: readonly Node[]): Place | undefined {
     const inside = (node instanceof Element ? node : node.parentElement)?.closest(".ln");
     if (!inside) {
       const child = node.childNodes[Math.min(offset, node.childNodes.length - 1)];
@@ -525,7 +510,7 @@ export class Editor {
     return { line, at: before.toString().length };
   }
 
-  private selected(): Selected | undefined {
+  private selected(nodes?: readonly Node[]): Selected | undefined {
     const selection = getSelection();
     if (
       !selection?.anchorNode ||
@@ -535,8 +520,9 @@ export class Editor {
     ) {
       return undefined;
     }
-    const anchor = this.placeOf(selection.anchorNode, selection.anchorOffset);
-    const focus = this.placeOf(selection.focusNode, selection.focusOffset);
+    nodes ??= this.nodes();
+    const anchor = this.placeOf(selection.anchorNode, selection.anchorOffset, nodes);
+    const focus = this.placeOf(selection.focusNode, selection.focusOffset, nodes);
     if (!anchor || !focus) return undefined;
     const forward =
       anchor.line < focus.line || (anchor.line === focus.line && anchor.at <= focus.at);
@@ -684,8 +670,8 @@ export class Editor {
   }
 
   private read(): void {
-    const caret = this.selected()?.to;
     const nodes = this.nodes();
+    const caret = this.selected(nodes)?.to;
     const kept =
       nodes.length === this.page.lines.length &&
       nodes.every((node, at) => node === this.elements[at]);

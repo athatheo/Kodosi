@@ -13,6 +13,7 @@ public struct NotesView: View {
     #endif
     let notes: MyNotes
     @State private var page: NotesPage?
+    @State private var slow = false
 
     public init(notes: MyNotes) {
         self.notes = notes
@@ -41,6 +42,15 @@ public struct NotesView: View {
                     }
                 #endif
             }
+            if slow, !ready {
+                Spinner(size: 18).transition(.opacity)
+            }
+        }
+        .animation(theme.motion.fade, value: slow && !ready)
+        .task(id: ready) {
+            slow = false
+            guard !ready, await (try? Task.sleep(for: .seconds(1))) != nil else { return }
+            slow = true
         }
         .onAppear {
             if page == nil {
@@ -57,6 +67,10 @@ public struct NotesView: View {
         .onChange(of: scale) { _, scale in page?.rescale(scale) }
     }
 
+    private var ready: Bool {
+        page?.ready == true
+    }
+
     private var look: [String: String] {
         theme.look(in: environment)
     }
@@ -70,29 +84,18 @@ public struct NotesView: View {
     }
 }
 
-public struct NotesDesk: View {
-    @Environment(\.theme) private var theme
-    let notes: MyNotes
-    @State private var dimmed = false
+/// What the page of My notes lies on, also before it has drawn: its paper, or the desk under a wide page.
+public struct NotesGround: View {
+    /// The width from which the page of `notes/views/kit` lays its paper on a desk.
+    private static let deskFrom: CGFloat = 672
 
-    public init(notes: MyNotes) {
-        self.notes = notes
-    }
+    @Environment(\.theme) private var theme
+
+    public init() {}
 
     public var body: some View {
-        ZStack {
-            theme.dim
-                .opacity(dimmed ? 1 : 0)
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture { notes.lower() }
-                .allowsHitTesting(notes.raised)
-                .accessibilityHidden(true)
-            NotesView(notes: notes)
-        }
-        .accessibilityAction(.escape) { notes.lower() }
-        .onChange(of: notes.raised, initial: true) { _, raised in
-            withAnimation(theme.motion.fade) { dimmed = raised }
+        GeometryReader { room in
+            room.size.width >= Self.deskFrom ? theme.colors.surface : theme.colors.lifted
         }
     }
 }
@@ -111,8 +114,6 @@ public struct NotesDesk: View {
 
         final class Probe: NSView {
             private var given = false
-            private weak var before: NSView?
-            private var caret: [NSValue] = []
 
             func give(_ given: Bool) {
                 guard given != self.given else { return }
@@ -137,38 +138,10 @@ public struct NotesDesk: View {
             }
 
             private func settle() {
-                guard let window, let page = window.contentView?.notesWebView else { return }
-                if given {
-                    remember(window.firstResponder, besides: page)
-                    window.makeFirstResponder(page)
-                } else if (window.firstResponder as? NSView)?.isDescendant(of: page) == true {
-                    giveBack(in: window)
-                }
-            }
-
-            private func remember(_ holder: NSResponder?, besides page: NSView) {
-                guard let holder = holder as? NSView, !holder.isDescendant(of: page) else { return }
-                if let editor = holder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSTextField {
-                    before = field
-                    caret = editor.selectedRanges
-                } else {
-                    before = holder
-                    caret = []
-                }
-            }
-
-            private func giveBack(in window: NSWindow) {
-                let before = before
-                self.before = nil
-                guard let before, before.window === window, !before.isHiddenOrHasHiddenAncestor,
-                      window.makeFirstResponder(before)
-                else {
-                    window.makeFirstResponder(nil)
-                    return
-                }
-                if !caret.isEmpty, let editor = (before as? NSTextField)?.currentEditor() as? NSTextView {
-                    editor.selectedRanges = caret
-                }
+                guard given, let window, let page = window.contentView?.notesWebView,
+                      (window.firstResponder as? NSView)?.isDescendant(of: page) != true
+                else { return }
+                window.makeFirstResponder(page)
             }
         }
     }

@@ -1419,6 +1419,10 @@
         <source>Nothing matches.</source>
         <translation>Keine Treffer.</translation>
     </message>
+    <message>
+        <source>My notes</source>
+        <translation>Meine Notizen</translation>
+    </message>
 </context>
 <context>
     <name>ContextMeter</name>
@@ -3160,10 +3164,14 @@
     </message>
 </context>
 <context>
-    <name>NotesSheet</name>
+    <name>NotesWindow</name>
     <message>
         <source>My notes</source>
         <translation>Meine Notizen</translation>
+    </message>
+    <message>
+        <source>Keep on top</source>
+        <translation>Immer im Vordergrund</translation>
     </message>
 </context>
 <context>
@@ -5565,6 +5573,10 @@
     <message>
         <source>Quit Kodosi</source>
         <translation>Kodosi beenden</translation>
+    </message>
+    <message>
+        <source>My notes</source>
+        <translation>Meine Notizen</translation>
     </message>
 </context>
 <context>

@@ -66,7 +66,7 @@ private struct SidebarMenuList: View {
         VStack(alignment: .leading, spacing: 2) {
             if deps.account.isReady {
                 PanelMenuRow(Text("My notes"), icon: .symbol(.notes), identifier: "sidebar.notes") {
-                    deps.notes.raise(.desk)
+                    deps.openNotes()
                 } trailing: {
                     Text(verbatim: deps.settings.shortcuts.keys(for: .notes).first?.label ?? "")
                         .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)

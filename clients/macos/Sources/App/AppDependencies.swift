@@ -36,13 +36,22 @@ final class AppDependencies {
     var restoreAsked = false
     var hostForeground = false
     var isFront: () -> Bool = { NSApp?.isActive == true }
-    var windowShown: () -> Bool = { MainWindowLocator.titledWindow()?.occlusionState.contains(.visible) == true }
+    var windowShown: () -> Bool = { AppWindow.main.window?.occlusionState.contains(.visible) == true }
+    var notesFront = false {
+        didSet {
+            guard notesFront != oldValue else { return }
+            reportVisible()
+            projects.markShownRead()
+        }
+    }
+
+    var question: AppWindow?
     var freshTerminals: Set<String> = []
     var dosiTouches: [String: DosiTouch] = [:]
     var dosiTouched: Set<String> = []
     var signInPresented = false
     var openExternalURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
-    var bringToFront: () -> Void = { MainWindowLocator.activate() }
+    var bringToFront: () -> Void = { AppWindow.main.bringToFront() }
     var askAttention: () -> Void = { _ = NSApp.requestUserAttention(.informationalRequest) }
     var copyText: (String) -> Void = { text in
         NSPasteboard.general.clearContents()
@@ -64,6 +73,8 @@ final class AppDependencies {
 
     @ObservationIgnored var notified: (session: String, until: ContinuousClock.Instant)?
     @ObservationIgnored var openMainWindow: () -> Void = {}
+    @ObservationIgnored var showNotesWindow: () -> Void = {}
+    @ObservationIgnored var closeNotesWindow: () -> Void = {}
 
     var accountEpoch: UInt64 = 0
     var accountKnown = false
@@ -133,7 +144,7 @@ final class AppDependencies {
         commandSink.onFailure = { [weak self] message in self?.errorMessage = message }
         account.notify = { [weak self] message in self?.errorMessage = message }
         projects.notify = { [weak self] message in self?.errorMessage = message }
-        projects.isFront = { [weak self] in self?.isFront() == true }
+        projects.isFront = { [weak self] in self?.atWorkbench == true }
         approvals.notify = { [weak self] message in self?.errorMessage = message }
     }
 

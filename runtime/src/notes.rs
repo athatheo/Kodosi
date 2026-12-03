@@ -239,12 +239,17 @@ impl Notebook {
         let Some(open) = &self.open else {
             return;
         };
-        let (frame, voice) = (frame.to_owned(), open.desk.voice.clone());
+        let (frame, desk) = (frame.to_owned(), Arc::clone(&open.desk));
         open.desk.give(move |notes| match notes.frame(&frame) {
-            Ok(frames) => voice.say(frames),
+            Ok(answer) => {
+                // Before the views hear of the change, so that whatever they ask next comes after it.
+                if answer.changed {
+                    desk.ask(|asked| asked.changed = Some(Instant::now()));
+                }
+                desk.voice.say(answer.frames);
+            }
             Err(error) => tracing::warn!(%error, "the notes did not keep what a view sent"),
         });
-        open.desk.ask(|asked| asked.changed = Some(Instant::now()));
     }
 
     pub(crate) fn suggest(&self, names: Vec<String>) {
@@ -422,10 +427,22 @@ impl Trade {
             let Some(heard) = self.heard else {
                 return Ok(());
             };
-            if self.desk.writing() {
+            let desk = Arc::clone(&self.desk);
+            // Asked on the notebook's thread, so that an edit handed to it before counts as writing.
+            let next = self
+                .desk
+                .work(move |notes| {
+                    if desk.writing() {
+                        Ok(None)
+                    } else {
+                        notes.push().map(Some)
+                    }
+                })
+                .await?;
+            let Some(next) = next else {
                 return Ok(());
-            }
-            let Some(push) = self.desk.work(Notes::push).await? else {
+            };
+            let Some(push) = next else {
                 self.desk.full(false).await?;
                 return Ok(());
             };

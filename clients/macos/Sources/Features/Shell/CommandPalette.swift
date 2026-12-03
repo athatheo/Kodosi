@@ -194,7 +194,7 @@ struct CommandPalette: View {
                 deps.workbench.showsNewProject = true
             })
             actions.append(Item(id: "action.notes", group: group, title: String(localized: "My notes"), icon: .symbol(.notes, TileTint.amber)) {
-                deps.notes.raise(.desk)
+                deps.openNotes()
             })
         }
         actions.append(Item(id: "action.machines", group: group, title: String(localized: "My machines"), icon: .symbol(.machines, TileTint.teal)) {
