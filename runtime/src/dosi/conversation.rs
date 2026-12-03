@@ -13,8 +13,7 @@ use super::{
 };
 
 pub(super) const MAX_ITEMS: usize = 1000;
-#[cfg(feature = "host")]
-const MAX_TEXT_BYTES: usize = 256 * 1024;
+pub(super) const MAX_TEXT_BYTES: usize = 256 * 1024;
 #[cfg(feature = "host")]
 const MAX_OUTPUT_BYTES: usize = 4 * 1024;
 const WINDOW_ITEMS: usize = 60;
@@ -416,6 +415,25 @@ impl Conversation {
             *shown = (!output.is_empty()).then(|| clip(output, MAX_OUTPUT_BYTES));
         }
         Some(item.clone())
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) fn unfinished(&self) -> Vec<DosiItem> {
+        let Some(turn) = &self.turn else {
+            return Vec::new();
+        };
+        let mut items = self
+            .entries
+            .iter()
+            .rev()
+            .filter(|entry| entry.mine && entry.item.turn == *turn)
+            .map(|entry| &entry.item)
+            .filter(|item| super::live::unfinished(&item.body))
+            .take(super::live::MAX_LIVE_ITEMS)
+            .cloned()
+            .collect::<Vec<_>>();
+        items.reverse();
+        items
     }
 
     #[cfg(feature = "host")]

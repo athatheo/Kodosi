@@ -667,12 +667,15 @@
     <string name="talk_type_instead">キーボードで入力</string>
     <string name="talk_stop">話すのをやめる</string>
     <string name="talk_listening">傾聴中</string>
+    <string name="talk_speaking">発話中</string>
     <string name="talk_getting_ready">準備中</string>
     <string name="talk_tap_send">送信をタップして回答</string>
     <string name="talk_unsent">未送信のメッセージ</string>
     <string name="talk_allow_microphone">設定で Kodosi のマイクを許可してください。</string>
     <string name="talk_unavailable">このデバイスでは音声をテキストに変換できません。</string>
     <string name="talk_failed">Kodosi は聞き取りを開始できませんでした。</string>
+    <string name="dosi_talk_notification">Dosi と会話中</string>
+    <string name="dosi_talk_start">Dosi と話す</string>
     <string name="local_network_title">コンピュータに直接つなぐ</string>
     <string name="local_network_reason">同じ Wi-Fi では、スマートフォンが自分のコンピュータに直接つながり、より速くなります。Android ではこの権限を「付近のデバイス」と呼びます。</string>
     <string name="local_network_continue">続ける</string>

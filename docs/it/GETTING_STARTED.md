@@ -376,6 +376,21 @@ scegliere a quale computer inviare il messaggio proprio sopra il campo di testo 
 predefinita viene selezionato l'ultimo che ha risposto). I messaggi diretti a un computer offline
 restano in coda finché non torna online, e puoi annullare un messaggio in coda con **Non inviare**.
 
+Su iPhone, iPad e Android, tocca il microfono accanto al campo dei messaggi di Dosi per parlare con
+Dosi: tu parli in inglese e Dosi risponde ad alta voce. Risponde quando hai finito il pensiero, e
+puoi parlare sopra la sua voce per fermarlo. La conversazione continua a schermo spento e mentre usi
+un'altra app, quindi puoi tenere il telefono in tasca e parlare con le cuffie. Per avviare una
+conversazione senza aprire Kodosi, di' a Siri «Parla con Dosi in Kodosi» su iPhone o iPad. Su
+Android, tieni premuta l'icona di Kodosi e tocca **Parla con Dosi**, oppure aggiungi il riquadro
+**Parla con Dosi** alle Impostazioni rapide. Mentre parli, la schermata di blocco mostra Dosi con un
+tasto che termina la conversazione. Brevi suoni ti dicono quando Dosi ascolta, quando ha ricevuto le
+tue parole e quando la conversazione termina. Mentre parli, Dosi ti dice anche quando una delle tue
+sessioni inizia ad aspettarti, ha finito o è fallita. Di' «stop» per fermare Dosi, «say that again»
+per riascoltare la risposta e «goodbye» per terminare la conversazione. La conversazione termina
+anche quando tocchi il tasto di arresto, quando passi a un'altra pagina di Kodosi, quando le cuffie
+si scollegano o quando nessuno parla per qualche minuto. Il parlato diventa testo sul tuo
+dispositivo e la voce di Dosi viene generata lì, quindi nessun audio lo lascia.
+
 La riga di stato accanto al volto di Dosi indica quando sta lavorando, quando ha risposto o quando
 attende una tua risposta. Se su quel computer non è ancora installato alcun agente, mostra
 **Configura Dosi** e apre **Impostazioni › Dosi**. Per disattivare Dosi su un computer, disattiva

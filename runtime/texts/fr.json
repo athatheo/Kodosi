@@ -315,6 +315,7 @@
 "This computer's screen is not on the canvas.": "L'écran de cet ordinateur n'est pas sur le canvas.",
 "This connection to the session is no longer authorized.": "Cette connexion à la session n'est plus autorisée.",
 "This device cannot start sessions.": "Cet appareil ne peut pas lancer de sessions.",
+"This device cannot talk with Dosi.": "Cet appareil ne peut pas parler avec Dosi.",
 "This device is already approved.": "Cet appareil est déjà approuvé.",
 "This device is already trusted. Remove other devices from Settings instead.": "Cet appareil est déjà de confiance. Retirez plutôt d'autres appareils dans les Réglages.",
 "This device is not approved for your account. Approve it first.": "Cet appareil n'est pas approuvé pour votre compte. Approuvez-le d'abord.",

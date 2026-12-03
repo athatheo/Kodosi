@@ -17,6 +17,10 @@ navigation:
   what talking does, a stop key with a copper square in the place of the mic, and Send in its own
   place, whose ring fills during the pause that sends. Words that did not go out yet wait above it
   as your message.
+- A talk with Dosi replaces Dosi's composer with a talk bar: Dosi's face, bars that rise with your
+  voice while you can speak, the words of the one who speaks, and a stop key with a copper square.
+  The Lock Screen and the Dynamic Island show a talk on Kodosi's ground: Dosi's face in copper, the
+  time that the talk lasts, and the stop key. Nothing but the time changes there.
 - A picture of the chat opens over the whole screen on the app's ground, with its close key and
   Share at the top and, among several pictures, a quiet count of where it is between them. It
   follows the finger to the next picture, and down, where the ground fades to show the chat and a

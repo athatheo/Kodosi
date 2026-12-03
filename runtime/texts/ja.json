@@ -315,6 +315,7 @@
 "This computer's screen is not on the canvas.": "このコンピュータの画面はキャンバスにありません。",
 "This connection to the session is no longer authorized.": "このセッションへの接続はもう許可されていません。",
 "This device cannot start sessions.": "このデバイスではセッションを開始できません。",
+"This device cannot talk with Dosi.": "このデバイスは Dosi と話せません。",
 "This device is already approved.": "このデバイスはすでに承認されています。",
 "This device is already trusted. Remove other devices from Settings instead.": "このデバイスはすでに信頼されています。ほかのデバイスは設定から削除してください。",
 "This device is not approved for your account. Approve it first.": "このデバイスはアカウントで承認されていません。先に承認してください。",

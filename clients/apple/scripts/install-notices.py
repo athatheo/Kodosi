@@ -64,6 +64,8 @@ def notice_files(platform: str, ghostty: Path) -> dict[str, Path]:
         return files
     absent = absent_files(ghostty, IOS_SLICES[platform])
     files = {f"Notices/{source.name}": source for source in artwork}
+    for source in sorted((repository_root() / "clients/talk").glob("*.txt")):
+        files[f"Notices/Talk/{source.name}"] = source
     files["Notices/Ghostty/libghostty-spm.txt"] = ghostty / "LICENSE"
     files["Notices/Ghostty/Ghostty.txt"] = ghostty / "LICENSE-GHOSTTY"
     files["Notices/Ghostty/Third-party notices.md"] = ghostty / "THIRD_PARTY_NOTICES.md"
@@ -89,6 +91,8 @@ def rust_notices(platform: str, output: Path) -> dict[str, Path]:
         "--output-dir",
         str(output),
     ]
+    if platform != "macosx":
+        inventory += ["--features", "kodosi-ffi-c/talk"]
     path = f"{Path.home() / '.cargo/bin'}{os.pathsep}{os.environ.get('PATH', '')}"
     if subprocess.run(inventory, stdout=subprocess.DEVNULL, env={**os.environ, "PATH": path}).returncode != 0:
         raise SystemExit("[!] notices: the licenses of the Rust crates could not be collected")

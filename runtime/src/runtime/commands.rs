@@ -254,6 +254,7 @@ impl Runtime {
             Command::RetryConnection { .. } => {
                 self.network.retry_now();
                 self.retry_views_now();
+                self.dosi_retry_now();
                 self.result(command);
             }
             Command::Lifecycle {
@@ -269,11 +270,13 @@ impl Runtime {
                 }
                 self.network.resume();
                 self.retry_views_now();
+                self.dosi_retry_now();
                 self.result(command);
             }
             Command::NetworkChanged { .. } => {
                 self.network.network_changed();
                 self.retry_views_now();
+                self.dosi_retry_now();
                 self.result(command);
             }
             #[cfg(feature = "host")]
@@ -289,6 +292,12 @@ impl Runtime {
             #[cfg(not(feature = "host"))]
             Command::Look { .. } => self.result(command),
             command if command.is_dosi() => self.dosi_command(command)?,
+            #[cfg(feature = "talk")]
+            command if command.is_talk() => self.talk_command(command)?,
+            #[cfg(not(feature = "talk"))]
+            command if command.is_talk() => {
+                return Err(Error::Invalid("this build has no talk".to_owned()));
+            }
             Command::SeeProject {
                 project_id,
                 position,
@@ -2062,6 +2071,8 @@ impl Runtime {
                 self.details_answered(&device, result);
             }
             Completion::SessionDetails { .. } => {}
+            Completion::DosiLive { turn, result } if current => self.dosi_watched(&turn, result),
+            Completion::DosiLive { .. } => {}
             Completion::Checkpoint { reply, result } => {
                 drop(reply.send(if current { result } else { Err(Error::Stale) }));
             }

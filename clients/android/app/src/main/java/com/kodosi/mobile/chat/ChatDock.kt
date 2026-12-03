@@ -175,7 +175,7 @@ internal fun ChatDock(
         typing = true
         talk.end()
     }
-    val startTalk = rememberTalkStart(talk)
+    val startTalk = rememberTalkStart({ talk.permitted }, { talk.note = TalkNote.MICROPHONE }, talk::start)
     val attachments = rememberDockAttachments(chat)
     val sendDraft = {
         val control = view.control(draft.text.toString())
@@ -269,7 +269,7 @@ internal fun ChatDock(
                         Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp)
                     )
                 }
-                TalkNoteLine(talk)
+                TalkNoteLine(talk.note) { talk.note = null }
                 TalkBubble(talk, draft.text.toString(), type)
                 AnimatedContent(
                     talk.on,

@@ -11,6 +11,8 @@ import com.kodosi.mobile.canvas.DocumentPages
 import com.kodosi.mobile.canvas.StreamingWifi
 import com.kodosi.mobile.canvas.VideoPipes
 import com.kodosi.mobile.dosi.DosiStore
+import com.kodosi.mobile.dosi.DosiTalk
+import com.kodosi.mobile.dosi.DosiTalkStartActivity
 import com.kodosi.mobile.notes.NotesPages
 import com.kodosi.mobile.notifications.FirebaseConfiguration
 import com.kodosi.mobile.notifications.MessagingService
@@ -39,6 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -53,6 +56,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+
+private const val TALK_WISH_MILLIS = 20_000L
 
 class AppModel(
     private val application: Application,
@@ -95,10 +100,27 @@ class AppModel(
     val sessionTarget = MutableStateFlow<SessionTarget?>(null)
     val friendInvite = MutableStateFlow<String?>(null)
     val deviceJoin = MutableStateFlow<String?>(null)
+
+    val talkWanted = MutableStateFlow(false)
+    private var talkWish: Job? = null
+
+    fun wantTalk() {
+        talkWish?.cancel()
+        talkWanted.value = true
+        talkWish = scope.launch {
+            delay(TALK_WISH_MILLIS)
+            talkWanted.value = false
+        }
+    }
     val projects = ProjectStore(commands)
     val people = PeopleStore(commands)
     val sharing = SharingApprovals(commands)
     val dosi = DosiStore(commands)
+    internal val dosiTalk = DosiTalk(application, commands, scope, ::notify).also { it.changed = ::talkChanged }
+
+    internal fun talkNames(): List<String> = listOf("Dosi", "Kodosi") +
+        sessions.state.value.sessions.filter { !it.hidden }.map { it.name } +
+        projects.state.value.projects.map { it.name }
     val canvas = CanvasStore(commands, words)
     val video = VideoPipes(
         commands,
@@ -153,6 +175,7 @@ class AppModel(
                 RuntimeHandle.Start.Started -> {
                     commands.transport = handle::send
                     video.runtime = handle
+                    dosiTalk.runtime = handle
                     consume(handle)
                 }
 
@@ -177,8 +200,17 @@ class AppModel(
         notifications.foreground = inFront
         if (this.inFront == inFront) return
         this.inFront = inFront
-        network.watch(inFront)
+        network.watch(awake)
         reportPresence()
+        reportLifecycle()
+    }
+
+    internal val isInFront: Boolean get() = inFront
+
+    private val awake: Boolean get() = inFront || dosiTalk.phase != DosiTalk.Phase.OFF
+
+    private fun talkChanged() {
+        network.watch(awake)
         reportLifecycle()
     }
 
@@ -189,16 +221,17 @@ class AppModel(
 
     private fun reportLifecycle() {
         if (phase.value != Phase.Ready) return
-        commands.perform("app.lifecycle", fields("state" to if (inFront) "foreground" else "background"))
+        commands.perform("app.lifecycle", fields("state" to if (awake) "foreground" else "background"))
     }
 
     private fun networkChanged() {
-        if (phase.value != Phase.Ready || !inFront) return
+        if (phase.value != Phase.Ready || !awake) return
         commands.perform("app.network")
     }
 
     fun languageChanged() {
         if (runtime != null) RuntimeHandle.setLanguage(AppLanguage.tag(application))
+        DosiTalkStartActivity.offer(application, dosiTalk.available)
     }
 
     fun refresh() {
@@ -311,6 +344,7 @@ class AppModel(
         people.reset()
         sharing.reset()
         dosi.reset()
+        dosiTalk.end()
         documents.reset()
         notes.reset()
         canvas.reset()
@@ -383,6 +417,8 @@ class AppModel(
 
             "dosi" -> dosi.receive(event)
 
+            "talk" -> dosiTalk.receive(event)
+
             "document" -> {
                 canvas.receive(event)
                 video.receive(event)
@@ -399,6 +435,8 @@ class AppModel(
     }
 
     private fun stop() {
+        dosiTalk.end()
+        dosiTalk.runtime = null
         commands.cancelPending()
         commands.transport = null
         video.runtime = null

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Write the Kodosi icons that the Android app shows, from clients/icons/svg: the AppSymbol enum
-with each icon's outlines, and the notification icon as a vector drawable.
+with each icon's outlines, and the icons that the system shows as vector drawables.
 
 Run it after an icon changes, and after a change of the names below:
     python3 clients/android/scripts/generate-icons.py"""
@@ -17,6 +17,7 @@ import icons
 MAIN = ANDROID / "app" / "src" / "main"
 SYMBOLS_FILE = MAIN / "java" / "com" / "kodosi" / "mobile" / "ui" / "AppSymbol.kt"
 NOTIFICATION_FILE = MAIN / "res" / "drawable" / "ic_notification.xml"
+DOSI_FILE = MAIN / "res" / "drawable" / "ic_dosi.xml"
 HOW = "Generated from clients/icons/svg. To write it again: python3 clients/android/scripts/generate-icons.py"
 
 SYMBOLS = {
@@ -143,6 +144,7 @@ SYMBOLS = {
     "PLACE_MORE": "place.more",
 }
 NOTIFICATION = "terminal.fill"
+DOSI = "dosi.fill"
 LINE_LENGTH = 120
 
 
@@ -180,7 +182,7 @@ enum class AppSymbol(internal val line: String, internal val solid: String = lin
 """
 
 
-def notification() -> str:
+def drawable(icon: str) -> str:
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <!-- {HOW} -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -190,10 +192,17 @@ def notification() -> str:
     android:viewportHeight="24">
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="{icons.outline(NOTIFICATION)}" />
+        android:pathData="{icons.outline(icon)}" />
 </vector>
 """
 
 
 if __name__ == "__main__":
-    icons.publish(__doc__, {SYMBOLS_FILE: symbols().encode(), NOTIFICATION_FILE: notification().encode()})
+    icons.publish(
+        __doc__,
+        {
+            SYMBOLS_FILE: symbols().encode(),
+            NOTIFICATION_FILE: drawable(NOTIFICATION).encode(),
+            DOSI_FILE: drawable(DOSI).encode(),
+        },
+    )

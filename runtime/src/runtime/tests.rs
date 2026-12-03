@@ -587,6 +587,11 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
             inputs: 0,
             unsent: HashMap::new(),
             details: session_details::Details::new(watch::channel(0).0),
+            dosi_watch: dosi::Watch::default(),
+            #[cfg(feature = "host")]
+            dosi_live: watch::channel(0).0,
+            #[cfg(feature = "talk")]
+            talk: talk::Talks::new(Arc::default()),
             link_connects: 0,
             next_reconnects: Instant::now(),
             pausing: None,
@@ -3927,6 +3932,272 @@ async fn a_device_that_has_the_details_of_this_computer_hears_of_a_change_at_onc
         "{changed}"
     );
     assert_ne!(changed["detailsVersion"].as_u64(), Some(version));
+    drop(caller);
+    runtime.shutdown().await;
+    drop(runtime);
+}
+
+fn dosi_works_on_desk(runtime: &mut Runtime) -> String {
+    use crate::dosi::{DosiEntry, DosiLog, DosiRecord, Output};
+    let account = Some((Uuid::now_v7(), "this-device".to_owned()));
+    let mut out = Output::default();
+    #[cfg(feature = "host")]
+    runtime.dosi.share(account, || "This".to_owned(), &mut out);
+    #[cfg(not(feature = "host"))]
+    runtime.dosi.share(account, &mut out);
+    let (conversation, turn) = (Uuid::now_v7().to_string(), Uuid::now_v7().to_string());
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis()
+        .try_into()
+        .unwrap();
+    let records = [
+        DosiRecord::Begin {
+            conversation: conversation.clone(),
+        },
+        DosiRecord::Turn {
+            conversation,
+            turn: turn.clone(),
+            open: true,
+            computer: "Desk".to_owned(),
+            at,
+        },
+    ];
+    let log = DosiLog {
+        entries: (1..)
+            .zip(records)
+            .map(|(sequence, record)| DosiEntry {
+                sequence,
+                mine: false,
+                device: "desk".to_owned(),
+                record,
+            })
+            .collect(),
+        sequence: 2,
+        instructions: None,
+        reset: false,
+        devices: ["this-device", "desk"].map(str::to_owned).into(),
+    };
+    let synced = DosiMessage::Synced {
+        generation: runtime.dosi.generation(),
+        result: Ok(log),
+    };
+    runtime.dosi.handle(synced, &mut Output::default());
+    turn
+}
+
+fn dosi_told(runtime: &Runtime, turn: &str, result: Result<Value>) -> Job {
+    Job {
+        scope: runtime.scope.clone(),
+        completion: Completion::DosiLive {
+            turn: turn.to_owned(),
+            result,
+        },
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_device_shows_what_dosi_writes_on_another_computer_while_an_app_is_on_the_screen() {
+    let (mut runtime, _root) = registry_fixture();
+    sign_in(&mut runtime, true);
+    let turn = dosi_works_on_desk(&mut runtime);
+    let (app, lifetime) = (Uuid::now_v7(), CancellationToken::new());
+    runtime.watch_dosi();
+    assert_eq!(runtime.jobs.len(), 0, "nobody looks at Dosi");
+
+    on_screen(&mut runtime, app, &lifetime, true);
+    runtime.watch_dosi();
+    runtime.watch_dosi();
+    assert_eq!(runtime.jobs.len(), 1, "one request at a time");
+    runtime.jobs.shutdown().await;
+    let part = |from: Option<u32>, text: &str| {
+        json!({"type":"dosi.result","requestId":Uuid::now_v7().to_string(),"operation":"dosi.live",
+            "liveVersion":7,"live":{"turn":turn,"items":[{"from":from,"item":{"id":"words","turn":turn,
+            "at":1,"body":{"kind":"text","text":text,"live":true}}}]}})
+    };
+    let last = |runtime: &Runtime| {
+        runtime.dosi.snapshot()["dosi"]["items"]
+            .as_array()
+            .unwrap()
+            .last()
+            .cloned()
+    };
+    runtime.complete(dosi_told(&runtime, &turn, Ok(part(None, "Two of your "))));
+    assert_eq!(runtime.jobs.len(), 1, "the next request goes at once");
+    runtime.jobs.shutdown().await;
+    runtime.complete(dosi_told(
+        &runtime,
+        &turn,
+        Ok(part(Some(12), "sessions wait.")),
+    ));
+    let shown = last(&runtime).unwrap();
+    assert_eq!(shown["body"]["text"], "Two of your sessions wait.");
+    assert_eq!(shown["computer"], "Desk");
+
+    runtime.jobs.shutdown().await;
+    runtime.complete(dosi_told(
+        &runtime,
+        "another turn",
+        Ok(part(None, "Other words.")),
+    ));
+    assert_eq!(
+        last(&runtime).unwrap()["body"]["text"],
+        "Two of your sessions wait."
+    );
+
+    runtime.jobs.shutdown().await;
+    let stranger = part(Some(99), " One is done.");
+    runtime.complete(dosi_told(&runtime, &turn, Ok(stranger)));
+    assert_eq!(
+        last(&runtime).unwrap()["body"]["text"],
+        "Two of your sessions wait."
+    );
+    assert_eq!(
+        runtime.jobs.len(),
+        0,
+        "words that continue no shown text wait before the next request"
+    );
+    tokio::time::advance(Duration::from_secs(1)).await;
+    runtime.watch_dosi();
+    assert_eq!(runtime.jobs.len(), 1);
+
+    runtime.jobs.shutdown().await;
+    runtime.complete(dosi_told(&runtime, &turn, Err(Error::Stopped)));
+    tokio::time::advance(Duration::from_secs(1)).await;
+    runtime.watch_dosi();
+    assert_eq!(runtime.jobs.len(), 0, "and longer after each time");
+    tokio::time::advance(Duration::from_secs(1)).await;
+    runtime.watch_dosi();
+    assert_eq!(runtime.jobs.len(), 1);
+
+    runtime.jobs.shutdown().await;
+    on_screen(&mut runtime, app, &lifetime, false);
+    runtime.complete(dosi_told(
+        &runtime,
+        &turn,
+        Ok(part(None, "Two of your sessions wait. One is done.")),
+    ));
+    assert_eq!(runtime.jobs.len(), 0, "an app off the screen asks nobody");
+    lifetime.cancel();
+}
+
+#[cfg(feature = "talk")]
+#[tokio::test(start_paused = true)]
+async fn words_said_before_the_computer_starts_the_ones_before_go_to_dosi_as_one_message() {
+    let (mut runtime, _root) = registry_fixture();
+    sign_in(&mut runtime, true);
+    dosi_works_on_desk(&mut runtime);
+    let line = Arc::new(talk::Line::default());
+    line.play_through(Arc::new(|_, _| {}));
+    runtime.talk = talk::Talks::new(line);
+    let start = Command::TalkStart {
+        request_id: Uuid::now_v7().to_string(),
+        device: Some("desk".to_owned()),
+        models: String::new(),
+    };
+    runtime.talk_command(&start).unwrap();
+    let say = async |runtime: &mut Runtime, words: &str| {
+        runtime.talk_input(talk::Input::Words {
+            done: words.to_owned(),
+            pending: String::new(),
+            from: 0.0,
+            to: 0.0,
+            settled: true,
+        });
+        for _ in 0..2 {
+            tokio::time::advance(Duration::from_secs(3)).await;
+            runtime.talk_tick();
+        }
+    };
+    let waits = |runtime: &Runtime| -> Vec<String> {
+        let dosi = &runtime.dosi.snapshot()["dosi"];
+        let waiting: Vec<&str> = dosi["asks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|ask| ask["item"].as_str())
+            .collect();
+        dosi["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| waiting.contains(&item["id"].as_str().unwrap()))
+            .map(|item| item["body"]["text"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    say(&mut runtime, "Check the build on my laptop.").await;
+    assert_eq!(waits(&runtime), ["Check the build on my laptop."]);
+
+    say(&mut runtime, "And the tests too.").await;
+    assert_eq!(
+        waits(&runtime),
+        ["Check the build on my laptop. And the tests too."],
+        "Desk did not start the first words, so they go again with the ones that continue them"
+    );
+}
+
+#[cfg(feature = "talk")]
+#[tokio::test(start_paused = true)]
+async fn a_talk_that_an_app_ends_with_its_sound_is_over_for_the_app_after_the_sound() {
+    let (mut runtime, _root) = registry_fixture();
+    let line = Arc::new(talk::Line::default());
+    line.play_through(Arc::new(|_, _| {}));
+    runtime.talk = talk::Talks::new(line);
+    let start = Command::TalkStart {
+        request_id: Uuid::now_v7().to_string(),
+        device: None,
+        models: String::new(),
+    };
+    runtime.talk_command(&start).unwrap();
+    let mut events = runtime.events.subscribe();
+    let mut ends = || {
+        std::iter::from_fn(|| events.try_recv().ok())
+            .filter(|sent| sent.event.kind() == "talk.state")
+            .count()
+    };
+
+    let stop = Command::TalkStop {
+        request_id: Uuid::now_v7().to_string(),
+        cue: true,
+    };
+    runtime.talk_command(&stop).unwrap();
+    assert!(runtime.talk.is_open());
+    assert_eq!(ends(), 0, "the app still plays the sound of the end");
+
+    tokio::time::advance(Duration::from_secs(3)).await;
+    runtime.talk_tick();
+    assert!(!runtime.talk.is_open());
+    assert_eq!(
+        ends(),
+        1,
+        "an app that did not report the sound must not wait"
+    );
+}
+
+#[cfg(feature = "host")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_device_that_asks_for_what_dosi_writes_waits_while_nothing_changes() {
+    let runtime = TestRuntime::new().await;
+    let caller = runtime.handle.command_client(Origin::Device);
+    let ask = |after: Option<u64>| json!({"type":"dosi.live","requestId":Uuid::now_v7().to_string(),"after":after});
+    let idle = caller.answer_call(ask(None)).await;
+    assert_eq!(
+        (idle["liveVersion"].as_u64(), idle.get("live")),
+        (Some(0), None),
+        "{idle}"
+    );
+    let other = caller.answer_call(ask(Some(7))).await;
+    assert_eq!(other["liveVersion"].as_u64(), Some(0), "{other}");
+
+    let held = tokio::spawn({
+        let caller = caller.clone();
+        async move { caller.answer_call(ask(Some(0))).await }
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!held.is_finished(), "nothing changed, so the request waits");
+    held.abort();
     drop(caller);
     runtime.shutdown().await;
     drop(runtime);

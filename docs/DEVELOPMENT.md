@@ -56,7 +56,7 @@ Run from the repository root (`just --list` shows every available recipe):
 | `just screen-check` | Format-check, lint, and test the screen crates and the Kodosi Screen helper |
 | `just browser-engine-build` | Build Kodosi Browser for development into `.tools/kodosi-browser/` |
 | `just rust-check` | Run the Rust formatting, Clippy, dependency, Ghostty, and test checks |
-| `just rust-viewer-test` | Lint and test the viewer build; pull requests run it for you |
+| `just rust-viewer-test` | Lint and test the viewer build; pull requests run it for you, and `just check` after a change to the talk with Dosi |
 | `just backend-check` | Verify the .NET SDK pin, build, and run backend tests (DB tests require Docker) |
 | `just mac-build`, `just mac-check` | Build or check the macOS app |
 | `just mac-release-build`, `just ios-device-build` | Build the Release macOS app or the Release iOS app for devices, as a release does |
@@ -159,6 +159,10 @@ uncommitted native dependencies, such as a rebuilt Ghostty that `Ghostty.lock` d
 `just working-tree-build` in `clients/macos`: it archives the Mac app with the Release settings from
 the working tree and marks it as one that cannot be published, where `just mac-release-build`
 builds only committed sources against `Ghostty.lock`, as a release does.
+
+[TalkModels.lock](../TalkModels.lock) pins the models of a talk with Dosi: the commit of each
+model's source and the SHA-256 of each file. The builds of the iPhone and Android apps fetch them
+once into `.tools/talk-models/`, check each file, and put them in the app.
 
 [AgentBrowser.lock](../AgentBrowser.lock) pins the `agent-browser` version and Git commit bundled
 alongside the `kodosi` binary. App builds compile it into `.tools/agent-browser/` using its own

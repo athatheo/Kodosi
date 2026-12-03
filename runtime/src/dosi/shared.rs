@@ -223,6 +223,10 @@ impl Shared {
     pub(super) fn backoff(&mut self) -> Duration {
         self.backoff.wait()
     }
+
+    pub(super) const fn hurry(&mut self) {
+        self.backoff.worked();
+    }
 }
 
 fn fit(record: DosiRecord) -> DosiRecord {
@@ -273,6 +277,7 @@ fn fit_ask(record: DosiRecord) -> DosiRecord {
         conversation,
         computer,
         context,
+        spoken,
         mut item,
     } = record
     else {
@@ -287,6 +292,7 @@ fn fit_ask(record: DosiRecord) -> DosiRecord {
         conversation,
         computer,
         context: context.map(|context| clip(&context, TOOL_BYTES)),
+        spoken,
         item,
     }
 }

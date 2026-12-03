@@ -1,5 +1,17 @@
 import AVFoundation
 
+public extension AVAudioPCMBuffer {
+    var decibelsBelowFullScale: Double {
+        guard let samples = floatChannelData?[0], frameLength > 0 else { return -100 }
+        let count = Int(frameLength)
+        var sum: Float = 0
+        for index in 0 ..< count {
+            sum += samples[index] * samples[index]
+        }
+        return Double(20 * log10(max(sqrt(sum / Float(count)), 0.000_01)))
+    }
+}
+
 public final class TalkConverter {
     private let converter: AVAudioConverter
     private let format: AVAudioFormat

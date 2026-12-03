@@ -111,6 +111,24 @@ block or report users from their profile, request, project member list, or chat 
 computer, or the one that answered last, which is the default). Messages for an offline computer
 queue until it returns, and you can stop a turn, cancel a queued message, or start a new chat.
 
+The mic key beside Send in Dosi starts a talk: you speak in English, and Dosi answers aloud. A talk
+bar takes the composer's place and shows your words while you say them and the sentence that Dosi
+says. Dosi answers when you finished your thought, and words that you say over its voice stop it.
+Dosi's page keeps the screen on during a talk, and the talk goes on when you turn the screen off or
+go to another app, so you can talk through a headset with the phone in a pocket. A talk also starts
+without the app open: from the shortcut of Kodosi's icon on the home screen, and from a tile in the
+quick settings, which also ends a talk that goes on. Both open Dosi's page, after the app's lock,
+and the talk starts when Dosi's computer is connected. A device that can't turn speech into text
+itself shows no shortcut, and its tile is off. While a talk goes on, Android shows it as a call with
+Dosi, also on the lock screen and as a Live Update where the phone has them: Dosi's turn, the time
+that the talk lasts, and a key that ends it. Short sounds tell you when Dosi listens, when it took
+your words, and when the talk ends. "Stop" stops Dosi, "say that again" makes it say its answer
+again, and "goodbye" ends the talk. A talk that goes on stays when the app locks. The talk also ends
+with the stop key, when you go to another page of Kodosi or swipe Kodosi off the recent apps, when
+another app takes the sound, as for a call, when your headset goes away, or when nobody speaks for
+some minutes. Speech turns into text on the device and Dosi's voice is made on it, so no audio leaves
+it. A device that can't turn speech into text itself shows no mic key in Dosi.
+
 ## The bar of a phone
 
 The bar of a phone shows icons without names. **Sessions** always has the first key. A setting

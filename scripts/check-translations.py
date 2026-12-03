@@ -68,6 +68,13 @@ def check_catalog(path: Path) -> None:
             if localization is None:
                 report(path, f"no {language} words for {key!r}")
                 continue
+            if "stringSet" in localization:
+                phrases = localization["stringSet"]
+                if phrases.get("state") != "translated":
+                    report(path, f"{language} words for {key!r} are not finished")
+                if not phrases.get("values") or any("${applicationName}" not in said for said in phrases["values"]):
+                    report(path, f"{language} phrases for {key!r} do not all name the app")
+                continue
             units = (
                 [localization["stringUnit"]]
                 if "stringUnit" in localization
@@ -232,6 +239,7 @@ def main() -> int:
             *ROOT.glob("clients/apple/Sources/*/Resources/*.xcstrings"),
             *ROOT.glob("clients/macos/Resources/*.xcstrings"),
             *ROOT.glob("clients/ios/Resources/*.xcstrings"),
+            *ROOT.glob("clients/ios/Talk/*.xcstrings"),
         ]
     ):
         check_catalog(path)

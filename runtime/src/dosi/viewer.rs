@@ -5,7 +5,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use super::{
-    DosiComputer, DosiPage, DosiSnapshot, DosiState,
+    DosiComputer, DosiLive, DosiPage, DosiSnapshot, DosiState,
     chat::{Account, Chat, Message, Output},
 };
 use crate::{Error, Result, agents::AgentChoice};
@@ -43,8 +43,40 @@ impl Viewer {
         }
     }
 
+    pub(crate) fn watched(&self) -> Option<(String, String)> {
+        self.chat.watched()
+    }
+
+    #[cfg(feature = "talk")]
+    pub(crate) fn conversation(&self) -> Option<String> {
+        self.chat.conversation().map(|open| open.id.clone())
+    }
+
+    #[cfg(feature = "talk")]
+    pub(crate) fn works_on(&self, turn: &str) -> bool {
+        self.chat.works_on(turn)
+    }
+
+    #[cfg(feature = "talk")]
+    pub(crate) fn awaits(&self, turn: &str) -> bool {
+        self.chat.awaits(turn)
+    }
+
+    #[cfg(feature = "talk")]
+    pub(crate) fn take_back_turn(&mut self, turn: &str, out: &mut Output) -> Option<String> {
+        self.chat.take_back_turn(turn, out)
+    }
+
+    pub(crate) fn live(&mut self, live: DosiLive, out: &mut Output) -> bool {
+        self.chat.live(live, out)
+    }
+
     pub(crate) fn nudge(&mut self, sequence: Option<u64>, out: &mut Output) {
         self.chat.nudge(sequence, out);
+    }
+
+    pub(crate) fn retry_now(&mut self, out: &mut Output) {
+        self.chat.retry_now(out);
     }
 
     pub(crate) fn handle(&mut self, message: Message, out: &mut Output) {
@@ -93,11 +125,12 @@ impl Viewer {
         text: &str,
         context: Option<String>,
         computer: Option<DosiComputer>,
+        spoken: bool,
         out: &mut Output,
     ) -> Result<()> {
         let computer = computer
             .ok_or_else(|| Error::Refused(text!("Choose one of your computers for Dosi.")))?;
-        self.chat.ask(text.trim(), context, computer, out)
+        self.chat.ask(text.trim(), context, computer, spoken, out)
     }
 
     #[cfg_attr(

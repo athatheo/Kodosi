@@ -315,6 +315,7 @@
 "This computer's screen is not on the canvas.": "这台电脑的屏幕不在画布上。",
 "This connection to the session is no longer authorized.": "与此会话的连接已不再获得授权。",
 "This device cannot start sessions.": "此设备无法启动会话。",
+"This device cannot talk with Dosi.": "此设备无法与 Dosi 对话。",
 "This device is already approved.": "此设备已获批准。",
 "This device is already trusted. Remove other devices from Settings instead.": "此设备已受信任。请改为在设置中移除其他设备。",
 "This device is not approved for your account. Approve it first.": "此设备尚未获得你账号的批准。请先批准它。",

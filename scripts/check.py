@@ -35,6 +35,7 @@ APPLE_FILES = (
 )
 RUNTIME_LIBRARY = "scripts/build-runtime-library.py"
 VIEWS = "scripts/build-views.py"
+TALK_MODELS = ("TalkModels.lock", "scripts/fetch-talk-models.py", "clients/talk/**")
 DESKTOP_PROGRAMS = ("AgentBrowser.lock", "scripts/build-agent-browser.py", "screen/build/**")
 
 APP_CHECKS: list[tuple[str, list[str], str | None]] = [
@@ -54,12 +55,26 @@ APP_CHECKS: list[tuple[str, list[str], str | None]] = [
     ),
     (
         "ios-check",
-        ["clients/ios/**", "clients/apple/**", *APPLE_FILES, RUNTIME_LIBRARY, VIEWS, *SHARED_CLIENT_FILES],
+        [
+            "clients/ios/**",
+            "clients/apple/**",
+            *APPLE_FILES,
+            RUNTIME_LIBRARY,
+            VIEWS,
+            *TALK_MODELS,
+            *SHARED_CLIENT_FILES,
+        ],
         "Darwin",
     ),
     (
         "android-check",
-        ["clients/android/**", "terminal/ghostty/Vendor/GhosttyVt/android-arm64/**", VIEWS, *SHARED_CLIENT_FILES],
+        [
+            "clients/android/**",
+            "terminal/ghostty/Vendor/GhosttyVt/android-arm64/**",
+            VIEWS,
+            *TALK_MODELS,
+            *SHARED_CLIENT_FILES,
+        ],
         None,
     ),
     (
@@ -89,6 +104,11 @@ APP_CHECKS: list[tuple[str, list[str], str | None]] = [
         "Windows",
     ),
     ("windows-rust-lint", ["scripts/windows-cross.Dockerfile"], None),
+    (
+        "rust-viewer-test",
+        ["runtime/src/talk/**", "runtime/src/runtime/talk.rs", "runtime/crates/kodosi-ffi-c/src/talk.rs"],
+        None,
+    ),
     (
         "scripts-test",
         [

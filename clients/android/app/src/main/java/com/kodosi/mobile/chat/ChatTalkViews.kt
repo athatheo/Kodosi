@@ -90,7 +90,7 @@ internal fun TalkBar(
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            VoiceLevel(talk)
+            VoiceLevel(talk.listening, talk.level)
             Text(
                 stringResource(
                     when {
@@ -117,19 +117,18 @@ internal fun TalkBar(
 private val VoiceBars = floatArrayOf(0.55f, 0.85f, 1f, 0.75f, 0.5f)
 
 @Composable
-private fun VoiceLevel(talk: ChatTalk) {
+internal fun VoiceLevel(live: Boolean, level: Float, modifier: Modifier = Modifier) {
     val colors = KodosiTheme.colors
-    val live = talk.listening
     val level by animateFloatAsState(
         when {
             !live -> 0f
             KodosiTheme.colors.paper -> 0.5f
-            else -> talk.level
+            else -> level
         },
         snappy(),
         label = "voice level"
     )
-    Canvas(Modifier.size(width = 22.dp, height = 18.dp)) {
+    Canvas(modifier.size(width = 22.dp, height = 18.dp)) {
         val bar = 2.5.dp.toPx()
         val gap = (size.width - VoiceBars.size * bar) / (VoiceBars.size - 1)
         VoiceBars.forEachIndexed { index, reach ->
@@ -230,11 +229,10 @@ private fun HeardBubble(typed: String, words: HeardWords, type: () -> Unit) {
 }
 
 @Composable
-internal fun TalkNoteLine(talk: ChatTalk) {
-    val note = talk.note
+internal fun TalkNoteLine(note: TalkNote?, dismiss: () -> Unit) {
     val leaving = remember { mutableStateOf(note) }
     SideEffect { if (note != null) leaving.value = note }
-    Unfolding(note != null) { (note ?: leaving.value)?.let { NoteLine(it) { talk.note = null } } }
+    Unfolding(note != null) { (note ?: leaving.value)?.let { NoteLine(it, dismiss) } }
 }
 
 @Composable

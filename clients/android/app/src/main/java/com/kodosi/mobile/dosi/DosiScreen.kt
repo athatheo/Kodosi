@@ -1,5 +1,11 @@
 package com.kodosi.mobile.dosi
 
+import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +31,9 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,8 +43,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,6 +57,9 @@ import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.chat.ChatProse
 import com.kodosi.mobile.chat.PersonWords
+import com.kodosi.mobile.chat.TalkNote
+import com.kodosi.mobile.chat.TalkNoteLine
+import com.kodosi.mobile.chat.rememberTalkStart
 import com.kodosi.mobile.runtime.flag
 import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.strings
@@ -63,6 +79,7 @@ import com.kodosi.mobile.ui.KodosiMenuItem
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
+import com.kodosi.mobile.ui.LatestKey
 import com.kodosi.mobile.ui.LinkOpener
 import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.MessageComposer
@@ -74,6 +91,7 @@ import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.paperEdge
 import com.kodosi.mobile.ui.raised
+import com.kodosi.mobile.ui.rememberEndFollowing
 import com.kodosi.mobile.ui.snappy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -108,88 +126,122 @@ fun DosiScreen(model: AppModel, back: (() -> Unit)?, target: (String, String) ->
         model.dosi.see()
         onPauseOrDispose { visible = false }
     }
+    val talk = model.dosiTalk
+    val talking = talk.phase != DosiTalk.Phase.OFF
+    val canTalk = talk.available && computer != null && state.connected
+    val startTalk = rememberTalkStart({ talk.permitted }, { talk.note = TalkNote.MICROPHONE }) {
+        computer?.let { talk.start(it, model.talkNames()) }
+    }
+    val talkWanted by model.talkWanted.collectAsStateWithLifecycle()
+    LaunchedEffect(talkWanted, canTalk) {
+        if (talkWanted && canTalk) {
+            model.talkWanted.value = false
+            if (!talking) startTalk()
+        }
+    }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val screen = LocalView.current
+    val activity = LocalActivity.current
+    DisposableEffect(talk) {
+        onDispose {
+            val leaves = activity?.isChangingConfigurations != true && model.isInFront && !model.lock.locked.value
+            if (leaves) talk.end()
+        }
+    }
+    DisposableEffect(talking) {
+        screen.keepScreenOn = talking
+        onDispose { screen.keepScreenOn = false }
+    }
+    SideEffect { if (talking && !canTalk) talk.end() }
+    val fading = fade<Float>()
+    val sizing = snappy<IntSize>()
     val rows = remember(state.items) { dosiRows(state.items) }
+    val queued = state.snapshot?.queued.orEmpty()
+    val end = rows.size + queued.size + 1
+    val following = rememberEndFollowing(scroll, end)
     LaunchedEffect(state.items.lastOrNull()?.id, state.busy, visible) {
         if (visible) model.dosi.see()
-        if (rows.isNotEmpty() &&
-            (scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE) >= rows.size - 4
-        ) {
-            scroll.scrollToItem(rows.size)
-        }
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         PageHeader(stringResource(R.string.dosi), back, actions = {
             if (state.busy) ActionIcon(AppSymbol.STOP, R.string.stop, model.dosi::stop, solid = true)
             ActionIcon(AppSymbol.COMPOSE, R.string.new_chat, { renewing = true }, enabled = state.connected)
         })
-        LazyColumn(
-            state = scroll,
-            modifier = Modifier.weight(1f),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item {
-                if (state.earlier) {
-                    KodosiTextButton(onClick = { scope.launch { model.runAction { model.dosi.earlier() } } }) {
-                        Text(stringResource(R.string.load_older))
+        Box(Modifier.weight(1f)) {
+            LazyColumn(
+                state = scroll,
+                modifier = Modifier.fillMaxSize().nestedScroll(following),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    if (state.earlier) {
+                        KodosiTextButton(onClick = { scope.launch { model.runAction { model.dosi.earlier() } } }) {
+                            Text(stringResource(R.string.load_older))
+                        }
                     }
                 }
-            }
-            if (state.snapshot != null && state.items.isEmpty()) {
-                item(key = "empty") {
-                    Box(Modifier.animateItem(fade(), snappy(), fade())) {
-                        EmptyState(
-                            stringResource(if (computer == null) R.string.no_computer else R.string.ask_dosi),
-                            stringResource(
-                                if (computer ==
-                                    null
-                                ) {
-                                    R.string.no_computer_message
-                                } else {
-                                    R.string.dosi_empty_message
-                                }
-                            ),
-                            AppSymbol.DOSI
-                        )
+                if (state.snapshot != null && state.items.isEmpty()) {
+                    item(key = "empty") {
+                        Box(Modifier.animateItem(fade(), snappy(), fade())) {
+                            EmptyState(
+                                stringResource(if (computer == null) R.string.no_computer else R.string.ask_dosi),
+                                stringResource(
+                                    if (computer ==
+                                        null
+                                    ) {
+                                        R.string.no_computer_message
+                                    } else {
+                                        R.string.dosi_empty_message
+                                    }
+                                ),
+                                AppSymbol.DOSI
+                            )
+                        }
                     }
                 }
-            }
-            items(rows, key = { it.key }) { row ->
-                LinksOf(row.items.first().computer) {
-                    Column(Modifier.animateItem(fade(), snappy(), fade())) {
-                        if (row.steps) DosiSteps(row, target) else DosiItemView(model, row.items.first(), target)
-                        row.items.forEach { item ->
-                            state.snapshot?.asks?.firstOrNull { it.string("item") == item.id }?.let {
-                                Row {
-                                    Text(
-                                        stringResource(R.string.queued_message),
-                                        style = KodosiType.footnote,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    KodosiTextButton(onClick = {
-                                        model.dosi.takeBack(item.id)
-                                    }) { Text(stringResource(R.string.take_back)) }
+                items(rows, key = { it.key }) { row ->
+                    LinksOf(row.items.first().computer) {
+                        Column(Modifier.animateItem(fade(), snappy(), fade())) {
+                            if (row.steps) DosiSteps(row, target) else DosiItemView(model, row.items.first(), target)
+                            row.items.forEach { item ->
+                                state.snapshot?.asks?.firstOrNull { it.string("item") == item.id }?.let {
+                                    Row {
+                                        Text(
+                                            stringResource(R.string.queued_message),
+                                            style = KodosiType.footnote,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        KodosiTextButton(onClick = {
+                                            model.dosi.takeBack(item.id)
+                                        }) { Text(stringResource(R.string.take_back)) }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-            if (state.busy &&
-                state.items.lastOrNull()?.body?.flag("live") != true
-            ) {
-                item(key = "thinking") {
-                    ProgressCaption(stringResource(R.string.thinking), Modifier.animateItem(fade(), snappy(), fade()))
+                if (state.busy &&
+                    state.items.lastOrNull()?.body?.flag("live") != true
+                ) {
+                    item(key = "thinking") {
+                        ProgressCaption(
+                            stringResource(R.string.thinking),
+                            Modifier.animateItem(fade(), snappy(), fade())
+                        )
+                    }
+                }
+                items(queued, key = { it.string("id").orEmpty() }) { waiting ->
+                    Row(Modifier.animateItem(fade(), snappy(), fade())) {
+                        Text(waiting.string("text").orEmpty(), modifier = Modifier.weight(1f))
+                        KodosiTextButton(onClick = {
+                            waiting.string("id")?.let(model.dosi::takeBack)
+                        }) { Text(stringResource(R.string.take_back)) }
+                    }
                 }
             }
-            items(state.snapshot?.queued.orEmpty(), key = { it.string("id").orEmpty() }) { queued ->
-                Row(Modifier.animateItem(fade(), snappy(), fade())) {
-                    Text(queued.string("text").orEmpty(), modifier = Modifier.weight(1f))
-                    KodosiTextButton(onClick = {
-                        queued.string("id")?.let(model.dosi::takeBack)
-                    }) { Text(stringResource(R.string.take_back)) }
-                }
-            }
+            LatestKey(following, scroll, end, Modifier.align(Alignment.BottomCenter))
         }
         computer?.let { chosen ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -216,24 +268,47 @@ fun DosiScreen(model: AppModel, back: (() -> Unit)?, target: (String, String) ->
             }
         }
         Unfolding(failure) { ErrorNote(it, Modifier.padding(horizontal = 12.dp)) }
-        MessageComposer(draft, sending, enabled = computer != null && state.connected, send = {
-            val chosen = computer ?: return@MessageComposer
-            val sent = draft.text.toString()
-            sending = true
-            failure = null
-            scope.launch {
-                try {
-                    model.dosi.send(sent, chosen)
-                    if (draft.text.toString() == sent) draft.clearText()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    failure = error.localizedMessage
-                } finally {
-                    sending = false
-                }
+        TalkNoteLine(talk.note) { talk.note = null }
+        AnimatedContent(
+            talking,
+            transitionSpec = {
+                fadeIn(fading) togetherWith fadeOut(fading) using SizeTransform(clip = false) { _, _ -> sizing }
+            },
+            label = "talk bar"
+        ) { inTalk ->
+            if (inTalk) {
+                DosiTalkBar(talk.shown.takeIf { talk.phase == DosiTalk.Phase.ON }, talk.level, talk::end)
+            } else {
+                MessageComposer(
+                    draft,
+                    sending,
+                    enabled = computer != null && state.connected,
+                    send = {
+                        val chosen = computer ?: return@MessageComposer
+                        val sent = draft.text.toString()
+                        sending = true
+                        failure = null
+                        scope.launch {
+                            try {
+                                model.dosi.send(sent, chosen)
+                                if (draft.text.toString() == sent) draft.clearText()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                failure = error.localizedMessage
+                            } finally {
+                                sending = false
+                            }
+                        }
+                    },
+                    talk = {
+                        focus.clearFocus()
+                        keyboard?.hide()
+                        startTalk()
+                    }.takeIf { canTalk }
+                )
             }
-        })
+        }
     }
     if (renewing) {
         ConfirmDialog(

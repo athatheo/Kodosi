@@ -12,6 +12,9 @@ public final class RuntimeHandle: Sendable {
 
     private let inbox: RuntimeEventInbox
     public let videoPipes = VideoPipes()
+    #if os(iOS)
+        let talkSpeaker = TalkSpeakerSlot()
+    #endif
 
     public init(inbox: RuntimeEventInbox) {
         self.inbox = inbox
@@ -37,9 +40,9 @@ public final class RuntimeHandle: Sendable {
         return body(snapshot.pointer)
     }
 
-    public static let expectedFFIABIVersion: Int32 = 14
+    public static let expectedFFIABIVersion: Int32 = 15
 
-    public static let expectedProtocolVersion: UInt32 = 132
+    public static let expectedProtocolVersion: UInt32 = 134
 
     public enum StartOutcome: Equatable {
         case started

@@ -29,6 +29,8 @@ interface RuntimeCallbacks {
     fun onVideoMessage(pipe: String, json: ByteArray)
 
     fun onVideoStale(pipe: String, stale: Boolean)
+
+    fun onTalkSound(wave: Long, kind: Int, sentence: Long, samples: FloatArray)
 }
 
 internal object NativeRuntime {
@@ -101,11 +103,25 @@ internal object NativeRuntime {
     @JvmStatic external fun videoRestart(handle: Long, pipe: String): Int
 
     @JvmStatic external fun videoUnwatch(handle: Long, pipe: String): Int
+
+    @JvmStatic external fun talkHear(handle: Long, samples: FloatArray, count: Int): Int
+
+    @JvmStatic
+    external fun talkWords(
+        handle: Long,
+        done: ByteArray,
+        pending: ByteArray,
+        from: Double,
+        to: Double,
+        settled: Boolean
+    ): Int
+
+    @JvmStatic external fun talkSounded(handle: Long, sentence: Long, ended: Boolean): Int
 }
 
 object Ffi {
-    const val ABI_VERSION = 14
-    const val PROTOCOL_VERSION = 132
+    const val ABI_VERSION = 15
+    const val PROTOCOL_VERSION = 134
     const val OK = 0
     const val RUNTIME_STOPPED = 5
     const val BUSY = 6
@@ -117,4 +133,9 @@ object Ffi {
     const val VIDEO_TAKEN = 0
     const val VIDEO_FAILED = 1
     const val VIDEO_KEY = 1
+    const val TALK_MICROPHONE_RATE = 16_000
+    const val TALK_VOICE_RATE = 24_000
+    const val TALK_SOUND = 0
+    const val TALK_SENTENCE_END = 1
+    const val TALK_HUSH = 2
 }

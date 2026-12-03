@@ -5,13 +5,22 @@ import SwiftUI
 @main
 struct KodosiMobileApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var model = AppModel()
+    @State private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppFont.storageKey) private var appFont = AppFont.system.rawValue
 
     init() {
+        let model = AppModel()
+        _model = State(initialValue: model)
+        TalkWithDosi.start = { model.wantTalk() }
+        EndDosiTalk.end = {
+            model.dosiTalk.end()
+            await model.dosiTalk.finished()
+            await DosiTalkPresence.end().value
+        }
         BarAppearance.apply(AppFont(rawValue: appFont) ?? .system)
         FileCopy.removeLeft()
+        DosiTalkPresence.end()
     }
 
     var body: some Scene {

@@ -76,6 +76,7 @@ version.workspace = true
 
 [features]
 default = ["host"]
+talk = ["dep:ptts", "dep:rustfft", "dep:tract-onnx", "dep:xn"]
 host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:httparse", "dep:image", "dep:kodosi-pty", "dep:rusqlite", "dep:screen", "dep:shared-browser", "dep:tar", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
 
 [dependencies]
@@ -121,7 +122,10 @@ zeroize = { workspace = true }
 clap = { version = "4.6.10", features = ["derive"], optional = true }
 httparse = { version = "1.10.1", optional = true }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
-
+ptts = { version = "=0.8.0", features = ["hf"], optional = true }
+rustfft = { version = "6.4.1", optional = true }
+tract-onnx = { version = "=0.23.11", optional = true }
+xn = { version = "=0.2.15", optional = true }
 
 [build-dependencies]
 serde_json = { workspace = true }
@@ -168,6 +172,25 @@ formualizer-eval.opt-level = 0
 formualizer-parse.opt-level = 0
 formualizer-sheetport.opt-level = 0
 formualizer-workbook.opt-level = 0
+
+# The voice and the two models of a talk run slower than they speak without all optimizations.
+[profile.dev.package.ptts]
+opt-level = 3
+
+[profile.dev.package.xn]
+opt-level = 3
+
+[profile.dev.package.xn-gemm]
+opt-level = 3
+
+[profile.dev.package.tract-core]
+opt-level = 3
+
+[profile.dev.package.tract-linalg]
+opt-level = 3
+
+[profile.dev.package.rustfft]
+opt-level = 3
 
 [[bin]]
 name = "kodosi"

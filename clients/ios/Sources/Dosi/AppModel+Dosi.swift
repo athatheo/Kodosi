@@ -47,6 +47,11 @@ extension AppModel {
         }
     }
 
+    func talkWithDosi(_ computer: DosiComputer) {
+        let names = ["Dosi", "Kodosi"] + sessions.entries.filter { !$0.hidden }.map(\.name) + projects.entries.map(\.name)
+        dosiTalk.begin(with: computer, names: names)
+    }
+
     func answerDosi(_ item: DosiItem, _ choices: [String]) {
         Task {
             do {

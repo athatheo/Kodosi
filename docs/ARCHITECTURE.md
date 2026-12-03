@@ -65,10 +65,11 @@ while every device is idle. Opening the session on any device clears the notific
 ### Remote host calls
 
 A device can open the same kind of encrypted channel to the host of another computer of the same
-person: to list its agents and folders, start sessions, change sharing, and put the computer to
-sleep. The host accepts these calls only from the person's own approved devices. A wake signal must
-come from the sleeping computer's own network, so each computer learns while awake how it wakes, and
-the person's devices ask one of their awake computers on that network to send it.
+person: to list its agents and folders, start sessions, change sharing, follow what its Dosi writes
+while it answers, and put the computer to sleep. The host accepts these calls only from the person's
+own approved devices. A wake signal must come from the sleeping computer's own network, so each
+computer learns while awake how it wakes, and the person's devices ask one of their awake computers
+on that network to send it.
 
 ## Agents and chat
 
@@ -86,6 +87,25 @@ session's computer, and pictures lose their metadata before they leave a device.
 
 Words from agents and people can come from anyone, so the runtime reads them into the blocks and
 runs that clients draw, finds links, paths, and mentions in them, and bounds what a client gets.
+
+## Talking with Dosi
+
+On a phone or tablet, a person can talk with Dosi, their own agent on one of their computers. The
+device's runtime runs the whole talk, so that every app takes turns, lets the person cut in, and
+speaks in the same way. A voice detector and a turn model decide from the sound when a thought is
+finished, and the person's last words can only say that it is not. Dosi starts to work at that first
+guess, but the talk makes no sound until a longer silence confirms it, so a person who pauses in a
+thought hears nothing, and their words stay one message. A voice model says Dosi's answer sentence
+by sentence while Dosi still writes it. The three models run in the runtime on the processor, from
+files that the app carries and [TalkModels.lock](../TalkModels.lock) pins. The app is only the ears
+and the mouth: it gives the runtime the microphone's sound and the words that the system's own
+recognizer hears in it, and plays the sound that the runtime gives back, with the system's echo
+cancelling between the two.
+
+No audio leaves the device. The person's words go to Dosi as messages, like the ones that they type,
+with a mark that makes the host start Dosi's agent with low effort and point it to the part of its
+instructions on answers for the ear. A talk needs no look at the screen: sounds and spoken lines say
+what the screen shows, and the app keeps the talk going with the screen off.
 
 ## Canvas
 

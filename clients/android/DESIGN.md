@@ -63,4 +63,8 @@ and ergonomics:
   what talking does, a stop key with a copper square in the place of the mic, and Send in its own
   place, whose ring fills during the pause that sends. Words that did not go out yet wait above it
   as your message.
+- A talk with Dosi replaces Dosi's composer with a talk bar: bars that rise with your voice while
+  you can speak, the words of the one who speaks, and a stop key with a copper square. While the
+  talk goes on, the system's call notification shows Dosi's face in copper, its turn in one word,
+  and the time, with the system's own key that ends the call.
 - Desktop-only controls are omitted.
