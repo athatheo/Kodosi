@@ -18,7 +18,7 @@ public struct SignInTrack: View {
         HStack(spacing: 0) {
             node(symbol: .person.fill, label: Text("You", bundle: .module), index: 0)
             line(0)
-            node(symbol: .shieldLock.fill, label: Text(verbatim: "Kodosi"), index: 1)
+            node(symbol: .about.fill, label: Text(verbatim: "Kodosi"), index: 1)
             line(1)
             node(symbol: completed >= 3 ? .check : symbol, label: Text(verbatim: device), index: 2)
         }

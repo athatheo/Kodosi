@@ -11,8 +11,6 @@
 namespace kodosi {
 class Workspace;
 
-// The runtime asks the owner before it lets someone new into their terminals or projects, and
-// words each question itself. The app shows the questions one at a time, in the order they came.
 class SharingModel final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap question READ question NOTIFY questionChanged FINAL)

@@ -25,6 +25,10 @@ struct AgentActions: View {
         session.programPending ?? AgentSettings()
     }
 
+    private var current: AgentSettings {
+        settings.applying(pending)
+    }
+
     private var launcher: LauncherState? {
         if session.kind == .local {
             return deps.launcher
@@ -38,23 +42,31 @@ struct AgentActions: View {
     }
 
     private var changesModel: Bool {
-        (live.model || live.effort) && launcher != nil
+        (live.model || live.effort || live.context) && launcher != nil
     }
 
     private var model: String? {
-        pending.model ?? settings.model
+        current.model
     }
 
     private var effort: String? {
-        pending.model != nil ? pending.effort : pending.effort ?? settings.effort
+        current.effort
+    }
+
+    private var context: String? {
+        current.context
+    }
+
+    private var contexts: [ModelContext] {
+        models?.contexts(for: model) ?? []
     }
 
     private var fast: Bool {
-        pending.fast ?? settings.fast ?? false
+        current.fast ?? false
     }
 
     private var permissions: AgentPermissions? {
-        pending.permissions ?? settings.permissions
+        current.permissions
     }
 
     private var output: AgentOutput? {
@@ -67,7 +79,7 @@ struct AgentActions: View {
                 .task { await launcher?.loadModels(agent.rawValue) }
             if changesModel {
                 FlyoutRow(
-                    title: Text("Model"), icon: .agent, value: modelValue, waits: pending.model != nil || pending.effort != nil,
+                    title: Text("Model"), icon: .agent, value: modelValue, waits: pending.model != nil || pending.effort != nil || pending.context != nil,
                     agent: agent, open: flyoutBinding(.model), identifier: "\(stageId).agent.model",
                 ) {
                     if let level = effortLevel {
@@ -101,7 +113,7 @@ struct AgentActions: View {
             }
             if let output {
                 FlyoutRow(
-                    title: Text("Verbosity"), icon: output.symbol, value: output.label, waits: false, agent: agent,
+                    title: Text("Verbosity"), icon: .lines, value: output.label, waits: false, agent: agent,
                     open: flyoutBinding(.output), identifier: "\(stageId).agent.output",
                 ) { EmptyView() }
                     .kodosiFlyout(isPresented: flyout == .output) { outputFlyout(output).chromeScope() }
@@ -114,7 +126,9 @@ struct AgentActions: View {
 
     private var modelValue: String {
         guard let model else { return String(localized: "Default") }
-        return models?.models.first { $0.id == model }?.label ?? model
+        let name = models?.models.first { $0.id == model }?.label ?? model
+        guard let window = contexts.first(where: { $0.id == context }) else { return name }
+        return "\(name) · \(window.label)"
     }
 
     private var effortLevel: (index: Int, count: Int)? {
@@ -149,6 +163,14 @@ struct AgentActions: View {
                     }
                 }
             }
+            if live.context, contexts.count > 1 {
+                Rectangle().fill(theme.colors.hairline.opacity(0.6)).frame(height: 0.5)
+                ContextMeter(contexts: contexts, current: context, auto: false, identifier: "\(stageId).agent.context") { picked in
+                    if let picked, picked != context {
+                        change(AgentSettings(context: picked))
+                    }
+                }
+            }
             note(keeps: live.keeps)
         }
         .frame(width: 260)
@@ -172,8 +194,6 @@ struct AgentActions: View {
         }
     }
 
-    /// Includes launch-only permission modes so they appear disabled with an explanation rather
-    /// than disappearing from the menu.
     private var permissionOptions: [AgentPermissions] {
         let known = launcher?.agent(agent.rawValue)?.permissions ?? []
         return AgentPermissions.allCases.filter { known.contains($0) || live.permissions.contains($0) || $0 == permissions }
@@ -203,7 +223,6 @@ struct AgentActions: View {
         .frame(width: 300)
     }
 
-    /// Read-only display: no agent supports changing output verbosity mid-session.
     private func outputFlyout(_ output: AgentOutput) -> some View {
         let known = launcher?.agent(agent.rawValue)?.outputs ?? []
         return ModeRow(

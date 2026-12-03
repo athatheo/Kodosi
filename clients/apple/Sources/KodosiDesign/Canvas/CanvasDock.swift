@@ -7,7 +7,6 @@ public struct CanvasDock: View {
     let session: RuntimeSession
     let store: CanvasStore
     let chosen: CanvasSection?
-    let flight: Namespace.ID?
     let identifier: String
     let press: (CanvasSection) -> Void
     let close: ((CanvasSection) -> Void)?
@@ -18,14 +17,13 @@ public struct CanvasDock: View {
     @State private var pointed: CanvasSection?
     @State private var adding = false
 
-    public init(session: RuntimeSession, store: CanvasStore, chosen: CanvasSection?, flight: Namespace.ID? = nil, identifier: String,
+    public init(session: RuntimeSession, store: CanvasStore, chosen: CanvasSection?, identifier: String,
                 press: @escaping (CanvasSection) -> Void, close: ((CanvasSection) -> Void)? = nil,
                 open: ((CanvasSection) -> Void)? = nil, add: (() -> Void)? = nil)
     {
         self.session = session
         self.store = store
         self.chosen = chosen
-        self.flight = flight
         self.identifier = identifier
         self.press = press
         self.close = close
@@ -54,8 +52,6 @@ public struct CanvasDock: View {
                         .transition(.scale(scale: 0.7).combined(with: .opacity))
                 }
             }
-            // Drawn in the container background so the sliding highlight stays behind every key:
-            // the iPhone lifts the chosen key over the key that it slides from.
             .background {
                 if let chosen, sections.contains(chosen) {
                     RaisedBackground(shape: Capsule(), fill: theme.colors.raised, elevation: .resting)
@@ -65,7 +61,6 @@ public struct CanvasDock: View {
             .padding(2)
             .wellCapsule()
             .fixedSize()
-            .modifier(Flight(id: session.id, space: flight))
             if let open, !closed.isEmpty || add != nil {
                 adder(closed, open: open)
                     .transition(.opacity)
@@ -108,8 +103,6 @@ public struct CanvasDock: View {
         tellings += 1
     }
 
-    /// Always shows the close button on the selected key so its width never follows the pointer;
-    /// otherwise the key left after a close flickered under a stationary pointer.
     private func key(_ section: CanvasSection, canvas: KodosiBridge.Canvas?) -> some View {
         let selected = section == chosen
         let closing = close != nil && (selected || pointed == section)
@@ -120,7 +113,7 @@ public struct CanvasDock: View {
         let doing = section == .browser && canvas?.browser?.doing != nil
         return Button { press(section) } label: {
             HStack(spacing: 5) {
-                Image(icon: section.symbol)
+                Image(icon: selected ? section.symbol.fill : section.symbol)
                     .font(scaled: 11.5, weight: .semibold)
                     .foregroundStyle(selected ? theme.colors.accentStrong : theme.colors.inkMuted)
                 if let words {
@@ -137,8 +130,6 @@ public struct CanvasDock: View {
             .appTextStyle(.footnote).fontWeight(.medium)
             .padding(.leading, words == nil ? 7 : 9).padding(.trailing, (words == nil ? 7 : 11) + (closing ? 16 : 0))
             .frame(minWidth: 26).controlHeight(24)
-            // Clip the label inside the shrinking pill as it fades out, before adding the unread
-            // dot overlay whose pulse ring extends outside the bounds.
             .clipped()
             .background { Color.clear.matchedGeometryEffect(id: section, in: thumb) }
             .wash(trigger: newest, radius: 12)
@@ -167,7 +158,6 @@ public struct CanvasDock: View {
             }
         }
         .modifier(CloseMenu(close: close.map { close in { close(section) } }))
-        // Clips the fading close button inside the pill without shrinking its touch target.
         .overlay {
             ZStack(alignment: .trailing) {
                 if closing, let close {
@@ -188,7 +178,6 @@ public struct CanvasDock: View {
             }
         }
         #if os(iOS)
-        // Raise above the next key so its expanded touch target does not cover this close button.
         .zIndex(closing ? 1 : 0)
         #endif
     }
@@ -244,7 +233,6 @@ public struct CanvasDock: View {
     }
 }
 
-/// Adds a context-menu close action so touch devices without hover can close inactive sections.
 private struct CloseMenu: ViewModifier {
     let close: (() -> Void)?
 
@@ -255,19 +243,6 @@ private struct CloseMenu: ViewModifier {
                     Label { Text("Close", bundle: .module) } icon: { Image(icon: .close) }
                 }
             }
-        } else {
-            content
-        }
-    }
-}
-
-private struct Flight: ViewModifier {
-    let id: String
-    let space: Namespace.ID?
-
-    func body(content: Content) -> some View {
-        if let space {
-            content.matchedGeometryEffect(id: id, in: space)
         } else {
             content
         }

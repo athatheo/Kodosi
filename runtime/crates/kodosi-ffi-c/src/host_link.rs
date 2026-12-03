@@ -119,7 +119,6 @@ impl Pending {
         }
         state.event(event);
     }
-    /// A request of the app that the owner has to allow waits as long as the question does.
     fn wait_for_the_owner(&self, question: &Value) {
         let Some(operation) = question.get("operation").and_then(Value::as_str) else {
             return;
@@ -135,8 +134,6 @@ impl Pending {
         }
     }
 
-    /// A request of the app that waits behind an earlier one waits as long as a question does.
-    /// The app learns of each question itself, so it does not hear of the wait.
     fn wait_behind(&self, waiting: &Value) {
         let Some(request) = waiting.get("requestId").and_then(Value::as_str) else {
             return;
@@ -621,9 +618,6 @@ async fn write_frames<W: tokio::io::AsyncWrite + Unpin>(
     }
 }
 
-/// A video connection that ends while the app still watches, as when the host restarts or gave up
-/// on a write, connects again; the host holds the pipe's messages meanwhile. A pipe that the host
-/// no longer has ends the watch.
 async fn keep_video(root: &Path, state: &Arc<State>, pipe: Uuid, watch: &Arc<video::Watch>) {
     let mut delay = RECONNECT_FIRST;
     loop {
@@ -666,8 +660,6 @@ async fn stream_video(
             }
         }
     };
-    // A broken connection ends `reading`, which ends what `serve` gets, so `serve` returns only
-    // after the pipe's thread made its last call.
     let carrying = async move {
         tokio::select! {
             () = reading => {}

@@ -3,8 +3,6 @@ import KodosiBridge
 import KodosiDesign
 
 extension AppDependencies {
-    /// Intercepts app shortcuts via a local event monitor before the terminal surface receives
-    /// them, preventing configured shortcuts from leaking to programs inside the terminal.
     func startShortcuts() {
         guard shortcutMonitor == nil else { return }
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -18,18 +16,25 @@ extension AppDependencies {
             return recorder(event)
         }
         guard let chord = KeyChord(event: event), chord.canBeShortcut, let (action, number) = settings.shortcuts.match(chord),
-              event.window === MainWindowLocator.mainWindow(),
-              chord.key != "↩" || !(event.window?.firstResponder is NSText || notes.raised)
+              let window = event.window, let place = AppWindow(window)
         else { return false }
+        let inNotes = place == .notes
+        guard chord.key != "↩" || !(inNotes || window.firstResponder is NSText) else { return false }
         guard canPerform(action) else {
-            // The menus would take the Minimize keys for Close and close the window.
-            return action.actsOnStage && workbench.stageTakesKeys && workbench.section != .sessions
+            // Unhandled Minimize keys would reach the menus' Close item and close the window.
+            return action.actsOnStage && (inNotes || workbench.stageTakesKeys && workbench.section != .sessions)
         }
         DispatchQueue.main.async { self.perform(action, number: number) }
         return true
     }
 
     func canPerform(_ action: AppShortcut) -> Bool {
+        if notesFront {
+            return switch action {
+            case .notes, .close, .newTerminal, .sameAgent, .quickTerminal, .resume, .goTo, .settings: true
+            default: false
+            }
+        }
         let shown = workbench.stageTakesKeys && workbench.section == .sessions
         let selected = shown && workbench.selectedSessionId != nil
         let staged = shown && !workbench.stagedSessionIds.isEmpty
@@ -40,20 +45,21 @@ extension AppDependencies {
         case .close: workbench.stageTakesKeys
         case .dosi: workbench.dosiOn
         case .stopDosi: dosi.busy && workbench.dosiOpen
-        case .notes: account.isReady && (notes.raised || workbench.stageTakesKeys)
+        case .notes: notes.notebook != nil
         default: true
         }
     }
 
     func perform(_ action: AppShortcut, number: Int? = nil) {
-        if action != .notes, action != .fullScreen {
-            notes.lower()
+        if notesFront, action != .notes, action != .close {
+            showWindow()
         }
         switch action {
         case .newTerminal: openLauncher()
         case .sameAgent: openQuickTerminal(like: selectedAgentTerminal)
         case .quickTerminal: openQuickTerminal()
         case .resume: workbench.showsHistory = true
+        case .close where notesFront: closeNotesWindow()
         case .close: closeSelected()
         case .goTo: workbench.showsPalette.toggle()
         case .sidebar: workbench.sidebarCollapsed.toggle()
@@ -61,17 +67,23 @@ extension AppDependencies {
         case .stopDosi: dosi.stop()
         case .notes: toggleNotes()
         case .settings: workbench.section = .settings
-        case .fullScreen: MainWindowLocator.mainWindow()?.toggleFullScreen(nil)
+        case .fullScreen: AppWindow.main.window?.toggleFullScreen(nil)
         case .minimize, .zoom, .details: performOnSelected(action)
         default: move(action, number: number)
         }
     }
 
+    func openNotes() {
+        if notes.notebook != nil {
+            showNotesWindow()
+        }
+    }
+
     private func toggleNotes() {
-        if notes.raised {
-            notes.lower()
+        if notesFront {
+            closeNotesWindow()
         } else {
-            notes.raise(.desk)
+            openNotes()
         }
     }
 
@@ -97,7 +109,7 @@ extension AppDependencies {
     }
 
     private func closeSelected() {
-        let main = MainWindowLocator.mainWindow()
+        let main = AppWindow.main.window
         let window = NSApp.keyWindow ?? main
         if window === main, workbench.section == .sessions, let selected = workbench.selectedSessionId,
            workbench.stagedSessionIds.contains(selected)
@@ -108,7 +120,6 @@ extension AppDependencies {
         }
     }
 
-    /// Matches Ghostty: shortcut 9 always jumps to the last staged session.
     private func selectSession(number: Int) {
         let staged = workbench.stagedSessionIds
         guard !staged.isEmpty else { return }

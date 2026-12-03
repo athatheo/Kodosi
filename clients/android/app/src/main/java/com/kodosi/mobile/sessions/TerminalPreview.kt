@@ -30,7 +30,6 @@ import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.terminalTile
 
-// Mobile devices host no terminals, so follow the app's current theme in the settings preview.
 @Composable
 fun TerminalPreview(adjustment: Int) {
     val colors = KodosiTheme.colors

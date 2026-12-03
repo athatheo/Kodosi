@@ -5,7 +5,6 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Kodosi.Models 1.0 as Models
 
-// Render the collapsible work row from the first step so the user can inspect running steps.
 Column {
     id: root
 
@@ -16,6 +15,7 @@ Column {
 
     signal held()
     signal linkActivated(string link)
+    signal pictureOpened(string name)
 
     AbstractButton {
         id: header
@@ -91,7 +91,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     width: KodosiTheme.scaled(11)
                     height: KodosiTheme.scaled(11)
-                    name: "chevron-right"
+                    name: "disclosure"
                     rotation: root.open ? 90 : 0
                     color: root.look.inkFaint
 
@@ -117,6 +117,7 @@ Column {
                 look: root.look
                 onHeld: root.held()
                 onLinkActivated: link => root.linkActivated(link)
+                onPictureOpened: name => root.pictureOpened(name)
             }
         }
     }

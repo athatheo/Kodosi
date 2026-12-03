@@ -1,6 +1,7 @@
 import Kodosi 1.0
 import QtQuick
 import QtQuick.Controls.Basic
+import Kodosi.Models 1.0 as Models
 
 KDialog {
     id: root
@@ -28,6 +29,14 @@ KDialog {
         target = shown;
         reason = why;
         open();
+    }
+
+    function follow(link: string, computer: string): void {
+        const decision = Models.Markdown.follow(link, computer);
+        if (decision.action === "ask")
+            ask(decision.url, decision.shown);
+        else if (decision.action === "refuse")
+            refuse(decision.shown, decision.reason);
     }
 
     standardButtons: refused ? Dialog.Ok | Dialog.Apply : Dialog.Ok | Dialog.Cancel

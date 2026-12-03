@@ -17,9 +17,6 @@ fail() {
     exit 1
 }
 
-# Kodosi Screen keeps the accounts that the person at the Mac allowed in a keychain group of its
-# own. macOS lets it use the group only with a provisioning profile that grants the group, and it
-# carries the profile of the app that contains it.
 decoded=$(/usr/bin/security cms -D -i "$profile" 2>/dev/null) ||
     fail "the provisioning profile $profile cannot be read."
 granted=$(/usr/bin/plutil -extract Entitlements.keychain-access-groups json -o - - <<<"$decoded" 2>/dev/null) ||

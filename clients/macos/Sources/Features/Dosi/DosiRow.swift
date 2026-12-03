@@ -18,16 +18,12 @@ struct SidebarDosiRow: View {
             Button { deps.openDosi() } label: {
                 HStack(spacing: 9) {
                     LookingDosiFace(mood: deps.dosi.mood(), follows: !deps.dosi.busy, reacts: reacts)
-                        .ring(trigger: rings, color: theme.colors.accent, radius: 6)
+                        .ring(trigger: rings, color: theme.colors.accent, outline: DosiHead())
                         .fold(FoldPart.face)
-                    ZStack(alignment: .leading) {
-                        Text(line).id(line).transition(AnyTransition.roll)
-                    }
-                    .clipped()
-                    .font(scaled: 12, design: .monospaced)
-                    .foregroundStyle(calls || hovered ? theme.colors.ink : theme.colors.inkMuted)
-                    .lineLimit(1).truncationMode(.tail)
-                    .arrive(delay: 0.1, rise: 0)
+                    Text(line)
+                        .font(scaled: 12, design: .monospaced)
+                        .foregroundStyle(calls || hovered ? theme.colors.ink : theme.colors.inkMuted)
+                        .lineLimit(1).truncationMode(.tail)
                     Spacer(minLength: 4)
                     DosiTouched()
                     DosiSign()
@@ -42,7 +38,6 @@ struct SidebarDosiRow: View {
         .dosiCues(deps.dosi, reacts: $reacts, rings: $rings)
         .onHover { hovered = $0 }
         .animation(theme.motion.hover, value: hovered)
-        .animation(theme.motion.snappy, value: line)
     }
 }
 
@@ -55,7 +50,7 @@ struct RailDosiIsland: View {
     var body: some View {
         Button { deps.openDosi() } label: {
             LookingDosiFace(mood: deps.dosi.mood(), follows: !deps.dosi.busy, reacts: reacts)
-                .ring(trigger: rings, color: theme.colors.accent, radius: 6)
+                .ring(trigger: rings, color: theme.colors.accent, outline: DosiHead())
                 .fold(FoldPart.face)
                 .overlay(alignment: .topTrailing) {
                     DosiSign(size: 9).offset(x: 7, y: -7)

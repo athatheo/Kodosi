@@ -21,13 +21,10 @@ const NO_FRAMEWORK: i32 = 70;
 const NO_START: i32 = 71;
 const NO_HOST: i32 = 72;
 
-/// Entry point for the browser process (and on Linux, CEF subprocesses).
 pub fn run() -> i32 {
     start(std::ptr::null_mut())
 }
 
-/// Disables core dumps so a crashed renderer exits immediately instead of stalling the tab
-/// while the OS writes a Chromium-sized core file.
 #[cfg(target_os = "linux")]
 fn no_core_files() {
     let none = libc::rlimit {
@@ -38,7 +35,6 @@ fn no_core_files() {
     unsafe { libc::setrlimit(libc::RLIMIT_CORE, &raw const none) };
 }
 
-/// Entry point invoked by CEF's Windows bootstrap executable after initializing the sandbox.
 #[cfg(windows)]
 #[unsafe(no_mangle)]
 pub extern "C" fn RunWinMain(
@@ -102,9 +98,7 @@ fn start(sandbox: *mut u8) -> i32 {
         log_file: CefString::from(log.to_string_lossy().as_ref()),
         log_severity: LogSeverity::WARNING,
         background_color: engine::OPAQUE_WHITE,
-        // Use dedicated macOS Keychain names so Kodosi Browser does not share Chromium's cookie
-        // encryption key. Never rename these values, or existing encrypted cookies and logins
-        // become unreadable.
+        // Renaming these makes existing encrypted cookies and logins unreadable.
         keychain_service_name: CefString::from("Kodosi Browser Safe Storage"),
         keychain_account_name: CefString::from("Kodosi Browser"),
         ..Default::default()
@@ -124,7 +118,6 @@ fn start(sandbox: *mut u8) -> i32 {
     0
 }
 
-/// Entry point for macOS CEF helper subprocesses.
 #[cfg(target_os = "macos")]
 pub fn run_helper() -> i32 {
     let args = Args::new();

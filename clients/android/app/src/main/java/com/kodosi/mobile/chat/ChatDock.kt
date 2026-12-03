@@ -104,12 +104,6 @@ import kotlinx.coroutines.delay
 
 internal class KnownModels(val label: (String) -> String, val levels: (String?) -> List<String>)
 
-/**
- * Everything below the conversation: the agent's task list, the helpers working for it, queued
- * messages, the agent's open question, the commands or the peers that the draft names, the composer
- * or the talk bar, and the session facts. [handOff] hands this agent a peer's work and says if the
- * chat took it.
- */
 @Composable
 internal fun ChatDock(
     chat: SessionChat,
@@ -160,7 +154,6 @@ internal fun ChatDock(
     val suggestions = ChatCommandMatch.commands(view.commands, typed)
     val shownSuggestions = remember { mutableStateOf(suggestions) }
     SideEffect { if (suggestions.isNotEmpty()) shownSuggestions.value = suggestions }
-    // The peers stay hidden after a hand-off until the person changes the draft.
     var handedOff by remember { mutableStateOf<String?>(null) }
     val query = ChatMentionMatch.query(typed)?.takeIf { suggestions.isEmpty() && typed != handedOff }
     val namedPeers = query?.let { ChatMentionMatch.peers(view.peers, it) }.orEmpty()
@@ -190,22 +183,22 @@ internal fun ChatDock(
             }
         }
     }
-    val startTalk = rememberTalkStart(talk)
-    val pictures = rememberDockPictures(chat)
+    val startTalk = rememberTalkStart({ talk.permitted }, { talk.note = TalkNote.MICROPHONE }, talk::start)
+    val attachments = rememberDockAttachments(chat)
     val sendDraft = {
         val control = view.control(draft.text.toString())
         if (control != null && view.canWrite) {
             draft.clearText()
             open(control)
         } else {
-            pictures.refusal = null
+            attachments.refusal = null
             send()
         }
     }
-    val picturesSend = (pictures.attached.isNotEmpty() || pictures.preparing > 0) && view.question == null
+    val attachedSend = (attachments.attached.isNotEmpty() || attachments.preparing > 0) && view.question == null
     val sending by chat.sending.collectAsStateWithLifecycle()
     val unsent by chat.unsent.collectAsStateWithLifecycle()
-    val ready = !sending && (pictures.preparing == 0 || view.question != null)
+    val ready = !sending && (attachments.preparing == 0 || view.question != null)
     val ask = view.asks.firstOrNull()
     val fading = fade<Float>()
     val rising = snappy<IntOffset>()
@@ -250,7 +243,7 @@ internal fun ChatDock(
             }
         },
         below = {
-            Unfolding(view.failure ?: pictures.refusal ?: unsent) { failure ->
+            Unfolding(view.failure ?: attachments.refusal ?: unsent) { failure ->
                 Row(
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -284,7 +277,7 @@ internal fun ChatDock(
                         Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp)
                     )
                 }
-                TalkNoteLine(talk)
+                TalkNoteLine(talk.note) { talk.note = null }
                 TalkBubble(talk, draft.text.toString(), type)
                 AnimatedContent(
                     talk.on,
@@ -299,7 +292,7 @@ internal fun ChatDock(
                             talk,
                             asking = view.question != null,
                             canWrite = view.canWrite,
-                            typed = draft.text.isNotBlank() || picturesSend,
+                            typed = draft.text.isNotBlank() || attachedSend,
                             stop = talk::end,
                             sendTyped = sendDraft
                         )
@@ -321,7 +314,7 @@ internal fun ChatDock(
                                 keyboard?.hide()
                                 startTalk()
                             }.takeIf { talk.recognizes },
-                            pictures = pictures.composer(view.canWrite, picturesSend, ready),
+                            attachments = attachments.composer(view.canWrite, attachedSend, ready),
                             facts = {
                                 ChatFactKeys(
                                     view.facts,
@@ -387,23 +380,26 @@ private fun Queued(chat: SessionChat, queued: ChatQueued, agent: AgentKind, show
                 ActionIcon(AppSymbol.CLOSE, R.string.remove, { chat.unqueue(queued) }, face = 24.dp)
             }
             Bubble(queued.text, colors.accentSoft, MineShape, hold = {}, Modifier.weight(1f, fill = false)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    QueuedSign(queued, agent)
-                    val handoff = queued.handoff
-                    if (handoff != null || queued.text.isNotEmpty()) {
-                        Text(
-                            handoff?.let { handOffWords(it.name) } ?: AnnotatedString(queued.text),
-                            style = KodosiType.footnote,
-                            color = colors.ink,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        QueuedSign(queued, agent)
+                        val handoff = queued.handoff
+                        if (handoff != null || queued.text.isNotEmpty()) {
+                            Text(
+                                handoff?.let { handOffWords(it.name) } ?: AnnotatedString(queued.text),
+                                style = KodosiType.footnote,
+                                color = colors.ink,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        }
+                        if (queued.pictures.isNotEmpty()) QueuedPictures(queued.pictures, colors.accentSoft)
                     }
-                    if (queued.pictures.isNotEmpty()) PictureTiles(queued.pictures, colors.accentSoft)
+                    if (queued.files.isNotEmpty()) FileTiles(queued.files, colors.accentSoft)
                 }
             }
         }
@@ -453,7 +449,7 @@ private fun ChatTasks(tasks: List<ChatTask>, modifier: Modifier = Modifier) {
     val done = tasks.count { it.state == TaskState.DONE }
     val current = tasks.firstOrNull { it.state == TaskState.WORKING }
         ?: tasks.firstOrNull { it.state == TaskState.PENDING }
-    val turn by animateFloatAsState(if (open) 90f else -90f, snappy(), label = "tasks chevron")
+    val turn by animateFloatAsState(if (open) 90f else 0f, snappy(), label = "tasks chevron")
     val spoken = pluralStringResource(R.plurals.chat_tasks_done, done, done, tasks.size)
     val action = stringResource(if (open) R.string.chat_hide_tasks else R.string.chat_show_tasks)
     Column(
@@ -476,7 +472,13 @@ private fun ChatTasks(tasks: List<ChatTask>, modifier: Modifier = Modifier) {
                 if (!open && current != null) RollingText(current.text, KodosiType.footnote, colors.ink)
             }
             Spacer(Modifier.width(6.dp))
-            AppIcon(AppSymbol.FORWARD, Modifier.size(8.dp).graphicsLayer { rotationZ = turn }, tint = colors.inkFaint)
+            AppIcon(
+                AppSymbol.DISCLOSURE,
+                Modifier.size(8.dp).graphicsLayer {
+                    rotationZ = turn
+                },
+                tint = colors.inkFaint
+            )
         }
         Unfolding(open) {
             Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -510,10 +512,6 @@ private fun TaskLine(task: ChatTask) {
     }
 }
 
-/**
- * A helper that the agent started for a part of its work and that works now. [kind] is its kind as
- * the agent names it.
- */
 internal data class ChatHelper(
     val id: String,
     val kind: String,
@@ -523,10 +521,6 @@ internal data class ChatHelper(
     val said: String
 )
 
-/**
- * The helpers that work now, in the order that the agent started them. A helper that goes on after
- * its turn is here until it ends.
- */
 internal val List<ChatItem>.workingHelpers: List<ChatHelper>
     get() = mapNotNull { item ->
         val tool = (item.body as? ChatBody.Tool)?.tool ?: return@mapNotNull null
@@ -535,16 +529,12 @@ internal val List<ChatItem>.workingHelpers: List<ChatHelper>
         ChatHelper(item.id, detail.name, tool.target, detail.steps, detail.doing, detail.said)
     }
 
-/**
- * The helpers that work for the agent: each one's task, the step that it takes and how many it
- * took. A helper's row shows what it said last at a tap.
- */
 @Composable
 private fun ChatHelpers(helpers: List<ChatHelper>, agent: AgentKind, modifier: Modifier = Modifier) {
     val colors = KodosiTheme.colors
     var open by rememberSaveable { mutableStateOf(true) }
     var saying by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    val turn by animateFloatAsState(if (open) 90f else -90f, snappy(), label = "helpers chevron")
+    val turn by animateFloatAsState(if (open) 90f else 0f, snappy(), label = "helpers chevron")
     val action = stringResource(if (open) R.string.chat_hide_helpers else R.string.chat_show_helpers)
     Column(
         modifier.fillMaxWidth().raised(colors, RoundedCornerShape(Radius.control)).padding(horizontal = 12.dp)
@@ -558,7 +548,7 @@ private fun ChatHelpers(helpers: List<ChatHelper>, agent: AgentKind, modifier: M
             ) { open = !open },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AppIcon(AppSymbol.FRIENDS, Modifier.size(12.dp), tint = colors.inkMuted)
+            AppIcon(AppSymbol.AGENTS, Modifier.size(12.dp), tint = colors.inkMuted)
             Spacer(Modifier.width(7.dp))
             Text(
                 pluralStringResource(R.plurals.chat_helpers, helpers.size, helpers.size),
@@ -569,7 +559,13 @@ private fun ChatHelpers(helpers: List<ChatHelper>, agent: AgentKind, modifier: M
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(6.dp))
-            AppIcon(AppSymbol.FORWARD, Modifier.size(8.dp).graphicsLayer { rotationZ = turn }, tint = colors.inkFaint)
+            AppIcon(
+                AppSymbol.DISCLOSURE,
+                Modifier.size(8.dp).graphicsLayer {
+                    rotationZ = turn
+                },
+                tint = colors.inkFaint
+            )
         }
         Unfolding(open) {
             Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -650,7 +646,6 @@ private fun HelperLine(helper: ChatHelper, agent: AgentKind, says: Boolean, pres
     }
 }
 
-/** Whether the menus of the facts are open, and the agent's part of the terminal's actions. */
 private class FactsMenus(
     val model: Boolean,
     val setModel: (Boolean) -> Unit,
@@ -659,12 +654,6 @@ private class FactsMenus(
     val agent: @Composable () -> Unit
 )
 
-/**
- * The facts of the session at the start of the composer's keys: the model, the use of the agent, the
- * agent's own settings and its background commands, as quiet words on the composer's face. They
- * show whole while there is room, then without their words, then with a long name of the model cut,
- * and at last the meters without their numbers. The keys open the rest.
- */
 @Composable
 private fun ChatFactKeys(
     facts: ChatFacts,
@@ -687,7 +676,6 @@ private fun ChatFactKeys(
     }
 }
 
-/** The facts in one line in a [form]; without [menus] they only take their room. */
 @Composable
 private fun FactsLine(
     facts: ChatFacts,
@@ -718,7 +706,7 @@ private fun FactsLine(
                 FactKey(null, open = false) { ChatModeLabel(mode, form == FactsForm.WHOLE, FactWords) }
             }
         }
-        if (facts.context != null || facts.limits.isNotEmpty() || (facts.cost ?: 0.0) > 0) {
+        if (facts.context != null || facts.limits.isNotEmpty() || (facts.cost ?: 0.0) > 0 || facts.credits != null) {
             ChatUsageKey(facts, form, menus?.usage == true, menus?.setUsage ?: {}, menus != null)
         }
         if (openSettings != null) {
@@ -736,7 +724,7 @@ private fun FactsLine(
         if (facts.background > 0) {
             FactKey(null, open = false) {
                 Count(
-                    AppSymbol.REFRESH,
+                    AppSymbol.SYNC,
                     facts.background,
                     pluralStringResource(R.plurals.chat_background_commands, facts.background, facts.background)
                 )

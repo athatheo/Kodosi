@@ -106,7 +106,6 @@ public extension ProjectStore {
         _ = try await commands.request("project.removeMember", ["projectId": .string(projectId), "userId": .string(member.userId)])
     }
 
-    /// Marks the project chat unread, or read, on all of the person's devices.
     func markUnread(_ projectId: String, _ unread: Bool) {
         if !unread {
             view(projectId).unread = 0

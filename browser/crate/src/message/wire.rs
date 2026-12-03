@@ -14,11 +14,6 @@ use super::State;
     rename_all_fields = "camelCase"
 )]
 pub(crate) enum ToWindow {
-    /// Initial handshake from a viewer:
-    /// - `decoders`: the codecs the viewer decodes, and which of them in hardware.
-    /// - `anchors`: the viewer's hardware decoder takes HEVC anchors.
-    /// - `opened`: user explicitly opened the view (false on reconnect or visibility resume).
-    /// - `layer`: client can host the Core Animation layer instead of video when local.
     Watch {
         size: Size,
         decoders: Vec<Decoder>,
@@ -39,19 +34,14 @@ pub(crate) enum ToWindow {
     Input {
         input: Input,
     },
-    /// The bitrate that the transport carries to the viewer, from the host's runtime while the
-    /// viewer's frames go as datagrams.
     Rate {
         bitrate: u64,
     },
-    /// A frame that went to the viewer as datagrams and that it cannot have, from the host's
-    /// runtime.
     Lost {
         frame: u32,
     },
 }
 
-/// The pointer and keys that every stream takes, or what a viewer does to the browser.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(untagged)]
 pub(crate) enum Input {

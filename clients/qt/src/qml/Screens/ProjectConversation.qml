@@ -100,7 +100,7 @@ Item {
                     transformOrigin: Popup.TopRight
                     KMenuItem {
                         text: qsTr("Clear chat…")
-                        iconName: "trash"
+                        iconName: "erase"
                         destructive: true
                         enabled: root.messages.length > 0
                         objectName: "project.conversation.clear"
@@ -194,7 +194,7 @@ Item {
                         visible: !!root.content.hasOlder
                         compact: true
                         variant: KButton.Ghost
-                        iconName: "chevron-up"
+                        iconName: "arrow-up"
                         text: qsTr("Earlier")
                         Accessible.name: qsTr("Earlier messages")
                         objectName: "project.messages.earlier"
@@ -230,7 +230,7 @@ Item {
                     readonly property bool newDay: !previous || new Date(previous.createdAt).toDateString() !== sent.toDateString()
                     readonly property bool grouped: !newDay && !!previous && !previous.deleted && previous.authorId === modelData.authorId
                         && (previous.agent || "") === (modelData.agent || "") && sent.getTime() - new Date(previous.createdAt).getTime() < 300000
-                    readonly property var parts: Mentions.segments(modelData.text, root.targets)
+                    readonly property var parts: Mentions.said(modelData.text, root.targets)
                     readonly property bool mentionsMe: !own && Mentions.mentions(parts, Models.Account.userId)
                     readonly property var terminal: modelData.terminalId ? (Models.Sessions.sessions.find(session => session.id === modelData.terminalId) || null) : null
 
@@ -339,14 +339,16 @@ Item {
                                         anchors.leftMargin: entry.own ? 12 : 0
                                         anchors.rightMargin: entry.own ? 12 : 0
                                         anchors.topMargin: entry.own ? 7 : 0
-                                        text: Mentions.html(entry.parts, Models.Account.userId, KodosiTheme.look, false)
+                                        text: Prose.styled(Mentions.html(entry.parts, Models.Account.userId, KodosiTheme.look), KodosiTheme.look)
                                         parts: entry.parts
                                         selfId: Models.Account.userId
-                                        Accessible.name: entry.modelData.text
+                                        Accessible.name: Mentions.plain(entry.parts)
                                         onLinkActivated: link => {
                                             const terminal = Mentions.terminal(link);
                                             if (terminal.length > 0)
                                                 root.terminalRequested(terminal);
+                                            else
+                                                linkReview.follow(link, "");
                                         }
                                     }
                                 }
@@ -371,7 +373,7 @@ Item {
                                         Accessible.name: qsTr("Copy")
                                         ToolTip.visible: hovered
                                         ToolTip.text: qsTr("Copy")
-                                        onClicked: { body.selectAll(); body.copy(); body.deselect(); }
+                                        onClicked: Models.DesktopFiles.copyText(entry.modelData.text)
                                     }
                                     KIconButton {
                                         size: 26
@@ -404,7 +406,7 @@ Item {
                                             }
                                             KMenuItem {
                                                 text: qsTr("Report…")
-                                                iconName: "warning"
+                                                iconName: "flag"
                                                 destructive: true
                                                 onTriggered: root.reportAsked(authorMore.author.handle, authorMore.fullName)
                                             }
@@ -447,7 +449,7 @@ Item {
                 compact: true
                 variant: unread > 0 ? KButton.Primary : KButton.Secondary
                 text: unread > 0 ? qsTr("%n new", "", unread) : qsTr("Latest")
-                iconName: "chevron-down"
+                iconName: "arrow-down"
                 objectName: "project.messages.latest"
                 Accessible.id: objectName
                 onClicked: { transcript.positionViewAtEnd(); Models.Projects.setPresentation("followLatest", true); }
@@ -510,6 +512,7 @@ Item {
                         selectedTextColor: KodosiTheme.accentInk
                         wrapMode: TextEdit.Wrap
                         selectByMouse: true
+                        font.family: KodosiTheme.fontFamily
                         font.pixelSize: KodosiTheme.fontCallout
                         topPadding: 6
                         bottomPadding: 6
@@ -589,5 +592,11 @@ Item {
             wrapMode: Text.WordWrap
             text: qsTr("The messages up to now disappear from all your devices. Everyone else keeps them.")
         }
+    }
+    LinkDialog {
+        id: linkReview
+        objectName: "project.linkReview"
+
+        onCopyRequested: target => Models.DesktopFiles.copyText(target)
     }
 }

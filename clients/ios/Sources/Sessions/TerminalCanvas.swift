@@ -33,7 +33,6 @@ struct CanvasKey: View {
 }
 
 struct CanvasBanner: View {
-    /// The banner covers the terminal's first lines; once it goes, the canvas key keeps the news.
     static let stay = Duration.seconds(6)
 
     @Environment(\.theme) private var theme
@@ -175,8 +174,6 @@ struct CanvasScreen: View {
                         } add: {
                             addingFile = true
                         }
-                        // Toolbar items clip hit-testing to their own bounds, so reserve the full
-                        // 44pt touch height here.
                         .frame(minHeight: 44)
                     }
                     .sharedBackgroundVisibility(.hidden)
@@ -212,7 +209,7 @@ struct CanvasScreen: View {
             Button("Save a Copy…", icon: .save) { save(item, from: session) }
         }
         if session.canControl, session.agent.isAgent {
-            Button(session.askTitle, icon: .message) { ask(about: .item(item), words: nil, in: session) }
+            Button(session.askTitle, icon: .messageAgent) { ask(about: .item(item), words: nil, in: session) }
         }
         Divider()
         Button("Remove from Canvas", icon: .close, role: .destructive) { remove([item.key], from: session) }

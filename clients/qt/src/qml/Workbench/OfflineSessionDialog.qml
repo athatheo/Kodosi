@@ -17,7 +17,7 @@ KDialog {
 
     standardButtons: Dialog.Ok | Dialog.Discard | Dialog.Cancel
     title: qsTr("%1 is offline").arg(host)
-    onOpened: {
+    onAboutToShow: {
         standardButton(Dialog.Ok).text = qsTr("Hide until it's back");
         standardButton(Dialog.Discard).text = qsTr("Close forever");
     }

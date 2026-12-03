@@ -58,8 +58,7 @@ public extension ClickedLink {
             }
         }
 
-        /// NSAlert hyphenates long informative text, so show the exact link in a char-wrapped
-        /// monospace accessory view instead.
+        /// NSAlert hyphenates long informative text, so the exact link shows in an accessory view.
         private func alert(_ title: String, _ text: String) -> NSAlert {
             let alert = NSAlert()
             alert.alertStyle = .warning
@@ -132,7 +131,6 @@ public extension ClickedLink {
 
 @MainActor
 public extension ClickedLink {
-    /// Asks or explains in the window that a person works in, for a link that does not open at once.
     func reviewInKeyWindow(from origin: Origin) {
         #if os(macOS)
             review(in: NSApp.keyWindow, from: origin)

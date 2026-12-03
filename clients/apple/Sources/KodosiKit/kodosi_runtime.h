@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-#define KODOSI_FFI_ABI_VERSION 13
+#define KODOSI_FFI_ABI_VERSION 15
 
 #define KODOSI_MAX_FRAME_BYTES 8388608
 
@@ -108,9 +108,25 @@
 
 #define KODOSI_PICTURE_MAX_BYTES 3145728
 
-#define KODOSI_MESSAGE_MAX_PICTURES 8
+#define KODOSI_FILE_MAX_BYTES 33554432
 
-#define KODOSI_MESSAGE_MAX_PICTURE_BYTES 33554432
+#define KODOSI_PASTE_MAX_FILES 8
+
+#define KODOSI_MESSAGE_MAX_FILES 8
+
+#define KODOSI_MESSAGE_MAX_BYTES 33554432
+
+#define KODOSI_TALK_MICROPHONE_RATE 16000
+
+#define KODOSI_TALK_VOICE_RATE 24000
+
+#define KODOSI_TALK_SOUND 0
+
+#define KODOSI_TALK_SENTENCE_END 1
+
+#define KODOSI_TALK_HUSH 2
+
+#define KODOSI_TALK_HEAR_MAX_SAMPLES 16000
 
 typedef struct kodosi_start_failure_t {
   int32_t code;
@@ -187,6 +203,8 @@ typedef struct kodosi_callbacks_t {
   kodosi_video_message_cb_t on_video_message;
   kodosi_video_stale_cb_t on_video_stale;
 } kodosi_callbacks_t;
+
+typedef void (*kodosi_talk_sound_cb_t)(uint64_t, int32_t, uint64_t, const float*, uintptr_t, void*);
 
 #ifdef __cplusplus
 extern "C" {
@@ -271,6 +289,15 @@ int64_t kodosi_prose(const uint8_t *text,
                      uintptr_t capacity)
 ;
 
+
+int64_t kodosi_prose_inline(const uint8_t *text,
+                            uintptr_t text_length,
+                            const uint8_t *names,
+                            uintptr_t names_length,
+                            uint8_t *out,
+                            uintptr_t capacity)
+;
+
  int64_t kodosi_screen_vouch(uint8_t *out, uintptr_t capacity) ;
 
 
@@ -281,6 +308,23 @@ int64_t kodosi_stage_step(const uint8_t *stage,
                           uint8_t *out,
                           uintptr_t capacity)
 ;
+
+ int32_t kodosi_talk_play(void *handle, kodosi_talk_sound_cb_t callback, void *userdata) ;
+
+ int32_t kodosi_talk_hear(void *handle, const float *samples, uintptr_t count) ;
+
+
+int32_t kodosi_talk_words(void *handle,
+                          const uint8_t *done,
+                          uintptr_t done_length,
+                          const uint8_t *pending,
+                          uintptr_t pending_length,
+                          double from,
+                          double to,
+                          int32_t settled)
+;
+
+ int32_t kodosi_talk_sounded(void *handle, uint64_t sentence, int32_t ended) ;
 
 
 int32_t kodosi_terminal_input(void *handle,

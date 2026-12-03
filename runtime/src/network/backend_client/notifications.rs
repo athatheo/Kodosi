@@ -11,8 +11,6 @@ use super::{
 };
 use crate::network::Backoff;
 
-/// A waiting session can cut a reconnect backoff short once (`hurried`); if that early attempt
-/// also fails, the next backoff runs in full to prevent a tight reconnect loop.
 #[derive(Debug, PartialEq, Eq)]
 struct Retry {
     delay: u64,

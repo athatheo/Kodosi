@@ -64,7 +64,7 @@ ColumnLayout {
         Layout.fillWidth: true
 
         ListRow {
-            iconName: "sun"
+            iconName: "appearance"
             tint: "#54433a"
             title: qsTr("Appearance")
 
@@ -99,6 +99,22 @@ ColumnLayout {
             }
         }
         ListRow {
+            iconName: "text-format"
+            tint: "#54433a"
+            title: qsTr("App font")
+
+            SegmentedPill {
+                compact: true
+                identifier: "settings.appFont"
+                options: [
+                    { value: Models.Appearance.SystemFont, label: qsTr("System") },
+                    { value: Models.Appearance.KodosiFont, label: "Kodosi" }
+                ]
+                currentValue: Models.Appearance.appFont
+                onActivated: value => Models.Appearance.setAppFont(value)
+            }
+        }
+        ListRow {
             iconName: "moon"
             tint: "#8a6fc2"
             title: qsTr("Keep terminals dark")
@@ -117,7 +133,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "align"
+            iconName: "title"
             tint: "#607fcc"
             title: qsTr("Title")
 
@@ -169,7 +185,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "focus"
+            iconName: "text-size"
             tint: KodosiTheme.tileTeal
             title: qsTr("Size")
 
@@ -208,7 +224,7 @@ ColumnLayout {
         Layout.fillWidth: true
 
         ListRow {
-            iconName: "prompt"
+            iconName: "ibeam"
             tint: "#b8743c"
             title: qsTr("Cursor")
 
@@ -239,7 +255,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "chevron-up"
+            iconName: "to-top"
             tint: "#7dbb99"
             title: qsTr("Scrollback")
             subtitle: qsTr("Lines kept for each terminal")
@@ -295,7 +311,7 @@ ColumnLayout {
     }
     ListGroup {
         Layout.fillWidth: true
-        footer: qsTr("A session on a new branch gets its own folder. Kodosi removes a folder with no changes when its session ends.")
+        footer: qsTr("A session on a new branch gets its own folder. When the session ends, Kodosi deletes it if nothing changed.")
 
         ListRow {
             iconName: "branch"
@@ -324,7 +340,7 @@ ColumnLayout {
         }
     }
     Connections {
-        function onDirectoryPicked(purpose, path) {
+        function onDirectoryPicked(purpose: string, path: string) {
             if (purpose === "branches")
                 Models.DesktopSettings.setBranchFolder(path);
         }

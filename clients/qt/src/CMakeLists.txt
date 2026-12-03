@@ -90,6 +90,8 @@ qt_add_library(kodosi-application STATIC
     presentation/AppearanceModel.hpp
     presentation/CanvasDocuments.cpp
     presentation/CanvasDocuments.hpp
+    presentation/ChatImages.cpp
+    presentation/ChatImages.hpp
     presentation/ChatProse.cpp
     presentation/ChatProse.hpp
     presentation/ChatWords.cpp
@@ -104,6 +106,8 @@ qt_add_library(kodosi-application STATIC
     presentation/DesktopSettings.hpp
     presentation/DesktopStateModel.cpp
     presentation/DesktopStateModel.hpp
+    presentation/WindowPlace.cpp
+    presentation/WindowPlace.hpp
     presentation/SessionCatalogModel.cpp
     presentation/SessionCatalogModel.hpp
     presentation/ShortcutsModel.cpp
@@ -125,6 +129,7 @@ target_link_libraries(kodosi-application
         Kodosi::RustRuntime
         Qt6::Gui
         Qt6::GuiPrivate
+        Qt6::Quick
 )
 
 qt_add_library(kodosi-desktop-integration STATIC
@@ -296,7 +301,6 @@ qt_add_executable(kodosi-qt
 
 qt_add_library(kodosi-ui STATIC)
 if(NOT CMAKE_BUILD_TYPE STREQUAL "Release")
-    # Compiling the QML to C++ is most of the app's build time, and only the shipped app needs its speed.
     set_target_properties(kodosi-ui PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
 endif()
 qt_add_qml_module(kodosi-ui
@@ -340,8 +344,10 @@ qt_add_qml_module(kodosi-ui
         qml/Chat/ChatAskCard.qml
         qml/Chat/ChatDock.qml
         qml/Chat/ChatFacts.qml
+        qml/Chat/ChatFiles.qml
         qml/Chat/ChatHandOff.qml
         qml/Chat/ChatPeerMenu.qml
+        qml/Chat/ChatPictureViewer.qml
         qml/Chat/ChatPictures.qml
         qml/Chat/ChatSettings.qml
         qml/Chat/ChatStep.qml
@@ -447,9 +453,10 @@ qt_add_qml_module(kodosi-ui
         qml/Controls/Wordmark.qml
         qml/Shell/AboutDialog.qml
         qml/Shell/CommandPalette.qml
+        qml/Shell/KeepRunningQuestion.qml
         qml/Shell/MachinesSheet.qml
         qml/Shell/NotesPage.qml
-        qml/Shell/NotesSheet.qml
+        qml/Shell/NotesWindow.qml
         qml/Shell/QuitDialog.qml
         qml/Shell/SharingApprovalDialog.qml
         qml/Shell/Sidebar.qml
@@ -476,12 +483,14 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/CanvasStage.qml
         qml/Workbench/ClipboardReadDialog.qml
         qml/Workbench/CloseSessionDialog.qml
+        qml/Workbench/ContextMeter.qml
         qml/Workbench/EffortMeter.qml
         qml/Workbench/HistoryView.qml
         qml/Workbench/LauncherDropdown.qml
         qml/Workbench/LauncherPrompt.qml
         qml/Workbench/LauncherSheet.qml
         qml/Workbench/LinkDialog.qml
+        qml/Workbench/Meter.qml
         qml/Workbench/ModeRow.qml
         qml/Workbench/OfflineSessionDialog.qml
         qml/Workbench/PickerKey.qml
@@ -495,6 +504,7 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/SessionStage.qml
         qml/Workbench/SessionTile.qml
         qml/Workbench/VideoCover.qml
+        qml/Workbench/ViewQuestion.qml
     RESOURCES
         qml/assets/kodosi-wordmark.png
         qml/assets/providers/antigravity-dark.svg
@@ -570,6 +580,10 @@ qt_add_resources(kodosi-qt kodosi-fonts
     BASE "${KODOSI_RUNTIME_ROOT}/clients/fonts"
     BIG_RESOURCES
     FILES
+        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Regular.otf"
+        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Medium.otf"
+        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-SemiBold.otf"
+        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Bold.otf"
         "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Heavy.otf"
         "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNFMono-Regular.ttf"
         "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNFMono-Bold.ttf"
@@ -581,7 +595,6 @@ qt_add_resources(kodosi-qt kodosi-translations
     BASE "${CMAKE_CURRENT_BINARY_DIR}"
     FILES ${KODOSI_QM_FILES}
 )
-# Qt words its own texts in only some of these languages.
 set(KODOSI_QT_LANGUAGES "")
 foreach(language IN LISTS KODOSI_LANGUAGES)
     if(EXISTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}/qtbase_${language}.qm")

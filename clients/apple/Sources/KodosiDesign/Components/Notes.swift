@@ -17,16 +17,18 @@ public struct ProgressCaption: View {
     }
 }
 
-public struct PictureNotice: View {
+public struct FileNotice: View {
     @Environment(\.theme) private var theme
     #if os(iOS)
         @Environment(\.dynamicTypeSize) private var typeSize
     #endif
+    public let name: String?
     public let computer: String
     public let fraction: Double
     public let arrived: Bool
 
-    public init(computer: String, fraction: Double, arrived: Bool) {
+    public init(name: String?, computer: String, fraction: Double, arrived: Bool) {
+        self.name = name
         self.computer = computer
         self.fraction = fraction
         self.arrived = arrived
@@ -35,8 +37,8 @@ public struct PictureNotice: View {
     public var body: some View {
         HStack(spacing: 9) {
             ProgressRing(value: arrived ? 1 : fraction, size: 15, lineWidth: 2.4)
-            Text(arrived ? "Picture sent to \(computer)" : "Sending picture to \(computer)", bundle: .module)
-                .appTextStyle(.footnote).foregroundStyle(theme.colors.ink)
+            words.appTextStyle(.footnote).foregroundStyle(theme.colors.ink)
+                .lineLimit(1).truncationMode(.middle)
             if !arrived {
                 Text(fraction, format: .percent.precision(.fractionLength(0)))
                     .appTextStyle(.footnote).monospacedDigit().foregroundStyle(theme.colors.inkMuted)
@@ -58,7 +60,16 @@ public struct PictureNotice: View {
             .raisedCapsule(fill: theme.colors.lifted, elevation: .floating)
         #endif
             .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("terminal.picture")
+            .accessibilityIdentifier("terminal.file")
+    }
+
+    private var words: Text {
+        switch (name, arrived) {
+        case let (name?, true): Text("\(name) sent to \(computer)", bundle: .module)
+        case let (name?, false): Text("Sending \(name) to \(computer)", bundle: .module)
+        case (nil, true): Text("Picture sent to \(computer)", bundle: .module)
+        case (nil, false): Text("Sending picture to \(computer)", bundle: .module)
+        }
     }
 
     #if os(iOS)
@@ -114,7 +125,6 @@ public struct ErrorNote: View {
     }
 }
 
-/// Names a project member whose terminals wait for a friendship, with the step that gets them.
 public struct FriendOnlyNote: View {
     @Environment(\.theme) private var theme
     public let name: String
@@ -231,7 +241,6 @@ public struct EmptyState<Art: View, Actions: View>: View {
         self.actions = actions
     }
 
-    /// An empty state whose message comes in words that are already translated.
     public init(
         title: LocalizedStringKey,
         note: String,

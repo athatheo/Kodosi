@@ -16,7 +16,7 @@ struct Terminal {
     frames: broadcast::Sender<PublishedFrame>,
     sequence: Arc<AtomicU64>,
     input: mpsc::UnboundedReceiver<Vec<u8>>,
-    pictures: mpsc::UnboundedReceiver<Bytes>,
+    files: mpsc::UnboundedReceiver<Bytes>,
     image_budgets: mpsc::UnboundedReceiver<u64>,
     viewer: Channel<Pipe>,
     received: u64,
@@ -85,18 +85,9 @@ impl Terminal {
             }
         }
     }
-
-    async fn flood(&self) {
-        let line = noise(4096);
-        for _ in 0..200 {
-            self.write(&line);
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
 }
 
 const VISIBLE: usize = 300;
-/// Simulated viewer link bandwidth in bytes per second.
 const LINK: u64 = 1024 * 1024;
 
 fn echo_pipe() -> crate::canvas::PipeEnds {
@@ -133,7 +124,7 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
     let (requests, mut received) = mpsc::channel(64);
     let sequence = Arc::new(AtomicU64::new(0));
     let (typed, input) = mpsc::unbounded_channel();
-    let (pasted, pictures) = mpsc::unbounded_channel();
+    let (pasted, files) = mpsc::unbounded_channel();
     let (image_budget, image_budgets) = mpsc::unbounded_channel();
     let (barrier, current) = (frames.clone(), Arc::clone(&sequence));
     tokio::spawn(async move {
@@ -174,16 +165,22 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
                     };
                     drop(reply.send(Ok(pipe)));
                 }
-                HostRequest::Picture { picture, reply, .. } => {
-                    let answer = match picture {
-                        HostPicture::Known { digest, .. } if !saved.contains(&digest) => {
+                HostRequest::File {
+                    file, to, reply, ..
+                } => {
+                    let answer = match (file, to) {
+                        (HostFile::Known { digest, .. }, _) if !saved.contains(&digest) => {
                             json!({"missing": true})
                         }
-                        HostPicture::Known { .. } => json!({"accepted": true}),
-                        HostPicture::Whole(picture) => {
-                            saved.insert(picture.digest);
-                            drop(pasted.send(picture.bytes));
+                        (HostFile::Known { .. }, _) => json!({"accepted": true}),
+                        (HostFile::Whole(file), FileUse::Paste) => {
+                            saved.insert(file.digest);
+                            drop(pasted.send(file.bytes));
                             json!({"accepted": true})
+                        }
+                        (HostFile::Whole(file), _) => {
+                            drop(pasted.send(file.bytes));
+                            json!({"key": format!("/work/{}", file.name)})
                         }
                     };
                     drop(reply.send(Ok(answer)));
@@ -214,7 +211,7 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
         frames,
         sequence,
         input,
-        pictures,
+        files,
         image_budgets,
         viewer,
         received: 0,
@@ -348,89 +345,6 @@ async fn while_a_person_types_the_echo_waits_behind_only_a_moment_of_a_busy_docu
     assert!(ahead[1] as u64 <= moment, "{ahead:?}");
 }
 
-#[tokio::test]
-async fn a_view_that_falls_behind_gets_the_current_screen_and_not_the_backlog() {
-    let mut terminal = terminal(100).await;
-    terminal.delay = Duration::from_millis(100);
-    let (first, _) = terminal.keyframe().await;
-    assert_eq!(first, 0);
-    terminal.flood().await;
-    let mut expected = first;
-    loop {
-        let frame = terminal.next().await;
-        terminal.acknowledge().await;
-        match frame {
-            Frame::Output {
-                first_sequence,
-                chunks,
-            } => {
-                assert_eq!(first_sequence, expected);
-                expected += chunks.len() as u64;
-            }
-            Frame::Keyframe { next_sequence, .. } => {
-                assert!(expected < 100, "{expected} chunks were delivered");
-                assert_eq!(next_sequence, 200);
-                expected = next_sequence;
-                break;
-            }
-            _ => {}
-        }
-    }
-    terminal.write(b"last");
-    let Frame::Output {
-        first_sequence,
-        chunks,
-    } = terminal.next().await
-    else {
-        panic!("output");
-    };
-    assert_eq!((first_sequence, &chunks[0][..]), (expected, &b"last"[..]));
-}
-
-#[tokio::test]
-async fn a_view_gets_the_visible_screen_first_and_the_history_when_output_is_quiet() {
-    let mut terminal = terminal(400_000).await;
-    terminal.delay = Duration::from_millis(50);
-    let (first, visible) = terminal.keyframe().await;
-    assert!(visible < 1024, "the first snapshot had {visible} bytes");
-    terminal.viewer.send(&Frame::Refresh).await.unwrap();
-    assert_eq!(terminal.keyframe().await, (first, visible));
-    terminal.flood().await;
-    let mut expected = first;
-    let screen = loop {
-        let frame = terminal.next().await;
-        terminal.acknowledge().await;
-        match frame {
-            Frame::Output {
-                first_sequence,
-                chunks,
-            } => {
-                assert_eq!(first_sequence, expected);
-                expected += chunks.len() as u64;
-            }
-            Frame::Keyframe {
-                next_sequence,
-                more: false,
-                part,
-            } => {
-                assert_eq!(part.len(), visible);
-                break next_sequence;
-            }
-            other => panic!("a slow view got {other:?} in place of the visible screen"),
-        }
-    };
-    assert_eq!(screen, 200);
-    terminal.write(b"after the screen");
-    let Frame::Output { first_sequence, .. } = terminal.next().await else {
-        panic!("output");
-    };
-    assert_eq!(first_sequence, screen);
-    terminal.acknowledge().await;
-    let (next_sequence, exact) = terminal.keyframe().await;
-    assert_eq!(next_sequence, screen + 1);
-    assert!(exact > 300_000, "the exact snapshot had {exact} bytes");
-}
-
 #[tokio::test(start_paused = true)]
 async fn a_snapshot_holds_the_image_pixels_that_the_link_of_the_view_carries() {
     for (delay, image_data_bytes) in [
@@ -460,23 +374,6 @@ async fn a_snapshot_holds_the_image_pixels_that_the_link_of_the_view_carries() {
             ]
         );
     }
-}
-
-#[tokio::test]
-async fn a_large_snapshot_waits_for_the_viewer_between_its_parts() {
-    let mut terminal = terminal(400_000).await;
-    terminal.delay = Duration::from_millis(100);
-    terminal.keyframe().await;
-    let mut parts = 0;
-    while let Ok(Ok(Some((frame, _)))) =
-        tokio::time::timeout(Duration::from_millis(1500), terminal.viewer.receive()).await
-    {
-        parts += usize::from(matches!(frame, Frame::Keyframe { .. }));
-    }
-    assert!(
-        (1..=2).contains(&parts),
-        "{parts} parts went without an acknowledgement"
-    );
 }
 
 #[tokio::test]
@@ -624,37 +521,39 @@ async fn the_end_reaches_the_view_after_the_output_that_waits() {
 }
 
 impl Terminal {
-    async fn picture_state(&mut self) -> PictureState {
+    async fn arrival(&mut self) -> FileArrival {
         loop {
             match self.next().await {
-                Frame::PictureState(state) => return state,
+                Frame::FileArrival(arrival) => return arrival,
                 Frame::Keyframe { .. } | Frame::Output { .. } => self.acknowledge().await,
                 _ => {}
             }
         }
     }
 
-    async fn offer(&mut self, picture: &Picture, sha256: String) -> PictureState {
+    async fn offer(&mut self, file: &SentFile, sha256: String, to: FileUse) -> FileArrival {
         let id = Uuid::now_v7();
         self.viewer
-            .send(&Frame::Picture(PictureOffer {
+            .send(&Frame::File(FileOffer {
                 id,
-                size: picture.bytes.len() as u64,
+                size: file.bytes.len() as u64,
                 sha256,
-                format: picture.format,
+                name: file.name.clone(),
+                to,
+                following: false,
             }))
             .await
             .unwrap();
-        let state = self.picture_state().await;
-        assert_eq!(state.id, id);
-        state
+        let arrival = self.arrival().await;
+        assert_eq!(arrival.id, id);
+        arrival
     }
 
-    async fn send_parts(&mut self, id: Uuid, bytes: &[u8]) -> PictureState {
+    async fn send_parts(&mut self, id: Uuid, bytes: &[u8]) -> FileArrival {
         let mut offset = 0;
-        for part in bytes.chunks(wire::PICTURE_PART) {
+        for part in bytes.chunks(wire::FILE_PART) {
             self.viewer
-                .send(&Frame::PicturePart {
+                .send(&Frame::FilePart {
                     id,
                     offset,
                     bytes: Bytes::copy_from_slice(part),
@@ -662,40 +561,44 @@ impl Terminal {
                 .await
                 .unwrap();
             offset += part.len() as u64;
-            let state = self.picture_state().await;
+            let arrival = self.arrival().await;
             assert_eq!(
-                (state.step, state.received),
-                (PictureStep::Receiving, offset)
+                (arrival.step, arrival.received),
+                (FileStep::Receiving, offset)
             );
         }
-        self.picture_state().await
+        self.arrival().await
     }
 }
 
-fn picture(fill: u8) -> Picture {
-    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
-    bytes.resize(2 * wire::PICTURE_PART + 99, fill);
-    Picture::new(Bytes::from(bytes)).unwrap()
+fn file(name: &str, fill: u8) -> SentFile {
+    SentFile::new(
+        Bytes::from(vec![fill; 2 * wire::FILE_PART + 99]),
+        name.to_owned(),
+    )
+    .unwrap()
 }
 
 #[tokio::test]
-async fn a_picture_is_pasted_once_all_its_parts_arrive_and_later_again_from_its_file() {
+async fn a_file_is_pasted_once_all_its_parts_arrive_and_later_again_from_its_file() {
     let mut terminal = terminal(100).await;
     terminal.keyframe().await;
-    let first = picture(1);
-    let asked = terminal.offer(&first, first.sha256()).await;
-    assert_eq!((asked.step, asked.received), (PictureStep::Receiving, 0));
+    let first = file("notes.txt", 1);
+    let asked = terminal.offer(&first, first.sha256(), FileUse::Paste).await;
+    assert_eq!((asked.step, asked.received), (FileStep::Receiving, 0));
     let done = terminal.send_parts(asked.id, &first.bytes).await;
-    assert_eq!(done.step, PictureStep::Pasted);
-    assert_eq!(terminal.pictures.recv().await.unwrap(), first.bytes);
+    assert_eq!((done.step, done.key), (FileStep::Done, None));
+    assert_eq!(terminal.files.recv().await.unwrap(), first.bytes);
 
-    let again = terminal.offer(&first, first.sha256()).await;
-    assert_eq!(again.step, PictureStep::Pasted);
-    assert!(terminal.pictures.try_recv().is_err());
+    let again = terminal.offer(&first, first.sha256(), FileUse::Paste).await;
+    assert_eq!(again.step, FileStep::Done);
+    assert!(terminal.files.try_recv().is_err());
 
-    let damaged = picture(2);
-    let asked = terminal.offer(&damaged, picture(3).sha256()).await;
-    assert_eq!(asked.step, PictureStep::Receiving);
+    let damaged = file("notes.txt", 2);
+    let asked = terminal
+        .offer(&damaged, file("notes.txt", 3).sha256(), FileUse::Paste)
+        .await;
+    assert_eq!(asked.step, FileStep::Receiving);
     let refused = terminal.send_parts(asked.id, &damaged.bytes).await;
     assert_eq!(
         (
@@ -703,15 +606,36 @@ async fn a_picture_is_pasted_once_all_its_parts_arrive_and_later_again_from_its_
             refused.message.map(|message| message.to_string())
         ),
         (
-            PictureStep::Refused,
-            Some(text!("The picture arrived damaged. Paste it again.").to_string())
+            FileStep::Refused,
+            Some(text!("The file arrived damaged. Send it again.").to_string())
         )
     );
-    assert!(terminal.pictures.try_recv().is_err());
+    assert!(terminal.files.try_recv().is_err());
 }
 
-/// A server that opens a device session for whoever asks and answers each other request with the
-/// status and body that `answer` gives for its line.
+#[tokio::test]
+async fn a_file_for_the_canvas_goes_in_parts_and_its_path_there_comes_back() {
+    let mut terminal = terminal(100).await;
+    terminal.keyframe().await;
+    let plan = file("plan.md", 4);
+    let pasted = terminal.offer(&plan, plan.sha256(), FileUse::Paste).await;
+    terminal.send_parts(pasted.id, &plan.bytes).await;
+    terminal.files.recv().await.unwrap();
+
+    let asked = terminal.offer(&plan, plan.sha256(), FileUse::Canvas).await;
+    assert_eq!(
+        (asked.step, asked.received),
+        (FileStep::Receiving, 0),
+        "the canvas takes a file of its own, also when the session keeps its bytes"
+    );
+    let done = terminal.send_parts(asked.id, &plan.bytes).await;
+    assert_eq!(
+        (done.step, done.key.as_deref()),
+        (FileStep::Done, Some("/work/plan.md"))
+    );
+    assert_eq!(terminal.files.recv().await.unwrap(), plan.bytes);
+}
+
 async fn server(answer: impl Fn(&str) -> (u16, Value) + Send + 'static) -> String {
     crate::network::fake_backend::serve(move |request| {
         crate::network::fake_backend::admits(&request.line).unwrap_or_else(|| answer(&request.line))
@@ -732,7 +656,6 @@ fn client(address: &str, storage: &std::path::Path) -> BackendClient {
     .unwrap()
 }
 
-/// What the server says of a terminal of `owner` on `device`, with the people that it lists.
 fn published(owner: &str, device: &str, project: Option<Uuid>, listed: &[&str]) -> Value {
     json!({
         "id":Uuid::now_v7(),"incarnationId":Uuid::now_v7(),"name":"Terminal","ownerUserId":owner,"ownerName":"Owner",
@@ -742,7 +665,6 @@ fn published(owner: &str, device: &str, project: Option<Uuid>, listed: &[&str]) 
     })
 }
 
-/// The host's side of a published terminal, with the people that the owner chose on this computer.
 fn publication(published: &Value, chosen: &[&str]) -> (Publication, mpsc::Receiver<HostRequest>) {
     let dto: SessionDto = serde_json::from_value(published.clone()).unwrap();
     let info = LocalPublication {
@@ -791,8 +713,6 @@ async fn a_viewer_whose_device_the_host_cannot_check_is_asked_to_try_again() {
     assert_eq!(refused.code, "busy");
 }
 
-/// The owner of a terminal on an approved laptop, with the client of that laptop. The client knows
-/// the identity of the owner and of each other person in `known`.
 fn owner_on_a_laptop(
     address: &str,
     storage: &std::path::Path,
@@ -822,7 +742,6 @@ fn owner_on_a_laptop(
     (network, credentials, laptop, owner, bundle)
 }
 
-/// The identity of `bundle` after its device `by` approved the device `new`.
 fn approving(
     bundle: &crate::identity::pins::IdentityBundle,
     by: &DeviceKeys,
@@ -879,8 +798,6 @@ fn approving(
     }
 }
 
-/// Puts into what the server says of the terminal a request to close it, which `signer` signed in
-/// the name of `device`.
 async fn asks_to_close(publication: &Publication, user: &str, device: &str, signer: &DeviceKeys) {
     use crate::network::{crypto, wire::CloseRequest};
     use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};

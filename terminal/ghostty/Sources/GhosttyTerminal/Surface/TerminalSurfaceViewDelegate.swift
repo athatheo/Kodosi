@@ -33,9 +33,15 @@ public protocol TerminalSurfaceClipboardReadDelegate: TerminalSurfaceViewDelegat
     func terminalDidRequestClipboardRead(_ answer: @escaping @MainActor (Bool) -> Void)
 }
 
-/// Called when an image is pasted with no text; the terminal does not handle the paste itself.
+#if os(macOS)
+public typealias TerminalFiles = [URL]
+#elseif os(iOS)
+public typealias TerminalFiles = [NSItemProvider]
+#endif
+
 @MainActor
-public protocol TerminalSurfacePictureDelegate: TerminalSurfaceViewDelegate {
+public protocol TerminalSurfacePasteDelegate: TerminalSurfaceViewDelegate {
+    func terminalDidPasteFiles(_ files: TerminalFiles)
     func terminalDidPastePicture(_ picture: Data)
 }
 

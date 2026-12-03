@@ -1,5 +1,3 @@
-//! One `VideoToolbox` compression session for a picture size and stream format.
-
 use std::{
     ffi::{c_int, c_void},
     ptr::{self, NonNull},
@@ -41,12 +39,8 @@ use crate::FRAME_RATE;
 
 pub(super) const RECOVERY: usize = 1;
 const START_CODE: [u8; 4] = [0, 0, 0, 1];
-/// Low-latency rate control never asks for keyframes on its own; this only bounds a stream that
-/// nobody asked to repair.
 const KEY_INTERVAL: i64 = 3600;
 const PROBE: (i32, i32) = (640, 360);
-/// Each session numbers its long-term references from 0, so a mark carries its session's number
-/// above the reference's token, and a session takes back only its own marks.
 const TOKEN_BITS: u32 = 32;
 static SESSIONS: AtomicU32 = AtomicU32::new(0);
 const INVALID_TIME: CMTime = CMTime {
@@ -56,7 +50,6 @@ const INVALID_TIME: CMTime = CMTime {
     epoch: 0,
 };
 
-/// A session's picture size and stream format.
 pub(super) type Shape = (usize, usize, Format);
 
 pub(super) struct Coded {
@@ -84,14 +77,12 @@ pub(super) struct Session {
     clippy::non_send_fields_in_send_ty,
     reason = "Core Foundation types are thread safe, but objc2 marks them all as !Send"
 )]
-// SAFETY: `VideoToolbox` sessions may be used from any thread, and `context` is only read by the
-// session's callback.
+// SAFETY: `VideoToolbox` sessions work from any thread, and only the callback reads `context`.
 unsafe impl Send for Session {}
 
 impl Drop for Session {
     fn drop(&mut self) {
-        // SAFETY: completing the frames runs every pending callback before the context they
-        // read is released.
+        // SAFETY: completing the frames runs every pending callback before `context` is released.
         unsafe {
             self.raw.complete_frames(INVALID_TIME);
             self.raw.invalidate();
@@ -120,12 +111,10 @@ fn set(session: &VTCompressionSession, key: &CFString, value: &CFType) -> bool {
 }
 
 impl Session {
-    /// Whether this computer encodes `codec` in hardware with low-latency rate control.
     pub(super) fn supports(codec: Codec) -> bool {
         let specification = low_latency();
         let mut raw = ptr::null_mut();
-        // SAFETY: the specification is valid and the out pointer is valid; no frames are
-        // submitted, so the missing callback is never called.
+        // SAFETY: valid pointers, and no frame is submitted, so the null callback is never called.
         let status = unsafe {
             VTCompressionSession::create(
                 None,
@@ -168,8 +157,7 @@ impl Session {
         }));
         let specification = low_latency();
         let mut raw = ptr::null_mut();
-        // SAFETY: the pointers are valid; on success the session calls `encoded` with `context`,
-        // which stays alive until the session's drop releases it.
+        // SAFETY: valid pointers, and `context` outlives the session that calls `encoded` with it.
         let status = unsafe {
             VTCompressionSession::create(
                 None,
@@ -203,8 +191,7 @@ impl Session {
         if !session.takes_quantizers() {
             return Err("the encoder takes no quantizer for each frame".to_owned());
         }
-        // SAFETY: the session is valid. Preparing ahead saves the first frame's setup time; a
-        // session that refuses prepares with that frame instead.
+        // SAFETY: the session is valid.
         unsafe { session.raw.prepare_to_encode_frames() };
         Ok(session)
     }
@@ -219,8 +206,7 @@ impl Session {
         let no: &CFType = CFBoolean::new(false);
         let rate = CFNumber::new_f64(f64::from(FRAME_RATE));
         let interval = CFNumber::new_i64(KEY_INTERVAL);
-        // SAFETY: these are VideoToolbox and Core Media constants, each paired with the value
-        // type its key expects.
+        // SAFETY: VideoToolbox and Core Media constants, each with the value type its key expects.
         unsafe {
             let profile: &CFType = match self.format.codec {
                 Codec::H264 => kVTProfileLevel_H264_ConstrainedHigh_AutoLevel,
@@ -235,8 +221,6 @@ impl Session {
                     return Err(format!("the encoder refused {key}"));
                 }
             }
-            // The stream still works without these, so an encoder that refuses them is used as
-            // it is.
             for (key, value) in [
                 (
                     kVTCompressionPropertyKey_ExpectedFrameRate,
@@ -266,8 +250,6 @@ impl Session {
         Ok(())
     }
 
-    /// Low-latency rate control takes a quantizer for each frame, which replaces its own rate
-    /// control and its frame drops.
     fn takes_quantizers(&self) -> bool {
         let mut value: *const c_void = ptr::null();
         // SAFETY: a VideoToolbox constant key, and the out pointer is valid.
@@ -288,7 +270,6 @@ impl Session {
         takes
     }
 
-    /// Returns the encoder's status; on success the callback reports the frame later.
     pub(super) fn encode(
         &self,
         picture: &CVPixelBuffer,
@@ -330,8 +311,7 @@ impl Session {
             flags: CMTimeFlags::Valid,
             epoch: 0,
         };
-        // SAFETY: the session and picture are valid, and VideoToolbox retains the picture until
-        // it is encoded.
+        // SAFETY: the session and picture are valid, and VideoToolbox retains the picture.
         unsafe {
             self.raw.encode_frame(
                 picture,
@@ -345,7 +325,6 @@ impl Session {
     }
 }
 
-/// `VideoToolbox` calls this on one of its threads for each picture.
 unsafe extern "C-unwind" fn encoded(
     refcon: *mut c_void,
     marker: *mut c_void,
@@ -353,8 +332,7 @@ unsafe extern "C-unwind" fn encoded(
     flags: VTEncodeInfoFlags,
     sample: *mut CMSampleBuffer,
 ) {
-    // SAFETY: `refcon` is the session's context, alive until the session's drop completes all
-    // frames.
+    // SAFETY: `refcon` is the session's context, alive until its drop completes all frames.
     let context = unsafe { &*refcon.cast::<Context>() };
     let coded = NonNull::new(sample)
         .filter(|_| status == 0)
@@ -369,15 +347,13 @@ unsafe extern "C-unwind" fn encoded(
     );
 }
 
-/// Converts a compressed sample to Annex B, with the parameter sets in front of a keyframe.
-///
 /// # Safety
 ///
 /// `sample` must be a valid compressed `CMSampleBuffer`.
 unsafe fn coded(sample: &CMSampleBuffer, codec: Codec, session: u32) -> Option<Coded> {
     // SAFETY: the caller guarantees a valid sample.
     let (key, token) = unsafe { sync_and_token(sample) };
-    // SAFETY: as above.
+    // SAFETY: the caller guarantees a valid sample.
     let (description, block) = unsafe { (sample.format_description()?, sample.data_buffer()?) };
     let mut out = Vec::new();
     // SAFETY: the description belongs to the sample.
@@ -429,8 +405,7 @@ unsafe fn sync_and_token(sample: &CMSampleBuffer) -> (bool, Option<u32>) {
     let Some(first) = first else {
         return (true, None);
     };
-    // SAFETY: the keys are Core Media and VideoToolbox constants; the values belong to the
-    // dictionary.
+    // SAFETY: Core Media and VideoToolbox constant keys, with values that the dictionary owns.
     let (not_sync, token) = unsafe {
         (
             first.value(ptr::from_ref(kCMSampleAttachmentKey_NotSync).cast()),
@@ -447,8 +422,6 @@ unsafe fn sync_and_token(sample: &CMSampleBuffer) -> (bool, Option<u32>) {
     (sync, token)
 }
 
-/// Writes the parameter sets in front of a keyframe and returns the stream's NAL length size.
-///
 /// # Safety
 ///
 /// `description` must be a valid video format description of `codec`.

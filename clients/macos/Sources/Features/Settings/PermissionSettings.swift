@@ -3,7 +3,6 @@ import KodosiDesign
 import SwiftUI
 import UserNotifications
 
-/// macOS has no API to query App Management permission, so its row only links to System Settings.
 struct PermissionsGroup: View {
     @Environment(\.theme) private var theme
     @State private var notifications: UNAuthorizationStatus?
@@ -12,19 +11,19 @@ struct PermissionsGroup: View {
         ListGroup(title: "Permissions", footer: "Programs in your terminals have the permissions that you give Kodosi.") {
             FullDiskAccessRow()
             GrantRow(pane: .accessibility, title: Self.deviceControl,
-                     use: String(localized: "For programs in your terminals that control apps"), symbol: .accessibility,
+                     use: String(localized: "Lets programs in your terminals control apps"), symbol: .accessibility,
                      tint: TileTint.teal, identifier: "settings.permissions.accessibility") { Privacy.accessibility }
             GrantRow(pane: .screenRecording, title: String(localized: "Screen & System Audio Recording"),
-                     use: String(localized: "For programs in your terminals that see the screen"), symbol: .recording,
+                     use: String(localized: "Lets programs in your terminals see the screen"), symbol: .recording,
                      tint: TileTint.purple, identifier: "settings.permissions.screenRecording") { Privacy.screenRecording }
-            ListRow(String(localized: "App Management"), subtitle: String(localized: "For programs in your terminals that change other apps"),
-                    symbol: .notifyOk.fill, tint: TileTint.blue)
+            ListRow(String(localized: "App Management"), subtitle: String(localized: "Lets programs in your terminals change other apps"),
+                    symbol: .notifyOk, tint: TileTint.blue)
             {
                 Button("Open Settings…") { PrivacyGuide.shared.show(.appManagement, theme: theme) }
                     .buttonStyle(.kodosi(.secondary, size: .small))
                     .accessibilityIdentifier("settings.permissions.appManagement")
             }
-            ListRow(String(localized: "Notifications"), subtitle: notificationsLine, symbol: .bellBadge.fill, tint: TileTint.red) {
+            ListRow(String(localized: "Notifications"), subtitle: notificationsLine, symbol: .bell, tint: TileTint.red) {
                 switch notifications {
                 case nil:
                     EmptyView()
@@ -50,7 +49,6 @@ struct PermissionsGroup: View {
         }
     }
 
-    /// System Settings renamed "Accessibility" in macOS 27.
     static var deviceControl: String {
         if #available(macOS 27, *) {
             String(localized: "Device Control and Data Access")
@@ -62,7 +60,7 @@ struct PermissionsGroup: View {
     private var notificationsLine: String? {
         switch notifications {
         case nil: nil
-        case .notDetermined: String(localized: "When an agent waits or finishes")
+        case .notDetermined: String(localized: "When an agent needs you, finishes or fails")
         case .denied: String(localized: "Off")
         default: String(localized: "On")
         }
@@ -79,8 +77,8 @@ struct FullDiskAccessRow: View {
 
     var body: some View {
         ListRow(String(localized: "Full Disk Access"),
-                subtitle: granted ? String(localized: "On") : String(localized: "For the sign-ins of Safari and other browsers"),
-                symbol: .drive.fill, tint: TileTint.graphite)
+                subtitle: granted ? String(localized: "On") : String(localized: "Lets Kodosi copy sign-ins from Safari and other browsers"),
+                symbol: .drive, tint: TileTint.graphite)
         {
             if !granted {
                 Button("Allow…") { PrivacyGuide.shared.show(.fullDiskAccess, theme: theme) }

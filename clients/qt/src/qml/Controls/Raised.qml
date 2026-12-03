@@ -11,8 +11,6 @@ Item {
     property color fill: look.raised
     property int elevation: 1
     property bool rim: true
-    // Adds an opaque unrounded inner rectangle for scene-graph occlusion culling. Only enable on
-    // surfaces that never animate opacity, or the inner rect will double-blend.
     property bool solid: false
 
     readonly property int layers: elevation === 1 ? 3 : elevation === 2 ? 5 : 7

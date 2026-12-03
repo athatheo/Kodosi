@@ -1,7 +1,3 @@
-//! The encoder of the shown source's pictures, which the capture's thread feeds and the link to
-//! the host steers, and how a picture takes the part and the size that the host wants, whichever
-//! way the helper shares the screen.
-
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bytes::Bytes;
@@ -16,12 +12,9 @@ use tokio::sync::mpsc;
 
 use super::Told;
 
-/// A region this close to the whole display shows all of it.
 const WHOLE: f64 = 0.5;
-/// The largest pointer picture that the helper takes, in pixels.
 pub(super) const LARGEST_POINTER: u16 = 256;
 
-/// The encoder, which the capture's thread feeds and the link steers.
 pub(super) struct Frames {
     encoding: Mutex<Encoding>,
 }
@@ -93,7 +86,6 @@ impl Frames {
     }
 }
 
-/// Sends encoded frames to the host. A full link drops a frame, which the encoder repairs.
 struct Sent<E> {
     say: mpsc::Sender<Bytes>,
     events: mpsc::UnboundedSender<E>,
@@ -113,8 +105,6 @@ impl<E: Told> Output for Sent<E> {
     }
 }
 
-/// The pixels that `region` shows of a display whose size is `points` in points and `pixels` in
-/// pixels, and the region, or `None` when it shows all of the display.
 pub(super) fn crop(
     region: Option<Region>,
     points: (f64, f64),
@@ -150,8 +140,6 @@ pub(super) fn crop(
     }
 }
 
-/// Scales `crop` of `rows` rows of `row` pixels of four bytes each into `scaled` at `size`, in
-/// rows without padding. Returns false when it cannot.
 pub(super) fn scale(
     pixels: &[u8],
     (row, rows): (u32, u32),

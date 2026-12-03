@@ -41,6 +41,9 @@ private final class TerminalSurfaceGenerationCell: Sendable {
 final class TerminalAccessibilityUpdateRelay: Sendable {
     typealias Handler = @MainActor @Sendable () -> Bool
 
+    /// A read holds the main thread and the terminal's lock, so the relay reads only for VoiceOver.
+    static let screenReaderRuns = Atomic<Bool>(false)
+
     private struct State {
         var signalled = false
         var workerRunning = false
@@ -68,6 +71,7 @@ final class TerminalAccessibilityUpdateRelay: Sendable {
     }
 
     func signal() {
+        guard Self.screenReaderRuns.load(ordering: .relaxed) else { return }
         let shouldStartWorker = state.withLock {
             guard !$0.handlers.isEmpty else { return false }
             $0.signalled = true
@@ -143,6 +147,7 @@ public final class TerminalRendererSession: ObservableObject {
         public let cursor = TerminalCursor()
     #endif
 
+    public var pasteFiles: ((TerminalFiles) -> Void)?
     public var pastePicture: ((Data) -> Void)?
     private let backend: InMemoryTerminalSession
     private let inputAuthority: TerminalInputAuthority

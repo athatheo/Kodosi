@@ -1,7 +1,3 @@
-//! The host's side of a video flow: frames out as shards as fast as the connection takes them,
-//! under the time, drop and resend rules of `stream::media`, word to the stream of each frame
-//! that cannot arrive, and the bitrate that the stream may use.
-
 use std::{
     collections::VecDeque,
     sync::{
@@ -20,25 +16,18 @@ use tokio::{sync::mpsc, time::Instant};
 use super::super::peers::Media;
 
 const RATE_EVERY: Duration = Duration::from_millis(250);
-/// A share that moved by more than this tells the stream at once.
 const RATE_CHANGE: f64 = 0.05;
-/// Frames waiting for the sender; more mean the path carries less than the encoder makes, and the
-/// newest frames would only wait behind them.
 const WAITING_FRAMES: usize = 4;
 const LONGEST_PERIOD: Duration = Duration::from_millis(100);
 
-/// A video pipe's flow on one connection, from the host.
 pub(crate) struct Flow {
     pub(crate) number: u16,
     frames: mpsc::Sender<Bytes>,
-    /// Frames that the send task had no room for, which it tells the stream of.
     unsent: mpsc::UnboundedSender<u32>,
     ready: Arc<AtomicBool>,
 }
 
 impl Flow {
-    /// Starts a flow for a pipe on `media`; the stream hears through `document`, as from the
-    /// viewer, the bitrate that its share of the path carries and each frame that cannot arrive.
     pub(crate) fn start(media: &Media, document: mpsc::Sender<Vec<u8>>) -> Option<Self> {
         let (number, reports) = media.host()?;
         let (frames, waiting) = mpsc::channel(WAITING_FRAMES);
@@ -59,9 +48,6 @@ impl Flow {
         })
     }
 
-    /// Takes a viewer message to send as datagrams, or returns it to go in the channel: JSON
-    /// messages always do, and frames do until the viewer's first report arrives and once the
-    /// flow ended.
     pub(crate) fn take(&self, message: Vec<u8>) -> Result<(), Vec<u8>> {
         if !self.ready.load(Ordering::Acquire) || message.first() != Some(&viewer::FRAME) {
             return Err(message);
@@ -78,13 +64,10 @@ impl Flow {
     }
 }
 
-/// What the send task hears from and tells.
 struct Pipes {
     frames: mpsc::Receiver<Bytes>,
     reports: mpsc::Receiver<Bytes>,
-    /// Frames that `Flow::take` had no room for.
     dropped: mpsc::UnboundedReceiver<u32>,
-    /// The stream, which takes these messages as from the viewer.
     document: mpsc::Sender<Vec<u8>>,
 }
 
@@ -104,13 +87,8 @@ struct Lost {
 
 async fn send(media: Media, number: u16, mut pipes: Pipes, ready: Arc<AtomicBool>) {
     let mut packer = media::Packer::new(number);
-    // The stream hears of each frame that cannot arrive, however long it takes to make room:
-    // without the word it would wait for the frame for good.
     let mut owed = VecDeque::new();
     send_frames(&media, &mut packer, &mut pipes, &mut owed, &ready).await;
-    // From here on frames go in the channel; those that the flow took cannot arrive: no report
-    // comes any more for the frames that the viewer did not report on, and those that wait were
-    // never sent.
     ready.store(false, Ordering::Release);
     pipes.frames.close();
     pipes.dropped.close();
@@ -126,7 +104,6 @@ async fn send(media: Media, number: u16, mut pipes: Pipes, ready: Arc<AtomicBool
             return;
         }
     }
-    // The viewer's frames go in the channel again, where the stream measures its own way.
     drop(pipes.document.send(rate(0).to_vec()).await);
 }
 
@@ -137,7 +114,6 @@ fn rate(bitrate: u64) -> Bytes {
     })
 }
 
-/// The word that the viewer cannot have frame `id`, so that the stream repairs the picture at once.
 fn lost(id: u32) -> Vec<u8> {
     viewer::json(&Lost {
         kind: "lost",
@@ -146,7 +122,6 @@ fn lost(id: u32) -> Vec<u8> {
     .to_vec()
 }
 
-/// Waits until the connection has room for `shard`, or forever without one.
 async fn when_room(media: &Media, shard: Option<Bytes>) -> bool {
     match shard {
         Some(shard) => media.send_when_room(shard).await,
@@ -167,9 +142,6 @@ async fn send_frames(
     let mut period = Duration::from_millis(16);
     loop {
         let now = Instant::now();
-        // The connection's queue takes shards while it has room; the next one waits for room.
-        // `datagram_send_buffer_space` counts one datagram's overhead for all that wait, so only
-        // the send itself tells whether one more fits without pushing out another.
         let waiting = loop {
             let Some(shard) = packer.next(now.into_std()) else {
                 break None;
@@ -180,7 +152,6 @@ async fn send_frames(
                 None => break Some(shard),
             }
         };
-        // A still picture leaves only the rate to tell.
         let wake = packer.wake().map_or(now + RATE_EVERY, |at| {
             Instant::from_std(at).min(now + RATE_EVERY)
         });

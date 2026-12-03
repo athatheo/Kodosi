@@ -9,9 +9,12 @@ elevation, shapes, components, and interaction rules.
 - Text, icons next to text, and controls that contain text get their sizes from the theme's font
   roles, `controlHeight`, `fieldHeight`, or `scaled()`, so they follow the chosen text size as they
   do on macOS.
-- Icons are the [Kodosi icons](../icons/README.md), each in the form that their README gives its
-  use, drawn as filled outlines in one color: ink at rest, copper for a selection. The app draws
+- Icons are the [Kodosi icons](../icons/README.md): each concept has the icon and the form that
+  their README gives it, drawn as filled outlines in one color: ink at rest, copper for a selection. The app draws
   them from a generated copy of the outlines that its code names.
+- Text takes its family from the theme's `fontFamily`, the app font of Settings, because a Qt
+  Quick text keeps the family that it starts with. Kodosi's text controls take it themselves; a
+  plain `Text`, `TextEdit` or `TextArea` sets it.
 - People's initials in avatars are set in Kodosi NF. A letter that the font does not have comes
   from the system's font.
 - Motion uses short eased transitions in place of macOS springs. Looping indicators tick from a

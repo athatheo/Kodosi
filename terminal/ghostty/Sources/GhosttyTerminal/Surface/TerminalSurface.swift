@@ -113,18 +113,6 @@ public final class TerminalSurface {
         return result
     }
 
-    func draw() {
-        guard let s = surface else { return }
-        TerminalDebugLog.log(.render, "surface draw")
-        ghostty_surface_draw(s)
-    }
-
-    func refresh() {
-        guard let s = surface else { return }
-        TerminalDebugLog.log(.render, "surface refresh")
-        ghostty_surface_refresh(s)
-    }
-
     func setSize(width: UInt32, height: UInt32) {
         guard let s = surface else {
             TerminalDebugLog.log(.metrics, "surface setSize ignored: missing surface")

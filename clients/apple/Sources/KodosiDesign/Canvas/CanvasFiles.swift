@@ -64,7 +64,7 @@ public struct CanvasFilesBar<Actions: View>: View {
             .accessibilityAddTraits(shelf ? .isSelected : [])
             .accessibilityIdentifier("canvas.files.all")
             ScrollViewReader { reader in
-                ScrollView(.horizontal) {
+                SteadyScrollView(.horizontal) {
                     HStack(spacing: 2) {
                         ForEach(files) { file in
                             tab(file, selected: !shelf && file.key == chosen)
@@ -130,7 +130,6 @@ struct RemoveKey: View {
     let size: CGFloat
     var title = String(localized: "Remove from Canvas", bundle: .module)
     let identifier: String
-    /// Restricts hit testing to the circle on cards so clicks just outside still open the card.
     var onCard = false
     let action: () -> Void
     @State private var hovered = false
@@ -144,8 +143,6 @@ struct RemoveKey: View {
             if onCard {
                 face.contentShape(Circle())
             } else {
-                // Key is inset 5 pt from the tab edge, with 2 pt between tabs; reach 6 stops
-                // halfway into the gap so it does not overlap the adjacent tab.
                 face.touchTarget(Circle(), reach: 6)
             }
         }
@@ -177,7 +174,7 @@ public struct CanvasShelf<Actions: View>: View {
 
     public var body: some View {
         let files = (session.canvas?.files ?? []).reversed()
-        ScrollView {
+        SteadyScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 96, maximum: 120), spacing: 14)], spacing: 16) {
                 ForEach(Array(files)) { file in
                     CanvasCard(file: file, content: store.stored(file, in: session.id), news: store.isNew(.item(file), in: session.id),
@@ -259,7 +256,7 @@ struct CanvasCard: View {
                 Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFill()
             case let .title(title):
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(title).font(.system(size: 9.5, weight: .bold)).foregroundStyle(theme.colors.ink).lineLimit(2)
+                    Text(title).font(theme.font(9.5, weight: .bold)).foregroundStyle(theme.colors.ink).lineLimit(2)
                     ForEach([0.92, 0.8, 0.86, 0.5], id: \.self) { part in
                         GeometryReader { geometry in
                             Capsule().fill(theme.colors.inkFaint.opacity(0.35)).frame(width: geometry.size.width * part, height: 3)

@@ -48,6 +48,8 @@ pub mod provider;
 mod runtime;
 #[cfg(feature = "host")]
 pub mod stage;
+#[cfg(feature = "talk")]
+pub mod talk;
 pub mod terminal;
 pub mod video;
 mod wake;
@@ -56,6 +58,8 @@ mod worktree;
 pub use config::{Config, HostKind};
 pub use protocol::{Command, CommandEnvelope, Event, EventBody};
 pub use runtime::{RuntimeHandle, start};
+#[cfg(feature = "talk")]
+pub use runtime::{TalkInput, TalkLine};
 
 pub const PRODUCT_VERSION: &str = env!("KODOSI_VERSION");
 
@@ -69,8 +73,6 @@ pub enum Error {
     Stale,
     Invalid(String),
     Refused(text::Text),
-    /// The owner did not allow the request in the app: they refused it, or did not answer in
-    /// time.
     NotAllowed(text::Text),
     Text(text::Text),
     Unsent(text::Text),

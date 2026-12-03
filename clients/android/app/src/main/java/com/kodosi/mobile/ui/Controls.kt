@@ -89,7 +89,6 @@ fun KodosiButton(
     }
 }
 
-// When down is true, the button stays visually pressed and non-clickable while pending.
 @Composable
 fun KodosiButton(
     onClick: () -> Unit,
@@ -255,10 +254,7 @@ fun KodosiStopKey(
 ) {
     val colors = KodosiTheme.colors
     ComposerKey(onClick, enabled = true, fill = colors.lifted, quiet = true, ring = false) {
-        Box(
-            Modifier.size(9.dp).background(tint, RoundedCornerShape(2.dp))
-                .semantics { contentDescription = description }
-        )
+        AppIcon(AppSymbol.STOP, Modifier.size(15.dp), description = description, tint = tint, solid = true)
     }
 }
 
@@ -421,9 +417,15 @@ fun KodosiSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, label: St
         ) {
             Box(
                 Modifier.offset { IntOffset((2.dp + 18.dp * position).roundToPx(), 0) }.size(24.dp)
-                    .dropShadow(
-                        CircleShape,
-                        Shadow(1.5.dp, Color.Black.copy(alpha = 0.25f), offset = DpOffset(0.dp, 1.dp))
+                    .then(
+                        if (colors.paper) {
+                            Modifier.border(1.dp, colors.hairline, CircleShape)
+                        } else {
+                            Modifier.dropShadow(
+                                CircleShape,
+                                Shadow(1.5.dp, Color.Black.copy(alpha = 0.25f), offset = DpOffset(0.dp, 1.dp))
+                            )
+                        }
                     )
                     .background(Color.White, CircleShape)
             )

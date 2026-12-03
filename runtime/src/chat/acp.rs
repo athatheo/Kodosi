@@ -1,11 +1,3 @@
-//! Terminal-side bridge for Agent Client Protocol (ACP) servers such as Antigravity CLI.
-//!
-//! `kodosi acp -- <command>` runs the agent's ACP server in the terminal's working directory and
-//! environment, forwarding raw protocol messages to the chat adapter and relaying adapter commands
-//! and permission decisions back. Message interpretation lives in the adapter; this process only
-//! reports agent state and conversation title to the terminal. Kodosi never talks to the agent's
-//! provider; the agent's own program does.
-
 use std::{
     collections::{HashMap, HashSet},
     io::{self, Read as _, Write as _},
@@ -26,7 +18,7 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::antigravity::{ASKING, Antigravity, SIGN_IN, ask_name};
+use super::antigravity::{Antigravity, FORM, SIGN_IN, ask_name, unanswered};
 use crate::{identity::now_ms, text::Text};
 
 const START: Duration = Duration::from_secs(60);
@@ -34,15 +26,21 @@ const END: Duration = Duration::from_secs(5);
 const MOST_MESSAGE: usize = 8 * 1024 * 1024;
 const MOST_HEAD: usize = 16 * 1024;
 const MOST_BATCH: usize = 64;
+const MOST_POSTED: usize = 6 * 1024 * 1024;
+const MOST_PICTURE: usize = 4 * 1024 * 1024;
 const MOST_WAITING: usize = 256;
 const MOST_TITLE: usize = 120;
 const NO_METHOD: i64 = -32601;
+const PLAN_EVERY: Duration = Duration::from_secs(60);
+const PLAN_TIME: Duration = Duration::from_secs(20);
+const MOST_PLAN: u64 = 1024 * 1024;
 
 pub(crate) struct Choices {
     pub(crate) model: Option<String>,
     pub(crate) effort: Option<String>,
     pub(crate) mode: Option<String>,
     pub(crate) resume: Option<String>,
+    pub(crate) prompt: Option<String>,
 }
 
 pub(crate) async fn run(command: Vec<String>, choices: Choices) -> Result<u8, Text> {
@@ -66,6 +64,7 @@ pub(crate) async fn run(command: Vec<String>, choices: Choices) -> Result<u8, Te
         "effort": choices.effort,
         "mode": choices.mode,
         "resume": choices.resume,
+        "prompt": choices.prompt,
     });
     say(&text!(
         "{agent} runs in this session's chat. Write to it there, or here and press Return.",
@@ -79,7 +78,7 @@ pub(crate) async fn run(command: Vec<String>, choices: Choices) -> Result<u8, Te
             id: Uuid::now_v7().to_string(),
         };
         let server = Server::start(&command).await?;
-        match relay(server, link, agent, &start, &mut typed).await? {
+        match relay(server, link, agent, &command[0], &start, &mut typed).await? {
             Ended::Code(code) => return Ok(code),
             Ended::SignIn => {
                 say(&text!(
@@ -136,8 +135,7 @@ impl Server {
                 error = error.to_string()
             )
         };
-        // Put the server in its own process group so terminal Ctrl-C interrupts this bridge
-        // (to cancel the active turn) instead of killing the server.
+        // The terminal's Ctrl-C cancels the turn of a server that shares its process group.
         let mut child = tokio::process::Command::new(&command[0])
             .args(&command[1..])
             .stdin(Stdio::piped())
@@ -165,6 +163,7 @@ impl Server {
                 "clientCapabilities": {
                     "fs": {"readTextFile": false, "writeTextFile": false},
                     "terminal": false,
+                    "elicitation": {"form": {}},
                 },
                 "clientInfo": {"name": "kodosi", "title": "Kodosi", "version": crate::PRODUCT_VERSION},
             },
@@ -209,7 +208,6 @@ impl Server {
         self.input.flush().await
     }
 
-    /// Closes stdin first so the server can exit cleanly and flush state before killing it.
     async fn end(mut self) -> u8 {
         drop(self.input);
         let status = if let Ok(status) = tokio::time::timeout(END, self.child.wait()).await {
@@ -342,10 +340,6 @@ async fn answer(stream: &mut UnixStream) -> io::Result<(u16, Value)> {
     Ok((status, body))
 }
 
-/// Reads terminal stdin lines as chat messages.
-///
-/// Deferred until the session starts so an interactive login flow (`--login`) can inherit stdin
-/// without a background reader thread competing for input.
 #[derive(Default)]
 struct Typed {
     lines: Option<mpsc::Receiver<String>>,
@@ -398,7 +392,7 @@ struct Open {
     calls: HashMap<u64, String>,
     prompts: Vec<u64>,
     requests: HashSet<String>,
-    asking: bool,
+    forms: HashSet<String>,
     ended: Option<&'static str>,
     made: u64,
     shown: Option<&'static str>,
@@ -406,16 +400,16 @@ struct Open {
 
 impl Open {
     fn busy(&self) -> bool {
-        !self.prompts.is_empty() || !self.requests.is_empty()
+        !self.prompts.is_empty() || !self.requests.is_empty() || !self.forms.is_empty()
     }
 
     fn show(&mut self) {
         let state = if !self.requests.is_empty() {
             "state=blocked:kind=permission"
+        } else if !self.forms.is_empty() {
+            "state=blocked:kind=question"
         } else if !self.prompts.is_empty() {
             "state=working"
-        } else if self.asking {
-            "state=blocked:kind=question"
         } else {
             self.ended.unwrap_or("state=idle")
         };
@@ -441,6 +435,7 @@ async fn relay(
     mut server: Server,
     link: Link,
     agent: &str,
+    program: &str,
     start: &Value,
     typed: &mut Typed,
 ) -> Result<Ended, Text> {
@@ -473,6 +468,10 @@ async fn relay(
         server,
         events,
         open: Open::default(),
+        plan: Plan {
+            program: program.to_owned(),
+            read: None,
+        },
     };
     relay.open.show();
     let ended = loop {
@@ -519,7 +518,7 @@ async fn relay(
     drop(tokio::time::timeout(END, posting).await);
     open.prompts.clear();
     open.requests.clear();
-    open.asking = false;
+    open.forms.clear();
     open.ended = None;
     open.show();
     Ok(match ended {
@@ -532,6 +531,12 @@ struct Relay {
     server: Server,
     events: mpsc::Sender<Value>,
     open: Open,
+    plan: Plan,
+}
+
+struct Plan {
+    program: String,
+    read: Option<tokio::time::Instant>,
 }
 
 impl Relay {
@@ -554,7 +559,14 @@ impl Relay {
     async fn heard(&mut self, message: &Value, typed: &mut Typed) -> Option<Ended> {
         let heard = hear(&mut self.open, message);
         if let Some(ask) = heard.ask.as_ref().and_then(ask_name) {
-            self.open.requests.insert(ask);
+            if heard.form {
+                self.open.forms.insert(ask);
+            } else {
+                self.open.requests.insert(ask);
+            }
+        }
+        if heard.began || heard.ended {
+            self.read_plan();
         }
         if let Some(id) = heard.refuse {
             let refusal = json!({
@@ -580,17 +592,11 @@ impl Relay {
 
     async fn command(&mut self, command: &Value, typed: &Typed) -> Option<Ended> {
         if command["m"] == SIGN_IN {
-            // Once the stdin reader thread is running, it cannot be stopped to hand stdin to
-            // interactive `--login`.
             return Some(if typed.listens() {
                 Ended::Code(1)
             } else {
                 Ended::SignIn
             });
-        }
-        if command["m"] == ASKING {
-            self.open.asking = true;
-            return None;
         }
         let message = call(&mut self.open, command);
         self.say(&message).await
@@ -599,16 +605,60 @@ impl Relay {
     async fn decide(&mut self, id: Value, decision: Value) -> Option<Ended> {
         if let Some(ask) = ask_name(&id) {
             self.open.requests.remove(&ask);
+            self.open.forms.remove(&ask);
         }
         self.say(&json!({"jsonrpc": "2.0", "id": id, "result": decision}))
             .await
     }
+
+    fn read_plan(&mut self) {
+        if self
+            .plan
+            .read
+            .is_some_and(|read| read.elapsed() < PLAN_EVERY)
+        {
+            return;
+        }
+        self.plan.read = Some(tokio::time::Instant::now());
+        let (program, events) = (self.plan.program.clone(), self.events.clone());
+        tokio::spawn(async move {
+            if let Some(usage) = plan_of(&program).await {
+                drop(
+                    events
+                        .send(json!({"k": "usage", "t": now_ms(), "usage": usage}))
+                        .await,
+                );
+            }
+        });
+    }
+}
+
+async fn plan_of(program: &str) -> Option<Value> {
+    let mut child = tokio::process::Command::new(program)
+        .args(["-p", "/usage", "--output-format", "json"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .ok()?;
+    let mut printed = Vec::new();
+    let output = child.stdout.take()?;
+    tokio::time::timeout(PLAN_TIME, output.take(MOST_PLAN).read_to_end(&mut printed))
+        .await
+        .ok()?
+        .ok()?;
+    printed
+        .split(|byte| *byte == b'\n')
+        .find_map(|line| serde_json::from_slice(line).ok())
 }
 
 #[derive(Default)]
 struct Heard {
     event: Option<Value>,
     ask: Option<Value>,
+    form: bool,
+    ended: bool,
     refuse: Option<Value>,
     began: bool,
     title: Option<String>,
@@ -618,12 +668,13 @@ fn hear(open: &mut Open, message: &Value) -> Heard {
     let params = message.get("params").cloned().unwrap_or(Value::Null);
     match (message.get("method"), message.get("id")) {
         (Some(method), Some(id)) => {
-            if method == "session/request_permission" {
+            if method == "session/request_permission" || method == FORM {
                 Heard {
                     event: Some(
                         json!({"k": "request", "t": now_ms(), "id": id, "m": method, "p": params}),
                     ),
                     ask: Some(id.clone()),
+                    form: method == FORM,
                     ..Heard::default()
                 }
             } else {
@@ -635,7 +686,7 @@ fn hear(open: &mut Open, message: &Value) -> Heard {
         }
         (Some(method), None) => Heard {
             title: session_title(&params),
-            event: Some(json!({"k": "note", "t": now_ms(), "m": method, "p": params})),
+            event: Some(json!({"k": "note", "t": now_ms(), "m": method, "p": marked(params)})),
             ..Heard::default()
         },
         (None, Some(id)) => {
@@ -646,10 +697,15 @@ fn hear(open: &mut Open, message: &Value) -> Heard {
                 return Heard::default();
             };
             let result = message.get("result").cloned();
-            if let Some(at) = open.prompts.iter().position(|prompt| *prompt == number) {
-                open.prompts.remove(at);
-                open.ended = turn_end(result.as_ref());
-            }
+            let ended = open
+                .prompts
+                .iter()
+                .position(|prompt| *prompt == number)
+                .is_some_and(|at| {
+                    open.prompts.remove(at);
+                    open.ended = turn_end(result.as_ref());
+                    open.prompts.is_empty()
+                });
             let began = tag.starts_with("session") && result.is_some();
             Heard {
                 event: Some(json!({
@@ -660,11 +716,32 @@ fn hear(open: &mut Open, message: &Value) -> Heard {
                     "e": message.get("error"),
                 })),
                 began,
+                ended,
                 ..Heard::default()
             }
         }
         (None, None) => Heard::default(),
     }
+}
+
+fn marked(mut value: Value) -> Value {
+    fn mark(value: &mut Value) {
+        match value {
+            Value::Object(fields) => {
+                if fields.get("type").and_then(Value::as_str) == Some("image")
+                    && let Some(Value::String(data)) = fields.remove("data")
+                    && data.len() <= MOST_PICTURE
+                {
+                    fields.insert("picture".to_owned(), Value::String(data));
+                }
+                fields.values_mut().for_each(mark);
+            }
+            Value::Array(items) => items.iter_mut().for_each(mark),
+            _ => {}
+        }
+    }
+    mark(&mut value);
+    value
 }
 
 fn session_title(params: &Value) -> Option<String> {
@@ -701,7 +778,6 @@ fn call(open: &mut Open, command: &Value) -> Value {
     let tag = command["tag"].as_str().unwrap_or_default().to_owned();
     if command["m"] == "session/prompt" {
         open.prompts.push(open.made);
-        open.asking = false;
         open.ended = None;
     }
     open.calls.insert(open.made, tag);
@@ -716,18 +792,41 @@ async fn post(
     lost: CancellationToken,
 ) {
     let mut batch = 1u64;
-    while let Some(first) = waiting.recv().await {
+    let mut held = None;
+    loop {
+        let first = match held.take() {
+            Some(first) => first,
+            None => match waiting.recv().await {
+                Some(first) => first,
+                None => return,
+            },
+        };
+        let mut size = size_of(&first);
         let mut events = vec![first];
         while events.len() < MOST_BATCH {
             match waiting.try_recv() {
-                Ok(event) => events.push(event),
+                Ok(event) if size + size_of(&event) > MOST_POSTED => {
+                    held = Some(event);
+                    break;
+                }
+                Ok(event) => {
+                    size += size_of(&event);
+                    events.push(event);
+                }
                 Err(_) => break,
             }
         }
         let requests = events
             .iter()
             .filter(|event| event["k"] == "request")
-            .filter_map(|event| Some((event["id"].clone(), ask_name(&event["id"])?)))
+            .filter_map(|event| {
+                let method = event["m"].as_str().unwrap_or_default();
+                Some((
+                    event["id"].clone(),
+                    ask_name(&event["id"])?,
+                    unanswered(method),
+                ))
+            })
             .collect::<Vec<_>>();
         batch += 1;
         let heard = link
@@ -737,16 +836,20 @@ async fn post(
             lost.cancel();
             return;
         }
-        // Wait for decisions only after `/v1/events` registers the requests in the chat room.
-        for (id, ask) in requests {
+        for (id, ask, unanswered) in requests {
             tokio::spawn(wait_for_decision(
                 Arc::clone(&link),
                 id,
                 ask,
+                unanswered,
                 decided.clone(),
             ));
         }
     }
+}
+
+fn size_of(event: &Value) -> usize {
+    serde_json::to_vec(event).map_or(0, |bytes| bytes.len())
 }
 
 async fn poll(link: Arc<Link>, commands: mpsc::Sender<Value>, lost: CancellationToken) {
@@ -772,16 +875,13 @@ async fn wait_for_decision(
     link: Arc<Link>,
     id: Value,
     ask: String,
+    unanswered: Value,
     decisions: mpsc::Sender<(Value, Value)>,
 ) {
     loop {
         match link.call("/v1/ask", json!({"ask": ask})).await {
             Ok((200, answer)) => {
-                // A 200 without a decision means the ask closed unanswered (e.g., the turn ended).
-                let decision = answer
-                    .get("decision")
-                    .cloned()
-                    .unwrap_or_else(|| json!({"outcome": {"outcome": "cancelled"}}));
+                let decision = answer.get("decision").cloned().unwrap_or(unanswered);
                 drop(decisions.send((id, decision)).await);
                 return;
             }

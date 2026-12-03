@@ -1,9 +1,3 @@
-//! The notice while people watch: an item in the desktop's tray, a `StatusNotifierItem` with its
-//! menu, that says who watches and stops the sharing. A Wayland desktop without a tray shows its
-//! own sign that the screen is shared, which also ends it. An X11 desktop shows none, so there a
-//! notification that stays says who watches instead, with the same button where the desktop's
-//! notifications have buttons.
-
 #![expect(
     clippy::needless_pass_by_value,
     clippy::unnecessary_literal_bound,
@@ -38,27 +32,20 @@ const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
 const NOTIFICATIONS_PATH: &str = "/org/freedesktop/Notifications";
-/// The action of the notification's button that ends the sharing.
 const STOP_ACTION: &str = "stop";
-/// Kodosi's icon, which its package installs.
 const ICON: &str = "com.kodosi.Kodosi";
 const ROOT: i32 = 0;
 const WHO: i32 = 1;
 const STOP: i32 = 2;
 
-/// Tells the session that nothing on the computer can say who watches.
 pub(super) type Unnoticed = Arc<dyn Fn() + Send + Sync>;
 
-/// Shows the notice on a task of its own, so that a tray that is slow to answer never holds up
-/// the link to the host.
 pub(super) struct Tray {
     notice: watch::Sender<Option<Notice>>,
     task: JoinHandle<()>,
 }
 
 impl Tray {
-    /// With `unnoticed`, a notification takes the place of a tray that the desktop does not
-    /// show, and `unnoticed` hears when neither shows.
     pub(super) fn start<E: Told>(
         events: mpsc::UnboundedSender<E>,
         unnoticed: Option<Unnoticed>,
@@ -99,13 +86,10 @@ impl Tray {
         Self { notice, task }
     }
 
-    /// Shows who watches, or takes the notice away once nobody does.
     pub(super) fn show(&self, notice: Option<Notice>) {
         self.notice.send_replace(notice);
     }
 
-    /// Takes the notice away, and returns once it is gone: a notification stays after the helper
-    /// quits otherwise.
     pub(super) async fn end(&mut self) {
         self.notice = watch::channel(None).0;
         drop((&mut self.task).await);
@@ -118,15 +102,12 @@ impl Drop for Tray {
     }
 }
 
-/// The shown notice.
 enum Shown {
-    /// An item in the desktop's tray, which goes with the connection.
     Tray(Connection),
     Notification(Notification),
 }
 
 impl Shown {
-    /// The item in the tray, else, when `notifies`, a notification. `None` where neither shows.
     async fn show(notice: &Notice, stopped: Stopped, notifies: bool) -> Option<Self> {
         if let Some(tray) = in_tray(notice, Arc::clone(&stopped)).await {
             return Some(Self::Tray(tray));
@@ -153,7 +134,6 @@ impl Shown {
     }
 }
 
-/// The item in the tray, where the desktop shows one.
 async fn in_tray(notice: &Notice, stopped: Stopped) -> Option<Connection> {
     let name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
     let bus = zbus::connection::Builder::session()
@@ -180,7 +160,6 @@ async fn in_tray(notice: &Notice, stopped: Stopped) -> Option<Connection> {
     let watcher = Proxy::new(&bus, WATCHER, WATCHER_PATH, WATCHER)
         .await
         .ok()?;
-    // A tray watcher without a tray that shows its items shows nothing.
     if !watcher
         .get_property::<bool>("IsStatusNotifierHostRegistered")
         .await
@@ -214,12 +193,9 @@ async fn update_tray(bus: &Connection, notice: &Notice) {
     }
 }
 
-/// A notification that stays while people watch.
 struct Notification {
     notifications: Proxy<'static>,
-    /// The notification's id, which a new one takes where the person closed the last.
     id: Arc<AtomicU32>,
-    /// The desktop's notifications have buttons.
     buttons: bool,
     clicks: JoinHandle<()>,
 }
@@ -280,8 +256,6 @@ impl Notification {
     }
 }
 
-/// Shows the notification of `notice` in place of notification `replaces`, or as a new one for
-/// 0, and returns its id. It stays until it is closed.
 async fn notify(
     notifications: &Proxy<'_>,
     notice: &Notice,
@@ -373,7 +347,6 @@ impl Item {
     async fn new_tool_tip(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
-/// The item's menu: who watches, then the stop button.
 struct Menu {
     revision: u32,
     watching: String,
@@ -381,10 +354,8 @@ struct Menu {
     stopped: Stopped,
 }
 
-/// Tells the session that the person at the computer stopped the sharing.
 type Stopped = Arc<dyn Fn() + Send + Sync>;
 
-/// A menu item with its children, as `com.canonical.dbusmenu` lays them out.
 #[derive(Debug, Clone, serde::Serialize, Type, Variant, OwnedVariant)]
 struct Layout {
     id: i32,
@@ -393,7 +364,6 @@ struct Layout {
 }
 
 impl Menu {
-    /// The item's properties, or those of them that are `named` when any are.
     fn properties(&self, id: i32, named: &[String]) -> HashMap<String, OwnedVariant> {
         let mut properties = HashMap::new();
         let mut set = |name: &str, value: Variant<'_>| {
@@ -415,7 +385,6 @@ impl Menu {
         properties
     }
 
-    /// The item and its children, `depth` levels down, or all of them for -1.
     fn layout(&self, id: i32, depth: i32, named: &[String]) -> Layout {
         let children = if id == ROOT && depth != 0 {
             [WHO, STOP]

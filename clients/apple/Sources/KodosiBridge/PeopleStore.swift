@@ -99,8 +99,6 @@ public final class PeopleStore {
         return handle
     }
 
-    /// Validates a full runtime invite token; links and QR scans only start the add flow for
-    /// tokens in this format.
     public nonisolated static func invite(in text: String) -> String? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let parts = text.split(separator: ":", omittingEmptySubsequences: false)
@@ -109,13 +107,12 @@ public final class PeopleStore {
         return text
     }
 
-    /// Ends when the request went out, after the owner answered the runtime's question.
-    public func add(_ text: String) async throws {
+    public func befriend(_ text: String) async throws {
         let username = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !username.isEmpty else { return }
         sendingRequest = true
         defer { sendingRequest = false }
-        _ = try await commands.request("friends.request.send", ["username": .string(username)])
+        _ = try await commands.request("friends.befriend", ["username": .string(username)])
     }
 
     public func accept(_ request: FriendRequestEntry) {
@@ -165,7 +162,6 @@ public final class PeopleStore {
         send(type, fields)
     }
 
-    /// These wait for the owner's answer to the runtime's question before the runtime answers them.
     private static let askingOwner: Set<String> = ["friends.request.accept", "friends.identity.trust", "friends.verify"]
 
     private func send(_ type: String, _ fields: [String: JSONValue]) {

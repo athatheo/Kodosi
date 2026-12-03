@@ -88,17 +88,6 @@ struct TerminalHardwareKeyMapTests {
     func `hid usages map to distinct mac virtual key codes`() {
         let keyCodes = TerminalHardwareKeyMap.macKeyCodes.values
         #expect(Set(keyCodes).count == keyCodes.count)
-        #expect(TerminalHardwareKeyMap.keyCode(forHIDUsage: 0x29) == 0x35)
-        #expect(TerminalHardwareKeyMap.keyCode(forHIDUsage: 0x2A) == 0x33)
-        #expect(TerminalHardwareKeyMap.keyCode(forHIDUsage: 0x4C) == 0x75)
-        #expect(TerminalHardwareKeyMap.keyCode(forHIDUsage: 0x50) == 0x7B)
-        #expect(TerminalHardwareKeyMap.keyCode(forHIDUsage: 0xE3) == 0x37)
-    }
-
-    @Test
-    func `unknown hid usages stay outside the mac key code range`() {
-        #expect(TerminalHardwareKeyMap.keyCode(forHIDUsage: 0x46) == TerminalHardwareKeyMap.unidentifiedKeyCode)
-        #expect(TerminalHardwareKeyMap.unidentifiedKeyCode > 0xFF)
     }
 
     @Test

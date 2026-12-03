@@ -34,7 +34,6 @@ pub const MOST_ITEMS: usize = 20;
 pub const MOST_FILE_BYTES: u64 = 32 * 1024 * 1024;
 pub const PART_BYTES: usize = 256 * 1024;
 pub(crate) const BROWSER_PIPE: &str = "browser";
-/// The key of this computer's screen on the canvas, and of a pipe to it.
 pub(crate) const SCREEN_PIPE: &str = "screen";
 pub(crate) const PIPE_QUEUE: usize = 64;
 pub(crate) const MOST_PIPE_FRAME: usize = 64 * 1024 * 1024;
@@ -57,23 +56,16 @@ pub struct Canvas {
     pub items: Vec<CanvasItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browser: Option<CanvasBrowser>,
-    /// This computer's screen is on the canvas, for its owner's devices.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen: Option<CanvasScreen>,
-    /// Most recent item explicitly opened via `kodosi show` (a file, the browser or the screen).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open: Option<CanvasOpen>,
-    /// Most recent item updated in place (any file edit or an agent browser command).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub change: Option<CanvasOpen>,
-    /// The home folder of the canvas's computer, from which a path that starts with `~` in the chat
-    /// of its session leads, on every device.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub home: String,
 }
 
-/// `at` is a strictly increasing host Unix timestamp (ms) across shows and changes. Clients
-/// handle each timestamp at most once and ignore timestamps from before the client started.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CanvasOpen {
@@ -144,7 +136,6 @@ pub struct CanvasBrowser {
     pub tabs: Vec<BrowserTab>,
     pub width: u32,
     pub height: u32,
-    /// Initial Kodosi Browser download progress, from 0 to 100.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub getting: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -153,8 +144,6 @@ pub struct CanvasBrowser {
     pub last: Option<BrowserAction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<crate::text::Text>,
-    /// True when the session is shared and uses an isolated browser profile without the owner's
-    /// saved sign-ins.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub own_sign_ins: bool,
 }
@@ -183,7 +172,6 @@ pub struct BrowserAction {
     pub words: String,
 }
 
-/// `point` is the target element's center in browser CSS pixels.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BrowserDoing {
@@ -225,52 +213,31 @@ pub enum CanvasRequest {
         revision: u64,
         offset: u64,
     },
-    /// Empty `keys` removes all files from the canvas.
     Remove {
         keys: Vec<String>,
     },
-    /// Removes the item from the canvas and moves the underlying file to the host's trash.
     Trash {
         key: String,
-    },
-    Attach {
-        upload: String,
-        name: String,
-        offset: u64,
-        data: String,
-        last: bool,
-        /// When true, saves any file type into the session's folder (e.g., for browser file
-        /// inputs) without adding it to the canvas.
-        page: bool,
     },
     Act {
         action: BrowserAct,
     },
-    /// Puts this computer's screen on the canvas; only its owner's devices may.
     ShowScreen,
 }
 
-/// The screen stays on the canvas while the person at the computer does not share it, so that its
-/// owner's devices see why it does not show, and watch it again as soon as it is shared.
-///
-/// A virtual screen, which nobody sits at, is always shared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CanvasScreen {
     pub shared: bool,
 }
 
-/// What the system lets Kodosi Screen do on this computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ScreenAccess {
-    /// Screen Recording.
     pub screen: bool,
-    /// Accessibility, which input needs.
     pub input: bool,
 }
 
-/// What of this computer's screen `kodosi show` puts on the canvas.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(
     tag = "kind",
@@ -279,9 +246,7 @@ pub struct ScreenAccess {
     deny_unknown_fields
 )]
 pub enum ScreenShown {
-    /// The main display.
     Screen,
-    /// The window whose app or title holds the words.
     Window { words: String },
 }
 
@@ -345,10 +310,6 @@ impl Canvas {
     }
 }
 
-/// Whether two canvases show the same to a person: the item that `kodosi show` opened last, and
-/// whether the browser and the screen are on them. A person waits for a change of these, so it
-/// goes to the apps at once. Edits in place and an agent's browser steps change the canvas often,
-/// and keep the pace of other changes.
 pub(crate) fn shows_alike(one: Option<&Canvas>, other: Option<&Canvas>) -> bool {
     let empty = Canvas::default();
     let (one, other) = (one.unwrap_or(&empty), other.unwrap_or(&empty));
@@ -394,16 +355,6 @@ impl CanvasRequest {
             Self::Read { key, .. } | Self::Trash { key } => bounded(key, MOST_KEY),
             Self::Remove { keys } => {
                 keys.len() <= MOST_ITEMS && keys.iter().all(|key| bounded(key, MOST_KEY))
-            }
-            Self::Attach {
-                upload, name, data, ..
-            } => {
-                uuid::Uuid::parse_str(upload).is_ok()
-                    && !name.is_empty()
-                    && bounded(name, MOST_NAME)
-                    && !matches!(name.as_str(), "." | "..")
-                    && !name.contains(['/', '\\', ':', '\0'])
-                    && data.len() <= PART_BYTES.div_ceil(3) * 4
             }
             Self::Act {
                 action: BrowserAct::Wake,

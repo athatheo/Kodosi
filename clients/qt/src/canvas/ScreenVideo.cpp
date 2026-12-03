@@ -15,29 +15,20 @@
 
 namespace kodosi {
 namespace {
-// How often a zoom or a pan that goes on moves the capture to what the view shows, in milliseconds.
 constexpr int lookEvery = 200;
-// The closest view, in view points per source point.
 constexpr qreal closest = 4;
-// The smallest pointer, in view points per source point.
 constexpr qreal smallestPointer = 0.6;
-// The largest pointer picture, in pixels and in points, as Kodosi Screen sends it at most.
 constexpr int largestPointer = 256;
-// The pointer pictures that a view keeps at most.
 constexpr qsizetype mostShapes = 256;
-// The most pixels per point that a cursor takes on this device.
 constexpr int mostCursorScale = 4;
 constexpr qsizetype mostClipboardBytes = 1024 * 1024;
-// How long a state that the screen sent before it heard this view act may come after the act.
 constexpr qint64 claimWait = 1000;
 
-// Shape ids are 64-bit numbers, which JSON numbers carry as doubles on both sides of the lookup.
 QString shapeKey(const QVariant& id)
 {
     return QString::number(id.toDouble(), 'g', 17);
 }
 
-// A size that the computer tells, which a view places only when both sides are numbers above nothing.
 QSizeF measured(qreal width, qreal height)
 {
     return std::isfinite(width) && std::isfinite(height) && width > 0 && height > 0 ? QSizeF(width, height) : QSizeF();
@@ -81,7 +72,6 @@ void ScreenVideo::take(const QJsonObject& message)
         m_windows = sources.value(QStringLiteral("windows")).toArray().toVariantList();
         emit sourcesChanged();
     }
-    // The screen shows another source whole to every view.
     if (const auto shown = message.value(QStringLiteral("source")).toObject().toVariantMap(); shown != m_source) {
         m_source = shown;
         m_zoom = 1;
@@ -106,12 +96,9 @@ void ScreenVideo::take(const QJsonObject& message)
         m_access = access;
         emit accessChanged();
     }
-    // An away screen sends no pictures, so the last one is not live when it comes back.
     m_away = awayReason(message.value(QStringLiteral("away")).toString());
     if (!m_away.isEmpty())
         stale();
-    // A view that acted drives the capture, and a state that the screen sent before it heard that
-    // does not take the capture back from it.
     if (const auto control = message.value(QStringLiteral("control")).toBool(true);
         control || !m_claimed.isValid() || m_claimed.hasExpired(claimWait)) {
         m_claimed.invalidate();
@@ -131,7 +118,6 @@ void ScreenVideo::take(const QJsonObject& message)
     restate();
 }
 
-// A shape that no pointer can have stays out, so the view keeps its own cursor for it.
 void ScreenVideo::takeShape(const QVariantMap& shape)
 {
     const auto key = shapeKey(shape.value(QStringLiteral("id")));
@@ -153,8 +139,6 @@ void ScreenVideo::takeShape(const QVariantMap& shape)
     m_shapes.insert(key, { QStringLiteral("data:image/png;base64,") + png, picture, hotspot, size.boundedTo(QSizeF(largestPointer, largestPointer)) });
 }
 
-// The local pointer over the item takes the shape that the computer's pointer has there, while it
-// moves that pointer.
 void ScreenVideo::followShape()
 {
     if (!takesInput()) {
@@ -196,8 +180,6 @@ void ScreenVideo::forget()
     emit placed();
 }
 
-// The screen's sources, how it shows and where this view looked stay with the terminal, so the
-// view comes back as it was.
 QVariantMap ScreenVideo::kept() const
 {
     return { { QStringLiteral("displays"), m_displays }, { QStringLiteral("windows"), m_windows },
@@ -235,7 +217,6 @@ void ScreenVideo::setShared(bool shared)
     restate();
 }
 
-// Without Accessibility, Kodosi Screen cannot play input, and the view still zooms.
 bool ScreenVideo::takesInput() const
 {
     return !m_access.contains(QStringLiteral("input")) || m_access.value(QStringLiteral("input")).toBool();
@@ -254,7 +235,6 @@ QString ScreenVideo::away() const
     return {};
 }
 
-// A new pipe is a new seat at the screen, which shows the whole source.
 void ScreenVideo::seated()
 {
     m_sentLook.reset();
@@ -289,8 +269,6 @@ qreal ScreenVideo::fit() const
     return std::min(width() / m_sourceSize.width(), height() / m_sourceSize.height());
 }
 
-// The part of the source that the device driving the capture shows, which the newest picture
-// carries, or this view's own.
 std::optional<QRectF> ScreenVideo::look() const
 {
     if (m_control)
@@ -338,8 +316,6 @@ std::optional<QPointF> ScreenVideo::streamPoint(QPointF point, bool clamped) con
     return QPointF(x, y);
 }
 
-// The part of the source that the newest picture shows, when the computer told one that a view can
-// place.
 std::optional<QRectF> ScreenVideo::shownRegion() const
 {
     const auto region = pictureRegion();
@@ -348,8 +324,6 @@ std::optional<QRectF> ScreenVideo::shownRegion() const
     return region;
 }
 
-// The picture of a part of the source shows where that part is, so a zoom moves and scales the
-// newest picture at once, before the screen sends the part that the view shows.
 QRectF ScreenVideo::pictureRect() const
 {
     const auto shown = look();
@@ -374,7 +348,6 @@ QVariantMap ScreenVideo::computerPointer() const
         { QStringLiteral("image"), shape->address } };
 }
 
-// Acting here takes the capture over, so this view shows its own look at once.
 void ScreenVideo::takeControl()
 {
     m_claimed.start();
@@ -433,7 +406,6 @@ void ScreenVideo::show(const QString& kind, qint64 id)
         { QStringLiteral("source"), QJsonObject { { QStringLiteral("kind"), kind }, { QStringLiteral("id"), id } } } });
 }
 
-// Text only, and none past what the screen takes, so a paste there pastes what it had then.
 void ScreenVideo::giveClipboard()
 {
     const auto text = QGuiApplication::clipboard()->text();
@@ -442,7 +414,6 @@ void ScreenVideo::giveClipboard()
     post({ { QStringLiteral("type"), QStringLiteral("clipboard") }, { QStringLiteral("text"), text } });
 }
 
-// Keeps the middle where the source is, so that a pan back starts at once.
 void ScreenVideo::looked()
 {
     if (const auto shown = ownLook())
@@ -453,9 +424,6 @@ void ScreenVideo::looked()
     sendLook();
 }
 
-// Sends what the view shows at most every `lookEvery`, and the last of a zoom or pan once it ends.
-// Each look names its source, so the screen leaves one that comes after another source took its
-// place. A look takes the capture over, so a view that follows another sends none.
 void ScreenVideo::sendLook()
 {
     if (!watching() || m_source.isEmpty() || !m_control)

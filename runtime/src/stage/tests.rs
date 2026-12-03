@@ -2,7 +2,6 @@ use serde_json::{Value, json};
 
 use super::*;
 
-/// One app with its stage, as an app holds it: as JSON between two steps.
 struct App {
     stage: Value,
     saved: Saved,
@@ -16,7 +15,6 @@ impl App {
         }
     }
 
-    /// The app after a restart, signed in to the account whose stage `self` saved.
     fn started_again(&self) -> Self {
         let mut app = Self {
             stage: json!({"layout": self.stage()["layout"]}),
@@ -42,7 +40,6 @@ impl App {
         self.act(json!({"type": "account", "terminals": saved.terminals, "selected": saved.selected, "pins": saved.pins}));
     }
 
-    /// Gives the list of sessions and returns the ones that came to the stage by themselves.
     fn list(&mut self, sessions: &[Value]) -> Vec<String> {
         self.act(json!({"type": "sessions", "sessions": sessions}))
             .into_iter()
@@ -103,7 +100,6 @@ fn with_canvas(id: &str) -> Value {
     json!({"id": id, "owner": "ana", "host": "mini", "showsCanvas": true})
 }
 
-/// An app in the grid with the sessions `ids` on its stage, the last one selected.
 fn grid_of(ids: &[&str]) -> App {
     let mut app = App::new();
     assert_eq!(app.lay_out("grid"), []);

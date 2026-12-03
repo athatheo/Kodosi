@@ -23,26 +23,25 @@ use crate::text::Text;
 
 const COMMAND_LIMIT: Duration = Duration::from_mins(2);
 const QUICK_LIMIT: Duration = Duration::from_secs(30);
-/// Delay after showing the agent's target pointer so viewers see it move before the action runs.
 const POINTER_LEAD: Duration = Duration::from_millis(280);
 pub(super) const MOST_OUTPUT: usize = 1024 * 1024;
-/// Read 3 extra bytes past `MOST_OUTPUT` so a 4-byte UTF-8 character straddling the boundary
-/// decodes intact and is cleanly dropped by `floor_char_boundary` instead of becoming U+FFFD.
 const MOST_READ: usize = MOST_OUTPUT + 3;
 const FIRST_SIZE: (u32, u32) = (1280, 720);
 const MOST_KEPT_ADDRESS: usize = 4096;
-/// Disconnect `agent-browser` when idle because sites can detect an active CDP debug client.
 const DAEMON_IDLE_MS: &str = "60000";
 const FIRST_PAGE: &str = "about:blank";
-/// Persisted on disk; renaming this would orphan users' existing browser profiles and sign-ins.
+/// Renaming this orphans existing browser profiles and their sign-ins.
 pub(super) const KEPT_PROFILE: &str = "person";
-/// `agent-browser` flags and subcommands blocked because Kodosi manages the browser's session,
-/// profile, binary, and lifecycle.
 const NOT_HERE: &[&str] = &[
     "--cdp",
     "--cdp-headers",
     "--session",
     "--session-name",
+    "--restore",
+    "--restore-save",
+    "--restore-check-url",
+    "--restore-check-text",
+    "--restore-check-fn",
     "--profile",
     "--executable-path",
     "--engine",
@@ -54,7 +53,6 @@ const NOT_HERE: &[&str] = &[
     "--headed",
     "--debug",
     "--idle-timeout",
-    "--default-timeout",
     "--action-policy",
     "--confirm-actions",
     "--confirm-interactive",
@@ -68,8 +66,6 @@ const NOT_HERE: &[&str] = &[
     "plugin",
     "doctor",
 ];
-/// Error prefix from `agent-browser` when arguments are missing. On Windows, PowerShell treats
-/// unquoted `@e2` as splatting and `#name` as a comment, silently dropping them.
 const MISSING_WORD: &str = "Missing arguments for:";
 const POWERSHELL_WORDS: &str = "PowerShell drops a word that starts with @ or #. Write a reference without the @ sign, for example e2, and a selector such as \"#name\" in quotes.";
 const LOOKS: &[&str] = &[
@@ -101,8 +97,6 @@ impl Places {
     }
 }
 
-/// Canonicalize `current_exe()` because `kodosi` can be a symlink into the app bundle and
-/// macOS reports the symlink path rather than the real binary directory.
 pub(super) fn agent_browser() -> PathBuf {
     let name = if cfg!(windows) {
         "agent-browser.exe"
@@ -116,8 +110,6 @@ pub(super) fn agent_browser() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(name))
 }
 
-/// Unix domain socket paths are capped at 103 bytes, so place browser sockets in the host's
-/// short private IPC directory rather than under `data_root`.
 pub(super) fn sockets(data_root: &Path) -> PathBuf {
     #[cfg(unix)]
     if let Ok(folder) = kodosi_os::ipc::private_dir(&crate::local_host::namespace(data_root)) {
@@ -154,7 +146,6 @@ pub(super) struct Run {
     pub(super) output: String,
 }
 
-/// The session whose canvas has the browser.
 pub(super) struct Session {
     pub(super) id: Uuid,
     pub(super) folder: watch::Receiver<PathBuf>,
@@ -473,8 +464,6 @@ impl Browser {
         problem
     }
 
-    /// Switching between shared and private profiles requires closing the running window so the
-    /// next wake reopens with the new profile.
     pub(super) async fn change_profile(&self) {
         let shared = *self.session.shared.borrow();
         self.change(|state| state.own_sign_ins = shared);
@@ -508,8 +497,6 @@ impl Browser {
         self.forget_pages().await;
     }
 
-    /// Removes `agent-browser` session files; otherwise it treats the closed window's tab as lost
-    /// and opens a duplicate tab on the next launch.
     pub(super) async fn forget_pages(&self) {
         let sockets = self.places.sockets.clone();
         let named = format!("{}.", self.session.id.simple());
@@ -537,10 +524,7 @@ impl Browser {
         }
         prepare(&self.places).await?;
         let mut command = agent_browser_command(&self.places.binary, &self.places.sockets);
-        // Pass the CDP credentials in the environment, which other local users can't read
-        // (unlike the command line, visible in `ps`). The address goes on the command line:
-        // agent-browser takes an address from the environment only for a session that has none
-        // yet, and each new window of the session gets a new address.
+        // CDP credentials go in the environment, since other processes can read a command line.
         command
             .env(
                 "AGENT_BROWSER_CDP_HEADERS",
@@ -604,8 +588,6 @@ fn cut(text: &str, most: usize) -> String {
     text[..text.floor_char_boundary(most)].to_owned()
 }
 
-/// Returns the active HTTP(S) URL to restore across restarts, dropping URLs over
-/// `MOST_KEPT_ADDRESS` instead of truncating them.
 pub(super) fn kept_address(tabs: &[shared_browser::Tab]) -> Option<&str> {
     tabs.iter()
         .find(|tab| tab.active)
@@ -613,8 +595,6 @@ pub(super) fn kept_address(tabs: &[shared_browser::Tab]) -> Option<&str> {
         .filter(|address| address.starts_with("http") && address.len() <= MOST_KEPT_ADDRESS)
 }
 
-/// Rejects disallowed flags and subcommands, and `close --all`, which would close other
-/// sessions' browsers.
 pub(super) fn refused(arguments: &[String]) -> Option<&str> {
     let closing = matches!(asked(arguments), "close" | "quit" | "exit");
     arguments
@@ -635,7 +615,6 @@ fn asked(arguments: &[String]) -> &str {
         .map_or("", String::as_str)
 }
 
-/// Commands that Kodosi or agent-browser answers without a browser or a session.
 pub(crate) fn answers_alone(arguments: &[String]) -> bool {
     matches!(asked(arguments), "" | "help" | "skills")
         || arguments
@@ -643,7 +622,6 @@ pub(crate) fn answers_alone(arguments: &[String]) -> bool {
             .any(|word| matches!(word.as_str(), "--help" | "-h" | "--version" | "-V"))
 }
 
-/// agent-browser's guides do not come with Kodosi, so its skills are Kodosi's guide.
 pub(crate) async fn answer_alone(
     data_root: &Path,
     arguments: &[String],
@@ -677,7 +655,6 @@ pub(crate) async fn answer_alone(
     ))
 }
 
-/// agent-browser's help names itself, its guides and the options that Kodosi keeps.
 fn help_in_kodosi() -> String {
     format!(
         "In Kodosi:\n\
@@ -688,8 +665,6 @@ fn help_in_kodosi() -> String {
     )
 }
 
-/// Caps retained bytes at `MOST_READ` while draining the rest to avoid deadlocking the child on
-/// a full pipe.
 async fn read_most(
     pipe: Option<impl tokio::io::AsyncRead + Unpin>,
 ) -> std::io::Result<(Vec<u8>, bool)> {
@@ -753,7 +728,6 @@ fn agent_browser_command(binary: &Path, sockets: &Path) -> tokio::process::Comma
     command
         .env("AGENT_BROWSER_SOCKET_DIR", sockets)
         .env("AGENT_BROWSER_IDLE_TIMEOUT_MS", DAEMON_IDLE_MS)
-        // Kodosi manages browser updates itself.
         .env("AGENT_BROWSER_NO_VERSION_CHECK", "1")
         .stdin(Stdio::null())
         .kill_on_drop(true);
@@ -779,7 +753,7 @@ async fn prepare(places: &Places) -> Result<(), Text> {
     .map_err(|error| Text::plain(format!("The browser folder could not be made: {error}")))
 }
 
-/// Summarizes a browser command for display, omitting typed/evaluated text that may be secret.
+/// Typed and evaluated text can be secret, so commands that carry it show only their name.
 pub(super) fn words(arguments: &[String]) -> String {
     let words = arguments
         .iter()

@@ -4,10 +4,7 @@ import ImageIO
 import KodosiKit
 import UniformTypeIdentifiers
 
-/// A picture on its way to an agent, from a chat message or a paste into a terminal.
 public enum AgentPicture {
-    /// The picture as the runtime's rule for every app has it go to an agent: as it is, or encoded
-    /// again. `nil` when this device cannot read it.
     @concurrent
     public static func ready(_ data: Data) async -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -21,7 +18,6 @@ public enum AgentPicture {
         return side == 0 ? data : encoded(source, side: Int(side), alpha: alpha)
     }
 
-    /// Writes the pictures to files that the runtime reads off the app's main thread.
     @concurrent
     public static func write(_ pictures: [Data]) async throws -> [URL] {
         var files: [URL] = []
@@ -44,9 +40,6 @@ public enum AgentPicture {
         }
     }
 
-    /// The picture upright with at most `side` pixels on its longest side, without the metadata of
-    /// the original such as where a photo was taken: a JPEG unless pixels of it let something
-    /// through, then a PNG, and smaller until it fits the bytes that the runtime keeps for one.
     private static func encoded(_ source: CGImageSource, side: Int, alpha: Bool) -> Data? {
         var side = side
         var png = alpha
@@ -73,7 +66,6 @@ public enum AgentPicture {
         return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 
-    /// Whether every pixel of `image` covers what is behind it.
     private static func opaque(_ image: CGImage) -> Bool {
         let (width, height) = (image.width, image.height)
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
@@ -89,7 +81,7 @@ public enum AgentPicture {
     static func upright(_ source: CGImageSource, side: Int) -> CGImage? {
         CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: side,
-            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true,
         ] as CFDictionary)
     }
 }

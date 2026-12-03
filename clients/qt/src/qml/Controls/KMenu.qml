@@ -5,9 +5,9 @@ import QtQuick.Controls.Basic
 Menu {
     id: root
 
-    property Component mark: null
-    property string hint: ""
-    property bool available: true
+    final property Component mark: null
+    final property string hint: ""
+    final property bool available: true
     property real minimumWidth: 200
     readonly property real widestItem: {
         let widest = 0
@@ -17,7 +17,6 @@ Menu {
     }
 
     function popupFor(item: Item, position: point): void {
-        // Keyboard context menus have no cursor position on Windows, so anchor below the item.
         popup(item.mapToItem(parent, item.contains(position) ? position : Qt.point(0, item.height + 4)))
     }
 

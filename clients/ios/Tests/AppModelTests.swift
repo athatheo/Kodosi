@@ -50,6 +50,20 @@ struct AppModelTests {
         #expect(model.account.deletionPage == nil)
     }
 
+    @Test func `the notebook of the phone is known whatever the sign-in does`() throws {
+        try deliver("auth.required", userId: nil, epoch: 0)
+        try deliver("notes.state", userId: nil, epoch: 0, ["notebook": 1])
+        #expect(model.notes.notebook == 1)
+        try deliver("auth.finalizing")
+        try deliver("notes.state", ["notebook": 2])
+        #expect(model.notes.notebook == 2, "the notebook of the account is known before the sign-in is confirmed")
+        try deliver("auth.ready", ["userId": "user-1", "enrolled": true])
+        try deliver("auth.required", userId: nil, epoch: 2, ["reason": "signedOut"])
+        #expect(model.notes.notebook == 2)
+        try deliver("notes.state", userId: nil, epoch: 2)
+        #expect(model.notes.notebook == nil)
+    }
+
     @Test func `newer account epoch clears earlier state`() throws {
         try deliver("auth.ready", ["userId": "user-1", "enrolled": true])
         try deliver("sessions.snapshot", ["sessions": [session(id: "s1")]])
@@ -97,6 +111,14 @@ struct AppModelTests {
         #expect(sent.all("app.presence").compactMap { $0["state"] as? String } == ["kodosi", "away", "away", "kodosi"])
     }
 
+    @Test func `each runtime connection hears that the phone is on the screen, and nothing goes before it is ready`() throws {
+        let ready: [String: Any] = ["protocolVersion": RuntimeHandle.expectedProtocolVersion, "awaySeconds": 180]
+        model.sceneChanged(to: .active)
+        try deliver("system.ready", ready)
+        try deliver("system.ready", ready)
+        #expect(sent.all("session.visible").map { $0["onScreen"] as? Bool } == [true, true])
+    }
+
     private func session(id: String) -> [String: Any] {
         [
             "id": id, "incarnationId": "\(id)-1", "kind": "remote", "program": "claude",
@@ -107,7 +129,6 @@ struct AppModelTests {
 }
 
 extension CommandSink {
-    /// Assumes all commands in the test are sent on `@MainActor`.
     func transport(_ answer: @escaping @MainActor (Data) -> Int32?) {
         transport = { data in MainActor.assumeIsolated { answer(data) } }
     }

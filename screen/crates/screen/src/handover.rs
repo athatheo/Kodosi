@@ -1,13 +1,4 @@
-//! Mach messages between the programs of Kodosi on a Mac.
-//!
-//! The host hands the helper its end of the link in one kind of message, and Kodosi's app vouches
-//! in another kind that the person at the computer just turned the sharing on, so that the helper
-//! asks them only then.
-//!
-//! The kernel stamps each Mach message with the audit token of the program that sent it, so the
-//! host learns which program asks and the helper learns which program answers. A Unix socket
-//! cannot say who holds it: its peer is the process that last used it, which may since have run
-//! another program while a child that it started keeps the socket.
+//! Unlike Unix socket peer credentials, a Mach message's audit token identifies its sender.
 
 use std::{
     ffi::{CString, c_char, c_int},
@@ -27,28 +18,22 @@ const SEND: i32 = 0x1;
 const RECEIVE: i32 = 0x2;
 const SEND_TIMEOUT: i32 = 0x10;
 const RECEIVE_TIMEOUT: i32 = 0x100;
-/// `MACH_RCV_TRAILER_ELEMENTS(MACH_RCV_TRAILER_AUDIT)` in the default trailer format.
 const WITH_AUDIT_TOKEN: i32 = 3 << 24;
 const RIGHT_RECEIVE: u32 = 1;
 const COPY_SEND: u32 = 19;
 const MAKE_SEND_ONCE: u32 = 21;
-/// A send right as a message carries it, from `MACH_MSG_TYPE_MOVE_SEND`.
 const PORT_SEND: u8 = 17;
 const COMPLEX: u32 = 0x8000_0000;
 const PORT_DESCRIPTOR: u8 = 0;
-/// The two kinds of exchange, in each message's id, so that neither answer counts as the other.
 const LINK: i32 = 0x4b53_4c4b;
 const VOUCH: i32 = 0x4b53_564f;
-/// Any program can list the names of the bootstrap namespace, so a vouch's name is no secret:
-/// the helper proves with these bytes, which reach it only through the host, that the host
-/// passed the vouch to it.
+/// Any program can list bootstrap names, so this secret proves the host handed over the vouch.
 const SECRET: usize = 32;
 const VOUCH_PREFIX: &str = "com.kodosi.screen.vouch.";
 #[cfg(feature = "host")]
 const MOVE_SEND: u8 = 17;
 #[cfg(feature = "host")]
 const MOVE_SEND_ONCE: u32 = 18;
-/// A send-once right as a message carries it.
 #[cfg(feature = "host")]
 const PORT_SEND_ONCE: u32 = 18;
 #[cfg(feature = "host")]
@@ -80,8 +65,6 @@ unsafe extern "C" {
     fn fileport_makefd(port: Port) -> c_int;
 }
 
-/// The program that sent a Mach message, as the kernel saw it then; it stays valid only while
-/// that program runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct AuditToken(pub(crate) [u32; 8]);
 
@@ -106,7 +89,6 @@ struct PortDescriptor {
     kind: u8,
 }
 
-/// The host's answer: the helper's end of the link, as a port that stands for it.
 #[repr(C)]
 #[derive(Default)]
 struct Handed {
@@ -115,7 +97,6 @@ struct Handed {
     link: PortDescriptor,
 }
 
-/// The helper's ask for a vouch.
 #[repr(C)]
 #[derive(Default)]
 struct VouchAsk {
@@ -140,7 +121,6 @@ struct Received<T> {
     trailer: AuditTrailer,
 }
 
-/// A port that receives, which goes with its last right.
 struct Receiver(Port);
 
 impl Receiver {
@@ -160,12 +140,9 @@ impl Drop for Receiver {
     }
 }
 
-/// A name in this session's bootstrap namespace at which one helper takes the host's end of a
-/// link, or a vouch of the app. The name goes away with it.
 #[cfg(feature = "host")]
 pub(crate) struct Offer(Receiver);
 
-/// A program that asked, and the right to answer it once, which goes with it.
 #[cfg(feature = "host")]
 struct Ask<T> {
     answer: Port,
@@ -177,7 +154,7 @@ struct Ask<T> {
 impl<T> Drop for Ask<T> {
     fn drop(&mut self) {
         if self.answer != 0 {
-            // SAFETY: this task holds the right to answer.
+            // SAFETY: this task holds the send-once right in `self.answer`.
             unsafe { mach_port_deallocate(task(), self.answer) };
         }
     }
@@ -195,8 +172,6 @@ impl Offer {
         Ok(Self(Receiver(port)))
     }
 
-    /// Hands `link` to the first program that asks and that `signer` trusts. The others hear
-    /// nothing, and the link waits until `limit` for one.
     pub(crate) fn hand(self, link: OwnedFd, limit: Duration, signer: &Signer) -> io::Result<()> {
         let deadline = Instant::now() + limit;
         loop {
@@ -207,8 +182,6 @@ impl Offer {
         }
     }
 
-    /// Vouches once, to the first program that asks with `secret` and that `signer` trusts. The
-    /// others hear nothing, and the vouch waits until `limit` for one.
     fn vouch(self, secret: &[u8; SECRET], limit: Duration, signer: &Signer) -> io::Result<()> {
         let deadline = Instant::now() + limit;
         loop {
@@ -234,7 +207,7 @@ impl Offer {
                     )
                 };
                 if sent != SUCCESS {
-                    // SAFETY: the message did not go, so this task still holds the right.
+                    // SAFETY: the message was not sent, so this task still holds the right.
                     unsafe { mach_port_deallocate(task(), vouched.remote) };
                 }
                 return checked(sent, "vouch");
@@ -242,13 +215,11 @@ impl Offer {
         }
     }
 
-    /// The next ask of `kind`, whose message is a `T`.
     fn next_ask<T: Default>(&self, deadline: Instant, kind: i32) -> io::Result<Ask<T>> {
         loop {
             let mut asked = Received::<T>::default();
             let message = (&raw mut asked.message).cast::<Header>();
-            // SAFETY: the buffer holds `receive_size` bytes and starts with a header, and a
-            // message that does not fit is dropped.
+            // SAFETY: the buffer holds `receive_size` bytes and starts with a header.
             let heard = unsafe {
                 mach_msg(
                     message,
@@ -282,16 +253,12 @@ impl Offer {
                     asked: asked.message,
                 });
             }
-            // SAFETY: a message that this task received, which nothing uses afterwards.
+            // SAFETY: this task received the message, and nothing uses it afterwards.
             unsafe { mach_msg_destroy(message) };
         }
     }
 }
 
-/// Kodosi's app vouches that the person at the computer just turned the sharing on.
-///
-/// The helper that the host then starts or links with takes the vouch once, until `limit`, as a
-/// program of the team. Returns what the host passes to the helper.
 #[cfg(feature = "host")]
 pub fn vouch(limit: Duration) -> io::Result<String> {
     let signer =
@@ -347,7 +314,7 @@ fn answer(mut ask: Ask<Header>, link: OwnedFd) -> io::Result<()> {
         )
     };
     if sent != SUCCESS {
-        // SAFETY: the message did not go, so this task still holds both rights.
+        // SAFETY: the message was not sent, so this task still holds both rights.
         unsafe {
             mach_port_deallocate(task(), port);
             mach_port_deallocate(task(), handed.header.remote);
@@ -356,8 +323,6 @@ fn answer(mut ask: Ask<Header>, link: OwnedFd) -> io::Result<()> {
     checked(sent, "hand over the link")
 }
 
-/// Asks the host that registered `name` for its end of the link, and takes it when `signer`
-/// trusts the program that hands it over.
 pub fn take(name: &str, limit: Duration, signer: &Signer) -> io::Result<OwnedFd> {
     let (link, sender) = taken(name, limit)?;
     if signer.trusts(&sender) {
@@ -385,7 +350,7 @@ fn taken(name: &str, limit: Duration) -> io::Result<(OwnedFd, AuditToken)> {
         && message.link.disposition == PORT_SEND
         && handed.trailer.size >= size::<AuditTrailer>();
     if !whole {
-        // SAFETY: a message that this task received, which nothing uses afterwards.
+        // SAFETY: this task received the message, and nothing uses it afterwards.
         unsafe { mach_msg_destroy(&raw mut handed.message.header) };
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -393,7 +358,7 @@ fn taken(name: &str, limit: Duration) -> io::Result<(OwnedFd, AuditToken)> {
         ));
     }
     let port = message.link.name;
-    // SAFETY: the message carried a send right to `port`, which this task then lets go.
+    // SAFETY: the message carried a send right to `port`, which this task deallocates once.
     let (fd, problem) = unsafe {
         let fd = fileport_makefd(port);
         let problem = (fd < 0).then(io::Error::last_os_error);
@@ -408,8 +373,6 @@ fn taken(name: &str, limit: Duration) -> io::Result<(OwnedFd, AuditToken)> {
     Ok((link, AuditToken(handed.trailer.audit)))
 }
 
-/// Takes the vouch of Kodosi's app that `vouch` names, when `signer` trusts the program that
-/// gives it.
 pub fn vouched(vouch: &str, limit: Duration, signer: &Signer) -> io::Result<()> {
     let refused = || io::Error::new(io::ErrorKind::InvalidInput, "no vouch of Kodosi's app");
     let (name, secret) = vouch.split_once('/').ok_or_else(refused)?;
@@ -432,22 +395,15 @@ pub fn vouched(vouch: &str, limit: Duration, signer: &Signer) -> io::Result<()> 
         && answer.message.id == VOUCH
         && answer.trailer.size >= size::<AuditTrailer>();
     if !whole {
-        // SAFETY: a message that this task received, which nothing uses afterwards.
+        // SAFETY: this task received the message, and nothing uses it afterwards.
         unsafe { mach_msg_destroy(&raw mut answer.message) };
         return Err(refused());
     }
-    if signer.trusts(&AuditToken(answer.trailer.audit)) {
-        Ok(())
-    } else {
-        Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "another program vouched",
-        ))
-    }
+    signer
+        .trusts(&AuditToken(answer.trailer.audit))
+        .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "another program vouched"))
 }
 
-/// Sends `ask`, a message that starts with its header, to the program that registered `name`,
-/// and returns that program's answer, a `T`.
 fn asked<A, T: Default>(name: &str, mut ask: A, limit: Duration) -> io::Result<Received<T>> {
     let name = CString::new(name).map_err(io::Error::other)?;
     let mut service = 0;
@@ -456,8 +412,7 @@ fn asked<A, T: Default>(name: &str, mut ask: A, limit: Duration) -> io::Result<R
     checked(found, "find the program that offers")?;
     let answers = Receiver::new()?;
     let header = (&raw mut ask).cast::<Header>();
-    // SAFETY: every ask starts with its header, and `ask` is a whole message of `send_size`
-    // bytes.
+    // SAFETY: each ask type begins with a `Header`, and `ask` is `size::<A>()` bytes long.
     let sent = unsafe {
         (*header).bits = COPY_SEND | (MAKE_SEND_ONCE << 8);
         (*header).size = size::<A>();
@@ -477,8 +432,7 @@ fn asked<A, T: Default>(name: &str, mut ask: A, limit: Duration) -> io::Result<R
     unsafe { mach_port_deallocate(task(), service) };
     checked(sent, "ask the program that offers")?;
     let mut answer = Received::<T>::default();
-    // SAFETY: the buffer holds `receive_size` bytes and starts with a header, and a message that
-    // does not fit is dropped.
+    // SAFETY: the buffer holds `receive_size` bytes and starts with a header.
     let heard = unsafe {
         mach_msg(
             (&raw mut answer.message).cast::<Header>(),
@@ -513,7 +467,7 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-/// Compares in the same time whatever the bytes are.
+/// Runs in constant time, so the timing reveals nothing about the secret.
 #[cfg(feature = "host")]
 fn same(one: &[u8; SECRET], other: &[u8; SECRET]) -> bool {
     one.iter()
@@ -523,7 +477,7 @@ fn same(one: &[u8; SECRET], other: &[u8; SECRET]) -> bool {
 }
 
 fn task() -> Port {
-    // SAFETY: the system sets the task's own port before `main`, and never changes it.
+    // SAFETY: the system sets `mach_task_self_` before `main` and does not change it afterwards.
     unsafe { mach_task_self_ }
 }
 
@@ -540,11 +494,7 @@ fn millis(limit: Duration) -> u32 {
 }
 
 fn checked(result: i32, doing: &str) -> io::Result<()> {
-    if result == SUCCESS {
-        Ok(())
-    } else {
-        Err(failed(result, doing))
-    }
+    (result == SUCCESS).ok_or_else(|| failed(result, doing))
 }
 
 fn failed(result: i32, doing: &str) -> io::Error {
@@ -560,7 +510,6 @@ mod tests {
 
     use super::*;
 
-    /// A team that did not sign these tests, which run as development builds.
     const TEAM: &str = "ABCDE12345";
 
     fn offer(test: &str) -> (String, Offer) {

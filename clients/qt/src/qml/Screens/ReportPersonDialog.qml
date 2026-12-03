@@ -36,14 +36,13 @@ KDialog {
             root.received = true;
             receivedTimer.restart();
         }
-        function onReportFailed(message) {
+        function onReportFailed(message: string) {
             root.failure = message;
             failureNote.Accessible.announce(message);
         }
     }
     Timer { id: receivedTimer; interval: 6000; onTriggered: root.received = false }
-    // Wrap DialogButtonBox in an Item so accepting does not auto-close the dialog while the
-    // report request is in flight.
+    // A DialogButtonBox set directly as the footer closes the dialog on accept, before the report request ends.
     footer: Item {
         implicitWidth: reportButtons.implicitWidth
         implicitHeight: reportButtons.implicitHeight
@@ -113,6 +112,7 @@ KDialog {
                 placeholderTextColor: KodosiTheme.inkFaint
                 selectionColor: KodosiTheme.accent
                 selectedTextColor: KodosiTheme.accentInk
+                font.family: KodosiTheme.fontFamily
                 font.pixelSize: KodosiTheme.fontBody
                 background: null
                 objectName: "panel.people.report.note"

@@ -50,20 +50,16 @@
         <translation>Ρωτά πριν αλλάξει αρχεία ή εκτελέσει εντολές.</translation>
     </message>
     <message>
-        <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
-        <translation>Ένας έλεγχος ασφαλείας εγκρίνει ό,τι είναι ασφαλές και σας ρωτά για τα υπόλοιπα. Ο έλεγχος καταναλώνει tokens.</translation>
+        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
+        <translation>Προχωρά όταν είναι ασφαλές, αλλιώς σας ρωτά. Καταναλώνει επιπλέον tokens.</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>Δουλεύει μόνος του σε αυτόν τον φάκελο και σας ρωτά για τα υπόλοιπα.</translation>
+        <source>Works on its own and asks before anything it cannot undo.</source>
+        <translation>Δουλεύει μόνος του και ρωτά πριν από οτιδήποτε δεν αναιρείται.</translation>
     </message>
     <message>
-        <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
-        <translation>Επεξεργάζεται αρχεία και εκτελεί ασφαλείς εντολές μόνος του, και ρωτά πριν από ό,τι δεν αναιρείται.</translation>
-    </message>
-    <message>
-        <source>Accepts its own actions, except what you denied.</source>
-        <translation>Εγκρίνει τις ενέργειές του, εκτός από όσα έχετε απαγορεύσει.</translation>
+        <source>Goes ahead on its own, except what you blocked.</source>
+        <translation>Προχωρά μόνος του, εκτός από όσα έχετε μπλοκάρει.</translation>
     </message>
     <message>
         <source>Quiet</source>
@@ -82,12 +78,12 @@
         <translation>Δείχνει λιγότερα από τη δουλειά του.</translation>
     </message>
     <message>
-        <source>Shows each step of its work in full.</source>
-        <translation>Δείχνει αναλυτικά κάθε βήμα της δουλειάς του.</translation>
+        <source>Shows every step in full.</source>
+        <translation>Δείχνει αναλυτικά κάθε βήμα.</translation>
     </message>
     <message>
-        <source>Shows its work as the agent is set up.</source>
-        <translation>Δείχνει τη δουλειά του όπως είναι ρυθμισμένος ο agent.</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>Χρησιμοποιεί τη ρύθμιση του ίδιου του agent.</translation>
     </message>
     <message>
         <source>New sessions start with these. What you choose in the launcher changes them too.</source>
@@ -124,6 +120,18 @@
     <message>
         <source>Answers faster and costs more.</source>
         <translation>Απαντά πιο γρήγορα και κοστίζει περισσότερο.</translation>
+    </message>
+    <message>
+        <source>Opens in</source>
+        <translation>Ανοίγει σε</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Τερματικό</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Συνομιλία</translation>
     </message>
 </context>
 <context>
@@ -309,16 +317,8 @@
         <translation>Ανοίγει σε</translation>
     </message>
     <message>
-        <source>Its own app runs in the terminal.</source>
-        <translation>Η δική του εφαρμογή τρέχει στο τερματικό.</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>Συνομιλία</translation>
-    </message>
-    <message>
-        <source>It works in the chat, in a conversation of its own.</source>
-        <translation>Δουλεύει στη συνομιλία, σε δική του συζήτηση.</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -341,32 +341,28 @@
         <translation>Δεν ρωτά ποτέ και εκτελεί κάθε εντολή με τα δικαιώματά σας.</translation>
     </message>
     <message>
-        <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
-        <translation>Ένας έλεγχος ασφαλείας εγκρίνει ό,τι είναι ασφαλές και σας ρωτά για τα υπόλοιπα. Ο έλεγχος καταναλώνει tokens.</translation>
+        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
+        <translation>Προχωρά όταν είναι ασφαλές, αλλιώς σας ρωτά. Καταναλώνει επιπλέον tokens.</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>Δουλεύει μόνος του σε αυτόν τον φάκελο και σας ρωτά για τα υπόλοιπα.</translation>
+        <source>Works on its own and asks before anything it cannot undo.</source>
+        <translation>Δουλεύει μόνος του και ρωτά πριν από οτιδήποτε δεν αναιρείται.</translation>
     </message>
     <message>
-        <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
-        <translation>Επεξεργάζεται αρχεία και εκτελεί ασφαλείς εντολές μόνος του, και ρωτά πριν από ό,τι δεν αναιρείται.</translation>
-    </message>
-    <message>
-        <source>Accepts its own actions, except what you denied.</source>
-        <translation>Εγκρίνει τις ενέργειές του, εκτός από όσα έχετε απαγορεύσει.</translation>
+        <source>Goes ahead on its own, except what you blocked.</source>
+        <translation>Προχωρά μόνος του, εκτός από όσα έχετε μπλοκάρει.</translation>
     </message>
     <message>
         <source>Shows less of its work.</source>
         <translation>Δείχνει λιγότερα από τη δουλειά του.</translation>
     </message>
     <message>
-        <source>Shows its work as the agent is set up.</source>
-        <translation>Δείχνει τη δουλειά του όπως είναι ρυθμισμένος ο agent.</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>Χρησιμοποιεί τη ρύθμιση του ίδιου του agent.</translation>
     </message>
     <message>
-        <source>Shows each step of its work in full.</source>
-        <translation>Δείχνει αναλυτικά κάθε βήμα της δουλειάς του.</translation>
+        <source>Shows every step in full.</source>
+        <translation>Δείχνει αναλυτικά κάθε βήμα.</translation>
     </message>
     <message>
         <source>Fast mode</source>
@@ -449,28 +445,28 @@
         <translation>Λήψη</translation>
     </message>
     <message>
-        <source>Kodosi Browser starts again when you change one of these, and its open pages load again.</source>
-        <translation>Το Kodosi Browser ξεκινά ξανά όταν αλλάζετε μία από αυτές τις ρυθμίσεις, και οι ανοιχτές σελίδες του φορτώνουν ξανά.</translation>
+        <source>Changing these restarts Kodosi Browser and reloads its pages.</source>
+        <translation>Αν τις αλλάξετε, το Kodosi Browser ξεκινά ξανά και φορτώνει ξανά τις σελίδες του.</translation>
     </message>
     <message>
         <source>Form predictions from Google</source>
         <translation>Προβλέψεις φορμών από την Google</translation>
     </message>
     <message>
-        <source>Sends Google a code of each form to learn what its fields are for</source>
-        <translation>Στέλνει στην Google έναν κωδικό κάθε φόρμας, για να μάθει σε τι χρησιμεύουν τα πεδία της</translation>
+        <source>Sends Google a code for each form to help fill it in</source>
+        <translation>Στέλνει στην Google έναν κωδικό για κάθε φόρμα, για να βοηθά στη συμπλήρωσή της</translation>
     </message>
     <message>
         <source>Cross-site cookies</source>
         <translation>Cookies μεταξύ ιστοτόπων</translation>
     </message>
     <message>
-        <source>Sites shown inside a page, such as YouTube or Google, know you there</source>
-        <translation>Οι ιστότοποι που εμφανίζονται μέσα σε μια σελίδα, όπως το YouTube ή η Google, σας αναγνωρίζουν εκεί</translation>
+        <source>Sites inside a page, like a YouTube video, recognize you</source>
+        <translation>Οι ιστότοποι μέσα σε μια σελίδα, όπως ένα βίντεο YouTube, σας αναγνωρίζουν</translation>
     </message>
     <message>
-        <source>Sites then know you in your private sessions on this computer. Passkeys and sign-ins bound to a device stay in their own browser.</source>
-        <translation>Οι ιστότοποι θα σας αναγνωρίζουν στις ιδιωτικές συνεδρίες σας σε αυτόν τον υπολογιστή. Τα passkeys και οι συνδέσεις που δεσμεύονται σε συσκευή μένουν στον δικό τους browser.</translation>
+        <source>After you copy, sites recognize you in your private sessions on this computer. Passkeys stay in their own browser.</source>
+        <translation>Μετά την αντιγραφή, οι ιστότοποι σας αναγνωρίζουν στις ιδιωτικές συνεδρίες σας σε αυτόν τον υπολογιστή. Τα passkeys μένουν στον δικό τους browser.</translation>
     </message>
     <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
@@ -524,8 +520,8 @@
         <translation>Αφαίρεση όλων</translation>
     </message>
     <message>
-        <source>Sites forget you in your private sessions on this computer. Their open pages load again.</source>
-        <translation>Οι ιστότοποι σας ξεχνούν στις ιδιωτικές συνεδρίες σας σε αυτόν τον υπολογιστή. Οι ανοιχτές σελίδες τους φορτώνουν ξανά.</translation>
+        <source>Sites forget you in your private sessions on this computer, and open pages reload.</source>
+        <translation>Οι ιστότοποι σας ξεχνούν στις ιδιωτικές συνεδρίες σας σε αυτόν τον υπολογιστή, και οι ανοιχτές σελίδες φορτώνουν ξανά.</translation>
     </message>
 </context>
 <context>
@@ -998,11 +994,11 @@
     </message>
     <message>
         <source>Context: %1% used</source>
-        <translation>Πλαίσιο: %1% σε χρήση</translation>
+        <translation>Συμφραζόμενα: %1% σε χρήση</translation>
     </message>
     <message>
         <source>%1% context</source>
-        <translation>%1% πλαισίου</translation>
+        <translation>%1% συμφραζομένων</translation>
     </message>
     <message>
         <source>%1 %2%</source>
@@ -1027,6 +1023,14 @@
         <source>Settings</source>
         <translation>Ρυθμίσεις</translation>
     </message>
+    <message>
+        <source>AI credits: %1</source>
+        <translation>Πιστώσεις AI: %1</translation>
+    </message>
+    <message>
+        <source>Limit for this conversation: %1</source>
+        <translation>Όριο για αυτή τη συνομιλία: %1</translation>
+    </message>
 </context>
 <context>
     <name>ChatHandOff</name>
@@ -1044,6 +1048,42 @@
     <message>
         <source>Hand off</source>
         <translation>Παράδοση</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPictureViewer</name>
+    <message>
+        <source>Copied</source>
+        <translation>Αντιγράφηκε</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Εικόνα</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <comment>the place of a picture among the chat&apos;s pictures</comment>
+        <translation>%1 από %2</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>Προηγούμενη εικόνα</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>Επόμενη εικόνα</translation>
+    </message>
+    <message>
+        <source>Copy picture</source>
+        <translation>Αντιγραφή εικόνας</translation>
+    </message>
+    <message>
+        <source>Save picture…</source>
+        <translation>Αποθήκευση εικόνας…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Κλείσιμο</translation>
     </message>
 </context>
 <context>
@@ -1379,6 +1419,21 @@
         <source>Nothing matches.</source>
         <translation>Δεν βρέθηκε τίποτα.</translation>
     </message>
+    <message>
+        <source>My notes</source>
+        <translation>Οι σημειώσεις μου</translation>
+    </message>
+</context>
+<context>
+    <name>ContextMeter</name>
+    <message>
+        <source>Context window</source>
+        <translation>Παράθυρο συμφραζομένων</translation>
+    </message>
+    <message>
+        <source>Model&apos;s own window</source>
+        <translation>Παράθυρο του μοντέλου</translation>
+    </message>
 </context>
 <context>
     <name>CopyAction</name>
@@ -1465,8 +1520,8 @@
         <translation>Έγκριση αυτού του υπολογιστή</translation>
     </message>
     <message>
-        <source>A device that you use must approve this computer one time.</source>
-        <translation>Μια συσκευή που χρησιμοποιείτε πρέπει να εγκρίνει αυτόν τον υπολογιστή μία φορά.</translation>
+        <source>One of your devices must approve this computer once.</source>
+        <translation>Μία από τις συσκευές σας πρέπει να εγκρίνει αυτόν τον υπολογιστή μία φορά.</translation>
     </message>
     <message>
         <source>QR code of this code</source>
@@ -1621,8 +1676,8 @@
         <translation>Έγκριση της συσκευής %1;</translation>
     </message>
     <message>
-        <source>It can then use all your sessions, projects and friends. Approve it only if you hold that device.</source>
-        <translation>Θα μπορεί έπειτα να χρησιμοποιεί όλες τις συνεδρίες, τα έργα και τους φίλους σας. Εγκρίνετέ την μόνο αν κρατάτε αυτή τη συσκευή.</translation>
+        <source>It gets all your sessions, projects and friends. Approve it only if you have that device with you.</source>
+        <translation>Αποκτά όλες τις συνεδρίες, τα έργα και τους φίλους σας. Εγκρίνετέ τη μόνο αν έχετε αυτή τη συσκευή μαζί σας.</translation>
     </message>
     <message>
         <source>Make a new recovery key?</source>
@@ -1665,8 +1720,8 @@
         <translation>Νέα αρχή</translation>
     </message>
     <message>
-        <source>Scan or type this code on a device that you use</source>
-        <translation>Σαρώστε ή πληκτρολογήστε αυτόν τον κωδικό σε μια συσκευή που χρησιμοποιείτε</translation>
+        <source>Scan or type this code on one of your devices</source>
+        <translation>Σαρώστε ή πληκτρολογήστε αυτόν τον κωδικό σε μία από τις συσκευές σας</translation>
     </message>
     <message>
         <source>On that device, open Settings and choose Add a device.</source>
@@ -1697,12 +1752,12 @@
         <translation>Το κλειδί ανάκτησης παύει να λειτουργεί. Μπορείτε να δημιουργήσετε νέο.</translation>
     </message>
     <message>
-        <source>It loses your account and the sessions shared with you. If it was lost or stolen, also make a new recovery key.</source>
-        <translation>Χάνει τον λογαριασμό σας και τις συνεδρίες που μοιράζονται μαζί σας. Αν χάθηκε ή κλάπηκε, δημιουργήστε και νέο κλειδί ανάκτησης.</translation>
+        <source>It loses access until you approve it again. Kodosi does not undo what it already did. If it was lost or stolen, also make a new recovery key.</source>
+        <translation>Χάνει την πρόσβαση μέχρι να την εγκρίνετε ξανά. Το Kodosi δεν αναιρεί όσα έχει ήδη κάνει. Αν χάθηκε ή κλάπηκε, δημιουργήστε και νέο κλειδί ανάκτησης.</translation>
     </message>
     <message>
-        <source>It loses your account and the sessions shared with you.</source>
-        <translation>Χάνει τον λογαριασμό σας και τις συνεδρίες που μοιράζονται μαζί σας.</translation>
+        <source>It loses access until you approve it again. Kodosi does not undo what it already did.</source>
+        <translation>Χάνει την πρόσβαση μέχρι να την εγκρίνετε ξανά. Το Kodosi δεν αναιρεί όσα έχει ήδη κάνει.</translation>
     </message>
 </context>
 <context>
@@ -1716,8 +1771,8 @@
         <translation>Σελίδες</translation>
     </message>
     <message>
-        <source>When off, the text fits the canvas</source>
-        <translation>Όταν είναι ανενεργό, το κείμενο προσαρμόζεται στο canvas</translation>
+        <source>Shows documents as printed pages</source>
+        <translation>Δείχνει τα έγγραφα ως τυπωμένες σελίδες</translation>
     </message>
     <message>
         <source>Dark pages</source>
@@ -1744,8 +1799,8 @@
         <translation>Προβολή κειμένου</translation>
     </message>
     <message>
-        <source>When a viewer is off, you save a copy of its files or open them in their own app.</source>
-        <translation>Όταν μια προβολή είναι ανενεργή, αποθηκεύετε αντίγραφο των αρχείων της ή τα ανοίγετε στη δική τους εφαρμογή.</translation>
+        <source>Files whose viewer is off can be saved or opened in their own app.</source>
+        <translation>Τα αρχεία των οποίων η προβολή είναι ανενεργή μπορείτε να τα αποθηκεύσετε ή να τα ανοίξετε στη δική τους εφαρμογή.</translation>
     </message>
     <message>
         <source>PDF viewer</source>
@@ -1833,8 +1888,8 @@
         <translation>Χρήση του Dosi</translation>
     </message>
     <message>
-        <source>Off removes Dosi from this computer.</source>
-        <translation>Η απενεργοποίηση αφαιρεί το Dosi από αυτόν τον υπολογιστή.</translation>
+        <source>On this computer</source>
+        <translation>Σε αυτόν τον υπολογιστή</translation>
     </message>
     <message>
         <source>Account</source>
@@ -1941,8 +1996,8 @@
         <translation>Πλήρης πρόσβαση</translation>
     </message>
     <message>
-        <source>Dosi uses every tool of its agent and does not ask first.</source>
-        <translation>Το Dosi χρησιμοποιεί κάθε εργαλείο του agent του και δεν ρωτά πρώτα.</translation>
+        <source>Dosi uses all its agent&apos;s tools without asking.</source>
+        <translation>Το Dosi χρησιμοποιεί όλα τα εργαλεία του agent του χωρίς να ρωτά.</translation>
     </message>
 </context>
 <context>
@@ -2489,10 +2544,6 @@
         <source>Effort</source>
         <translation>Ένταση σκέψης</translation>
     </message>
-    <message>
-        <source>Auto</source>
-        <translation>Αυτόματο</translation>
-    </message>
 </context>
 <context>
     <name>GeneralSettings</name>
@@ -2513,8 +2564,8 @@
         <translation>Σας περιμένει</translation>
     </message>
     <message>
-        <source>Kodosi keeps your sign-in in the keychain (Secret Service).</source>
-        <translation>Το Kodosi κρατά τη σύνδεσή σας στην κλειδοθήκη (Secret Service).</translation>
+        <source>Kodosi keeps your sign-in in the system keychain.</source>
+        <translation>Το Kodosi κρατά τη σύνδεσή σας στην κλειδοθήκη του συστήματος.</translation>
     </message>
     <message>
         <source>Kodosi keeps your sign-in in private files in %1.</source>
@@ -2605,12 +2656,12 @@
         <translation>Γλώσσα</translation>
     </message>
     <message>
-        <source>Quit Kodosi and open it again to show %1.</source>
+        <source>Quit and reopen Kodosi to switch to %1.</source>
         <translation>Κλείστε και ανοίξτε ξανά το Kodosi για αλλαγή σε %1.</translation>
     </message>
     <message>
-        <source>Kodosi shows the language of your system, or the one that you choose here.</source>
-        <translation>Το Kodosi εμφανίζεται στη γλώσσα του συστήματός σας ή σε αυτή που επιλέγετε εδώ.</translation>
+        <source>Kodosi uses the language of your system unless you choose another.</source>
+        <translation>Το Kodosi χρησιμοποιεί τη γλώσσα του συστήματός σας, εκτός αν επιλέξετε άλλη.</translation>
     </message>
     <message>
         <source>Same as the system</source>
@@ -2637,8 +2688,8 @@
         <translation>Αυτόματη ενημέρωση</translation>
     </message>
     <message>
-        <source>Kodosi installs updates by itself while nobody uses it.</source>
-        <translation>Το Kodosi εγκαθιστά τις ενημερώσεις μόνο του όταν κανείς δεν το χρησιμοποιεί.</translation>
+        <source>Kodosi installs updates while nobody is using it.</source>
+        <translation>Το Kodosi εγκαθιστά ενημερώσεις όταν κανείς δεν το χρησιμοποιεί.</translation>
     </message>
     <message>
         <source>Kodosi installs updates when you restart it.</source>
@@ -2649,32 +2700,32 @@
         <translation>Ειδοποιήσεις</translation>
     </message>
     <message>
-        <source>When an agent waits for you, finishes or fails</source>
-        <translation>Όταν ένας agent σας περιμένει, τελειώνει ή αποτυγχάνει</translation>
+        <source>When an agent needs you, finishes or fails</source>
+        <translation>Όταν ένας agent σας χρειάζεται, τελειώνει ή αποτυγχάνει</translation>
     </message>
     <message>
         <source>Open the canvas by itself</source>
         <translation>Αυτόματο άνοιγμα του canvas</translation>
     </message>
     <message>
-        <source>The canvas opens when the agent shows something on it. A change of a file or the browser on it opens it too, unless you closed it.</source>
-        <translation>Το canvas ανοίγει όταν ο agent δείχνει κάτι σε αυτό. Το ανοίγει επίσης μια αλλαγή σε ένα αρχείο ή στον browser του, εκτός αν το κλείσατε.</translation>
+        <source>The canvas opens when an agent shows or changes something on it, unless you closed it.</source>
+        <translation>Το canvas ανοίγει όταν ένας agent δείχνει ή αλλάζει κάτι σε αυτό, εκτός αν το κλείσατε.</translation>
     </message>
     <message>
-        <source>The canvas opens only when you open it. Its keys show what is new.</source>
-        <translation>Το canvas ανοίγει μόνο όταν το ανοίγετε εσείς. Τα κουμπιά του δείχνουν τι είναι νέο.</translation>
+        <source>You open the canvas yourself. Its keys show what is new.</source>
+        <translation>Ανοίγετε το canvas μόνοι σας. Τα κουμπιά του δείχνουν τι είναι νέο.</translation>
     </message>
     <message>
         <source>Quit Kodosi</source>
         <translation>Έξοδος από το Kodosi</translation>
     </message>
     <message>
-        <source>Your sessions keep running in the kodosi host command.</source>
-        <translation>Οι συνεδρίες σας συνεχίζουν να τρέχουν στην εντολή kodosi host.</translation>
+        <source>Your sessions keep running after Kodosi quits.</source>
+        <translation>Οι συνεδρίες σας συνεχίζουν να τρέχουν αφού κλείσει το Kodosi.</translation>
     </message>
     <message>
-        <source>Sessions stop. They start again when Kodosi opens.</source>
-        <translation>Οι συνεδρίες σταματούν. Ξεκινούν ξανά όταν ανοίξει το Kodosi.</translation>
+        <source>Your sessions stop until Kodosi opens again.</source>
+        <translation>Οι συνεδρίες σας σταματούν μέχρι να ανοίξει ξανά το Kodosi.</translation>
     </message>
     <message>
         <source>Quit</source>
@@ -2685,8 +2736,8 @@
         <translation>Οθόνη</translation>
     </message>
     <message>
-        <source>While someone watches, Kodosi shows who, with a way to stop.</source>
-        <translation>Όσο κάποιος παρακολουθεί, το Kodosi δείχνει ποιος είναι, με έναν τρόπο να το σταματήσετε.</translation>
+        <source>Kodosi shows who is watching and lets you stop it.</source>
+        <translation>Το Kodosi δείχνει ποιος παρακολουθεί και σας επιτρέπει να το σταματήσετε.</translation>
     </message>
     <message>
         <source>Let my other devices see and control this computer</source>
@@ -2727,6 +2778,10 @@
     <message>
         <source>These projects close for everyone in them: %1.</source>
         <translation>Αυτά τα έργα κλείνουν για όλους όσους είναι μέσα: %1.</translation>
+    </message>
+    <message>
+        <source>Your notes stay on this device.</source>
+        <translation>Οι σημειώσεις σας μένουν σε αυτή τη συσκευή.</translation>
     </message>
     <message>
         <source>The sessions on this computer keep running. You cannot undo this.</source>
@@ -2838,6 +2893,33 @@
     <message>
         <source>Add %1 to tasks</source>
         <translation>Προσθήκη του %1 στις εργασίες</translation>
+    </message>
+</context>
+<context>
+    <name>KeepRunningQuestion</name>
+    <message>
+        <source>Keep Kodosi running when you close the window?</source>
+        <translation>Να συνεχίσει να λειτουργεί το Kodosi όταν κλείνετε το παράθυρο;</translation>
+    </message>
+    <message>
+        <source>Keep running</source>
+        <translation>Συνέχιση λειτουργίας</translation>
+    </message>
+    <message>
+        <source>Quit Kodosi</source>
+        <translation>Έξοδος από το Kodosi</translation>
+    </message>
+    <message>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>Οι συνεδρίες σας συνεχίζουν να τρέχουν και το Kodosi μένει στο system tray.</translation>
+    </message>
+    <message>
+        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <translation>Αν τερματιστεί το Kodosi, οι συνεδρίες σας σταματούν και ξεκινούν ξανά όταν ανοίξει.</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>Μπορείτε να το αλλάξετε αργότερα στις Ρυθμίσεις.</translation>
     </message>
 </context>
 <context>
@@ -3075,10 +3157,25 @@
     </message>
 </context>
 <context>
-    <name>NotesSheet</name>
+    <name>Meter</name>
+    <message>
+        <source>Auto</source>
+        <translation>Αυτόματο</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>Κοστίζει περισσότερο με αυτό το μοντέλο.</translation>
+    </message>
+</context>
+<context>
+    <name>NotesWindow</name>
     <message>
         <source>My notes</source>
         <translation>Οι σημειώσεις μου</translation>
+    </message>
+    <message>
+        <source>Keep on top</source>
+        <translation>Διατήρηση σε πρώτο πλάνο</translation>
     </message>
 </context>
 <context>
@@ -4011,6 +4108,10 @@
         <translation>Αφαίρεση από το έργο</translation>
     </message>
     <message>
+        <source>Costs more with this model.</source>
+        <translation>Κοστίζει περισσότερο με αυτό το μοντέλο.</translation>
+    </message>
+    <message>
         <source>Only at start</source>
         <translation>Μόνο στην εκκίνηση</translation>
     </message>
@@ -4057,6 +4158,10 @@
     <message>
         <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
         <translation>Το %1 κρατά το μοντέλο, την ένταση σκέψης και τη γρήγορη λειτουργία και την επόμενη φορά που θα ξεκινήσει.</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>Παράθυρο συμφραζομένων</translation>
     </message>
 </context>
 <context>
@@ -4356,6 +4461,14 @@
         <source>Open devices</source>
         <translation>Άνοιγμα συσκευών</translation>
     </message>
+    <message>
+        <source>Sending %1 to %2</source>
+        <translation>Αποστολή του %1 στο %2</translation>
+    </message>
+    <message>
+        <source>%1 sent to %2</source>
+        <translation>Το %1 στάλθηκε στο %2</translation>
+    </message>
 </context>
 <context>
     <name>SettingsView</name>
@@ -4520,14 +4633,6 @@
     <message>
         <source>New project</source>
         <translation>Νέο έργο</translation>
-    </message>
-    <message>
-        <source>Approve this device to work together</source>
-        <translation>Εγκρίνετε αυτή τη συσκευή για να συνεργαστείτε</translation>
-    </message>
-    <message>
-        <source>Sign in to work together</source>
-        <translation>Συνδεθείτε για να συνεργαστείτε</translation>
     </message>
     <message>
         <source>%1 invited you</source>
@@ -4850,6 +4955,14 @@
         <translation>Μεγαλύτερο</translation>
     </message>
     <message>
+        <source>App font</source>
+        <translation>Γραμματοσειρά εφαρμογής</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Σύστημα</translation>
+    </message>
+    <message>
         <source>Keep terminals dark</source>
         <translation>Τερματικά πάντα σκουρόχρωμα</translation>
     </message>
@@ -4942,8 +5055,8 @@
         <translation>Εφαρμογή</translation>
     </message>
     <message>
-        <source>A session on a new branch gets its own folder. Kodosi removes a folder with no changes when its session ends.</source>
-        <translation>Μια συνεδρία σε νέο branch αποκτά δικό της φάκελο. Το Kodosi αφαιρεί έναν φάκελο χωρίς αλλαγές όταν τελειώνει η συνεδρία του.</translation>
+        <source>A session on a new branch gets its own folder. When the session ends, Kodosi deletes it if nothing changed.</source>
+        <translation>Μια συνεδρία σε νέο branch αποκτά δικό της φάκελο. Όταν τελειώσει η συνεδρία, το Kodosi τον διαγράφει αν δεν άλλαξε τίποτα.</translation>
     </message>
     <message>
         <source>Branch folders</source>
@@ -5020,6 +5133,33 @@
     <message>
         <source>Try again</source>
         <translation>Δοκιμάστε ξανά</translation>
+    </message>
+</context>
+<context>
+    <name>ViewQuestion</name>
+    <message>
+        <source>Terminal or chat?</source>
+        <translation>Τερματικό ή συνομιλία;</translation>
+    </message>
+    <message>
+        <source>Choose how %1 opens.</source>
+        <translation>Επιλέξτε πώς ανοίγει το %1.</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Τερματικό</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Συνομιλία</translation>
+    </message>
+    <message>
+        <source>Make this my default for every agent</source>
+        <translation>Να γίνει η προεπιλογή μου για όλους τους agents</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>Μπορείτε να το αλλάξετε αργότερα στις Ρυθμίσεις.</translation>
     </message>
 </context>
 <context>
@@ -5180,6 +5320,10 @@
         <source>Kodosi cannot read this picture.</source>
         <translation>Το Kodosi δεν μπορεί να διαβάσει αυτή την εικόνα.</translation>
     </message>
+    <message>
+        <source>Kodosi cannot read this file.</source>
+        <translation>Το Kodosi δεν μπορεί να διαβάσει αυτό το αρχείο.</translation>
+    </message>
 </context>
 <context>
     <name>kodosi::AppearanceModel</name>
@@ -5194,6 +5338,10 @@
     <message>
         <source>Text size settings could not be written. The previous choice remains active.</source>
         <translation>Η ρύθμιση μεγέθους κειμένου δεν αποθηκεύτηκε. Η προηγούμενη επιλογή παραμένει ενεργή.</translation>
+    </message>
+    <message>
+        <source>App font settings could not be written. The previous choice remains active.</source>
+        <translation>Η ρύθμιση γραμματοσειράς της εφαρμογής δεν αποθηκεύτηκε. Η προηγούμενη επιλογή παραμένει ενεργή.</translation>
     </message>
     <message>
         <source>Title settings could not be written. The previous choice remains active.</source>
@@ -5259,14 +5407,6 @@
     <message>
         <source>Kodosi got a canvas answer it cannot read.</source>
         <translation>Το Kodosi έλαβε μια απάντηση του canvas που δεν μπορεί να διαβάσει.</translation>
-    </message>
-    <message>
-        <source>Kodosi could not read this file.</source>
-        <translation>Το Kodosi δεν μπόρεσε να διαβάσει αυτό το αρχείο.</translation>
-    </message>
-    <message>
-        <source>The canvas takes files up to 32 MB.</source>
-        <translation>Το canvas δέχεται αρχεία έως 32 MB.</translation>
     </message>
     <message>
         <source>Up to date</source>
@@ -5393,6 +5533,22 @@
         <translation>Μέγιστη</translation>
     </message>
     <message>
+        <source>Works in the chat, in a separate conversation.</source>
+        <translation>Δουλεύει στη συνομιλία, σε ξεχωριστή συζήτηση.</translation>
+    </message>
+    <message>
+        <source>Its own app runs in the terminal.</source>
+        <translation>Η δική του εφαρμογή τρέχει στο τερματικό.</translation>
+    </message>
+    <message>
+        <source>You can switch to the terminal at any time.</source>
+        <translation>Μπορείτε να περάσετε στο τερματικό οποιαδήποτε στιγμή.</translation>
+    </message>
+    <message>
+        <source>You can switch to the chat at any time.</source>
+        <translation>Μπορείτε να περάσετε στη συνομιλία οποιαδήποτε στιγμή.</translation>
+    </message>
+    <message>
         <source>Choose valid terminal settings.</source>
         <translation>Επιλέξτε έγκυρες ρυθμίσεις τερματικού.</translation>
     </message>
@@ -5423,12 +5579,8 @@
         <translation>Έξοδος από το Kodosi</translation>
     </message>
     <message>
-        <source>Kodosi keeps running</source>
-        <translation>Το Kodosi συνεχίζει να λειτουργεί</translation>
-    </message>
-    <message>
-        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>Οι συνεδρίες σας συνεχίζουν να τρέχουν. Ανοίξτε ή κλείστε το Kodosi από το system tray.</translation>
+        <source>My notes</source>
+        <translation>Οι σημειώσεις μου</translation>
     </message>
 </context>
 <context>
@@ -5674,10 +5826,6 @@
 <context>
     <name>kodosi::SessionChat</name>
     <message>
-        <source>A message takes up to %1 pictures, %2 MB in all.</source>
-        <translation>Ένα μήνυμα παίρνει έως %1 εικόνες, συνολικά έως %2 MB.</translation>
-    </message>
-    <message>
         <source>Approve</source>
         <translation>Έγκριση</translation>
     </message>
@@ -5732,12 +5880,9 @@
         <source>worked for %1</source>
         <translation>δούλεψε για %1</translation>
     </message>
-</context>
-<context>
-    <name>kodosi::SessionNotifications</name>
     <message>
-        <source>Session</source>
-        <translation>Συνεδρία</translation>
+        <source>A message takes up to %1 files, %2 MB in all.</source>
+        <translation>Ένα μήνυμα παίρνει έως %1 αρχεία, συνολικά έως %2 MB.</translation>
     </message>
 </context>
 <context>

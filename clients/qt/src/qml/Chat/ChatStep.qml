@@ -16,6 +16,7 @@ Column {
 
     signal held()
     signal linkActivated(string link)
+    signal pictureOpened(string name)
 
     spacing: 4
 
@@ -65,7 +66,7 @@ Column {
                     width: Math.min(implicitWidth, root.width - 21 - stateMark.width - chevron.width - 18)
                     text: root.step.words || ""
                     color: root.step.open ? root.look.ink : root.look.inkMuted
-                    font: root.step.mono ? Qt.font({ family: "monospace", pixelSize: KodosiTheme.fontCaption }) : Qt.font({ pixelSize: KodosiTheme.fontFootnote })
+                    font: root.step.mono ? Qt.font({ family: "monospace", pixelSize: KodosiTheme.fontCaption }) : Qt.font({ family: KodosiTheme.fontFamily, pixelSize: KodosiTheme.fontFootnote })
                     elide: Text.ElideMiddle
                 }
                 Item {
@@ -101,7 +102,7 @@ Column {
                     visible: root.step.opens === true
                     width: KodosiTheme.scaled(11)
                     height: KodosiTheme.scaled(11)
-                    name: "chevron-right"
+                    name: "disclosure"
                     rotation: root.open ? 90 : 0
                     color: root.look.inkFaint
 
@@ -144,7 +145,7 @@ Column {
                         anchors.verticalCenter: parent.verticalCenter
                         width: KodosiTheme.scaled(11)
                         height: KodosiTheme.scaled(11)
-                        name: "refresh"
+                        name: "sync"
                         color: root.look.inkFaint
                     }
                     PlainLabel {
@@ -328,10 +329,25 @@ Column {
                     elide: Text.ElideRight
                     color: root.look.inkMuted
                     linkColor: root.look.accentStrong
+                    font.family: KodosiTheme.fontFamily
                     font.pixelSize: KodosiTheme.fontFootnote
                     onLinkActivated: link => root.linkActivated(link)
                 }
             }
+        }
+    }
+    Loader {
+        x: 21
+        active: root.open && (root.step.pictures || []).length > 0
+        visible: active
+        sourceComponent: ChatPictures {
+            bottomPadding: 6
+            chat: root.chat
+            pictures: root.step.pictures
+            kind: "step"
+            room: root.width - 21
+            look: root.look
+            onOpened: name => root.pictureOpened(name)
         }
     }
 }

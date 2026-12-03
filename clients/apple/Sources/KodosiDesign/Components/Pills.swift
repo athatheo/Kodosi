@@ -41,7 +41,6 @@ public struct SegmentedPill<Value: Hashable>: View {
     @Binding public var selection: Value
     public let options: [SegmentOption<Value>]
     public var compact = false
-    /// Shows only each option's symbol, moving its title to a tooltip and accessibility label.
     public var symbolic = false
     public var radius: CGFloat?
     public var segmentPadding: CGFloat?
@@ -68,19 +67,22 @@ public struct SegmentedPill<Value: Hashable>: View {
     }
 
     public var body: some View {
-        if stacked {
-            VStack(spacing: 2) { segments }
-                .padding(3)
-                .well(Radius.xl)
-        } else if let radius {
-            HStack(spacing: 2) { segments }
-                .padding(3)
-                .well(radius)
-        } else {
-            HStack(spacing: 2) { segments }
-                .padding(3)
-                .wellCapsule()
+        Group {
+            if stacked {
+                VStack(spacing: 2) { segments }
+                    .padding(3)
+                    .well(Radius.xl)
+            } else if let radius {
+                HStack(spacing: 2) { segments }
+                    .padding(3)
+                    .well(radius)
+            } else {
+                HStack(spacing: 2) { segments }
+                    .padding(3)
+                    .wellCapsule()
+            }
         }
+        .animation(theme.motion.snappy, value: selection)
     }
 
     private var segments: some View {
@@ -88,14 +90,14 @@ public struct SegmentedPill<Value: Hashable>: View {
             let selected = option.value == selection
             let horizontalPadding = segmentPadding ?? (compact ? Segment.compactPadding : Segment.padding)
             Button {
-                withAnimation(theme.motion.snappy) { selection = option.value }
+                selection = option.value
             } label: {
                 HStack(spacing: 6) {
                     if let symbol = option.symbol {
                         if symbolic {
-                            Image(icon: symbol).font(.system(size: compact ? 11 : 12, weight: .semibold))
+                            Image(icon: selected ? symbol.fill : symbol).font(.system(size: compact ? 11 : 12, weight: .semibold))
                         } else {
-                            Image(icon: symbol).font(scaled: compact ? 11 : 12, weight: .semibold)
+                            Image(icon: selected ? symbol.fill : symbol).font(scaled: compact ? 11 : 12, weight: .semibold)
                         }
                     }
                     if !symbolic {
@@ -215,7 +217,7 @@ public struct SectionDock: View {
             ForEach(items) { item in
                 let selected = item.id == selection
                 Button {
-                    withAnimation(theme.motion.snappy) { select(item.id) }
+                    select(item.id)
                 } label: {
                     HStack(spacing: 6) {
                         glyph(item, selected: selected).hop(when: item.fresh)
@@ -257,6 +259,7 @@ public struct SectionDock: View {
         }
         .padding(3)
         .wellCapsule()
+        .animation(theme.motion.snappy, value: selection)
         .animation(theme.motion.snappy, value: items.map(\.count))
     }
 
@@ -265,7 +268,7 @@ public struct SectionDock: View {
         if let progress = item.progress {
             ProgressRing(value: progress, size: 14, lineWidth: 2.4)
         } else {
-            Image(icon: item.symbol).font(scaled: 12, weight: .semibold)
+            Image(icon: selected ? item.symbol.fill : item.symbol).font(scaled: 12, weight: .semibold)
                 .foregroundStyle(selected ? theme.colors.accentStrong : theme.colors.inkMuted)
         }
     }

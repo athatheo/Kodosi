@@ -1,10 +1,3 @@
-//! Proxy and sidecar link for Codex's `app-server`.
-//!
-//! Each session exposes a local socket address to Codex. When Codex connects, Kodosi spawns a
-//! matching `codex app-server` with the client process's config/environment, transparently proxies
-//! bytes between Codex and the server, and opens a second WebSocket connection to observe events
-//! and drive chat actions. The server shuts down when the last Codex client disconnects.
-
 use std::{
     collections::HashMap,
     fmt::Write as _,
@@ -29,26 +22,20 @@ use super::{
     room::{Asked, Job},
 };
 
-/// Delay before Kodosi connects so the terminal's Codex initializes first (the app-server records
-/// the first client's identity as its primary user agent).
+/// The app-server records its first client as its primary user agent, so Codex connects first.
 const AFTER_CODEX: Duration = Duration::from_millis(600);
 const START: Duration = Duration::from_secs(15);
 const START_STEP: Duration = Duration::from_millis(50);
 const END: Duration = Duration::from_secs(2);
-/// Re-poll interval for `Job::Next`; the chat room treats a link as disconnected if it stops
-/// polling within its heartbeat timeout.
 const ASK_AGAIN: Duration = Duration::from_secs(20);
 const MOST_WAITING: usize = 64;
 
-/// Filename prefix for Codex app-server sockets in the host IPC directory.
 pub(super) const NAME: &str = "codex-";
 
 pub(super) fn address(socket: &Path) -> Option<String> {
     socket.to_str().map(|path| format!("unix://{path}"))
 }
 
-/// Terminates orphaned Codex app-servers left behind if a previous host crashed on Unix (where
-/// process groups are not automatically killed on parent exit).
 #[cfg(unix)]
 pub(super) async fn end_left_servers(folder: &Path) {
     let Ok(entries) = std::fs::read_dir(folder) else {
@@ -93,6 +80,7 @@ pub(super) async fn serve(
     room: mpsc::WeakSender<Job>,
     mut chat: watch::Receiver<Option<crate::terminal::ChatAgent>>,
     stop: CancellationToken,
+    pictures: Option<PathBuf>,
 ) {
     let mut listener = match kodosi_os::ipc::Listener::bind(&endpoint).await {
         Ok(listener) => listener,
@@ -118,19 +106,17 @@ pub(super) async fn serve(
         };
         tokio::select! {
             () = stop.cancelled() => return,
-            () = session(first, &mut listener, &server, room) => {}
+            () = session(first, &mut listener, &server, room, pictures.clone()) => {}
         }
     }
 }
 
-/// Runs one app-server lifetime from the first Codex connection until all Codex clients
-/// disconnect. Proxying stays up even if the chat link stops following, so terminal Codex keeps
-/// working.
 async fn session(
     first: kodosi_os::ipc::Stream,
     listener: &mut kodosi_os::ipc::Listener,
     socket: &Path,
     room: mpsc::Sender<Job>,
+    pictures: Option<PathBuf>,
 ) {
     let Some(start) = first.peer_pid().and_then(kodosi_pty::process_start) else {
         return;
@@ -145,7 +131,7 @@ async fn session(
     let mut relays = JoinSet::new();
     relays.spawn(relay(first, socket.to_owned()));
     let left = CancellationToken::new();
-    let mut ours = tokio::spawn(follow(socket.to_owned(), room, left.clone()));
+    let mut ours = tokio::spawn(follow(socket.to_owned(), room, left.clone(), pictures));
     let mut listens = true;
     while !relays.is_empty() {
         tokio::select! {
@@ -193,7 +179,6 @@ impl Server {
                 "developer_instructions={}",
                 toml_string(crate::agents::CONTEXT.trim())
             ))
-            // Enable `update_plan` so Codex emits task-list updates for the chat UI.
             .args(["-c", "tools.update_plan.enabled=true"])
             .env_clear()
             .envs(start.variables.iter().map(|(name, value)| (name, value)))
@@ -245,8 +230,6 @@ impl Drop for Server {
     }
 }
 
-/// Extracts config flags from the connecting Codex process's argv so the spawned app-server runs
-/// with the same settings (in app-server mode, Codex reads these on the server side).
 fn settings(arguments: &[String]) -> Vec<&str> {
     let mut settings = Vec::new();
     let mut rest = arguments.iter().skip(1).map(String::as_str);
@@ -289,22 +272,38 @@ fn toml_string(text: &str) -> String {
     out
 }
 
-async fn follow(socket: PathBuf, room: mpsc::Sender<Job>, left: CancellationToken) {
+async fn follow(
+    socket: PathBuf,
+    room: mpsc::Sender<Job>,
+    left: CancellationToken,
+    pictures: Option<PathBuf>,
+) {
     tokio::time::sleep(AFTER_CODEX).await;
     let Ok(stream) = kodosi_os::ipc::connect_file(&socket).await else {
         return;
     };
-    report(stream, room, left).await;
+    report(stream, room, left, pictures).await;
 }
 
 struct Reports {
     room: mpsc::Sender<Job>,
     link: String,
     batch: u64,
+    pictures: Option<PathBuf>,
 }
 
 impl Reports {
     async fn tell(&mut self, mut event: Value) -> bool {
+        if let Some(folder) = self.pictures.clone()
+            && super::codex::has_pictures(&event)
+        {
+            event = tokio::task::spawn_blocking(move || {
+                super::codex::take_pictures(&mut event, &folder);
+                event
+            })
+            .await
+            .unwrap_or_default();
+        }
         event["t"] = crate::identity::now_ms().into();
         self.batch += 1;
         let (reply, heard) = oneshot::channel();
@@ -319,13 +318,18 @@ impl Reports {
     }
 }
 
-pub(super) async fn report<S>(stream: S, room: mpsc::Sender<Job>, left: CancellationToken)
-where
+pub(super) async fn report<S>(
+    stream: S,
+    room: mpsc::Sender<Job>,
+    left: CancellationToken,
+    pictures: Option<PathBuf>,
+) where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let Some((mut server, mut reports)) = greet(stream, room.clone()).await else {
         return;
     };
+    reports.pictures = pictures;
     let (commands, mut asked) = mpsc::channel::<Value>(MOST_WAITING);
     let (decisions, mut decided) = mpsc::channel::<(Value, Value)>(MOST_WAITING);
     let asking = tokio::spawn(ask_for_commands(
@@ -347,7 +351,6 @@ where
                 if !reports.tell(event).await {
                     break;
                 }
-                // Wait for a decision only after `tell()` registers the request in the chat room.
                 if let Some(id) = request {
                     tokio::spawn(wait_for_decision(
                         room.clone(),
@@ -392,7 +395,7 @@ where
         },
     });
     say(&mut server, &hello).await.ok()?;
-    let started = answer_to(&mut server, 0).await?;
+    answer_to(&mut server, 0).await?;
     say(&mut server, &json!({"method": "initialized"}))
         .await
         .ok()?;
@@ -400,12 +403,9 @@ where
         room,
         link: Uuid::now_v7().to_string(),
         batch: 0,
+        pictures: None,
     };
-    let greeting = json!({
-        "k": "hello",
-        "agent": Codex::NAME,
-        "server": started.pointer("/result/userAgent").cloned().unwrap_or_default(),
-    });
+    let greeting = json!({"k": "hello", "agent": Codex::NAME});
     reports.tell(greeting).await.then_some((server, reports))
 }
 

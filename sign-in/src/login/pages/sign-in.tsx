@@ -1,7 +1,7 @@
 import { useScript as usePasskeyFill } from "keycloakify/login/pages/Login.useScript";
 import { useScript as usePasskeyFillAtPassword } from "keycloakify/login/pages/LoginPassword.useScript";
 import { useScript as usePasskeyFillAtName } from "keycloakify/login/pages/LoginUsername.useScript";
-import { Fingerprint } from "lucide-react";
+import { FingerprintPattern } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { BrandMark } from "../../parts/brands";
@@ -65,7 +65,7 @@ function OtherWays({
           {passkey && (
             <Way
               id={PASSKEY_BUTTON}
-              icon={<Fingerprint aria-hidden />}
+              icon={<FingerprintPattern aria-hidden />}
               onClick={onPasskey}
               aria-describedby={problem ? "passkey-note" : undefined}
             >
@@ -118,8 +118,6 @@ function Frame({
 }) {
   const { msgStr } = i18n;
   const client = kcContext.client as typeof kcContext.client | undefined;
-  // Only show a stored device code for device-grant clients, not when the same tab later signs
-  // into the account console.
   const app = client?.attributes["oauth2.device.authorization.grant.enabled"] === "true";
   const code = app ? heldCode() : null;
   return (

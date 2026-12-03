@@ -15,7 +15,6 @@ bool started(kodosi::RuntimeBridge& bridge)
     bridge.startAsync([&](auto result) { running = result.has_value(); });
     return QTest::qWaitFor([&] { return running; });
 }
-// A decoder that tells what reached it, and refuses frames once told to.
 class Decoder final : public kodosi::VideoSink {
 public:
     bool take(const Frame& frame) noexcept override
@@ -84,6 +83,10 @@ private slots:
         QCOMPARE(command.value(QStringLiteral("accountEpoch")).toInt(), 1);
         runtime_fixture::sendEvent(event(QStringLiteral("auth.ready"), 2, test::id(2)));
         QTRY_COMPARE(events.size(), 2);
+        runtime_fixture::sendEvent(event(QStringLiteral("notes.state"), 3, test::id(1)));
+        QTRY_COMPARE(events.size(), 3);
+        QVERIFY(bridge.send(QByteArrayLiteral("{\"type\":\"session.list\"}")));
+        QCOMPARE(QJsonDocument::fromJson(runtime_fixture::lastCommand).object().value(QStringLiteral("accountEpoch")).toInt(), 2);
     }
     void stoppedGenerationDropsQueuedCallbacks()
     {

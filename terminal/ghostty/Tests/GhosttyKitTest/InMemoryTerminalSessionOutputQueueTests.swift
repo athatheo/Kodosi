@@ -186,16 +186,6 @@ struct InMemoryTerminalSessionOutputQueueTests {
     }
 
     @Test
-    func `synchronous checkpoint restore rejects output queue reentry`() {
-        let session = makeSession(
-            surfaceWrite: { _, _ in },
-            surfaceRestore: { _, _, _ in true }
-        )
-        session.setSurface(testSurface(19))
-        #expect(!session.restoreFromOutputQueueForTesting(Data("checkpoint".utf8)))
-    }
-
-    @Test
     func `surface teardown waits for active write and drops queued stale writes`() {
         let firstWriteStarted = DispatchSemaphore(value: 0)
         let allowFirstWriteToFinish = DispatchSemaphore(value: 0)
@@ -273,21 +263,6 @@ struct InMemoryTerminalSessionOutputQueueTests {
         session.waitForPendingOutput()
 
         #expect(writes.values == ["blocking", "during-teardown"])
-    }
-
-    @Test
-    func `output received before attachment flushes in order`() {
-        let writes = LockedValues<String>()
-        let session = makeSession { _, data in
-            writes.append(String(decoding: data, as: UTF8.self))
-        }
-
-        session.receive("checkpoint")
-        session.receive("delta")
-        session.setSurface(testSurface(6))
-        session.waitForPendingOutput()
-
-        #expect(writes.values == ["checkpoint", "delta"])
     }
 
     @Test
@@ -394,6 +369,37 @@ struct InMemoryTerminalSessionOutputQueueTests {
             "while-detached",
             "after-reattach",
         ])
+    }
+
+    @Test @MainActor
+    func `the view that shows a session hears once per turn of the main thread that its screen changed`() async {
+        let session = makeSession { _, _ in }
+        let changes = LockedValues<Int>()
+        let mainQueueTurn = {
+            await withCheckedContinuation { turned in
+                DispatchQueue.main.async { turned.resume() }
+            }
+        }
+        session.setSurface(testSurface(6), onScreenChange: { changes.append(1) })
+
+        session.receive("one")
+        #expect(session.applyHostResize(InMemoryTerminalViewport(columns: 80, rows: 24)))
+        session.receive("two")
+        session.waitForPendingOutput()
+        await mainQueueTurn()
+        #expect(changes.values.count == 1)
+
+        session.receive("three")
+        session.waitForPendingOutput()
+        await mainQueueTurn()
+        #expect(changes.values.count == 2)
+
+        session.clearSurface(ifMatches: testSurface(6))
+        session.setSurface(testSurface(7))
+        session.receive("four")
+        session.waitForPendingOutput()
+        await mainQueueTurn()
+        #expect(changes.values.count == 2)
     }
 
     @Test

@@ -3,8 +3,6 @@
     import SwiftUI
     import UIKit
 
-    /// A message's text where a person selects any part of it. An iPhone selects no part of the
-    /// text in the message itself, where a long press opens the message's menu.
     public struct SelectableTextSheet: View {
         @Environment(\.theme) private var theme
         @Environment(\.dismiss) private var dismiss
@@ -74,7 +72,6 @@
         }
     }
 
-    /// The text as the chat shows it, with its Markdown formatted rather than written out.
     private struct SelectableProse {
         let color: UIColor
         let code: UIColor
@@ -162,8 +159,6 @@
             return UIFontMetrics(forTextStyle: style).scaledFont(for: .monospacedSystemFont(ofSize: size, weight: .regular))
         }
 
-        /// Rows of cells between tabs, so that a copied table pastes into a spreadsheet, with a tab
-        /// stop after the widest cell of each column.
         private func table(_ table: ProseTable) -> NSAttributedString {
             let header = styled(body, .stronglyEmphasized)
             let rows = (table.header.isEmpty ? [] : [(table.header, header)]) + table.rows.map { ($0, body) }

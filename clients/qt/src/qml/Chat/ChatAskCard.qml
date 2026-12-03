@@ -6,7 +6,6 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Kodosi.Models 1.0 as Models
 
-// When vertical space is tight, shrink or hide preview content so action buttons remain visible.
 Item {
     id: root
 
@@ -157,7 +156,7 @@ Item {
                 KIcon {
                     Layout.preferredWidth: KodosiTheme.scaled(11)
                     Layout.preferredHeight: KodosiTheme.scaled(11)
-                    name: "friends"
+                    name: "agents"
                     color: root.look.inkFaint
                 }
                 PlainLabel {
@@ -254,6 +253,7 @@ Item {
                                 visible: text.length > 0
                                 text: always.words[0].trim()
                                 color: always.foreground
+                                font.family: KodosiTheme.fontFamily
                                 font.pixelSize: KodosiTheme.fontFootnote
                                 font.weight: Font.DemiBold
                             }
@@ -268,7 +268,7 @@ Item {
                                 elide: Text.ElideMiddle
                                 color: root.ask.alwaysCode ? root.look.inkMuted : always.foreground
                                 font: root.ask.alwaysCode ? Qt.font({ family: "monospace", pixelSize: KodosiTheme.fontFootnote })
-                                    : Qt.font({ pixelSize: KodosiTheme.fontFootnote, weight: Font.DemiBold })
+                                    : Qt.font({ family: KodosiTheme.fontFamily, pixelSize: KodosiTheme.fontFootnote, weight: Font.DemiBold })
                             }
                             Text {
                                 id: tail
@@ -277,6 +277,7 @@ Item {
                                 visible: text.length > 0
                                 text: always.words.length > 1 ? always.words[1].trim() : ""
                                 color: always.foreground
+                                font.family: KodosiTheme.fontFamily
                                 font.pixelSize: KodosiTheme.fontFootnote
                                 font.weight: Font.DemiBold
                             }
@@ -470,26 +471,16 @@ Item {
                                                         elide: Text.ElideRight
                                                     }
                                                 }
-                                                Rectangle {
+                                                KIcon {
                                                     anchors.right: parent.right
-                                                    anchors.rightMargin: 9
+                                                    anchors.rightMargin: 8
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     visible: asked.modelData.multiple
-                                                    width: 14
-                                                    height: 14
-                                                    radius: 7
-                                                    color: option.on ? root.look.accent : "transparent"
-                                                    border.width: option.on ? 0 : 1.5
-                                                    border.color: root.look.inkFaint
-
-                                                    KIcon {
-                                                        anchors.centerIn: parent
-                                                        width: 12
-                                                        height: 12
-                                                        visible: option.on
-                                                        name: "check"
-                                                        color: root.look.accentInk
-                                                    }
+                                                    width: 16
+                                                    height: 16
+                                                    name: option.on ? "done" : "circle"
+                                                    solid: option.on
+                                                    color: option.on ? root.look.accent : root.look.inkFaint
                                                 }
                                             }
                                         }

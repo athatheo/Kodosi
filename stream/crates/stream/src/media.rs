@@ -1,16 +1,3 @@
-//! Video frames as unreliable datagrams, one connection's flows apart by number.
-//!
-//! The host splits each frame into shards that fit one datagram, adds Reed-Solomon parity only
-//! after the path lost packets lately, and keeps the shards in order until the connection takes
-//! them. A frame's time follows its size and the pacing of the path: the host drops the shards
-//! that wait past it, and the shards of frames that a later keyframe or anchor passes. It sends a
-//! shard again only when the viewer misses one that left, while its frame can still arrive in
-//! time. The viewer puts frames back together, recovers lost shards from parity, hands frames on
-//! in order, and reports which frames arrived, which shards it misses and which frames it gave up
-//! on. A frame that the decoder can start from, a keyframe or an anchor, passes the frames still
-//! missing before it. The host names each frame that the viewer cannot have, so that the stream
-//! repairs the picture at once.
-
 use std::{
     collections::{BTreeMap, VecDeque},
     time::{Duration, Instant},
@@ -22,55 +9,38 @@ use crate::viewer;
 
 pub const SHARD: u8 = 0x01;
 pub const REPORT: u8 = 0x02;
-/// Kind, flow, frame, index, originals, recoveries and length.
 const SHARD_HEADER: usize = 1 + 2 + 2 + 2 + 2 + 2 + 4;
 const REPORT_HEADER: usize = 1 + 2 + 1;
 const ENTRY_HEADER: usize = 2 + 1 + 2;
 const COMPLETE: u8 = 0;
 const LOST: u8 = 1;
 const MISSING: u8 = 2;
-/// How long the viewer's report on a frame may take beyond a frame wait and a round trip after
-/// the frame's last shard went, before the sender takes the frame as lost on the way.
 const REPORT_MARGIN: Duration = Duration::from_millis(250);
-/// After a loss, frames carry parity until this long passes without one.
 const LOSSY_FOR: Duration = Duration::from_millis(400);
 const LEAST_PARITY: f64 = 0.1;
 const MOST_PARITY: f64 = 0.5;
-/// The least wait for a frame's next shard, which is two frames at 60 frames a second.
 const LEAST_WAIT: Duration = Duration::from_millis(33);
 const WAIT_MARGIN: Duration = Duration::from_millis(10);
-/// The longest a frame may take, however its shards come.
 const LONGEST_FRAME: Duration = Duration::from_secs(4);
-/// The least wait after a frame's last shard before the viewer asks for the ones it misses.
 const QUIET: Duration = Duration::from_millis(3);
-/// The viewer asks for missing shards once this many of the widest waits between the shards of a
-/// frame passed without one, so that it does not ask for shards that the pacer still holds.
 const QUIET_GAPS: u32 = 2;
 const MOST_SHARDS: usize = 32_768;
 const MOST_FRAME_BYTES: usize = 8 * 1024 * 1024;
-/// The memory that the frames a viewer puts together may take at once.
 const MOST_HELD: usize = 32 * 1024 * 1024;
-/// Missing shards that the viewer keeps to report for one frame, more than a report carries.
 const MOST_LISTED: usize = 1024;
-/// Frames that the viewer tracks at once; a gap wider than this means the stream started over.
 const MOST_FRAMES: u64 = 512;
-/// What QUIC adds to each shard in its packet, which the pacing spends too.
 const PACKET_BYTES: usize = 40;
 
-/// How long the viewer waits for a frame's next shard before it gives up on the frame: long
-/// enough for one resend of a lost shard.
 fn frame_wait(rtt: Duration) -> Duration {
     (rtt * 3 / 2 + WAIT_MARGIN).max(LEAST_WAIT)
 }
 
-/// The kind and flow of a datagram, which tell where it goes.
 pub fn route(datagram: &[u8]) -> Option<(u8, u16)> {
     let kind = *datagram.first()?;
     let flow = u16::from_be_bytes(datagram.get(1..3)?.try_into().ok()?);
     Some((kind, flow))
 }
 
-/// The id in a frame message's header.
 pub fn frame_id(message: &[u8]) -> Option<u32> {
     if message.first() != Some(&viewer::FRAME) {
         return None;
@@ -78,7 +48,6 @@ pub fn frame_id(message: &[u8]) -> Option<u32> {
     Some(u32::from_be_bytes(message.get(1..5)?.try_into().ok()?))
 }
 
-/// A report without entries, which tells the host that the viewer takes the flow's datagrams.
 pub fn greeting(flow: u16) -> Bytes {
     let mut report = BytesMut::with_capacity(REPORT_HEADER);
     report.put_u8(REPORT);
@@ -87,27 +56,19 @@ pub fn greeting(flow: u16) -> Bytes {
     report.freeze()
 }
 
-/// The connection under a flow, as the sender sees it when a frame comes.
 #[derive(Debug, Clone, Copy)]
 pub struct Link {
     pub rtt: Duration,
-    /// The rate at which the flow's datagrams leave, in bits per second.
     pub pacing: u64,
-    /// Bytes that the connection holds to send before the flow's own.
     pub ahead: usize,
 }
 
-/// The host's side of a flow: the shards that wait for the connection, and the frames that the
-/// viewer has not yet reported on.
 pub struct Packer {
     flow: u16,
     next: u16,
-    /// In the order packed.
     frames: VecDeque<Packed>,
-    /// Shards that the viewer misses, which go before any new one.
     again: VecDeque<Again>,
     protection: Protection,
-    /// Stream frame ids of frames that the viewer cannot have.
     lost: Vec<u32>,
 }
 
@@ -116,41 +77,31 @@ struct Packed {
     id: Option<u32>,
     starts_over: bool,
     queued_at: Instant,
-    /// Shards that did not go by then never will.
     deadline: Instant,
-    /// How long after its last shard went the viewer's report on the frame may take.
     answer: Duration,
     shards: Vec<Bytes>,
-    /// The first `sent` shards went to the connection, each last at its time in `sent_at`.
     sent: usize,
     sent_at: Vec<Instant>,
     last_sent_at: Option<Instant>,
     recoveries: usize,
     rest: Rest,
-    /// The stream heard of the frame's loss, or needs no word: a frame that passes it arrived.
     told: bool,
 }
 
-/// What becomes of the shards of a frame that did not go yet.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Rest {
     Waits,
-    /// Their time ended.
     Dropped,
-    /// A later keyframe or anchor passes the frame.
     Passed,
 }
 
 impl Packed {
-    /// The viewer's report on the frame comes before this, if the frame reached it.
     fn forget_at(&self) -> Instant {
         self.deadline
             .max(self.last_sent_at.unwrap_or(self.deadline))
             + self.answer
     }
 
-    /// Whether a shard sent again now can arrive before the frame took the longest a frame may.
-    /// The viewer asks only while it waits for the frame, which it does as long as shards come.
     fn worth_sending(&self, now: Instant, rtt: Duration) -> bool {
         self.sent_at
             .first()
@@ -186,9 +137,6 @@ impl Packer {
         }
     }
 
-    /// Splits a viewer message into shards of at most `datagram_bytes`, which wait for the
-    /// connection until the time that the frame needs on `link`. A keyframe or an anchor makes
-    /// the shards of earlier frames useless, since the viewer passes those frames.
     pub fn pack(&mut self, message: &[u8], datagram_bytes: usize, link: Link, now: Instant) {
         self.expire(now);
         let id = frame_id(message);
@@ -269,7 +217,6 @@ impl Packer {
         });
     }
 
-    /// The shard to send now, if one waits; [`Self::sent`] takes it once the connection did.
     pub fn next(&mut self, now: Instant) -> Option<Bytes> {
         self.expire(now);
         if let Some(again) = self.again.front() {
@@ -280,7 +227,6 @@ impl Packer {
             .find_map(|packed| packed.unsent().first().cloned())
     }
 
-    /// Takes the shard that [`Self::next`] returned, which went to the connection.
     pub fn sent(&mut self, now: Instant) {
         if let Some(again) = self.again.pop_front() {
             if let Some(packed) = self
@@ -304,8 +250,6 @@ impl Packer {
         }
     }
 
-    /// When a rule acts next without news: a frame's or a resend's time ends, or a frame's
-    /// report is overdue.
     pub fn wake(&self) -> Option<Instant> {
         let unsent = self
             .frames
@@ -317,7 +261,6 @@ impl Packer {
         unsent.chain(again).chain(forget).min()
     }
 
-    /// How long the oldest shard that still waits has waited.
     pub fn waited(&self, now: Instant) -> Duration {
         let packed = self
             .frames
@@ -332,9 +275,6 @@ impl Packer {
             .map_or(Duration::ZERO, |since| now.saturating_duration_since(since))
     }
 
-    /// Takes a viewer's report: frames that arrived or that it gave up on, and shards that it
-    /// misses, which go again while the frame can still arrive. A shard that still waits here, or
-    /// that left less than a round trip ago, may be on its way and is no loss.
     pub fn report(&mut self, report: &[u8], now: Instant, rtt: Duration) {
         for entry in entries(report) {
             let Some(position) = self
@@ -369,16 +309,10 @@ impl Packer {
         }
     }
 
-    /// Takes the stream frame ids of the frames that the viewer cannot have: their time ended
-    /// before their shards went, the viewer gave up on them, or no report on them came. A frame
-    /// that the viewer put together is never among them, however late its acknowledgement, nor
-    /// one that a keyframe or anchor which arrived passes.
     pub fn lost(&mut self) -> Vec<u32> {
         std::mem::take(&mut self.lost)
     }
 
-    /// Ends the flow, and returns the stream frame ids of the frames that the viewer has not
-    /// reported on, since no report can come any more.
     pub fn end(&mut self) -> Vec<u32> {
         let unreported = self.frames.drain(..).filter(|packed| !packed.told);
         let lost = unreported
@@ -444,7 +378,6 @@ impl Packer {
                 continue;
             }
             packed.rest = Rest::Dropped;
-            // Parity recovers as many shards as it carries.
             let dropped = packed.shards.len() - packed.sent;
             if dropped > packed.recoveries && !std::mem::replace(&mut packed.told, true) {
                 self.lost.extend(packed.id);
@@ -471,19 +404,16 @@ impl Packer {
     }
 }
 
-/// The time that `bytes` take at `pacing` bits per second.
 fn crossing(bytes: usize, pacing: u64) -> Duration {
     let bits = u64::try_from(bytes).unwrap_or(u64::MAX).saturating_mul(8);
     Duration::from_micros(bits.saturating_mul(1_000_000) / pacing.max(1))
 }
 
-/// The bytes of each part of a frame of `length` bytes in `originals` parts, an even number so
-/// that Reed-Solomon parity covers it.
+/// `reed_solomon_simd` accepts only shards of an even number of bytes.
 fn part_bytes(length: usize, originals: usize) -> usize {
     (length.div_ceil(originals.max(1)) + 1) & !1
 }
 
-/// Parity only after losses, sized by how much the path lost, so a clean path carries none.
 #[derive(Default)]
 struct Protection {
     lossy_until: Option<Instant>,
@@ -539,8 +469,6 @@ impl Header {
         shard.freeze()
     }
 
-    /// Reads a shard whose counts fit one another, its frame's length and the shard itself, as
-    /// the packer makes them; the other device of a connection may send anything.
     fn read(datagram: &[u8]) -> Option<(Self, &[u8])> {
         let field = |at: usize| -> Option<u16> {
             Some(u16::from_be_bytes(
@@ -576,19 +504,14 @@ impl Header {
     }
 }
 
-/// The viewer's side of a flow.
 pub struct Unpacker {
     flow: u16,
     frames: BTreeMap<u64, Assembly>,
-    /// The next frame to hand on, and the newest seen, counting past the 16-bit wrap.
     next: Option<u64>,
     newest: Option<u64>,
-    /// When the viewer last asked for frames of which no shard came.
     asked_absent: BTreeMap<u64, Instant>,
     told: Vec<(u64, u8, Vec<u16>)>,
-    /// Bytes that the frames being put together take.
     held: usize,
-    /// The widest wait between two shards of the frames lately, from the pacing and the path.
     spacing: Duration,
     rtt: Duration,
 }
@@ -602,8 +525,6 @@ struct Assembly {
     arrived: usize,
     first_at: Instant,
     last_at: Instant,
-    /// The highest index that arrived, and the widest wait before a shard in the order sent,
-    /// while no resend can be among them.
     highest: usize,
     widest: Duration,
     asked_at: Option<Instant>,
@@ -632,7 +553,6 @@ impl Assembly {
         usize::from(header.originals) + usize::from(header.recoveries)
     }
 
-    /// What an assembly for `header` takes before any shard.
     fn cost(header: &Header) -> usize {
         Self::slots(header) * size_of::<Option<Bytes>>()
     }
@@ -726,7 +646,6 @@ impl Assembly {
             .collect()
     }
 
-    /// How long no shard may come before the viewer asks for the missing ones.
     fn quiet(&self, spacing: Duration) -> Duration {
         (self.widest.max(spacing) * QUIET_GAPS).max(QUIET)
     }
@@ -747,7 +666,6 @@ impl Unpacker {
         }
     }
 
-    /// Takes a shard, and returns the viewer messages it completes, in order.
     pub fn shard(&mut self, datagram: &[u8], now: Instant) -> Vec<Bytes> {
         let Some((header, piece)) = Header::read(datagram) else {
             return Vec::new();
@@ -762,8 +680,6 @@ impl Unpacker {
         }
         let mut handed = Vec::new();
         if frame - next >= MOST_FRAMES {
-            // The stream started over: what was put together goes on, so that it is acknowledged,
-            // and the rest is given up, as when a keyframe passes it.
             for (earlier, assembly) in std::mem::take(&mut self.frames) {
                 match assembly.whole {
                     Some(whole) => handed.push(whole),
@@ -800,13 +716,10 @@ impl Unpacker {
         handed
     }
 
-    /// Whether a tick has nothing to do until the next shard comes.
     pub fn idle(&self) -> bool {
         self.frames.is_empty() && self.told.is_empty()
     }
 
-    /// Gives up on frames that cannot arrive in time, asks for the shards that frames still miss,
-    /// and returns the messages that can now go on, with a report for the host when there is news.
     pub fn tick(
         &mut self,
         now: Instant,
@@ -850,9 +763,6 @@ impl Unpacker {
         (handed, self.report(room))
     }
 
-    /// Hands on whole frames in order, gives up on a frame once no shard of it came for its wait
-    /// or it took the longest a frame may, and lets a frame that the decoder can start from pass
-    /// the frames still missing before it.
     fn hand_on(&mut self, now: Instant, rtt: Option<Duration>) -> Vec<Bytes> {
         let mut handed = Vec::new();
         let starts = self
@@ -884,7 +794,6 @@ impl Unpacker {
                         since(assembly.last_at) > frame_wait(rtt)
                             || since(assembly.first_at) > LONGEST_FRAME
                     }
-                    // No shard of it came: from the first shard of a later frame on.
                     None => self
                         .frames
                         .range(next..)
@@ -898,7 +807,6 @@ impl Unpacker {
                 }
                 self.next = Some(next + 1);
             } else if let Some(starts) = starts.filter(|starts| *starts > next) {
-                // Frames before a gap that a keyframe or anchor passes cannot be decoded.
                 for skipped in next..starts {
                     let whole = self
                         .remove(skipped)
@@ -940,7 +848,6 @@ impl Unpacker {
                 break;
             }
             let fit = (room - report.len() - ENTRY_HEADER) / 2;
-            // A missing entry without indices asks for the whole frame.
             if *state == MISSING && !indices.is_empty() && fit == 0 {
                 break;
             }
@@ -960,8 +867,6 @@ impl Unpacker {
         Some(report.freeze())
     }
 
-    /// Counts frames past the 16-bit wrap, from the first frame seen, which starts high enough for
-    /// shards of earlier frames to count below it.
     fn unwrap(&mut self, frame: u16) -> u64 {
         let Some(newest) = self.newest else {
             let first = (1 << 16) + u64::from(frame);
@@ -984,7 +889,6 @@ impl Unpacker {
     }
 }
 
-/// True for a keyframe or an anchor, which the decoder can start from.
 fn starts_over(message: &[u8]) -> bool {
     message.first() == Some(&viewer::FRAME)
         && message
@@ -1031,8 +935,6 @@ fn entries(report: &[u8]) -> Vec<Entry> {
     entries
 }
 
-/// The encoder's bitrate from what the path carries, lowered while the sender's queue grows or
-/// frames come out larger than the bitrate allows (`SCReAMv2` draft, section 4.4).
 #[derive(Debug, Default)]
 pub struct Target {
     rate_adjust_factor: f64,
@@ -1043,8 +945,6 @@ const RATE_ADJUST_GAIN: f64 = 1.0 / 16.0;
 const FRAME_SIZE_DEV_ALPHA: f64 = 1.0 / 64.0;
 
 impl Target {
-    /// Records a frame of `bytes` whose oldest part waited `queued` in the sender, for an encoder
-    /// that makes a frame every `period` at `bitrate`.
     pub fn frame(&mut self, bytes: usize, queued: Duration, period: Duration, bitrate: f64) {
         let period = period.as_secs_f64().max(0.001);
         let error = (queued.as_secs_f64() - period / 4.0) / period;
@@ -1063,7 +963,6 @@ impl Target {
         }
     }
 
-    /// The bitrate for the encoder when the path carries `carried` bits a second.
     pub fn bitrate(&self, carried: u64) -> u64 {
         #[expect(
             clippy::cast_possible_truncation,
@@ -1101,7 +1000,6 @@ mod tests {
         now + Duration::from_millis(millis)
     }
 
-    /// The shards that the connection takes at once.
     fn drain(packer: &mut Packer, now: Instant) -> Vec<Bytes> {
         let mut shards = Vec::new();
         while let Some(shard) = packer.next(now) {
@@ -1245,8 +1143,6 @@ mod tests {
         assert_ne!(states(&report.unwrap(), LOST), Vec::<u16>::new());
     }
 
-    /// A whole new screen on a slow link takes longer than any fixed limit: its time follows its
-    /// size at the pacing, behind what waits before it, and the viewer waits while it comes.
     #[test]
     fn a_large_frame_on_a_slow_link_arrives_behind_the_frames_before_it() {
         let start = Instant::now();
@@ -1353,9 +1249,6 @@ mod tests {
         assert_eq!(next.len(), 3, "a passed frame is no loss, so no parity");
     }
 
-    /// On a slow link the viewer may ask for shards that the pacer has not sent yet, or that left
-    /// less than a round trip ago. They are on their way: they go once, and the ask turns no
-    /// parity on.
     #[test]
     fn a_shard_that_still_waits_is_not_sent_again_and_its_ask_is_no_loss() {
         let now = Instant::now();
@@ -1379,8 +1272,6 @@ mod tests {
         assert_eq!(drain(&mut packer, after(now, 31)), vec![next[1].clone()]);
     }
 
-    /// The tail case: a frame lost whole on the way, with no frame after it, leaves the viewer
-    /// nothing to report.
     #[test]
     fn a_frame_without_any_report_is_told_lost_once_its_report_is_overdue_and_its_shards_go() {
         let now = Instant::now();
@@ -1398,8 +1289,6 @@ mod tests {
         assert_eq!(packer.wake(), None);
     }
 
-    /// A slow viewer acknowledges a frame late; the transport saw it arrive, so it is late,
-    /// not lost.
     #[test]
     fn a_frame_that_the_viewer_put_together_is_never_told_lost() {
         let now = Instant::now();
@@ -1493,8 +1382,6 @@ mod tests {
         );
     }
 
-    /// The pacer sends a frame in bursts. The viewer learns how far apart they come and does not
-    /// ask for the shards of the next burst, only for those that stopped coming.
     #[test]
     fn the_viewer_asks_for_missing_shards_only_after_the_spacing_that_it_saw() {
         let start = Instant::now();
@@ -1529,7 +1416,6 @@ mod tests {
         assert_eq!(states(&report.unwrap(), MISSING), [1]);
     }
 
-    /// The host takes a missing entry without indices as an ask for the whole frame.
     #[test]
     fn a_report_leaves_for_the_next_one_the_missing_shards_that_do_not_fit() {
         let mut unpacker = Unpacker::new(1);
@@ -1543,8 +1429,6 @@ mod tests {
         assert_eq!((entries[0].frame, entries[0].indices.clone()), (8, vec![3]));
     }
 
-    /// Frames that a restart of the count clears are acknowledged or given up, never dropped
-    /// without a word.
     #[test]
     fn a_stream_that_starts_over_hands_on_what_was_whole_and_gives_up_the_rest() {
         let now = Instant::now();
@@ -1580,8 +1464,6 @@ mod tests {
         datagram
     }
 
-    /// The other device of a connection, which may be a friend's computer for the shared browser,
-    /// can send any header.
     #[test]
     fn a_crafted_shard_neither_ends_the_viewer_nor_takes_its_memory() {
         let now = Instant::now();

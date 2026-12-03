@@ -2,7 +2,6 @@ import KodosiBridge
 import SwiftUI
 
 public extension EnvironmentValues {
-    /// Enclosing card background fill, used by overlaid badge and avatar rings to match it.
     @Entry var cardFill: Color?
 }
 
@@ -152,8 +151,6 @@ public struct SessionCaption: View {
             }
         }
         .lineLimit(1)
-        .animation(theme.motion.soft, value: session.activity)
-        .animation(theme.motion.snappy, value: session.progress)
     }
 }
 

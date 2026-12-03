@@ -4,7 +4,6 @@ import SwiftUI
 
 private let rowSpacing: CGFloat = 2
 
-/// The sessions as the sidebar lists them: the pinned ones, then the others by computer and folder.
 struct SidebarListing {
     let pinned: [RuntimeSession]
     let computers: [SessionComputerGroup]
@@ -26,8 +25,6 @@ extension AppDependencies {
 }
 
 extension [RuntimeSession] {
-    /// Puts these sessions in this order in the places that they take, so the others stay where
-    /// they are.
     func arranging(_ ids: [String]) -> [RuntimeSession] {
         var seen: Set<String> = []
         let order = ids.filter { seen.insert($0).inserted }
@@ -37,7 +34,6 @@ extension [RuntimeSession] {
     }
 }
 
-/// A session dragged over its own list, and the place where it would land.
 struct SidebarMove: Equatable {
     let sessionId: String
     let place: Int
@@ -50,8 +46,6 @@ struct SidebarMove: Equatable {
     }
 }
 
-/// Session rows that the person puts in another order by dragging one of them. While a session of
-/// the list is dragged over it, the other rows make room for it at the place where it would land.
 struct ArrangedRows<Row: View>: View {
     @Environment(\.theme) private var theme
     let sessions: [RuntimeSession]
@@ -83,7 +77,6 @@ private struct ArrangeDrop: DropDelegate {
     @Binding var move: SidebarMove?
     let arrange: ([String]) -> Void
 
-    /// The dragged session, when it is one of a list that it can take another place in.
     private var dragged: String? {
         SessionDrag.current.flatMap { id in SessionDrag.fromSidebar && sessions.count > 1 && sessions.contains { $0.id == id } ? id : nil }
     }
@@ -105,8 +98,6 @@ private struct ArrangeDrop: DropDelegate {
         move = nil
     }
 
-    /// Reads the place from the drop itself, since the list may have changed during the drag. No
-    /// `dropExited` follows a drop.
     func performDrop(info: DropInfo) -> Bool {
         move = nil
         guard let landing = landing(info) else { return false }
@@ -122,7 +113,6 @@ private struct ArrangeDrop: DropDelegate {
         move = landing
     }
 
-    /// The rows share the list's height evenly, so the pointer's height in the list names the place.
     private func landing(_ info: DropInfo) -> SidebarMove? {
         guard let dragged, height > 0 else { return nil }
         let place = Int(info.location.y / (height + rowSpacing) * CGFloat(sessions.count))

@@ -9,8 +9,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.browser.auth.AuthTabIntent
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.core.net.toUri
 import androidx.core.view.doOnAttach
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,9 +25,18 @@ import com.kodosi.mobile.account.SignInStage
 import com.kodosi.mobile.people.PeopleStore
 import com.kodosi.mobile.sessions.SessionNotifications
 import com.kodosi.mobile.ui.KodosiTheme
+import com.kodosi.mobile.ui.KodosiType
+import com.kodosi.mobile.ui.LocalEpaper
+import com.kodosi.mobile.ui.ScreenRefresh
+import com.kodosi.mobile.ui.appFamily
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val KODOSI_SCHEME = "kodosi"
+
+private object StillMotion : MotionDurationScale {
+    override val scaleFactor = 0f
+}
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel get() = (application as KodosiApplication).model
@@ -41,26 +55,45 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         model.start()
-        // Ignore the original launch intent when Android recreates the activity or reopens it
-        // from Recents.
         if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
             receive(intent)
         }
-        setContent {
+        KodosiType.family = appFamily(model.preferences.state.value.appFont)
+        val epaper = model.preferences.state.value.drawsForEpaper()
+        model.video.paced = epaper
+        val content: @Composable () -> Unit = {
             val preferences by model.preferences.state.collectAsStateWithLifecycle()
+            LaunchedEffect(preferences.appFont) { KodosiType.family = appFamily(preferences.appFont) }
             val dark = when (preferences.appearance) {
                 "dark" -> true
                 "light" -> false
-                else -> isSystemInDarkTheme()
+                else -> !epaper && isSystemInDarkTheme()
             }
-            SideEffect {
+            SideEffect(dark) {
                 val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
                     WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
                 window.decorView.doOnAttach { view ->
                     view.windowInsetsController?.setSystemBarsAppearance(if (dark) 0 else light, light)
                 }
             }
-            KodosiTheme(dark) { App(model, openSignIn = ::openSignIn) }
+            CompositionLocalProvider(LocalEpaper provides epaper) {
+                KodosiTheme(dark) {
+                    if (epaper) {
+                        ScreenRefresh { App(model, openSignIn = ::openSignIn) }
+                    } else {
+                        App(model, openSignIn = ::openSignIn)
+                    }
+                }
+            }
+        }
+        if (epaper) {
+            setContent(window.decorView.createLifecycleAwareWindowRecomposer(StillMotion, lifecycle), content)
+        } else {
+            setContent(content = content)
+        }
+        lifecycleScope.launch {
+            model.preferences.state.first { it.drawsForEpaper() != epaper }
+            recreate()
         }
     }
 

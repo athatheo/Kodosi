@@ -12,33 +12,46 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.PopupProperties
 import com.kodosi.mobile.R
+import kotlinx.coroutines.launch
 
 @Composable
 fun KodosiNotice(data: SnackbarData) {
@@ -71,6 +84,7 @@ fun KodosiDialog(
 ) {
     val colors = KodosiTheme.colors
     Dialog(onDismissRequest, properties = properties) {
+        UndimmedOnPaper()
         Column(
             modifier.widthIn(min = 280.dp, max = 560.dp).fillMaxWidth()
                 .raised(colors, RoundedCornerShape(Radius.sheet), elevation = Elevation.FLOATING)
@@ -119,9 +133,77 @@ fun KodosiMenu(
         shape = shape,
         containerColor = colors.lifted,
         tonalElevation = 0.dp,
-        shadowElevation = 8.dp,
+        shadowElevation = if (colors.paper) 0.dp else 8.dp,
         content = content
     )
+}
+
+private val SheetShape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun KodosiSheet(
+    onDismissRequest: () -> Unit,
+    sheetState: SheetState,
+    sheetGesturesEnabled: Boolean = true,
+    properties: ModalBottomSheetProperties = ModalBottomSheetProperties(),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = KodosiTheme.colors
+    if (!colors.paper) {
+        ModalBottomSheet(
+            onDismissRequest = onDismissRequest,
+            sheetState = sheetState,
+            sheetMaxWidth = 600.dp,
+            sheetGesturesEnabled = sheetGesturesEnabled,
+            properties = properties,
+            shape = SheetShape,
+            containerColor = colors.surface,
+            tonalElevation = 0.dp,
+            content = content
+        )
+        return
+    }
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
+        sheetMaxWidth = 600.dp,
+        sheetGesturesEnabled = sheetGesturesEnabled,
+        properties = properties,
+        shape = SheetShape,
+        containerColor = colors.surface,
+        tonalElevation = 0.dp,
+        scrimColor = Color.Transparent,
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets(0) }
+    ) {
+        Column(
+            Modifier.fillMaxWidth().paperOutline(colors, SheetShape)
+                .windowInsetsPadding(BottomSheetDefaults.modalWindowInsets)
+        ) {
+            BottomSheetDefaults.DragHandle(
+                Modifier.align(Alignment.CenterHorizontally).semantics(mergeDescendants = true) {
+                    if (sheetGesturesEnabled) {
+                        dismiss {
+                            scope.launch { sheetState.hide() }.invokeOnCompletion {
+                                if (!sheetState.isVisible) onDismissRequest()
+                            }
+                            true
+                        }
+                    }
+                }
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+fun UndimmedOnPaper() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    val paper = KodosiTheme.colors.paper
+    SideEffect { if (paper) window?.setDimAmount(0f) }
 }
 
 @Composable

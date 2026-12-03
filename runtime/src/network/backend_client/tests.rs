@@ -716,8 +716,6 @@ async fn a_new_recovery_key_reaches_the_person_also_when_reading_the_devices_aft
     server.await.unwrap();
 }
 
-/// A server that answers its requests with `replies` in turn, and gives each request's line and
-/// body once all are answered.
 pub(super) fn scripted_backend(
     listener: tokio::net::TcpListener,
     replies: Vec<(u16, Value)>,
@@ -1029,6 +1027,7 @@ async fn a_deletion_confirmed_in_the_browser_ends_the_account_on_this_computer()
     );
     assert!(!device_key_kept(&network, &user).await);
     assert!(network.identity().is_none());
+    assert_eq!(network.deleted_account().as_deref(), Some(user.as_str()));
     assert_eq!(
         server.await.unwrap(),
         ["GET /health/ready", "GET /api/me", "GET /api/me"]
@@ -1183,6 +1182,37 @@ async fn a_sign_in_that_the_owner_did_not_allow_ends_without_an_error_to_show() 
     );
     assert!(network.identity().is_none(), "the account never signed in");
     assert_eq!(server.await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_friend_list_that_cannot_be_read_lets_no_friend_request_out() {
+    let sent = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = Arc::clone(&sent);
+    let address = crate::network::fake_backend::serve(move |request| {
+        if let Some(answer) = crate::network::fake_backend::admits(&request.line) {
+            return answer;
+        }
+        match request.line.as_str() {
+            "GET /api/me/friend-list" => (503, Value::Null),
+            "GET /api/friends" => (200, json!([])),
+            "GET /api/friends/requests" => (200, json!({"incoming":[],"outgoing":[]})),
+            line => {
+                kept.lock().unwrap().push(line.to_owned());
+                (204, Value::Null)
+            }
+        }
+    })
+    .await;
+    let (_root, network, _user) = signed_in_at(&address).await;
+    let carl = Uuid::now_v7().to_string();
+    for username in [
+        "carl".to_owned(),
+        format!("kodosi:carl:{}", "ab".repeat(32)),
+    ] {
+        let args = json!({"requestId":REQUEST,"username":username,"userId":carl});
+        assert!(network.execute("friends.befriend", args).await.is_err());
+    }
+    assert_eq!(*sent.lock().unwrap(), Vec::<String>::new());
 }
 
 #[cfg(feature = "host")]

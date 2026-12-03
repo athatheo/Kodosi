@@ -42,9 +42,6 @@ pub(super) fn lock_root(root: &Path) -> Result<File> {
     Ok(file)
 }
 
-/// An accept fails while the process has no free file descriptor or a client gave up as it
-/// connected. An endpoint that stopped listening then would shut its clients out for as long as its
-/// process runs, and the host keeps its lock, so it tries again after a moment.
 pub(super) async fn next_client(
     listener: &mut kodosi_os::ipc::Listener,
     failure: &mut crate::diagnostics::Repeats,
@@ -320,8 +317,6 @@ async fn serve_commands(
         }
     }
 }
-/// Carries a video pipe's frames and messages to the app that watches it, and its decoder's
-/// answers back.
 async fn serve_video(
     mut stream: kodosi_os::ipc::Stream,
     runtime: &RuntimeHandle,

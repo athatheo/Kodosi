@@ -71,9 +71,9 @@ components:
 
 The interface is a warm workbench lit from the top left. The sidebar sits on the base ground, a
 single inset frame holds the active workspace, raised controls sit above the surface, and text
-inputs sink into recessed wells. The copper cursor is the sole brand motif: it closes the
-wordmark, marks the placeholder slot for a new session, and is the origin when a new
-session opens. Screens lead with the actual objects of work, keeping copy minimal.
+inputs sink into recessed wells. The copper cursor is the sole brand motif: it marks the
+placeholder slot for a new session. Screens lead with the actual objects of work, keeping copy
+minimal.
 
 ## Colors
 
@@ -94,6 +94,11 @@ object names, `body` for chat messages and list rows, `footnote` and `caption` f
 `mono` for code and paths. Use sentence case for all labels. The wordmark is rendered as an image
 asset.
 
+A person picks the app font in Settings: the system font, or Kodosi NF, the Kodosi font, whose
+letters come from the wordmark. It sets the text styles and the other words of the app in five
+weights, from Regular to the Heavy of the wordmark. Monospaced text, terminals, and the menus and
+alerts that the system draws keep their own fonts.
+
 A person picks the text size in Settings: Small, Normal, Large or Larger, about one point a step at the size of the conversation. It scales the text styles, the other sizes of words and of the symbols beside them (`font(scaled:)`), and the heights of the controls that hold words, so a key keeps its text centered. Marks, avatars, pictures, icon-only keys and spacing keep their size. The terminal has its own font size, and a document on the canvas its own zoom.
 
 ## Layout
@@ -112,8 +117,10 @@ two subtle downward-right shadows; recessed wells carry an inner shadow.
 Sheets rise centered over a dimmed window and popovers anchor to their trigger. Clicking outside
 or pressing Escape dismisses either, unless the sheet requires an explicit decision.
 
-My notes rises and leaves as a sheet does, but it is a page: paper in `lifted`, with index tabs
-that hang on its edge, and the tab of the open page joined to the paper.
+The window of My notes has one quiet row at its top, with the window's buttons and the pin and no
+title. Its page is paper in `lifted`. A wide window lays the paper on a desk in `surface`, with
+index tabs that hang on the paper's edge and the tab of the open page joined to the paper. A narrow
+window is all paper, with the tabs along its top.
 
 ## Shapes
 
@@ -123,8 +130,8 @@ tiles are squircles, and people are circles. Empty fillable slots use a dashed o
 ## Components
 
 ### Icons and avatars
-Icons are the [Kodosi icons](../icons/README.md), each in the form that their README gives its use,
-and people's initials are set in Kodosi NF. Agents use a squircle in the provider's color with its
+Icons are the [Kodosi icons](../icons/README.md): each concept has the icon and the form that their
+README gives it, and people's initials are set in Kodosi NF. Agents use a squircle in the provider's color with its
 glyph, and each helper an agent started shows as a small squircle in that color before the status
 indicator while the helper works. People are circles colored from their identifier (your own avatar
 is copper). Projects use a squircle of four colored tiles derived deterministically from the project
@@ -139,7 +146,7 @@ icon without any outer glow. A pulsing copper dot marks unread updates out of vi
 ### Buttons and selection
 Buttons are flat rounded rectangles lit from the top left: copper for primary actions and subtle
 neutral fills for secondary ones. Icon-only buttons turn copper only when toggled on and show a
-tooltip after a brief hover delay.
+tooltip after a brief hover delay. The sidebar's New key shows its shortcut only under the pointer.
 
 Selected rows use a raised pill with a copper indicator bar. Segmented controls and tabs animate a
 sliding raised thumb inside a recessed track.
@@ -154,7 +161,9 @@ empty.
 Sessions render inside rounded tiles matching their host's theme. Header controls stay subdued
 until hovered or selected, and the focused tile gets a thin copper border. The chat view occupies
 the same tile body. The header shows where the session runs as a single plain line of text rather
-than badges or form fields. The launcher is styled as the session about to open, using this Mac's
+than badges or form fields. Dosi's keys on a header never shorten their labels: as the header
+narrows, the activity line shortens and then gives way, then the keys become one Answer key, and
+then Dosi's face alone. The launcher is styled as the session about to open, using this Mac's
 theme.
 
 ### Canvas and drag-and-drop
@@ -177,18 +186,27 @@ their icon, owner, and session name. Mentions render as tinted chips.
 
 A session's chat composer is one object. The facts of the session (model, mode, and use) are quiet
 words on its face beside its round keys, and a fact that opens something rises as a key in the
-same form under the pointer. A picture of the next message that still gets ready shows a spinner in
-its place, and Send waits for it. A turn ends with a quiet row under its last answer: the key that
-copies the answer, then how the turn ended. No key of a message covers its words.
+same form under the pointer. A picture or file of the next message that still gets ready shows a
+spinner in its place, and Send waits for it. A turn ends with a quiet row under its last answer:
+the key that copies the answer, then how the turn ended. No key of a message covers its words.
+
+A picture in the conversation keeps its room from its size before it comes, on a quiet well, and
+fades in; one that the chat cannot show keeps the sign of a picture there. A message shows one
+picture whole and several as square tiles, an opened step shows its pictures in a row of one height,
+and the pictures that the agent made stand on their own under its words, with what they show as a
+quiet caption. A picture opens over the dimmed window and rises as a sheet does, and sharpens in
+place once the whole picture comes, with its caption under it. Its keys sit on raised capsules:
+closing and keeping it at the top, and going through the chat's pictures at its sides, with a quiet
+count of where it is, only while the chat has more than one.
 
 Talking in a chat replaces the composer with a talk bar: bars that rise with your voice beside what
 talking does, a stop key with a copper square in the place of the mic, and Send in its own place,
 whose ring fills during the pause that sends. Words that did not go out yet wait above it as your
 own message, faint where the recognizer may still change them.
 
-Dosi's avatar doubles the copper cursor into two eyes on a dark squircle, sitting directly at the
-bottom of the sidebar without a container box. Its face and a single monospace status line report
-activity; nothing pops up unprompted.
+Dosi's avatar is the Dosi icon come alive: its head, the wordmark's rounded o, in the dark with two
+copper eyes, sitting directly at the bottom of the sidebar without a container box. Its face and a
+single monospace status line report activity; nothing pops up unprompted.
 
 ## Motion
 
@@ -197,6 +215,15 @@ session icon or Dosi's face while working. Text and the wordmark stay static, an
 navigation through lists updates immediately without lag. When reduced motion is enabled (in macOS
 or Kodosi Settings) or when the window is hidden, transitions become instant and looping animations
 stop.
+
+- Terminals and what the canvas shows take their new size and place in the frame of a change. The
+  canvas opens, closes and widens in one frame, and so do the single and grid views, a dropped tile
+  and a note under a terminal.
+- A segmented control and a section's tabs move only their thumb. What the choice changes, such as
+  the layout of the stage, shows at once.
+- A page on the canvas keeps its placeholder until it is drawn, and the two change in one fade. A
+  picture or a document that the canvas read before shows in the first frame.
+- The sidebar and the rail show whole: their parts never fade in one after another.
 
 ## Guidelines
 

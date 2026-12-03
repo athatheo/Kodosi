@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import Kodosi 1.0
 import QtQuick
 
-// When `always` is true, renders CanvasBody even with no canvas open, connected to `tab`.
 Item {
     id: root
 

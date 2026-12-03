@@ -56,8 +56,6 @@ public sealed partial class ConnectionLease(DatabaseConnection database, Connect
             limit.CancelAfter(TimeSpan.FromSeconds(4));
             candidate = new NpgsqlConnection(database.LeaseConnectionString);
             await candidate.OpenAsync(limit.Token);
-            // Force PostgreSQL to drop silent sessions so a hung or partitioned holder releases the
-            // advisory lock for the next startup.
             await using (var silence = new NpgsqlCommand(string.Create(CultureInfo.InvariantCulture, $"SET idle_session_timeout = {HolderSilence.TotalMilliseconds}"), candidate) { CommandTimeout = 3 })
                 await silence.ExecuteNonQueryAsync(limit.Token);
             await using var command = new NpgsqlCommand("SELECT pg_try_advisory_lock(@key)", candidate) { CommandTimeout = 3 };

@@ -18,9 +18,8 @@ Item {
     readonly property real askRoom: room - 16 - composerArea.implicitHeight - dock.spacing
         - (tasks.visible ? tasks.implicitHeight + dock.spacing : 0) - (helpers.visible ? helpers.implicitHeight + dock.spacing : 0)
     readonly property bool typed: chat.draft.trim().length > 0
-    // Only words answer a question of the agent; the pictures wait in the draft.
-    readonly property bool sendable: typed || ((chat.pictures.length > 0 || chat.preparing > 0) && !chat.asking)
-    // A message waits for its pictures to get ready and for the message before it to go.
+    readonly property bool sendable: typed || ((chat.pictures.length > 0 || chat.files.length > 0 || chat.preparing > 0)
+        && !chat.asking)
     readonly property bool waits: chat.sending || (!chat.asking && chat.preparing > 0)
     readonly property bool stops: chat.working && !sendable
     readonly property bool away: chat.loaded && chat.state === "away"
@@ -47,6 +46,44 @@ Item {
     signal sent()
     signal terminalRequested()
     signal linkActivated(string link)
+    signal pictureOpened(string name)
+
+    component DraftRemoveKey: AbstractButton {
+        id: removeKey
+
+        width: 20
+        height: 20
+        hoverEnabled: true
+        focusPolicy: Qt.TabFocus
+        Accessible.name: qsTr("Remove")
+        ToolTip.visible: hovered
+        ToolTip.text: Accessible.name
+        ToolTip.delay: Tip.delay
+
+        background: Raised {
+            radius: height / 2
+            look: root.look
+            fill: removeKey.hovered ? KodosiTheme.mix(root.look.lifted, root.look.ink, 0.1) : root.look.lifted
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -2
+                radius: width / 2
+                color: "transparent"
+                border.width: removeKey.visualFocus ? 1.5 : 0
+                border.color: root.look.accentStrong
+            }
+        }
+        contentItem: Item {
+            KIcon {
+                anchors.centerIn: parent
+                width: 10
+                height: 10
+                name: "close"
+                color: removeKey.hovered ? root.look.ink : root.look.inkMuted
+            }
+        }
+    }
 
     function focusComposer(): void {
         field.forceActiveFocus()
@@ -67,7 +104,6 @@ Item {
         root.chat.draft = Mentions.complete(Mentions.start(root.chat.draft), target)
         field.forceActiveFocus()
     }
-    // A hand-off takes the place of the mention that the draft starts.
     function handOff(target: var): void {
         if (Mentions.query(root.chat.draft).length > 0)
             root.chat.draft = root.chat.draft.substring(0, root.chat.draft.lastIndexOf("@"))
@@ -210,8 +246,8 @@ Item {
                         KIcon {
                             Layout.preferredWidth: KodosiTheme.scaled(11)
                             Layout.preferredHeight: KodosiTheme.scaled(11)
-                            name: "chevron-up"
-                            rotation: tasks.open ? 180 : 0
+                            name: "disclosure"
+                            rotation: tasks.open ? 90 : 0
                             color: root.look.inkFaint
 
                             Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
@@ -326,7 +362,7 @@ Item {
                         KIcon {
                             Layout.preferredWidth: KodosiTheme.scaled(11)
                             Layout.preferredHeight: KodosiTheme.scaled(11)
-                            name: "friends"
+                            name: "agents"
                             color: root.look.inkMuted
                         }
                         PlainLabel {
@@ -341,8 +377,8 @@ Item {
                         KIcon {
                             Layout.preferredWidth: KodosiTheme.scaled(11)
                             Layout.preferredHeight: KodosiTheme.scaled(11)
-                            name: "chevron-up"
-                            rotation: helpers.open ? 180 : 0
+                            name: "disclosure"
+                            rotation: helpers.open ? 90 : 0
                             color: root.look.inkFaint
 
                             Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
@@ -476,6 +512,7 @@ Item {
                                         elide: Text.ElideRight
                                         color: root.look.inkMuted
                                         linkColor: root.look.accentStrong
+                                        font.family: KodosiTheme.fontFamily
                                         font.pixelSize: KodosiTheme.fontFootnote
                                         onLinkActivated: link => root.linkActivated(link)
                                     }
@@ -497,11 +534,13 @@ Item {
                 readonly property bool terminal: modelData.terminal === true
                 readonly property string given: modelData.given || ""
                 readonly property string words: modelData.text || ""
-                readonly property int pictures: modelData.pictures || 0
+                readonly property var pictures: modelData.pictures || []
+                readonly property var files: modelData.files || []
+                readonly property bool attached: pictures.length > 0 || files.length > 0
                 readonly property real widest: width - (given.length > 0 ? 40 : 68)
-                readonly property real gap: words.length > 0 && pictures > 0 ? 6 : 0
+                readonly property real gap: words.length > 0 && attached ? 6 : 0
                 readonly property real wordsWidth: handed.active ? handed.implicitWidth
-                    : (words.length > 0 ? queuedText.implicitWidth : 0) + gap + (pictures > 0 ? tiles.implicitWidth : 0)
+                    : (words.length > 0 ? queuedText.implicitWidth : 0) + gap + (attached ? tiles.width : 0)
 
                 Layout.fillWidth: true
                 implicitHeight: queuedColumn.implicitHeight
@@ -530,11 +569,12 @@ Item {
                         id: bubble
 
                         readonly property real lineHeight: queuedText.contentHeight / Math.max(1, queuedText.lineCount)
+                        readonly property real wordsTop: 8 + (tiles.visible ? Math.max(0, (tiles.height - lineHeight) / 2) : 0)
 
                         anchors.right: parent.right
                         width: Math.min(waiting.wordsWidth + 40, parent.width)
-                        height: (handed.active ? handed.height : Math.max(queuedWords.visible ? queuedWords.height : 0,
-                            tiles.visible ? tiles.y - 8 + tiles.height : 0)) + 16
+                        height: (handed.active ? handed.height : Math.max(queuedWords.visible ? queuedWords.y - 8 + queuedWords.height : 0,
+                            tiles.visible ? tiles.height : 0)) + 16
                         radius: 16
                         bottomRightRadius: 6
                         color: root.look.accentSoft
@@ -548,11 +588,11 @@ Item {
                             id: waitingSign
 
                             x: 12
-                            y: 11
+                            y: bubble.wordsTop + 3
                             width: 10
                             height: 10
                             name: waiting.terminal ? "terminal" : waiting.refusal.length > 0 ? "warning"
-                                : waiting.given.length > 0 ? "check" : "history"
+                                : waiting.given.length > 0 ? "check" : "clock"
                             color: !waiting.terminal && waiting.refusal.length > 0 ? root.look.caution : root.look.inkFaint
                             Accessible.role: Accessible.StaticText
                             Accessible.name: waiting.terminal ? qsTr("Command needs terminal view")
@@ -565,7 +605,7 @@ Item {
                             id: queuedWords
 
                             x: 28
-                            y: 8
+                            y: bubble.wordsTop
                             visible: !handed.active && waiting.words.length > 0
                             width: Math.max(0, bubble.width - 40 - waiting.gap - (tiles.visible ? tiles.width : 0))
                             height: queuedText.lineCount > 2 ? Math.ceil(bubble.lineHeight * 2) : queuedText.contentHeight
@@ -597,15 +637,36 @@ Item {
                                 markSize: 15
                             }
                         }
-                        ChatPictures {
+                        Flow {
                             id: tiles
+
+                            readonly property real room: (waiting.widest - 40) / (waiting.words.length > 0 ? 2 : 1)
 
                             x: queuedWords.visible ? queuedWords.x + queuedWords.width + waiting.gap : 28
                             y: 8 + Math.max(0, (bubble.lineHeight - height) / 2)
-                            visible: !handed.active && waiting.pictures > 0
-                            count: waiting.pictures
-                            size: 16
-                            look: root.look
+                            visible: !handed.active && waiting.attached
+                            width: Math.min(room, queuedPictures.width + queuedFiles.width
+                                + (queuedPictures.visible && queuedFiles.visible ? spacing : 0))
+                            spacing: 4
+
+                            ChatPictures {
+                                id: queuedPictures
+
+                                chat: root.chat
+                                pictures: waiting.pictures
+                                kind: "queue"
+                                room: tiles.room
+                                look: root.look
+                                onOpened: name => root.pictureOpened(name)
+                            }
+                            ChatFiles {
+                                id: queuedFiles
+
+                                files: waiting.files
+                                size: 24
+                                widest: tiles.room
+                                look: root.look
+                            }
                         }
                     }
                     AbstractButton {
@@ -671,7 +732,7 @@ Item {
             }
         }
         Repeater {
-            model: [root.chat.failure, root.chat.pictureRefusal].filter(words => words.length > 0)
+            model: [root.chat.failure, root.chat.refusal].filter(words => words.length > 0)
 
             RowLayout {
                 id: failure
@@ -838,15 +899,13 @@ Item {
         Item {
             id: composerArea
 
-            readonly property real picturesHeight: drafted.visible ? drafted.height + 4 : 0
+            readonly property real filesHeight: drafted.visible ? drafted.height + 4 : 0
 
-            // One object: the pictures of the next message, its words, and a row of keys under them,
-            // with the facts of the session at the start and what sends the message at the end.
             readonly property real keysHeight: 30
 
             Layout.fillWidth: true
             visible: !root.away
-            implicitHeight: Math.min(176, field.implicitHeight) + picturesHeight + keysHeight + 10
+            implicitHeight: Math.min(176, field.implicitHeight) + filesHeight + keysHeight + 10
 
             Behavior on implicitHeight { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
 
@@ -864,7 +923,7 @@ Item {
                 x: 11
                 y: 7
                 width: parent.width - 22
-                visible: root.chat.pictures.length > 0 || root.chat.preparing > 0
+                visible: root.chat.pictures.length > 0 || root.chat.files.length > 0 || root.chat.preparing > 0
                 spacing: 8
 
                 Repeater {
@@ -907,8 +966,6 @@ Item {
                                 fillMode: Image.PreserveAspectCrop
                                 smooth: true
                             }
-                            // Qt Quick draws no picture with round corners, so the composer's own
-                            // face covers its corners.
                             Rectangle {
                                 anchors.fill: parent
                                 anchors.margins: -5
@@ -925,45 +982,10 @@ Item {
                                 border.color: KodosiTheme.alpha(root.look.hairline, 0.8)
                             }
                         }
-                        AbstractButton {
-                            id: removeKey
-
+                        DraftRemoveKey {
                             x: frame.width - width + 4
-                            width: 20
-                            height: 20
-                            hoverEnabled: true
-                            // A click leaves the focus in the composer; Tab still reaches the key.
-                            focusPolicy: Qt.TabFocus
                             objectName: "chat.draft.picture.remove." + draftPicture.index
-                            Accessible.name: qsTr("Remove")
-                            ToolTip.visible: hovered
-                            ToolTip.text: Accessible.name
-                            ToolTip.delay: Tip.delay
                             onClicked: root.chat.removePicture(draftPicture.index)
-
-                            background: Raised {
-                                radius: height / 2
-                                look: root.look
-                                fill: removeKey.hovered ? KodosiTheme.mix(root.look.lifted, root.look.ink, 0.1) : root.look.lifted
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    anchors.margins: -2
-                                    radius: width / 2
-                                    color: "transparent"
-                                    border.width: removeKey.visualFocus ? 1.5 : 0
-                                    border.color: root.look.accentStrong
-                                }
-                            }
-                            contentItem: Item {
-                                KIcon {
-                                    anchors.centerIn: parent
-                                    width: 10
-                                    height: 10
-                                    name: "close"
-                                    color: removeKey.hovered ? root.look.ink : root.look.inkMuted
-                                }
-                            }
                         }
                     }
                 }
@@ -995,11 +1017,72 @@ Item {
                         }
                     }
                 }
+                Repeater {
+                    model: root.chat.files
+
+                    Item {
+                        id: draftFile
+
+                        required property var modelData
+                        required property int index
+
+                        width: fileFrame.width + 4
+                        height: 52
+                        objectName: "chat.draft.file." + index
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: draftFile.modelData.name
+
+                        Rectangle {
+                            id: fileFrame
+
+                            y: 4
+                            width: fileRow.implicitWidth + 28
+                            height: 48
+                            radius: KodosiTheme.radiusMd
+                            color: root.look.raised
+                            border.width: 1
+                            border.color: KodosiTheme.alpha(root.look.hairline, 0.8)
+
+                            Row {
+                                id: fileRow
+
+                                x: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 8
+
+                                KIcon {
+                                    id: fileMark
+
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: KodosiTheme.scaled(18)
+                                    height: width
+                                    name: "doc"
+                                    color: root.look.inkMuted
+                                }
+                                PlainLabel {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.max(0, Math.min(implicitWidth, KodosiTheme.scaled(180),
+                                        drafted.width - 4 - 28 - fileMark.width - fileRow.spacing))
+                                    text: draftFile.modelData.name
+                                    color: root.look.ink
+                                    font.pixelSize: KodosiTheme.fontFootnote
+                                    elide: Text.ElideMiddle
+                                    Accessible.ignored: true
+                                }
+                            }
+                        }
+                        DraftRemoveKey {
+                            x: fileFrame.width - width + 4
+                            objectName: "chat.draft.file.remove." + draftFile.index
+                            onClicked: root.chat.removeFile(draftFile.index)
+                        }
+                    }
+                }
             }
             ScrollView {
                 anchors.fill: parent
                 anchors.margins: 5
-                anchors.topMargin: 5 + composerArea.picturesHeight
+                anchors.topMargin: 5 + composerArea.filesHeight
                 anchors.bottomMargin: 5 + composerArea.keysHeight
 
                 TextArea {
@@ -1018,6 +1101,7 @@ Item {
                     color: root.look.ink
                     selectionColor: root.look.accent
                     selectedTextColor: root.look.accentInk
+                    font.family: KodosiTheme.fontFamily
                     font.pixelSize: KodosiTheme.fontBody
                     wrapMode: TextEdit.Wrap
                     topPadding: 7
@@ -1033,7 +1117,7 @@ Item {
                     onTextChanged: root.chat.draft = text
                     Keys.onPressed: event => {
                         if (event.matches(StandardKey.Paste))
-                            event.accepted = root.chat.pastePictures()
+                            event.accepted = root.chat.pasteFiles()
                     }
                     Keys.onReturnPressed: event => {
                         if (event.modifiers & (Qt.ShiftModifier | Qt.AltModifier)) {

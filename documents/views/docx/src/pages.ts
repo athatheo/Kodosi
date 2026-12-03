@@ -2,7 +2,6 @@ import type { Node as ProseNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
-/** In CSS pixels. */
 interface PageShape {
   height: number;
   top: number;
@@ -82,7 +81,6 @@ class Measure {
     this.origin = origin;
   }
 
-  /** Requires y coordinates in ascending order because hole scanning only advances forward. */
   natural(y: number): number {
     for (let hole = this.holes[this.next]; hole && hole.top < y; hole = this.holes[this.next]) {
       this.passed += hole.height;
@@ -160,7 +158,6 @@ function linesOf(
   return lines;
 }
 
-/** Pulls a page break back to avoid widow/orphan lines and stranded keepNext blocks. */
 function settle(lines: readonly Line[], at: number, pageTop: number): number {
   let index = at;
   const line = lines[index];

@@ -1,23 +1,22 @@
-// Copilot CLI extension bridging session events, prompts, and approval dialogs
-// to the local Kodosi host without injecting keystrokes. No-ops outside Kodosi.
-
 import { joinSession } from '@microsoft/copilot-sdk/extension'
+import fs from 'node:fs'
 import http from 'node:http'
 
 const VERSION = 1
-// Long-poll requests normally block on the host for several seconds; three
-// consecutive empty responses returning faster than QUICK_MS indicate a dead connection.
 const QUICK_MS = 200
 const FAILURES = 3
-// The events of the session that a chat gets when it links: enough to fill the window of items
-// that the chat keeps, also after a restart of Kodosi or of Copilot.
 const HISTORY = 1000
 const HISTORY_PART = 40
-// Keep batches under the host's 8 MiB limit (each UTF-16 code unit in JS
-// string length can expand to up to 3 UTF-8 bytes).
+// A UTF-16 unit can take 3 UTF-8 bytes, so this keeps a batch under the host's 8 MiB limit.
 const MOST_BATCH = 2 * 1024 * 1024
-// Allowlist of events and fields forwarded to Kodosi, skipping bulky unused
-// payloads like system prompts, partial tool args, and encrypted reasoning.
+const MOST_PICTURE = 4 * 1024 * 1024
+const MOST_EVENT_PICTURES = 6 * 1024 * 1024
+const MOST_HISTORY_PICTURES = 32 * 1024 * 1024
+const PICTURE_FILE = /\.(png|jpe?g|gif|webp)$/i
+const KEPT_PICTURE = /(^|[\\/])picture-[0-9a-f]{16}\.(png|jpg|gif|webp)$/
+const MOST_RECENT_ASSETS = 32 * 1024 * 1024
+const recent = new Map()
+let recentSize = 0
 const READ = {
   'user.message': ['content'],
   'assistant.message_start': ['messageId'],
@@ -43,9 +42,8 @@ const READ = {
   'session.permissions_changed': ['mode'],
 }
 const QUOTA = ['remainingPercentage', 'isUnlimitedEntitlement', 'usageAllowedWithExhaustedQuota', 'resetDateEpochMs']
+const NANO_PER_CREDIT = 1e9
 
-// On Windows, Node's `http.request` connects to a named pipe (`KODOSI_AGENT_PIPE`)
-// rather than the Unix socket path in `KODOSI_AGENT_LINK`.
 let socket = process.env.KODOSI_AGENT_PIPE || process.env.KODOSI_AGENT_LINK || ''
 const sessionId = process.env.KODOSI_SESSION_ID || ''
 const loaded = Date.now().toString(36)
@@ -58,7 +56,6 @@ let asks = 0
 let session = null
 let reading = null
 let readAgain = false
-// Messages given to the running turn, by the number of their command, until the turn ends.
 const steered = new Map()
 
 function post(path, body) {
@@ -81,8 +78,6 @@ function post(path, body) {
   })
 }
 
-// Turn completion can abort an in-flight HTTP request, so failed batches retry
-// with the same sequence number; the host deduplicates by batch number.
 function flush() {
   if (sending) return
   if (pending.length === 0 || !socket) {
@@ -127,8 +122,6 @@ function tell(kind, fields) {
   flush()
 }
 
-// Wait until all queued events are flushed so subsequent requests (like /v1/ask)
-// refer to state the host has already received.
 function settled() {
   if (!sending && pending.length === 0) return Promise.resolve()
   return new Promise(resolve => {
@@ -137,7 +130,6 @@ function settled() {
   })
 }
 
-// Bound tool inputs/outputs, which can be megabytes.
 function brief(value, depth) {
   if (typeof value === 'string') return value.length > 8000 ? value.slice(0, 4000) + '\n…\n' + value.slice(-3600) : value
   if (value === null || typeof value !== 'object' || depth > 6) return value
@@ -147,23 +139,88 @@ function brief(value, depth) {
   return out
 }
 
-function shaped(event) {
+function shaped(event, assets) {
   const fields = event && READ[event.type]
   if (!fields) return null
   const data = {}
-  for (const field of fields) if (event.data && event.data[field] !== undefined) data[field] = brief(event.data[field], 0)
-  // Only the kind and the file of each attachment: the chat shows the pictures among them.
+  for (const field of fields) {
+    if (event.data && event.data[field] !== undefined) {
+      data[field] = brief(field === 'result' ? withoutPictures(event.data[field]) : event.data[field], 0)
+    }
+  }
   if (event.type === 'user.message' && Array.isArray(event.data && event.data.attachments)) {
     data.attachments = event.data.attachments.slice(0, 16).map(attached => {
-      const { type, path } = attached || {}
-      return { type: String(type), path: typeof path === 'string' ? path : undefined }
+      const { type, path, mimeType } = attached || {}
+      const shown = { type: String(type), path: typeof path === 'string' ? path : undefined }
+      if (type === 'file' && !(KEPT_PICTURE.test(path) && fs.existsSync(path))) {
+        shown.picture = pictureFile(path) || bytesOf(attached, assets)
+      }
+      if (type === 'blob' && String(mimeType).startsWith('image/')) shown.picture = bytesOf(attached, assets)
+      return shown
     })
+    within(data.attachments, MOST_EVENT_PICTURES)
+  }
+  if (event.type === 'tool.execution_complete') {
+    data.pictures = picturesOf(event.data && event.data.result, assets)
+    within(data.pictures, MOST_EVENT_PICTURES)
   }
   return { type: event.type, data, id: event.id, agent: event.agentId, at: Date.parse(event.timestamp) || undefined }
 }
 
-// `session.todos_changed` carries no payload, so fetch the todo list from
-// Copilot's session DB and coalesce overlapping refreshes.
+function withoutPictures(result) {
+  if (!result || typeof result !== 'object') return result
+  const { contents, binaryResultsForLlm, ...rest } = result
+  return rest
+}
+
+function pictureFile(path) {
+  if (typeof path !== 'string' || !PICTURE_FILE.test(path)) return undefined
+  try {
+    if (Math.ceil(fs.statSync(path).size / 3) * 4 > MOST_PICTURE) return undefined
+    return fs.readFileSync(path).toString('base64')
+  } catch (error) {
+    return undefined
+  }
+}
+
+function bytesOf(blob, assets) {
+  if (!blob || typeof blob !== 'object') return undefined
+  const data = typeof blob.data === 'string' ? blob.data : assets.get(blob.assetId)
+  return typeof data === 'string' && data.length <= MOST_PICTURE ? data : undefined
+}
+
+function picturesOf(result, assets) {
+  const images = list => (Array.isArray(list) ? list : []).filter(item => item && item.type === 'image')
+  const contents = images(result && result.contents)
+  const forModel = images(result && result.binaryResultsForLlm)
+  const shown = contents.length > 0 && forModel.length === 0
+  return (contents.length > 0 ? contents : forModel)
+    .slice(0, 8)
+    .map(image => ({ picture: bytesOf(image, assets), shown }))
+}
+
+function within(items, most) {
+  let left = most
+  for (const item of items) {
+    if (typeof item.picture !== 'string') continue
+    if (item.picture.length > left) item.picture = undefined
+    else left -= item.picture.length
+  }
+  return left
+}
+
+function remember(event) {
+  const asset = event && event.type === 'session.binary_asset' ? event.data : null
+  if (!asset || typeof asset.data !== 'string' || asset.data.length > MOST_PICTURE) return
+  recent.set(asset.assetId, asset.data)
+  recentSize += asset.data.length
+  for (const [id, data] of recent) {
+    if (recentSize <= MOST_RECENT_ASSETS) break
+    recent.delete(id)
+    recentSize -= data.length
+  }
+}
+
 function readTasks() {
   if (reading) {
     readAgain = true
@@ -188,20 +245,18 @@ function readTasks() {
   return reading
 }
 
-// Send `hello` and `history` first, then flush live events buffered in `early`
-// that were not already included in history.
 async function hello(early) {
-  const facts = { agent: 'copilot', version: process.env.COPILOT_CLI_BINARY_VERSION, cwd: process.cwd() }
+  const facts = { agent: 'copilot', cwd: process.cwd() }
   try {
     const current = await session.rpc.model.getCurrent()
     facts.model = current && current.modelId
     facts.effort = current && current.reasoningEffort
+    facts.contextTier = current && current.contextTier
   } catch (error) {
     facts.model = undefined
   }
   try {
-    const mode = await session.rpc.mode.get()
-    facts.mode = typeof mode === 'string' ? mode : mode && mode.mode
+    facts.mode = await session.rpc.mode.get()
   } catch (error) {
     facts.mode = undefined
   }
@@ -211,8 +266,6 @@ async function hello(early) {
   } catch (error) {
     facts.permissions = undefined
   }
-  // Copilot reports `session.usage_info` only with a model request, so the link reads the
-  // measure that /context shows.
   try {
     const measured = await session.rpc.metadata.contextInfo({ promptTokenLimit: 0, outputTokenLimit: 0, resolveOutputTokenLimit: false })
     const context = measured && measured.contextInfo
@@ -220,25 +273,46 @@ async function hello(early) {
   } catch (error) {
     facts.context = undefined
   }
-  let saved = []
+  let events = []
   try {
-    saved = (await session.getEvents()).map(shaped).filter(Boolean)
+    events = (await session.getEvents()).filter(Boolean)
   } catch (error) {
-    saved = []
+    events = []
   }
-  // A finished message holds its whole text, so the history leaves out the pieces it came in.
-  const earlier = saved.filter(event => event.type !== 'assistant.message_delta').slice(-HISTORY)
+  const assets = new Map()
+  for (const event of events) {
+    if (event.type === 'session.binary_asset' && event.data) assets.set(event.data.assetId, event.data.data)
+  }
+  const earlier = events
+    .filter(event => READ[event.type] && event.type !== 'assistant.message_delta')
+    .slice(-HISTORY)
+    .map(event => shaped(event, assets))
+  let left = MOST_HISTORY_PICTURES
+  for (let at = earlier.length - 1; at >= 0; at -= 1) {
+    const { attachments, pictures } = earlier[at].data
+    left = within([...(attachments || []), ...(pictures || [])], left)
+  }
   tell('hello', facts)
-  for (let at = 0; at < earlier.length; at += HISTORY_PART) {
-    tell('history', { events: earlier.slice(at, at + HISTORY_PART), more: at + HISTORY_PART < earlier.length })
+  let part = []
+  let size = 0
+  for (const event of earlier) {
+    const length = JSON.stringify(event).length
+    if (part.length > 0 && (part.length >= HISTORY_PART || size + length > MOST_BATCH)) {
+      tell('history', { events: part, more: true })
+      part = []
+      size = 0
+    }
+    part.push(event)
+    size += length
   }
-  const known = new Set(saved.map(event => event.id))
+  if (part.length > 0) tell('history', { events: part, more: false })
+  const known = new Set(events.map(event => event.id))
   for (const event of early.splice(0)) if (!known.has(event.id)) tell('event', event)
   await readTasks()
   await readQuota()
+  await readCredits()
 }
 
-// `session.quota.get` gives the quota that the session last received, without a network request.
 async function readQuota() {
   let quota = null
   try {
@@ -253,9 +327,59 @@ async function readQuota() {
   tell('quota', { quota: read })
 }
 
+async function readCredits() {
+  const credits = {}
+  try {
+    const metrics = await session.rpc.usage.getMetrics()
+    const nano = metrics && metrics.totalNanoAiu
+    if (metrics && metrics.aiCreditsStatus !== 'unavailable' && Number.isFinite(nano)) credits.used = nano / NANO_PER_CREDIT
+  } catch (error) {
+    return
+  }
+  try {
+    const snapshot = await session.rpc.metadata.snapshot()
+    const limit = snapshot && snapshot.sessionLimits && snapshot.sessionLimits.maxAiCredits
+    if (Number.isFinite(limit)) credits.limit = limit
+  } catch (error) {}
+  tell('credits', credits)
+}
+
+async function change(command) {
+  const text = String(command.text).trim()
+  const [name, ...words] = text.split(/\s+/)
+  try {
+    if (name === '/rename') {
+      await session.rpc.name.set({ name: text.slice(name.length).trim() })
+    } else if (name === '/model') {
+      const given = key => {
+        const word = words.find(each => each.startsWith(`--${key}=`))
+        return word && word.slice(key.length + 3)
+      }
+      const model = words.find(each => !each.startsWith('--'))
+      const effort = given('effort')
+      const context = given('context')
+      if (!model && !context) {
+        await session.rpc.model.setReasoningEffort({ reasoningEffort: effort })
+      } else {
+        const current = model ? null : await session.rpc.model.getCurrent()
+        const result = await session.rpc.model.switchTo({
+          modelId: model || (current && current.modelId),
+          ...(effort ? { reasoningEffort: effort } : model && { reasoningEffort: null }),
+          ...(context && { contextTier: context }),
+        })
+        if (result && result.status === 'confirmation_required') throw new Error(result.message || result.status)
+      }
+    }
+    tell('did', { n: command.n })
+  } catch (error) {
+    tell('did', { n: command.n, error: String((error && error.message) || error) })
+  }
+}
+
 async function run(command) {
+  if (command.do === 'change') return change(command)
   if (command.do === 'stop') {
-    // The abort clears the messages that Copilot has not read yet; Kodosi sends them after the stop.
+    // Copilot's abort drops unread messages, so they are withdrawn first and resent after the stop.
     for (const n of Array.isArray(command.back) ? command.back : []) await takeBack(n)
     try {
       await session.abort()
@@ -267,7 +391,6 @@ async function run(command) {
   if (command.do !== 'prompt') return
   try {
     if (command.mode) await session.rpc.mode.set({ mode: String(command.mode) })
-    // `immediate` gives the message to the turn that runs, as Enter does in Copilot's terminal.
     const pictures = Array.isArray(command.pictures) ? command.pictures.map(String) : []
     if (command.text || pictures.length > 0) {
       const prompt = String(command.text || '')
@@ -325,9 +448,6 @@ async function ask(body) {
   }
 }
 
-// Copilot shows the same prompt in the terminal concurrently; either side can
-// answer first. The host ends this wait once the question is gone, as when the
-// terminal answered first.
 async function wait(kind, request) {
   if (!socket) return null
   asks += 1
@@ -349,9 +469,7 @@ async function decide(request) {
   return answer && answer.decision ? answer.decision : { kind: 'no-result' }
 }
 
-// Elicitation and plan-exit hooks have no "defer to terminal" result (unlike
-// permissions' `no-result`), so returning a pending promise leaves the
-// terminal in control. After the terminal's answer, Copilot takes no other.
+// Forms and plan exits have no "no-result", so an unsettled promise leaves them to the terminal.
 const UNANSWERED = new Promise(() => {})
 
 async function form(context) {
@@ -360,8 +478,6 @@ async function form(context) {
   return answer && answer.closed ? { action: 'cancel' } : UNANSWERED
 }
 
-// Approving autopilot in the terminal enables approve-all for the session;
-// mirror that here when autopilot is chosen from Kodosi.
 async function plan(request) {
   const answer = await wait('plan', request)
   const decision = answer && answer.decision
@@ -379,19 +495,23 @@ async function plan(request) {
 if (socket && sessionId) {
   session = await joinSession({
     events: { streaming: true },
-    onPermissionRequest: decide,
-    onElicitationRequest: form,
-    onExitPlanModeRequest: plan,
+    permissions: { onRequest: decide },
+    interaction: { onElicitationRequest: form, onExitPlanModeRequest: plan },
   })
   const early = []
   let started = false
   session.on(event => {
     if (event && event.type === 'session.todos_changed' && started) readTasks()
+    if (event && event.type === 'session.session_limits_changed' && started) readCredits()
     if (event && event.type === 'session.idle') {
       steered.clear()
-      if (started) readQuota()
+      if (started) {
+        readQuota()
+        readCredits()
+      }
     }
-    const shown = shaped(event)
+    remember(event)
+    const shown = shaped(event, recent)
     if (!shown) return
     if (started) tell('event', shown)
     else early.push(shown)

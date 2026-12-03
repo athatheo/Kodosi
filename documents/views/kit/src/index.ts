@@ -6,7 +6,6 @@ import "./fonts.css";
 export type Kind = "docx" | "xlsx" | "pptx" | "pdf" | "text";
 
 export interface Preferences {
-  /** When false, reflows document text to fit the viewport width instead of paginating. */
   pages?: boolean;
   dark?: boolean;
 }
@@ -19,7 +18,6 @@ const DEFAULTS: Record<Kind, Required<Preferences>> = {
   text: { pages: false, dark: true },
 };
 
-/** CSS custom properties without leading "--", plus optional "scheme" ("light" or "dark"). */
 export type Theme = Record<string, string>;
 
 export interface Options {
@@ -27,16 +25,12 @@ export interface Options {
   theme?: Theme;
   preferences?: Preferences;
   language?: string;
-  /** Called after initial load and after each reconnect rejoin. */
   ready?(): void;
-  /** Renders the entire document without a toolbar or scroll container for snapshot capture. */
   render?: boolean;
 }
 
 export interface View {
-  /** Connects a transport pipe on startup and after each reconnect. */
   attach(pipe: Pipe): void;
-  /** Marks the transport disconnected; local edits continue and queue until the next attach. */
   detach(): void;
   selection(): string;
   restyle(theme: Theme): void;
@@ -61,7 +55,6 @@ async function factoryOf(kind: Kind): Promise<EditorFactory> {
   }
 }
 
-// Snapshot rendering ignores user preferences so captured pages stay canonical.
 function setPreferences(
   element: HTMLElement,
   options: Options,
@@ -137,7 +130,6 @@ function bytesOf(data: string): Uint8Array {
   return bytes;
 }
 
-/** Bridge entry point for native app webviews, transporting binary frames as Base64 strings. */
 function hosted(options: Options, post: (frame: string) => void) {
   const element = document.body.appendChild(document.createElement("div"));
   if (!options.render) element.style.height = "100vh";

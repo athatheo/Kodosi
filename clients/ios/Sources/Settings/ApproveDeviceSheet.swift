@@ -73,7 +73,7 @@ struct ApproveDeviceSheet: View {
                 .accessibilityIdentifier("settings.devices.confirmApprove")
             Button("Cancel", role: .cancel) { account.finishApproval() }
         } message: {
-            Text("It can then use all your sessions, projects and friends. Approve it only if you hold that device.")
+            Text("It gets all your sessions, projects and friends. Approve it only if you have that device with you.")
         }
         .onDisappear { account.finishApproval() }
     }
@@ -81,7 +81,7 @@ struct ApproveDeviceSheet: View {
     private var form: some View {
         VStack(spacing: 24) {
             VStack(spacing: 12) {
-                IconTile(symbol: .install, size: 58)
+                IconTile(symbol: .pair, size: 58)
                     .arrive()
                 Text("On the new device, choose Approve from another device. Then scan the code that it shows, or enter it.")
                     .appTextStyle(.callout)
@@ -94,7 +94,7 @@ struct ApproveDeviceSheet: View {
                 ListGroup {
                     ForEach(account.deviceRequests) { request in
                         ListRow(request.deviceLabel, subtitle: String(localized: "Waiting for approval"),
-                                symbol: DeviceGlyph.symbol(for: request.deviceLabel), tint: TileTint.graphite)
+                                symbol: .pair, tint: TileTint.graphite)
                         {
                             StatusSign(form: .hand)
                         }
@@ -129,8 +129,7 @@ struct ApproveDeviceSheet: View {
         }
     }
 
-    /// Rendered inline rather than in a nested sheet, because dismissing a child sheet right when
-    /// a scan finishes can suppress the approval confirmation dialog.
+    /// Closing a nested sheet just as a scan finishes can suppress the approval dialog.
     private var scanner: some View {
         VStack(spacing: 16) {
             CodeScanView(scan: CodeScan(

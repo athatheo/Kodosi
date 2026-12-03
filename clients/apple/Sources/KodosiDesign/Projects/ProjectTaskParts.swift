@@ -67,7 +67,7 @@ public struct ProjectTaskDescription: View {
     }
 
     public var body: some View {
-        Text(ProjectMessageText.formatted(text))
+        Text(PersonWords.runs(of: text).marked(code: theme.colors.ink.opacity(0.08)))
             .appTextStyle(.body)
             .lineSpacing(Self.lineSpacing)
             .foregroundStyle(theme.colors.inkMuted)
@@ -120,7 +120,7 @@ public struct ProjectDoneTasksKey: View {
     #endif
 
     @Environment(\.theme) private var theme
-    @ScaledMetric(relativeTo: .subheadline) private var chevron: CGFloat = 8
+    @ScaledMetric(relativeTo: .subheadline) private var disclosure: CGFloat = 8
     let state: ProjectViewState
     let count: Int
     let identifier: String
@@ -136,8 +136,8 @@ public struct ProjectDoneTasksKey: View {
             withAnimation(theme.motion.spring) { state.showsDone.toggle() }
         } label: {
             HStack(spacing: 6) {
-                Image(icon: .chevronRight)
-                    .font(scaled: chevron, weight: .bold)
+                Image(icon: .disclosure)
+                    .font(scaled: disclosure, weight: .bold)
                     .rotationEffect(.degrees(state.showsDone ? 90 : 0))
                 Text("Done", bundle: .module).appTextStyle(.subhead)
                 Text(count, format: .number).appTextStyle(.footnote).monospacedDigit()

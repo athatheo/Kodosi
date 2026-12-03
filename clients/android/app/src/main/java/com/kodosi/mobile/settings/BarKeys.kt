@@ -33,7 +33,6 @@ import com.kodosi.mobile.ui.KodosiMenu
 import com.kodosi.mobile.ui.KodosiMenuItem
 import com.kodosi.mobile.ui.KodosiTheme
 
-/** The keys of a narrow window's bar, as a picture of the bar: each key after Sessions opens the choices for it. */
 @Composable
 internal fun BarKeys(layout: BarLayout, change: (BarLayout) -> Unit) {
     val colors = KodosiTheme.colors
@@ -44,7 +43,6 @@ internal fun BarKeys(layout: BarLayout, change: (BarLayout) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Sessions always has the first key, so its picture is no control.
         Box(
             Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).semantics { contentDescription = sessions },
             contentAlignment = Alignment.Center
@@ -52,10 +50,9 @@ internal fun BarKeys(layout: BarLayout, change: (BarLayout) -> Unit) {
             AppIcon(Place.SESSIONS.key, Modifier.size(20.dp), tint = colors.inkFaint)
         }
         layout.slots.forEachIndexed { slot, place ->
-            // Sessions has key 1.
             BarKey(
                 stringResource(R.string.bar_key, slot + 2),
-                place?.key ?: AppSymbol.ADD,
+                place?.key ?: AppSymbol.EMPTY,
                 place?.let {
                     stringResource(it.title)
                 } ?: none,

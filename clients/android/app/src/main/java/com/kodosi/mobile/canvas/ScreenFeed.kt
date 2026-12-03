@@ -23,9 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// The part of a source that a view shows, fit and centred in the view, in the source's points.
 data class Placement(val sourceWidth: Float, val sourceHeight: Float, val look: FrameRegion) {
-    // View pixels per source point.
     fun fit(viewWidth: Float, viewHeight: Float): Float = minOf(viewWidth / look.width, viewHeight / look.height)
 
     fun viewRect(region: FrameRegion, viewWidth: Float, viewHeight: Float): FrameRegion {
@@ -38,7 +36,6 @@ data class Placement(val sourceWidth: Float, val sourceHeight: Float, val look: 
         )
     }
 
-    // The source point under a view point, or null outside the source unless `clamped`.
     fun sourcePoint(x: Float, y: Float, viewWidth: Float, viewHeight: Float, clamped: Boolean): Offset? {
         val fit = fit(viewWidth, viewHeight)
         if (fit <= 0 || sourceWidth <= 0 || sourceHeight <= 0) return null
@@ -53,21 +50,16 @@ data class Placement(val sourceWidth: Float, val sourceHeight: Float, val look: 
     }
 }
 
-// The screen of a terminal's computer on its canvas: the video of the display or window that it
-// shows, its pointer, and the zoom of this view. Input and pointer positions are in the shown
-// source's points. The zoom and the texture change on the main thread, and the rest on the pipes'
-// thread.
 class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, decoders: List<JsonObject>) :
     VideoFeed(pipes, session, "screen", scope, decoders) {
     data class Source(val kind: String, val id: Long)
 
-    data class Display(val id: Long, val width: Float, val height: Float)
+    data class Display(val id: Long)
 
     data class Window(val id: Long, val app: String, val title: String)
 
     data class Pointer(val x: Float, val y: Float, val shape: String)
 
-    // A pointer's picture with its hotspot and size, in points.
     data class Shape(
         val image: ImageBitmap,
         val hotspotX: Float,
@@ -78,7 +70,6 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
 
     data class Access(val screen: Boolean, val input: Boolean)
 
-    // Why the computer shows nothing for a while, which ends by itself.
     enum class Away { LOCKED, ASLEEP, ANOTHER_ACCOUNT }
 
     private data class Size(val width: Float, val height: Float)
@@ -98,39 +89,31 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     val away: StateFlow<Away?>
         field = MutableStateFlow<Away?>(null)
 
-    // Whether the capture follows this view; another device in control shows what this one shows.
     val control: StateFlow<Boolean>
         field = MutableStateFlow(true)
 
-    // How much closer than the whole source the view shows, from 1.
     val zoom: StateFlow<Float>
         field = MutableStateFlow(1f)
 
-    // Where the source shows in the view, for as long as the source, its size and the zoom stay.
     val placing: StateFlow<Long>
         field = MutableStateFlow(0L)
     private val size = MutableStateFlow<Size?>(null)
 
-    // The source point in the middle of the view while it is zoomed.
     @Volatile
     private var center = Offset.Zero
 
     @Volatile
     private var view = Size(0f, 0f)
 
-    // The part of the source that the screen captures for this view, or null for all of it.
     private var sentLook: FrameRegion? = null
     private var lookSent = 0L
     private var looking: Job? = null
 
-    // On the main thread.
     private var texture: SurfaceTexture? = null
     private var output: Surface? = null
     private var viewed = false
     private var dropped = false
 
-    // Where the source shows in a view of the given size, or null before the screen said its size.
-    // While another device is in control, the view shows what that device shows.
     fun placement(viewWidth: Float, viewHeight: Float): Placement? {
         val size = size.value ?: return null
         if (size.width <= 0 || size.height <= 0 || viewWidth <= 0 || viewHeight <= 0) return null
@@ -140,7 +123,6 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         return own(size, viewWidth, viewHeight)
     }
 
-    // Where the source shows in a view of the given size with this view's own zoom.
     private fun own(size: Size, viewWidth: Float, viewHeight: Float): Placement? {
         if (size.width <= 0 || size.height <= 0 || viewWidth <= 0 || viewHeight <= 0) return null
         val zoom = zoom.value
@@ -158,7 +140,6 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         return Placement(size.width, size.height, look)
     }
 
-    // Zooms by `factor`, keeping the source point under the view point (x, y) where it is.
     fun zoom(factor: Float, x: Float, y: Float, viewWidth: Float, viewHeight: Float) {
         val size = size.value ?: return
         val held = placement(viewWidth, viewHeight)?.sourcePoint(x, y, viewWidth, viewHeight, clamped = true) ?: return
@@ -171,7 +152,6 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         looked(viewWidth, viewHeight)
     }
 
-    // Moves a zoomed view by (dx, dy) view pixels.
     fun pan(dx: Float, dy: Float, viewWidth: Float, viewHeight: Float) {
         val size = size.value ?: return
         if (zoom.value <= 1f) return
@@ -189,7 +169,6 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
 
     fun show(source: Source) = execute { post(fields("type" to "show", "source" to source.json)) }
 
-    // Keeps the middle where the source is, so that a pan back starts at once.
     private fun looked(viewWidth: Float, viewHeight: Float) {
         view = Size(viewWidth, viewHeight)
         size.value?.let { own(it, viewWidth, viewHeight)?.look }?.let {
@@ -203,7 +182,6 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         sentLook = null
     }
 
-    // Without Accessibility, Kodosi Screen cannot play input, and the view still zooms.
     override val takesInput: Boolean get() = access.value?.input != false
 
     override fun watched() = sendLook()
@@ -213,8 +191,6 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         sendLook()
     }
 
-    // Sends what the view shows at most every LOOK_MS, and the last of a zoom or pan once it ends. Each
-    // look names its source, so the screen leaves one that comes after another source took its place.
     private fun sendLook() {
         val source = source.value ?: return
         if (!watching) return
@@ -236,10 +212,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
 
     override fun take(message: JsonObject) {
         (message["sources"] as? JsonObject)?.let { sources ->
-            displays.value = sources.objects("displays").mapNotNull { display ->
-                val id = display.number("id") ?: return@mapNotNull null
-                Display(id, display.decimal("width")?.toFloat() ?: 0f, display.decimal("height")?.toFloat() ?: 0f)
-            }
+            displays.value = sources.objects("displays").mapNotNull { display -> display.number("id")?.let(::Display) }
             windows.value = sources.objects("windows").mapNotNull { window ->
                 val id = window.number("id") ?: return@mapNotNull null
                 Window(id, window.string("app").orEmpty(), window.string("title").orEmpty())
@@ -251,7 +224,6 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         }
         val width = message.decimal("width")?.toFloat() ?: 0f
         val height = message.decimal("height")?.toFloat() ?: 0f
-        // The screen shows another source whole to every view.
         if (shown != source.value) {
             source.value = shown
             zoom.value = 1f
@@ -279,13 +251,10 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         if (arrived.isNotEmpty()) shapes.value = shapes.value + arrived
     }
 
-    // Hands the text that this device pastes to the computer's clipboard, before the keys of the paste.
     fun clipboard(text: String) = execute {
         if (takesInput) post(fields("type" to "clipboard", "text" to text))
     }
 
-    // A view of the feed made this texture, which the feed keeps from now on: the screen's pictures land
-    // in it, and its last picture is the still that the next view shows at once.
     internal fun textureMade(made: SurfaceTexture, width: Int, height: Int, density: Float) {
         if (!viewed) release()
         output?.release()
@@ -294,7 +263,6 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         output = Surface(made).also { surface(it, width, height, density) }
     }
 
-    // The texture with the last picture, for a view that comes back, unless another view shows it.
     internal fun keptTexture(): SurfaceTexture? = texture?.takeUnless { viewed }?.also { viewed = true }
 
     internal fun textureLeft(left: SurfaceTexture) {
@@ -346,10 +314,8 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     private val FrameRegion.json: JsonObject get() = fields("x" to x, "y" to y, "width" to width, "height" to height)
 
     private companion object {
-        // How often a zoom or a pan that goes on moves the capture to what the view shows.
         const val LOOK_MS = 200L
 
-        // The closest view, in view pixels per source point.
         const val CLOSEST = 8f
     }
 }

@@ -31,7 +31,6 @@ public:
 
     using Completion = std::function<void(RuntimeBridge::Result)>;
     using StartOperation = std::function<void(Completion)>;
-    // `update` tells the host that it stops to install an update and comes right back.
     using StopOperation = std::function<void(bool update)>;
     using StopHostOperation = std::function<void(std::function<void(HostStop)>)>;
 
@@ -52,13 +51,9 @@ public:
     [[nodiscard]] int hostSessions() const noexcept;
     [[nodiscard]] bool updateInstalled() const noexcept { return m_updateInstalled; }
     [[nodiscard]] bool restartRequested() const noexcept { return m_restartRequested; }
-    // Kodosi restarted by itself to install an update while nobody used it.
     [[nodiscard]] bool restartsQuietly() const noexcept { return m_restartsQuietly; }
-    // How many terminals would lose a running program if Kodosi restarted now.
     [[nodiscard]] int restartStops() const noexcept { return m_restartStops; }
-    // The host says whether a restart now loses nothing while nobody uses Kodosi.
     void applyRestart(bool quiet, int stops);
-    // Kodosi restarts by itself to install an update only while it updates automatically.
     void setUpdatesAutomatically(bool automatic);
 
     void beginInitialStart();

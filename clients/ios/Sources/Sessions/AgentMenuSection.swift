@@ -6,8 +6,6 @@ struct AgentMenuSection: View {
     @Environment(AppModel.self) private var model
     let session: RuntimeSession
     let live: AgentLive
-    /// Folds the settings into one submenu, because iOS caps a menu's height well below the
-    /// iPhone screen and would otherwise cut off the terminal's menu.
     var nested = false
 
     private var agent: AgentKind {
@@ -31,20 +29,24 @@ struct AgentMenuSection: View {
         launcher?.models[agent.rawValue]
     }
 
+    private var current: AgentSettings {
+        settings.applying(pending)
+    }
+
     private var currentModel: String? {
-        pending.model ?? settings.model
+        current.model
     }
 
     private var currentEffort: String? {
-        pending.model != nil ? pending.effort : pending.effort ?? settings.effort
+        current.effort
     }
 
     private var currentPermissions: AgentPermissions? {
-        pending.permissions ?? settings.permissions
+        current.permissions
     }
 
     private var currentFast: Bool {
-        pending.fast ?? settings.fast ?? false
+        current.fast ?? false
     }
 
     private var modelChoices: [AgentModel] {
@@ -53,6 +55,14 @@ struct AgentMenuSection: View {
 
     private var effortLevels: [AgentOption] {
         live.effort ? models?.efforts(for: currentModel) ?? [] : []
+    }
+
+    private var contexts: [ModelContext] {
+        models?.contexts(for: currentModel) ?? []
+    }
+
+    private var currentWindow: ModelContext? {
+        contexts.first { $0.id == current.context }
     }
 
     var body: some View {
@@ -101,6 +111,21 @@ struct AgentMenuSection: View {
             .pickerStyle(.menu)
             .accessibilityIdentifier("terminal.menu.effort")
         }
+        if live.context, contexts.count > 1 {
+            Picker(selection: choice(current.context ?? "") { AgentSettings(context: $0) }) {
+                ForEach(contexts) { context in
+                    Text(verbatim: context.label).tag(context.id)
+                }
+            } label: {
+                Label("Context window", icon: .chip)
+                Text(verbatim: shown(currentWindow?.label ?? "", waits: pending.context != nil))
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("terminal.menu.context")
+            if currentWindow?.costsMore == true {
+                Text("Costs more with this model.")
+            }
+        }
         if live.fast {
             Toggle(isOn: choice(currentFast) { AgentSettings(fast: $0) }) {
                 Label(shown(String(localized: "Fast mode"), waits: pending.fast != nil), icon: .bolt)
@@ -126,13 +151,16 @@ struct AgentMenuSection: View {
     }
 
     private var shows: Bool {
-        session.canControl && ((launcher != nil && (live.model || live.effort)) || live.fast || !live.permissions.isEmpty)
+        session.canControl && ((launcher != nil && (live.model || live.effort || live.context)) || live.fast || !live.permissions.isEmpty)
     }
 
     private var summary: String {
         var values: [String] = []
         if !modelChoices.isEmpty {
             values.append(modelLabel)
+            if let currentWindow {
+                values.append(currentWindow.label)
+            }
         }
         if !effortLevels.isEmpty, let effortLabel {
             values.append(effortLabel)
@@ -166,8 +194,6 @@ struct AgentMenuSection: View {
 }
 
 extension View {
-    /// Preloads agent models on the menu trigger because SwiftUI evaluates `Menu` content lazily
-    /// only when opened.
     func loadsAgentModels(of session: RuntimeSession) -> some View {
         modifier(AgentModelsLoader(session: session))
     }

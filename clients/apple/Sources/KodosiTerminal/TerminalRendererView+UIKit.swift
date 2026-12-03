@@ -70,7 +70,6 @@
         private let alongside = TapAlongside()
         private var clipboardPromptOpen = false
 
-        /// Reports user taps even when the terminal is already first responder.
         func hearTaps() {
             let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
             tap.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
@@ -117,8 +116,6 @@
         }
     }
 
-    /// Shares touches with the terminal's own recognizers while ignoring long-press text
-    /// selections, which UIKit otherwise also delivers as taps if released within ~1.5s.
     @MainActor
     private final class TapAlongside: NSObject, UIGestureRecognizerDelegate {
         func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool {
@@ -168,7 +165,9 @@
             view.delegateProxy.target = nil
             view.delegateProxy.viewportDidResize = nil
             view.delegateProxy.clipboardReadRequested = nil
+            view.delegateProxy.filesPasted = nil
             view.delegateProxy.picturePasted = nil
+            view.takesDroppedFiles = false
             view.delegateProxy.linkReviewRequested = nil
             if view.isFirstResponder {
                 view.resignFirstResponder()
@@ -190,7 +189,9 @@
             view.delegateProxy.clipboardReadRequested = { [weak view] answer in
                 view?.askToShareClipboard(sessionName: sessionName, answer)
             }
+            view.delegateProxy.filesPasted = allowsInput ? session.pasteFiles : nil
             view.delegateProxy.picturePasted = allowsInput ? session.pastePicture : nil
+            view.takesDroppedFiles = allowsInput
             view.delegateProxy.linkReviewRequested = { [weak view] link in
                 view?.review(link)
             }

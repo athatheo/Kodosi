@@ -38,18 +38,12 @@ public struct ProjectMention: Identifiable, Equatable, Sendable {
 }
 
 public extension ProjectMention {
-    /// The agent of another terminal, as a chat's `@` list shows it.
     init(peer: ChatPeer) {
         self.init(
             id: peer.terminal, name: peer.name, detail: peer.place.isEmpty ? nil : peer.place,
             kind: .terminal(AgentKind(program: peer.agent)),
         )
     }
-}
-
-public enum ProjectMentionSegment: Equatable, Sendable {
-    case text(String)
-    case mention(ProjectMention)
 }
 
 public enum ProjectMentions {
@@ -85,42 +79,32 @@ public enum ProjectMentions {
         return people + terminals
     }
 
-    public static func segments(_ text: String, targets: [ProjectMention]) -> [ProjectMentionSegment] {
-        guard text.contains("@"), !targets.isEmpty else { return [.text(text)] }
-        let ordered = targets.flatMap { target in [target.name, target.handle ?? ""].map { (target, $0) } }
-            .filter { !$0.1.isEmpty }
-            .sorted { $0.1.count > $1.1.count }
-        var result: [ProjectMentionSegment] = []
-        var pending = ""
-        var index = text.startIndex
-        while index < text.endIndex {
-            let character = text[index]
-            let startsWord = index == text.startIndex || !isWord(text[text.index(before: index)])
-            if character == "@", startsWord, let (target, end) = match(text, after: text.index(after: index), in: ordered) {
-                if !pending.isEmpty {
-                    result.append(.text(pending))
-                    pending = ""
+    struct Named {
+        let names: [String]
+        private let targets: [ProjectMention]
+
+        init(_ targets: [ProjectMention]) {
+            var names: [String] = []
+            var named: [ProjectMention] = []
+            for target in targets {
+                for name in [target.name, target.handle ?? ""] where !name.isEmpty {
+                    names.append(name)
+                    named.append(target)
                 }
-                result.append(.mention(target))
-                index = end
-            } else {
-                pending.append(character)
-                index = text.index(after: index)
             }
+            self.names = names
+            self.targets = named
         }
-        if !pending.isEmpty {
-            result.append(.text(pending))
+
+        func target(of run: ProseRun) -> ProjectMention? {
+            run.mention.flatMap { targets.indices.contains($0) ? targets[$0] : nil }
         }
-        return result
     }
 
+    @MainActor
     public static func mentionsSelf(_ text: String, targets: [ProjectMention]) -> Bool {
-        segments(text, targets: targets).contains { segment in
-            if case let .mention(target) = segment {
-                return target.isSelf
-            }
-            return false
-        }
+        let named = Named(targets)
+        return PersonWords.runs(of: text, names: named.names).contains { named.target(of: $0)?.isSelf == true }
     }
 
     public static func query(in draft: String) -> String? {
@@ -157,22 +141,9 @@ public enum ProjectMentions {
     private static func isWord(_ character: Character) -> Bool {
         character.isLetter || character.isNumber || character == "_"
     }
-
-    private static func match(_ text: String, after start: String.Index, in targets: [(ProjectMention, String)]) -> (ProjectMention, String.Index)? {
-        let rest = text[start...]
-        for (target, word) in targets {
-            guard let range = rest.range(of: word, options: [.caseInsensitive, .anchored]) else { continue }
-            if range.upperBound == text.endIndex || !isWord(text[range.upperBound]) {
-                return (target, range.upperBound)
-            }
-        }
-        return nil
-    }
 }
 
 public extension SessionChat {
-    /// Names `peer` at the end of the draft, whose field then takes the focus for the rest of the
-    /// message.
     func mention(_ peer: ChatPeer) {
         draft = ProjectMentions.complete(ProjectMentions.start(draft), with: ProjectMention(peer: peer))
         drafted += 1

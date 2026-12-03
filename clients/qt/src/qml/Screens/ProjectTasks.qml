@@ -71,9 +71,9 @@ Item {
                     visible: lane.folds
                     Layout.preferredWidth: KodosiTheme.scaled(11)
                     Layout.preferredHeight: KodosiTheme.scaled(11)
-                    name: "chevron-down"
+                    name: "disclosure"
                     color: KodosiTheme.inkFaint
-                    rotation: lane.open ? 0 : -90
+                    rotation: lane.open ? 90 : 0
 
                     Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
                 }
@@ -169,15 +169,13 @@ Item {
                     Behavior on scale { NumberAnimation { duration: KodosiTheme.motionHover; easing.type: Easing.OutCubic } }
 
                     contentItem: Item {
-                        Rectangle {
+                        KIcon {
                             anchors.centerIn: parent
-                            width: 18
-                            height: 18
-                            radius: 9
-                            color: card.modelData.closed ? KodosiTheme.ready : "transparent"
-                            border.width: 1.5
-                            border.color: card.modelData.closed ? KodosiTheme.ready : check.hovered ? KodosiTheme.accent : KodosiTheme.inkFaint
-                            KIcon { anchors.centerIn: parent; width: 12; height: 12; name: "check"; visible: card.modelData.closed || check.hovered; color: card.modelData.closed ? KodosiTheme.surface : KodosiTheme.accent }
+                            width: 22
+                            height: 22
+                            name: card.modelData.closed ? "done" : "circle"
+                            solid: card.modelData.closed
+                            color: card.modelData.closed ? KodosiTheme.ready : check.hovered ? KodosiTheme.accent : KodosiTheme.inkFaint
                         }
                     }
                     onClicked: root.change(card.modelData, card.modelData.closed ? "reopen" : "close", "")
@@ -214,7 +212,7 @@ Item {
                                 iconName: "repository"
                             }
                         }
-                        Tag { visible: !!card.modelData.issue; text: card.modelData.issue ? "#" + card.modelData.issue.number : ""; iconName: "link" }
+                        Tag { visible: !!card.modelData.issue; text: card.modelData.issue ? "#" + card.modelData.issue.number : ""; iconName: "issue" }
                         Tag {
                             visible: card.terminal !== null
                             text: card.terminal ? card.terminal.name : ""
@@ -224,7 +222,7 @@ Item {
                         Tag {
                             visible: card.modelData.closed && !!card.modelData.note
                             text: card.modelData.note || ""
-                            iconName: "chat"
+                            iconName: "quote"
                             tone: Tag.Ready
                         }
                     }
@@ -279,6 +277,7 @@ Item {
                         placeholderText: qsTr("Result or pull request link")
                         color: KodosiTheme.ink
                         placeholderTextColor: KodosiTheme.inkFaint
+                        font.family: KodosiTheme.fontFamily
                         font.pixelSize: KodosiTheme.fontBody
                         background: null
                         Accessible.name: qsTr("Result or pull request link")
@@ -292,7 +291,7 @@ Item {
                         compact: true
                         variant: KButton.Ghost
                         visible: !!card.modelData.issue
-                        iconName: "link"
+                        iconName: "open"
                         text: card.modelData.issue ? qsTr("Open issue #%1").arg(card.modelData.issue.number) : ""
                         onClicked: {
                             const url = card.modelData.issue.url;
@@ -367,6 +366,7 @@ Item {
                             text: root.presentation.taskTitle || ""
                             onTextEdited: Models.Projects.setPresentation("taskTitle", text)
                             color: KodosiTheme.ink
+                            font.family: KodosiTheme.fontFamily
                             font.pixelSize: KodosiTheme.fontCallout
                             selectionColor: KodosiTheme.accent
                             selectedTextColor: KodosiTheme.accentInk
@@ -471,6 +471,7 @@ Item {
                             placeholderTextColor: KodosiTheme.inkFaint
                             selectionColor: KodosiTheme.accent
                             selectedTextColor: KodosiTheme.accentInk
+                            font.family: KodosiTheme.fontFamily
                             font.pixelSize: KodosiTheme.fontBody
                             background: null
                             objectName: "project.task.description"

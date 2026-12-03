@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The outline of a place that takes what a person drags, which shows while it is over the place.
 public struct DropSlot: View {
     @Environment(\.theme) private var theme
     let radius: CGFloat

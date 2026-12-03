@@ -6,7 +6,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class VideoCodecTest {
-    // VideoToolbox codes a 64x64 HEVC picture 160 wide and crops it in the sequence parameter set.
     @Test
     fun anHevcKeyframeGivesTheSizeOfItsPicturesAfterTheCrop() {
         assertEquals(IntSize(64, 64), VideoCodec.HEVC.pictureSize(ByteBuffer.wrap(HEVC_KEYFRAME)))

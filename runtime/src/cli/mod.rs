@@ -111,7 +111,6 @@ enum Action {
         arguments: Vec<String>,
     },
     #[command(
-        hide = !crate::agents::CHAT_SESSIONS,
         about = "Run an agent's server for programs (ACP) in this session, and show its conversation in the session's chat: kodosi acp -- agy acp."
     )]
     Acp {
@@ -127,6 +126,9 @@ enum Action {
         /// The conversation to go on with.
         #[arg(long)]
         resume: Option<String>,
+        /// The first message to the agent, which the chat sends once a new conversation starts.
+        #[arg(long)]
+        prompt: Option<String>,
         /// The agent's server and its arguments, after --.
         #[arg(last = true, required = true)]
         command: Vec<String>,
@@ -138,9 +140,6 @@ enum Action {
     },
 }
 
-/// Commands that only Kodosi's own programs give: a client starts the host, and Antigravity CLI's
-/// hooks ask for a title and for Kodosi's note. They stay out of the parser, which would otherwise
-/// offer them to a person who mistyped a command.
 #[derive(Clone, Copy)]
 enum Internal {
     Host,
@@ -165,7 +164,7 @@ impl Internal {
                 config.host = HostKind::Background;
                 run_host(config, false).await?;
             }
-            Self::Title => internal_title()?,
+            Self::Title => internal_title().await?,
             Self::AgyContext => internal_agy_context()?,
         }
         Ok(0)
@@ -178,7 +177,9 @@ const PERMISSIONS: &str = "How the agent asks before it acts: ask; auto, where t
 const LIVE_PERMISSIONS: &str = "How the agent asks before it acts: ask, auto or unrestricted, as far as the agent can change it while it runs";
 const OUTPUT: &str = "How much of its work the agent shows: quiet, standard or detailed for Claude Code, Codex and Antigravity CLI, and quiet or standard for Copilot CLI. It starts with your last choice, else quiet";
 const FAST: &str = "Fast mode of Claude Code and Codex: on for faster answers that cost more, or off. Each start is off unless you turn it on";
-const CHAT: &str = "Antigravity CLI in the chat of the session, in a conversation of its own, on macOS and Linux: on, or off for its own app in the terminal. It starts with your last choice";
+const CONTEXT: &str = "The model's context window, for Copilot CLI: default, or long_context for a longer one, which costs more with most models. `kodosi agent models copilot` shows each model's windows. An empty value starts with Copilot's own choice";
+const LIVE_CONTEXT: &str = "The model's context window, as `kodosi agent models copilot` shows it, for Copilot CLI through its chat";
+const CHAT: &str = "Open the session in the agent's chat: on, or off for its terminal. The chat of Claude Code, Codex and Copilot CLI shows the agent that runs in the terminal, and Antigravity CLI works in the chat in a conversation of its own, on macOS and Linux. It starts with the view that you chose for the agent, and does not change it";
 const LIVE_FAST: &str =
     "Fast mode of Claude Code and Codex: on for faster answers that cost more, or off";
 
@@ -289,7 +290,7 @@ enum SessionAction {
         /// Make a new branch of the repository in --directory (or the current folder), with its own folder, and start the session there.
         #[arg(long)]
         branch: Option<String>,
-        /// Start an agent in the session, for example claude or codex, with your last choice of account, model, effort, permissions and output.
+        /// Start an agent in the session, for example claude or codex, with your last choice of account, model, effort, context window, permissions and output.
         #[arg(long)]
         agent: Option<String>,
         /// The agent's account, by the name that `kodosi agent list` shows.
@@ -301,13 +302,15 @@ enum SessionAction {
         /// The agent's effort. An empty value starts without one.
         #[arg(long, requires = "agent")]
         effort: Option<String>,
+        #[arg(long, requires = "agent", help = CONTEXT)]
+        context: Option<String>,
         #[arg(long, requires = "agent", help = PERMISSIONS)]
         permissions: Option<Permissions>,
         #[arg(long, requires = "agent", help = OUTPUT)]
         output: Option<Output>,
         #[arg(long, requires = "agent", help = FAST, value_parser = on_off())]
         fast: Option<bool>,
-        #[arg(long, requires = "agent", help = CHAT, value_parser = on_off(), hide = !crate::agents::CHAT_SESSIONS)]
+        #[arg(long, requires = "agent", help = CHAT, value_parser = on_off())]
         chat: Option<bool>,
         /// The agent's first prompt.
         #[arg(long, requires = "agent")]
@@ -317,7 +320,7 @@ enum SessionAction {
     Run {
         #[arg(help = SESSION)]
         session: String,
-        /// The agent, for example claude or codex. It starts with your last choice of account, model, effort, permissions and output.
+        /// The agent, for example claude or codex. It starts with your last choice of account, model, effort, context window, permissions and output.
         #[arg(long)]
         agent: String,
         /// The agent's account, by the name that `kodosi agent list` shows.
@@ -329,13 +332,15 @@ enum SessionAction {
         /// The agent's effort. An empty value starts without one.
         #[arg(long)]
         effort: Option<String>,
+        #[arg(long, help = CONTEXT)]
+        context: Option<String>,
         #[arg(long, help = PERMISSIONS)]
         permissions: Option<Permissions>,
         #[arg(long, help = OUTPUT)]
         output: Option<Output>,
         #[arg(long, help = FAST, value_parser = on_off())]
         fast: Option<bool>,
-        #[arg(long, help = CHAT, value_parser = on_off(), hide = !crate::agents::CHAT_SESSIONS)]
+        #[arg(long, help = CHAT, value_parser = on_off())]
         chat: Option<bool>,
     },
     /// Start a session that resumes a saved conversation of Claude Code or Copilot CLI.
@@ -362,7 +367,7 @@ enum SessionAction {
         #[arg(long)]
         agent: Option<String>,
     },
-    /// Change the model, effort, fast mode or permissions of the agent in a session while it runs, with the agent's own commands. Kodosi types them when the agent waits for its next prompt.
+    /// Change the model, effort, context window, fast mode or permissions of the agent in a session while it runs, with the agent's own commands. Kodosi types them when the agent waits for its next prompt.
     Agent {
         #[arg(help = SESSION)]
         session: String,
@@ -372,6 +377,8 @@ enum SessionAction {
         /// The agent's effort.
         #[arg(long)]
         effort: Option<String>,
+        #[arg(long, help = LIVE_CONTEXT)]
+        context: Option<String>,
         #[arg(long, help = LIVE_FAST, value_parser = on_off())]
         fast: Option<bool>,
         #[arg(long, help = LIVE_PERMISSIONS)]
@@ -386,12 +393,14 @@ enum SessionAction {
         #[arg(long)]
         enter: bool,
     },
-    /// Paste a picture into the terminal of a session, as a person does: Kodosi saves it on the
-    /// session's computer and types the path of its file. It waits until the picture arrives there.
-    Picture {
+    /// Paste files into the terminal of a session, as a person does: Kodosi types their paths. For
+    /// a session of another computer it sends each file there first, as it is, and waits until the
+    /// files arrive.
+    File {
         #[arg(help = SESSION)]
         session: String,
-        file: PathBuf,
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
     },
     /// Give a session a new name.
     Rename {
@@ -511,7 +520,8 @@ enum DeviceAction {
 enum FriendAction {
     /// List your friends and the open requests.
     List,
-    /// Ask a person to be your friend, by username or invite text.
+    /// Make a person your friend, by username or invite text: accept the request that they sent
+    /// you, or else ask them. An invite also verifies who they are.
     Add { username: String },
     /// Accept a request.
     Accept { username: String },
@@ -608,9 +618,6 @@ pub async fn run_with(invocation: Vec<OsString>) -> u8 {
     }
 }
 
-/// A package update on Linux replaces this program while the host of the earlier version runs, and
-/// that host's own program, which Linux keeps for the process, still serves the command until
-/// Kodosi restarts.
 #[cfg(target_os = "linux")]
 fn run_in_host_program(pid: u32, invocation: &[OsString]) -> io::Error {
     use std::os::unix::process::CommandExt as _;
@@ -650,17 +657,14 @@ async fn run_acp(
     effort: Option<String>,
     mode: Option<String>,
     resume: Option<String>,
+    prompt: Option<String>,
 ) -> Result<u8> {
-    if !crate::agents::CHAT_SESSIONS {
-        return Err(Error::Text(text!(
-            "Kodosi does not start Antigravity CLI in the chat now. Start agy in the terminal."
-        )));
-    }
     let choices = crate::chat::AcpChoices {
         model,
         effort,
         mode,
         resume,
+        prompt,
     };
     crate::chat::run_acp(command, choices)
         .await
@@ -674,14 +678,15 @@ fn run_acp(
     _: Option<String>,
     _: Option<String>,
     _: Option<String>,
+    _: Option<String>,
 ) -> std::future::Ready<Result<u8>> {
     std::future::ready(Err(Error::Text(text!(
         "A session's chat follows an agent's server only on macOS and Linux."
     ))))
 }
 
-/// Antigravity CLI skips OSC 2 on empty stdout, so a space clears an earlier title.
-fn internal_title() -> Result<()> {
+/// Antigravity CLI ignores an empty title, so a space clears an earlier one.
+async fn internal_title() -> Result<()> {
     use io::Read as _;
     const MOST_BYTES: u64 = 64 * 1024;
     let mut input = Vec::new();
@@ -689,18 +694,56 @@ fn internal_title() -> Result<()> {
         .lock()
         .take(MOST_BYTES)
         .read_to_end(&mut input)?;
-    let title = antigravity_title(&input);
-    let mut out = io::stdout().lock();
-    out.write_all(title.as_bytes())?;
-    out.flush()?;
+    let state = serde_json::from_slice::<Value>(&input).unwrap_or_default();
+    let own = kodosi_os::fs::home_dir()
+        .ok()
+        .and_then(|home| crate::agents::antigravity_title_command(&home));
+    let title = match own {
+        None => antigravity_title(&state),
+        Some(crate::agents::OwnTitle::Off) => String::new(),
+        Some(crate::agents::OwnTitle::Command(command)) => own_title(&command, &input).await,
+    };
+    print_title(&title)?;
+    if let Some(session) = this_session() {
+        let conversation = state
+            .get("conversation_id")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        crate::chat::report_shown(&session, conversation).await;
+    }
     Ok(())
 }
 
-fn antigravity_title(input: &[u8]) -> String {
-    serde_json::from_slice::<Value>(input)
-        .ok()
-        .and_then(|value| {
-            let raw = value.get("conversation_title")?.as_str()?;
+fn print_title(title: &str) -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    out.write_all(title.as_bytes())?;
+    out.flush()
+}
+
+#[cfg(not(windows))]
+fn title_shell(command: &str) -> tokio::process::Command {
+    let mut shell = tokio::process::Command::new("sh");
+    shell.arg("-c").arg(command);
+    shell
+}
+
+#[cfg(windows)]
+fn title_shell(command: &str) -> tokio::process::Command {
+    let command = match (command.strip_prefix('~'), kodosi_os::fs::home_dir()) {
+        (Some(rest), Ok(home)) => format!("{}{rest}", home.display()),
+        _ => command.to_owned(),
+    };
+    let mut shell = tokio::process::Command::new("cmd");
+    // cmd parses its raw command line, which argument quoting would change.
+    shell.arg("/c").raw_arg(command);
+    shell
+}
+
+fn antigravity_title(state: &Value) -> String {
+    state
+        .get("conversation_title")
+        .and_then(Value::as_str)
+        .and_then(|raw| {
             let line = raw
                 .split(['\r', '\n'])
                 .map(str::trim)
@@ -708,6 +751,45 @@ fn antigravity_title(input: &[u8]) -> String {
             crate::terminal::title_words(line)
         })
         .unwrap_or_else(|| " ".to_owned())
+}
+
+async fn own_title(command: &str, input: &[u8]) -> String {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    const OWN_TIME: Duration = Duration::from_secs(4);
+    const MOST_TITLE: u64 = 4 * 1024;
+    let mut shell = title_shell(command);
+    let ran = async {
+        let mut child = shell
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .ok()?;
+        let mut given = child.stdin.take()?;
+        let output = child.stdout.take()?;
+        let ((), printed) = tokio::join!(
+            async {
+                drop(given.write_all(input).await);
+                drop(given);
+            },
+            async {
+                let mut printed = Vec::new();
+                output
+                    .take(MOST_TITLE)
+                    .read_to_end(&mut printed)
+                    .await
+                    .ok()
+                    .map(|_| printed)
+            }
+        );
+        printed
+    };
+    tokio::time::timeout(OWN_TIME, ran)
+        .await
+        .ok()
+        .flatten()
+        .map_or_default(|printed| String::from_utf8_lossy(&printed).into_owned())
 }
 
 fn internal_agy_context() -> Result<()> {
@@ -750,10 +832,11 @@ async fn dispatch(args: Arguments) -> Result<u8> {
         effort,
         mode,
         resume,
+        prompt,
         command,
     } = args.command
     {
-        return run_acp(command, model, effort, mode, resume).await;
+        return run_acp(command, model, effort, mode, resume, prompt).await;
     }
     let mut config = Config::load()?;
     if matches!(args.command, Action::Host { action: None }) {
@@ -828,15 +911,15 @@ async fn dispatch(args: Arguments) -> Result<u8> {
             request(
                 &mut client,
                 &mut context,
-                json!({"type":"session.visible","sessionIds":[session],"watching":true}),
+                json!({"type":"session.visible","sessionIds":[session],"watching":true,"onScreen":false}),
                 false,
             )
             .await?;
             attach_with_demand(&config.data_root, session, &mut client).await
         }
-        Action::Session(SessionAction::Picture { session, file }) => {
+        Action::Session(SessionAction::File { session, files }) => {
             let session = context.session_id(&session)?;
-            picture(&mut client, &mut context, session, &file, json_output).await
+            paste_files(&mut client, &mut context, session, &files, json_output).await
         }
         Action::Session(SessionAction::Share { session, friends }) => {
             share(
@@ -1129,6 +1212,7 @@ async fn session_command(
             account,
             model,
             effort,
+            context: window,
             permissions,
             output,
             fast,
@@ -1140,7 +1224,7 @@ async fn session_command(
                     agent_start(
                         &agent,
                         account.as_deref(),
-                        [model.as_deref(), effort.as_deref()],
+                        [model.as_deref(), effort.as_deref(), window.as_deref()],
                         permissions,
                         output,
                         [fast, chat],
@@ -1201,6 +1285,7 @@ fn on_session(action: SessionAction) -> Result<(String, &'static str, bool, Valu
             account,
             model,
             effort,
+            context,
             permissions,
             output,
             fast,
@@ -1209,7 +1294,7 @@ fn on_session(action: SessionAction) -> Result<(String, &'static str, bool, Valu
             let agent = agent_start(
                 &agent,
                 account.as_deref(),
-                [model.as_deref(), effort.as_deref()],
+                [model.as_deref(), effort.as_deref(), context.as_deref()],
                 permissions,
                 output,
                 [fast, chat],
@@ -1250,13 +1335,14 @@ fn on_session(action: SessionAction) -> Result<(String, &'static str, bool, Valu
             session,
             model,
             effort,
+            context,
             fast,
             permissions,
         } => (
             session,
             "session.agent",
             true,
-            json!({"change":{"model":model,"effort":effort,"fast":fast,"permissions":permissions}}),
+            json!({"change":{"model":model,"effort":effort,"context":context,"fast":fast,"permissions":permissions}}),
         ),
         SessionAction::Input {
             session,
@@ -1352,8 +1438,6 @@ async fn link_device(
     }
 }
 
-/// The longest wait of the host for a computer that wakes, and for one that a test puts to sleep
-/// first, each with a margin.
 const WAKE_LIMIT: Duration = Duration::from_mins(2);
 const CHECK_WAKE_LIMIT: Duration = Duration::from_mins(4);
 
@@ -1692,7 +1776,7 @@ fn friend_command(action: FriendAction, request: &str) -> Value {
     match action {
         FriendAction::List => json!({"type":"friends.refresh"}),
         FriendAction::Add { username } => {
-            json!({"type":"friends.request.send","requestId":request,"username":username})
+            json!({"type":"friends.befriend","requestId":request,"username":username})
         }
         FriendAction::Accept { username } => {
             json!({"type":"friends.request.accept","username":username})
@@ -1738,13 +1822,13 @@ fn agent_name(agent: &str) -> Result<&'static str> {
 fn agent_start(
     agent: &str,
     account: Option<&str>,
-    [model, effort]: [Option<&str>; 2],
+    [model, effort, context]: [Option<&str>; 3],
     permissions: Option<Permissions>,
     output: Option<Output>,
     [fast, chat]: [Option<bool>; 2],
 ) -> Result<Value> {
     Ok(
-        json!({"agent":agent_name(agent)?,"account":account,"model":model,"effort":effort,"permissions":permissions,"output":output,"fast":fast,"chat":chat}),
+        json!({"agent":agent_name(agent)?,"account":account,"model":model,"effort":effort,"context":context,"permissions":permissions,"output":output,"fast":fast,"chat":chat}),
     )
 }
 
@@ -1827,7 +1911,6 @@ struct Context {
     friends: Vec<Value>,
     latest: BTreeMap<String, Value>,
     contents: BTreeMap<String, Value>,
-    /// The requests that waited for the owner's OK, which must never ask the owner again.
     waited: HashSet<String>,
 }
 impl Context {
@@ -2141,49 +2224,69 @@ fn key_text(key: &str) -> Result<String> {
     Ok(named.to_owned())
 }
 
-async fn picture(
+async fn paste_files(
     client: &mut local_host::Client,
     context: &mut Context,
     session: Uuid,
-    file: &Path,
+    files: &[PathBuf],
     json_output: bool,
 ) -> Result<()> {
-    let path = std::path::absolute(file)?;
+    let paths = files
+        .iter()
+        .map(std::path::absolute)
+        .collect::<io::Result<Vec<_>>>()?;
     open_remote(client, context, session).await?;
-    let command = json!({"type":"session.picture","sessionId":session,
-        "expectedRuntimeIncarnationId":context.incarnation(session)?,"path":path});
+    let command = json!({"type":"session.files","sessionId":session,
+        "expectedRuntimeIncarnationId":context.incarnation(session)?,"paths":paths});
     let answer = request(client, context, command, json_output).await?;
     if context.session(session)?["kind"] != "remote" {
-        return output(&answer, json_output, "Kodosi pasted the picture.");
+        return output(
+            &answer,
+            json_output,
+            "Kodosi pasted the paths of the files.",
+        );
     }
-    let event = tokio::time::timeout(Duration::from_mins(10), async {
-        loop {
+    let mut waiting = paths
+        .iter()
+        .map(|path| crate::terminal::name_of(path))
+        .collect::<Vec<_>>();
+    let mut arrived = Vec::with_capacity(paths.len());
+    tokio::time::timeout(Duration::from_mins(10), async {
+        while !waiting.is_empty() {
             let frame = client.next().await?;
             let Some(event) = frame.get("event").filter(|event| context.observe(event)) else {
                 continue;
             };
-            if event["type"] == "session.picture"
-                && event["sessionId"] == session.to_string().as_str()
-                && event["state"] != "sending"
+            if event["type"] != "session.file"
+                || event["sessionId"] != session.to_string().as_str()
+                || event["state"] == "sending"
             {
-                return Ok::<_, Error>(event.clone());
+                continue;
+            }
+            if let Some(at) = waiting
+                .iter()
+                .position(|name| event["name"] == name.as_str())
+            {
+                waiting.swap_remove(at);
+                arrived.push(event.clone());
             }
         }
+        Ok::<_, Error>(())
     })
     .await
-    .map_err(|_| Error::Other("The picture did not arrive in 10 minutes.".to_owned()))??;
-    if event["state"] == "failed" {
+    .map_err(|_| Error::Other("The files did not arrive in 10 minutes.".to_owned()))??;
+    if let Some(failed) = arrived.iter().find(|event| event["state"] == "failed") {
         return Err(Error::Other(
-            event["message"]
+            failed["message"]
                 .as_str()
-                .unwrap_or("The picture did not arrive.")
+                .unwrap_or("A file did not arrive.")
                 .to_owned(),
         ));
     }
     output(
-        &event,
+        &Value::Array(arrived),
         json_output,
-        "The picture arrived, and Kodosi pasted it.",
+        "The files arrived, and Kodosi pasted their paths.",
     )
 }
 

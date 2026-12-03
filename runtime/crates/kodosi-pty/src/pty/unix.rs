@@ -211,7 +211,6 @@ impl KodosiPty {
         process_directory(pid).or_else(|| process_directory(self.child_pid))
     }
 
-    /// The terminal's own program, which leads the session of the terminal.
     pub const fn child_pid(&self) -> u32 {
         self.child_pid
     }
@@ -319,8 +318,6 @@ impl KodosiPty {
     }
 }
 
-// Errno returned by `/dev/ptmx` when all PTYs are exhausted
-// (`kern.tty.ptmx_max` on macOS, `kernel.pty.max` on Linux).
 #[cfg(target_os = "macos")]
 const NO_FREE_PTY: Errno = Errno::ENXIO;
 #[cfg(not(target_os = "macos"))]
@@ -573,8 +570,6 @@ const MAX_GROUP_PROCESSES: usize = 1024;
 #[cfg(target_os = "macos")]
 const PROC_PIDFDVNODEPATHINFO: i32 = 2;
 
-// Matches `struct vnode_fdinfowithpath` from `<sys/proc_info.h>`; `_file`
-// skips the leading `struct proc_fileinfo` header we do not read.
 #[cfg(target_os = "macos")]
 #[derive(Default)]
 #[repr(C)]
@@ -786,8 +781,6 @@ fn process_program(pid: u32) -> Option<PathBuf> {
     Some(PathBuf::from(std::ffi::OsString::from_vec(path)))
 }
 
-/// The session of a process. A program that a person starts in a terminal runs in the session of
-/// the terminal's shell; a background job that a daemon runs has a session of its own.
 pub fn process_session(pid: u32) -> Option<u32> {
     nix::unistd::getsid(Some(Pid::from_raw(i32::try_from(pid).ok()?)))
         .ok()
@@ -849,8 +842,6 @@ mod tests {
         let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
         let mut buffer = [0; 4096];
         let mut readable = true;
-        // On macOS, a terminal's session leader and the last process to close it
-        // block in exit until the terminal's buffered output is drained.
         loop {
             tokio::select! {
                 outcome = pty.wait_within(deadline.saturating_duration_since(tokio::time::Instant::now())) => {

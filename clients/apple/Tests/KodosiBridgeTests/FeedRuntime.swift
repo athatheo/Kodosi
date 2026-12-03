@@ -5,15 +5,12 @@ import KodosiKit
 import Synchronization
 import Testing
 
-/// A frame as the runtime hands it to a feed: its codec number, the part of the source that it
-/// shows, and its Annex B picture.
 struct TestFrame {
     let codec: UInt8
     let region: CGRect?
     let picture: Data
 }
 
-/// The runtime's side of the app's watches, which counts the keyframes that the feeds ask for.
 final class Watches: VideoWatching {
     private let state = Mutex<(watched: Set<String>, restarts: Int)>(([], 0))
 
@@ -38,8 +35,6 @@ final class Watches: VideoWatching {
     }
 }
 
-/// A runtime that a feed's pipe talks to: it opens the pipe, hands it frames and messages, and
-/// keeps what the feed sends.
 @MainActor
 final class FeedRuntime {
     static let keyFrame: TestFrame = {
@@ -51,12 +46,10 @@ final class FeedRuntime {
                          picture: Data(start + sequenceParameters + start + pictureParameters + start + keyPicture))
     }()
 
-    /// A delta frame, which shows only `region` of the source when it has one.
     static func frame(region: CGRect? = nil) -> TestFrame {
         TestFrame(codec: 0, region: region, picture: Data([0, 0, 0, 1, 0x21, 0xE0, 0x84]))
     }
 
-    /// The parameter sets and picture of a 64x64 HEVC keyframe from VideoToolbox.
     static let hevcKeyFrame: TestFrame = {
         let start: [UInt8] = [0, 0, 0, 1]
         let videoParameters: [UInt8] = [
@@ -81,8 +74,6 @@ final class FeedRuntime {
 
     static let terminalId = "01992e43-53db-7040-8e02-f6ebf4149b28"
 
-    /// A terminal of this computer, or of another one that may be offline, whose canvas shows the
-    /// browser in `browser` state, and the computer's screen when `shared` says whether it is shared.
     static func terminal(remote: Bool = false, offline: Bool = false, browser: String = "awake", shared: Bool? = nil) throws -> RuntimeSession {
         var canvas: [String: Any] = [
             "sequence": 2,
@@ -125,7 +116,6 @@ final class FeedRuntime {
         screen = store.screenFeed(Self.terminalId)
     }
 
-    /// Only expects `document.open` on the first call; reconnects reuse the same pipe.
     func open() async throws -> String {
         if pipe == nil {
             let opening = try await log.next("document.open")
@@ -158,8 +148,6 @@ final class FeedRuntime {
         pipe = nil
     }
 
-    /// Hands `frame` to the feed as the runtime's thread of the pipe does, and returns whether its
-    /// decoder took it.
     @discardableResult
     func send(_ frame: TestFrame, on pipe: String) -> Bool {
         frame.picture.withUnsafeBytes { bytes in
@@ -176,7 +164,6 @@ final class FeedRuntime {
         pipes.stale(pipe, stale)
     }
 
-    /// The fields of the next message that the feed sends of `type`.
     func next(_ type: String) async throws -> [String: Any] {
         while true {
             if let sent = try await Self.body(log.next("document.send")), sent["type"] as? String == type {
@@ -193,18 +180,15 @@ final class FeedRuntime {
         try deliver("document.lost", fields)
     }
 
-    /// Waits for the feed to close its pipe.
     func closed() async throws {
         _ = try await log.next("document.close")
         pipe = nil
     }
 
-    /// Whether the feed asked to open a pipe since the last time.
     func opening() -> Bool {
         log.take("document.open") != nil
     }
 
-    /// Answers the next request that the canvas makes, and returns what it asked.
     func answer() async throws -> [String: Any] {
         let request = try await log.next("canvas.request")
         try commands.receive(Self.event("canvas.result", [
@@ -213,7 +197,14 @@ final class FeedRuntime {
         return request["request"] as? [String: Any] ?? [:]
     }
 
-    /// The requests that the canvas made and that nothing answered yet.
+    func attach(as key: String) async throws -> [String: Any] {
+        let request = try await log.next("canvas.attach")
+        try commands.receive(Self.event("canvas.result", [
+            "requestId": request["requestId"] ?? "", "operation": "canvas.attach", "answer": ["answer": "attached", "key": key],
+        ]))
+        return request
+    }
+
     func unanswered() -> Int {
         var count = 0
         while log.take("canvas.request") != nil {
@@ -256,7 +247,6 @@ final class FeedRuntime {
     }
 }
 
-/// Keeps the regions of the frames that a feed shows on it, and counts the watches that stopped.
 final class Shown: VideoDisplay {
     private let shown = Mutex<[CGRect?]>([])
     private let stopped = Mutex(0)

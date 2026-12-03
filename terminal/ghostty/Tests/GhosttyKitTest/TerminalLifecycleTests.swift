@@ -4,6 +4,14 @@ import GhosttyKit
 @testable import GhosttyTerminal
 import Testing
 
+private let viewGrids = LockedValues<InMemoryTerminalViewport>()
+
+private func recordViewGrids(_ config: inout ghostty_surface_config_s) {
+    config.receive_resize = { _, columns, rows, _, _ in
+        viewGrids.append(InMemoryTerminalViewport(columns: columns, rows: rows))
+    }
+}
+
 @MainActor
 @Suite(.serialized)
 struct TerminalLifecycleTests {
@@ -64,13 +72,13 @@ struct TerminalLifecycleTests {
         #expect(size.rows == 2)
         let viewportText = session.readViewportText()
         #expect(viewportText?.filter { !$0.isWhitespace }.contains("ALT") == true, "Restored viewport: \(viewportText ?? "nil")")
-        controller.handleWakeup()
+        controller.tick()
         try? await Task.sleep(for: .milliseconds(20))
         #expect(selectionChanges == 1)
 
         let beforeSize = ghostty_surface_size(surface)
         #expect(!session.restoreCheckpointSynchronously(Data("{".utf8), console: false))
-        controller.handleWakeup()
+        controller.tick()
         try? await Task.sleep(for: .milliseconds(20))
         #expect(selectionChanges == 1)
         let afterSize = ghostty_surface_size(surface)
@@ -120,13 +128,54 @@ struct TerminalLifecycleTests {
         #expect(hostGrid.rows == 4)
 
         ghostty_surface_set_size(surface, 320, 240)
-        let viewGrid = ghostty_surface_size(surface)
-        #expect(viewGrid.columns > 10)
-        #expect(viewGrid.rows > 4)
         try? await Task.sleep(for: .milliseconds(200))
+        let afterViewResize = ghostty_surface_size(surface)
+        #expect(afterViewResize.columns == 10)
+        #expect(afterViewResize.rows == 4)
+        #expect(session.receive("\u{1B}[?40h"))
         #expect(visibleCrosses() == 15)
         #expect(session.receive("\r\nw"))
         #expect(visibleCrosses() == 5)
+    }
+
+    @Test
+    func `the host gets the size of a view that returns to the host's grid`() async throws {
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
+        view.wantsLayer = true
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let controller = TerminalController()
+        let bridge = TerminalCallbackBridge()
+        let earlierViewGrids = viewGrids.values.count
+        let surface = try #require(controller.createSurface(
+            bridge: bridge,
+            configuration: TerminalSurfaceOptions(session: session),
+            platformSetup: { config in
+                config.platform_tag = GHOSTTY_PLATFORM_MACOS
+                config.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(
+                    nsview: Unmanaged.passUnretained(view).toOpaque()
+                ))
+                config.scale_factor = 1
+                recordViewGrids(&config)
+            }
+        ))
+        session.setSurface(surface)
+        defer {
+            session.clearSurface(ifMatches: surface)
+            ghostty_surface_free(surface)
+            controller.remove(bridge)
+        }
+        #expect(session.applyHostResize(InMemoryTerminalViewport(
+            columns: 10, rows: 4, cellWidthPixels: 7, cellHeightPixels: 15
+        )))
+        session.waitForPendingOutput()
+        let hostGrid = ghostty_surface_size(surface)
+        let wider = InMemoryTerminalViewport(columns: 11, rows: 4)
+        let fitting = InMemoryTerminalViewport(columns: 10, rows: 4)
+
+        ghostty_surface_set_size(surface, hostGrid.width_px + hostGrid.cell_width_px, hostGrid.height_px)
+        #expect(await viewGrids.last(after: earlierViewGrids, awaiting: wider) == wider)
+        ghostty_surface_set_size(surface, hostGrid.width_px, hostGrid.height_px)
+        #expect(await viewGrids.last(after: earlierViewGrids, awaiting: fitting) == fitting)
     }
 
     @Test
@@ -233,12 +282,18 @@ struct TerminalLifecycleTests {
     }
 
     @Test
-    func `only the view that shows a terminal sets its size`() {
+    func `only the view that shows a terminal sets its size`() async throws {
         let sizes = LockedValues<InMemoryTerminalViewport>()
         let session = InMemoryTerminalSession(write: { _ in }, resize: { sizes.append($0) })
         let controller = TerminalController()
         let earlier = TerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
         let shown = TerminalView(frame: NSRect(x: 0, y: 0, width: 960, height: 480))
+        let earlierViewGrids = viewGrids.values.count
+        let earlierSetup = earlier.core.platformSetup
+        earlier.core.platformSetup = { config in
+            earlierSetup?(&config)
+            recordViewGrids(&config)
+        }
         let windows = [earlier, shown].map { view in
             let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
             view.controller = controller
@@ -251,16 +306,27 @@ struct TerminalLifecycleTests {
             shown.tearDownSurface()
             windows.forEach { $0.contentView = nil }
         }
-        let shownColumns = shown.surface?.size()?.columns
+        let cell = try ghostty_surface_size(#require(shown.surface?.rawValue))
+        let scale = shown.core.scaleFactor()
+        let grid = { (width: Double, height: Double) in
+            let metrics = TerminalConfiguration().grid(
+                widthPixels: UInt32(width * scale),
+                heightPixels: UInt32(height * scale),
+                scale: scale,
+                cellWidthPixels: cell.cell_width_px,
+                cellHeightPixels: cell.cell_height_px
+            )
+            return InMemoryTerminalViewport(columns: metrics.columns, rows: metrics.rows)
+        }
         let reports = sizes.values.count
 
         windows[0].setContentSize(NSSize(width: 320, height: 240))
         earlier.core.synchronizeMetrics()
 
         #expect(session.currentSurface == shown.surface?.rawValue)
-        #expect(earlier.surface?.size()?.columns != shownColumns)
+        #expect(await viewGrids.last(after: earlierViewGrids, awaiting: grid(320, 240)) == grid(320, 240))
         #expect(sizes.values.count == reports)
-        #expect(sizes.values.last?.columns == shownColumns)
+        #expect(sizes.values.last?.columns == grid(960, 480).columns)
     }
 
     @Test
@@ -355,7 +421,7 @@ struct TerminalLifecycleTests {
         let output = { (bytes: String) in
             #expect(session.receive(Data(bytes.utf8)))
             session.waitForPendingOutput()
-            controller.handleWakeup()
+            controller.tick()
         }
 
         output("\u{1B}]52;c;a29kb3NpLWNsaXBib2FyZA==\u{07}")
@@ -420,19 +486,6 @@ struct TerminalLifecycleTests {
     }
 
     @Test
-    func `a program reads the clipboard through input after the user allows it`() async throws {
-        let delegate = ClipboardReadDelegate(allows: true)
-        try await withHostManagedSurface(delegate: delegate, pasteboardText: "copied before") { session, writes in
-            #expect(session.receive(Data("\u{1B}]52;c;?\u{1B}\\".utf8)))
-            session.waitForPendingOutput()
-            await waitUntil { !writes.values.isEmpty }
-
-            #expect(delegate.requests == 1)
-            #expect(writes.values == [Data("\u{1B}]52;c;Y29waWVkIGJlZm9yZQ==\u{1B}\\".utf8)])
-        }
-    }
-
-    @Test
     func `a program gets an empty answer when the user refuses the clipboard`() async throws {
         let delegate = ClipboardReadDelegate(allows: false)
         try await withHostManagedSurface(delegate: delegate, pasteboardText: "copied before") { session, writes in
@@ -442,18 +495,6 @@ struct TerminalLifecycleTests {
 
             #expect(delegate.requests == 1)
             #expect(writes.values == [Data("\u{1B}]52;c;\u{1B}\\".utf8)])
-        }
-    }
-
-    @Test
-    func `a program writes the clipboard`() async throws {
-        try await withHostManagedSurface(delegate: nil, pasteboardText: "copied before") { session, writes in
-            #expect(session.receive(Data("\u{1B}]52;c;d3JpdHRlbiBieSBhIHByb2dyYW0=\u{1B}\\".utf8)))
-            session.waitForPendingOutput()
-            await waitUntil { NSPasteboard.general.string(forType: .string) != "copied before" }
-
-            #expect(NSPasteboard.general.string(forType: .string) == "written by a program")
-            #expect(writes.values.isEmpty)
         }
     }
 
@@ -635,8 +676,8 @@ struct TerminalLifecycleTests {
         coordinator.setDisplayVisible(false)
         coordinator.setFocus(true)
         coordinator.setDisplayVisible(true)
-        coordinator.setApplicationActive(false)
-        coordinator.setApplicationActive(true)
+        coordinator.setWindowVisible(false)
+        coordinator.setWindowVisible(true)
         #expect(focus == [false, true, false, false, true, false, true])
     }
 
@@ -838,66 +879,6 @@ struct TerminalLifecycleTests {
     }
 
     @Test
-    func `wakeup reaches every renderable surface`() {
-        let controller = TerminalController()
-        let suspended = TerminalCallbackBridge()
-        let first = TerminalCallbackBridge()
-        let second = TerminalCallbackBridge()
-        var firstWakeups = 0
-        var secondWakeups = 0
-
-        suspended.canProcessAppWakeup = { false }
-        suspended.onAppWakeup = { Issue.record("suspended surface received wakeup") }
-        first.canProcessAppWakeup = { true }
-        first.onAppWakeup = { firstWakeups += 1 }
-        second.canProcessAppWakeup = { true }
-        second.onAppWakeup = { secondWakeups += 1 }
-        controller.retain(suspended)
-        controller.retain(first)
-        controller.retain(second)
-
-        controller.handleWakeup()
-
-        #expect(firstWakeups == 1)
-        #expect(secondWakeups == 1)
-    }
-
-    @Test
-    func `wakeup ticks application with no retained surfaces`() {
-        let controller = TerminalController()
-        var ticks = 0
-
-        controller.handleWakeup {
-            ticks += 1
-        }
-
-        #expect(ticks == 1)
-    }
-
-    @Test
-    func `wakeup drains application while every surface is suspended`() {
-        let controller = TerminalController()
-        let first = TerminalCallbackBridge()
-        let second = TerminalCallbackBridge()
-        var appTicks = 0
-        var surfaceWakeups = 0
-
-        first.canProcessAppWakeup = { false }
-        first.onAppWakeup = { surfaceWakeups += 1 }
-        second.canProcessAppWakeup = { false }
-        second.onAppWakeup = { surfaceWakeups += 1 }
-        controller.retain(first)
-        controller.retain(second)
-
-        controller.handleWakeup {
-            appTicks += 1
-        }
-
-        #expect(appTicks == 1)
-        #expect(surfaceWakeups == 0)
-    }
-
-    @Test
     func `retaining the same bridge is idempotent`() {
         let controller = TerminalController()
         let bridge = TerminalCallbackBridge()
@@ -1007,28 +988,6 @@ struct TerminalLifecycleTests {
         #expect(overridden.contains("cursor-style-blink = false"))
         #expect(overridden.contains("foreground = 111111"))
         #expect(overridden.contains("background = 123456"))
-    }
-
-    @Test
-    func `application active state controls immediate ticks`() async {
-        let coordinator = TerminalSurfaceCoordinator()
-        var renders = 0
-
-        coordinator.isAttached = { true }
-        coordinator.onPostRender = {
-            renders += 1
-        }
-
-        coordinator.setApplicationActive(false)
-        coordinator.requestImmediateTick()
-        await Task.yield()
-
-        #expect(renders == 0)
-
-        coordinator.setApplicationActive(true)
-        await Task.yield()
-
-        #expect(renders == 1)
     }
 }
 

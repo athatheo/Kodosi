@@ -7,7 +7,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.ceil
 
-// Thread-safe; calls after close() are safe no-ops.
 class TerminalKernel : AutoCloseable {
     enum class Key {
         ENTER,
@@ -63,7 +62,6 @@ class TerminalKernel : AutoCloseable {
         if (handle == 0L) CLOSED else nativeResize(handle, atSequence, rows, cols, cellWidth, cellHeight)
     }
 
-    // Persists across subsequent checkpoints; returns true if the theme changed.
     fun look(next: TerminalLook): Boolean = synchronized(this) {
         if (handle == 0L || look == next) return false
         look = next
@@ -72,9 +70,9 @@ class TerminalKernel : AutoCloseable {
         true
     }
 
-    // Returns null until the first checkpoint is installed.
-    fun frame(): TerminalFrame? = synchronized(this) {
+    fun frame(holding: Boolean = false): TerminalFrame? = synchronized(this) {
         if (handle == 0L) return null
+        if (holding && heldFor() in 0 until HOLD_LIMIT_MILLIS) return shown
         val now = SystemClock.uptimeMillis()
         if (!changed && now < animationDue) return shown
         changed = false
@@ -94,6 +92,8 @@ class TerminalKernel : AutoCloseable {
         }
         shown
     }
+
+    fun heldFor(): Long = synchronized(this) { if (handle == 0L) -1 else nativeHeldFor(handle) }
 
     fun images(): List<TerminalImage> = synchronized(this) {
         if (handle == 0L) return emptyList()
@@ -185,7 +185,6 @@ class TerminalKernel : AutoCloseable {
         }
     }
 
-    // Passing 0 jumps to the bottom; returns true if the viewport offset changed.
     fun scroll(rows: Int): Boolean = synchronized(this) {
         val moved = handle != 0L && nativeScroll(handle, rows)
         if (moved) changed = true
@@ -202,6 +201,7 @@ class TerminalKernel : AutoCloseable {
 
     companion object {
         const val OK = 0
+        const val HOLD_LIMIT_MILLIS = 1000L
         private const val CLOSED = 1
         private const val NO_ANIMATION = Long.MAX_VALUE
 
@@ -276,6 +276,8 @@ class TerminalKernel : AutoCloseable {
         private external fun nativeImage(handle: Long, id: Long, generation: Long, maximumPixels: Long): Bitmap?
 
         @JvmStatic private external fun nativeTick(handle: Long, now: Long): Long
+
+        @JvmStatic private external fun nativeHeldFor(handle: Long): Long
 
         @JvmStatic private external fun nativeClipboard(handle: Long): ByteArray?
     }

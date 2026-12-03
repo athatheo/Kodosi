@@ -30,7 +30,6 @@ import json
 
 print(" ".join(json.load(open("dependencies.lock.json", encoding="utf-8"))["frameworks"]["qt"]["modules"]))
 ')"
-# The released version of aqtinstall cannot read the Windows repository for the pinned Qt version.
 AQTINSTALL_COMMIT=$(lock_value tools aqtinstall commit)
 
 case "$(uname -s)-$(uname -m)" in
@@ -77,12 +76,10 @@ esac
 
 CMAKE_SHA256=$(lock_value tools cmake sha256 "$TOOL_HOST")
 NINJA_SHA256=$(lock_value tools ninja sha256 "$TOOL_HOST")
-WEBENGINE_SHA256=$(lock_value frameworks qtwebengine sha256 "$TOOL_HOST")
 CMAKE_URL="https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/${CMAKE_ARCHIVE}"
 CMAKE_ROOT="$PWD/.tools/cmake"
 NINJA_URL="https://github.com/ninja-build/ninja/releases/download/v${NINJA_VERSION}/${NINJA_ARCHIVE}"
 NINJA_ROOT="$PWD/.tools/ninja"
-WEBENGINE_URL="$(lock_value frameworks qtwebengine source)$(lock_value frameworks qtwebengine archives "$TOOL_HOST")"
 QT_ROOT="$PWD/.tools/Qt/$QT_DIR"
 AQT_ROOT="$PWD/.tools/aqt-${AQTINSTALL_COMMIT:0:12}"
 DOWNLOAD_ROOT="$PWD/.tools/downloads"
@@ -205,13 +202,9 @@ if ! qt_ready "$QT_ROOT"; then
 
     stage="$PWD/.tools/Qt.stage.$$"
     rm -rf "$stage"
-    "$aqt" install-qt "$QT_HOST" desktop "$QT_VERSION" "$QT_ARCH" -m "${QT_MODULES[@]}" --outputdir "$stage"
+    "$aqt" install-qt "$QT_HOST" desktop "$QT_VERSION" "$QT_ARCH" \
+        -m "${QT_MODULES[@]}" "qtwebengine@$WEBENGINE_VERSION" --outputdir "$stage"
     staged_qt="$stage/$QT_VERSION/$QT_DIR"
-    # aqtinstall would pull an older Qt WebEngine build that Qt 6.12.0 cannot load on Windows.
-    archive=$(download "qtwebengine-${WEBENGINE_VERSION}-${TOOL_HOST}.7z" "$WEBENGINE_URL" "$WEBENGINE_SHA256")
-    "$environment/python$EXE" -c 'import sys, py7zr; py7zr.SevenZipFile(sys.argv[1]).extractall(sys.argv[2])' \
-        "$archive" "$staged_qt"
-    rm -f "$archive"
     if ! qt_ready "$staged_qt"; then
         echo "Qt install verification failed" >&2
         exit 1

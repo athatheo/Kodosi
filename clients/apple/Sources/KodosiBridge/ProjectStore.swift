@@ -21,10 +21,7 @@ public final class ProjectStore {
     @ObservationIgnored let commands: CommandSink
     @ObservationIgnored private var views: [String: ProjectViewState] = [:]
     @ObservationIgnored private var seen: [String: UInt64] = [:]
-    /// Project IDs accumulated across snapshots since the last non-truncated list; any ID missing
-    /// from the next complete list is treated as departed.
     @ObservationIgnored private var listedProjects: Set<String> = []
-    /// The newest detail load of each project, so an older reply cannot replace a newer one.
     @ObservationIgnored private var detailLoads: [String: Int] = [:]
     @ObservationIgnored private var loads = 0
     @ObservationIgnored private var listWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
@@ -77,8 +74,6 @@ public final class ProjectStore {
         message.isWritten(by: userId)
     }
 
-    /// Agent messages carry their owner's `authorId`, so users can delete both their own and
-    /// their agents' messages.
     public func canDelete(_ message: ProjectMessage) -> Bool {
         !message.deleted && message.authorId == userId
     }
@@ -91,13 +86,10 @@ public final class ProjectStore {
         details.values.lazy.flatMap(\.members).first { $0.userId == userId }
     }
 
-    /// The members whose sessions in the project this person gets only as their friend.
     public func friendOnly(in projectId: String) -> [ProjectMemberEntry] {
         (details[projectId]?.members ?? []).filter { $0.friendOnlyTerminals > 0 }
     }
 
-    /// Excludes the current user (and their agents, which share `authorId`) so you cannot block
-    /// or report yourself.
     public func otherAuthor(of message: ProjectMessage, in projectId: String) -> ProjectMemberEntry? {
         message.authorId == userId ? nil : member(message.authorId, in: projectId)
     }
@@ -107,8 +99,6 @@ public final class ProjectStore {
         return friends.filter { !members.contains($0.userId) }
     }
 
-    /// A look that starts at the chat also takes back the person's unread mark. While the person
-    /// reads on, only new messages count, so that a chat marked unread while it shows stays unread.
     private func see(_ projectId: String, looking: Bool) {
         view(projectId).unread = 0
         let position = snapshots[projectId]?.messages.map(\.position).max() ?? 0

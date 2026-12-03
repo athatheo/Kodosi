@@ -74,7 +74,6 @@ fn settle(action: impl FnOnce() -> Outcome) -> i32 {
     }
 }
 
-/// The runtime owns the `preferences` string until `kodosi_close_app`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kodosi_prepare(
     on_activation: ActivationCb,
@@ -484,7 +483,6 @@ mod tests {
         assert!(second.join().unwrap());
 
         assert!(start_config().is_ok_and(|config| config.data_root != root));
-        // A process forked by a parallel test inherits our open files until it execs.
         assert!((0..100).any(|_| {
             let claimed = local_host::claim_app(&root).unwrap().is_some();
             if !claimed {

@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import KodosiBridge
+import KodosiDesign
 @testable import KodosiDesktop
 import Testing
 
@@ -47,7 +48,7 @@ import Testing
     #expect(app.signInPrompt == String(localized: "Sign in"))
 }
 
-@Test func `a session that an agent shows takes the focus only from Kodosi itself`() throws {
+@Test func `a session that an agent shows takes the focus only from the person at the workbench`() throws {
     let defaults = try #require(EphemeralUserDefaults(prefix: "AskedShow"))
     let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
     let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
@@ -71,6 +72,10 @@ import Testing
     try app.receive(runtimeEvent("session.show", fields: ["sessionId": .string(id)]))
     #expect(brought == 1)
     #expect(asked == 1)
+    app.notesFront = true
+    try app.receive(runtimeEvent("session.show", fields: ["sessionId": .string(id)]))
+    #expect(brought == 1)
+    #expect(asked == 2)
 }
 
 @Test func `a remote terminal that is not on the stage when it opens is disconnected`() async throws {
@@ -131,6 +136,7 @@ import Testing
     app.reportVisible()
     #expect(reports.last?["sessionIds"] == .array([.string(ids[1])]))
     #expect(reports.last?["watching"] == .bool(false))
+    #expect(reports.last?["onScreen"] == .bool(true), "a window behind another app is still on the screen")
     app.workbench.toggleFocus(ids[1])
     app.isFront = { true }
     app.reportVisible()
@@ -142,6 +148,7 @@ import Testing
     onScreen = false
     app.reportVisible()
     #expect(reports.last?["sessionIds"] == .array([]))
+    #expect(reports.last?["onScreen"] == .bool(false))
     let sent = reports.count
     app.reportVisible()
     #expect(reports.count == sent)
@@ -284,4 +291,70 @@ import Testing
         await Task.yield()
     }
     #expect(app.listedSessions.map(\.id) == ids, "a drop that the runtime refused goes back")
+}
+
+@Test func `keys in the notes window close it or go to the workbench, and never act on a session behind it`() throws {
+    let defaults = try #require(EphemeralUserDefaults(prefix: "NotesWindowKeys"))
+    let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
+    let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
+    defer { app.shutdownProcess() }
+    app.commandSink.transport = { _ in 0 }
+    var shown = (main: 0, notes: 0)
+    var closedNotes = 0
+    app.openMainWindow = { shown.main += 1 }
+    app.bringToFront = {}
+    app.showNotesWindow = { shown.notes += 1 }
+    app.closeNotesWindow = { closedNotes += 1 }
+    try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner")]))
+    try app.receive(runtimeEvent("devices.list", fields: [
+        "selfDeviceId": .string("this"), "localDeviceEnrolled": .bool(true), "devices": .array([]),
+    ]))
+    try app.receive(runtimeEvent("notes.state", fields: ["notebook": .uint(1)]))
+    let id = "01992e43-53db-7040-8e02-f6ebf4149f01"
+    app.sessions = try [runtimeSession(id)]
+    app.workbench.showSession(id)
+    #expect(app.canPerform(.minimize))
+
+    app.perform(.notes)
+    #expect(shown.notes == 1)
+    app.notesFront = true
+    for action in [AppShortcut.minimize, .zoom, .details, .previousTerminal, .sidebar, .fullScreen] {
+        #expect(!app.canPerform(action))
+    }
+    app.perform(.close)
+    #expect(closedNotes == 1)
+    #expect(app.workbench.closeRequest == nil)
+    app.perform(.settings)
+    #expect(shown.main == 1)
+    #expect(app.workbench.section == .settings)
+    app.perform(.notes)
+    #expect(closedNotes == 2)
+}
+
+@Test func `the notes window opens with no account, and stays open while the sign-in changes`() throws {
+    let defaults = try #require(EphemeralUserDefaults(prefix: "NotesWindowAccount"))
+    let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
+    let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
+    defer { app.shutdownProcess() }
+    app.commandSink.transport = { _ in 0 }
+    var shown = 0
+    var closed = 0
+    app.showNotesWindow = { shown += 1 }
+    app.closeNotesWindow = { closed += 1 }
+    try app.receive(runtimeReady(epoch: 0, userId: nil))
+    app.openNotes()
+    #expect(shown == 0, "the runtime has named no notebook yet")
+    try app.receive(runtimeEvent("notes.state", epoch: 0, userId: nil, fields: ["notebook": .uint(1)]))
+    app.openNotes()
+    #expect(shown == 1)
+
+    try app.receive(runtimeEvent("auth.finalizing"))
+    try app.receive(runtimeEvent("notes.state", fields: ["notebook": .uint(2)]))
+    #expect(app.notes.notebook == 2, "the notebook of the account is known before the sign-in is confirmed")
+    try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner")]))
+    try app.receive(runtimeEvent("auth.required", epoch: 2, userId: nil, fields: ["reason": .string("signedOut")]))
+    #expect(app.notes.notebook == 2)
+    #expect(closed == 0)
+    app.openNotes()
+    #expect(shown == 2)
 }

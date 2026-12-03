@@ -1,7 +1,3 @@
-//! The signed-in person's notebook on this device. Their views read and write it through the
-//! runtime, and it syncs its units with the person's other devices through their notes project,
-//! so that no computer has to be online.
-
 use std::{
     io,
     path::{Path, PathBuf},
@@ -9,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use notes::{Notes, Push};
+use notes::{Notes, Push, Reach};
 use serde::{Deserialize, Serialize};
 use tokio::{
     sync::{Notify, mpsc, oneshot},
@@ -24,18 +20,16 @@ use crate::{
 };
 
 const FOLDER: &str = "notes";
-/// Debounce for pushing changes: the person is taken to have stopped writing once nothing has
-/// changed for this long.
+const LOCAL: &str = "local";
+const CURRENT: &str = "current";
 const QUIET: Duration = Duration::from_millis(1500);
 const SAID: usize = 64;
 
-/// Messages from a notebook for its views.
 struct Said {
     generation: u64,
     frames: Vec<String>,
 }
 
-/// Where the messages of one open notebook go.
 #[derive(Clone)]
 struct Voice {
     saying: mpsc::Sender<Said>,
@@ -43,7 +37,6 @@ struct Voice {
 }
 
 impl Voice {
-    /// Runs on the notebook's thread.
     fn say(&self, frames: Vec<String>) {
         if !frames.is_empty() {
             let said = Said {
@@ -55,7 +48,6 @@ impl Voice {
     }
 }
 
-/// What the runtime has requested of the [`Trade`] since the trade last checked.
 #[derive(Default)]
 struct Asked {
     changed: Option<Instant>,
@@ -65,11 +57,8 @@ struct Asked {
     newest: u64,
 }
 
-/// Work on the notebook. Its files are written as part of the work, so the work runs on a thread
-/// of the notebook's own, off the runtime's task, which also carries what people type.
 type Job = Box<dyn FnOnce(&mut Notes) + Send>;
 
-/// The state of an open notebook that the runtime and its [`Trade`] share.
 struct Desk {
     jobs: mpsc::UnboundedSender<Job>,
     asked: Mutex<Asked>,
@@ -78,26 +67,59 @@ struct Desk {
     quiet: Duration,
 }
 
+struct Place {
+    root: PathBuf,
+    name: String,
+    joins: Option<String>,
+    before: Option<oneshot::Receiver<()>>,
+}
+
+impl Place {
+    fn settle(&self) -> io::Result<PathBuf> {
+        kodosi_os::fs::create_private_dir(&self.root)?;
+        let folder = self.root.join(&self.name);
+        kodosi_os::fs::create_private_dir(&folder)?;
+        if let Some(joins) = &self.joins
+            && self.root.join(joins).is_dir()
+        {
+            if Notes::take_in(&folder, &self.root.join(joins))? {
+                drop(std::fs::remove_file(
+                    self.root.join(format!("{joins}.heard.json")),
+                ));
+            } else {
+                tracing::warn!("the notes that this device kept do not fit into this notebook");
+            }
+        }
+        kodosi_os::fs::write_private(&self.root.join(CURRENT), self.name.as_bytes())?;
+        Ok(folder)
+    }
+}
+
 impl Desk {
-    /// Opens the notebook in `folder` on its thread, which does the work in the order asked.
     fn open(
-        folder: PathBuf,
+        place: Place,
         voice: Voice,
         quiet: Duration,
         unopened: Arc<Mutex<Repeats>>,
-    ) -> io::Result<Self> {
+    ) -> io::Result<(Self, oneshot::Receiver<()>)> {
         let (jobs, mut work) = mpsc::unbounded_channel::<Job>();
+        let (alive, ended) = oneshot::channel::<()>();
+        let said = voice.clone();
         std::thread::Builder::new()
             .name("notes".to_owned())
             .spawn(move || {
-                let opened =
-                    kodosi_os::fs::create_private_dir(&folder).and_then(|()| Notes::open(&folder));
+                let _alive = alive;
+                let mut place = place;
+                if let Some(before) = place.before.take() {
+                    drop(before.blocking_recv());
+                }
+                let opened = place.settle().and_then(|folder| Notes::open(&folder));
                 let mut failures = unopened.lock().unwrap_or_else(PoisonError::into_inner);
                 let mut notes = match opened {
                     Ok(notes) => notes,
                     Err(error) => {
                         if failures.new_failure(&error) {
-                            tracing::warn!(%error, "the notes of this account did not open");
+                            tracing::warn!(%error, "the notes did not open");
                         }
                         return;
                     }
@@ -106,18 +128,19 @@ impl Desk {
                 drop(failures);
                 while let Some(job) = work.blocking_recv() {
                     job(&mut notes);
+                    said.say(notes.sync());
                 }
             })?;
-        Ok(Self {
+        let desk = Self {
             jobs,
             asked: Mutex::default(),
             news: Notify::new(),
             voice,
             quiet,
-        })
+        };
+        Ok((desk, ended))
     }
 
-    /// The notebook did not open, so it does no work.
     fn closed(&self) -> bool {
         self.jobs.is_closed()
     }
@@ -146,15 +169,11 @@ impl Desk {
         std::mem::take(&mut self.asked.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// Whether the person is writing again and nothing has asked to push their changes without
-    /// the debounce.
     fn writing(&self) -> bool {
         let asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
         !asked.hurry && asked.changed.is_some_and(|at| at.elapsed() < self.quiet)
     }
 
-    /// Takes the units of a page one at a time, so that a view's message waits for one unit at
-    /// most.
     async fn take(&self, page: NotesPage, start_over: bool) -> io::Result<()> {
         if start_over {
             self.work(Notes::start_over).await?;
@@ -170,7 +189,6 @@ impl Desk {
         Ok(())
     }
 
-    /// Tells the views whether the other devices have room for more of the notebook.
     async fn full(&self, full: bool) -> io::Result<()> {
         let voice = self.voice.clone();
         self.work(move |notes| {
@@ -182,13 +200,16 @@ impl Desk {
 }
 
 struct Open {
-    user: Uuid,
+    name: String,
     desk: Arc<Desk>,
-    _trade: DropGuard,
+    ended: oneshot::Receiver<()>,
+    reach: Reach,
+    trade: Option<DropGuard>,
 }
 
 pub(crate) struct Notebook {
     folder: PathBuf,
+    kept: Option<String>,
     saying: mpsc::Sender<Said>,
     sayings: mpsc::Receiver<Said>,
     generation: u64,
@@ -197,11 +218,35 @@ pub(crate) struct Notebook {
     quiet: Duration,
 }
 
+fn named(name: &str) -> bool {
+    name == LOCAL || Uuid::parse_str(name).is_ok()
+}
+
+fn kept(folder: &Path) -> Option<String> {
+    let current = std::fs::read_to_string(folder.join(CURRENT)).unwrap_or_default();
+    if named(current.trim()) && folder.join(current.trim()).is_dir() {
+        return Some(current.trim().to_owned());
+    }
+    std::fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let written = entry.metadata().ok().filter(std::fs::Metadata::is_dir)?;
+            named(&name).then_some((written.modified().ok()?, name))
+        })
+        .max()
+        .map(|(_, name)| name)
+}
+
 impl Notebook {
-    pub(crate) fn load(data_root: &Path) -> Self {
+    pub(crate) fn load(data_root: &Path, starts_own: bool) -> Self {
+        let folder = data_root.join(FOLDER);
+        let kept = kept(&folder).or_else(|| starts_own.then(|| LOCAL.to_owned()));
         let (saying, sayings) = mpsc::channel(SAID);
         Self {
-            folder: data_root.join(FOLDER),
+            folder,
+            kept,
             saying,
             sayings,
             generation: 0,
@@ -211,74 +256,118 @@ impl Notebook {
         }
     }
 
-    /// Opens the account's notebook and closes the previous account's. Returns `true` if a
-    /// different notebook opens now.
-    pub(crate) fn account(&mut self, user: Option<Uuid>, network: &BackendClient) -> bool {
-        // A notebook that did not open tries again.
+    /// Returns `true` when the open notebook starts to sync.
+    pub(crate) fn follow(
+        &mut self,
+        account: Option<Uuid>,
+        reach: Reach,
+        network: &BackendClient,
+    ) -> bool {
         self.open.take_if(|open| open.desk.closed());
-        if self.open.as_ref().map(|open| open.user) == user {
-            return false;
+        let wanted = account
+            .map(|user| user.to_string())
+            .or_else(|| self.kept.clone());
+        if self.open.as_ref().map(|open| &open.name) != wanted.as_ref() {
+            let before = self.open.take().map(|open| open.ended);
+            self.generation += 1;
+            if let Some(name) = wanted {
+                let joins = account.map(|_| LOCAL.to_owned());
+                self.open(name, joins, before);
+            }
         }
-        self.open = None;
-        self.generation += 1;
-        let Some(user) = user else {
+        let Some(open) = &mut self.open else {
             return false;
         };
+        let syncs = account.filter(|user| open.name == user.to_string());
+        let starts = syncs.is_some() && open.trade.is_none();
+        if syncs.is_none() && open.trade.is_some() {
+            let voice = open.desk.voice.clone();
+            open.desk
+                .give(move |notes| voice.say(notes.suggest(Vec::new())));
+        }
+        if syncs.is_some() != open.trade.is_some() {
+            open.trade = syncs.map(|user| Trade::start(network, &open.desk, &self.folder, user));
+        }
+        let reach = if open.name == LOCAL {
+            Reach::Here
+        } else {
+            reach
+        };
+        if open.reach != reach {
+            open.reach = reach;
+            open.desk.give(move |notes| notes.reach(reach));
+            if reach == Reach::Synced {
+                // The connection is back: what waited goes out now, not after the wait of the last failure.
+                open.desk.ask(|asked| asked.noticed = true);
+            }
+        }
+        starts
+    }
+
+    /// Returns `true` if the notebook of `account` was open.
+    pub(crate) fn orphan(&mut self, account: Uuid) -> bool {
+        let Some(open) = self.open.take_if(|open| open.name == account.to_string()) else {
+            return false;
+        };
+        self.generation += 1;
+        self.open(LOCAL.to_owned(), Some(open.name), Some(open.ended));
+        true
+    }
+
+    fn open(&mut self, name: String, joins: Option<String>, before: Option<oneshot::Receiver<()>>) {
         let voice = Voice {
             saying: self.saying.clone(),
             generation: self.generation,
         };
-        let folder = self.folder.join(user.to_string());
-        let desk = match Desk::open(folder, voice, self.quiet, Arc::clone(&self.unopened)) {
-            Ok(desk) => Arc::new(desk),
-            Err(error) => {
-                tracing::warn!(%error, "the notes of this account did not open");
-                return false;
-            }
+        let place = Place {
+            root: self.folder.clone(),
+            name: name.clone(),
+            joins,
+            before,
         };
-        let trade = Trade {
-            network: network.clone(),
-            heard_file: self.folder.join(format!("{user}.heard.json")),
-            heard: None,
-            desk: Arc::clone(&desk),
-        };
-        let closed = CancellationToken::new();
-        let ended = closed.clone();
-        tokio::spawn(async move {
-            tokio::select! {
-                () = ended.cancelled() => {}
-                () = trade.run() => {}
+        match Desk::open(place, voice, self.quiet, Arc::clone(&self.unopened)) {
+            Ok((desk, ended)) => {
+                self.kept = Some(name.clone());
+                self.open = Some(Open {
+                    name,
+                    desk: Arc::new(desk),
+                    ended,
+                    reach: Reach::default(),
+                    trade: None,
+                });
             }
-        });
-        self.open = Some(Open {
-            user,
-            desk,
-            _trade: closed.drop_guard(),
-        });
-        true
+            Err(error) => tracing::warn!(%error, "the notes did not open"),
+        }
     }
 
-    /// Passes a view's message to the notebook. Its answers come from [`Self::said`].
-    pub(crate) fn frame(&self, frame: &str) {
-        let Some(open) = &self.open else {
+    pub(crate) fn state(&self) -> Option<u64> {
+        self.open.as_ref().map(|_| self.generation)
+    }
+
+    pub(crate) fn frame(&self, notebook: u64, frame: &str) {
+        let Some(open) = self.open.as_ref().filter(|_| notebook == self.generation) else {
             return;
         };
-        let (frame, voice) = (frame.to_owned(), open.desk.voice.clone());
+        let (frame, desk) = (frame.to_owned(), Arc::clone(&open.desk));
         open.desk.give(move |notes| match notes.frame(&frame) {
-            Ok(frames) => voice.say(frames),
+            Ok(answer) => {
+                // Before the views hear of the change, so that whatever they ask next comes after it.
+                if answer.changed {
+                    desk.ask(|asked| asked.changed = Some(Instant::now()));
+                }
+                desk.voice.say(answer.frames);
+            }
             Err(error) => tracing::warn!(%error, "the notes did not keep what a view sent"),
         });
-        open.desk.ask(|asked| asked.changed = Some(Instant::now()));
     }
 
     pub(crate) fn suggest(&self, names: Vec<String>) {
-        if let Some(open) = &self.open {
+        if let Some(open) = self.open.as_ref().filter(|open| open.trade.is_some()) {
             let voice = open.desk.voice.clone();
             open.desk.give(move |notes| voice.say(notes.suggest(names)));
         }
     }
 
-    /// The notes project changed on the server, up to `sequence` if the server gave one.
     pub(crate) fn project_changed(&self, sequence: Option<u64>) {
         if let Some(open) = &self.open {
             open.desk.ask(|asked| {
@@ -291,16 +380,12 @@ impl Notebook {
         }
     }
 
-    /// The device is about to lose its network, so what the person wrote is pushed without the
-    /// debounce.
     pub(crate) fn hurry(&self) {
         if let Some(open) = &self.open {
             open.desk.ask(|asked| asked.hurry = true);
         }
     }
 
-    /// Waits for the next messages for the views, from the notebook's answers to them and from
-    /// what the other devices wrote. Messages from a notebook that has since closed are dropped.
     pub(crate) async fn said(&mut self) -> Vec<String> {
         while let Some(said) = self.sayings.recv().await {
             if said.generation == self.generation {
@@ -311,8 +396,6 @@ impl Notebook {
     }
 }
 
-/// The sync cursor: how far into a notes project this device has read, and how many of the
-/// notebook's units the project held at that point.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Heard {
     project: Uuid,
@@ -321,8 +404,6 @@ struct Heard {
 }
 
 impl Heard {
-    /// The saved cursor that a [`Trade`] starts from. If the notebook lost a unit on this device,
-    /// the cursor is rewound so the whole project, which still has the unit, is read again.
     fn kept(file: &Path, notes: &Notes) -> Option<Self> {
         let heard: Self = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
         let sequence = if heard.units > traded(notes) {
@@ -334,7 +415,6 @@ impl Heard {
     }
 }
 
-/// How many of a notebook's units the project holds.
 fn traded(notes: &Notes) -> usize {
     notes.versions().filter(|(_, version)| *version > 0).count()
 }
@@ -345,15 +425,34 @@ enum Step {
     Write,
 }
 
-/// Syncs the units of one open notebook with the person's notes project.
 struct Trade {
     network: BackendClient,
+    account: Uuid,
     desk: Arc<Desk>,
     heard_file: PathBuf,
     heard: Option<Heard>,
 }
 
 impl Trade {
+    fn start(network: &BackendClient, desk: &Arc<Desk>, root: &Path, account: Uuid) -> DropGuard {
+        let trade = Self {
+            network: network.clone(),
+            account,
+            heard_file: root.join(format!("{account}.heard.json")),
+            heard: None,
+            desk: Arc::clone(desk),
+        };
+        let closed = CancellationToken::new();
+        let ended = closed.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                () = ended.cancelled() => {}
+                () = trade.run() => {}
+            }
+        });
+        closed.drop_guard()
+    }
+
     async fn run(mut self) {
         let file = self.heard_file.clone();
         let Ok(heard) = self
@@ -420,8 +519,6 @@ impl Trade {
             };
             match done {
                 Ok(()) => {
-                    // A write follows each read, to push whatever the read merged into the
-                    // notebook here.
                     (read, unsent) = (false, step == Step::Read);
                     backoff.worked();
                     failure.worked();
@@ -437,15 +534,15 @@ impl Trade {
         }
     }
 
-    /// Fetches what the project has gained since this device last read it. If the project is a
-    /// different one, or holds less than this device has read, the notebook pushes every unit to
-    /// it again.
     async fn read(&mut self) -> network::Result<()> {
         loop {
             let heard = self.heard;
             let page = self
                 .network
-                .notes_read(heard.map(|heard| (heard.project, heard.sequence)))
+                .notes_read(
+                    self.account,
+                    heard.map(|heard| (heard.project, heard.sequence)),
+                )
                 .await?;
             let start_over = page.lost || heard.is_none_or(|heard| heard.project != page.project);
             let (project, sequence, more) = (page.project, page.sequence, page.more);
@@ -457,24 +554,39 @@ impl Trade {
         }
     }
 
-    /// Pushes each unit that the other devices lack to the project, one at a time. It stops early
-    /// when the person starts writing again. When the project has no room for more, it tells the
-    /// views and stops until the notebook or the project changes.
     async fn write(&mut self) -> network::Result<()> {
         loop {
             let Some(heard) = self.heard else {
                 return Ok(());
             };
-            if self.desk.writing() {
+            let desk = Arc::clone(&self.desk);
+            // Asked on the notebook's thread, so that an edit handed to it before counts as writing.
+            let next = self
+                .desk
+                .work(move |notes| {
+                    if desk.writing() {
+                        Ok(None)
+                    } else {
+                        notes.push().map(Some)
+                    }
+                })
+                .await?;
+            let Some(next) = next else {
                 return Ok(());
-            }
-            let Some(push) = self.desk.work(Notes::push).await? else {
+            };
+            let Some(push) = next else {
                 self.desk.full(false).await?;
                 return Ok(());
             };
             let written = self
                 .network
-                .notes_write(heard.project, &push.unit, push.expected, &push.bytes)
+                .notes_write(
+                    self.account,
+                    heard.project,
+                    &push.unit,
+                    push.expected,
+                    &push.bytes,
+                )
                 .await;
             match written {
                 Ok(NoteWrite::Taken(sequence)) => {
@@ -513,10 +625,6 @@ impl Trade {
         self.desk.work(move |notes| notes.dropped(again)).await
     }
 
-    /// After a conflict, fetches the version of the unit that the project holds in place of the
-    /// one the push expected. It first reads from the cursor and then rereads the whole project,
-    /// because the version may be one that this device has already read but no longer has.
-    /// Returns `false` if the project gave no other version.
     async fn read_past(&mut self, push: &Push) -> network::Result<bool> {
         self.read().await?;
         if self.moved_on(push).await? {

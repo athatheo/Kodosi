@@ -3,8 +3,6 @@ import QtQuick
 import QtWebEngine
 import Kodosi.Models 1.0 as Models
 
-// Sandboxed WebEngine view for published pages, which run their own scripts but get no network,
-// file, or persistent storage access.
 WebEngineView {
     id: root
 

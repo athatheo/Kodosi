@@ -1,5 +1,3 @@
-//! Converts BGRA pictures to the NV12 that the encoder takes, on the GPU, in BT.709 limited range.
-
 use std::ptr::{self, NonNull};
 
 use objc2::{rc::Retained, runtime::ProtocolObject};
@@ -75,8 +73,7 @@ struct Pool {
     clippy::non_send_fields_in_send_ty,
     reason = "Core Foundation types are thread safe, but objc2 marks them all as !Send"
 )]
-// SAFETY: Core Video retains and releases pools atomically, and the converter that owns a pool
-// uses it from one thread at a time.
+// SAFETY: Core Video retains and releases pools atomically, and one thread uses a pool at a time.
 unsafe impl Send for Pool {}
 
 impl Pool {
@@ -172,7 +169,6 @@ impl Converter {
         })
     }
 
-    /// Waits for the GPU, because the source surface is only valid during the call.
     pub(super) fn surface(
         &mut self,
         surface: &IOSurfaceRef,
@@ -239,8 +235,7 @@ impl Converter {
         let buffer = self.queue.commandBuffer().ok_or("no command buffer")?;
         let encoder = buffer.computeCommandEncoder().ok_or("no compute encoder")?;
         encoder.setComputePipelineState(&self.pipeline);
-        // SAFETY: the textures match the shader's three bindings and outlive the command buffer,
-        // which this function waits for.
+        // SAFETY: the textures match the shader's bindings and outlive the awaited command buffer.
         unsafe {
             encoder.setTexture_atIndex(Some(source), 0);
             encoder.setTexture_atIndex(Some(luma), 1);
@@ -263,7 +258,6 @@ impl Converter {
         buffer.waitUntilCompleted();
         let status = buffer.status();
         (status == MTLCommandBufferStatus::Completed)
-            .then_some(())
             .ok_or_else(|| format!("the colour conversion failed: {}", status.0))
     }
 }
@@ -279,8 +273,7 @@ fn copy_rows(
     if stride < row || bgra.len() < stride * (height - 1) + row {
         return Err("the picture is smaller than its size".to_owned());
     }
-    // SAFETY: the buffer is locked while its rows are written, and each written row fits the
-    // buffer's own stride.
+    // SAFETY: the buffer is locked while rows that fit its stride are written.
     unsafe {
         CVPixelBufferLockBaseAddress(buffer, CVPixelBufferLockFlags(0));
         let base = CVPixelBufferGetBaseAddress(buffer).cast::<u8>();
@@ -299,7 +292,6 @@ fn copy_rows(
     Ok(())
 }
 
-/// Says how the picture's colours were converted, so the encoder writes the same into the stream.
 fn tag(picture: &CVBuffer) {
     // SAFETY: these are Core Video's constant keys and values.
     unsafe {

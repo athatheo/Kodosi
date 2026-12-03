@@ -1,6 +1,6 @@
 import SwiftUI
 
-public struct WellTextFieldStyle: @preconcurrency TextFieldStyle {
+public struct WellTextFieldStyle: @MainActor TextFieldStyle {
     #if os(iOS)
         private static let height = KodosiButtonStyle.Size.regular.height
         public static let radius = KodosiButtonStyle.Size.regular.radius
@@ -80,6 +80,49 @@ public struct KodosiSwitchStyle: ToggleStyle {
     }
 }
 
+public struct TickStyle: ToggleStyle {
+    @Environment(\.theme) private var theme
+
+    public init() {}
+
+    public func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 9) {
+                TickBox(ticked: configuration.isOn)
+                configuration.label.appTextStyle(.body).foregroundStyle(theme.colors.ink)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(Text(configuration.isOn ? "On" : "Off", bundle: .module))
+        .accessibilityAddTraits(configuration.isOn ? [.isToggle, .isSelected] : .isToggle)
+    }
+}
+
+struct TickBox: View {
+    @Environment(\.theme) private var theme
+    let ticked: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        ZStack {
+            if ticked {
+                BezelBackground(shape: shape, fill: theme.colors.accent)
+            } else {
+                shape.fill(theme.colors.well.mix(with: .black, by: theme.isDark ? 0.3 : 0.06))
+                    .overlay { shape.strokeBorder(theme.colors.inkFaint, lineWidth: 1.5) }
+            }
+            CheckStroke().trim(from: 0, to: ticked ? 1 : 0)
+                .stroke(theme.colors.onAccent, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                .padding(1)
+        }
+        .frame(width: 20, height: 20)
+        .animation(theme.motion.fade, value: ticked)
+    }
+}
+
 public struct KodosiStepper: View {
     @Environment(\.theme) private var theme
     public let title: LocalizedStringKey
@@ -122,7 +165,6 @@ public struct MenuRow: View {
     public var detail: String?
     public var selected = false
     public var destructive = false
-    /// Lights the row that the arrow keys of its list reached, in place of the row under the pointer.
     public var highlighted: Bool?
 
     public init(

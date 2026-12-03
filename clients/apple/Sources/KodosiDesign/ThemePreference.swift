@@ -24,6 +24,13 @@ public enum ThemePreference: String, Sendable {
     }
 }
 
+public enum AppFont: String, CaseIterable, Sendable {
+    case system
+    case kodosi
+
+    public static let storageKey = "appFont"
+}
+
 public enum MotionPreference {
     public static let storageKey = "reducesMotion"
 }

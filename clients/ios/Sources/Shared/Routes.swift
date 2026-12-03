@@ -14,7 +14,6 @@ struct OpenRouteAction: Equatable {
 
     init() {}
 
-    /// Opens a page over the pages of `stack`, which names one key of the bar.
     init(in stack: some Hashable, push: @escaping (any Hashable) -> Void) {
         self.stack = stack
         self.push = push

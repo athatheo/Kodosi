@@ -42,8 +42,9 @@ internal class AgentModels(
     val failure: String?,
     val retry: () -> Unit
 ) {
-    fun levels(model: String?): List<String> =
-        models?.firstOrNull { it.id == model }?.efforts?.takeIf { it.isNotEmpty() } ?: efforts
+    fun levels(model: String?): List<String> = models.orEmpty().levels(model, efforts)
+
+    fun contexts(model: String?): List<ModelContext> = models.orEmpty().contexts(model)
 }
 
 @Composable
@@ -77,23 +78,20 @@ internal fun RuntimeSession.changesAgent(): Boolean {
     return canControl && (readsModels(live) || live.fast || live.permissions.isNotEmpty())
 }
 
-// Only the session owner's host exposes provider.agentModels.
-private fun RuntimeSession.readsModels(live: AgentLive) = isOwner && hostDeviceId != null && (live.model || live.effort)
+private fun RuntimeSession.readsModels(live: AgentLive) =
+    isOwner && hostDeviceId != null && (live.model || live.effort || live.context)
 
 @Composable
 internal fun AgentSettingsSection(model: AppModel, session: RuntimeSession) {
     val live = session.programLive ?: return
     if (!session.changesAgent()) return
     val readsModels = session.readsModels(live)
-    val settings = session.programSettings ?: AgentSettings()
     val pending = session.programPending ?: AgentSettings()
-    val currentModel = pending.model ?: settings.model
-    val currentEffort = if (pending.model != null) pending.effort else pending.effort ?: settings.effort
-    val currentFast = pending.fast ?: settings.fast ?: false
-    val currentPermissions = pending.permissions ?: settings.permissions
+    val current = (session.programSettings ?: AgentSettings()).applying(pending)
     val scope = rememberCoroutineScope()
     val loaded = rememberAgentModels(model, session, readsModels)
     val models = loaded.models
+    val contexts = loaded.contexts(current.model)
     var failure by remember(session.id, session.program) { mutableStateOf<String?>(null) }
     var changing by remember { mutableStateOf(false) }
     val change: (AgentSettings) -> Unit = { choice ->
@@ -128,32 +126,45 @@ internal fun AgentSettingsSection(model: AppModel, session: RuntimeSession) {
         MenuPicker(
             stringResource(R.string.model),
             shown(
-                models?.firstOrNull { it.id == currentModel }?.label ?: currentModel
+                models.firstOrNull { it.id == current.model }?.label ?: current.model
                     ?: stringResource(R.string.default_value),
                 pending.model != null
             ),
-            models.orEmpty().map { it.id to it.label },
-            leading = { AppIcon(AppSymbol.DOSI) },
+            models.map { it.id to it.label },
+            leading = { AppIcon(AppSymbol.SPARKLE) },
             enabled = !changing && session.canControl
-        ) { if (it != currentModel) change(AgentSettings(model = it)) }
+        ) { if (it != current.model) change(AgentSettings(model = it)) }
     }
-    val levels = loaded.levels(currentModel)
+    val levels = loaded.levels(current.model)
     if (live.effort && levels.isNotEmpty()) {
         MenuPicker(
             stringResource(R.string.effort),
             shown(
-                currentEffort?.let { effortLabel(it) } ?: stringResource(R.string.default_value),
+                current.effort?.let { effortLabel(it) } ?: stringResource(R.string.default_value),
                 pending.effort != null
             ),
             levels.map { it to effortLabel(it) },
-            leading = { AppIcon(AppSymbol.TEXT_SIZE) },
+            leading = { AppIcon(AppSymbol.GAUGE) },
             enabled = !changing && session.canControl
-        ) { if (it != currentEffort) change(AgentSettings(effort = it)) }
+        ) { if (it != current.effort) change(AgentSettings(effort = it)) }
+    }
+    if (live.context && contexts.size > 1) {
+        val window = contexts.firstOrNull { it.id == current.context }
+        val costsMore = stringResource(R.string.context_window_costs_more)
+        MenuPicker(
+            stringResource(R.string.context_window),
+            shown(window?.label ?: stringResource(R.string.default_value), pending.context != null),
+            contexts.map { it.id to it.label },
+            leading = { AppIcon(AppSymbol.CHIP) },
+            enabled = !changing && session.canControl,
+            subtitle = costsMore.takeIf { window?.costsMore == true },
+            details = contexts.filter { it.costsMore }.associate { it.id to costsMore }
+        ) { if (it != current.context) change(AgentSettings(context = it)) }
     }
     if (live.fast) {
         SwitchRow(
             shown(stringResource(R.string.agent_fast), pending.fast != null),
-            currentFast,
+            current.fast ?: false,
             { change(AgentSettings(fast = it)) },
             leading = { AppIcon(AppSymbol.BOLT) },
             subtitle = stringResource(R.string.agent_fast_detail),
@@ -161,17 +172,17 @@ internal fun AgentSettingsSection(model: AppModel, session: RuntimeSession) {
         )
     }
     if (live.permissions.isNotEmpty()) {
-        val options = AgentPermissions.entries.filter { it in live.permissions || it == currentPermissions }
+        val options = AgentPermissions.entries.filter { it in live.permissions || it == current.permissions }
         MenuPicker(
             stringResource(R.string.agent_permissions),
-            shown(currentPermissions?.label() ?: stringResource(R.string.default_value), pending.permissions != null),
+            shown(current.permissions?.label() ?: stringResource(R.string.default_value), pending.permissions != null),
             options.map { it.name to it.label() },
-            leading = { AppIcon(AppSymbol.LOCK) },
+            leading = { AppIcon((current.permissions ?: AgentPermissions.ASK).symbol) },
             enabled = !changing && session.canControl,
             details = options.associate { it.name to it.detail(session.agent) }
         ) {
             val permissions = AgentPermissions.valueOf(it)
-            if (permissions != currentPermissions) change(AgentSettings(permissions = permissions))
+            if (permissions != current.permissions) change(AgentSettings(permissions = permissions))
         }
     }
     if (live.keeps) {
@@ -192,6 +203,13 @@ internal fun AgentSettingsSection(model: AppModel, session: RuntimeSession) {
     }
 }
 
+internal val AgentPermissions.symbol: AppSymbol
+    get() = when (this) {
+        AgentPermissions.ASK -> AppSymbol.ASK
+        AgentPermissions.AUTO -> AppSymbol.WAND
+        AgentPermissions.UNRESTRICTED -> AppSymbol.UNRESTRICTED
+    }
+
 @Composable
 internal fun AgentPermissions.label(): String = stringResource(
     when (this) {
@@ -209,8 +227,7 @@ internal fun AgentPermissions.detail(agent: AgentKind): String = stringResource(
         AgentPermissions.UNRESTRICTED -> R.string.agent_unrestricted_detail
 
         AgentPermissions.AUTO -> when (agent) {
-            AgentKind.CLAUDE, AgentKind.COPILOT -> R.string.agent_auto_check_detail
-            AgentKind.CODEX -> R.string.agent_auto_folder_detail
+            AgentKind.CLAUDE, AgentKind.CODEX, AgentKind.COPILOT -> R.string.agent_auto_check_detail
             AgentKind.ANTIGRAVITY -> R.string.agent_auto_safe_detail
             else -> R.string.agent_auto_detail
         }

@@ -1,10 +1,14 @@
+use std::collections::HashMap;
+
 use super::{
     ChatAsk, ChatBody, ChatChange, ChatCommand, ChatFacts, ChatGiven, ChatItem, ChatNow, ChatPeer,
-    ChatPerson, ChatQueued, ChatSetting, ChatSnapshot, ChatState, ChatTask, ChatTool, ChatUpdate,
-    MOST_ASKS, MOST_COMMANDS, MOST_ITEMS, MOST_QUEUED, MOST_SETTINGS, MOST_TARGET, MOST_TASKS,
-    MOST_TEXT, ToolKind, ToolState,
+    ChatPerson, ChatPicture, ChatQueued, ChatSetting, ChatSnapshot, ChatState, ChatTask, ChatTool,
+    ChatUpdate, MOST_ASKS, MOST_COMMANDS, MOST_ITEMS, MOST_QUEUED, MOST_SETTINGS, MOST_TARGET,
+    MOST_TASKS, MOST_TEXT, ToolKind, ToolState,
     mention::{Message, picture},
 };
+
+const MOST_SIZES: usize = 1024;
 
 #[derive(Default)]
 pub(super) struct Chat {
@@ -21,8 +25,8 @@ pub(super) struct Chat {
     peers: Vec<ChatPeer>,
     changes: Vec<ChatChange>,
     made: u64,
-    /// Used to shorten paths outside the agent's folder with `~`.
     home: Option<String>,
+    sizes: HashMap<String, (u32, u32)>,
 }
 
 impl Chat {
@@ -74,7 +78,7 @@ impl Chat {
         let item = ChatItem {
             id: id.clone(),
             at,
-            body,
+            body: self.sized(body),
         };
         self.items.push(item.clone());
         self.changes.push(ChatChange::Item { item });
@@ -110,6 +114,7 @@ impl Chat {
     }
 
     pub(super) fn put(&mut self, id: &str, body: ChatBody) {
+        let body = self.sized(body);
         let Some(item) = self.items.iter_mut().rev().find(|item| item.id == id) else {
             return;
         };
@@ -192,8 +197,6 @@ impl Chat {
         &self.items
     }
 
-    /// The helpers of the agent that work now: the calls of helpers that run, also after the turn
-    /// that started them.
     pub(super) fn helpers(&self) -> u8 {
         let working = self
             .items
@@ -248,26 +251,30 @@ impl Chat {
         self.queued.len() >= MOST_QUEUED
     }
 
-    /// Queues a message with the pictures of `files`, which the session's computer keeps.
     pub(super) fn queue(
         &mut self,
         message: impl Into<Message>,
         by: Option<ChatPerson>,
-        files: Vec<String>,
+        pictured: Vec<String>,
     ) -> Option<String> {
         if self.is_full() {
             return None;
         }
         let message = message.into();
         let id = self.name('q');
+        let shown = pictured
+            .iter()
+            .map(|path| self.sized_picture(picture(path)))
+            .collect();
         self.queued.push(ChatQueued {
             id: id.clone(),
             text: message.words,
             mentions: message.mentions,
             handoff: message.handoff,
-            pictures: files.iter().map(|file| picture(file)).collect(),
+            pictures: shown,
+            files: message.files,
             said: message.said,
-            files,
+            pictured,
             by,
             refused: None,
             terminal: false,
@@ -275,6 +282,38 @@ impl Chat {
         });
         self.tell_queued();
         Some(id)
+    }
+
+    pub(super) fn know_size(&mut self, name: String, size: (u32, u32)) {
+        if self.sizes.len() >= MOST_SIZES {
+            self.sizes.clear();
+        }
+        self.sizes.insert(name, size);
+    }
+
+    fn sized_picture(&self, picture: ChatPicture) -> ChatPicture {
+        match self.sizes.get(&picture.name) {
+            Some(&(width, height)) if picture.width == 0 && picture.height == 0 => ChatPicture {
+                width,
+                height,
+                ..picture
+            },
+            _ => picture,
+        }
+    }
+
+    fn sized(&self, mut body: ChatBody) -> ChatBody {
+        let pictures = match &mut body {
+            ChatBody::Person { pictures, .. } | ChatBody::Pictures { pictures, .. } => pictures,
+            ChatBody::Tool { tool } => &mut tool.pictures,
+            ChatBody::Text { .. } | ChatBody::Turn { .. } | ChatBody::Note { .. } => {
+                return body;
+            }
+        };
+        for picture in pictures.iter_mut() {
+            *picture = self.sized_picture(std::mem::take(picture));
+        }
+        body
     }
 
     pub(super) fn unqueue(&mut self, id: &str) -> Option<ChatQueued> {
@@ -364,8 +403,6 @@ impl Chat {
         &self.settings
     }
 
-    /// Takes the agent's settings whole. A setting keeps the reason why the agent refused its last
-    /// change until the person changes it again or opens the settings anew.
     pub(super) fn set_settings(&mut self, settings: impl IntoIterator<Item = ChatSetting>) {
         let settings = settings
             .into_iter()
@@ -443,8 +480,6 @@ impl Chat {
         self.changes.push(ChatChange::State { state, now });
     }
 
-    /// A new conversation: the items, the questions and the agent's list of its work go, and what
-    /// the person queued, the agent's commands and the agents that it reaches stay.
     pub(super) fn reset(&mut self) {
         self.items.clear();
         self.asks.clear();

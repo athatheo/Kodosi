@@ -67,7 +67,7 @@ public struct MyDeviceEntry: Decodable, Equatable, Identifiable, Sendable {
         if recoveryKey {
             return String(localized: "The recovery key stops working. You can make a new one.", bundle: .module)
         }
-        let removal = String(localized: "It disconnects. Approve it again to use it. Kodosi does not undo the commands that it already ran.", bundle: .module)
+        let removal = String(localized: "It loses access until you approve it again. Kodosi does not undo what it already did.", bundle: .module)
         guard hasRecoveryKey else { return removal }
         return removal + " " + String(localized: "If it was lost or stolen, also make a new recovery key.", bundle: .module)
     }
@@ -98,14 +98,6 @@ public struct FolderList: Decodable, Equatable, Sendable {
     public let home: String
     public let folders: [String]
     public let recent: [String]
-
-    public init(path: String, parent: String?, home: String, folders: [String], recent: [String]) {
-        self.path = path
-        self.parent = parent
-        self.home = home
-        self.folders = folders
-        self.recent = recent
-    }
 
     public var separator: String {
         home.contains("\\") ? "\\" : "/"

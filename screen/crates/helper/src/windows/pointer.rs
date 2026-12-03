@@ -1,7 +1,3 @@
-//! The pointer that viewers draw over the picture, as the desktop duplication tells it: where it is
-//! and, once for each shape, what it looks like. A pointer that the display's hardware does not
-//! draw is in the picture already, and DXGI tells nothing about it.
-
 use std::{
     collections::HashSet,
     hash::{DefaultHasher, Hash, Hasher},
@@ -19,14 +15,12 @@ use windows::Win32::Graphics::Dxgi::{
 
 use crate::common::png;
 
-/// What the host knows of the pointer.
 #[derive(Clone, Copy, PartialEq)]
 enum Known {
     Nothing,
     Where(Option<Pointer>),
 }
 
-/// The pointer's current shape and its hotspot in pixels, with its picture until the host has it.
 struct Current {
     id: u64,
     x: i32,
@@ -37,7 +31,6 @@ struct Current {
 pub(super) struct Pointing {
     say: mpsc::Sender<Bytes>,
     told: Known,
-    /// The shapes that the host has.
     shapes: HashSet<u64>,
     current: Option<Current>,
     buffer: Vec<u8>,
@@ -54,7 +47,6 @@ impl Pointing {
         }
     }
 
-    /// Follows what a frame says about the pointer on a display of `scale` pixels per point.
     pub(super) fn update(
         &mut self,
         duplication: &IDXGIOutputDuplication,
@@ -144,17 +136,13 @@ impl Pointing {
     }
 }
 
-/// A pixel of a pointer shape.
 #[derive(Clone, Copy, PartialEq)]
 enum Ink {
     Clear,
     Colour([u8; 4]),
-    /// Turns the screen's colour around, which a picture cannot show.
     Inverted,
 }
 
-/// The pointer shape as RGBA rows with its size. Pixels that turn the screen's colour around
-/// become black with a white outline, which shows on any background.
 fn rgba(buffer: &[u8], info: &DXGI_OUTDUPL_POINTER_SHAPE_INFO) -> Option<(Vec<u8>, u32, u32)> {
     let width = usize::try_from(info.Width).ok()?;
     let pitch = usize::try_from(info.Pitch).ok()?;
@@ -248,7 +236,6 @@ mod tests {
 
     #[test]
     fn a_monochrome_pointer_shows_what_it_inverts_in_black_with_a_white_edge() {
-        // Black, white, clear, clear and inverting pixels: the AND mask's row, then the XOR's.
         let masks = [0b0011_1000, 0b0100_1000];
         let shape = info(DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME.0, 5, 2, 1);
         let (pixels, width, height) = rgba(&masks, &shape).unwrap();
@@ -258,7 +245,6 @@ mod tests {
 
     #[test]
     fn a_masked_colour_pointer_keeps_its_colours_and_drops_what_leaves_the_screen_as_it_is() {
-        // Blue, green, red and the mask in its alpha: 0 replaces the screen, 255 changes it.
         let pixels = [
             [0, 0, 255, 0],
             [0, 0, 0, 255],

@@ -75,6 +75,10 @@ interface RawRefusal {
 
 const OWN = new Set(["username", "email", "firstName", "lastName"]);
 
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
 function known(name: string | undefined): string {
   return !name || /^(other|unknown)$/i.test(name) ? "" : name;
 }
@@ -94,16 +98,17 @@ function refusal(data: RawRefusal | undefined): Refused | null {
   );
 }
 
-// Polyfill Promise.withResolvers for Safari < 17.4, required by keycloak-js.
-Promise.withResolvers ??= <T>() => {
-  let resolve!: PromiseWithResolvers<T>["resolve"];
-  let reject!: PromiseWithResolvers<T>["reject"];
-  const promise = new Promise<T>((keep, refuse) => {
-    resolve = keep;
-    reject = refuse;
-  });
-  return { promise, resolve, reject };
-};
+// keycloak-js uses Promise.withResolvers, which Safari lacks before 17.4.
+if (!Promise.withResolvers)
+  Promise.withResolvers = <T>() => {
+    let resolve!: PromiseWithResolvers<T>["resolve"];
+    let reject!: PromiseWithResolvers<T>["reject"];
+    const promise = new Promise<T>((keep, refuse) => {
+      resolve = keep;
+      reject = refuse;
+    });
+    return { promise, resolve, reject };
+  };
 
 let opened: Promise<AccountService> | undefined;
 
@@ -138,14 +143,12 @@ async function open(kcContext: KcContext): Promise<AccountService> {
   keycloak.onActionUpdate = (status, action) => {
     came = { status, action: action ?? "" };
   };
-  // Measure server clock skew before init so DPoP proofs pass on devices with skewed clocks
-  // (keycloak-js otherwise timestamps the first proof using the local clock alone).
   const skew = await clockSkew(realmUrl);
   try {
     await keycloak.init({
       onLoad: "login-required",
-      pkceMethod: "S256",
       checkLoginIframe: false,
+      logoutMethod: "POST",
       locale: kcContext.locale,
       ...(skew === null ? {} : { timeSkew: skew, dpopConfig: { mode: "auto" } }),
     });
@@ -203,7 +206,6 @@ async function open(kcContext: KcContext): Promise<AccountService> {
       throw error;
     });
 
-  // Serialize read-modify-write saves because Keycloak's account POST replaces the full record.
   let saved: Promise<unknown> = Promise.resolve();
   const save: AccountService["save"] = (values) => {
     const next = saved
@@ -232,7 +234,7 @@ async function open(kcContext: KcContext): Promise<AccountService> {
         name: one.name,
         label: one.displayName || one.name,
         value: OWN.has(one.name)
-          ? String(record[one.name] ?? "")
+          ? textOf(record[one.name])
           : (record.attributes?.[one.name]?.[0] ?? ""),
         required: !!one.required,
         readOnly: !!one.readOnly || !!one.multivalued,
@@ -257,7 +259,6 @@ async function open(kcContext: KcContext): Promise<AccountService> {
           try {
             codes = JSON.parse(credential.credentialData ?? "{}") ?? {};
           } catch {}
-          // Keycloak returns -1 for credentials from an external user store.
           const created = credential.createdDate ?? 0;
           return {
             id: credential.id,
@@ -272,8 +273,6 @@ async function open(kcContext: KcContext): Promise<AccountService> {
 
     async sessions(): Promise<Session[]> {
       const raw = await call<RawDevice[]>("/sessions/devices");
-      // Deduplicate by session ID: Keycloak can return both an online and an offline entry for the
-      // same session.
       const sessions = new Map<string, Session>();
       for (const device of raw) {
         for (const session of device.sessions ?? []) {

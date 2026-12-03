@@ -72,8 +72,6 @@ internal sealed partial class PushNotices(SessionAlerts alerts, PushDelivery del
         }
     }
 
-    // Shard by OwnerId so each user's notices are delivered in order and the newest snapshot
-    // arrives last.
     private void Queue(PushNotice notice)
     {
         if (!lanes[(uint)notice.OwnerId.GetHashCode() % MostSending].Writer.TryWrite(notice)) Dropped(logger);

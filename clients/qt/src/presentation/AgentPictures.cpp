@@ -21,7 +21,6 @@
 namespace kodosi {
 namespace {
 
-// The picture without the words that its file kept beside it, such as where a photo was taken.
 QImage bare(const QImage& picture)
 {
     auto clean = QImage(picture.constBits(), picture.width(), picture.height(), picture.bytesPerLine(), picture.format()).copy();
@@ -30,7 +29,6 @@ QImage bare(const QImage& picture)
     return clean;
 }
 
-// Whether every pixel covers what is behind it.
 bool covers(const QImage& picture)
 {
     const auto pixels = picture.convertToFormat(QImage::Format_ARGB32);
@@ -78,10 +76,6 @@ QString agentPictureFile()
     return folder.filePath(QStringLiteral("picture-") + QUuid::createUuidV7().toString(QUuid::WithoutBraces));
 }
 
-// The runtime's rule decides whether the picture goes as it is, or is encoded again upright,
-// without the metadata of the original, with its longest side as long as the rule says: as a JPEG,
-// or as a PNG when pixels of it let something through, and smaller until it fits the bytes that
-// the runtime keeps for one picture.
 std::optional<qint64> readyPicture(QIODevice& source, const QString& file)
 {
     const auto head = source.peek(KODOSI_PICTURE_HEAD_BYTES);
@@ -89,7 +83,6 @@ std::optional<qint64> readyPicture(QIODevice& source, const QString& file)
     QImageReader reader(&source);
     reader.setAutoTransform(true);
     const auto size = reader.size();
-    // Without its plugin Qt reads no WebP, which goes to the agents as it is when the rule lets it.
     const auto side = kodosi_picture_side(reinterpret_cast<const std::uint8_t*>(head.constData()),
         static_cast<std::uintptr_t>(head.size()), size.isValid() ? static_cast<std::uint32_t>(size.width()) : 0,
         size.isValid() ? static_cast<std::uint32_t>(size.height()) : 0, static_cast<std::uint64_t>(length));
@@ -141,6 +134,11 @@ void removePictureFiles(QStringList files)
 QString unreadablePicture()
 {
     return QCoreApplication::translate("kodosi::AgentPictures", "Kodosi cannot read this picture.");
+}
+
+QString unreadableFile()
+{
+    return QCoreApplication::translate("kodosi::AgentPictures", "Kodosi cannot read this file.");
 }
 
 }

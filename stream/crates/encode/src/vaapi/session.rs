@@ -1,8 +1,3 @@
-//! A VA-API encoder for pictures of one size in one codec. It encodes NV12 pictures in BT.709
-//! limited range, which the GPU converts from BGRA: pixels that the session copies onto the GPU,
-//! or frames that stayed on it. It codes each as an IDR or as an inter frame on the frame before;
-//! the codec's syntax describes each frame to the driver.
-
 use std::{ffi::c_int, sync::Arc};
 
 use stream::Codec;
@@ -17,10 +12,8 @@ use super::{
     },
 };
 
-/// Room for the parameter sets beyond a frame as large as the raw picture.
 const HEADROOM: usize = 64 * 1024;
 
-/// The size of the pictures that a stream carries.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Shape {
     pub(super) width: usize,
@@ -28,7 +21,6 @@ pub(super) struct Shape {
 }
 
 impl Shape {
-    /// The size that the encoder codes: the next multiples of the `block` width and height.
     pub(super) fn coded(self, (width, height): (usize, usize)) -> (usize, usize) {
         (
             self.width.next_multiple_of(width),
@@ -36,21 +28,17 @@ impl Shape {
         )
     }
 
-    /// What decoders crop off the right and bottom of the coded size, in pairs of pixels.
     pub(super) fn crop(self, block: (usize, usize)) -> (usize, usize) {
         let (width, height) = self.coded(block);
         ((width - self.width) / 2, (height - self.height) / 2)
     }
 }
 
-/// What a codec's syntax needs to describe a frame.
 pub(super) struct Frame {
     pub(super) key: bool,
-    /// Frames since the IDR, which number and order them.
     pub(super) number: u32,
     pub(super) idr: u16,
     pub(super) quantizer: u8,
-    /// Where the driver reconstructs this frame, and the frame before it.
     pub(super) current: Id,
     pub(super) previous: Id,
     pub(super) coded: Id,
@@ -61,11 +49,9 @@ enum Syntax {
     Hevc(hevc::Syntax),
 }
 
-/// `VAEncPackedHeaderSequence`, for parameter sets, and `VAEncPackedHeaderSlice`.
 pub(super) const PACKED_SETS: u32 = 1;
 pub(super) const PACKED_SLICE: u32 = 3;
 
-/// Makes the buffers that hand the driver a header of `length` bits to write as it is.
 pub(super) fn packed(
     display: &Display,
     context: Id,
@@ -92,18 +78,13 @@ pub(super) struct Session {
     syntax: Syntax,
     encoder_config: Id,
     encoder: Id,
-    /// Where pictures that come as pixels go, made for the first of them.
     upload: Option<Upload>,
-    /// What decoders make of the frames, in turns, so the frame before is the reference.
     reconstructed: [Id; 2],
     coded: Id,
-    /// Frames since the last IDR; IDRs, which number them.
     frames: u32,
     idrs: u16,
 }
 
-/// The BGRX surface that pixels are copied into, through the image that maps it, and the NV12
-/// picture that the GPU converts them into, which passes encode again.
 struct Upload {
     display: Arc<Display>,
     converter: Converter,
@@ -178,7 +159,6 @@ impl Session {
         Ok(session)
     }
 
-    /// The size that the encoder codes.
     fn coded(&self) -> (usize, usize) {
         let block = match &self.syntax {
             Syntax::H264(_) => (h264::BLOCK, h264::BLOCK),
@@ -222,7 +202,6 @@ impl Session {
         self.codec
     }
 
-    /// Copies a BGRA picture onto the GPU and converts it into the picture that `loaded` names.
     pub(super) fn load(&mut self, bgra: &[u8]) -> Result<(), Status> {
         let size = self.size();
         if self.upload.is_none() {
@@ -240,7 +219,6 @@ impl Session {
         )
     }
 
-    /// The picture of the pixels that the session loaded last.
     pub(super) fn loaded(&self) -> Result<Id, Status> {
         self.upload
             .as_ref()
@@ -248,8 +226,6 @@ impl Session {
             .ok_or(OUT_OF_RANGE)
     }
 
-    /// Encodes `picture` at `quantizer`, as an IDR when `key`, else as an inter frame on the
-    /// frame before; returns the frame's units.
     pub(super) fn encode(
         &mut self,
         picture: Id,

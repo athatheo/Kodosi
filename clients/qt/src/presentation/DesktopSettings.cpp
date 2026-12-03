@@ -51,7 +51,6 @@ DesktopSettings::DesktopSettings(std::unique_ptr<QSettings> settings, bool keepR
     m_computer = m_settings->value(QStringLiteral("terminal/computer")).toString();
     if (const auto keep = m_settings->value(QStringLiteral("app/keepRunning")); keep.isValid())
         m_keepRunning = keep.toBool();
-    m_closeHintShown = m_settings->value(QStringLiteral("app/closeHintShown"), false).toBool();
     m_opensCanvas = m_settings->value(QStringLiteral("canvas/opensItself"), true).toBool();
     m_notifies = m_settings->value(QStringLiteral("app/notifies"), true).toBool();
     m_updatesAutomatically = m_settings->value(QStringLiteral("app/updatesAutomatically"), true).toBool();
@@ -125,6 +124,13 @@ QString DesktopSettings::effortLabel(const QString& effort)
         return tr("Max");
     return effort.left(1).toUpper() + effort.mid(1);
 }
+QString DesktopSettings::opening(bool ownChat, bool chat)
+{
+    if (ownChat)
+        return chat ? tr("Works in the chat, in a separate conversation.") : tr("Its own app runs in the terminal.");
+    return chat ? tr("You can switch to the terminal at any time.")
+                : tr("You can switch to the chat at any time.");
+}
 QString DesktopSettings::homeDirectory() const
 {
     return QDir::homePath();
@@ -174,7 +180,7 @@ void DesktopSettings::setLastComputer(const QString& computer)
 }
 void DesktopSettings::setKeepRunning(bool keep)
 {
-    if (keep == keepRunning())
+    if (m_keepRunning == keep)
         return;
     m_keepRunning = keep;
     persist();
@@ -231,13 +237,6 @@ QString DesktopSettings::languageName(const QString& tag) const
 {
     return AppLanguage::name(tag);
 }
-void DesktopSettings::setCloseHintShown()
-{
-    if (m_closeHintShown)
-        return;
-    m_closeHintShown = true;
-    persist();
-}
 void DesktopSettings::setBranchFolder(const QString& path)
 {
     const QFileInfo info(path);
@@ -271,7 +270,6 @@ bool DesktopSettings::persist()
     m_settings->setValue(QStringLiteral("terminal/computer"), m_computer);
     if (m_keepRunning)
         m_settings->setValue(QStringLiteral("app/keepRunning"), *m_keepRunning);
-    m_settings->setValue(QStringLiteral("app/closeHintShown"), m_closeHintShown);
     m_settings->setValue(QStringLiteral("canvas/opensItself"), m_opensCanvas);
     m_settings->setValue(QStringLiteral("app/notifies"), m_notifies);
     m_settings->setValue(QStringLiteral("app/updatesAutomatically"), m_updatesAutomatically);

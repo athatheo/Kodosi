@@ -1,6 +1,3 @@
-//! PPTX format support. Slides and shapes use stable OOXML IDs, shape text uses the shared text
-//! tree model, and saves patch only modified slide XML.
-
 mod apply;
 mod blank;
 mod model;
@@ -29,8 +26,6 @@ impl Format for Pptx {
         Snapshot(model.snapshot())
     }
 
-    /// Clients cannot supply raw XML (`keep`, reserved for host external-write merges), and any
-    /// fill, line, or stacking order they name must be one the writer can put in the file.
     fn sendable(change: &Change) -> Result<(), String> {
         match change {
             Change::Text { keep, .. } | Change::AddShape { keep, .. } if !keep.is_empty() => {

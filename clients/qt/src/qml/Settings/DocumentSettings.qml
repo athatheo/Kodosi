@@ -43,10 +43,10 @@ ColumnLayout {
         Choice {
             visible: root.viewers.documents === true
             name: "documentPages"
-            iconName: "copy"
+            iconName: "pages"
             tint: KodosiTheme.tileTeal
             title: qsTr("Pages")
-            subtitle: qsTr("When off, the text fits the canvas")
+            subtitle: qsTr("Shows documents as printed pages")
         }
         Choice {
             visible: root.viewers.documents === true
@@ -92,7 +92,7 @@ ColumnLayout {
 
         Choice {
             name: "texts"
-            iconName: "edit"
+            iconName: "align"
             tint: KodosiTheme.tileGraphite
             title: qsTr("Text viewer")
             subtitle: ".txt, .json, .yaml, .toml, .xml"
@@ -100,11 +100,11 @@ ColumnLayout {
     }
     ListGroup {
         Layout.fillWidth: true
-        footer: qsTr("When a viewer is off, you save a copy of its files or open them in their own app.")
+        footer: qsTr("Files whose viewer is off can be saved or opened in their own app.")
 
         Choice {
             name: "pdfs"
-            iconName: "doc-rich"
+            iconName: "doc"
             tint: KodosiTheme.tileRed
             title: qsTr("PDF viewer")
             subtitle: ".pdf"

@@ -4,19 +4,12 @@ import Kodosi 1.0
 import QtQuick
 import QtQuick.Layouts
 
-// What a canvas video shows over its picture: nothing while the picture is live, a dot while the last
-// picture rests and a word once that lasts, a spinner while no picture came yet, and in place of the
-// picture one line, with a way to try again only for what went wrong unexpectedly.
 Item {
     id: root
 
-    // What the video shows, as StreamVideo tells it.
     property string showing: ""
-    // The terminal's computer.
     property string computer: ""
-    // The line for a video that failed.
     property string failure: ""
-    // Why it failed, for assistive technology.
     property string problem: ""
     readonly property string line: {
         switch (showing) {
@@ -36,7 +29,7 @@ Item {
         case "offline": return "offline";
         case "locked": return "lock";
         case "anotherAccount": return "person";
-        case "asleep": return "moon";
+        case "asleep": return "asleep";
         case "recording": return "recording";
         default: return "warning";
         }
@@ -82,7 +75,6 @@ Item {
 
         Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }
 
-        // The card keeps its words while it fades away.
         Binding { target: card; property: "line"; value: root.line; when: root.line.length > 0; restoreMode: Binding.RestoreNone }
         Binding { target: card; property: "iconName"; value: root.iconName; when: root.line.length > 0; restoreMode: Binding.RestoreNone }
         Binding {

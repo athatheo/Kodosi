@@ -7,7 +7,6 @@ import { styleSheet } from "./styles";
 
 const schema = getSchema(extensions);
 
-/** Minimal HTMLElement stub built from a ProseMirror DOMOutputSpec for parseDOM tests. */
 function element(rendered: unknown): HTMLElement {
   const [, attrs = {}, ...content] = rendered as [string, Record<string, unknown>?, ...unknown[]];
   return {

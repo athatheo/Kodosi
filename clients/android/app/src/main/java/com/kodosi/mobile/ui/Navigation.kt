@@ -24,10 +24,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,12 +51,12 @@ import com.kodosi.mobile.R
 
 data class NavigationItem(val title: String, val symbol: AppSymbol, val count: Int = 0)
 
-/** The rail of a wide window: a key with its name for each place. */
 @Composable
 fun PlacesRail(items: List<NavigationItem>, selection: Int, select: (Int) -> Unit) {
     Column(
         Modifier.widthIn(min = 88.dp, max = 160.dp).width(IntrinsicSize.Max)
-            .fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(top = 20.dp)
+            .fillMaxHeight().verticalScroll(rememberScrollState())
+            .statusBarsPadding().navigationBarsPadding().padding(vertical = 20.dp)
             .selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -67,10 +69,6 @@ fun PlacesRail(items: List<NavigationItem>, selection: Int, select: (Int) -> Uni
     }
 }
 
-/**
- * The bar of a narrow window: a key for each place, with its icon alone. While [visibility] changes, the icon of the
- * place in view moves between its key and the [ShrunkBar], when the place in view is [keyed].
- */
 @Composable
 fun SharedTransitionScope.PlacesBar(
     items: List<NavigationItem>,
@@ -95,7 +93,6 @@ fun SharedTransitionScope.PlacesBar(
     }
 }
 
-/** The bar while a page scrolls down: one round key with the icon of the place in view. A touch opens the bar. */
 @Composable
 fun SharedTransitionScope.ShrunkBar(item: NavigationItem, visibility: AnimatedVisibilityScope, open: () -> Unit) {
     val colors = KodosiTheme.colors

@@ -6,7 +6,6 @@ struct ComputerRoute: Hashable {
     let deviceId: String
 }
 
-/// One computer of the person: how it wakes, when it stays awake, and what to do with it.
 struct ComputerDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -75,7 +74,7 @@ struct ComputerDetailView: View {
                         }
                     }
                 }
-                if let wakes = power?.shownWake {
+                if let wakes = power?.wakes {
                     ListGroup {
                         WakeRow(wakes: wakes, note: power?.note, check: power?.canTest == true ? { confirmingTest = true } : nil)
                             .accessibilityIdentifier("computer.wakes")
@@ -91,7 +90,7 @@ struct ComputerDetailView: View {
                 }
                 if !agents.isEmpty {
                     ListGroup {
-                        ListRow(String(localized: "Agents"), symbol: .agent, tint: TileTint.blue) {
+                        ListRow(String(localized: "Agents"), symbol: .agents, tint: TileTint.blue) {
                             HStack(spacing: 6) {
                                 ForEach(agents) { agent in
                                     AgentMark(kind: agent.kind, size: 26).accessibilityLabel(Text(verbatim: agent.kind.label))
@@ -132,9 +131,9 @@ struct ComputerDetailView: View {
     }
 
     private func hero(_ device: MyDeviceEntry, online: Bool) -> some View {
-        let kind = power?.kind(online: online) ?? (online ? "" : String(localized: "Offline"))
+        let kind = power?.kind ?? (online ? "" : String(localized: "Offline"))
         return VStack(spacing: 8) {
-            IconTile(symbol: DeviceGlyph.symbol(for: device.label), tint: TileTint.graphite, size: 56)
+            IconTile(symbol: .computer(power?.system), tint: TileTint.graphite, size: 56)
             Text(device.title).appTextStyle(.title).foregroundStyle(theme.colors.ink).multilineTextAlignment(.center)
             if !kind.isEmpty {
                 Text(kind).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
@@ -176,8 +175,8 @@ struct ComputerDetailView: View {
 
     private func symbol(_ choice: KeepAwake) -> KodosiIcon {
         switch choice {
-        case .agents: .agent
-        case .always: .sun
+        case .agents: .agents
+        case .always: .awake
         case .never: .asleep
         }
     }

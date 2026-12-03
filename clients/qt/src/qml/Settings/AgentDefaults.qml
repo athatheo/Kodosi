@@ -20,7 +20,11 @@ ListGroup {
     readonly property var efforts: plan ? plan.efforts : []
     readonly property string effortId: plan ? plan.effortId : ""
     readonly property int effortLevel: efforts.findIndex(entry => entry.id === effortId)
+    readonly property var contexts: plan ? plan.contexts : []
+    readonly property string contextId: plan ? plan.contextId : ""
+    readonly property string contextLabel: (contexts.find(entry => entry.id === contextId) || {}).label || ""
     readonly property bool fast: plan ? plan.fast : false
+    readonly property bool chat: plan ? plan.chat === true : false
     readonly property string permissions: plan ? plan.permissions : ""
     readonly property string output: plan ? plan.output : ""
 
@@ -46,20 +50,18 @@ ListGroup {
             return qsTr("Never asks, and runs every command as you.")
         if (id !== "auto")
             return qsTr("Asks before it changes files or runs commands.")
-        if (agent === "claude" || agent === "copilot")
-            return qsTr("A safety check approves what is safe and asks you for the rest. The check uses tokens.")
-        if (agent === "codex")
-            return qsTr("Works in this folder on its own and asks you for the rest.")
+        if (agent === "claude" || agent === "copilot" || agent === "codex")
+            return qsTr("Goes ahead when it is safe and asks you otherwise. Uses extra tokens.")
         if (agent === "antigravity")
-            return qsTr("Edits files and runs safe commands on its own, and asks before what it cannot undo.")
-        return qsTr("Accepts its own actions, except what you denied.")
+            return qsTr("Works on its own and asks before anything it cannot undo.")
+        return qsTr("Goes ahead on its own, except what you blocked.")
     }
     function outputLabel(id: string): string {
         return id === "quiet" ? qsTr("Quiet") : id === "detailed" ? qsTr("Detailed") : qsTr("Standard")
     }
     function outputDetail(id: string): string {
-        return id === "quiet" ? qsTr("Shows less of its work.") : id === "detailed" ? qsTr("Shows each step of its work in full.")
-            : qsTr("Shows its work as the agent is set up.")
+        return id === "quiet" ? qsTr("Shows less of its work.") : id === "detailed" ? qsTr("Shows every step in full.")
+            : qsTr("Uses the agent's own setting.")
     }
 
     footer: qsTr("New sessions start with these. What you choose in the launcher changes them too.")
@@ -175,6 +177,12 @@ ListGroup {
             count: root.efforts.length
             barHeight: 10
         }
+        PlainLabel {
+            visible: root.contextLabel.length > 0
+            text: root.contextLabel
+            color: KodosiTheme.inkMuted
+            font.pixelSize: KodosiTheme.fontFootnote
+        }
         KButton {
             id: modelButton
 
@@ -186,7 +194,8 @@ ListGroup {
             objectName: "settings.agents.model"
             Accessible.id: objectName
             Accessible.name: qsTr("Model and effort")
-            Accessible.description: root.effortLevel >= 0 ? Models.DesktopSettings.effortLabel(root.effortId) : ""
+            Accessible.description: (root.effortLevel >= 0 ? [Models.DesktopSettings.effortLabel(root.effortId)] : [])
+                .concat(root.contextLabel.length > 0 ? [root.contextLabel] : []).join(", ")
             onClicked: {
                 if (modelPopover.visible)
                     modelPopover.close()
@@ -224,12 +233,30 @@ ListGroup {
                     EffortMeter {
                         visible: root.efforts.length > 0
                         width: parent.width
-                        levels: root.efforts.map(entry => ({ id: entry.id, label: Models.DesktopSettings.effortLabel(entry.id) }))
+                        options: root.efforts.map(entry => ({ id: entry.id, label: Models.DesktopSettings.effortLabel(entry.id) }))
                         current: root.effortId
                         objectName: "settings.agents.effort"
                         Accessible.id: objectName
                         onPicked: effort => {
                             Models.Launcher.choose("effort", root.agent, effort)
+                            modelPopover.close()
+                        }
+                    }
+                    Rectangle {
+                        visible: root.contexts.length > 0
+                        width: parent.width
+                        height: 1
+                        color: KodosiTheme.alpha(KodosiTheme.hairline, 0.6)
+                    }
+                    ContextMeter {
+                        visible: root.contexts.length > 0
+                        width: parent.width
+                        options: root.contexts
+                        current: root.contextId
+                        objectName: "settings.agents.context"
+                        Accessible.id: objectName
+                        onPicked: context => {
+                            Models.Launcher.choose("context", root.agent, context)
                             modelPopover.close()
                         }
                     }
@@ -258,6 +285,17 @@ ListGroup {
         }
     }
     ModeSetting {
+        visible: root.info !== null && root.info.chat === true
+        title: qsTr("Opens in")
+        detail: Models.DesktopSettings.opening(root.info !== null && root.info.ownChat === true, root.chat)
+        iconName: root.chat ? "chat" : "terminal"
+        tint: Identity.kindTint(root.agent)
+        options: [{ value: "terminal", label: qsTr("Terminal") }, { value: "chat", label: qsTr("Chat") }]
+        current: root.chat ? "chat" : "terminal"
+        identifier: "settings.agents.view"
+        onPicked: value => Models.Launcher.choose("chat", root.agent, value === "chat")
+    }
+    ModeSetting {
         visible: root.info !== null && (root.info.permissions || []).length > 1
         title: qsTr("Permissions")
         detail: root.permissionDetail(root.permissions)
@@ -269,12 +307,12 @@ ListGroup {
         onPicked: value => Models.Launcher.choose("permissions", root.agent, value)
     }
     ModeSetting {
-        visible: root.info !== null && (root.info.outputs || []).length > 0
+        visible: root.plan !== null && (root.plan.outputs || []).length > 0
         title: qsTr("Verbosity")
         detail: root.outputDetail(root.output)
-        iconName: "menu"
+        iconName: "lines"
         tint: KodosiTheme.tileGraphite
-        options: (root.info ? root.info.outputs || [] : []).map(id => ({ value: id, label: root.outputLabel(id) }))
+        options: (root.plan ? root.plan.outputs || [] : []).map(id => ({ value: id, label: root.outputLabel(id) }))
         current: root.output
         identifier: "settings.agents.output"
         onPicked: value => Models.Launcher.choose("output", root.agent, value)

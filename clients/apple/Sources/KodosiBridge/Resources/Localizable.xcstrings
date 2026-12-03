@@ -1481,54 +1481,54 @@
         }
       }
     },
-    "It disconnects. Approve it again to use it. Kodosi does not undo the commands that it already ran." : {
+    "It loses access until you approve it again. Kodosi does not undo what it already did." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Es wird getrennt. Gib es erneut frei, um es zu nutzen. Kodosi macht bereits ausgeführte Befehle nicht rückgängig."
+            "value" : "Es verliert den Zugriff, bis du es wieder freigibst. Kodosi macht nicht rückgängig, was es schon getan hat."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Αποσυνδέεται. Εγκρίνετέ τη ξανά για να τη χρησιμοποιήσετε. Το Kodosi δεν αναιρεί τις εντολές που έχει ήδη εκτελέσει."
+            "value" : "Χάνει την πρόσβαση μέχρι να την εγκρίνετε ξανά. Το Kodosi δεν αναιρεί όσα έχει ήδη κάνει."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se desconecta. Vuelve a aprobarlo para usarlo. Kodosi no deshace los comandos que ya ha ejecutado."
+            "value" : "Pierde el acceso hasta que lo vuelvas a aprobar. Kodosi no deshace lo que ya hizo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il se déconnecte. Approuvez-le à nouveau pour l'utiliser. Kodosi n'annule pas les commandes déjà exécutées."
+            "value" : "Il perd l’accès jusqu’à ce que vous l’approuviez à nouveau. Kodosi n’annule pas ce qu’il a déjà fait."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si disconnette. Approvalo di nuovo per usarlo. Kodosi non annulla i comandi già eseguiti."
+            "value" : "Perde l’accesso finché non lo approvi di nuovo. Kodosi non annulla ciò che ha già fatto."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "接続が切れます。使うには再度承認してください。すでに実行されたコマンドを Kodosi が元に戻すことはありません。"
+            "value" : "もう一度承認するまで、アクセスできなくなります。すでに行われた操作を Kodosi が元に戻すことはありません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "연결이 끊겨요. 다시 쓰려면 다시 승인하세요. 이미 실행된 명령은 Kodosi가 되돌리지 않아요."
+            "value" : "다시 승인할 때까지 접근할 수 없어요. 이미 한 일은 Kodosi가 되돌리지 않아요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "它会断开连接。要再次使用，请重新批准。Kodosi 不会撤销它已执行的命令。"
+            "value" : "在你重新批准之前，它将无法访问。Kodosi 不会撤销它已做的事。"
           }
         }
       }
@@ -1581,6 +1581,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kodosi 无法打开保存你登录信息的钥匙串。Kodosi 会重试。"
+          }
+        }
+      }
+    },
+    "Kodosi cannot read this file." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi kann diese Datei nicht lesen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Kodosi δεν μπορεί να διαβάσει αυτό το αρχείο."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi no puede leer este archivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi ne peut pas lire ce fichier."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi non riesce a leggere questo file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi はこのファイルを読み込めません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi가 이 파일을 읽을 수 없어요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 无法读取此文件。"
           }
         }
       }
@@ -1893,6 +1945,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kodosi 尚未就绪。"
+          }
+        }
+      }
+    },
+    "Kodosi sends files up to %lld MB." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi sendet Dateien bis %lld MB."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Kodosi στέλνει αρχεία έως %lld MB."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi envía archivos de hasta %lld MB."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi envoie des fichiers jusqu’à %lld Mo."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi invia file fino a %lld MB."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi で送れるファイルは %lld MB までです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi에서는 %lldMB 이하의 파일만 보낼 수 있어요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 可发送最大 %lld MB 的文件。"
           }
         }
       }
@@ -3197,58 +3301,6 @@
         }
       }
     },
-    "The canvas takes files up to 32 MB." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Canvas nimmt Dateien bis 32 MB an."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το canvas δέχεται αρχεία έως 32 MB."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El lienzo admite archivos de hasta 32 MB."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le canvas accepte les fichiers jusqu'à 32 Mo."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il canvas accetta file fino a 32 MB."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "キャンバスに置けるファイルは 32 MB までです。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "캔버스에는 32MB까지 파일을 올릴 수 있어요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "画布只接受 32 MB 以内的文件。"
-          }
-        }
-      }
-    },
     "The connection to the session was cancelled." : {
       "localizations" : {
         "de" : {
@@ -4077,6 +4129,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "操作完成前，你的账号已发生变更。"
+          }
+        }
+      }
+    },
+    "Your notes stay on this device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Notizen bleiben auf diesem Gerät."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Οι σημειώσεις σας μένουν σε αυτή τη συσκευή."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus notas se quedan en este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos notes restent sur cet appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le tue note restano su questo dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ノートはこのデバイスに残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "노트는 이 기기에 남아요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "笔记会保留在此设备上。"
           }
         }
       }

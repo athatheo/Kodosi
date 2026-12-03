@@ -1,5 +1,6 @@
 package com.kodosi.mobile
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.res.AssetFileDescriptor
 import android.graphics.Bitmap
@@ -17,21 +18,24 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Pictures on their way to an agent, from a chat message or a paste into a terminal. */
 internal object AgentPictures {
     private val HEAD: Int by lazy { NativeRuntime.pictureHeadBytes() }
     private val MOST_PICTURE_BYTES: Long by lazy { NativeRuntime.pictureMaxBytes() }
 
-    /** A new file for a picture on its way to an agent, which [ready] writes and its caller deletes. */
-    fun file(context: Context): File = File(folder(context), "picture-${UuidV7.generate()}")
+    fun file(context: Context): File = File(SentFiles.folder(context), "picture-${UuidV7.generate()}")
 
-    /**
-     * Writes to [file] the picture at [uri] as the runtime's rule for every app has it go to an agent: as it is, or
-     * encoded again upright, without the metadata of the original such as where a photo was taken.
-     */
+    suspend fun decodes(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        try {
+            resolver.getType(uri)?.startsWith("image/") == true && bounds(resolver, uri) != null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     suspend fun ready(context: Context, uri: Uri, file: File) {
         withContext(Dispatchers.IO) {
-            keep(folder(context))
+            SentFiles.keep(context)
             val resolver = context.contentResolver
             try {
                 val head = resolver.openInputStream(uri)?.use { it.readNBytes(HEAD) } ?: unreadable(context)
@@ -40,10 +44,8 @@ internal object AgentPictures {
                 } catch (_: IOException) {
                     null
                 } ?: AssetFileDescriptor.UNKNOWN_LENGTH
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) unreadable(context)
-                val longest = NativeRuntime.pictureSide(head, bounds.outWidth, bounds.outHeight, length)
+                val bounds = bounds(resolver, uri) ?: unreadable(context)
+                val longest = NativeRuntime.pictureSide(head, bounds.width, bounds.height, length)
                 if (longest == 0) {
                     resolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
                         ?: unreadable(context)
@@ -58,10 +60,6 @@ internal object AgentPictures {
         }
     }
 
-    /**
-     * Upright with its longest side [longest] pixels: as a JPEG, or as a PNG when pixels of it let something through,
-     * and smaller until it fits the bytes that the runtime keeps for one picture.
-     */
     private fun encode(source: ImageDecoder.Source, longest: Int, file: File) {
         var bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -93,7 +91,6 @@ internal object AgentPictures {
         }
     }
 
-    /** Whether every pixel covers what is behind it. */
     private fun Bitmap.covers(): Boolean {
         val row = IntArray(width)
         return (0 until height).all { y ->
@@ -102,23 +99,15 @@ internal object AgentPictures {
         }
     }
 
-    fun unreadable(context: Context): Nothing = throw RuntimeFailure(context.getString(R.string.picture_unreadable))
-
-    private fun folder(context: Context) = File(context.cacheDir, "agent-pictures")
-
-    /** Starts [folder] empty in each run of the app, as no picture waits for an agent from one run to the next. */
-    private fun keep(folder: File) = synchronized(this) {
-        if (!cleared) {
-            folder.deleteRecursively()
-            cleared = true
-        }
-        folder.mkdirs()
+    private fun bounds(resolver: ContentResolver, uri: Uri): Size? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        return if (bounds.outWidth > 0 && bounds.outHeight > 0) Size(bounds.outWidth, bounds.outHeight) else null
     }
 
-    private var cleared = false
+    fun unreadable(context: Context): Nothing = throw RuntimeFailure(context.getString(R.string.picture_unreadable))
 }
 
-/** Decodes the picture at [scale] times its [size] when that makes it smaller. */
 internal fun ImageDecoder.scale(size: Size, scale: Float) {
     if (scale >= 1f) return
     setTargetSize(

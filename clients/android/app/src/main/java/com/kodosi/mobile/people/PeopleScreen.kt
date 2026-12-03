@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,7 +98,6 @@ fun PeopleScreen(
     var showingInvite by remember { mutableStateOf(false) }
     var blocking by remember { mutableStateOf<Person?>(null) }
     var reporting by remember { mutableStateOf<Person?>(null) }
-    // The requests on their way, so a second tap does not ask again while the first one waits.
     var sending by remember { mutableStateOf(emptySet<String>()) }
     val scope = rememberCoroutineScope()
     fun befriend(operation: String, handle: String) {
@@ -111,8 +111,8 @@ fun PeopleScreen(
             }
         }
     }
-    LaunchedEffect(addFriend) {
-        if (!addFriend) return@LaunchedEffect
+    SideEffect(addFriend) {
+        if (!addFriend) return@SideEffect
         adding = true
         addFriendOpened()
     }
@@ -121,13 +121,13 @@ fun PeopleScreen(
         model.friendInvite.value = null
         adding = false
         showingInvite = false
-        befriend("friends.request.send", invite)
+        befriend("friends.befriend", invite)
     }
     Column(Modifier.fillMaxSize()) {
         PageHeader(stringResource(R.string.friends), back, actions = {
             ActionIcon(AppSymbol.REFRESH, R.string.refresh, model.people::refresh)
             ActionIcon(AppSymbol.QR_CODE, R.string.show_invite, { showingInvite = true })
-            ActionIcon(AppSymbol.ADD, R.string.add_friend, { adding = true })
+            ActionIcon(AppSymbol.PERSON_ADD, R.string.add_friend, { adding = true })
         })
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (!state.loaded) {
@@ -264,7 +264,7 @@ private fun AddFriendDialog(model: AppModel, dismiss: () -> Unit) {
         sending = true
         scope.launch {
             try {
-                model.people.act("friends.request.send", friend)
+                model.people.act("friends.befriend", friend)
                 dismiss()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -289,7 +289,7 @@ private fun AddFriendDialog(model: AppModel, dismiss: () -> Unit) {
                 )
                 if (camera) {
                     KodosiTextButton(onClick = { scanning = true }, enabled = !sending) {
-                        AppIcon(AppSymbol.QR_CODE, tint = KodosiTheme.colors.accent)
+                        AppIcon(AppSymbol.SCAN, tint = KodosiTheme.colors.accent)
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.scan_invite))
                     }
@@ -494,10 +494,11 @@ private fun FriendCard(
                         )
                         if (person.trusted) {
                             AppIcon(
-                                AppSymbol.CHECK,
-                                Modifier.size(12.dp),
+                                AppSymbol.VERIFIED,
+                                Modifier.size(13.dp),
                                 description = stringResource(R.string.verified),
-                                tint = colors.ready
+                                tint = colors.ready,
+                                solid = true
                             )
                         }
                     }
@@ -558,7 +559,7 @@ fun FriendScreen(model: AppModel, id: String, back: () -> Unit, terminal: (Strin
                     ListLine(
                         stringResource(R.string.verified),
                         subtitle = stringResource(R.string.invite_matches_identity, person.name),
-                        leading = { AppIcon(AppSymbol.CHECK, tint = KodosiTheme.colors.ready) }
+                        leading = { AppIcon(AppSymbol.VERIFIED, tint = KodosiTheme.colors.ready, solid = true) }
                     )
                 }
             } else {

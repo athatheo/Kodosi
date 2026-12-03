@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Write the Apple apps' copy of the Kodosi icons and of Kodosi NF into KodosiDesign: one custom symbol
 in Icons.xcassets for each file of clients/icons/svg that the Apple apps draw, the Swift names of the
-icons, and the font of clients/fonts.
-Run it after a change of an icon or of the font: python3 clients/apple/scripts/generate-icons.py"""
+icons, and the weights of Kodosi NF of clients/fonts. The iPhone's lock screen draws a talk with Dosi
+outside the app, so it gets its own copy of the symbols that it shows.
+Run it after a change of an icon or of the fonts: python3 clients/apple/scripts/generate-icons.py"""
 
 import json
 import re
@@ -13,22 +14,28 @@ APPLE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(APPLE.parent / "icons"))
 import icons
 
-FONT = APPLE.parent / "fonts/KodosiNF-Heavy.otf"
+FONTS = sorted((APPLE.parent / "fonts").glob("KodosiNF-*.otf"))
 DESIGN = APPLE / "Sources/KodosiDesign"
 CATALOG = DESIGN / "Resources/Icons.xcassets"
 NAMES = DESIGN / "Components/KodosiIconNames.swift"
+TALK_CATALOG = APPLE.parent / "ios/Talk/Assets.xcassets"
+TALK_ICONS = ("dosi.fill",)
 
 GRID = 24
-# A symbol template is drawn at 100 points. At this scale the icons are as large as the SF Symbols
-# of the same font size, which the apps' layouts were made for: the grid is 1.32 times the font size.
 SCALE = 5.5
 SIDE_SPACE = 2 * SCALE
 BASELINE = 1126
 CAP_HEIGHT = 70.459
+MARGIN_ABOVE = 95.21
+MARGIN_BELOW = 24.12
 MIDDLE = 1600
+# iOS and macOS draw nothing for a size form that the file lacks. `.imageScale(.small)` asks for the
+# small form, and a bar asks for the large one. A view sets the size of its icon with the font, in
+# a bar too, so the large form repeats the medium one.
+FORMS = (("S", 0.79, BASELINE - 430), ("M", 1, BASELINE), ("L", 1, BASELINE + 430))
 SWIFT_KEYWORDS = {"return"}
-# Icons of the set that no Apple app draws. Take one out of this list when an app starts to draw it.
-UNUSED = {"dock", "message-agent", "pair", "remote-screen", "unshared"}
+INFO = {"author": "xcode", "version": 1}
+UNUSED = {"maximize", "paste", "restore"}
 
 TOKEN = re.compile(r"[MLHVQCZ]|-?\d*\.?\d+")
 ARGUMENTS = {"M": 2, "L": 2, "H": 1, "V": 1, "Q": 4, "C": 6, "Z": 0}
@@ -37,7 +44,6 @@ Segment = tuple[str, list[tuple[float, float]]]
 
 
 def segments(path: str) -> list[Segment]:
-    """The path as moves, lines and cubic curves, which is all that a symbol template may hold."""
     tokens = TOKEN.findall(path)
     result: list[Segment] = []
     command = ""
@@ -79,7 +85,6 @@ def segments(path: str) -> list[Segment]:
 
 
 def curve_extremes(start: float, first: float, second: float, end: float) -> list[float]:
-    """Where one coordinate of a cubic curve turns, as values of that coordinate."""
     a = -start + 3 * first - 3 * second + end
     b = 2 * (start - 2 * first + second)
     c = first - start
@@ -114,27 +119,33 @@ def number(value: float) -> str:
 
 
 def template(parts: list[Segment]) -> str:
-    """A static symbol template with the Regular-M drawing alone: the system derives the other scales
-    from it and uses it for every weight. The grid's middle sits at half the height of a capital, as
-    SF Symbols do, and the symbol is as wide as its ink with two grid units of space on each side."""
     left, right = width_of_ink(parts)
-    width = (right - left) * SCALE + 2 * SIDE_SPACE
-    origin = MIDDLE - width / 2
-    drawing = "".join(
-        kind + " ".join(
-            f"{number((x - left) * SCALE + SIDE_SPACE)} {number((y - GRID / 2) * SCALE - CAP_HEIGHT / 2)}" for x, y in points
-        )
-        for kind, points in parts
-    )
     guides = "\n".join(
-        f'  <line id="{name}-{scale}" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="{number(y)}" y2="{number(y)}"/>'
-        for scale, line in (("S", BASELINE - 430), ("M", BASELINE), ("L", BASELINE + 430))
+        f'  <line id="{name}-{form}" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="{number(y)}" y2="{number(y)}"/>'
+        for form, _, line in FORMS
         for name, y in (("Baseline", line), ("Capline", line - CAP_HEIGHT))
     )
-    margins = "\n".join(
-        f'  <line id="{side}-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="{number(x)}" x2="{number(x)}" y1="1030.79" y2="1150.12"/>'
-        for side, x in (("left", origin), ("right", origin + width))
-    )
+    margins: list[str] = []
+    symbols: list[str] = []
+    for form, size, line in FORMS:
+        width = ((right - left) * SCALE + 2 * SIDE_SPACE) * size
+        origin = MIDDLE - width / 2
+        margins += [
+            f'  <line id="{side}-margin-Regular-{form}" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="{number(x)}" x2="{number(x)}" y1="{number(line - MARGIN_ABOVE)}" y2="{number(line + MARGIN_BELOW)}"/>'
+            for side, x in (("left", origin), ("right", origin + width))
+        ]
+        drawing = "".join(
+            kind + " ".join(
+                f"{number(((x - left) * SCALE + SIDE_SPACE) * size)} {number((y - GRID / 2) * SCALE * size - CAP_HEIGHT / 2)}"
+                for x, y in points
+            )
+            for kind, points in parts
+        )
+        symbols.append(
+            f'  <g id="Regular-{form}" transform="matrix(1 0 0 1 {number(origin)} {number(line)})">\n   <path d="{drawing}"/>\n  </g>'
+        )
+    margin_lines = "\n".join(margins)
+    symbol_groups = "\n".join(symbols)
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
  <g id="Notes">
@@ -142,12 +153,10 @@ def template(parts: list[Segment]) -> str:
  </g>
  <g id="Guides">
 {guides}
-{margins}
+{margin_lines}
  </g>
  <g id="Symbols">
-  <g id="Regular-M" transform="matrix(1 0 0 1 {number(origin)} {BASELINE})">
-   <path d="{drawing}"/>
-  </g>
+{symbol_groups}
  </g>
 </svg>
 """
@@ -166,22 +175,27 @@ def json_file(value: dict) -> bytes:
     return (json.dumps(value, indent=2) + "\n").encode()
 
 
+def symbol_files(catalog: Path, name: str) -> dict[Path, bytes]:
+    symbol = f"kodosi.{name}"
+    folder = catalog / f"{symbol}.symbolset"
+    try:
+        drawing = template(segments(icons.outline(name))).encode()
+    except ValueError as error:
+        raise SystemExit(f"{name}.svg: {error}") from error
+    contents = {"info": INFO, "symbols": [{"filename": f"{symbol}.svg", "idiom": "universal"}]}
+    return {folder / f"{symbol}.svg": drawing, folder / "Contents.json": json_file(contents)}
+
+
 def generated() -> dict[Path, bytes]:
-    info = {"author": "xcode", "version": 1}
-    files = {CATALOG / "Contents.json": json_file({"info": info})}
+    files = {CATALOG / "Contents.json": json_file({"info": INFO})}
+    files[TALK_CATALOG / "Contents.json"] = json_file({"info": INFO})
+    for name in TALK_ICONS:
+        files |= symbol_files(TALK_CATALOG, name)
     names: list[str] = []
     for name in icons.names():
         if name.removesuffix(icons.SOLID) in UNUSED:
             continue
-        symbol = f"kodosi.{name}"
-        folder = CATALOG / f"{symbol}.symbolset"
-        try:
-            files[folder / f"{symbol}.svg"] = template(segments(icons.outline(name))).encode()
-        except ValueError as error:
-            raise SystemExit(f"{name}.svg: {error}") from error
-        files[folder / "Contents.json"] = json_file(
-            {"info": info, "symbols": [{"filename": f"{symbol}.svg", "idiom": "universal"}]}
-        )
+        files |= symbol_files(CATALOG, name)
         if name.startswith(icons.PLACE):
             names.append(f'    static let {swift_name(name)} = KodosiIcon(place: "{name.removeprefix(icons.PLACE)}")')
         elif not name.endswith(icons.SOLID):
@@ -190,7 +204,8 @@ def generated() -> dict[Path, bytes]:
         "// Generated by clients/apple/scripts/generate-icons.py from clients/icons/svg. Do not edit.\n\n"
         "public extension KodosiIcon {\n" + "\n".join(names) + "\n}\n"
     ).encode()
-    files[DESIGN / "Resources" / FONT.name] = FONT.read_bytes()
+    for font in FONTS:
+        files[DESIGN / "Resources" / font.name] = font.read_bytes()
     return files
 
 

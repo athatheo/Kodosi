@@ -1,9 +1,5 @@
 package com.kodosi.mobile.chat
 
-/**
- * The chat as a person reads it: text the agent writes during a turn appears as its own message,
- * and each run of steps between those messages folds into a single row.
- */
 data class ChatRow(val id: String, val at: Long, val kind: Kind) {
     sealed interface Kind {
         data class Person(
@@ -11,26 +7,24 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
             val by: ChatPerson?,
             val mentions: List<ChatMention>,
             val handoff: ChatMention?,
-            val pictures: List<ChatPicture>
+            val pictures: List<ChatPicture>,
+            val files: List<ChatFile>
         ) : Kind
 
-        /** [end] is on the last words of a turn that ended: its keys and its end show under them. */
         data class Answer(val text: String, val live: Boolean, val end: End? = null) : Kind
 
         data class Plan(val text: String, val live: Boolean, val end: End? = null) : Kind
 
-        /** A turn's calls between two of the agent's messages, as far as they have come. */
         data class Work(val items: List<ChatItem>) : Kind
 
-        /** The end of a turn that left no words. */
+        data class Pictures(val pictures: List<ChatPicture>, val text: String) : Kind
+
         data class Ended(val end: End) : Kind
 
         data class Note(val note: ChatNote) : Kind
     }
 
-    /** How a turn ended and how long it took. */
     data class End(val how: TurnEnd = TurnEnd.DONE, val ms: Long = 0) {
-        /** The turn stopped, failed or took long, which its row says in words. */
         val says: Boolean get() = how != TurnEnd.DONE || ms >= LONG_TURN_MS
     }
 
@@ -40,7 +34,6 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
         fun rows(items: List<ChatItem>, live: Boolean): List<ChatRow> = buildList {
             val turn = mutableListOf<ChatItem>()
 
-            /** [close] is the item that ended the turn, when one did. */
             fun fold(ended: Boolean, close: ChatItem? = null, end: End = End()) {
                 val answer = when {
                     ended -> turn.indexOfLast { it.answers }.takeIf { it >= 0 }
@@ -70,6 +63,11 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
                             add(ChatRow(item.id, item.at, Kind.Answer(body.text, false)))
                         }
 
+                        body is ChatBody.Pictures -> {
+                            endWork()
+                            add(ChatRow(item.id, item.at, Kind.Pictures(body.pictures, body.text)))
+                        }
+
                         else -> work += item
                     }
                 }
@@ -85,12 +83,12 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
                             ChatRow(
                                 item.id,
                                 item.at,
-                                Kind.Person(body.text, body.by, body.mentions, body.handoff, body.pictures)
+                                Kind.Person(body.text, body.by, body.mentions, body.handoff, body.pictures, body.files)
                             )
                         )
                     }
 
-                    is ChatBody.Text, is ChatBody.Tool -> turn += item
+                    is ChatBody.Text, is ChatBody.Tool, is ChatBody.Pictures -> turn += item
 
                     is ChatBody.Turn -> fold(ended = true, close = item, end = End(body.end, body.ms))
 
@@ -120,8 +118,6 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
     }
 }
 
-// A plan awaiting approval is shown in ChatAskCard, so only treat it as the turn's answer once
-// it is no longer asking.
 private val ChatItem.answers: Boolean
     get() = when (val body = body) {
         is ChatBody.Text -> true

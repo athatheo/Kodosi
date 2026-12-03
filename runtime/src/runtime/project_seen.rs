@@ -4,8 +4,6 @@ use super::saver::Saver;
 
 const MOST_BYTES: usize = 1024 * 1024;
 
-/// Keeps all accounts' seen watermarks in memory so saves write the full snapshot without
-/// reading disk.
 pub(super) struct ProjectSeen {
     accounts: BTreeMap<String, BTreeMap<String, u64>>,
     saver: Saver,

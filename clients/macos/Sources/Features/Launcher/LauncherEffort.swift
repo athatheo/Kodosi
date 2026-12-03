@@ -56,11 +56,90 @@ struct EffortMeter: View {
     }
 
     private func segment(_ effort: String?, label: String, @ContentBuilder content: () -> some View) -> some View {
-        let selected = effort == current
-        return Button { pick(effort) } label: {
-            content()
+        MeterSegment(
+            option: effort, label: label, selected: effort == current, identifier: identifier, thumb: thumb, hovered: $hovered,
+            pick: pick, content: content(),
+        )
+    }
+}
+
+struct ContextMeter: View {
+    @Environment(\.theme) private var theme
+    @Namespace private var thumb
+    let contexts: [ModelContext]
+    let current: String?
+    var auto = true
+    var identifier = "launcher.context"
+    let pick: (String?) -> Void
+    @State private var hovered: String?
+
+    private var shown: ModelContext? {
+        contexts.first { $0.id == (hovered ?? current) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Context window").appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
+                Spacer()
+                Text(verbatim: shown?.label ?? String(localized: "Model's own window"))
+                    .appTextStyle(.footnote).fontWeight(.medium).foregroundStyle(theme.colors.inkMuted)
+                    .contentTransition(.interpolate)
+                    .animation(theme.motion.hover, value: shown?.id)
+            }
+            HStack(spacing: 2) {
+                if auto {
+                    segment(nil, label: String(localized: "Auto"))
+                }
+                ForEach(contexts) { context in
+                    segment(context.id, label: context.label)
+                }
+            }
+            .padding(3)
+            .wellCapsule()
+            if contexts.contains(where: \.costsMore) {
+                Text("Costs more with this model.")
+                    .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .opacity(shown?.costsMore == true ? 1 : 0)
+                    .accessibilityHidden(shown?.costsMore != true)
+                    .animation(theme.motion.hover, value: shown?.costsMore)
+            }
+        }
+        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 12)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Context window"))
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func segment(_ context: String?, label: String) -> some View {
+        MeterSegment(
+            option: context, label: label, selected: context == current, identifier: identifier, thumb: thumb, hovered: $hovered,
+            pick: pick, content: Text(verbatim: label).appTextStyle(.caption).padding(.horizontal, 6),
+        )
+    }
+}
+
+private struct MeterSegment<Content: View>: View {
+    @Environment(\.theme) private var theme
+    let option: String?
+    let label: String
+    let selected: Bool
+    let identifier: String
+    let thumb: Namespace.ID
+    @Binding var hovered: String?
+    let pick: (String?) -> Void
+    let content: Content
+
+    private var key: String {
+        option ?? LauncherMenu.standard
+    }
+
+    var body: some View {
+        Button { pick(option) } label: {
+            content
                 .foregroundStyle(selected ? theme.colors.ink : theme.colors.inkMuted)
-                .frame(minWidth: 30, maxWidth: effort == nil ? nil : .infinity)
+                .frame(minWidth: 30, maxWidth: option == nil ? nil : .infinity)
                 .frame(height: 26)
                 .background {
                     if selected {
@@ -73,15 +152,15 @@ struct EffortMeter: View {
         .buttonStyle(PressScaleStyle())
         .onHover { inside in
             if inside {
-                hovered = effort ?? LauncherMenu.standard
-            } else if hovered == (effort ?? LauncherMenu.standard) {
+                hovered = key
+            } else if hovered == key {
                 hovered = nil
             }
         }
         .help(label)
         .accessibilityLabel(Text(verbatim: label))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityIdentifier("\(identifier).\(AccessibilityIdentifier.token(effort ?? LauncherMenu.standard))")
+        .accessibilityIdentifier("\(identifier).\(AccessibilityIdentifier.token(key))")
     }
 }
 
@@ -105,6 +184,13 @@ struct LauncherModelMenu: View {
                 Rectangle().fill(theme.colors.hairline.opacity(0.6)).frame(height: 0.5)
                 EffortMeter(levels: plan.efforts, current: plan.effortId) { effort in
                     choose { $0.effort = effort }
+                    close()
+                }
+            }
+            if !plan.contexts.isEmpty {
+                Rectangle().fill(theme.colors.hairline.opacity(0.6)).frame(height: 0.5)
+                ContextMeter(contexts: plan.contexts, current: plan.contextId) { context in
+                    choose { $0.context = context }
                     close()
                 }
             }

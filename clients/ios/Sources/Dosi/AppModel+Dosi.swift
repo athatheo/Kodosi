@@ -2,7 +2,6 @@ import Foundation
 import KodosiBridge
 
 extension AppModel {
-    /// Keeps the last responding computer in the list while offline because messages wait for it.
     var dosiComputers: [DosiComputer] {
         var computers = account.computers.map { DosiComputer(device: $0.deviceId, name: $0.label) }
         if let last = dosi.snapshot?.last, !computers.contains(where: { $0.device == last.device }),
@@ -46,6 +45,11 @@ extension AppModel {
                 notices.show(error.localizedDescription)
             }
         }
+    }
+
+    func talkWithDosi(_ computer: DosiComputer) {
+        let names = ["Dosi", "Kodosi"] + sessions.entries.filter { !$0.hidden }.map(\.name) + projects.entries.map(\.name)
+        dosiTalk.begin(with: computer, names: names)
     }
 
     func answerDosi(_ item: DosiItem, _ choices: [String]) {

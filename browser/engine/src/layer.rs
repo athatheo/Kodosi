@@ -1,8 +1,3 @@
-//! Renders a tab into a Core Animation layer hosted in the macOS app via `CAContext` /
-//! `CALayerHost`, letting the window server composite frames directly without video encoding.
-//! Both classes are private Core Animation APIs, which Chromium uses the same way to show the
-//! pages of its GPU process.
-
 use std::{
     ffi::c_void,
     ptr,
@@ -33,8 +28,6 @@ use crate::{
     link::{Link, Pictures},
 };
 
-/// Triple-buffer cap: the window server can hold both the current and previous `IOSurface`,
-/// leaving one spare surface for the next paint.
 const MOST_SURFACES: usize = 3;
 const REDRAW_MS: i64 = 16;
 const BGRA: u32 = u32::from_be_bytes(*b"BGRA");
@@ -42,7 +35,6 @@ const BYTES_PER_PIXEL: usize = 4;
 const METAL_BGRA8: usize = 80;
 const METAL_COMPLETED: usize = 4;
 const SETTLE: Duration = Duration::from_millis(500);
-/// Rate-limits still snapshots because each one encodes a full keyframe.
 const STILL_EVERY: Duration = Duration::from_secs(3);
 
 #[repr(C)]
@@ -92,21 +84,15 @@ pub(crate) struct Layer {
     queue: Retained<AnyObject>,
     shown: Option<Surface>,
     spare: Vec<Surface>,
-    /// Active tab bound to this layer, or `None` while detached from views.
     pub(crate) tab: Option<i64>,
     reported: bool,
-    /// Encodes standalone still frames so views hosting this layer have a fallback image when
-    /// the layer is unavailable (for example, while the browser sleeps).
     encoder: Encoder,
     stills: Stills,
     looking: bool,
 }
 
-/// Schedules a still after the page stays idle for `SETTLE`, or after `STILL_EVERY` of
-/// continuous updates, and never sooner than `STILL_EVERY` after the previous still.
 #[derive(Default)]
 struct Stills {
-    /// Timestamp of the first change not yet captured in a still.
     waiting: Option<Instant>,
     drawn: Option<Instant>,
     made: Option<Instant>,
@@ -143,7 +129,6 @@ struct Surface {
 }
 
 impl Surface {
-    /// Allocates a surface matching `source`'s pixel format and metadata (such as color space).
     fn like(source: *mut c_void, width: usize, height: usize) -> Option<Self> {
         // SAFETY: `source` is a valid `IOSurface` for the duration of the paint callback.
         let format = unsafe { IOSurfaceGetPixelFormat(source) };
@@ -184,8 +169,7 @@ fn new_surface(width: usize, height: usize, format: u32) -> Option<Owned> {
 impl Layer {
     pub(crate) fn new(window: i64, link: Link) -> Result<Self, String> {
         let options = dictionary(&[]).ok_or("no options")?;
-        // SAFETY: the selectors and argument types match Core Animation and Metal APIs, and
-        // `MTLCreateSystemDefaultDevice` returns a retained object.
+        // SAFETY: matching selectors and types; `MTLCreateSystemDefaultDevice` returns a +1 object.
         let (context, root, device, queue) = unsafe {
             let context_class =
                 AnyClass::get(c"CAContext").ok_or("Core Animation has no CAContext")?;
@@ -210,8 +194,7 @@ impl Layer {
         };
         let encoder = Encoder::stills(Format::default(), Arc::new(stills));
         transaction(|| {
-            // SAFETY: `root` and `context` are valid CA objects, and `white` stays live until
-            // `CGColorRelease`.
+            // SAFETY: `root` and `context` are valid, and `white` lives until `CGColorRelease`.
             unsafe {
                 let white = CGColorCreateSRGB(1.0, 1.0, 1.0, 1.0);
                 let _: () = msg_send![&*root, setBackgroundColor: white];
@@ -240,8 +223,6 @@ impl Layer {
         })
     }
 
-    /// Copies CEF's GPU `IOSurface` into a surface owned by this layer, since CEF reclaims its
-    /// surface once the paint callback returns.
     pub(crate) fn draw_surface(&mut self, source: *mut c_void, size: Size) {
         // SAFETY: CEF provides a valid `IOSurface` for the duration of the paint callback.
         let (width, height, bytes) = unsafe {
@@ -273,8 +254,7 @@ impl Layer {
             return;
         };
         let row = width * BYTES_PER_PIXEL;
-        // SAFETY: the surface is locked while its rows are written, nothing else uses it, and
-        // each row is at most `bytes_per_row` long.
+        // SAFETY: the surface is locked while its rows are written, and nothing else uses it.
         unsafe {
             let surface = target.raw.mutable();
             IOSurfaceLock(surface, 0, ptr::null_mut());
@@ -294,8 +274,6 @@ impl Layer {
         self.show(target, size);
     }
 
-    /// Updates layer bounds immediately, as views place the page by its new size, so the previous
-    /// surface scales to fit until the page paints at the new dimensions.
     pub(crate) fn resize(&self, size: Size) {
         if let Some(shown) = &self.shown {
             self.place(shown, size);
@@ -312,8 +290,6 @@ impl Layer {
         self.look();
     }
 
-    /// Encodes a still when due, or schedules a timer until then. Skips encoding while no tab
-    /// is bound; rebinding a tab invalidates the view and retriggers this path.
     fn look(&mut self) {
         if self.looking {
             return;
@@ -337,8 +313,6 @@ impl Layer {
         }
     }
 
-    /// Returns an unused surface of matching dimensions or allocates up to `MOST_SURFACES`. If
-    /// the window server still holds all surfaces, schedules a redraw one frame later.
     fn free(
         &mut self,
         width: usize,
@@ -359,8 +333,7 @@ impl Layer {
 
     fn copy(&self, source: *mut c_void, target: &Surface) -> Result<(), String> {
         autoreleasepool(|_| {
-            // SAFETY: device, queue, and surfaces are valid, selectors match Metal's API, and
-            // `waitUntilCompleted` finishes the blit before CEF reclaims `source`.
+            // SAFETY: the selectors match Metal, and the blit ends before CEF reclaims `source`.
             unsafe {
                 let descriptor_class = AnyClass::get(c"MTLTextureDescriptor").ok_or("no Metal")?;
                 let descriptor: Option<Retained<AnyObject>> = msg_send![
@@ -392,7 +365,6 @@ impl Layer {
                 let _: () = msg_send![&*buffer, waitUntilCompleted];
                 let status: usize = msg_send![&*buffer, status];
                 (status == METAL_COMPLETED)
-                    .then_some(())
                     .ok_or_else(|| format!("the copy of the picture failed: {status}"))
             }
         })
@@ -416,8 +388,6 @@ impl Layer {
         }
     }
 
-    /// Uses top-left 1:1 gravity when the surface matches the viewport size and scale, or
-    /// aspect-fit gravity for a stale surface from before a resize.
     fn place(&self, surface: &Surface, size: Size) {
         let scale = f64::from(size.scale);
         let (width, height) = (f64::from(size.width), f64::from(size.height));
@@ -425,8 +395,7 @@ impl Layer {
         let drawn_at_size = (pixels(surface.width) - width * scale).abs() < 1.0
             && (pixels(surface.height) - height * scale).abs() < 1.0;
         transaction(|| {
-            // SAFETY: `self.root` and `surface` are valid, and the gravity statics are
-            // QuartzCore constants.
+            // SAFETY: `self.root` and `surface` are valid; the gravities are QuartzCore constants.
             unsafe {
                 let root = &*self.root;
                 let bounds = CGRect::new(CGPoint::ZERO, CGSize::new(width, height));
@@ -443,7 +412,6 @@ impl Layer {
         });
     }
 
-    /// Notifies the host to fall back to video streaming.
     fn fail(&mut self, problem: &str) {
         self.tab = None;
         self.link.send(&FromEngine::NoLayer {
@@ -462,8 +430,6 @@ impl Drop for Layer {
     }
 }
 
-/// Wraps layer updates in a `CATransaction` with actions disabled to suppress implicit
-/// animations.
 fn transaction(change: impl FnOnce()) {
     let Some(class) = AnyClass::get(c"CATransaction") else {
         return change();
@@ -474,7 +440,7 @@ fn transaction(change: impl FnOnce()) {
         let _: () = msg_send![class, setDisableActions: true];
     }
     change();
-    // SAFETY: as above.
+    // SAFETY: `commit` closes the transaction that `begin` opened.
     unsafe {
         let _: () = msg_send![class, commit];
     }

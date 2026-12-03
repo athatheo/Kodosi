@@ -1,7 +1,3 @@
-//! How often a stream codes a new picture. While a viewer acts, the delay from the act to the
-//! picture counts. While people only watch, half as many pictures look the same, cost half the
-//! work on both sides and give each frame twice the bits.
-
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -9,9 +5,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Pace {
-    /// A viewer acts.
     Acting,
-    /// People only watch.
     Watching,
 }
 
@@ -23,13 +17,11 @@ impl Pace {
         }
     }
 
-    /// The time from one new picture to the next.
     pub fn frame_time(self) -> Duration {
         Duration::from_secs(1) / self.frame_rate()
     }
 }
 
-/// Follows what the viewers of one stream do, and tells its pace when the pace changes.
 #[derive(Debug)]
 pub struct Pacer {
     pace: Pace,
@@ -37,10 +29,8 @@ pub struct Pacer {
 }
 
 impl Pacer {
-    /// How long a stream keeps the higher pace after a viewer's last act.
     pub const HOLD: Duration = Duration::from_secs(2);
 
-    /// A stream starts as acted on: the person who opened it just did that.
     pub const fn new(now: Instant) -> Self {
         Self {
             pace: Pace::Acting,
@@ -52,14 +42,11 @@ impl Pacer {
         self.pace
     }
 
-    /// A viewer gave input, a pointer move too, or changed the part of the picture that it looks
-    /// at. Returns the higher pace when the stream was at the lower one.
     pub fn acted(&mut self, now: Instant) -> Option<Pace> {
         self.acted_at = self.acted_at.max(now);
         self.change(Pace::Acting)
     }
 
-    /// Returns the lower pace once no viewer acted for `HOLD`.
     pub fn settle(&mut self, now: Instant) -> Option<Pace> {
         if now.saturating_duration_since(self.acted_at) < Self::HOLD {
             return None;

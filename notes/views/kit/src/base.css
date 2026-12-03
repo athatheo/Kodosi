@@ -13,7 +13,7 @@
 :root {
   color-scheme: light dark;
 
-  /* The host overrides these with its theme. The defaults are Kodosi's own palette. */
+  --surface: light-dark(#f7f2e8, #181411);
   --raised: light-dark(#fefbf5, #251d19);
   --lifted: light-dark(#fffdf9, #2e241f);
   --ink: light-dark(#25160e, #f1e9e3);
@@ -24,6 +24,19 @@
 
   --done: light-dark(#2f7d54, #7dbb99);
   --danger: light-dark(#b23a32, #e77a75);
+  --pen-blue: light-dark(#1f5fbf, #7aa7ff);
+  --pen-red: light-dark(#c4362b, #ff8a7f);
+  --pen-green: light-dark(#2e7d4f, #74cf96);
+  --pen-orange: light-dark(#bf5a12, #f5a45c);
+  --pen-purple: light-dark(#7a3fb5, #c49cf4);
+  --pen-yellow: light-dark(#9a7a00, #f2d14b);
+  --mark-yellow: light-dark(#ffd400, #e6c200);
+  --mark-green: light-dark(#4cd07d, #3fb46b);
+  --mark-blue: light-dark(#59a8ff, #4a90e2);
+  --mark-orange: light-dark(#ff9f40, #e98a2f);
+  --mark-purple: light-dark(#c28cff, #a874e8);
+  --mark-red: light-dark(#ff6b6b, #e05a5a);
+  --marks: 0.4;
   --quiet: color-mix(in srgb, var(--ink-faint), var(--ink-soft) 50%);
   --edge: light-dark(
     color-mix(in srgb, var(--line) 70%, transparent),
@@ -44,7 +57,6 @@
   --scale: 1;
   font-size: calc(16px * var(--scale));
 
-  /* Type follows the app's scale: large, title, headline, callout, and caption. */
   --text: 0.875rem;
   --leading: 1.375rem;
   --lead: 0.9375rem;
@@ -60,7 +72,6 @@
   --tab-inline: 6.75rem;
   --tab-block: 1.375rem;
 
-  /* What the host keeps for its bars and for a keyboard on the screen. */
   --kept-top: env(safe-area-inset-top, 0px);
   --kept-right: env(safe-area-inset-right, 0px);
   --kept-bottom: env(safe-area-inset-bottom, 0px);
@@ -75,7 +86,6 @@
   color-scheme: dark;
 }
 
-/* Touch devices get the phone apps' type sizes and larger touch targets. */
 @media (pointer: coarse) {
   :root {
     --text: 1rem;
@@ -102,7 +112,7 @@ body {
 
 body {
   overflow: hidden;
-  background: transparent;
+  background: var(--lifted);
   color: var(--ink);
   font: 400 0.8125rem / 1.3 var(--sans);
   cursor: default;
@@ -112,15 +122,6 @@ body {
   -webkit-tap-highlight-color: transparent;
   -webkit-user-select: none;
   user-select: none;
-}
-
-:root[data-frame="fill"] body {
-  background: var(--lifted);
-}
-
-:root[data-frame="fill"] .desk {
-  max-inline-size: 42rem;
-  margin-inline: auto;
 }
 
 button {
@@ -150,7 +151,6 @@ svg {
   display: none !important;
 }
 
-/* With less motion asked of the system or of the app, every change is instant: no fades, and no ticks drawn. */
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
@@ -160,8 +160,6 @@ svg {
 :root[data-motion="reduce"] * {
   transition: none !important;
 }
-
-/* ── The sheet and its frame ── */
 
 .desk {
   box-sizing: border-box;
@@ -177,59 +175,16 @@ svg {
   position: relative;
   display: flex;
   flex-direction: column;
+  min-inline-size: 0;
   min-block-size: 0;
   container-type: inline-size;
 }
-
-/* In the desk frame the page animates its own rise and fall; the host hides the view after the fall. */
-:root[data-frame="desk"] .desk {
-  --around: 1.5rem;
-  padding: calc(var(--around) + var(--kept-top)) calc(var(--around) + var(--kept-right))
-    calc(var(--around) + var(--kept-bottom)) calc(var(--around) + var(--kept-left));
-  opacity: 0;
-  transition:
-    opacity 0.2s var(--out),
-    transform 0.2s var(--out);
-}
-
-:root[data-frame="desk"][data-shown] .desk {
-  opacity: 1;
-}
-
-/* Movement needs both the system and the app to allow it. */
-@media (prefers-reduced-motion: no-preference) {
-  :root[data-frame="desk"]:not([data-motion="reduce"]) .desk {
-    transform: translateY(10px) scale(0.985);
-  }
-
-  :root[data-frame="desk"][data-shown] .desk {
-    transform: none;
-  }
-}
-
-:root[data-frame="desk"] .desk::before {
-  content: "";
-  grid-area: 1 / 1 / -1 / -1;
-  z-index: -1;
-  border: 1px solid transparent;
-  border-radius: 1.375rem;
-  background:
-    linear-gradient(var(--lifted), var(--lifted)) padding-box,
-    var(--bevel) border-box,
-    var(--lifted);
-  box-shadow:
-    0 0 0 0.5px var(--edge),
-    var(--shade-high);
-}
-
-/* ── Index tabs. In a narrow view they run along the top of the page. ── */
 
 .tabs {
   grid-area: tabs;
   display: flex;
   align-items: center;
   gap: 0.125rem;
-  /* Leaves room for the selected tab's shadow, which the scroll container would otherwise clip. */
   margin-block-end: -0.75rem;
   padding: 0.75rem 0.75rem 1rem;
   overflow-x: auto;
@@ -270,14 +225,12 @@ svg {
   transition: color 0.12s;
 }
 
-/* A touch leaves what it pressed pointed at, so only a pointer that hovers gets the looks of pointing. */
 @media (hover: hover) {
   .tab:hover {
     color: var(--ink);
   }
 }
 
-/* The app's selection style: a raised pill with a copper bar. */
 .tab[aria-selected="true"],
 .day[aria-current] {
   color: var(--ink);
@@ -323,42 +276,49 @@ svg {
   stroke-linecap: round;
 }
 
-/* In a wide desk frame the tabs hang off the page's edge, tucked under it, and the selected one joins the page. */
-@media (width >= 52rem) {
-  :root[data-frame="desk"] .desk {
-    --around: 2rem;
-    --paper-block: clamp(20rem, 100dvh - 4rem - var(--kept-top) - var(--kept-bottom), 37.75rem);
-    grid-template: ". paper tabs" auto / minmax(0, 1fr) auto minmax(0, 1fr);
-    align-content: center;
-    padding-inline: 0;
+@media (width >= 42rem) {
+  body {
+    background: var(--surface);
   }
 
-  :root[data-frame="desk"] .desk::before {
+  .desk {
+    grid-template:
+      ". paper tabs" minmax(0, 1fr) / minmax(0.75rem, 1fr) minmax(0, 42rem)
+      minmax(var(--tab-inline), 1fr);
+    padding: calc(0.75rem + var(--kept-top)) var(--kept-right) calc(1.25rem + var(--kept-bottom))
+      var(--kept-left);
+  }
+
+  .desk::before {
+    content: "";
     grid-area: paper;
     z-index: 2;
+    border: 1px solid transparent;
+    border-radius: 1.125rem;
+    background:
+      linear-gradient(var(--lifted), var(--lifted)) padding-box,
+      var(--bevel) border-box,
+      var(--lifted);
+    box-shadow:
+      0 0 0 0.5px var(--edge),
+      var(--shade-low);
   }
 
-  :root[data-frame="desk"] .paper {
+  .paper {
     z-index: 2;
-    inline-size: 37.5rem;
-    block-size: var(--paper-block);
-    border-radius: 1.375rem;
+    border-radius: 1.125rem;
     overflow: hidden;
   }
 
-  /*
-   * The tabs scroll within the paper's height, so the paper stays in the middle with any number of them. Their
-   * column starts under the paper's edge, where they tuck in, and leaves room for their shadows on the other sides.
-   */
-  :root[data-frame="desk"] .tabs {
+  .tabs {
     flex-direction: column;
     align-items: flex-start;
     align-self: start;
     justify-self: start;
     gap: 0;
     box-sizing: border-box;
-    max-block-size: calc(var(--paper-block) - 4.5rem);
-    margin-block: 3.125rem 0;
+    max-block-size: calc(100% - 3rem);
+    margin-block: 2rem 0;
     margin-inline-start: -0.75rem;
     padding: 0.5rem 1rem 0.75rem 0.75rem;
     overflow: hidden auto;
@@ -369,7 +329,7 @@ svg {
     animation: none;
   }
 
-  :root[data-frame="desk"] .tab {
+  .tab {
     z-index: 1;
     inline-size: var(--tab-inline);
     max-inline-size: none;
@@ -390,12 +350,12 @@ svg {
   }
 
   @media (prefers-reduced-motion: no-preference) and (hover: hover) {
-    :root[data-frame="desk"]:not([data-motion="reduce"]) .tab:hover {
+    :root:not([data-motion="reduce"]) .tab:hover {
       translate: 3px 0;
     }
   }
 
-  :root[data-frame="desk"] .tab[aria-selected="true"] {
+  .tab[aria-selected="true"] {
     z-index: 3;
     inline-size: calc(var(--tab-inline) - 0.6875rem);
     margin-inline-start: -1px;
@@ -410,37 +370,24 @@ svg {
     translate: none;
   }
 
-  :root[data-frame="desk"] .tab[aria-selected="true"]::before {
+  .tab[aria-selected="true"]::before {
     inset-inline-start: 0.375rem;
     block-size: calc(var(--tab-block) - 0.625rem);
   }
 
-  :root[data-frame="desk"] .tab.apart {
+  .tab.apart {
     margin-block-start: 0.75rem;
   }
 
-  /* Tablets get a larger page, since a pencil needs room. */
-  @media (pointer: coarse) {
-    :root[data-frame="desk"] .desk {
-      --paper-block: clamp(20rem, 100dvh - 4rem - var(--kept-top) - var(--kept-bottom), 50rem);
-    }
-
-    :root[data-frame="desk"] .paper {
-      inline-size: min(42rem, 100vw - 2 * var(--tab-inline));
-    }
-  }
-
-  :root[data-frame="desk"] .menu {
+  .menu {
     --clear: 0.75rem;
   }
 
-  :root[data-frame="desk"] .tab.add {
+  .tab.add {
     inline-size: 2.375rem;
     padding: 0 0 0 0.75rem;
   }
 }
-
-/* ── Page content ── */
 
 .scroll {
   flex: 1;
@@ -465,7 +412,6 @@ svg {
     calc(100% - var(--fade)) 100%;
 }
 
-/* The edge fades are the only scroll hint once the scrollbar is hidden, so hide it only where they work. */
 @supports (animation-timeline: scroll()) {
   .scroll {
     scrollbar-width: none;
@@ -603,7 +549,6 @@ svg {
   min-block-size: var(--leading);
 }
 
-/* A day's first line states what the day is for, and a copy block's first line is its name. */
 .lines[data-kind="days"] > .text:first-child > .ln:first-child,
 .ln.named {
   font: 600 var(--lead) / var(--leading) var(--sans);
@@ -623,7 +568,6 @@ svg {
   color: var(--quiet);
 }
 
-/* Out of flow, so the caret sits before the hint instead of after it. */
 .lines > .text:only-child > .ln:only-child:has(> br:only-child)::before {
   content: var(--hint, "");
   position: absolute;
@@ -633,23 +577,124 @@ svg {
 }
 
 .ln[data-kind="ink"] {
+  position: relative;
   margin: 0.25rem 0 0.25rem calc(var(--margin) + var(--gap));
   border-radius: 0.5rem;
   outline-offset: 0;
   touch-action: pan-y;
 }
 
-.ln[data-kind="ink"] svg {
+.ln[data-kind="ink"] > svg {
   inline-size: 100%;
   block-size: auto;
   overflow: visible;
   fill: var(--ink);
 }
 
-/* The first Backspace before a drawing marks it the way focus does; the second removes it. */
 .ln[data-kind="ink"]:focus,
 .ln.armed {
   outline: 1.5px solid color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.ln[data-kind="ink"].choosing:focus {
+  outline: none;
+}
+
+[data-color="blue"] {
+  --pen: var(--pen-blue);
+  --mark: var(--mark-blue);
+}
+
+[data-color="red"] {
+  --pen: var(--pen-red);
+  --mark: var(--mark-red);
+}
+
+[data-color="green"] {
+  --pen: var(--pen-green);
+  --mark: var(--mark-green);
+}
+
+[data-color="orange"] {
+  --pen: var(--pen-orange);
+  --mark: var(--mark-orange);
+}
+
+[data-color="purple"] {
+  --pen: var(--pen-purple);
+  --mark: var(--mark-purple);
+}
+
+[data-color="yellow"] {
+  --pen: var(--pen-yellow);
+  --mark: var(--mark-yellow);
+}
+
+.pens > path {
+  fill: var(--pen, var(--ink));
+}
+
+.marks {
+  opacity: var(--marks);
+}
+
+.marks > path {
+  fill: var(--mark, var(--mark-yellow));
+}
+
+.ln[data-kind="ink"] .chosen {
+  stroke: color-mix(in srgb, var(--accent) 55%, transparent);
+  stroke-width: 4px;
+  vector-effect: non-scaling-stroke;
+  paint-order: stroke;
+}
+
+.frame,
+.loop {
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+  stroke-dasharray: 5 4;
+}
+
+.frame,
+.loop > polyline {
+  vector-effect: non-scaling-stroke;
+}
+
+.frame {
+  fill: color-mix(in srgb, var(--accent) 6%, transparent);
+  cursor: move;
+  touch-action: none;
+}
+
+.loop {
+  fill: none;
+}
+
+.unchoose {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  inline-size: var(--key);
+  block-size: var(--key);
+  translate: -50% -50%;
+  border-radius: 99px;
+  background: var(--lifted);
+  box-shadow:
+    0 0 0 0.5px var(--edge),
+    var(--shade-low);
+  color: var(--danger);
+  touch-action: none;
+}
+
+.unchoose svg {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .rest {
@@ -659,15 +704,12 @@ svg {
   touch-action: pan-y;
 }
 
-/* A pen pans the page as a finger does. A touch screen beside a mouse keeps its finger scrolling until a pen shows up. */
 @media (pointer: fine) {
   :root[data-pen] .ln[data-kind="ink"],
   :root[data-pen] .rest {
     touch-action: none;
   }
 }
-
-/* ── Margin controls ── */
 
 .gutter {
   position: absolute;
@@ -794,8 +836,6 @@ svg {
   }
 }
 
-/* ── Week row ── */
-
 .week {
   flex: none;
   display: flex;
@@ -825,7 +865,6 @@ svg {
   stroke-linejoin: round;
 }
 
-/* Seven days share a narrow page, so their words stop growing with the person's text size where they would not fit. */
 .day {
   position: relative;
   flex: 1 1 0;
@@ -867,7 +906,6 @@ svg {
   margin-inline: auto;
 }
 
-/* On a wide page each day is a single line with the bar in front of it. */
 @container (inline-size >= 30rem) {
   .week {
     margin: 0 0.875rem 1.375rem;
@@ -892,7 +930,196 @@ svg {
   }
 }
 
-/* ── Status message: hidden by opacity so it stays in the accessibility tree ── */
+.tools {
+  flex: none;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  margin-block-start: 0.5rem;
+  padding: 0.1875rem;
+  border: 1px solid transparent;
+  border-radius: 99px;
+  background:
+    linear-gradient(var(--raised), var(--raised)) padding-box,
+    var(--bevel) border-box,
+    var(--raised);
+  box-shadow: var(--shade-low);
+}
+
+.tool,
+.nib {
+  display: grid;
+  place-items: center;
+  inline-size: var(--key);
+  block-size: var(--key);
+  border-radius: 99px;
+  color: var(--ink-soft);
+  transition:
+    color 0.12s,
+    background-color 0.12s;
+}
+
+.tool svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tool[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.tool:disabled {
+  opacity: 0.35;
+}
+
+@media (hover: hover) {
+  .tool:not(:disabled, [aria-pressed="true"]):hover {
+    color: var(--ink);
+  }
+}
+
+.tools .sep {
+  inline-size: 1px;
+  block-size: calc(var(--key) * 0.55);
+  margin-inline: 0.25rem;
+  background: var(--line);
+}
+
+.nib {
+  anchor-name: --nib;
+}
+
+[data-tool="pen"] {
+  --paint: var(--pen, var(--ink));
+}
+
+[data-tool="marker"] {
+  --paint: var(--mark, var(--mark-yellow));
+}
+
+.dot,
+.swatch::before {
+  border-radius: 50%;
+  background: var(--paint);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 25%, transparent);
+}
+
+.dot {
+  inline-size: var(--dot);
+  block-size: var(--dot);
+}
+
+.dot[data-width="0"] {
+  --dot: 0.4375rem;
+}
+
+.dot[data-width="1"] {
+  --dot: 0.625rem;
+}
+
+.dot[data-width="2"] {
+  --dot: 0.8125rem;
+}
+
+.choices {
+  box-sizing: border-box;
+  padding: 0.375rem;
+  border: 1px solid transparent;
+  border-radius: 0.875rem;
+  background:
+    linear-gradient(var(--lifted), var(--lifted)) padding-box,
+    var(--bevel) border-box,
+    var(--lifted);
+  box-shadow:
+    0 0 0 0.5px var(--edge),
+    var(--shade-high);
+  color: var(--ink);
+  opacity: 0;
+  transition-property: opacity, display, overlay;
+  transition-duration: 0.14s;
+  transition-timing-function: var(--out);
+  transition-behavior: allow-discrete;
+}
+
+.choices:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+@supports (position-area: block-end) {
+  .choices {
+    position-anchor: --nib;
+    position-area: block-end;
+    position-try-fallbacks: flip-block;
+    inset: auto;
+    margin: 0.375rem 0;
+  }
+}
+
+.swatches,
+.widths {
+  display: flex;
+  justify-content: center;
+  gap: 0.125rem;
+}
+
+.swatch,
+.width {
+  display: grid;
+  place-items: center;
+  inline-size: var(--key);
+  block-size: var(--key);
+  border-radius: 99px;
+}
+
+.swatch[aria-checked="true"],
+.width[aria-checked="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.swatch::before {
+  content: "";
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.width::before {
+  content: "";
+  inline-size: 1.25rem;
+  block-size: var(--thick);
+  border-radius: 99px;
+  background: var(--paint);
+}
+
+.width[data-width="0"] {
+  --thick: 2px;
+}
+
+.width[data-width="1"] {
+  --thick: 4px;
+}
+
+.width[data-width="2"] {
+  --thick: 7px;
+}
+
+.probe {
+  display: none;
+  color: var(--paint);
+}
 
 .said {
   position: absolute;
@@ -916,6 +1143,12 @@ svg {
   opacity: 1;
 }
 
+.said[data-quiet] {
+  background: none;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
 .said .act {
   margin-inline-start: 0.625rem;
   font-weight: 600;
@@ -923,8 +1156,6 @@ svg {
   text-underline-offset: 2px;
   pointer-events: auto;
 }
-
-/* ── New page menu ── */
 
 .menu {
   box-sizing: border-box;
@@ -974,7 +1205,6 @@ svg {
   }
 }
 
-/* Without anchor positioning the popover keeps the browser's default centered placement. */
 @supports (position-area: block-end) {
   .menu {
     position-anchor: --add;
@@ -1025,4 +1255,27 @@ svg {
   margin: 0.25rem 0.5rem;
   border: 0;
   background: color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+:root[data-paper="on"] {
+  --bevel: linear-gradient(var(--ink), var(--ink));
+  --shade-low: none;
+  --shade-high: none;
+  --marks: 0.55;
+  caret-animation: manual;
+}
+
+:root[data-paper="on"] * {
+  animation: none !important;
+  transition: none !important;
+}
+
+:root[data-paper="on"] .scroll,
+:root[data-paper="on"] .tabs {
+  mask: none;
+}
+
+:root[data-paper="on"] .tool svg,
+:root[data-paper="on"] .unchoose svg {
+  stroke-width: 1.8;
 }

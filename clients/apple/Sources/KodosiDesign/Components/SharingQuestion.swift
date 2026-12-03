@@ -6,13 +6,9 @@ import SwiftUI
     import AppKit
 #endif
 
-/// A change that lets someone new in, asked as the runtime words it. The owner accepts twice: the
-/// consent, then the confirm button, which works only once the question showed for its read time
-/// while Kodosi was in front.
 public struct SharingQuestionPanel: View {
     @Environment(\.theme) private var theme
     let approval: SharingApproval
-    /// Something above the question hides it, as the app lock does.
     let covered: Bool
     let answer: (Bool) -> Void
     @State private var consented = false
@@ -20,7 +16,6 @@ public struct SharingQuestionPanel: View {
     @State private var read = false
     @State private var arrived = false
     @State private var heard = false
-    /// A click or a key meant for what was there a moment ago does not answer a new question.
     @State private var settled = false
     @State private var inFront = Self.appInFront
 
@@ -166,7 +161,6 @@ private struct CautionMark: View {
     }
 }
 
-/// The tick that comes before the confirm button: the whole row ticks it.
 private struct ConsentStyle: ToggleStyle {
     @Environment(\.theme) private var theme
 
@@ -191,29 +185,6 @@ private struct ConsentStyle: ToggleStyle {
     }
 }
 
-private struct TickBox: View {
-    @Environment(\.theme) private var theme
-    let ticked: Bool
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
-        ZStack {
-            if ticked {
-                BezelBackground(shape: shape, fill: theme.colors.accent)
-            } else {
-                shape.fill(theme.colors.well.mix(with: .black, by: theme.isDark ? 0.3 : 0.06))
-                    .overlay { shape.strokeBorder(theme.colors.inkFaint, lineWidth: 1.5) }
-            }
-            CheckStroke().trim(from: 0, to: ticked ? 1 : 0)
-                .stroke(theme.colors.onAccent, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                .padding(1)
-        }
-        .frame(width: 20, height: 20)
-        .animation(theme.motion.fade, value: ticked)
-    }
-}
-
-/// The time left before the confirm button works, as a ring that empties and the seconds in it.
 private struct ReadRing: View {
     @Environment(\.theme) private var theme
     let since: Date?
@@ -230,7 +201,7 @@ private struct ReadRing: View {
                     .stroke(theme.colors.inkMuted, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text(verbatim: "\(Int(left.rounded(.up)))")
-                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .font(theme.font(10, weight: .semibold).monospacedDigit())
                     .foregroundStyle(theme.colors.inkMuted)
             }
             .frame(width: 18, height: 18)

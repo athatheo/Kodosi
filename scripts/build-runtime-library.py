@@ -3,7 +3,7 @@
 <output-dir>/<target>/<profile>. With --program, also build and copy the kodosi binary there.
 Prints the output directory."""
 
-# Xcode runs this with its own Python 3.9.
+# Xcode runs this script with its own Python 3.9.
 from __future__ import annotations
 
 import argparse
@@ -32,6 +32,7 @@ def build(
     default_features: bool,
     program: bool,
     cargo_target_dir: Path | None,
+    features: str | None = None,
 ) -> Path:
     bundle = output.resolve() / target / profile
     cargo = cargo_target_dir.resolve() if cargo_target_dir else output.resolve() / "cargo"
@@ -42,6 +43,8 @@ def build(
         command += ["-p", "kodosi-runtime", "--lib", "--bin", "kodosi"]
     if not default_features:
         command.append("--no-default-features")
+    if features:
+        command += ["--features", features]
     process = subprocess.Popen(command, cwd=manifest.parent, stdout=subprocess.PIPE, text=True)
     assert process.stdout is not None
     archives: dict[str, Path] = {}
@@ -87,11 +90,12 @@ def main() -> None:
     parser.add_argument("--profile", required=True)
     parser.add_argument("--target", required=True)
     parser.add_argument("--no-default-features", action="store_true")
+    parser.add_argument("--features", help="features of the kodosi-ffi-c package")
     parser.add_argument("--program", action="store_true")
     arguments = parser.parse_args()
     print(build(arguments.manifest.resolve(), arguments.output_dir, arguments.profile,
         arguments.target, not arguments.no_default_features, arguments.program,
-        arguments.cargo_target_dir))
+        arguments.cargo_target_dir, arguments.features))
 
 
 if __name__ == "__main__":

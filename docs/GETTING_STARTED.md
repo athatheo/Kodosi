@@ -47,22 +47,28 @@ Shortcuts match Ghostty defaults and can be customized in **Settings › Shortcu
 - Agents start unrestricted by default, so they can edit files and run commands without prompting.
   Antigravity CLI is the exception: it starts in its own auto mode, which still asks before
   irreversible actions. To make an agent ask for permission first, select **Ask** under **More**
-  (after the model picker).
+  (after the model picker). **Auto** lets the agent's own safety check approve what's safe and ask
+  you about the rest.
 - Under **More**, you can also set the output verbosity for Claude Code, Codex, Copilot CLI, and
-  Antigravity CLI (they default to **Quiet**). Because Copilot CLI only reads verbosity from its
-  saved settings, Kodosi temporarily updates Copilot's config while Copilot CLI runs in Quiet mode
-  and restores it afterward.
+  Antigravity CLI in its terminal (they default to **Quiet**). Because Copilot CLI only reads
+  verbosity from its saved settings, Kodosi temporarily updates Copilot's config while Copilot CLI
+  runs in Quiet mode and restores it afterward.
 - Claude Code and Codex support a fast mode (faster responses at higher cost), toggled alongside
   the model and effort pickers. Fast mode applies only to that launch and resets to off next time.
+- For Copilot CLI models that offer a longer context window, pick it when you start a session. A
+  longer window often costs more; **Auto** keeps Copilot's own choice.
 
 ### Accounts and live switching
 
 - Adding a new account gives it an isolated config folder, such as `~/.claude-work`. Kodosi also
   detects accounts defined via shell aliases, like `alias cw='CLAUDE_CONFIG_DIR=~/.claude-work claude'`.
 - While an agent is running, use the header's actions button (two sliders) to switch its model,
-  effort, fast mode, and (for supported agents) permissions without restarting. Kodosi sends the
-  agent's own slash command once the current turn finishes. Note that Claude Code remembers model,
-  effort, and fast mode changes for future conversations too.
+  effort, context window, fast mode, and (for supported agents) permissions without restarting.
+  Kodosi sends the agent's own slash command once the current turn finishes; Copilot CLI changes
+  its effort and context window through its chat. Note that Claude Code remembers model, effort,
+  and fast mode changes for future conversations too.
+- When you rename a session, Claude Code and Copilot CLI rename their conversation too, and a
+  session that you named starts them with its name, so their own lists of conversations match.
 
 ### Links, images, worktrees, and themes
 
@@ -76,6 +82,11 @@ To share a screenshot or image with an agent, paste it with ⌘V (Ctrl+Shift+V o
 or Paste on iPhone). Kodosi saves it on the session's host machine and pastes its file path so the
 agent can attach it, showing upload progress for remote sessions. An agent's own paste shortcut
 (such as Ctrl+V in Claude Code) still reads the clipboard of the machine where the agent runs.
+
+To give an agent any other file, drop it on the terminal or paste a copied file. In a session on
+your own computer, Kodosi types the file's path; in a session on another computer, it first sends
+the file there, up to 32 MB per file, and types the path of the copy, which the session keeps until
+it closes.
 
 To give an agent an isolated copy of a Git repository, hover the repository folder in the sidebar,
 click the branch button, and enter a branch name. Kodosi opens the session in a new Git worktree,
@@ -92,12 +103,17 @@ mode, turn on **Keep terminals dark** in **Settings › Terminal**.
 
 ### My notes
 
-Once you're signed in, press ⌘P, or choose **My notes** from the menu beside your account, to open
-your own notebook over the window. On a phone, it has its own icon in the bar, and
-**Settings › Next to Sessions** chooses which places have an icon there and in what order. On an
-iPad or an Android tablet, it's the first row in **Settings**. Your notes are yours alone: they're
-end-to-end encrypted, stay in sync across your devices, and nobody you share a session or a project
-with can see them.
+Press ⌘P, or choose **My notes** from the menu beside your account, to open
+your own notebook in a window of its own. It stays open beside your sessions until you close it, and
+on a Mac or a Windows computer the pin at its top keeps it above your other windows. On a phone, it
+has its own icon in the bar, and **Settings › Next to Sessions** chooses which places have an icon
+there and in what order. On an iPad or an Android tablet, it's one of the tabs. Your notes are yours
+alone: they're end-to-end encrypted, stay in sync across your devices, and nobody you share a
+session or a project with can see them.
+
+A computer has its notebook before you sign in, and the notes you write there join your account when
+you do. Your notes also open with no connection and after you sign out: they stay on that device and
+sync again once you're signed in.
 
 - **Days** has a page for each day. Write what the day is for on the first line and your tasks below
   it, and move between days with the week row at the bottom. Tasks you leave open move to today the
@@ -109,7 +125,8 @@ with can see them.
   the bin beside a page's name removes that page.
 - On a **Prompts** page, write a name with the prompt below it, and leave an empty line between
   prompts. Click the copy button beside a name, or press ⌘C (Ctrl+C) with nothing selected, to copy
-  the prompt. The notebook closes so you can paste straight into the session.
+  the prompt. On a computer the notebook stays open; on a phone or a tablet it gives way to
+  Sessions, so you can paste the prompt straight into a session.
 - On iPad and Android tablets, write with a pencil in the empty part of a page.
 
 ### Closing, quitting, and macOS permissions
@@ -117,8 +134,9 @@ with can see them.
 Every session is a real shell running on its host computer. **Minimize** hides a session while
 keeping it alive; **Close** terminates the shell and its child processes. Closing the app window
 leaves Kodosi and your sessions running in the menu bar or system tray (except on Linux desktops
-without a system tray, where closing the window quits Kodosi). You can change window-close
-behavior in **Settings**.
+without a system tray, where closing the window quits Kodosi). The first time you close it while
+sessions run, Kodosi asks whether to keep running or quit. You can change window-close behavior in
+**Settings**.
 
 When you quit Kodosi, your sessions stop, and Kodosi saves their screen state locally on your
 machine (never on the server). The next time you open Kodosi, your sessions reopen in the same
@@ -175,11 +193,25 @@ activity, and any pending questions with clickable buttons. You can reply or sto
 from chat; if you type custom text while it's asking a question, it tells the agent what to do
 instead. Everything you do in chat happens in the underlying terminal as well.
 
-To send pictures with your message, paste them into the message field, drop them on the chat, or
-pick them with the picture button on iPhone, iPad and Android. Kodosi compresses them before they
-go. The copy button under the answer that ends a turn copies that answer as written, and on a
-computer, pointing at a message of yours shows the same button beside it. On a phone or tablet,
-touch and hold any message, also one that still waits for the agent, to copy it.
+On a Mac or a Linux computer, Antigravity CLI can open in its chat instead of its own app in the
+terminal. In the chat, it works in a conversation of its own that shows only there, and it signs in
+with its own steps in the terminal.
+
+The first time you start one of these agents, Kodosi asks whether it opens in its terminal or in
+its chat. Leave **Make this my default for every agent** ticked to keep your answer. You can change
+it later under **Opens in** when you start a session, in **Settings › Agents** on a computer, or under
+**Agents open in** in Settings on a phone or tablet.
+
+To send pictures or other files with your message, paste them into the message field, drop them on
+the chat, or pick them with the attach button on iPhone, iPad and Android. Kodosi compresses
+pictures before they go and sends other files as they are. The copy button under the answer that
+ends a turn copies that answer as written, and on a computer, pointing at a message of yours shows
+the same button beside it. On a phone or tablet, touch and hold any message, also one that still
+waits for the agent, to copy it.
+
+The chat shows the pictures themselves: yours, those pasted into the agent's terminal, those that a
+tool gave the agent, inside that step, and those that the agent draws, on their own. Click or tap a
+picture to see it large; the arrow keys or a swipe move through the chat's pictures.
 
 In chat, type `@` to mention another of your running agents so the two can talk: Kodosi tells the
 chat's agent who that agent is and how to message it. To hand an agent's work to the chat's agent,
@@ -189,6 +221,9 @@ work; the other agent gets no message.
 
 With Claude Code, the gear under the message field, or `/config`, opens Claude Code's own settings.
 Claude Code checks and saves each change, and says why when it doesn't take one.
+
+With Copilot CLI, the chat's usage view also shows the AI credits that the conversation used, and
+its limit when you set one in Copilot CLI.
 
 On Mac, iPhone, iPad and Android, click or tap the mic next to the message field to talk instead of
 typing. Your words appear as your message while you speak and send after a long pause, so you can
@@ -311,6 +346,20 @@ computer's Dosi to message right above the input box (defaulting to the one that
 Messages sent to an offline computer queue up until it comes back online, and you can cancel a
 queued message with **Do not send**.
 
+On iPhone, iPad and Android, tap the mic next to Dosi's message field to talk with Dosi: you speak
+in English, and Dosi answers aloud. It answers when you finished your thought, and you can speak
+over it to stop it. The talk goes on with the screen off and while you use another app, so you can
+keep the phone in a pocket and talk through a headset. To start a talk without opening Kodosi, say
+"Talk with Dosi in Kodosi" to Siri on iPhone or iPad. On Android, touch and hold the Kodosi icon and
+tap **Talk with Dosi**, or add the **Talk with Dosi** tile to Quick Settings. While you talk, the
+lock screen shows Dosi with a key that ends the talk. Short sounds tell you when Dosi listens, when
+it took your words, and when the talk ends. While you talk, Dosi also tells you when one of your
+sessions starts to wait for you, is done, or failed. Say "stop" to stop Dosi, "say that again" to
+hear its answer again, and "goodbye" to end the talk. The talk also ends when you tap the stop key,
+when you go to another page of Kodosi, when your headset disconnects, or when nobody speaks for a
+few minutes. Speech turns into text on your device and Dosi's voice is made there, so no audio
+leaves it.
+
 The status line next to Dosi's face shows when it's working, replied, or waiting on a question. If
 no agent is installed on that computer yet, it displays **Set up Dosi** and opens **Settings ›
 Dosi**. To disable Dosi on a computer, turn off **Use Dosi** in **Settings › Dosi**.
@@ -401,7 +450,7 @@ A project pulls together sessions from any folder or computer alongside a shared
 list. Click `+` next to **Projects**, then start sessions inside the project (or share existing
 ones into it) and invite friends when ready.
 
-<p align="center"><img src="media/project.webp" width="900" alt="A project with a shared session and a conversation between people and agents."></p>
+<p align="center"><img src="media/project.webp" width="900" alt="A project with a shared session and a chat between people and agents."></p>
 
 - A session in a project goes to the members who are friends of its owner, and each member can
   share their own. If someone shares sessions there and you are not friends yet, the project says
@@ -431,7 +480,7 @@ app immediately.
 
 | Command | What it does |
 | --- | --- |
-| `kodosi session start --agent claude --prompt "fix the failing test"` | Launches an agent with your last-used settings. Override with `--account`, `--model`, `--effort`, `--fast`, `--permissions`, and `--output`. |
+| `kodosi session start --agent claude --prompt "fix the failing test"` | Launches an agent with your last-used settings. Override with `--account`, `--model`, `--effort`, `--context`, `--fast`, `--permissions`, `--output`, and `--chat`. |
 | `kodosi session start --directory <repository> --branch <name>` | Starts a session on a new branch inside its own Git worktree. |
 | `kodosi session start --computer <computer> --directory <folder>` | Starts a session on another of your computers. Relative paths and `~` resolve against your home directory there. Use `kodosi devices list` to see which computers are online. |
 | `kodosi agent list` | Lists installed agents, their accounts, and your last-used settings. |

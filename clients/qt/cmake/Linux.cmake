@@ -14,7 +14,6 @@ set(QT_DEPLOY_DATA_DIR "lib/kodosi" CACHE STRING "" FORCE)
 set(QT_DEPLOY_TRANSLATIONS_DIR "lib/kodosi/translations" CACHE STRING "" FORCE)
 
 set(KODOSI_PLATFORM_QT_COMPONENTS DBus WaylandClient)
-# The Wayland scanner writes the code of a protocol in C.
 enable_language(C)
 find_package(X11 REQUIRED)
 if(NOT X11_Xext_FOUND)

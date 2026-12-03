@@ -26,14 +26,23 @@ import {
 } from "@documents/client";
 import type { Changed, ClosedReason, Peer } from "@documents/contract";
 import { ArrowDown, ArrowUp, Eraser, RotateCw, StickyNote, Trash2 } from "lucide";
-// Use the legacy build because older host webviews (e.g. QtWebEngine 6.14) lack newer APIs
-// such as Map.getOrInsertComputed.
+// QtWebEngine 6.14 and other older host webviews lack APIs that the modern build uses.
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
-import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import "./pdf.css";
 import { say } from "@documents/words";
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+const MOST_PIXELS = 4096 * 4096;
+const DATA = new URL("pdfjs/", document.baseURI);
+const LOADING = {
+  cMapUrl: new URL("cmaps/", DATA).href,
+  standardFontDataUrl: new URL("standard_fonts/", DATA).href,
+  wasmUrl: new URL("wasm/", DATA).href,
+  iccUrl: new URL("iccs/", DATA).href,
+  enableHWA: true,
+  // pdf.js fetches through the page for custom URL schemes, which leaves ICC colours unconverted.
+  useWorkerFetch: true,
+  canvasMaxAreaInBytes: MOST_PIXELS * 4,
+};
 
 interface Page {
   id: string;
@@ -89,33 +98,31 @@ interface Annotation {
   radioButton?: boolean;
   exportValue?: string;
   options?: { exportValue: string; displayValue: string }[];
-  /** Pre-sanitized web or mailto URL validated by pdf.js. */
   url?: string;
   dest?: string | unknown[] | null;
 }
 
 type Tool = "read" | "note" | "redact";
 
-interface Picture {
-  scale: number;
-  shown: Promise<void>;
-  task: pdfjs.RenderTask | undefined;
-}
-
 interface Holder {
   element: HTMLElement;
   layer: HTMLElement;
+  page: pdfjs.PDFPageProxy | undefined;
   viewport: pdfjs.PageViewport | undefined;
-  drawn: Promise<void> | undefined;
-  picture: Picture | undefined;
+  layered: boolean;
+  canvas: HTMLCanvasElement | undefined;
+  drawn: number | undefined;
   near: boolean;
 }
 
+interface Rendering {
+  holder: Holder;
+  scale: number;
+  task: pdfjs.RenderTask;
+}
+
 const ACTUAL = pdfjs.PixelsPerInch.PDF_TO_CSS_UNITS;
-// Page gap in CSS pixels at 100% zoom.
 const SPACE = 12;
-// Max backing canvas pixel area; above this, zoom scales the rasterized canvas instead.
-const MOST_PIXELS = 4096 * 4096;
 const REDRAW_MS = 150;
 const NOTE_POINTS = 24;
 const REDACT_LEAST_POINTS = 3;
@@ -126,7 +133,6 @@ function sizeOf(page: Page): [number, number] {
   return page.rotation % 180 === 0 ? [page.width, page.height] : [page.height, page.width];
 }
 
-/** Positions an overlay using percentage coordinates so it stays aligned across zoom levels. */
 function cover(element: HTMLElement, viewport: pdfjs.PageViewport, box: Rect): void {
   const [left, top, right, bottom] = box;
   element.style.left = `${(left / viewport.width) * 100}%`;
@@ -152,6 +158,11 @@ class PdfEditor implements Editor, Pictures {
   private readonly zoom: Zoom;
   private readonly outbox = new Outbox<Change>();
   private readonly holders = new Map<string, Holder>();
+  private readonly held = new Set<Holder>();
+  private rendering: Rendering | undefined;
+  private drawing = false;
+  private readonly idle: (() => void)[] = [];
+  private readonly layering = new Set<Promise<void>>();
   private scale = 1;
   private resting = 0;
   private tools: Toggles | undefined;
@@ -166,6 +177,9 @@ class PdfEditor implements Editor, Pictures {
   private page: string | null = null;
   private here: Place = {};
   private opened: Promise<void> = Promise.resolve();
+  private readonly worker = pdfjs.PDFWorker.create({
+    port: new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }),
+  });
 
   constructor(root: HTMLElement, client: Client) {
     this.client = client;
@@ -175,7 +189,14 @@ class PdfEditor implements Editor, Pictures {
     this.pagesRoot = root.appendChild(document.createElement("div"));
     this.pagesRoot.className = "document-page pdf-pages";
     this.pagesRoot.style.setProperty("--space", `${SPACE}px`);
-    this.pagesRoot.addEventListener("scroll", () => this.placeInView(), { passive: true });
+    this.pagesRoot.addEventListener(
+      "scroll",
+      () => {
+        this.placeInView();
+        this.releaseHidden();
+      },
+      { passive: true },
+    );
     this.zoom = new Zoom({
       area: this.pagesRoot,
       inset: 0,
@@ -200,11 +221,12 @@ class PdfEditor implements Editor, Pictures {
   private zoomTo(scale: number): void {
     this.scale = scale;
     this.pagesRoot.style.setProperty("--zoom", String(scale));
+    const rendering = this.rendering;
+    if (rendering && rendering.scale !== scale && rendering.holder.canvas) rendering.task.cancel();
     clearTimeout(this.resting);
     this.resting = window.setTimeout(() => {
-      for (const [id, holder] of this.holders) {
-        if (holder.near) this.showPage(id).catch(console.error);
-      }
+      this.resting = 0;
+      this.wake();
     }, REDRAW_MS);
   }
 
@@ -307,27 +329,31 @@ class PdfEditor implements Editor, Pictures {
     const snapshot = this.snapshot;
     if (!snapshot) return;
     const bytes = await this.client.asset(snapshot.asset);
+    this.document = undefined;
+    this.rendering?.task.cancel();
     await this.loading?.destroy();
-    this.loading = pdfjs.getDocument({ data: bytes.slice() });
+    this.loading = pdfjs.getDocument({ ...LOADING, worker: this.worker, data: bytes.slice() });
     this.document = await this.loading.promise;
     this.buildPages(snapshot);
   }
 
   private buildPages(snapshot: Snapshot): void {
     this.visible?.disconnect();
-    for (const holder of this.holders.values()) holder.picture?.task?.cancel();
+    this.rendering?.task.cancel();
     this.holders.clear();
+    this.held.clear();
+    this.layering.clear();
     this.pagesRoot.replaceChildren();
     this.visible = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           const id = (entry.target as HTMLElement).dataset.page;
           const holder = id ? this.holders.get(id) : undefined;
-          if (!id || !holder) continue;
+          if (!holder) continue;
           holder.near = entry.isIntersecting;
-          if (holder.near) this.showPage(id).catch(console.error);
-          else this.dropPicture(holder);
+          if (!holder.near) this.dropPicture(holder);
         }
+        this.wake();
       },
       { root: this.pagesRoot, rootMargin: "100% 0px" },
     );
@@ -348,10 +374,12 @@ class PdfEditor implements Editor, Pictures {
       this.holders.set(page.id, {
         element,
         layer,
+        page: undefined,
         viewport: undefined,
+        layered: false,
+        canvas: undefined,
         drawn: undefined,
-        picture: undefined,
-        near: true,
+        near: false,
       });
       this.visible.observe(element);
     }
@@ -362,21 +390,92 @@ class PdfEditor implements Editor, Pictures {
     this.placeInView();
   }
 
-  private showPage(id: string): Promise<void> {
-    const holder = this.holders.get(id);
-    if (!holder) return Promise.resolve();
-    holder.drawn ??= this.drawPage(id, holder);
-    return holder.drawn.then(() => this.paint(id, holder));
+  private wake(): void {
+    if (this.drawing) return;
+    this.drawing = true;
+    this.drawAll().catch(console.error);
+  }
+
+  private async drawAll(): Promise<void> {
+    try {
+      for (let next = this.nextPage(); next; next = this.nextPage()) await this.drawPage(...next);
+    } finally {
+      this.drawing = false;
+      for (const done of this.idle.splice(0)) done();
+    }
+  }
+
+  private async drawn(): Promise<void> {
+    this.wake();
+    if (this.drawing) await new Promise<void>((done) => this.idle.push(done));
+    await Promise.all(this.layering);
+  }
+
+  private nextPage(): [string, Holder] | undefined {
+    if (!this.document) return undefined;
+    const view = this.viewArea();
+    let next: [string, Holder] | undefined;
+    let least = Number.POSITIVE_INFINITY;
+    for (const entry of this.holders) {
+      const holder = entry[1];
+      if (!holder.near || (holder.layered && !this.wantsPicture(holder))) continue;
+      const box = holder.element.getBoundingClientRect();
+      const shown = Math.min(box.bottom, view.bottom) - Math.max(box.top, view.top);
+      const away = shown > 0 ? -shown : Math.max(box.top - view.bottom, view.top - box.bottom);
+      if (away < least) {
+        least = away;
+        next = entry;
+      }
+    }
+    return next;
+  }
+
+  private wantsPicture(holder: Holder): boolean {
+    return holder.near && holder.drawn !== this.scale && !(this.resting && holder.canvas);
+  }
+
+  private viewArea(): { top: number; bottom: number } {
+    const area = this.pagesRoot.getBoundingClientRect();
+    return { top: Math.max(area.top, 0), bottom: Math.min(area.bottom, window.innerHeight) };
+  }
+
+  private inView(holder: Holder): boolean {
+    const box = holder.element.getBoundingClientRect();
+    const view = this.viewArea();
+    return box.bottom > view.top && box.top < view.bottom;
   }
 
   private async drawPage(id: string, holder: Holder): Promise<void> {
+    const scale = this.wantsPicture(holder) ? this.scale : undefined;
+    const layers = !holder.layered;
+    holder.layered = true;
+    if (scale !== undefined) holder.drawn = scale;
+    const page = await this.pageOf(id, holder).catch((error: unknown) => {
+      console.error(error);
+      return undefined;
+    });
+    if (!page) return;
+    if (layers) {
+      const layered = this.drawLayers(id, holder, page)
+        .catch(console.error)
+        .finally(() => this.layering.delete(layered));
+      this.layering.add(layered);
+    }
+    if (scale !== undefined) await this.drawPicture(holder, page, scale);
+    if (!this.inView(holder)) this.release(holder);
+  }
+
+  private async pageOf(id: string, holder: Holder): Promise<pdfjs.PDFPageProxy | undefined> {
     const pdf = this.document;
     const index = this.snapshot?.pages.findIndex((page) => page.id === id) ?? -1;
-    if (!pdf || index < 0) return;
-    const page = await pdf.getPage(index + 1);
+    if (!pdf || index < 0) return undefined;
+    holder.page ??= await pdf.getPage(index + 1);
+    return holder.page;
+  }
+
+  private async drawLayers(id: string, holder: Holder, page: pdfjs.PDFPageProxy): Promise<void> {
     const viewport = page.getViewport({ scale: ACTUAL });
     holder.viewport = viewport;
-    const painted = this.paint(id, holder);
     const text = document.createElement("div");
     text.className = "textLayer";
     text.style.setProperty("--total-scale-factor", `calc(var(--zoom) * ${ACTUAL})`);
@@ -388,49 +487,52 @@ class PdfEditor implements Editor, Pictures {
     }).render();
     this.bindPointer(id, holder);
     this.drawLayer(id, holder, (await page.getAnnotations()) as Annotation[]);
-    await painted;
   }
 
-  private paint(id: string, holder: Holder): Promise<void> {
-    const scale = this.scale;
-    if (!holder.near) return Promise.resolve();
-    if (holder.picture?.scale === scale) return holder.picture.shown;
-    holder.picture?.task?.cancel();
-    const picture: Picture = { scale, shown: Promise.resolve(), task: undefined };
-    holder.picture = picture;
-    picture.shown = this.drawPicture(id, holder, picture);
-    return picture.shown;
-  }
-
-  private async drawPicture(id: string, holder: Holder, picture: Picture): Promise<void> {
-    const pdf = this.document;
-    const index = this.snapshot?.pages.findIndex((page) => page.id === id) ?? -1;
-    if (!pdf || index < 0) return;
-    const page = await pdf.getPage(index + 1);
-    if (holder.picture !== picture) return;
-    const viewport = page.getViewport({ scale: ACTUAL * picture.scale });
+  private async drawPicture(
+    holder: Holder,
+    page: pdfjs.PDFPageProxy,
+    scale: number,
+  ): Promise<void> {
+    const viewport = page.getViewport({ scale: ACTUAL * scale });
     const area = viewport.width * viewport.height;
     const ratio = Math.min(window.devicePixelRatio || 1, Math.sqrt(MOST_PIXELS / area));
     const canvas = document.createElement("canvas");
     canvas.width = Math.floor(viewport.width * ratio);
     canvas.height = Math.floor(viewport.height * ratio);
-    picture.task = page.render({ canvas, viewport, transform: [ratio, 0, 0, ratio, 0, 0] });
+    const task = page.render({ canvas, viewport, transform: [ratio, 0, 0, ratio, 0, 0] });
+    this.rendering = { holder, scale, task };
+    this.held.add(holder);
     try {
-      await picture.task.promise;
+      await task.promise;
     } catch (error) {
-      if (error instanceof pdfjs.RenderingCancelledException) return;
-      throw error;
+      if (!(error instanceof pdfjs.RenderingCancelledException)) console.error(error);
+      else if (holder.drawn === scale) holder.drawn = undefined;
+      return;
+    } finally {
+      this.rendering = undefined;
     }
-    if (holder.picture !== picture) return;
-    picture.task = undefined;
-    holder.element.querySelector(":scope > canvas")?.remove();
+    holder.canvas?.remove();
+    holder.canvas = canvas;
     holder.element.prepend(canvas);
   }
 
   private dropPicture(holder: Holder): void {
-    holder.picture?.task?.cancel();
-    holder.picture = undefined;
-    holder.element.querySelector(":scope > canvas")?.remove();
+    if (this.rendering?.holder === holder) this.rendering.task.cancel();
+    holder.canvas?.remove();
+    holder.canvas = undefined;
+    holder.drawn = undefined;
+    this.release(holder);
+  }
+
+  private release(holder: Holder): void {
+    if (this.held.delete(holder)) holder.page?.cleanup();
+  }
+
+  private releaseHidden(): void {
+    for (const holder of this.held) {
+      if (!this.inView(holder)) this.release(holder);
+    }
   }
 
   private bindPointer(id: string, holder: Holder): void {
@@ -725,10 +827,12 @@ class PdfEditor implements Editor, Pictures {
 
   async pictures(): Promise<number> {
     await this.opened;
-    const pages = this.snapshot?.pages ?? [];
-    await Promise.all(pages.map((page) => this.showPage(page.id)));
     await settled();
-    return pages.length;
+    clearTimeout(this.resting);
+    this.resting = 0;
+    await this.drawn();
+    await settled();
+    return this.snapshot?.pages.length ?? 0;
   }
 
   async picture(index: number): Promise<Area> {

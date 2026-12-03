@@ -2,8 +2,6 @@ package com.kodosi.mobile.canvas
 
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
-import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
@@ -20,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -43,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
+import com.kodosi.mobile.SentFiles
 import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.sessions.SessionFace
@@ -84,7 +84,6 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
     }
     var part by rememberSaveable(sessionId) { mutableStateOf(canvasPart(selected)) }
 
-    // Remembered across config changes so rotation does not re-claim the shared browser viewport.
     var opening by rememberSaveable(sessionId) { mutableStateOf(true) }
     var shelf by rememberSaveable(sessionId) { mutableStateOf(false) }
     var followedShow by rememberSaveable(sessionId) { mutableLongStateOf(canvas?.open?.at ?: 0L) }
@@ -168,8 +167,7 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
             try {
                 model.runAction {
                     for (uri in uris) {
-                        val file = readPickedFile(context, uri)
-                        model.canvas.attach(sessionId, file.first, file.second)?.let {
+                        SentFiles.withCopy(context, uri) { model.canvas.attach(sessionId, it.absolutePath) }?.let {
                             selected = it
                             part = "files"
                             model.preferences.canvasPart(sessionId, "files", true)
@@ -188,11 +186,11 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
         opening = false
         if (initialKey == "browser" && canvas?.browser == null && session?.canControl == true) wakeBrowser()
     }
-    LaunchedEffect(part) {
+    SideEffect(part) {
         if (part == "files") model.video.forget(sessionId)
     }
     DisposableEffect(sessionId) { onDispose { model.video.forget(sessionId) } }
-    LaunchedEffect(canvas?.open, canvas?.change) {
+    SideEffect(canvas?.open, canvas?.change) {
         session?.let { terminal ->
             model.canvas.newShow(terminal)?.let { show ->
                 if (show.at > followedShow) {
@@ -206,8 +204,7 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
             model.canvas.saw(terminal)
         }
     }
-    // Pin the fallback file in selected so edits to other files do not switch the active view.
-    LaunchedEffect(item?.key) { item?.let { selected = it.key } }
+    SideEffect(item?.key) { item?.let { selected = it.key } }
     val parts = listOfNotNull(
         if (!canvas?.items.isNullOrEmpty() && "files" !in closed) {
             "files" to DockItem(stringResource(R.string.files), AppSymbol.STACK, canvas.items.size)
@@ -237,7 +234,9 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
             }
         }, actions = {
             Box {
-                ActionIcon(AppSymbol.ADD, R.string.add_to_canvas, { adding = true }, enabled = !working, open = adding)
+                ActionIcon(AppSymbol.DOC_ADD, R.string.add_to_canvas, {
+                    adding = true
+                }, enabled = !working, open = adding)
                 KodosiMenu(adding, onDismissRequest = { adding = false }) {
                     if (!canvas?.items.isNullOrEmpty() && "files" in closed) {
                         KodosiMenuItem(text = { Text(stringResource(R.string.files)) }, onClick = {
@@ -410,7 +409,6 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
     }
 }
 
-// Keep showing the previous revision until the new bytes load so live edits do not reset scroll.
 @Composable
 private fun CanvasFile(
     model: AppModel,
@@ -497,60 +495,6 @@ private fun Picture(bytes: ByteArray, name: String, modifier: Modifier) {
     }
 }
 
-internal suspend fun readPickedFile(context: android.content.Context, uri: Uri): Pair<String, ByteArray> =
-    withContext(Dispatchers.IO) {
-        val name =
-            context.contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                if (!cursor.moveToFirst()) {
-                    null
-                } else {
-                    if (!cursor.isNull(1) &&
-                        cursor.getLong(1) > CanvasStore.MAX_FILE_BYTES
-                    ) {
-                        throw RuntimeFailure(context.getString(R.string.file_too_large))
-                    }
-                    cursor.getString(0)
-                }
-            } ?: "file"
-        val data = context.contentResolver.openInputStream(uri)?.use { input ->
-            val chunks = mutableListOf<ByteArray>()
-            var total = 0
-            while (total <= CanvasStore.MAX_FILE_BYTES) {
-                val chunk = ByteArray(minOf(8192, CanvasStore.MAX_FILE_BYTES + 1 - total))
-                val count = input.read(chunk)
-                if (count < 0) break
-                val received = if (count == 0) {
-                    val single = input.read()
-                    if (single < 0) break
-                    byteArrayOf(single.toByte())
-                } else if (count == chunk.size) {
-                    chunk
-                } else {
-                    chunk.copyOf(count)
-                }
-                chunks += received
-                total += received.size
-            }
-            if (total > CanvasStore.MAX_FILE_BYTES) throw RuntimeFailure(context.getString(R.string.file_too_large))
-            ByteArray(total).also { result ->
-                var offset = 0
-                for (chunk in chunks) {
-                    chunk.copyInto(result, offset)
-                    offset += chunk.size
-                }
-            }
-        }
-            ?: throw RuntimeFailure(context.getString(R.string.file_unavailable))
-        name to data
-    }
-
-/** A name of a file can hold a line break, which would end the line that the agent reads. */
 private fun writtenOut(text: String): String = buildString {
     text.codePoints().forEach { point ->
         val breaks = Character.isISOControl(point) || Character.getType(point) == Character.FORMAT.toInt() ||

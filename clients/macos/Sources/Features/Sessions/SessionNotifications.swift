@@ -65,7 +65,7 @@ final class SessionNotifications {
     }
 
     func alert(_ text: String?, session: RuntimeSession, cue: Cue) {
-        post(title: session.name, body: text, session: session, cue: cue, alert: true)
+        post(heading: nil, body: text, session: session, cue: cue, alert: true)
     }
 
     func withdrawEnded(_ session: RuntimeSession) {
@@ -76,7 +76,7 @@ final class SessionNotifications {
         driver.remove(identifiers: [identifier])
     }
 
-    func post(title: String?, body: String?, session: RuntimeSession, cue: Cue, alert: Bool = false) {
+    func post(heading: String?, body: String?, session: RuntimeSession, cue: Cue, alert: Bool = false) {
         let identifier = identifier(session)
         guard current[session.id]?.incarnationId == session.incarnationId,
               issued.contains(identifier) || issued.count < 256,
@@ -87,10 +87,12 @@ final class SessionNotifications {
         } else {
             alerts.remove(identifier)
         }
+        let heading = nonEmpty(heading).flatMap { $0 == session.name ? nil : $0 }
+        let body = nonEmpty(body)
         let content = UNMutableNotificationContent()
-        content.title = nonEmpty(title) ?? String(localized: "Session")
-        content.subtitle = session.otherComputer ?? ""
-        content.body = nonEmpty(body) ?? session.name
+        content.title = String(session.name.prefix(1024))
+        content.subtitle = [body == nil ? nil : heading, session.otherComputer].compactMap(\.self).joined(separator: " · ")
+        content.body = body ?? heading ?? ""
         content.sound = cue == .sound ? .default : nil
         content.interruptionLevel = cue == .list ? .passive : .active
         content.threadIdentifier = session.hostDeviceId ?? ""

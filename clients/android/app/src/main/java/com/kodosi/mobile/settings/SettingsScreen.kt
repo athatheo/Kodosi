@@ -1,13 +1,14 @@
 package com.kodosi.mobile.settings
 
-import android.app.Activity
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +31,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,6 +48,7 @@ import com.kodosi.mobile.AppLanguage
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.BarLayout
 import com.kodosi.mobile.BuildConfig
+import com.kodosi.mobile.EpaperMaker
 import com.kodosi.mobile.Place
 import com.kodosi.mobile.R
 import com.kodosi.mobile.RestPlaces
@@ -52,6 +56,8 @@ import com.kodosi.mobile.account.AppLock
 import com.kodosi.mobile.account.Device
 import com.kodosi.mobile.account.DeviceCode
 import com.kodosi.mobile.machines.computerKind
+import com.kodosi.mobile.machines.computerSymbol
+import com.kodosi.mobile.notes.BooxPen
 import com.kodosi.mobile.sessions.TerminalPreview
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
@@ -82,18 +88,17 @@ import com.kodosi.mobile.ui.TextEntryDialog
 import com.kodosi.mobile.ui.TileTint
 import com.kodosi.mobile.ui.canScanCodes
 import com.kodosi.mobile.ui.raised
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun SettingsScreen(
     model: AppModel,
     back: (() -> Unit)?,
-    // A narrow window opens My notes from its bar, and has the setting of that bar here.
     narrow: Boolean,
     rest: List<Place>,
     count: (Place) -> Int,
     open: (Place) -> Unit,
-    notes: () -> Unit,
     friends: () -> Unit,
     licenses: () -> Unit,
     computer: (String) -> Unit
@@ -102,9 +107,13 @@ internal fun SettingsScreen(
     val people by model.people.state.collectAsStateWithLifecycle()
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val notificationIssue by model.push.issue.collectAsStateWithLifecycle()
+    val launchers = account.computers.map { model.launcher(it.deviceId) }
+    val launched = launchers.map { launcher ->
+        key(launcher.computer) { launcher.state.collectAsStateWithLifecycle().value }
+    }
     val colors = KodosiTheme.colors
     val context = LocalContext.current
-    val activity = context as Activity
+    val activity = LocalActivity.current ?: return
     val scope = rememberCoroutineScope()
     val camera = remember(context) { canScanCodes(context) }
     var signOut by remember { mutableStateOf(false) }
@@ -119,7 +128,20 @@ internal fun SettingsScreen(
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         model.updatePush(force = true)
     }
-    LaunchedEffect(account.deletionPage) {
+    LaunchedEffect(launchers) {
+        launchers.forEach { launcher ->
+            launch {
+                try {
+                    launcher.agents()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Without an answer the page shows nothing of that computer's agents.
+                }
+            }
+        }
+    }
+    SideEffect(account.deletionPage) {
         account.deletionPage?.let {
             links.open(it)
             model.account.openedDeletionPage()
@@ -151,7 +173,7 @@ internal fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                AppIcon(AppSymbol.LOCK, Modifier.size(11.dp))
+                                AppIcon(AppSymbol.LOCK, Modifier.size(11.dp), solid = true)
                                 Text(
                                     stringResource(R.string.encrypted_end_to_end),
                                     style = KodosiType.footnote,
@@ -173,15 +195,6 @@ internal fun SettingsScreen(
             }
             item {
                 ListGroup {
-                    if (!narrow) {
-                        ListButton(notes) {
-                            ListLine(stringResource(R.string.my_notes), leading = {
-                                IconTile(Place.NOTES.symbol, Place.NOTES.tint)
-                            }) {
-                                AppIcon(AppSymbol.FORWARD, Modifier.size(10.dp), tint = colors.inkFaint)
-                            }
-                        }
-                    }
                     ListButton(friends) {
                         ListLine(stringResource(R.string.friends), leading = {
                             IconTile(AppSymbol.FRIENDS, TileTint.blue)
@@ -203,7 +216,7 @@ internal fun SettingsScreen(
                                 R.string.start_fresh_wait,
                                 java.text.DateFormat.getDateTimeInstance().format(java.util.Date(reset.readyAtMs))
                             ),
-                            leading = { IconTile(AppSymbol.LOCK, TileTint.amber) }
+                            leading = { IconTile(AppSymbol.WARNING, TileTint.amber) }
                         ) {
                             KodosiButton(
                                 stringResource(R.string.stop_reset),
@@ -226,7 +239,7 @@ internal fun SettingsScreen(
                                 ListLine(
                                     device.label,
                                     subtitle = computerKind(power, device.deviceId in account.onlineHosts),
-                                    leading = { IconTile(AppSymbol.COMPUTER, TileTint.graphite) }
+                                    leading = { IconTile(computerSymbol(power.system), TileTint.graphite) }
                                 ) {
                                     if (power.busy != null) {
                                         Text(
@@ -253,7 +266,7 @@ internal fun SettingsScreen(
                                         when {
                                             device.recoveryKey -> AppSymbol.KEY
                                             device.deviceId == account.selfDeviceId -> AppSymbol.PHONE
-                                            else -> AppSymbol.COMPUTER
+                                            else -> AppSymbol.PAIR
                                         },
                                         if (device.recoveryKey) TileTint.amber else TileTint.graphite
                                     )
@@ -271,7 +284,7 @@ internal fun SettingsScreen(
                         ListLine(
                             request.deviceLabel,
                             subtitle = stringResource(R.string.waiting_for_approval),
-                            leading = { IconTile(AppSymbol.PHONE, TileTint.blue) }
+                            leading = { IconTile(AppSymbol.PAIR, TileTint.blue) }
                         ) {
                             KodosiButton(
                                 stringResource(R.string.approve),
@@ -282,7 +295,7 @@ internal fun SettingsScreen(
                     }
                     ListButton({ approving = true }) {
                         ListLine(stringResource(R.string.add_device), leading = {
-                            IconTile(AppSymbol.ADD, TileTint.blue)
+                            IconTile(AppSymbol.PAIR, TileTint.blue)
                         }) {
                             AppIcon(AppSymbol.FORWARD, Modifier.size(10.dp), tint = colors.inkFaint)
                         }
@@ -326,6 +339,50 @@ internal fun SettingsScreen(
                             model.preferences.update { it.copy(appearance = listOf("system", "light", "dark")[index]) }
                         }
                     }
+                    ListLine(stringResource(R.string.app_font), leading = {
+                        IconTile(AppSymbol.TEXT_FORMAT, TileTint.graphite)
+                    }) {
+                        SegmentedPill(
+                            listOf(
+                                SegmentOption(stringResource(R.string.system_font)),
+                                SegmentOption(stringResource(R.string.app_name))
+                            ),
+                            if (preferences.appFont == "kodosi") 1 else 0
+                        ) { index ->
+                            model.preferences.update { it.copy(appFont = listOf("system", "kodosi")[index]) }
+                        }
+                    }
+                    ListLine(
+                        stringResource(R.string.epaper_display),
+                        subtitle = EpaperMaker.device?.takeIf { preferences.epaper == "automatic" }?.let {
+                            stringResource(R.string.epaper_found, it.title)
+                        },
+                        leading = { IconTile(AppSymbol.DISPLAY, TileTint.graphite) }
+                    ) {
+                        SegmentedPill(
+                            listOf(
+                                SegmentOption(stringResource(R.string.automatic)),
+                                SegmentOption(stringResource(R.string.on)),
+                                SegmentOption(stringResource(R.string.off))
+                            ),
+                            when (preferences.epaper) {
+                                "on" -> 1
+                                "off" -> 2
+                                else -> 0
+                            }
+                        ) { index ->
+                            model.preferences.update { it.copy(epaper = listOf("automatic", "on", "off")[index]) }
+                        }
+                    }
+                    if (BooxPen.available) {
+                        SwitchRow(
+                            stringResource(R.string.boox_fast_pen),
+                            preferences.booxFastPen,
+                            { on -> model.preferences.update { it.copy(booxFastPen = on) } },
+                            leading = { IconTile(AppSymbol.PENCIL, TileTint.graphite) },
+                            subtitle = stringResource(R.string.boox_fast_pen_description)
+                        )
+                    }
                     ListLine(stringResource(R.string.size), leading = {
                         IconTile(AppSymbol.TEXT_SIZE, TileTint.teal)
                     }) {
@@ -345,7 +402,7 @@ internal fun SettingsScreen(
                         }
                     }
                     ListLine(stringResource(R.string.title), leading = {
-                        IconTile(AppSymbol.TEXT, TileTint.blue)
+                        IconTile(AppSymbol.TITLE, TileTint.blue)
                     }) {
                         SegmentedPill(
                             listOf(
@@ -361,10 +418,13 @@ internal fun SettingsScreen(
                         stringResource(R.string.keep_screen_on),
                         preferences.keepScreenOn,
                         { on -> model.preferences.update { it.copy(keepScreenOn = on) } },
-                        leading = { IconTile(AppSymbol.SUN, TileTint.amber) },
+                        leading = { IconTile(AppSymbol.AWAKE, TileTint.amber) },
                         subtitle = stringResource(R.string.while_session_open)
                     )
                 }
+            }
+            if (launched.any { state -> state.agents.any { it.chat } }) {
+                item { AgentViews(model, launchers, launched) }
             }
             item {
                 val canLock = AppLock.canLock(activity)
@@ -382,11 +442,11 @@ internal fun SettingsScreen(
             item {
                 ListGroup(title = stringResource(R.string.documents)) {
                     val viewers = listOf(
-                        Triple("docx", R.string.document_viewer, AppSymbol.FILE),
+                        Triple("docx", R.string.document_viewer, AppSymbol.LIVE_DOC),
                         Triple("xlsx", R.string.sheet_viewer, AppSymbol.SHEET),
                         Triple("pptx", R.string.presentation_viewer, AppSymbol.PRESENTATION),
                         Triple("pdf", R.string.pdf_viewer, AppSymbol.FILE),
-                        Triple("text", R.string.text_viewer, AppSymbol.COMPOSE)
+                        Triple("text", R.string.text_viewer, AppSymbol.ALIGN)
                     )
                     viewers.forEachIndexed { index, (kind, label, symbol) ->
                         SwitchRow(
@@ -419,10 +479,10 @@ internal fun SettingsScreen(
                     }
                     SwitchRow(stringResource(R.string.document_pages), preferences.documentPages, { on ->
                         model.preferences.update { it.copy(documentPages = on) }
-                    }, leading = { IconTile(AppSymbol.FILE, TileTint.teal) })
+                    }, leading = { IconTile(AppSymbol.PAGES, TileTint.teal) })
                     SwitchRow(stringResource(R.string.document_dark), preferences.documentDark, { on ->
                         model.preferences.update { it.copy(documentDark = on) }
-                    }, leading = { IconTile(AppSymbol.APPEARANCE, TileTint.graphite) })
+                    }, leading = { IconTile(AppSymbol.MOON, TileTint.graphite) })
                 }
             }
             if (narrow) {
@@ -455,7 +515,14 @@ internal fun SettingsScreen(
                 }
             }
             item {
-                ListGroup(title = stringResource(R.string.notifications)) {
+                ListGroup(
+                    title = stringResource(R.string.notifications),
+                    footer = if (EpaperMaker.device == EpaperMaker.BOOX) {
+                        stringResource(R.string.boox_notifications)
+                    } else {
+                        null
+                    }
+                ) {
                     SwitchRow(
                         stringResource(R.string.notifications),
                         preferences.notifications,
@@ -513,7 +580,7 @@ internal fun SettingsScreen(
                 ListGroup(title = stringResource(R.string.about)) {
                     ListLine(
                         stringResource(R.string.version),
-                        leading = { IconTile(AppSymbol.INFO, TileTint.blue) }
+                        leading = { IconTile(AppSymbol.ABOUT, TileTint.blue) }
                     ) { Text(BuildConfig.VERSION_NAME, style = KodosiType.body, color = colors.inkMuted) }
                     ListButton(licenses) {
                         ListLine(stringResource(R.string.licenses), leading = {
@@ -523,9 +590,9 @@ internal fun SettingsScreen(
                         }
                     }
                     listOf(
-                        Triple(R.string.privacy_policy, AppSymbol.LOCK, "https://kodosi.com/privacy"),
+                        Triple(R.string.privacy_policy, AppSymbol.SHIELD_LOCK, "https://kodosi.com/privacy"),
                         Triple(R.string.terms_of_use, AppSymbol.TEXT, "https://kodosi.com/terms"),
-                        Triple(R.string.support, AppSymbol.CHAT, "https://kodosi.com/support")
+                        Triple(R.string.support, AppSymbol.SUPPORT, "https://kodosi.com/support")
                     ).forEachIndexed { index, (label, symbol, address) ->
                         ListButton({ links.open(address) }) {
                             ListLine(stringResource(label), leading = {
@@ -541,7 +608,7 @@ internal fun SettingsScreen(
                 if (account.deleting) {
                     ListGroup {
                         ListLine(stringResource(R.string.confirm_account_deletion), leading = {
-                            IconTile(AppSymbol.LOCK, TileTint.red)
+                            IconTile(AppSymbol.TRASH, TileTint.red)
                         }) {
                             KodosiTextButton(onClick = model.account::cancelDeletion) {
                                 Text(stringResource(R.string.cancel))
@@ -600,7 +667,7 @@ internal fun SettingsScreen(
             extra = if (camera) {
                 {
                     KodosiTextButton(onClick = { scanning = true }) {
-                        AppIcon(AppSymbol.QR_CODE, tint = colors.accent)
+                        AppIcon(AppSymbol.SCAN, tint = colors.accent)
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.scan_code))
                     }
@@ -719,7 +786,7 @@ internal fun SettingsScreen(
                 KodosiTextButton(onClick = {
                     val clip = ClipData.newPlainText(keyLabel, key)
                     clip.description.extras =
-                        PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                        PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                 }) { Text(stringResource(R.string.copy)) }
             },

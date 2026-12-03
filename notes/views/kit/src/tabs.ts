@@ -1,8 +1,6 @@
-// The index tabs on the page's edge: Days, the person's own pages, and a plus button that offers new pages.
-
 import { type Kind, MOST_PAGES, type PageEntry } from "@notes/contract";
 import { say } from "@notes/words";
-import { button, iconButton, make } from "./dom";
+import { arrange, button, iconButton, make } from "./dom";
 
 export const DAYS = "days";
 
@@ -16,7 +14,10 @@ export class Tabs {
   readonly menu = make("div", "menu");
   private readonly list = make("div", "tablist");
   private readonly add = iconButton("tab add", "plus", say("New page"));
+  private readonly made = new Map<string, HTMLButtonElement>();
   private picked = "";
+  private pages: readonly PageEntry[] = [];
+  private suggestions: readonly string[] = [];
 
   private readonly hooks: Hooks;
 
@@ -34,48 +35,66 @@ export class Tabs {
       if (tab?.dataset.tab) this.hooks.picked(tab.dataset.tab);
     });
     this.list.addEventListener("keydown", (event) => this.step(event));
+    this.menu.addEventListener("beforetoggle", (event) => {
+      if (event.newState === "open") this.offer();
+    });
   }
 
   draw(pages: readonly PageEntry[], picked: string, suggestions: readonly string[]): void {
+    [this.pages, this.suggestions] = [pages, suggestions];
     const focused =
       document.activeElement instanceof HTMLElement
         ? document.activeElement.dataset.tab
         : undefined;
-    const tab = (id: string, name: string, apart: boolean) => {
-      const element = button("tab", name);
-      element.dataset.tab = id;
-      element.setAttribute("role", "tab");
-      element.setAttribute("aria-selected", String(id === picked));
-      element.tabIndex = id === picked ? 0 : -1;
-      element.classList.toggle("apart", apart);
-      return element;
-    };
-    this.list.replaceChildren(
-      tab(DAYS, say("Days"), false),
+    const tabs = [
+      this.tab(DAYS, say("Days"), false),
       ...pages.map((page, at) =>
-        tab(
+        this.tab(
           page.id,
           page.name.trim() || say("New page"),
           page.kind === "copy" && pages[at - 1]?.kind !== "copy",
         ),
       ),
-    );
-    if (focused) this.tab(focused)?.focus();
-    // With many pages the tabs scroll, and a page that the person just made may be out of sight.
+    ];
+    const kept = new Set(tabs);
+    for (const [id, tab] of this.made) {
+      if (!kept.has(tab)) this.made.delete(id);
+    }
+    for (const tab of tabs) {
+      const chosen = tab.dataset.tab === picked;
+      tab.setAttribute("aria-selected", String(chosen));
+      tab.tabIndex = chosen ? 0 : -1;
+    }
+    arrange(this.list, tabs);
+    if (focused && document.activeElement !== this.made.get(focused))
+      this.made.get(focused)?.focus();
     if (picked !== this.picked)
-      this.tab(picked)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      this.made.get(picked)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     this.picked = picked;
-    this.offer(pages, suggestions);
+    if (this.menu.matches(":popover-open")) this.offer();
   }
 
-  private tab(id: string): HTMLElement | undefined {
-    return [...this.list.children].find(
-      (tab): tab is HTMLElement => tab instanceof HTMLElement && tab.dataset.tab === id,
-    );
+  rename(id: string, name: string): void {
+    this.pages = this.pages.map((page) => (page.id === id ? { ...page, name } : page));
+    const tab = this.made.get(id);
+    if (tab) tab.textContent = name.trim() || say("New page");
   }
 
-  /** Fills the plus menu: pages named after the person's projects, an empty page, and a Prompts page. */
-  private offer(pages: readonly PageEntry[], suggestions: readonly string[]): void {
+  private tab(id: string, name: string, apart: boolean): HTMLButtonElement {
+    let tab = this.made.get(id);
+    if (!tab) {
+      tab = button("tab");
+      tab.dataset.tab = id;
+      tab.setAttribute("role", "tab");
+      this.made.set(id, tab);
+    }
+    if (tab.textContent !== name) tab.textContent = name;
+    tab.classList.toggle("apart", apart);
+    return tab;
+  }
+
+  private offer(): void {
+    const { pages, suggestions } = this;
     if (pages.length >= MOST_PAGES) {
       this.menu.replaceChildren(
         make(
@@ -120,6 +139,6 @@ export class Tabs {
     if (!next?.dataset.tab) return;
     event.preventDefault();
     this.hooks.picked(next.dataset.tab);
-    this.tab(next.dataset.tab)?.focus();
+    this.made.get(next.dataset.tab)?.focus();
   }
 }

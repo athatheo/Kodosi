@@ -9,23 +9,22 @@ WebEngineView {
 
     property bool up: false
     property bool attached: false
-    property bool ready: false
-
-    signal lowerRequested
+    final property bool ready: false
+    final property double notebook: 0
 
     readonly property string host: `
         new QWebChannel(qt.webChannelTransport, ({ objects: { page } }) => {
           const host = window.notesView.hosted(
             {
-              frame: "desk", theme: page.look, language: page.language, scale: page.scale,
-              ready: () => page.ready(), close: () => page.close(), copy: (text) => page.copy(text),
+              theme: page.look, language: page.language, scale: page.scale,
+              ready: () => page.ready(), copy: (text) => page.copy(text),
             },
             (frame) => page.sent(frame),
           );
           page.received.connect(host.deliver);
           page.raised.connect(host.show);
           page.lowered.connect(host.hide);
-          page.reopened.connect(() => { host.hide(); host.show(); });
+          page.reopened.connect(host.reopen);
           page.lookChanged.connect(() => host.restyle(page.look));
           page.scaleChanged.connect(() => host.rescale(page.scale));
           page.started();
@@ -33,7 +32,6 @@ WebEngineView {
 
     url: "kodosi-notes://view/index.html"
     profile: Models.CanvasWeb.viewProfile
-    backgroundColor: "transparent"
     webChannel: channel
     userScripts.collection: [{
         name: "channel",
@@ -50,6 +48,7 @@ WebEngineView {
     settings.screenCaptureEnabled: false
     settings.webRTCPublicInterfacesOnly: true
 
+    Component.onCompleted: root.notebook = Models.Notes.notebook
     onUpChanged: {
         if (!root.attached)
             return;
@@ -105,13 +104,10 @@ WebEngineView {
         signal reopened()
 
         function sent(frame: string): void {
-            Models.Notes.send(frame);
+            Models.Notes.send(root.notebook, frame);
         }
         function ready(): void {
             root.ready = true;
-        }
-        function close(): void {
-            root.lowerRequested();
         }
         function copy(text: string): void {
             Models.DesktopFiles.copyText(text);
@@ -125,7 +121,7 @@ WebEngineView {
         WebChannel.id: "page"
     }
     Connections {
-        function onReceived(frame) {
+        function onReceived(frame: string) {
             bridge.received(frame);
         }
         function onLost() {

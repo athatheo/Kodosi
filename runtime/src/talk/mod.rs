@@ -1,0 +1,472 @@
+mod answers;
+mod clock;
+mod cue;
+mod ear;
+mod ears;
+mod fillers;
+mod floor;
+mod judge;
+mod mel;
+mod pause;
+mod reach;
+mod script;
+mod spoken;
+mod voice;
+
+use std::path::Path;
+
+use tokio::{
+    sync::mpsc,
+    time::{Duration, Instant},
+};
+
+pub(crate) use ears::Microphone;
+pub(crate) use floor::Phase;
+pub(crate) use script::Heard;
+pub use voice::{RATE, Sound, Speaker};
+
+use crate::{
+    dosi::DosiItem,
+    protocol::{Talk as Shown, TalkPhase},
+};
+use answers::{Answers, Reply};
+use clock::Clock;
+use cue::Cue;
+use ears::Ears;
+use fillers::{FAREWELL, NOT_SENT};
+use floor::{Action, Floor};
+use pause::{Pause, Step};
+use reach::Reach;
+use voice::Voice;
+
+/// A forgotten talk must not keep the microphone.
+const IDLE: Duration = Duration::from_mins(10);
+const CLOSING: Duration = Duration::from_secs(3);
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Words<'a> {
+    pub done: &'a str,
+    pub pending: &'a str,
+    pub from: f64,
+    pub to: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum News {
+    Waits,
+    Done,
+    Failed,
+}
+
+#[derive(Debug)]
+pub(crate) enum Message {
+    Heard(ears::Heard),
+    Unsaid { sentence: Option<u64>, why: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Do {
+    Send {
+        text: String,
+        heard: Option<Heard>,
+        continues: bool,
+        told: Vec<String>,
+    },
+    Answer {
+        item: String,
+        option: String,
+    },
+    Cut {
+        turn: String,
+    },
+    Finish {
+        last: bool,
+    },
+    Reach,
+    Show,
+    Close,
+    End(String),
+}
+
+pub(crate) struct Talk {
+    floor: Floor,
+    pause: Pause,
+    ears: Ears,
+    voice: Voice,
+    answers: Answers,
+    shown: Shown,
+    active: Instant,
+    closing: Option<Instant>,
+    reach: Reach,
+    clock: Clock,
+}
+
+impl Talk {
+    pub(crate) fn start(
+        models: &Path,
+        speaker: Speaker,
+        messages: &mpsc::UnboundedSender<Message>,
+    ) -> Self {
+        let heard = messages.clone();
+        let unsaid = messages.clone();
+        let voice = Voice::start(models, speaker, move |sentence, why| {
+            drop(unsaid.send(Message::Unsaid { sentence, why }));
+        });
+        Self {
+            floor: Floor::default(),
+            pause: Pause::default(),
+            ears: Ears::start(models, move |sound| {
+                drop(heard.send(Message::Heard(sound)));
+            }),
+            voice,
+            answers: Answers::default(),
+            shown: Shown {
+                phase: TalkPhase::Listening,
+                words: String::new(),
+                heard: false,
+                saying: String::new(),
+                low: false,
+            },
+            active: Instant::now(),
+            closing: None,
+            reach: Reach::default(),
+            clock: Clock::default(),
+        }
+    }
+
+    pub(crate) fn microphone(&self) -> Microphone {
+        self.ears.microphone()
+    }
+
+    pub(crate) const fn shown(&self) -> &Shown {
+        &self.shown
+    }
+
+    pub(crate) fn due(&self) -> Option<Instant> {
+        if self.closing.is_some() {
+            return self.closing;
+        }
+        [
+            self.floor.due(),
+            self.pause.due(),
+            self.reach.due(),
+            self.idle_at(),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+    }
+
+    fn idle_at(&self) -> Option<Instant> {
+        if self.shown.phase == TalkPhase::Listening {
+            Some(self.active + IDLE)
+        } else {
+            self.reach.lost_since().map(|since| since + IDLE)
+        }
+    }
+
+    pub(crate) fn end(&mut self, now: Instant) {
+        self.close(false, now);
+    }
+
+    fn close(&mut self, farewell: bool, now: Instant) {
+        if self.closing.is_some() {
+            return;
+        }
+        self.voice.hush();
+        if farewell {
+            self.voice.say(voice::LINE, FAREWELL.to_owned());
+        }
+        self.voice.cue(Cue::Ended);
+        self.closing = Some(now + CLOSING);
+    }
+
+    pub(crate) fn words(&mut self, words: Words<'_>, settled: bool, now: Instant) -> Vec<Do> {
+        if self.closing.is_some() {
+            return Vec::new();
+        }
+        let heard = !words.done.trim().is_empty() || !words.pending.trim().is_empty();
+        if heard {
+            self.active = now;
+        }
+        let mut does = Vec::new();
+        let mut step = None;
+        if !heard || self.floor.takes(words.from, words.to) {
+            let actions = self.floor.words(words.done, words.pending, now);
+            does = self.act(actions, now);
+            if heard {
+                step = self.pause.words(self.floor.told(), now);
+            }
+        }
+        if settled {
+            step = self.pause.final_words();
+        }
+        does.extend(self.step(step, now));
+        does
+    }
+
+    pub(crate) fn sounded(&mut self, sentence: u64, ended: bool, now: Instant) -> Vec<Do> {
+        if self.closing.is_some() {
+            return if sentence == voice::CUE && ended {
+                vec![Do::Close]
+            } else {
+                Vec::new()
+            };
+        }
+        if sentence == voice::CUE {
+            return Vec::new();
+        }
+        if !ended
+            && sentence != voice::LINE
+            && let Some(times) = self.clock.sounded(now)
+        {
+            tracing::info!(
+                heard_ms = times.heard.as_millis(),
+                answer_ms = times.answer.as_millis(),
+                voice_ms = times.voice.as_millis(),
+                "the first sound of an answer in a talk with Dosi"
+            );
+        }
+        let actions = if ended {
+            self.floor.played(sentence, now)
+        } else {
+            self.floor.sound_started(sentence)
+        };
+        self.act(actions, now)
+    }
+
+    pub(crate) fn message(&mut self, message: Message, now: Instant) -> Vec<Do> {
+        if self.closing.is_some() {
+            return Vec::new();
+        }
+        match message {
+            Message::Heard(ears::Heard::Ready) => {
+                self.voice.cue(Cue::Ready);
+                vec![Do::Show]
+            }
+            Message::Heard(ears::Heard::Voice(speaks)) => {
+                if !speaks {
+                    self.clock.quiet(ears::STOPS_AFTER, now);
+                }
+                let step = self.pause.voice(speaks, now);
+                let actions = self.floor.voice(speaks, now);
+                let mut does = self.act(actions, now);
+                does.extend(self.step(step, now));
+                does
+            }
+            Message::Heard(ears::Heard::Finished(finished)) => {
+                let finished = finished && !self.floor.unfinished();
+                let step = self.pause.judged(finished, self.floor.told(), now);
+                self.step(step, now)
+            }
+            Message::Unsaid {
+                sentence: Some(sentence),
+                ..
+            } => {
+                let actions = self.floor.failed(sentence, now);
+                self.act(actions, now)
+            }
+            Message::Heard(ears::Heard::Failed(why))
+            | Message::Unsaid {
+                sentence: None,
+                why,
+            } => vec![Do::End(why)],
+        }
+    }
+
+    pub(crate) fn session_news(&mut self, session: &str, news: News, now: Instant) {
+        if self.closing.is_none() {
+            self.floor.news(&fillers::session(session, news), now);
+        }
+    }
+
+    pub(crate) fn item(&mut self, item: &DosiItem, now: Instant) -> Vec<Do> {
+        let replies = self.answers.item(item);
+        self.hear(replies, now)
+    }
+
+    pub(crate) fn settle(&mut self, unfinished: impl Fn(&str) -> bool, now: Instant) -> Vec<Do> {
+        let replies = self.answers.settle(unfinished);
+        self.hear(replies, now)
+    }
+
+    pub(crate) fn sent(&mut self, turn: Option<&str>, now: Instant) -> Vec<Do> {
+        let Some(turn) = turn else {
+            let actions = self.floor.unsent(NOT_SENT, now);
+            return self.act(actions, now);
+        };
+        self.floor.sent(turn);
+        self.answers.expect(turn);
+        Vec::new()
+    }
+
+    pub(crate) fn tick(&mut self, taken: impl Fn(&str) -> bool, now: Instant) -> Vec<Do> {
+        if let Some(at) = self.closing {
+            return if now >= at {
+                vec![Do::Close]
+            } else {
+                Vec::new()
+            };
+        }
+        let reached = self.floor.awaits().is_none_or(taken);
+        let tries = self.reach.follow(reached, now);
+        if self.idle_at().is_some_and(|at| now >= at) {
+            self.close(false, now);
+            return Vec::new();
+        }
+        let actions = self.floor.tick(reached, now);
+        let mut does = self.act(actions, now);
+        if tries {
+            does.push(Do::Reach);
+        }
+        let step = self.pause.tick(now);
+        does.extend(self.step(step, now));
+        does
+    }
+
+    fn hear(&mut self, replies: Vec<Reply>, now: Instant) -> Vec<Do> {
+        if self.closing.is_some() {
+            return Vec::new();
+        }
+        let mut actions = Vec::new();
+        for reply in replies {
+            actions.extend(match reply {
+                Reply::Text {
+                    turn,
+                    message,
+                    more,
+                    whole,
+                } => {
+                    let mut actions = self.floor.answer_text(&turn, &message, &more, now);
+                    if whole {
+                        actions.extend(self.floor.answer_text_end(&turn, &message));
+                    }
+                    actions
+                }
+                Reply::Step { turn, line } => self.floor.answer_step(&turn, &line, now),
+                Reply::Question { turn, text } => self.floor.answer_question(&turn, &text),
+                Reply::Stopped { turn } => self.floor.answer_stopped(&turn, now),
+                Reply::Ended { turn } => self.floor.answer_ended(&turn, now),
+            });
+        }
+        self.act(actions, now)
+    }
+
+    fn step(&mut self, step: Option<Step>, now: Instant) -> Vec<Do> {
+        match step {
+            Some(Step::Finish { last }) => vec![Do::Finish { last }],
+            Some(Step::End) => {
+                self.ears.new_words();
+                let actions = self.floor.utterance_end(now);
+                self.act(actions, now)
+            }
+            None => Vec::new(),
+        }
+    }
+
+    fn act(&mut self, actions: Vec<Action>, now: Instant) -> Vec<Do> {
+        let mut does = Vec::new();
+        let before = self.shown.clone();
+        for action in actions {
+            match action {
+                Action::Send {
+                    text,
+                    heard,
+                    continues,
+                    told,
+                } => {
+                    self.clock.sent(now);
+                    self.pause.sent(continues, now);
+                    let option = self.answers.asked().and_then(|asked| {
+                        let option = answers::chosen(&text, &asked.options)?;
+                        Some((asked.item.clone(), option.to_owned()))
+                    });
+                    does.push(match option {
+                        Some((item, option)) => Do::Answer { item, option },
+                        None => Do::Send {
+                            text,
+                            heard,
+                            continues,
+                            told,
+                        },
+                    });
+                }
+                Action::Cut { turn } => does.push(Do::Cut { turn }),
+                Action::Say { sentence, text } => {
+                    self.clock.said(now);
+                    self.voice.say(sentence, text);
+                }
+                Action::Fill { text } => {
+                    let said = ear::say(&[ear::Piece {
+                        text: &text,
+                        code: false,
+                    }]);
+                    self.voice.say(voice::LINE, said);
+                    self.active = now;
+                }
+                Action::Hush => {
+                    self.voice.hush();
+                    self.shown.saying.clear();
+                    self.shown.low = false;
+                }
+                Action::Low(low) => self.shown.low = low,
+                Action::Cue(cue) => self.voice.cue(cue),
+                Action::Bye => self.close(true, now),
+                Action::Show(phase) => {
+                    self.shown.phase = match phase {
+                        Phase::Listening => TalkPhase::Listening,
+                        Phase::Thinking => TalkPhase::Thinking,
+                        Phase::Speaking => TalkPhase::Speaking,
+                    };
+                    if phase != Phase::Speaking {
+                        self.shown.saying.clear();
+                    }
+                }
+                Action::Words { text, done } => {
+                    self.shown.heard = done;
+                    if !done || !text.is_empty() {
+                        self.shown.words = text;
+                    } else if !before.heard {
+                        self.shown.words.clear();
+                    }
+                }
+                Action::Saying(text) => self.shown.saying = text,
+            }
+        }
+        if self.shown != before {
+            self.active = now;
+            does.push(Do::Show);
+        }
+        does
+    }
+}
+
+pub(crate) fn told_note(told: &[String]) -> String {
+    let lines: Vec<String> = told.iter().map(|line| format!("\"{line}\"")).collect();
+    format!(
+        "(Kodosi's voice told the person since their last message: {})",
+        lines.join(" ")
+    )
+}
+
+pub(crate) const CONTINUES: &str = "(The person went on speaking before you answered. Their last \
+    message and this one are one message: answer them together.)";
+
+pub(crate) fn heard_note(heard: &Heard) -> String {
+    match (heard.heard.is_empty(), &heard.cut_off) {
+        (true, Some(cut_off)) => format!(
+            "(The person stopped your last answer while the voice said: \"{cut_off}\" They heard \
+             nothing after it.)"
+        ),
+        (false, Some(cut_off)) => format!(
+            "(The person stopped your last answer. They heard: \"{}\" The voice was at: \
+             \"{cut_off}\" They heard nothing after it.)",
+            heard.heard
+        ),
+        (false, None) => format!(
+            "(The person spoke over the end of your last answer. They heard: \"{}\")",
+            heard.heard
+        ),
+        (true, None) => "(The person stopped your last answer before they heard it.)".to_owned(),
+    }
+}

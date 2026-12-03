@@ -5,6 +5,7 @@ import SwiftUI
 struct TerminalSection: View {
     @Environment(AppModel.self) private var model
     @AppStorage(ThemePreference.storageKey) private var themePreference = ThemePreference.system.rawValue
+    @AppStorage(AppFont.storageKey) private var appFont = AppFont.system.rawValue
     @AppStorage(TerminalAppearance.TextSize.storageKey) private var textSize = TerminalAppearance.TextSize.standard.rawValue
     @AppStorage(SummaryFirst.storageKey) private var summaryFirst = false
     @AppStorage(ScreenAwake.storageKey) private var keepScreenOn = false
@@ -16,7 +17,7 @@ struct TerminalSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             TerminalPreview(family: TerminalAppearance.fontFamily, size: CGFloat(size.points), lineHeight: 1.1, blinks: false)
-            ListGroup(footer: "Larger text gives a terminal fewer columns while you type in it here.") {
+            ListGroup(footer: "Larger text fits fewer characters on each line.") {
                 ListRow(String(localized: "Appearance"), symbol: .appearance, tint: TileTint.graphite) {
                     SegmentedPill(selection: $themePreference, options: [
                         SegmentOption(value: ThemePreference.system.rawValue, title: String(localized: "Auto")),
@@ -24,23 +25,30 @@ struct TerminalSection: View {
                         SegmentOption(value: ThemePreference.dark.rawValue, title: String(localized: "Dark"), symbol: .moon),
                     ], compact: true, identifier: "settings.appearance")
                 }
+                ListRow(String(localized: "App font"), symbol: .textFormat, tint: TileTint.graphite) {
+                    SegmentedPill(selection: $appFont, options: [
+                        SegmentOption(value: AppFont.system.rawValue, title: String(localized: "System")),
+                        SegmentOption(value: AppFont.kodosi.rawValue, title: "Kodosi"),
+                    ], compact: true, identifier: "settings.appFont")
+                }
                 ListRow(String(localized: "Size"), symbol: .textSize, tint: TileTint.teal) {
                     SegmentedPill(selection: $textSize, options: TerminalAppearance.TextSize.allCases.map {
                         SegmentOption(value: $0.rawValue, title: $0.title)
                     }, compact: true, identifier: "settings.terminal.textSize")
                 }
-                ListRow(String(localized: "Title"), symbol: .align, tint: TileTint.blue) {
+                ListRow(String(localized: "Title"), symbol: .title, tint: TileTint.blue) {
                     SegmentedPill(selection: $summaryFirst, options: [
                         SegmentOption(value: false, title: String(localized: "Name")),
                         SegmentOption(value: true, title: String(localized: "Summary")),
                     ], compact: true, identifier: "settings.terminal.title")
                 }
                 SwitchRow(String(localized: "Keep the screen on"), subtitle: String(localized: "While a session is open"),
-                          symbol: .sun, tint: TileTint.amber, isOn: $keepScreenOn)
+                          symbol: .awake, tint: TileTint.amber, isOn: $keepScreenOn)
                     .accessibilityIdentifier("settings.terminal.keepScreenOn")
             }
         }
         .sensoryFeedback(.selection, trigger: themePreference)
+        .sensoryFeedback(.selection, trigger: appFont)
         .sensoryFeedback(.selection, trigger: textSize)
         .sensoryFeedback(.selection, trigger: summaryFirst)
         .onChange(of: textSize) { _, _ in model.sessions.live.restyle() }
@@ -58,7 +66,6 @@ private extension TerminalAppearance.TextSize {
     }
 }
 
-/// The keys of a narrow screen's bar, as a picture of the bar: each key after Sessions opens the choices for it.
 struct BarSection: View {
     @Environment(\.theme) private var theme
     @AppStorage(BarLayout.storageKey) private var layout = BarLayout()
@@ -66,7 +73,6 @@ struct BarSection: View {
     var body: some View {
         ListGroup(title: "Next to Sessions") {
             HStack(spacing: 8) {
-                // Sessions always has the first key, so its picture is no control.
                 face(MainTab.sessions.barKey)
                     .foregroundStyle(theme.colors.inkFaint)
                     .accessibilityLabel(Text(verbatim: MainTab.sessions.title))
@@ -74,7 +80,7 @@ struct BarSection: View {
                     let place = layout.slots[slot]
                     Menu {
                         Picker(selection: Binding(get: { place }, set: { put($0, in: slot) })) {
-                            Label("None", icon: .remove).tag(BarPlace?.none)
+                            Label("None", icon: .empty).tag(BarPlace?.none)
                             ForEach(BarPlace.allCases, id: \.self) { choice in
                                 Label(choice.title, icon: choice.symbol).tag(BarPlace?.some(choice))
                             }
@@ -82,7 +88,7 @@ struct BarSection: View {
                             Text("Next to Sessions")
                         }
                     } label: {
-                        face(place?.barKey ?? .add)
+                        face(place?.barKey ?? .empty)
                     }
                     .buttonStyle(.kodosi(place == nil ? .ghost : .secondary))
                     .accessibilityLabel(Text("Key \(slot + 2)"))
@@ -130,8 +136,8 @@ struct NotificationsSection: View {
         ListGroup(title: "Notifications") {
             SwitchRow(String(localized: "Your sessions"),
                       subtitle: denied ? String(localized: "Turn on notifications for Kodosi in Settings")
-                          : String(localized: "When one waits for you, finishes or fails"),
-                      symbol: .bellBadge, tint: TileTint.orange,
+                          : String(localized: "When an agent needs you, finishes or fails"),
+                      symbol: .bell, tint: TileTint.orange,
                       isOn: Binding(get: { model.push.enabled && !denied }, set: { on in
                           if on, denied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                               openURL(url)

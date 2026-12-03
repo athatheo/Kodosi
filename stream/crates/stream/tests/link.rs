@@ -1,8 +1,3 @@
-//! The video path end to end on a virtual clock: the real packer and its send rules, a link with
-//! a rate limit, a queue and loss, the real unpacker, a viewer app that acknowledges each frame
-//! it gets and decodes what it can, and the real flow control, which alone repairs the picture.
-//! The viewer app never asks for a keyframe here.
-
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     time::{Duration, Instant},
@@ -18,21 +13,15 @@ use stream::{
 const STEP: Duration = Duration::from_micros(250);
 const LENGTH: Duration = Duration::from_secs(15);
 const DATAGRAM: usize = 1162;
-/// What QUIC adds to each datagram.
 const PACKET_BYTES: usize = 40;
 const BURST: f64 = 4.0 * 1200.0;
 const RECEIVE_EVERY: u32 = 20;
 const LIVE_EVERY: u32 = 400;
-/// The bottleneck drops what would wait longer than this.
 const QUEUE: Duration = Duration::from_millis(200);
 const VIEWER: &str = "viewer";
-/// The frames that wait for the viewer's app, and the shards of a flow that wait for the viewer's
-/// runtime while it waits for room there.
 const PIPE: usize = 64;
 const FLOW_SHARDS: usize = 4096;
 const STALL: Duration = Duration::from_secs(2);
-/// The longest the viewer may be without a picture it can decode, and the longest a whole new
-/// screen may take to show.
 const BOUND: Duration = Duration::from_secs(1);
 
 struct Random(u64);
@@ -62,7 +51,6 @@ struct Made {
     bytes: usize,
 }
 
-/// What a decoder holds, from the frames that it got in order.
 #[derive(Default, PartialEq, Eq, Clone, Copy, Debug)]
 enum Holds {
     #[default]
@@ -105,8 +93,6 @@ impl Picture {
     }
 }
 
-/// An encoder that makes a frame for each change of the screen, and a keyframe or an anchor on
-/// a long-term reference when the flow control asks.
 #[derive(Default)]
 struct Encoder {
     newest: u32,
@@ -156,8 +142,6 @@ impl Encoder {
     }
 }
 
-/// Typing, two whole new screens, a scroll at half the link and 60 frames a second, then a still
-/// picture.
 fn script(case: Case) -> Vec<(Duration, usize, bool)> {
     let ms = Duration::from_millis;
     let mut events = Vec::new();
@@ -183,7 +167,6 @@ fn script(case: Case) -> Vec<(Duration, usize, bool)> {
 #[derive(Debug)]
 struct Outcome {
     shown: Vec<Option<Duration>>,
-    /// From the end of the app's stall until it shows the newest frame.
     back: Option<Duration>,
     longest_broken: Duration,
     in_step: bool,
@@ -236,7 +219,6 @@ fn run(case: Case, loss: f64, seed: u64, stall: Option<Duration>) -> Outcome {
         let rtt = case.rtt + free_at.saturating_duration_since(now);
         let mut told = Vec::new();
 
-        // The stream: its live tick, the screen, the encoder.
         if step % LIVE_EVERY == 0 {
             flow.steer(Some(VIEWER), now);
             assert_eq!(flow.hopeless(now), Vec::<String>::new(), "{}", case.name);
@@ -275,7 +257,6 @@ fn run(case: Case, loss: f64, seed: u64, stall: Option<Duration>) -> Outcome {
             made.insert(id, frame);
         }
 
-        // The host's send task: the pacer takes shards as its rate allows, into the bottleneck.
         let earned = pacing as f64 * STEP.as_secs_f64() / 8.0;
         tokens = (tokens + earned).min(BURST);
         while let Some(shard) = packer.next(now) {
@@ -304,14 +285,11 @@ fn run(case: Case, loss: f64, seed: u64, stall: Option<Duration>) -> Outcome {
         while let Some((_, id)) = acks.pop_front_if(|(due, _)| *due <= now) {
             flow.ack(VIEWER, id, now);
         }
-        // Each frame that the viewer cannot have, told to the stream, which repairs at once.
         for id in packer.lost() {
             flow.lost(VIEWER, id, now);
             encoder.repair = flow.ask(now, |_| 0).or(encoder.repair);
         }
 
-        // The viewer: its runtime puts frames together and waits for room in the pipe to the app,
-        // which acknowledges and decodes each frame that it takes.
         while let Some((_, shard)) = wire.pop_front_if(|(due, _)| *due <= now) {
             if queued.len() < FLOW_SHARDS {
                 queued.push_back(shard);
@@ -383,9 +361,6 @@ fn run(case: Case, loss: f64, seed: u64, stall: Option<Duration>) -> Outcome {
     }
 }
 
-/// Without repairs that follow the transport, whole new screens on these links stopped the
-/// picture for good, and lost frames left it stopped. A viewer app that stops taking frames for a
-/// while has the picture back soon after it goes on.
 #[test]
 fn the_viewer_has_a_picture_again_soon_after_whole_new_screens_lost_frames_and_a_stall() {
     let ms = Duration::from_millis;
@@ -421,7 +396,6 @@ fn the_viewer_has_a_picture_again_soon_after_whole_new_screens_lost_frames_and_a
             screen: 30_000,
         },
     ];
-    // A long round trip lets the most frames reach an app before the host takes it as late.
     let satellite = Case {
         name: "satellite, 10 Mbit/s, 300 ms",
         capacity: 10e6,

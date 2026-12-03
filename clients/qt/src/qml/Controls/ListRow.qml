@@ -7,7 +7,6 @@ Item {
 
     property string title: ""
     property string subtitle: ""
-    // A subtitle that the person must read to the end, such as the one thing to do.
     property bool wholeSubtitle: false
     property string iconName: ""
     property color tint: KodosiTheme.accent

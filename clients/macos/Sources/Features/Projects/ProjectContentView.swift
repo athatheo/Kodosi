@@ -40,8 +40,6 @@ private struct ProjectSessions: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @AppStorage(SummaryFirst.storageKey) private var summaryFirst = false
-    @Namespace private var tab
-    @Namespace private var keys
     let projectId: String
     let state: ProjectViewState
     @Bindable var workspace: ProjectWorkspace
@@ -105,7 +103,7 @@ private struct ProjectSessions: View {
                     }
                 }
             } else {
-                ScrollView {
+                SteadyScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("Open a session").appTextStyle(.title).foregroundStyle(theme.colors.ink)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 320), spacing: 12)], alignment: .leading, spacing: 12) {
@@ -114,7 +112,7 @@ private struct ProjectSessions: View {
                                     open(session)
                                 } detail: {
                                     HStack(spacing: 4) {
-                                        DeviceGlyph(label: session.hostLabel).font(scaled: 9, weight: .medium)
+                                        Image(icon: .computer(deps.hostSystem(session.hostDeviceId))).font(scaled: 9, weight: .medium)
                                         SessionActivityText(session: session, fallback: session.hostLabel,
                                                             naming: session.leadingSummary(summaryFirst) != nil)
                                     }
@@ -144,7 +142,7 @@ private struct ProjectSessions: View {
     @ContentBuilder
     private func pair(_ current: RuntimeSession) -> some View {
         let open = workspace.showsCanvas && deps.canvas.showsSomething(current)
-        CanvasStage(canvas: open ? current : nil, look: current.terminalLook, front: current.id, wide: $workspace.canvasWide,
+        CanvasStage(canvas: open ? current : nil, look: current.terminalLook, wide: $workspace.canvasWide,
                     width: $workspace.canvasWidth, tab: tabFrame?.offsetBy(dx: -stageFrame.minX, dy: -stageFrame.minY), always: true,
                     chat: deps.workbench.showsChat(current))
         {
@@ -162,7 +160,7 @@ private struct ProjectSessions: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { stageFrame = $0 }
         .padding([.horizontal, .bottom], 6)
         .environment(\.tileRadius, Radius.xl)
-        .environment(\.canvasPlace, CanvasPlace(flight: keys, open: open ? current.id : nil) { session, section in
+        .environment(\.canvasPlace, CanvasPlace(open: open ? current.id : nil) { session, section in
             deps.canvas.show(section, in: session)
             workspace.selectedTerminal = session.id
             workspace.showsCanvas = true
@@ -172,7 +170,7 @@ private struct ProjectSessions: View {
     private var interactive: Bool {
         let workbench = deps.workbench
         return workbench.section == .projects && workbench.detailsSessionId == nil && workbench.sharingSessionId == nil
-            && !workbench.showsPalette && !workbench.showsHistory && !workbench.showsMachines && !workbench.showsNewProject && !deps.notes.raised
+            && !workbench.showsPalette && !workbench.showsHistory && !workbench.showsMachines && !workbench.showsNewProject
     }
 
     private func tabs(_ sessions: [RuntimeSession], current: RuntimeSession?) -> some View {
@@ -193,10 +191,7 @@ private struct ProjectSessions: View {
                     if selected {
                         TabPill()
                             .terminalScope(session.terminalLook)
-                            .matchedGeometryEffect(id: "tab", in: tab)
-                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frame in
-                                withAnimation(tabFrame == nil ? nil : theme.motion.snappy) { tabFrame = frame }
-                            }
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { tabFrame = $0 }
                     }
                 }
                 .contentShape(Capsule())
@@ -272,20 +267,14 @@ private struct ProjectSessions: View {
     }
 
     private func open(_ session: RuntimeSession) {
-        withAnimation(theme.motion.snappy) {
-            workspace.selectedTerminal = session.id
-        }
+        workspace.selectedTerminal = session.id
         deps.activateSession(session.id, inProject: projectId)
     }
 
     private func befriend(_ member: ProjectMemberEntry) {
-        if let request = deps.people.incoming.first(where: { $0.userId == member.userId }) {
-            deps.people.accept(request)
-            return
-        }
         Task {
             do {
-                try await deps.people.add(member.handle)
+                try await deps.people.befriend(member.handle)
             } catch RuntimeError.refused {
             } catch {
                 state.failure = error.localizedDescription

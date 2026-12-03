@@ -2,11 +2,6 @@ package com.kodosi.mobile.chat
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -38,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,12 +45,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -82,18 +73,18 @@ import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
-import com.kodosi.mobile.ui.ButtonKind
-import com.kodosi.mobile.ui.ButtonSize
-import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiMenu
 import com.kodosi.mobile.ui.KodosiMenuItem
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
+import com.kodosi.mobile.ui.LatestKey
 import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.PersonAvatar
 import com.kodosi.mobile.ui.SelectableWords
 import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.fade
+import com.kodosi.mobile.ui.paperEdge
+import com.kodosi.mobile.ui.rememberEndFollowing
 import com.kodosi.mobile.ui.snappy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -129,7 +120,6 @@ private sealed interface ThreadEntry {
     }
 }
 
-// Suppress entry animations for rows present in the initial snapshot; only animate later arrivals.
 private class Arrived {
     val keys = mutableSetOf<String>()
     private var settled = false
@@ -163,14 +153,10 @@ private fun entries(rows: List<ChatRow>, me: String?, working: Boolean, now: Boo
                 add(ThreadEntry.Person(row, kind, mine, opens = previous == null, closes = true))
             }
 
-            is ChatRow.Kind.Note -> if (kind.note is ChatNote.Compacted) {
+            is ChatRow.Kind.Note if kind.note is ChatNote.Compacted -> {
                 grouped = false
                 anchor = row.id
                 add(ThreadEntry.Compacted(row))
-            } else {
-                if (!grouped) add(ThreadEntry.Head("head.$anchor", row.at, working = false))
-                grouped = true
-                add(ThreadEntry.Agent(row))
             }
 
             else -> {
@@ -210,43 +196,23 @@ internal fun ChatThread(
     hideKeyboard: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = KodosiTheme.colors
-    val scope = rememberCoroutineScope()
     val rows = remember(view.items, view.working) { ChatRow.rows(view.items, view.working) }
     val working = view.state == ChatState.WORKING
     val now = showsNow(view, rows)
     val entries = remember(rows, me, working, now) { entries(rows, me, working, now) }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = entries.size)
-    var following by remember { mutableStateOf(true) }
+    val following = rememberEndFollowing(list, entries.size)
     var tail by remember { mutableIntStateOf(0) }
     val end by rememberUpdatedState(entries.size)
     val newest by rememberUpdatedState(entries.indexOfLast { it is ThreadEntry.Person })
     val arrived = remember { Arrived() }
     val loaded = view.chat != null
     SideEffect { if (loaded) arrived.settle(entries.map { it.key }) }
-    val byPerson = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y > 0f) following = false
-                return Offset.Zero
-            }
-        }
-    }
-    LaunchedEffect(list) {
-        snapshotFlow { list.canScrollForward }.collect { if (!it) following = true }
-    }
-    LaunchedEffect(list) {
-        snapshotFlow { following && list.canScrollForward && !list.isScrollInProgress }.collect {
-            if (it) list.scrollToItem(end)
-        }
-    }
     LaunchedEffect(sent) {
         if (sent == 0) return@LaunchedEffect
-        following = true
+        following.on = true
         list.animateScrollToItem(end)
     }
-    // Pad the bottom of the list so sending a message scrolls it to the top of the viewport,
-    // leaving space for the agent's response to grow below it.
     LaunchedEffect(list) {
         snapshotFlow {
             val info = list.layoutInfo
@@ -286,7 +252,7 @@ internal fun ChatThread(
             }
         }
     ) {
-        LazyColumn(Modifier.fillMaxSize().nestedScroll(byPerson), state = list) {
+        LazyColumn(Modifier.fillMaxSize().nestedScroll(following), state = list) {
             items(entries, key = { it.key }) { entry ->
                 val fresh = remember { arrived.fresh(entry.key) }
                 SideEffect { arrived.keys += entry.key }
@@ -298,7 +264,7 @@ internal fun ChatThread(
                         fadeOutSpec = fade()
                     )
                 ) {
-                    Entry(entry, view, agent, terminals) { following = false }
+                    Entry(entry, view, agent, terminals) { following.on = false }
                 }
             }
             item(key = "tail") {
@@ -308,28 +274,7 @@ internal fun ChatThread(
         if (loaded && rows.isEmpty() && view.state != ChatState.WORKING) {
             AgentMark(agent, 40.dp, Modifier.align(Alignment.Center))
         }
-        val latest by remember { computedStateOf { !following && list.canScrollForward } }
-        val sliding = snappy<IntOffset>()
-        val fading = fade<Float>()
-        AnimatedVisibility(
-            latest,
-            Modifier.align(Alignment.BottomCenter).padding(8.dp),
-            enter = fadeIn(fading) + slideInVertically(sliding) { it / 2 },
-            exit = fadeOut(fading) + slideOutVertically(sliding) { it / 2 }
-        ) {
-            KodosiButton(
-                onClick = {
-                    following = true
-                    scope.launch { list.animateScrollToItem(end) }
-                },
-                kind = ButtonKind.SECONDARY,
-                size = ButtonSize.SMALL
-            ) {
-                AppIcon(AppSymbol.ARROW_DOWN, Modifier.size(11.dp), tint = colors.ink)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.chat_latest))
-            }
-        }
+        LatestKey(following, list, end, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -394,6 +339,8 @@ private fun AgentRow(row: ChatRow, hold: () -> Unit) {
 
         is ChatRow.Kind.Ended -> TurnFoot(kind.end, null)
 
+        is ChatRow.Kind.Pictures -> ShownPictures(kind.pictures, kind.text)
+
         is ChatRow.Kind.Note -> when (val note = kind.note) {
             is ChatNote.Failed -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -418,7 +365,7 @@ private fun AgentRow(row: ChatRow, hold: () -> Unit) {
             }
 
             is ChatNote.Recap -> Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-                AppIcon(AppSymbol.TEXT, Modifier.padding(top = 3.dp).size(12.dp), tint = colors.inkFaint)
+                AppIcon(AppSymbol.TEXT_APPEND, Modifier.padding(top = 3.dp).size(12.dp), tint = colors.inkFaint)
                 Spacer(Modifier.width(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
@@ -440,10 +387,6 @@ private fun AgentRow(row: ChatRow, hold: () -> Unit) {
     }
 }
 
-/**
- * What closes a turn under its last words: the keys that copy the [words] or read them aloud, how
- * the turn ended when it did not just end, and how long it took when that was long.
- */
 @Composable
 private fun TurnFoot(end: ChatRow.End, words: String?) {
     val colors = KodosiTheme.colors
@@ -482,10 +425,8 @@ private fun TurnFoot(end: ChatRow.End, words: String?) {
 
 private val FootHeight = 40.dp
 
-/** The sign of a key stands on the edge of the words in the bubble above it. */
 private val FootKeyInset = (-5).dp
 
-/** The keys under the last words of a turn: one copies the words, and one reads them aloud. */
 @Composable
 private fun MessageKeys(text: String) {
     val context = LocalContext.current
@@ -501,7 +442,8 @@ private fun MessageKeys(text: String) {
             if (reads) AppSymbol.STOP else AppSymbol.SPEAKER,
             if (reads) R.string.stop_reading else R.string.read_aloud,
             { if (reads) MessageReader.stop() else scope.launch { MessageReader.read(context, text) } },
-            face = 30.dp
+            face = 30.dp,
+            solid = reads
         )
     }
 }
@@ -553,12 +495,6 @@ private fun Theirs(entry: ThreadEntry.Person, terminals: MentionSessions, hold: 
     }
 }
 
-/**
- * A message whose long press, once the message is finished, offers to copy it whole as it was
- * written, to select part of it or to read it aloud. Its words are selectable only after Select
- * text, so that a long press on them opens this menu rather than starting a selection. A message
- * without words, such as a hand-off, has nothing to copy.
- */
 @Composable
 internal fun Bubble(
     text: String,
@@ -585,14 +521,13 @@ internal fun Bubble(
     }
     LaunchedEffect(selecting) {
         if (!selecting) return@LaunchedEffect
-        // Selecting needs the container laid out, which it is by the frame after it is composed.
         withFrameNanos {}
         selection.selectAll()
         snapshotFlow { selection.selectedTexts.isEmpty() }.first { it }
         selecting = false
     }
     Box(
-        modifier.widthIn(max = 640.dp).background(fill, shape)
+        modifier.widthIn(max = 640.dp).background(fill, shape).paperEdge(KodosiTheme.colors, shape)
             .semantics(mergeDescendants = true) {
                 if (copies) {
                     customActions = listOf(

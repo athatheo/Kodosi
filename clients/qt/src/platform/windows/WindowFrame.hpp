@@ -8,7 +8,7 @@ class QWindow;
 
 namespace kodosi {
 
-// Create before the window's saved geometry is restored.
+// Created before the window restores its saved geometry.
 class WindowFrame final : public QObject, public QAbstractNativeEventFilter {
     Q_OBJECT
 
@@ -17,6 +17,7 @@ public:
     ~WindowFrame() override;
 
     void setColor(const QColor& color);
+    void setOnTop(bool onTop);
     bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result) override;
 
 private:

@@ -68,16 +68,12 @@ impl EngineApplication {
     }
 }
 
-/// Registers `EngineApplication` as `NSApp`. Must be called on the main thread before anything
-/// else initializes the shared application.
 pub(crate) fn install_application() -> bool {
     let _ = EngineApplication::shared_application();
     MainThreadMarker::new()
         .is_some_and(|main| NSApp(main).isKindOfClass(EngineApplication::class()))
 }
 
-/// Pre-checks that the CEF framework exists in the bundle because `cef::library_loader` panics
-/// when it is missing.
 pub(crate) fn load_framework(helper: bool) -> Option<cef::library_loader::LibraryLoader> {
     let program = std::env::current_exe().ok()?;
     let frameworks = program

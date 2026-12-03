@@ -49,8 +49,6 @@ pub(super) struct Shared {
     saving: bool,
     #[cfg(feature = "host")]
     unsaved: Option<SharedInstructions>,
-    /// The records were lost, so the next read tells whether the conversation lost its
-    /// instructions too.
     #[cfg(feature = "host")]
     offer: bool,
     backoff: Backoff,
@@ -202,10 +200,6 @@ impl Shared {
         self.saving || self.unsaved.is_some()
     }
 
-    /// Whether this computer gives the conversation its own instructions after a read that `found`
-    /// some or none: only when the first read since the records were lost finds none, and the
-    /// person is not sharing new ones. A computer that comes back later then takes what another
-    /// computer brought first instead of replacing it.
     #[cfg(feature = "host")]
     pub(super) const fn offers(&mut self, found: bool) -> bool {
         let offer = self.offer && !found && !self.saving();
@@ -228,6 +222,10 @@ impl Shared {
 
     pub(super) fn backoff(&mut self) -> Duration {
         self.backoff.wait()
+    }
+
+    pub(super) const fn hurry(&mut self) {
+        self.backoff.worked();
     }
 }
 
@@ -279,6 +277,7 @@ fn fit_ask(record: DosiRecord) -> DosiRecord {
         conversation,
         computer,
         context,
+        spoken,
         mut item,
     } = record
     else {
@@ -293,6 +292,7 @@ fn fit_ask(record: DosiRecord) -> DosiRecord {
         conversation,
         computer,
         context: context.map(|context| clip(&context, TOOL_BYTES)),
+        spoken,
         item,
     }
 }

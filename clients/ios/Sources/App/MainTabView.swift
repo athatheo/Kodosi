@@ -3,7 +3,6 @@ import KodosiDesign
 import SwiftUI
 import UIKit
 
-/// A place of the app with pages of its own.
 enum MainTab: Hashable {
     case sessions, projects, dosi, machines, settings
 
@@ -27,7 +26,6 @@ enum MainTab: Hashable {
         }
     }
 
-    /// The key of the place in the bar of a narrow screen.
     var barKey: KodosiIcon {
         switch self {
         case .sessions: .placeSessions
@@ -39,7 +37,6 @@ enum MainTab: Hashable {
     }
 }
 
-/// A key of the bar: a place, My notes, or on a narrow screen the key whose page lists what has no key.
 private enum BarKey: Hashable {
     case place(MainTab)
     case notes
@@ -59,19 +56,17 @@ struct MainTabView: View {
     @State private var settings = NavigationPath()
     @State private var more = NavigationPath()
 
-    /// A narrow bar has room for five keys. A wide screen shows each place.
     private var narrow: Bool {
         !wide
     }
 
     private var keys: [BarKey] {
         guard narrow else {
-            return [.sessions, .projects, .dosi, .machines, .settings].map(BarKey.place)
+            return [.place(.sessions), .place(.projects), .place(.dosi), .notes, .place(.machines), .place(.settings)]
         }
         return [.place(.sessions)] + layout.keyed.map { $0.place.map(BarKey.place) ?? .notes } + [last]
     }
 
-    /// The last key of a narrow bar. Its page lists what has no key, and the places that it lists open over it.
     private var last: BarKey {
         layout.endsWithSettings ? .place(.settings) : .more
     }
@@ -85,9 +80,6 @@ struct MainTabView: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
         .tint(theme.colors.accentStrong)
-        .myNotes(sheet: !narrow || !layout.keyed.contains(.notes))
-        // My notes go down by themselves after a copy, or on Escape. As a place of the bar they then
-        // give way to Sessions, where a copied prompt is going.
         .onChange(of: model.notes.raised) { _, raised in
             if !raised, key == .notes {
                 show(.sessions)
@@ -108,9 +100,16 @@ struct MainTabView: View {
             guard opened else { return }
             show(.settings, pages: [PeopleRoute()])
         }
+        .onChange(of: model.talkWanted, initial: true) { _, wanted in
+            guard wanted else { return }
+            PresentedScreens.close()
+            show(.dosi)
+            if keyed(.dosi) {
+                dosi = NavigationPath()
+            }
+        }
     }
 
-    /// A second touch of the last key goes back to its first page.
     private var chosen: Binding<BarKey> {
         Binding(
             get: { key },
@@ -156,8 +155,6 @@ struct MainTabView: View {
         }
     }
 
-    /// A narrow bar shows the icon alone, and the tab says the name to VoiceOver. A wide screen has
-    /// room for the name.
     @ContentBuilder
     private func mark(_ title: String, _ symbol: KodosiIcon) -> some View {
         if narrow {
@@ -167,7 +164,6 @@ struct MainTabView: View {
         }
     }
 
-    /// The pages of a key. A place with no key opens over the first page of the last key, as a page of its own.
     private func stack(_ key: BarKey, _ path: Binding<NavigationPath>, @ContentBuilder first: () -> some View) -> some View {
         NavigationStack(path: path) {
             first().navigationDestination(for: MainTab.self) { home($0) }
@@ -197,7 +193,6 @@ struct MainTabView: View {
         }
     }
 
-    /// The pages of the last key of a narrow bar.
     private var held: Binding<NavigationPath> {
         layout.endsWithSettings ? $settings : $more
     }
@@ -206,13 +201,10 @@ struct MainTabView: View {
         keys.contains(.place(place))
     }
 
-    /// The count of what waits in the places that the last key of a narrow bar lists.
     private var restCalls: Int {
         layout.rest.compactMap(\.place).reduce(0) { $0 + model.calls($1) }
     }
 
-    /// After the screen's width or the bar's keys change, the place in view keeps its key, or becomes a page of
-    /// the last key. The pages that were open over it do not go with it.
     private func settle() {
         switch key {
         case let .place(place):
@@ -224,7 +216,6 @@ struct MainTabView: View {
         }
     }
 
-    /// Brings a place into view: by its own key, or as a page of a narrow bar's last key.
     private func show(_ place: MainTab) {
         if keyed(place) {
             key = .place(place)
@@ -234,7 +225,6 @@ struct MainTabView: View {
         }
     }
 
-    /// Brings a place into view with these pages open over its first page.
     private func show(_ place: MainTab, pages: [some Hashable]) {
         show(place)
         if keyed(place) {
@@ -246,7 +236,6 @@ struct MainTabView: View {
 }
 
 extension AppModel {
-    /// How many things wait for the person in a place.
     func calls(_ place: MainTab) -> Int {
         switch place {
         case .sessions:
@@ -265,7 +254,6 @@ extension AppModel {
 }
 
 private enum PresentedScreens {
-    /// Restrict dismissal to `.normal` windows so the app lock cover window stays intact.
     static func close() {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         for window in windows where window.windowLevel == .normal && window.rootViewController?.presentedViewController != nil {

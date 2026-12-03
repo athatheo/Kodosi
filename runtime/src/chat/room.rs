@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, VecDeque},
     path::PathBuf,
+    sync::Arc,
     time::Duration,
 };
 
@@ -8,7 +9,7 @@ use base64::Engine as _;
 use bytes::Bytes;
 use serde_json::Value;
 use tokio::{
-    sync::{mpsc, oneshot, watch},
+    sync::{Semaphore, mpsc, oneshot, watch},
     time::Instant,
 };
 
@@ -19,19 +20,16 @@ use super::{
     state::{Chat, ends_of},
 };
 use crate::{
-    canvas::{PIPE_QUEUE, PipeEnds},
-    terminal::{ChatAgent, Picture, message_pictures, save_pictures, unreadable_picture},
+    canvas::{PART_BYTES, PIPE_QUEUE, PipeEnds},
+    terminal::{AgentRuns, Attached, ChatAgent, TerminalFace, keep_file, picture_part},
     text::Text,
 };
 
 const JOBS: usize = 256;
-/// Disconnect timeout: an active link immediately re-issues long-poll requests (which return
-/// within `link::HOLD`), so 45 seconds of silence means the link is gone.
+const MOST_PICTURES_AT_ONCE: usize = 8;
 const SILENCE: Duration = Duration::from_secs(45);
-/// Grace period for a link to reconnect after its active long-poll connection drops.
 const GRACE: Duration = Duration::from_secs(3);
 const MOST_DECISIONS: usize = 32;
-/// The messages whose ids the chat keeps once it took them, more than it queues.
 const MOST_TAKEN: usize = 64;
 
 pub(super) enum Job {
@@ -42,34 +40,30 @@ pub(super) enum Job {
     Request {
         viewer: u64,
         request: ChatRequest,
-        /// The pictures that came with a message, which the room saves once it takes the message,
-        /// or why the message cannot have them.
-        pictures: Result<Vec<Picture>, Text>,
+        attached: Result<Attached, Text>,
     },
     Detach {
         viewer: u64,
     },
-    /// Replies `false` if `link` is not the active link for this chat.
     Events {
         link: String,
-        /// Monotonic batch sequence number used to ignore retried batches.
         batch: u64,
         events: Vec<Value>,
-        /// The process session of the program that sent them.
         process_session: Option<u32>,
         reply: oneshot::Sender<bool>,
     },
-    /// The process session of the terminal's own program.
     #[cfg(unix)]
     Terminal {
         process_session: u32,
+    },
+    Opens {
+        agent: Option<&'static str>,
     },
     Ask {
         link: String,
         ask: String,
         reply: oneshot::Sender<Asked>,
     },
-    /// Replies `None` if `link` is not the active link for this chat.
     Next {
         link: String,
         reply: oneshot::Sender<Option<Vec<Value>>>,
@@ -78,6 +72,13 @@ pub(super) enum Job {
         link: String,
     },
     Conversation {
+        reply: oneshot::Sender<Option<String>>,
+    },
+    AppShows {
+        conversation: Option<String>,
+        process_session: Option<u32>,
+    },
+    AppConversation {
         reply: oneshot::Sender<Option<String>>,
     },
     Change {
@@ -98,11 +99,10 @@ pub(crate) struct ChatHandle {
 }
 
 impl ChatHandle {
-    /// The chat of the session `id`, whose agent can reach the agents of `peers` but its own,
-    /// and which keeps the pictures of its messages in `pictures`.
     pub(super) fn spawn(
         id: String,
         peers: Option<watch::Receiver<Peers>>,
+        files: Option<PathBuf>,
         pictures: Option<PathBuf>,
     ) -> Self {
         let (jobs, receiver) = mpsc::channel(JOBS);
@@ -110,6 +110,7 @@ impl ChatHandle {
         let mut room = Room {
             id,
             peers,
+            files,
             pictures,
             jobs: receiver,
             own: jobs.downgrade(),
@@ -122,6 +123,8 @@ impl ChatHandle {
             agent: None,
             link: None,
             process_session: None,
+            opens: None,
+            shown: None,
             heard: 0,
             seen: Instant::now(),
             gone: None,
@@ -145,28 +148,31 @@ impl ChatHandle {
         self.jobs.downgrade()
     }
 
-    /// Reports the agent linked to the chat, or `None` when no agent is linked.
     pub(crate) fn linked(&self) -> watch::Receiver<Option<ChatAgent>> {
         self.linked.clone()
     }
 
-    /// Returns the active conversation ID for agents whose session is tracked only by the chat
-    /// adapter (such as Codex and Antigravity).
     pub(crate) async fn conversation(&self) -> Option<String> {
         let (reply, conversation) = oneshot::channel();
         self.jobs.send(Job::Conversation { reply }).await.ok()?;
         conversation.await.ok().flatten()
     }
 
-    /// The terminal's own program started with this process session.
+    pub(crate) async fn app_conversation(&self) -> Option<String> {
+        let (reply, conversation) = oneshot::channel();
+        self.jobs.send(Job::AppConversation { reply }).await.ok()?;
+        conversation.await.ok().flatten()
+    }
+
     #[cfg(unix)]
     pub(crate) async fn runs_in(&self, process_session: u32) {
         self.jobs.send(Job::Terminal { process_session }).await.ok();
     }
 
-    /// Gives the link of the agent a change of its model, effort or fast mode, as the line that a
-    /// person would type. False when no link that takes it reports, and the line goes to the
-    /// terminal.
+    pub(crate) async fn opens_in(&self, agent: Option<&'static str>) {
+        self.jobs.send(Job::Opens { agent }).await.ok();
+    }
+
     pub(crate) async fn change(&self, line: String) -> bool {
         let (reply, taken) = oneshot::channel();
         if self.jobs.send(Job::Change { line, reply }).await.is_err() {
@@ -175,7 +181,6 @@ impl ChatHandle {
         taken.await.unwrap_or(false)
     }
 
-    /// Opens the chat for a view of `person`, who is named `name`.
     pub(crate) async fn attach(&self, person: String, name: String) -> Result<PipeEnds, Text> {
         let closed = || text!("The session of this chat closed.");
         let (reply, ends) = oneshot::channel();
@@ -194,9 +199,9 @@ struct Viewer {
 }
 
 struct Room {
-    /// The session's ID.
     id: String,
     peers: Option<watch::Receiver<Peers>>,
+    files: Option<PathBuf>,
     pictures: Option<PathBuf>,
     jobs: mpsc::Receiver<Job>,
     own: mpsc::WeakSender<Job>,
@@ -204,20 +209,18 @@ struct Room {
     chat: Chat,
     agent: Option<Box<dyn Agent>>,
     link: Option<String>,
-    /// The process session of the terminal's own program, where the session's agent runs.
     process_session: Option<u32>,
-    /// Last processed batch sequence number for the active link.
+    opens: Option<&'static str>,
+    shown: Option<String>,
     heard: u64,
     seen: Instant,
     gone: Option<Instant>,
     poll: Option<oneshot::Sender<Option<Vec<Value>>>>,
     commands: Vec<Value>,
     waits: HashMap<String, oneshot::Sender<Asked>>,
-    /// User decisions buffered until the agent's `/v1/ask` request arrives.
     decisions: HashMap<String, Value>,
     viewers: HashMap<u64, Viewer>,
     made: u64,
-    /// The ids of the messages that the chat took lately, so that one sent again is taken once.
     taken: VecDeque<String>,
 }
 
@@ -248,7 +251,6 @@ impl Room {
         }
     }
 
-    /// Shows the agents of other sessions that this session's agent can reach now.
     fn know_peers(&mut self) {
         let Some(peers) = &mut self.peers else {
             return;
@@ -287,8 +289,8 @@ impl Room {
             Job::Request {
                 viewer,
                 request,
-                pictures,
-            } => self.request(viewer, request, pictures).await,
+                attached,
+            } => self.request(viewer, request, attached).await,
             Job::Detach { viewer } => {
                 self.viewers.remove(&viewer);
             }
@@ -302,9 +304,6 @@ impl Room {
                 let greeting = events
                     .iter()
                     .find(|event| event.get("k").and_then(Value::as_str) == Some("hello"));
-                // A program can move its process session into a background job that a daemon
-                // runs. The job keeps the terminal's environment, but the terminal no longer shows
-                // it.
                 let in_terminal = self
                     .process_session
                     .zip(process_session)
@@ -364,8 +363,22 @@ impl Room {
                     .map(str::to_owned);
                 drop(reply.send(conversation));
             }
+            Job::AppConversation { reply } => drop(reply.send(self.shown.clone())),
+            Job::AppShows {
+                conversation,
+                process_session,
+            } => {
+                if self
+                    .process_session
+                    .zip(process_session)
+                    .is_none_or(|(own, sender)| own == sender)
+                {
+                    self.shown = conversation;
+                }
+            }
             #[cfg(unix)]
             Job::Terminal { process_session } => self.process_session = Some(process_session),
+            Job::Opens { agent } => self.opens = agent,
             Job::Change { line, reply } => {
                 let command = self
                     .agent
@@ -404,8 +417,6 @@ impl Room {
         self.agent.as_ref().is_some_and(|agent| agent.is_linked())
     }
 
-    /// Records activity from `link` and returns `true` if it is the active link.
-    /// Restores the agent via `back` in case it timed out while suspended rather than exiting.
     fn hears(&mut self, link: &str) -> bool {
         if self.link.as_deref() != Some(link) {
             return false;
@@ -440,12 +451,12 @@ impl Room {
         &mut self,
         viewer: u64,
         request: ChatRequest,
-        pictures: Result<Vec<Picture>, Text>,
+        attached: Result<Attached, Text>,
     ) {
         if let ChatRequest::Send { id, text, .. } = request {
-            let taken = match pictures {
+            let taken = match attached {
                 _ if self.taken.contains(&id) => Ok(()),
-                Ok(pictures) => self.message(viewer, &text, pictures).await,
+                Ok(attached) => self.message(viewer, &text, attached).await,
                 Err(refusal) => Err(refusal),
             };
             if taken.is_ok() && !self.taken.contains(&id) {
@@ -466,14 +477,7 @@ impl Room {
         self.act(viewer, request);
     }
 
-    /// Queues the message of `viewer`, and saves its pictures in the terminal's folder only once
-    /// the chat takes the message.
-    async fn message(
-        &mut self,
-        viewer: u64,
-        text: &str,
-        pictures: Vec<Picture>,
-    ) -> Result<(), Text> {
+    async fn message(&mut self, viewer: u64, text: &str, attached: Attached) -> Result<(), Text> {
         let full = || {
             text!(
                 "The agent already has {most} messages waiting. Send this one once it has read one.",
@@ -488,20 +492,24 @@ impl Room {
         if self.chat.is_full() {
             return Err(full());
         }
-        let files = match self.pictures.clone() {
-            Some(folder) if !pictures.is_empty() => {
-                tokio::task::spawn_blocking(move || save_pictures(&folder, &pictures))
+        let (pictured, files) = match self.files.clone() {
+            Some(folder) if !attached.pictures.is_empty() || !attached.files.is_empty() => {
+                let kept = tokio::task::spawn_blocking(move || keep(&folder, attached))
                     .await
                     .ok()
                     .flatten()
                     .ok_or_else(|| {
-                        text!("Kodosi could not keep the pictures of this message. Send it again.")
-                    })?
+                        text!("Kodosi could not keep the files of this message. Send it again.")
+                    })?;
+                for (name, size) in kept.sizes {
+                    self.chat.know_size(name, size);
+                }
+                (kept.pictures, kept.files)
             }
-            _ => Vec::new(),
+            _ => (Vec::new(), Vec::new()),
         };
         let text = text.trim();
-        if text.is_empty() && files.is_empty() {
+        if text.is_empty() && pictured.is_empty() && files.is_empty() {
             return Ok(());
         }
         let peers = self.peers();
@@ -509,8 +517,8 @@ impl Room {
             .viewers
             .get(&viewer)
             .map(|viewer| viewer.person.clone());
-        let message = Message::naming(ends_of(text, MOST_MESSAGE), &peers);
-        let id = self.chat.queue(message, by, files).ok_or_else(full)?;
+        let message = Message::naming(ends_of(text, MOST_MESSAGE), &peers).with_files(&files);
+        let id = self.chat.queue(message, by, pictured).ok_or_else(full)?;
         if let Some(agent) = &mut self.agent {
             if !agent.takes(text) {
                 self.chat.in_terminal(&id);
@@ -520,7 +528,6 @@ impl Room {
         Ok(())
     }
 
-    /// Gives `frame` to `viewer` alone.
     fn reply(&self, viewer: u64, frame: &ChatFrame) {
         if let Some(viewer) = self.viewers.get(&viewer) {
             drop(viewer.frames.try_send(encoded(frame)));
@@ -540,7 +547,7 @@ impl Room {
             .get(&viewer)
             .map(|viewer| viewer.person.clone());
         match request {
-            ChatRequest::Send { .. } => {}
+            ChatRequest::Send { .. } | ChatRequest::Picture { .. } => {}
             ChatRequest::HandOff { terminal } => {
                 let Some(peer) = peers.iter().find(|peer| peer.shown.terminal == terminal) else {
                     return;
@@ -619,15 +626,35 @@ impl Room {
         }
         self.made += 1;
         let viewer = self.made;
+        let replies = frames.clone();
         self.viewers.insert(viewer, Viewer { person, frames });
         let jobs = self.own.clone();
+        let (pictures, sent) = (self.pictures.clone(), self.files.clone());
         tokio::spawn(async move {
+            let showing = Arc::new(Semaphore::new(MOST_PICTURES_AT_ONCE));
             while let Some(frame) = requests.recv().await {
-                let Ok(Some((request, pictures))) =
+                let Ok(Some((request, attached))) =
                     tokio::task::spawn_blocking(move || read_request(&frame)).await
                 else {
                     continue;
                 };
+                if let ChatRequest::Picture {
+                    name,
+                    small,
+                    offset,
+                } = request
+                {
+                    let Ok(showing) = Arc::clone(&showing).acquire_owned().await else {
+                        return;
+                    };
+                    let (folder, sent, replies) = (pictures.clone(), sent.clone(), replies.clone());
+                    tokio::spawn(async move {
+                        let frame = picture_frame(folder, sent, name, small, offset).await;
+                        drop(replies.send(encoded(&frame)).await);
+                        drop(showing);
+                    });
+                    continue;
+                }
                 let Some(jobs) = jobs.upgrade() else {
                     return;
                 };
@@ -635,7 +662,7 @@ impl Room {
                     .send(Job::Request {
                         viewer,
                         request,
-                        pictures,
+                        attached,
                     })
                     .await
                     .is_err()
@@ -649,8 +676,6 @@ impl Room {
         });
     }
 
-    /// Broadcasts pending updates, dropping any slow viewer whose queue is full so it
-    /// disconnects and resyncs via a fresh snapshot instead of blocking the room.
     fn publish(&mut self) {
         let Some(update) = self.chat.take() else {
             return;
@@ -678,8 +703,13 @@ impl Room {
             .as_ref()
             .filter(|agent| agent.is_linked())
             .map(|agent| ChatAgent {
-                face: agent.works_in(),
+                face: if self.opens == Some(agent.name()) {
+                    TerminalFace::Chat
+                } else {
+                    agent.works_in()
+                },
                 helpers: self.chat.helpers(),
+                runs: runs(agent.as_ref(), &self.chat),
             });
         self.linked.send_if_modified(|current| {
             let changed = *current != linked;
@@ -690,40 +720,133 @@ impl Room {
     }
 }
 
+fn runs(agent: &dyn Agent, chat: &Chat) -> Option<AgentRuns> {
+    let (model, context) = agent.runs(chat.facts())?;
+    let agent = crate::agents::Agent::named(agent.name())?;
+    Some(AgentRuns {
+        agent,
+        settings: agent.running(model, context)?,
+    })
+}
+
 fn encoded(frame: &ChatFrame) -> Vec<u8> {
     serde_json::to_vec(frame).unwrap_or_default()
 }
 
-/// The request of a frame without the bytes of its pictures, and its pictures as a message takes
-/// them or why it cannot have them, or `None` for a frame that is no request of a chat.
-fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Vec<Picture>, Text>)> {
+async fn picture_frame(
+    folder: Option<PathBuf>,
+    sent: Option<PathBuf>,
+    name: String,
+    small: bool,
+    offset: u64,
+) -> ChatFrame {
+    let side = small.then_some(super::SMALL_PICTURE_SIDE);
+    let asked = name.clone();
+    let part = match folder {
+        Some(folder) => tokio::task::spawn_blocking(move || {
+            picture_part(&folder, sent.as_deref(), &asked, side, offset, PART_BYTES)
+        })
+        .await
+        .ok()
+        .and_then(|part| {
+            part.inspect_err(|error| {
+                if !matches!(error, crate::Error::NotFound) {
+                    tracing::warn!(%error, "a picture of a chat was not shown");
+                }
+            })
+            .ok()
+        }),
+        None => None,
+    };
+    let (bytes, total) = part.unwrap_or_default();
+    ChatFrame::Picture {
+        name,
+        small,
+        offset,
+        total,
+        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+    }
+}
+
+fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Attached, Text>)> {
     let request = serde_json::from_slice::<ChatRequest>(frame).ok()?;
-    let ChatRequest::Send { id, text, pictures } = request else {
-        return Some((request, Ok(Vec::new())));
+    let ChatRequest::Send {
+        id,
+        text,
+        pictures,
+        files,
+    } = request
+    else {
+        return Some((request, Ok(Attached::default())));
     };
     if !super::is_message_id(&id) {
         tracing::warn!("a chat message came with an id that it does not take");
         return None;
     }
-    let pictures = pictures
+    let decode = |data: &str| {
+        base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .map(Bytes::from)
+            .map_err(|_| text!("The file arrived damaged. Send it again."))
+    };
+    let attached = pictures
         .iter()
-        .map(|data| {
-            base64::engine::general_purpose::STANDARD
-                .decode(data)
-                .map(Bytes::from)
-        })
+        .map(|data| decode(data))
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| unreadable_picture())
-        .and_then(|pictures| message_pictures(pictures).map_err(|error| error.text()));
+        .and_then(|pictures| {
+            let files = files
+                .into_iter()
+                .map(|file| Ok((file.name, decode(&file.data)?)))
+                .collect::<Result<Vec<_>, _>>()?;
+            Attached::new(pictures, files).map_err(|error| error.text())
+        });
     let request = ChatRequest::Send {
         id,
         text,
         pictures: Vec::new(),
+        files: Vec::new(),
     };
-    Some((request, pictures))
+    Some((request, attached))
 }
 
-/// Whether the agents of `peers` changed; a room without them never hears of a change.
+struct Kept {
+    pictures: Vec<String>,
+    files: Vec<String>,
+    sizes: Vec<(String, (u32, u32))>,
+}
+
+fn keep(folder: &std::path::Path, attached: Attached) -> Option<Kept> {
+    let kept = |file: &crate::terminal::SentFile| match keep_file(folder, file)
+        .map(|path| path.into_os_string().into_string())
+    {
+        Ok(Ok(path)) => Some(path),
+        Ok(Err(_)) => {
+            tracing::warn!("a file of a message has a path that is not UTF-8");
+            None
+        }
+        Err(error) => {
+            tracing::warn!(%error, "a file of a message was not kept");
+            None
+        }
+    };
+    let sizes = attached
+        .pictures
+        .iter()
+        .map(|picture| (picture.name(), picture.size()))
+        .collect();
+    let pictures = attached
+        .pictures
+        .into_iter()
+        .map(|picture| kept(&picture.into_file()))
+        .collect::<Option<_>>()?;
+    let files = attached.files.iter().map(kept).collect::<Option<_>>()?;
+    Some(Kept {
+        pictures,
+        files,
+        sizes,
+    })
+}
+
 async fn changed(peers: Option<&mut watch::Receiver<Peers>>) -> bool {
     match peers {
         Some(peers) => peers.changed().await.is_ok(),

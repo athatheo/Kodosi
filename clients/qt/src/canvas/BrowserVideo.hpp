@@ -6,7 +6,6 @@
 #include <QVariantMap>
 
 namespace kodosi {
-// The shared browser of a terminal's canvas: its video, and its tabs, pointers, menus and dialogs.
 class BrowserVideo : public StreamVideo {
     Q_OBJECT
     Q_PROPERTY(QVariantMap window READ window NOTIFY windowChanged FINAL)

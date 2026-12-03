@@ -70,19 +70,18 @@ fn hash_of(bytes: &[u8]) -> Hash {
     Sha256::digest(bytes).into()
 }
 
-/// Generates a 48-bit epoch so JavaScript views can represent it without losing precision.
+/// The epoch keeps 48 bits so JavaScript views hold it without losing precision.
 fn new_epoch() -> io::Result<u64> {
     Ok(getrandom::u64()? >> 16)
 }
 
-/// Atomically replaces `path` via a temp file while preserving file permissions.
 async fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<std::fs::Metadata> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let temporary = path.with_file_name(format!(".{name}.saving"));
     let result = async {
         let current = tokio::fs::metadata(path).await?;
         tokio::fs::write(&temporary, bytes).await?;
-        // Windows requires write access on the handle to call `sync_data`.
+        // `sync_data` fails on Windows for a handle without write access.
         tokio::fs::OpenOptions::new()
             .write(true)
             .open(&temporary)
@@ -133,8 +132,6 @@ pub(crate) async fn start(
     Ok(commands)
 }
 
-/// If the on-disk file changed externally since the journal's last save, also returns the
-/// journal's baseline bytes so the task treats the on-disk file as an external write.
 fn open_or_restore(
     path: &Path,
     folder: &Path,
@@ -192,7 +189,6 @@ struct Task {
     close_at: Option<Instant>,
     sealing: bool,
     memory: Arc<Memory>,
-    /// Client sequence state recalled on open, used to update quiet-close counts on clean close.
     remembered: HashMap<String, Remembered>,
 }
 
@@ -297,7 +293,6 @@ impl Task {
         false
     }
 
-    /// Appends and fsyncs all journal records before sending any frames to clients.
     async fn run_effects(&mut self, effects: Vec<Effect>) {
         let mut appended = false;
         let mut sends = Vec::new();
@@ -433,7 +428,6 @@ impl Task {
         }
     }
 
-    /// Polls for external edits or deletion; returns true if the file was removed.
     async fn look_at_file(&mut self) -> bool {
         let metadata = match tokio::fs::metadata(&self.path).await {
             Ok(metadata) => metadata,

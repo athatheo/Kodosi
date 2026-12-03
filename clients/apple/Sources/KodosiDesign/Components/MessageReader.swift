@@ -4,9 +4,6 @@
     import NaturalLanguage
     import Observation
 
-    /// Reads a message aloud in the phone's voice for the message's language, without the signs of
-    /// its Markdown. Reading another message stops the first, and the app's audio returns to how it
-    /// was once the voice ends.
     @MainActor @Observable
     final class MessageReader: NSObject {
         static let shared = MessageReader()

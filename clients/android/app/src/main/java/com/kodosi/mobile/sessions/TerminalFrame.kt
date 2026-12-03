@@ -33,18 +33,19 @@ class TerminalFrame(
         const val UNDERLINE = 1 shl 2
         const val STRIKETHROUGH = 1 shl 3
         const val OVERLINE = 1 shl 4
+        const val REVERSED = 1 shl 15
     }
 
     private fun index(column: Int, row: Int) = row * cols + column
 
     fun foreground(column: Int, row: Int): Int = foregrounds[index(column, row)]
 
-    // 0 means the terminal's default background color.
     fun background(column: Int, row: Int): Int = backgrounds[index(column, row)]
 
-    fun style(column: Int, row: Int): Int = styles[index(column, row)] and 0xFFFF
+    fun style(column: Int, row: Int): Int = styles[index(column, row)] and 0x7FFF
 
-    // 2 for wide glyphs, 1 for narrow glyphs, 0 for the trailing cell of a wide glyph.
+    fun reversed(column: Int, row: Int): Boolean = styles[index(column, row)] and Style.REVERSED != 0
+
     fun width(column: Int, row: Int): Int = styles[index(column, row)] ushr 16
 
     fun text(column: Int, row: Int): String? = texts[index(column, row)]

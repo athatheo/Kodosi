@@ -77,8 +77,6 @@ private struct SessionScreenContent: View {
         controller.session?.shownFace == .chat
     }
 
-    /// The chat takes the keyboard where the terminal takes it by itself: with a hardware keyboard,
-    /// so that no keyboard comes up on the screen.
     private var chatKeys: Int? {
         keyboard.focusesTerminal(composing: composing) && keyboardAllowed ? 0 : nil
     }
@@ -136,7 +134,8 @@ private struct SessionScreenContent: View {
             ToolbarItem(placement: .principal) {
                 if let session {
                     SessionTitle(
-                        session: session, sign: model.sessions.sign(of: session), unreachable: model.unreachable(session),
+                        session: session, system: model.power.system(of: session.hostDeviceId), sign: model.sessions.sign(of: session),
+                        unreachable: model.unreachable(session),
                         rename: session.isOwner ? { prompt = .rename(session) } : nil, reconnect: model.account.retryConnection,
                         showChanges: { model.sessions.showChanges(session) },
                     )
@@ -235,7 +234,6 @@ private struct SessionScreenContent: View {
         .sensoryFeedback(.warning, trigger: session?.needsUser == true) { old, new in !old && new }
     }
 
-    /// Opens the session of an agent that a message of the chat names.
     private func open(_ id: String) {
         if model.sessions.session(id) != nil {
             openRoute(SessionRoute(sessionId: id))
@@ -314,8 +312,8 @@ private struct SessionScreenContent: View {
                 .padding(8)
             }
             .overlay(alignment: .bottomTrailing) {
-                if let picture = controller.picture, let computer = session?.otherComputer {
-                    PictureNotice(computer: computer, fraction: picture.fraction, arrived: picture.arrived)
+                if let file = controller.file, let computer = session?.otherComputer {
+                    FileNotice(name: file.name, computer: computer, fraction: file.fraction, arrived: file.arrived)
                         .padding(10)
                         .transition(.opacity.combined(with: .offset(y: 8)))
                         .allowsHitTesting(false)
@@ -325,11 +323,10 @@ private struct SessionScreenContent: View {
             .animation(theme.motion.soft, value: liveKey)
             .animation(theme.motion.spring, value: waitsForConnection(session))
             .animation(theme.motion.soft, value: controller.sizeNote)
-            .animation(theme.motion.spring, value: controller.picture == nil)
+            .animation(theme.motion.spring, value: controller.file == nil)
             .animation(theme.motion.spring, value: arrival)
     }
 
-    /// Full-screen chat follows the app theme instead of the terminal's light/dark look.
     private func look(of session: RuntimeSession?) -> TerminalLook {
         guard let session, !(chatting && session.isConnected) else { return theme.isDark ? .dark : .light }
         return session.terminalLook
@@ -405,8 +402,6 @@ private struct SessionScreenContent: View {
     }
 }
 
-/// The model shown in a chat's facts opens a sheet with the agent's model, effort, and fast mode;
-/// `/model` opens the same sheet.
 private struct ChatModelMenu: View {
     @Environment(AppModel.self) private var model
     let session: RuntimeSession

@@ -98,6 +98,7 @@ FocusScope {
 
             onTapped: root.focused()
             onLinkActivated: link => root.open(link)
+            onPictureOpened: name => viewer.show(name)
         }
         ChatDock {
             id: dock
@@ -113,26 +114,27 @@ FocusScope {
             onSent: thread.toEnd(true)
             onTerminalRequested: root.terminalRequested()
             onLinkActivated: link => root.open(link)
+            onPictureOpened: name => viewer.show(name)
         }
     }
     DropArea {
-        id: pictureDrop
+        id: fileDrop
 
         anchors.fill: parent
         anchors.margins: 6
         enabled: root.chat.canWrite
         keys: ["text/uri-list"]
-        objectName: root.objectName + ".pictures"
+        objectName: root.objectName + ".files"
 
         onDropped: drop => {
             drop.accept(Qt.CopyAction)
-            root.chat.addPictures(drop.urls)
+            root.chat.addFiles(drop.urls)
             dock.focusComposer()
         }
 
         DropSlot {
             anchors.fill: parent
-            shown: pictureDrop.containsDrag
+            shown: fileDrop.containsDrag
             radius: KodosiTheme.radiusLg
         }
     }
@@ -151,6 +153,12 @@ FocusScope {
             if (dropMenu.target)
                 Qt.callLater(() => dropMenu.popup(chatDrop, at.x, at.y))
         }
+    }
+    ChatPictureViewer {
+        id: viewer
+
+        chat: root.chat
+        look: root.look
     }
     ChatPeerMenu {
         id: dropMenu

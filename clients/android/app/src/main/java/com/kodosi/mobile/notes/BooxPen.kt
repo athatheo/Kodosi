@@ -1,0 +1,187 @@
+package com.kodosi.mobile.notes
+
+import android.annotation.SuppressLint
+import android.graphics.Rect
+import android.os.SystemClock
+import android.util.Log
+import android.view.View
+import com.kodosi.mobile.reachOnyx
+import java.lang.ref.WeakReference
+import java.lang.reflect.Method
+
+internal object BooxPen {
+    private const val STOP = 0
+    private const val START = 1
+    private const val DRAWING = 2
+    private const val PAUSE = 3
+    private const val MULTI_REGION = 0
+    private const val SINGLE_REGION = 1
+    private const val PENCIL = 0
+
+    private const val SETTLE_MILLIS = 500L
+
+    private const val REPAINT_MILLIS = 150L
+    private const val TAG = "Kodosi"
+
+    private class Calls(
+        val penState: Method,
+        val regionLimit: Method,
+        val regionExclude: Method?,
+        val regionMode: Method?,
+        val strokeWidth: Method?,
+        val strokeColor: Method?,
+        val strokeStyle: Method?,
+        val enablePost: Method?,
+        val currentPenState: Method?
+    )
+
+    private class Updates(val set: Method, val reset: Method, val quick: Int?, val repaint: Int?)
+
+    private val calls: Calls? by lazy { bind() }
+    private val updates: Updates? by lazy { bindUpdates() }
+
+    @SuppressLint("PrivateApi")
+    private fun helper(): Class<*> = Class.forName("android.onyx.ViewUpdateHelper")
+
+    private fun bindUpdates(): Updates? {
+        if (!reachOnyx()) return null
+        return runCatching {
+            val helper = helper()
+            fun mode(name: String) = runCatching { helper.getField(name).getInt(null) }.getOrNull()
+            Updates(
+                set = View::class.java.getMethod("setDefaultUpdateMode", Int::class.javaPrimitiveType),
+                reset = View::class.java.getMethod("resetUpdateMode"),
+                quick = mode("UI_DU_MODE"),
+                repaint = mode("HAND_WRITING_REPAINT_MODE")
+            )
+        }.onFailure { Log.w(TAG, "BOOX update modes are not available.", it) }.getOrNull()
+    }
+
+    private fun bind(): Calls? {
+        if (!reachOnyx()) return null
+        return runCatching {
+            val helper = helper()
+            val int = Int::class.javaPrimitiveType
+            val float = Float::class.javaPrimitiveType
+            val ints = IntArray::class.java
+            fun find(owner: Class<*>, name: String, vararg types: Class<*>?) =
+                runCatching { owner.getMethod(name, *types) }.getOrNull()
+            fun need(name: String, vararg types: Class<*>?) = find(helper, name, *types) ?: error("$name is missing.")
+            Calls(
+                penState = need("setScreenHandWritingPenState", int),
+                regionLimit = need("setScreenHandWritingRegionLimit", View::class.java, ints),
+                regionExclude = find(helper, "setScreenHandWritingRegionExclude", View::class.java, ints),
+                regionMode = find(helper, "setScreenHandWritingRegionMode", int),
+                strokeWidth = find(helper, "setStrokeWidth", float),
+                strokeColor = find(helper, "setStrokeColor", int),
+                strokeStyle = find(helper, "setStrokeStyle", int),
+                enablePost = find(helper, "enablePost", int),
+                currentPenState = find(helper, "getPenState")
+            )
+        }.onFailure { Log.w(TAG, "BOOX handwriting mode is not available.", it) }.getOrNull()
+    }
+
+    private var broken = false
+    private var host = WeakReference<View>(null)
+    private var regions = IntArray(0)
+    private var holes = IntArray(0)
+    private var width = Float.NaN
+    private var color = 0
+    private var handedBackAt = 0L
+
+    var drawing = false
+        private set
+
+    val available: Boolean get() = calls != null && !broken
+
+    fun quickInk(surface: View) {
+        val updates = updates ?: return
+        val mode = updates.quick ?: return
+        runCatching { updates.set.invoke(surface, mode) }
+            .onFailure { Log.w(TAG, "BOOX could not change how the wet ink shows.", it) }
+    }
+
+    fun draw(view: View, regions: List<Rect>, holes: List<Rect>, width: Float, color: Int): Boolean {
+        val calls = calls?.takeUnless { broken } ?: return false
+        if (!drawing && SystemClock.uptimeMillis() - handedBackAt < SETTLE_MILLIS) return false
+        guard(view) {
+            val limit = flat(regions)
+            val exclude = flat(holes)
+            if (!limit.contentEquals(this.regions)) {
+                calls.regionMode?.invoke(null, if (regions.size > 1) MULTI_REGION else SINGLE_REGION)
+                calls.regionLimit.invoke(null, view, limit)
+                this.regions = limit
+            }
+            if (!exclude.contentEquals(this.holes)) {
+                calls.regionExclude?.invoke(null, view, exclude)
+                this.holes = exclude
+            }
+            if (width != this.width) calls.strokeWidth?.invoke(null, width)
+            if (color != this.color) calls.strokeColor?.invoke(null, color)
+            this.width = width
+            this.color = color
+            if (host.get() !== view) {
+                calls.strokeStyle?.invoke(null, PENCIL)
+                calls.penState.invoke(null, START)
+                host = WeakReference(view)
+            }
+            if (!drawing) {
+                calls.penState.invoke(null, DRAWING)
+                drawing = true
+                // Reading back another state suggests this firmware uses other values, which can freeze the screen.
+                val now = calls.currentPenState?.invoke(null) as? Int
+                check(now == null || now == DRAWING)
+            }
+        }
+        return drawing
+    }
+
+    fun pause(view: View, content: View) {
+        val calls = calls ?: return
+        if (!drawing) return
+        drawing = false
+        handedBackAt = SystemClock.uptimeMillis()
+        guard(view) {
+            calls.enablePost?.invoke(null, 1)
+            calls.penState.invoke(null, PAUSE)
+            val updates = updates ?: return@guard
+            val mode = updates.repaint ?: return@guard
+            updates.set.invoke(content, mode)
+            content.invalidate()
+            content.postDelayed({ runCatching { updates.reset.invoke(content) } }, REPAINT_MILLIS)
+        }
+    }
+
+    fun stop(view: View, content: View) {
+        if (host.get() !== view) return
+        pause(view, content)
+        runCatching { calls?.penState?.invoke(null, STOP) }
+        host.clear()
+        regions = IntArray(0)
+        holes = IntArray(0)
+        width = Float.NaN
+        color = 0
+    }
+
+    private fun flat(rects: List<Rect>) = IntArray(rects.size * 4).also { flat ->
+        rects.forEachIndexed { at, rect ->
+            flat[at * 4] = rect.left
+            flat[at * 4 + 1] = rect.top
+            flat[at * 4 + 2] = rect.right
+            flat[at * 4 + 3] = rect.bottom
+        }
+    }
+
+    private inline fun guard(view: View, call: () -> Unit) {
+        runCatching(call).onFailure {
+            Log.w(TAG, "BOOX handwriting mode stopped after a call that failed.", it)
+            broken = true
+            host.clear()
+            runCatching { calls?.enablePost?.invoke(null, 1) }
+            runCatching { calls?.penState?.invoke(null, PAUSE) }
+            runCatching { calls?.penState?.invoke(null, STOP) }
+            drawing = false
+            view.invalidate()
+        }
+    }
+}

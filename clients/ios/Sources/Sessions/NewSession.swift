@@ -51,9 +51,14 @@ final class NewSession {
         agent(in: launcher).map { LaunchPlan(launcher: launcher, agent: $0.agent).start != nil } ?? true
     }
 
-    func start(in launcher: LauncherState, on sessions: SessionStore) async -> String? {
+    func start(in launcher: LauncherState, on sessions: SessionStore, chat: Bool? = nil, always: Bool = false) async -> String? {
         guard !starting, let computer = launcher.computer, ready(in: launcher) else { return nil }
-        let agent = agent(in: launcher).flatMap { LaunchPlan(launcher: launcher, agent: $0.agent).start }
+        let plan = agent(in: launcher).map { LaunchPlan(launcher: launcher, agent: $0.agent) }
+        let agent = if let chat, let plan {
+            launcher.answerView(chat: chat, always: always, for: plan)
+        } else {
+            plan?.start
+        }
         let words = String(prompt.map { $0.isNewline || $0 == "\t" ? " " : $0 }).trimmingCharacters(in: .whitespaces)
         let request = SessionStart(
             directory: folder(in: launcher), computer: computer, projectId: projectId, agent: agent,
@@ -65,9 +70,6 @@ final class NewSession {
         do {
             let started = try await sessions.start(request)
             defaults.set(computer, forKey: Self.lastComputerKey)
-            if agent?.chat == true, let started {
-                sessions.pick(.chat, of: started)
-            }
             return started
         } catch is CancellationError, RuntimeError.refused {
             return nil

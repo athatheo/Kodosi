@@ -20,9 +20,7 @@ pub(crate) const PIPE_PART: usize = 32 * 1024;
 pub(crate) const MOST_DIRECT_ADDRESSES: usize = 16;
 #[cfg(feature = "host")]
 pub(crate) const OUTPUT_FRAME: usize = 32 * 1024;
-/// Sized so header + 16-byte UUID + 8-byte offset + payload fills a 32 KiB frame exactly, as
-/// output does, so it needs no padding.
-pub(crate) const PICTURE_PART: usize = 32 * 1024 - HEADER - 24;
+pub(crate) const FILE_PART: usize = 32 * 1024 - HEADER - 24;
 const CALL_REQUEST: usize = 64 * 1024;
 const CALL_ANSWER: usize = 512 * 1024;
 const CONTROL_LIMIT: usize = 32 * 1024;
@@ -64,31 +62,44 @@ pub(crate) struct ControlResult {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct PictureOffer {
+pub(crate) struct FileOffer {
     pub id: Uuid,
     pub size: u64,
     pub sha256: String,
-    pub format: crate::terminal::PictureFormat,
+    pub name: String,
+    #[serde(rename = "use")]
+    pub to: FileUse,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub following: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum PictureStep {
+pub(crate) enum FileUse {
+    Paste,
+    Canvas,
+    Page,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum FileStep {
     Receiving,
-    Pasted,
+    Done,
     Refused,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct PictureState {
+pub(crate) struct FileArrival {
     pub id: Uuid,
     pub received: u64,
-    /// Host timestamp in microseconds since the host requested the picture parts.
     pub at: u64,
-    pub step: PictureStep,
+    pub step: FileStep,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<Text>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -139,13 +150,13 @@ pub(crate) enum Frame {
         request_id: Uuid,
         value: Value,
     },
-    Picture(PictureOffer),
-    PicturePart {
+    File(FileOffer),
+    FilePart {
         id: Uuid,
         offset: u64,
         bytes: Bytes,
     },
-    PictureState(PictureState),
+    FileArrival(FileArrival),
     PipeOpen {
         pipe: Uuid,
         key: String,
@@ -165,8 +176,6 @@ pub(crate) enum Frame {
     PathAnswer {
         addresses: Vec<SocketAddr>,
     },
-    /// The host sends the pipe's video frames as datagrams of `flow` on the QUIC connection under
-    /// the channel, once the viewer's first report for the flow arrives.
     MediaOffer {
         pipe: Uuid,
         flow: u16,
@@ -276,10 +285,10 @@ impl Frame {
                 body.extend_from_slice(&call_json(value, CALL_ANSWER)?);
                 (18, body)
             }
-            Self::Picture(offer) => (19, serde_json::to_vec(offer)?),
-            Self::PicturePart { id, offset, bytes } => {
-                if bytes.is_empty() || bytes.len() > PICTURE_PART {
-                    return Err(invalid("A picture part exceeds its bound."));
+            Self::File(offer) => (19, serde_json::to_vec(offer)?),
+            Self::FilePart { id, offset, bytes } => {
+                if bytes.is_empty() || bytes.len() > FILE_PART {
+                    return Err(invalid("A file part exceeds its bound."));
                 }
                 let mut body = Vec::with_capacity(24 + bytes.len());
                 body.extend_from_slice(id.as_bytes());
@@ -287,7 +296,7 @@ impl Frame {
                 body.extend_from_slice(bytes);
                 (20, body)
             }
-            Self::PictureState(state) => (21, serde_json::to_vec(state)?),
+            Self::FileArrival(arrival) => (21, serde_json::to_vec(arrival)?),
             Self::PipeOpen { pipe, key, name } => {
                 let mut body = pipe.as_bytes().to_vec();
                 body.extend_from_slice(&serde_json::to_vec(&(key, name))?);
@@ -446,19 +455,19 @@ impl Frame {
                     value: call_value(&body[16..])?,
                 }
             }
-            19 => Self::Picture(serde_json::from_slice(json(1024)?)?),
+            19 => Self::File(serde_json::from_slice(json(1024)?)?),
             20 => {
-                if body.len() <= 24 || body.len() > 24 + PICTURE_PART {
-                    return Err(invalid("A picture part is invalid."));
+                if body.len() <= 24 || body.len() > 24 + FILE_PART {
+                    return Err(invalid("A file part is invalid."));
                 }
-                Self::PicturePart {
+                Self::FilePart {
                     id: Uuid::from_slice(&body[..16])
-                        .map_err(|_| invalid("A picture part is invalid."))?,
+                        .map_err(|_| invalid("A file part is invalid."))?,
                     offset: read64(body, 16),
                     bytes: Bytes::copy_from_slice(&body[24..]),
                 }
             }
-            21 => Self::PictureState(serde_json::from_slice(json(4096)?)?),
+            21 => Self::FileArrival(serde_json::from_slice(json(4096)?)?),
             22 => {
                 if body.len() < 16 || body.len() > 16 + CONTROL_LIMIT {
                     return Err(invalid("Document open frame is invalid."));

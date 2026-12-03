@@ -11,12 +11,10 @@ use serde::{Deserialize, Serialize};
 use crate::journal::{private_folder, write_replacing};
 
 const FILE: &str = "taken.json";
-/// Evict a client's sequence entry after this many clean closes with no new changes from it.
 const MOST_QUIET_CLOSES: u32 = 32;
 const MOST_CLIENTS: usize = 256;
 const MOST_DOCUMENTS: usize = 256;
 
-/// `quiet` counts consecutive clean closes with no new batches from this client.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Remembered {
     seq: Seq,
@@ -51,7 +49,6 @@ pub(crate) fn seqs_of(clients: &HashMap<String, Remembered>) -> HashMap<String, 
 
 #[derive(Default, Serialize, Deserialize)]
 struct Closed {
-    /// Ordered from oldest to most recently closed (LRU eviction drains from the front).
     documents: Vec<ClosedDocument>,
 }
 
@@ -61,8 +58,6 @@ struct ClosedDocument {
     clients: HashMap<String, Remembered>,
 }
 
-/// Persists the last accepted client sequence numbers across clean closes so reconnecting clients
-/// can reconcile in-flight batches. Keeps the most recently closed documents in a user-only file.
 pub(crate) struct Memory {
     folder: PathBuf,
     lock: Mutex<()>,
@@ -85,8 +80,6 @@ impl Memory {
             .map_or_default(|closed| closed.clients)
     }
 
-    /// Removes the closed-state record once a document opens; while open, the journal is the
-    /// source of truth and stale data here would mislead recovery.
     pub(crate) fn forget(&self, path: &Path) -> io::Result<()> {
         let _held = self.held();
         let mut closed = self.read();

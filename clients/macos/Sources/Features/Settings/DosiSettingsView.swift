@@ -48,7 +48,7 @@ struct DosiSettingsView: View {
                         IconTile(symbol: .dosi, tint: TileTint.orange, size: 28)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Use Dosi")
-                            Text("Off removes Dosi from this computer.").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                            Text("On this computer").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                         }
                     }
                 }
@@ -99,7 +99,7 @@ struct DosiSettingsView: View {
         instructionsGroup
         ListGroup {
             ListRow(String(localized: "Dosi's folder"), subtitle: deps.dosi.snapshot?.folder, monoSubtitle: true,
-                    symbol: .folder.fill, tint: TileTint.amber)
+                    symbol: .folder, tint: TileTint.amber)
             {
                 Button("Show in Finder") {
                     if let folder = deps.dosi.snapshot?.folder {
@@ -108,15 +108,15 @@ struct DosiSettingsView: View {
                 }
                 .buttonStyle(.kodosi(.secondary, size: .small)).accessibilityIdentifier("settings.dosi.folder")
             }
-            ListRow(String(localized: "Chat"), subtitle: conversationLine, symbol: .chats.fill,
+            ListRow(String(localized: "Chat"), subtitle: conversationLine, symbol: .chat,
                     tint: TileTint.orange)
             {
                 Button("New chat") { renewing = true }
                     .buttonStyle(.kodosi(.secondary, size: .small)).disabled(deps.dosi.items.isEmpty)
                     .accessibilityIdentifier("settings.dosi.renew")
             }
-            ListRow(String(localized: "Full access"), subtitle: String(localized: "Dosi uses every tool of its agent and does not ask first."),
-                    symbol: .shieldCheck.fill, tint: TileTint.green)
+            ListRow(String(localized: "Full access"), subtitle: String(localized: "Dosi uses all its agent's tools without asking."),
+                    symbol: .shieldCheck, tint: TileTint.green)
         }
         if let message {
             ErrorNote(message: message)
@@ -152,7 +152,7 @@ struct DosiSettingsView: View {
                                        ?? String(localized: "Default")
                                }, identifier: "settings.dosi.account")
                 }
-                ListRow(String(localized: "Model"), symbol: .chip, tint: TileTint.purple) {
+                ListRow(String(localized: "Model"), symbol: .agent, tint: TileTint.purple) {
                     MenuPicker(title: "Model", selection: Binding(get: { setup.model }, set: { pick(model: $0) }),
                                values: [nil] + (models?.models.map(\.id) ?? []),
                                label: { id in
@@ -189,7 +189,7 @@ struct DosiSettingsView: View {
             ListGroup(footer: editing ? "Dosi reads these at the start of each conversation, on all your computers." : nil) {
                 ListRow(String(localized: "Instructions"),
                         subtitle: instructions?.edited == true ? String(localized: "Yours") : String(localized: "Standard"),
-                        symbol: .align, tint: TileTint.teal)
+                        symbol: .agent, tint: TileTint.teal)
                 {
                     HStack(spacing: 6) {
                         if editing, instructions?.edited == true {

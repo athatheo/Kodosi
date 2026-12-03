@@ -1,10 +1,10 @@
 package com.kodosi.mobile.canvas
 
+import com.kodosi.mobile.chat.ChatPictureCache
 import com.kodosi.mobile.chat.SessionChat
 import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.RuntimeEvent
 import com.kodosi.mobile.runtime.RuntimeFailure
-import com.kodosi.mobile.runtime.UuidV7
 import com.kodosi.mobile.runtime.Words
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.number
@@ -16,6 +16,8 @@ import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonObject
 
 class CanvasStore(private val commands: CommandSink, private val words: Words) {
@@ -25,8 +27,9 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
     private val links = mutableSetOf<DocumentLink>()
     private val chats = mutableMapOf<String, SessionChat>()
     private val opened = mutableMapOf<String, Long>()
+    internal val pictures = ChatPictureCache()
+    private val pictureRequests = Semaphore(PICTURE_REQUESTS)
 
-    // The terminals whose browser this device woke since it fell asleep.
     private val woken = mutableSetOf<String>()
     private val started = System.currentTimeMillis()
     private var observed: List<RuntimeSession>? = null
@@ -42,6 +45,7 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         chats.clear()
         links.toList().forEach(DocumentLink::close)
         cache.clear()
+        pictures.clear()
         opened.clear()
         woken.clear()
         observed = null
@@ -83,27 +87,28 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
     }
         .also { links.add(it) }
 
-    // Keep each session's chat (and draft input) alive in the store for the life of the session.
     fun chat(session: String): SessionChat =
         chats.getOrPut(session) { SessionChat(this, session) { unreadableChatFrame(it) } }
 
     suspend fun ask(session: String, request: JsonObject): JsonObject =
         commands.request("canvas.request", fields("sessionId" to session, "request" to request)).value("answer")
 
-    /**
-     * Sends a message on the chat [pipe], and returns once the runtime has it on its way. The runtime reads the
-     * [pictures] from their files off the main thread.
-     */
-    suspend fun sendMessage(pipe: String, id: String, text: String, pictures: List<File>) {
+    suspend fun sendMessage(pipe: String, id: String, text: String, pictures: List<File>, files: List<File>) {
         commands.request(
             "chat.send",
             fields(
                 "pipe" to pipe,
                 "messageId" to id,
                 "text" to text,
-                "pictures" to pictures.map(File::getAbsolutePath)
+                "pictures" to pictures.map(File::getAbsolutePath),
+                "files" to files.map(File::getAbsolutePath)
             )
         )
+    }
+
+    suspend fun picture(pipe: String, name: String, small: Boolean): File = pictureRequests.withPermit {
+        val answer = commands.request("chat.picture", fields("pipe" to pipe, "name" to name, "small" to small))
+        File(answer.string("file") ?: throw RuntimeFailure(words.didNotWork))
     }
 
     fun stored(session: String, item: CanvasItem): ByteArray? = cache[Cached(session, item.key, item.revision)]
@@ -157,39 +162,16 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         throw RuntimeFailure(words.didNotWork)
     }
 
-    suspend fun attach(session: String, name: String, bytes: ByteArray, page: Boolean = false): String? {
-        require(bytes.size <= MAX_FILE_BYTES)
-        val epoch = generation
-        val upload = UuidV7.generate()
-        var offset = 0
-        var key: String?
-        do {
-            if (epoch != generation) throw RuntimeFailure(words.accountChanged)
-            val end = minOf(offset + PART_BYTES, bytes.size)
-            key = ask(
-                session,
-                fields(
-                    "type" to "attach",
-                    "upload" to upload,
-                    "name" to name,
-                    "offset" to offset,
-                    "data" to Base64.getEncoder().encodeToString(bytes.copyOfRange(offset, end)),
-                    "last" to (end == bytes.size),
-                    "page" to page
-                )
-            ).string("key")
-            if (epoch != generation) throw RuntimeFailure(words.accountChanged)
-            offset = end
-        } while (offset < bytes.size)
-        return key
-    }
+    suspend fun attach(session: String, path: String, page: Boolean = false): String? = commands.request(
+        "canvas.attach",
+        fields("sessionId" to session, "path" to path, "page" to page)
+    ).value<JsonObject>("answer").string("key")
 
     suspend fun remove(session: String, key: String) {
         ask(session, fields("type" to "remove", "keys" to listOf(key)))
         cache.keys.removeAll { it.session == session && it.key == key }
     }
 
-    // An empty keys list tells the canvas protocol to remove all files.
     suspend fun removeAll(session: String) {
         ask(session, fields("type" to "remove", "keys" to emptyList<String>()))
         cache.keys.removeAll { it.session == session }
@@ -204,7 +186,6 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         ask(session, fields("type" to "act", "action" to fields("do" to "wake")))
     }
 
-    // Wakes a terminal's asleep browser when someone opens it here, once while it sleeps.
     suspend fun wakeOnce(session: String) {
         if (!woken.add(session)) return
         try {
@@ -215,14 +196,13 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         }
     }
 
-    // Puts the computer's screen on the canvas, which only its owner's devices do.
     suspend fun showScreen(session: String) {
         ask(session, fields("type" to "showScreen"))
     }
 
-    companion object {
+    private companion object {
         const val MAX_FILE_BYTES = 32 * 1024 * 1024
-        const val PART_BYTES = 256 * 1024
-        private const val MAX_CACHE_BYTES = 64 * 1024 * 1024
+        const val MAX_CACHE_BYTES = 64 * 1024 * 1024
+        const val PICTURE_REQUESTS = 4
     }
 }

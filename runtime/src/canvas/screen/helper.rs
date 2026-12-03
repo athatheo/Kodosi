@@ -1,5 +1,3 @@
-//! Kodosi Screen, the helper that captures this computer's screen, through the screen library.
-
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -21,9 +19,6 @@ use crate::{
 pub(super) struct Screens(screen::Screens);
 
 impl Screens {
-    /// Kodosi Screen ships next to the host's program: in the Helpers folder of Kodosi's app on a
-    /// Mac, beside the `kodosi` program elsewhere. `KODOSI_SCREEN_HELPER` names another one for
-    /// development. On Linux it keeps what the desktop granted it in the data root.
     pub(super) fn new(
         data_root: &Path,
         owner: watch::Receiver<Option<String>>,
@@ -99,8 +94,6 @@ impl Screens {
         }
     }
 
-    /// Whether the person at the computer allowed the account, which is no when Kodosi Screen
-    /// could not ask them.
     pub(super) async fn allow(&self, question: screen::Question, vouch: Option<String>) -> bool {
         self.0
             .allow(question, vouch)
@@ -111,7 +104,6 @@ impl Screens {
             })
     }
 
-    /// Whether a desktop runs on a virtual screen, whose apps would close with Kodosi.
     pub(super) fn keeps_a_desktop(&self) -> bool {
         self.0.keeps_a_desktop()
     }

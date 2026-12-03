@@ -5,19 +5,24 @@ main_checkout := `python3 ../../scripts/worktree.py root`
 android_home := env('ANDROID_HOME', if os() == "macos" { home_directory() + "/Library/Android/sdk" } else { root + "/.tools/android/sdk" })
 ndk_version := `sed -n 's/^ndk = "\(.*\)"$/\1/p' gradle/libs.versions.toml`
 min_sdk := `sed -n 's/^minSdk = "\(.*\)"$/\1/p' gradle/libs.versions.toml`
-cargo_ndk_version := `sed -n 's/^cargo_ndk_version := "\(.*\)"$/\1/p' ../../justfile`
-runtime_rustc := "rustc --locked -p kodosi-ffi-c --lib --no-default-features --crate-type cdylib"
+runtime_rustc := "rustc --locked -p kodosi-ffi-c --lib --no-default-features --features talk --crate-type cdylib"
+cargo_ndk_version := "4.1.2"
+cargo_ndk := main_checkout + "/.tools/rust/cargo-ndk-" + cargo_ndk_version
 
 export ANDROID_HOME := android_home
 export ANDROID_NDK_HOME := env('ANDROID_NDK_HOME', android_home + "/ndk/" + ndk_version)
 export JAVA_HOME := env('JAVA_HOME', if os() == "macos" { `brew --prefix openjdk@21 2>/dev/null | sed 's#$#/libexec/openjdk.jdk/Contents/Home#'` } else { root + "/.tools/java" })
 export GRADLE_USER_HOME := env('GRADLE_USER_HOME', main_checkout + "/clients/android/.tools/gradle")
-export PATH := main_checkout + "/.tools/rust/bin:" + env('PATH')
+export PATH := cargo_ndk + "/bin:" + env('PATH')
 
 [private]
 default: build
 
-# The worktrees share cargo-ndk, which another pin may have replaced.
+# Install the Rust target for Android devices and cargo-ndk.
+tools-install:
+    rustup target add aarch64-linux-android
+    cargo install --root "{{ cargo_ndk }}" cargo-ndk --version {{ cargo_ndk_version }}
+
 [private]
 cargo-ndk-check:
     @cargo ndk --version 2>/dev/null | grep -qxF "cargo-ndk {{ cargo_ndk_version }}" || { echo "Run just android-tools-install first." >&2; exit 1; }
@@ -33,18 +38,18 @@ runtime-build profile="dev": cargo-ndk-check
 rust-lint: cargo-ndk-check
     cd "{{ root }}/runtime" && CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 \
         cargo ndk --target arm64-v8a --platform {{ min_sdk }} \
-        clippy --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --lib -- -D warnings
+        clippy --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings
 
 # Build the Debug app.
-build: runtime-build views-build notices-build
+build: runtime-build views-build notices-build talk-models-build
     ./gradlew --quiet assembleDebug
 
 # Build the release APK (signed if signing env vars are set).
-release-build: (runtime-build "dist") views-build notices-build
+release-build: (runtime-build "dist") views-build notices-build talk-models-build
     ./gradlew --quiet assembleRelease
 
 # Build the release Android App Bundle (signed if signing env vars are set).
-bundle-build: (runtime-build "dist") views-build notices-build
+bundle-build: (runtime-build "dist") views-build notices-build talk-models-build
     ./gradlew --quiet bundleRelease
 
 [private]
@@ -54,11 +59,18 @@ views-build:
     python3 "{{ root }}/scripts/build-views.py" notes \
         --output-dir "{{ justfile_directory() }}/app/build/notes-views"
 
+# Put the models of a talk with Dosi, which TalkModels.lock pins, where the app packs them.
+[private]
+talk-models-build:
+    python3 "{{ root }}/scripts/fetch-talk-models.py" \
+        --output-dir "{{ justfile_directory() }}/app/build/talk-models/talk" >/dev/null
+
 # Collect the licenses of the viewer runtime's dependencies.
 notices-build:
     python3 "{{ root }}/clients/qt/scripts/release/generate-rust-license-inventory.py" \
         --manifest "{{ root }}/runtime/Cargo.toml" --target aarch64-linux-android \
-        --no-default-features --output-dir "{{ justfile_directory() }}/app/build/rust-notices"
+        --no-default-features --features kodosi-ffi-c/talk \
+        --output-dir "{{ justfile_directory() }}/app/build/rust-notices"
 
 # Install and launch the Debug app on the connected adb device or emulator.
 run: build
@@ -85,7 +97,6 @@ device-test-build: build
 device-test: device-test-build
     ./gradlew --quiet connectedDebugAndroidTest
 
-# Lint and test the app, build it, then check its icons and translations.
+# Lint and test the app, build it, then check its icons.
 check: build lint test
     python3 scripts/generate-icons.py --check
-    python3 "{{ root }}/scripts/check-translations.py"

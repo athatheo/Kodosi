@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.Layout
@@ -59,32 +60,36 @@ fun IconTile(symbol: AppSymbol, tint: Color, size: Dp = 28.dp) {
     val shape = RoundedCornerShape(size * 0.3f)
     Box(
         Modifier.size(size)
-            .dropShadow(
-                shape,
-                Shadow(
-                    size * 0.08f,
-                    colors.shadow.copy(alpha = if (colors.isDark) 0.4f else 0.18f),
-                    offset = DpOffset(1.dp, 2.dp)
-                )
-            )
-            .background(
-                Brush.linearGradient(listOf(lerp(tint, Color.White, 0.22f), tint, lerp(tint, Color.Black, 0.2f))),
-                shape
-            )
-            .border(
-                BorderStroke(
-                    0.75.dp,
-                    Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = 0.4f), Color.Transparent, Color.Black.copy(alpha = 0.18f))
-                    )
-                ),
-                shape
+            .then(
+                if (colors.paper) {
+                    Modifier.background(tint, shape)
+                } else {
+                    Modifier.dropShadow(
+                        shape,
+                        Shadow(
+                            size * 0.08f,
+                            colors.shadow.copy(alpha = if (colors.isDark) 0.4f else 0.18f),
+                            offset = DpOffset(1.dp, 2.dp)
+                        )
+                    ).litTile(tint, shape)
+                }
             ),
         contentAlignment = Alignment.Center
     ) {
         AppIcon(symbol, Modifier.size(size * 0.46f), tint = Color.White)
     }
 }
+
+internal fun Modifier.litTile(tint: Color, shape: Shape): Modifier = background(
+    Brush.linearGradient(listOf(lerp(tint, Color.White, 0.22f), tint, lerp(tint, Color.Black, 0.2f))),
+    shape
+).border(
+    BorderStroke(
+        0.75.dp,
+        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.4f), Color.Transparent, Color.Black.copy(alpha = 0.18f)))
+    ),
+    shape
+)
 
 @Composable
 fun ListButton(
@@ -126,6 +131,7 @@ fun MenuPicker(
     options: List<Pair<String, String>>,
     leading: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
+    subtitle: String? = null,
     details: Map<String, String> = emptyMap(),
     choose: (String) -> Unit
 ) {
@@ -133,7 +139,7 @@ fun MenuPicker(
     var expanded by remember { mutableStateOf(false) }
     Box {
         val row: @Composable () -> Unit = {
-            ListLine(title, leading = leading) {
+            ListLine(title, subtitle = subtitle, leading = leading) {
                 androidx.compose.foundation.layout.Row(
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically

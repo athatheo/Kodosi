@@ -50,20 +50,16 @@
         <translation>在修改文件或运行命令之前询问。</translation>
     </message>
     <message>
-        <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
-        <translation>安全检查会批准安全的操作，其余的会询问你。检查会消耗 token。</translation>
+        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
+        <translation>安全时直接执行，否则会询问你。会多消耗 token。</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>在此文件夹中自行工作，其余的会询问你。</translation>
+        <source>Works on its own and asks before anything it cannot undo.</source>
+        <translation>自行工作，执行无法撤销的操作前会询问。</translation>
     </message>
     <message>
-        <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
-        <translation>自行编辑文件并运行安全的命令，执行无法撤销的操作前会询问。</translation>
-    </message>
-    <message>
-        <source>Accepts its own actions, except what you denied.</source>
-        <translation>接受自己的操作，你拒绝的除外。</translation>
+        <source>Goes ahead on its own, except what you blocked.</source>
+        <translation>自行执行，你屏蔽的除外。</translation>
     </message>
     <message>
         <source>Quiet</source>
@@ -82,12 +78,12 @@
         <translation>少显示一些工作过程。</translation>
     </message>
     <message>
-        <source>Shows each step of its work in full.</source>
-        <translation>完整显示每一步工作过程。</translation>
+        <source>Shows every step in full.</source>
+        <translation>完整显示每一步。</translation>
     </message>
     <message>
-        <source>Shows its work as the agent is set up.</source>
-        <translation>按 Agent 的设置显示工作过程。</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>使用 Agent 自己的设置。</translation>
     </message>
     <message>
         <source>New sessions start with these. What you choose in the launcher changes them too.</source>
@@ -124,6 +120,18 @@
     <message>
         <source>Answers faster and costs more.</source>
         <translation>回答更快，费用更高。</translation>
+    </message>
+    <message>
+        <source>Opens in</source>
+        <translation>打开位置</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>终端</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>聊天</translation>
     </message>
 </context>
 <context>
@@ -309,16 +317,8 @@
         <translation>打开位置</translation>
     </message>
     <message>
-        <source>Its own app runs in the terminal.</source>
-        <translation>它自己的应用在终端中运行。</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>聊天</translation>
-    </message>
-    <message>
-        <source>It works in the chat, in a conversation of its own.</source>
-        <translation>它在聊天中工作，使用自己的对话。</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -341,32 +341,28 @@
         <translation>从不询问，以你的权限运行每条命令。</translation>
     </message>
     <message>
-        <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
-        <translation>安全检查会批准安全的操作，其余的会询问你。检查会消耗 token。</translation>
+        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
+        <translation>安全时直接执行，否则会询问你。会多消耗 token。</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>在此文件夹中自行工作，其余的会询问你。</translation>
+        <source>Works on its own and asks before anything it cannot undo.</source>
+        <translation>自行工作，执行无法撤销的操作前会询问。</translation>
     </message>
     <message>
-        <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
-        <translation>自行编辑文件并运行安全的命令，执行无法撤销的操作前会询问。</translation>
-    </message>
-    <message>
-        <source>Accepts its own actions, except what you denied.</source>
-        <translation>接受自己的操作，你拒绝的除外。</translation>
+        <source>Goes ahead on its own, except what you blocked.</source>
+        <translation>自行执行，你屏蔽的除外。</translation>
     </message>
     <message>
         <source>Shows less of its work.</source>
         <translation>少显示一些工作过程。</translation>
     </message>
     <message>
-        <source>Shows its work as the agent is set up.</source>
-        <translation>按 Agent 的设置显示工作过程。</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>使用 Agent 自己的设置。</translation>
     </message>
     <message>
-        <source>Shows each step of its work in full.</source>
-        <translation>完整显示每一步工作过程。</translation>
+        <source>Shows every step in full.</source>
+        <translation>完整显示每一步。</translation>
     </message>
     <message>
         <source>Fast mode</source>
@@ -449,28 +445,28 @@
         <translation>下载</translation>
     </message>
     <message>
-        <source>Kodosi Browser starts again when you change one of these, and its open pages load again.</source>
-        <translation>更改其中任一项时，Kodosi Browser 会重新启动，已打开的页面会重新加载。</translation>
+        <source>Changing these restarts Kodosi Browser and reloads its pages.</source>
+        <translation>更改这些设置会重启 Kodosi Browser 并重新加载其页面。</translation>
     </message>
     <message>
         <source>Form predictions from Google</source>
         <translation>Google 表单预测</translation>
     </message>
     <message>
-        <source>Sends Google a code of each form to learn what its fields are for</source>
-        <translation>向 Google 发送每个表单的代码，以了解其各字段的用途</translation>
+        <source>Sends Google a code for each form to help fill it in</source>
+        <translation>向 Google 发送每个表单的代码，帮助填写表单</translation>
     </message>
     <message>
         <source>Cross-site cookies</source>
         <translation>跨站 Cookie</translation>
     </message>
     <message>
-        <source>Sites shown inside a page, such as YouTube or Google, know you there</source>
-        <translation>页面中显示的网站（如 YouTube 或 Google）会在那里认出你</translation>
+        <source>Sites inside a page, like a YouTube video, recognize you</source>
+        <translation>页面中的网站（如 YouTube 视频）会认出你</translation>
     </message>
     <message>
-        <source>Sites then know you in your private sessions on this computer. Passkeys and sign-ins bound to a device stay in their own browser.</source>
-        <translation>这样，网站会在你这台电脑上的私有会话中认出你。通行密钥和绑定设备的登录信息会留在原浏览器中。</translation>
+        <source>After you copy, sites recognize you in your private sessions on this computer. Passkeys stay in their own browser.</source>
+        <translation>复制后，网站会在你这台电脑上的私有会话中认出你。通行密钥会留在原浏览器中。</translation>
     </message>
     <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
@@ -523,8 +519,8 @@
         <translation>全部移除</translation>
     </message>
     <message>
-        <source>Sites forget you in your private sessions on this computer. Their open pages load again.</source>
-        <translation>这台电脑上你的私有会话中的网站将不再记得你。已打开的页面会重新加载。</translation>
+        <source>Sites forget you in your private sessions on this computer, and open pages reload.</source>
+        <translation>这台电脑上你的私有会话中的网站将不再记得你，已打开的页面会重新加载。</translation>
     </message>
 </context>
 <context>
@@ -1023,6 +1019,14 @@
         <source>Settings</source>
         <translation>设置</translation>
     </message>
+    <message>
+        <source>AI credits: %1</source>
+        <translation>AI 积分：%1</translation>
+    </message>
+    <message>
+        <source>Limit for this conversation: %1</source>
+        <translation>此对话的上限：%1</translation>
+    </message>
 </context>
 <context>
     <name>ChatHandOff</name>
@@ -1040,6 +1044,42 @@
     <message>
         <source>Hand off</source>
         <translation>交接</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPictureViewer</name>
+    <message>
+        <source>Copied</source>
+        <translation>已复制</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>图片</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <comment>the place of a picture among the chat&apos;s pictures</comment>
+        <translation>第 %1 张，共 %2 张</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>上一张图片</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>下一张图片</translation>
+    </message>
+    <message>
+        <source>Copy picture</source>
+        <translation>复制图片</translation>
+    </message>
+    <message>
+        <source>Save picture…</source>
+        <translation>保存图片…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
     </message>
 </context>
 <context>
@@ -1360,6 +1400,21 @@
         <source>Nothing matches.</source>
         <translation>没有匹配项。</translation>
     </message>
+    <message>
+        <source>My notes</source>
+        <translation>我的笔记</translation>
+    </message>
+</context>
+<context>
+    <name>ContextMeter</name>
+    <message>
+        <source>Context window</source>
+        <translation>上下文窗口</translation>
+    </message>
+    <message>
+        <source>Model&apos;s own window</source>
+        <translation>模型默认窗口</translation>
+    </message>
 </context>
 <context>
     <name>CopyAction</name>
@@ -1446,8 +1501,8 @@
         <translation>批准这台电脑</translation>
     </message>
     <message>
-        <source>A device that you use must approve this computer one time.</source>
-        <translation>你正在使用的某台设备需要批准这台电脑一次。</translation>
+        <source>One of your devices must approve this computer once.</source>
+        <translation>你的某台设备需要批准这台电脑一次。</translation>
     </message>
     <message>
         <source>QR code of this code</source>
@@ -1602,8 +1657,8 @@
         <translation>批准 %1？</translation>
     </message>
     <message>
-        <source>It can then use all your sessions, projects and friends. Approve it only if you hold that device.</source>
-        <translation>批准后，它可以使用你的所有会话、项目和好友。只有当那台设备在你手中时才批准。</translation>
+        <source>It gets all your sessions, projects and friends. Approve it only if you have that device with you.</source>
+        <translation>它将获得你的所有会话、项目和好友。只有当那台设备在你身边时才批准。</translation>
     </message>
     <message>
         <source>Make a new recovery key?</source>
@@ -1646,8 +1701,8 @@
         <translation>重新开始</translation>
     </message>
     <message>
-        <source>Scan or type this code on a device that you use</source>
-        <translation>在你使用的设备上扫描此二维码，或输入验证码</translation>
+        <source>Scan or type this code on one of your devices</source>
+        <translation>在你的某台设备上扫描或输入此代码</translation>
     </message>
     <message>
         <source>On that device, open Settings and choose Add a device.</source>
@@ -1678,12 +1733,12 @@
         <translation>恢复密钥将失效。你可以生成新的密钥。</translation>
     </message>
     <message>
-        <source>It loses your account and the sessions shared with you. If it was lost or stolen, also make a new recovery key.</source>
-        <translation>该设备将无法再使用你的账号和共享给你的会话。如果设备丢失或被盗，也请生成新的恢复密钥。</translation>
+        <source>It loses access until you approve it again. Kodosi does not undo what it already did. If it was lost or stolen, also make a new recovery key.</source>
+        <translation>在你重新批准之前，它将无法访问。Kodosi 不会撤销它已做的事。如果设备丢失或被盗，也请生成新的恢复密钥。</translation>
     </message>
     <message>
-        <source>It loses your account and the sessions shared with you.</source>
-        <translation>该设备将无法再使用你的账号和共享给你的会话。</translation>
+        <source>It loses access until you approve it again. Kodosi does not undo what it already did.</source>
+        <translation>在你重新批准之前，它将无法访问。Kodosi 不会撤销它已做的事。</translation>
     </message>
 </context>
 <context>
@@ -1697,8 +1752,8 @@
         <translation>页面</translation>
     </message>
     <message>
-        <source>When off, the text fits the canvas</source>
-        <translation>关闭后，文本会适应画布宽度</translation>
+        <source>Shows documents as printed pages</source>
+        <translation>以打印页面的样式显示文档</translation>
     </message>
     <message>
         <source>Dark pages</source>
@@ -1725,8 +1780,8 @@
         <translation>文本查看器</translation>
     </message>
     <message>
-        <source>When a viewer is off, you save a copy of its files or open them in their own app.</source>
-        <translation>查看器关闭时，你可以保存其文件的副本，或在对应应用中打开。</translation>
+        <source>Files whose viewer is off can be saved or opened in their own app.</source>
+        <translation>查看器关闭的文件可以保存，或在对应应用中打开。</translation>
     </message>
     <message>
         <source>PDF viewer</source>
@@ -1814,8 +1869,8 @@
         <translation>使用 Dosi</translation>
     </message>
     <message>
-        <source>Off removes Dosi from this computer.</source>
-        <translation>关闭后会从这台电脑上移除 Dosi。</translation>
+        <source>On this computer</source>
+        <translation>在这台电脑上</translation>
     </message>
     <message>
         <source>Account</source>
@@ -1922,8 +1977,8 @@
         <translation>完全访问</translation>
     </message>
     <message>
-        <source>Dosi uses every tool of its agent and does not ask first.</source>
-        <translation>Dosi 会直接使用其 Agent 的所有工具，事先不会询问。</translation>
+        <source>Dosi uses all its agent&apos;s tools without asking.</source>
+        <translation>Dosi 会直接使用其 Agent 的所有工具，无需询问。</translation>
     </message>
 </context>
 <context>
@@ -2468,10 +2523,6 @@
         <source>Effort</source>
         <translation>推理强度</translation>
     </message>
-    <message>
-        <source>Auto</source>
-        <translation>自动</translation>
-    </message>
 </context>
 <context>
     <name>GeneralSettings</name>
@@ -2492,8 +2543,8 @@
         <translation>等待你的操作</translation>
     </message>
     <message>
-        <source>Kodosi keeps your sign-in in the keychain (Secret Service).</source>
-        <translation>Kodosi 将你的登录信息保存在钥匙串（Secret Service）中。</translation>
+        <source>Kodosi keeps your sign-in in the system keychain.</source>
+        <translation>Kodosi 将你的登录信息保存在系统钥匙串中。</translation>
     </message>
     <message>
         <source>Kodosi keeps your sign-in in private files in %1.</source>
@@ -2584,12 +2635,12 @@
         <translation>语言</translation>
     </message>
     <message>
-        <source>Quit Kodosi and open it again to show %1.</source>
+        <source>Quit and reopen Kodosi to switch to %1.</source>
         <translation>退出并重新打开 Kodosi，即可切换为 %1。</translation>
     </message>
     <message>
-        <source>Kodosi shows the language of your system, or the one that you choose here.</source>
-        <translation>Kodosi 使用你的系统语言，或你在这里选择的语言。</translation>
+        <source>Kodosi uses the language of your system unless you choose another.</source>
+        <translation>Kodosi 使用你的系统语言，除非你选择其他语言。</translation>
     </message>
     <message>
         <source>Same as the system</source>
@@ -2616,8 +2667,8 @@
         <translation>自动更新</translation>
     </message>
     <message>
-        <source>Kodosi installs updates by itself while nobody uses it.</source>
-        <translation>Kodosi 会在无人使用时自动安装更新。</translation>
+        <source>Kodosi installs updates while nobody is using it.</source>
+        <translation>Kodosi 会在无人使用时安装更新。</translation>
     </message>
     <message>
         <source>Kodosi installs updates when you restart it.</source>
@@ -2628,32 +2679,32 @@
         <translation>通知</translation>
     </message>
     <message>
-        <source>When an agent waits for you, finishes or fails</source>
-        <translation>Agent 在等你、完成或失败时</translation>
+        <source>When an agent needs you, finishes or fails</source>
+        <translation>Agent 需要你、完成或失败时</translation>
     </message>
     <message>
         <source>Open the canvas by itself</source>
         <translation>自动打开画布</translation>
     </message>
     <message>
-        <source>The canvas opens when the agent shows something on it. A change of a file or the browser on it opens it too, unless you closed it.</source>
-        <translation>Agent 在画布上展示内容时，画布会打开。画布上的文件或浏览器有变化时也会打开，除非你已将它关闭。</translation>
+        <source>The canvas opens when an agent shows or changes something on it, unless you closed it.</source>
+        <translation>Agent 在画布上展示或更改内容时，画布会打开，除非你已将它关闭。</translation>
     </message>
     <message>
-        <source>The canvas opens only when you open it. Its keys show what is new.</source>
-        <translation>画布只在你打开它时才会打开。它的按钮会显示新内容。</translation>
+        <source>You open the canvas yourself. Its keys show what is new.</source>
+        <translation>画布由你自己打开。它的按钮会显示新内容。</translation>
     </message>
     <message>
         <source>Quit Kodosi</source>
         <translation>退出 Kodosi</translation>
     </message>
     <message>
-        <source>Your sessions keep running in the kodosi host command.</source>
-        <translation>你的会话将在 kodosi host 命令中继续运行。</translation>
+        <source>Your sessions keep running after Kodosi quits.</source>
+        <translation>退出 Kodosi 后，你的会话会继续运行。</translation>
     </message>
     <message>
-        <source>Sessions stop. They start again when Kodosi opens.</source>
-        <translation>会话将停止，Kodosi 打开时会重新启动。</translation>
+        <source>Your sessions stop until Kodosi opens again.</source>
+        <translation>你的会话会停止，直到 Kodosi 再次打开。</translation>
     </message>
     <message>
         <source>Quit</source>
@@ -2664,8 +2715,8 @@
         <translation>屏幕</translation>
     </message>
     <message>
-        <source>While someone watches, Kodosi shows who, with a way to stop.</source>
-        <translation>有人观看时，Kodosi 会显示是谁，并提供停止的方法。</translation>
+        <source>Kodosi shows who is watching and lets you stop it.</source>
+        <translation>Kodosi 会显示谁在观看，并让你停止。</translation>
     </message>
     <message>
         <source>Let my other devices see and control this computer</source>
@@ -2706,6 +2757,10 @@
     <message>
         <source>These projects close for everyone in them: %1.</source>
         <translation>这些项目将对其中所有人关闭：%1。</translation>
+    </message>
+    <message>
+        <source>Your notes stay on this device.</source>
+        <translation>笔记会保留在此设备上。</translation>
     </message>
     <message>
         <source>The sessions on this computer keep running. You cannot undo this.</source>
@@ -2816,6 +2871,33 @@
     <message>
         <source>Add %1 to tasks</source>
         <translation>将 %1 添加到任务</translation>
+    </message>
+</context>
+<context>
+    <name>KeepRunningQuestion</name>
+    <message>
+        <source>Keep Kodosi running when you close the window?</source>
+        <translation>关闭窗口后让 Kodosi 继续运行吗？</translation>
+    </message>
+    <message>
+        <source>Keep running</source>
+        <translation>继续运行</translation>
+    </message>
+    <message>
+        <source>Quit Kodosi</source>
+        <translation>退出 Kodosi</translation>
+    </message>
+    <message>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>你的会话将继续运行，Kodosi 会留在系统托盘中。</translation>
+    </message>
+    <message>
+        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <translation>退出 Kodosi 后，你的会话将停止，并在 Kodosi 打开时重新启动。</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>你之后可以在设置中更改。</translation>
     </message>
 </context>
 <context>
@@ -3053,10 +3135,25 @@
     </message>
 </context>
 <context>
-    <name>NotesSheet</name>
+    <name>Meter</name>
+    <message>
+        <source>Auto</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>此模型下费用更高。</translation>
+    </message>
+</context>
+<context>
+    <name>NotesWindow</name>
     <message>
         <source>My notes</source>
         <translation>我的笔记</translation>
+    </message>
+    <message>
+        <source>Keep on top</source>
+        <translation>置顶显示</translation>
     </message>
 </context>
 <context>
@@ -3982,6 +4079,10 @@
         <translation>从项目移除</translation>
     </message>
     <message>
+        <source>Costs more with this model.</source>
+        <translation>此模型下费用更高。</translation>
+    </message>
+    <message>
         <source>Only at start</source>
         <translation>仅限启动时</translation>
     </message>
@@ -4028,6 +4129,10 @@
     <message>
         <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
         <translation>%1 下次启动时也会沿用这个模型、推理强度和快速模式。</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>上下文窗口</translation>
     </message>
 </context>
 <context>
@@ -4326,6 +4431,14 @@
         <source>Open devices</source>
         <translation>打开设备列表</translation>
     </message>
+    <message>
+        <source>Sending %1 to %2</source>
+        <translation>正在发送 %1 到 %2</translation>
+    </message>
+    <message>
+        <source>%1 sent to %2</source>
+        <translation>%1 已发送到 %2</translation>
+    </message>
 </context>
 <context>
     <name>SettingsView</name>
@@ -4490,14 +4603,6 @@
     <message>
         <source>New project</source>
         <translation>新建项目</translation>
-    </message>
-    <message>
-        <source>Approve this device to work together</source>
-        <translation>批准此设备以开始协作</translation>
-    </message>
-    <message>
-        <source>Sign in to work together</source>
-        <translation>登录以协作</translation>
     </message>
     <message>
         <source>%1 invited you</source>
@@ -4820,6 +4925,14 @@
         <translation>特大</translation>
     </message>
     <message>
+        <source>App font</source>
+        <translation>应用字体</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>系统</translation>
+    </message>
+    <message>
         <source>Keep terminals dark</source>
         <translation>终端始终保持深色</translation>
     </message>
@@ -4912,8 +5025,8 @@
         <translation>应用</translation>
     </message>
     <message>
-        <source>A session on a new branch gets its own folder. Kodosi removes a folder with no changes when its session ends.</source>
-        <translation>新分支上的会话有自己的文件夹。会话结束时，Kodosi 会移除没有改动的文件夹。</translation>
+        <source>A session on a new branch gets its own folder. When the session ends, Kodosi deletes it if nothing changed.</source>
+        <translation>新分支上的会话有自己的文件夹。会话结束时，如果没有改动，Kodosi 会删除它。</translation>
     </message>
     <message>
         <source>Branch folders</source>
@@ -4990,6 +5103,33 @@
     <message>
         <source>Try again</source>
         <translation>重试</translation>
+    </message>
+</context>
+<context>
+    <name>ViewQuestion</name>
+    <message>
+        <source>Terminal or chat?</source>
+        <translation>终端还是聊天？</translation>
+    </message>
+    <message>
+        <source>Choose how %1 opens.</source>
+        <translation>选择 %1 的打开方式。</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>终端</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>聊天</translation>
+    </message>
+    <message>
+        <source>Make this my default for every agent</source>
+        <translation>设为所有 Agent 的默认方式</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>你之后可以在设置中更改。</translation>
     </message>
 </context>
 <context>
@@ -5143,6 +5283,10 @@
         <source>Kodosi cannot read this picture.</source>
         <translation>Kodosi 无法读取此图片。</translation>
     </message>
+    <message>
+        <source>Kodosi cannot read this file.</source>
+        <translation>Kodosi 无法读取此文件。</translation>
+    </message>
 </context>
 <context>
     <name>kodosi::AppearanceModel</name>
@@ -5157,6 +5301,10 @@
     <message>
         <source>Text size settings could not be written. The previous choice remains active.</source>
         <translation>无法写入文字大小设置。之前的选择仍然有效。</translation>
+    </message>
+    <message>
+        <source>App font settings could not be written. The previous choice remains active.</source>
+        <translation>无法写入应用字体设置。之前的选择仍然有效。</translation>
     </message>
     <message>
         <source>Title settings could not be written. The previous choice remains active.</source>
@@ -5221,14 +5369,6 @@
     <message>
         <source>Kodosi got a canvas answer it cannot read.</source>
         <translation>Kodosi 收到了无法读取的画布响应。</translation>
-    </message>
-    <message>
-        <source>Kodosi could not read this file.</source>
-        <translation>Kodosi 无法读取此文件。</translation>
-    </message>
-    <message>
-        <source>The canvas takes files up to 32 MB.</source>
-        <translation>画布只接受 32 MB 以内的文件。</translation>
     </message>
     <message>
         <source>Up to date</source>
@@ -5354,6 +5494,22 @@
         <translation>最高</translation>
     </message>
     <message>
+        <source>Works in the chat, in a separate conversation.</source>
+        <translation>在聊天中工作，使用单独的对话。</translation>
+    </message>
+    <message>
+        <source>Its own app runs in the terminal.</source>
+        <translation>它自己的应用在终端中运行。</translation>
+    </message>
+    <message>
+        <source>You can switch to the terminal at any time.</source>
+        <translation>你可以随时切换到终端。</translation>
+    </message>
+    <message>
+        <source>You can switch to the chat at any time.</source>
+        <translation>你可以随时切换到聊天。</translation>
+    </message>
+    <message>
         <source>Choose valid terminal settings.</source>
         <translation>请选择有效的终端设置。</translation>
     </message>
@@ -5384,12 +5540,8 @@
         <translation>退出 Kodosi</translation>
     </message>
     <message>
-        <source>Kodosi keeps running</source>
-        <translation>Kodosi 仍在运行</translation>
-    </message>
-    <message>
-        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>你的会话将继续运行。可从系统托盘打开或退出 Kodosi。</translation>
+        <source>My notes</source>
+        <translation>我的笔记</translation>
     </message>
 </context>
 <context>
@@ -5635,10 +5787,6 @@
 <context>
     <name>kodosi::SessionChat</name>
     <message>
-        <source>A message takes up to %1 pictures, %2 MB in all.</source>
-        <translation>一条消息最多可包含 %1 张图片，合计不超过 %2 MB。</translation>
-    </message>
-    <message>
         <source>Approve</source>
         <translation>批准</translation>
     </message>
@@ -5692,12 +5840,9 @@
         <source>worked for %1</source>
         <translation>工作了 %1</translation>
     </message>
-</context>
-<context>
-    <name>kodosi::SessionNotifications</name>
     <message>
-        <source>Session</source>
-        <translation>会话</translation>
+        <source>A message takes up to %1 files, %2 MB in all.</source>
+        <translation>一条消息最多可包含 %1 个文件，合计不超过 %2 MB。</translation>
     </message>
 </context>
 <context>

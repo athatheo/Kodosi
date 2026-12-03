@@ -31,7 +31,7 @@ apple-test:
 # Lint Swift sources for the Mac app and shared Apple package.
 lint: tools-install
     "{{ swiftformat }}" Sources Tests ../apple/Sources ../apple/Tests ../apple/Package.swift --lint
-    "{{ swiftlint }}" lint --quiet Sources Tests ../apple/Sources ../apple/Tests
+    "{{ swiftlint }}" lint --strict --quiet Sources Tests ../apple/Sources ../apple/Tests
 
 # Format Swift sources for the Mac app and shared Apple package.
 format: tools-install
@@ -82,11 +82,10 @@ working-tree-build: xcode-gen
 deployment-targets-check:
     ../apple/scripts/verify-deployment-targets.py
 
-# Lint and test the Mac app, and check its icons and translations.
+# Lint and test the Mac app, and check its icons and string catalogs.
 check: lint deployment-targets-check test
     python3 ../apple/scripts/generate-icons.py --check
     python3 ../apple/scripts/sync-string-catalogs.py --check
-    python3 ../../scripts/check-translations.py
 
 # Build, notarize, and package build/export/Kodosi-<version>.dmg. Commit all changes first.
 release-package: xcode-gen

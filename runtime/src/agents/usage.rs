@@ -1,35 +1,38 @@
 use std::{
     collections::HashMap,
     path::Path,
-    process::Stdio,
     time::{Duration, Instant},
 };
 
 use futures_util::{StreamExt as _, stream};
 use serde_json::{Value, json};
-use tokio::{
-    io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader},
-    process::{Child, ChildStdin, ChildStdout},
-};
 
 use super::{
     AccountUsage, Agent, AgentAccount, AgentCatalog, AgentUsageReply, Runner, UsageLevel,
-    UsageLimit, models::CLAUDE_MODELS,
+    UsageLimit,
+    models::claude_alias,
+    server::{self, COPILOT_SERVER, Process},
 };
 
 const READING_LIFE: Duration = Duration::from_secs(60);
 const READS_AT_ONCE: usize = 3;
 const READ_TIME: Duration = Duration::from_secs(20);
-const END_GRACE: Duration = Duration::from_secs(2);
-const MAX_MESSAGE: usize = 1024 * 1024;
-const MAX_HEADER: u64 = 1024;
 const MAX_SCOPE_CHARS: usize = 32;
 const NEAR: u8 = 80;
 const SESSION_HOURS: u32 = 5;
 const WEEK_HOURS: u32 = 7 * 24;
 
 pub(super) const fn reports(agent: Agent) -> bool {
-    matches!(agent, Agent::Claude | Agent::Codex | Agent::Copilot)
+    matches!(
+        agent,
+        Agent::Claude | Agent::Codex | Agent::Copilot | Agent::Antigravity
+    )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct UsageGroup {
+    pub(crate) models: Vec<String>,
+    pub(crate) limits: Vec<UsageLimit>,
 }
 
 #[derive(Default)]
@@ -55,7 +58,7 @@ impl Readings {
             .flat_map(|info| {
                 info.accounts
                     .iter()
-                    .filter(|account| account.identity.is_some())
+                    .filter(|account| account.identity.is_some() || info.agent.home().is_none())
                     .map(|account| (info.agent, account.clone()))
             })
             .collect::<Vec<_>>();
@@ -123,245 +126,74 @@ async fn read_account(
 }
 
 async fn read(agent: Agent, runner: &Runner, home: &Path) -> Result<Vec<UsageLimit>, String> {
-    let mut process = Process::start(agent, runner, home)?;
-    let limits = tokio::time::timeout(READ_TIME, process.ask(agent))
+    let mut process = Process::start(agent, runner, home, arguments(agent)?)?;
+    let limits = tokio::time::timeout(READ_TIME, ask(&mut process, agent))
         .await
         .map_err(|_| format!("{} did not report its usage in time.", agent.label()))??;
     process.finish().await;
     Ok(upcoming(limits, crate::identity::now_ms()))
 }
 
-struct Process {
-    child: Child,
-    input: Option<ChildStdin>,
-    output: BufReader<ChildStdout>,
+fn arguments(agent: Agent) -> Result<&'static [&'static str], String> {
+    Ok(match agent {
+        Agent::Claude => &[
+            "--safe-mode",
+            "-p",
+            "/usage",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--no-session-persistence",
+        ],
+        Agent::Codex => &["app-server"],
+        Agent::Copilot => COPILOT_SERVER,
+        Agent::Antigravity => &["-p", "/usage", "--output-format", "json"],
+        Agent::Cursor | Agent::Opencode => {
+            return Err(format!("{} reports no plan usage.", agent.label()));
+        }
+    })
 }
 
-impl Process {
-    fn start(agent: Agent, runner: &Runner, home: &Path) -> Result<Self, String> {
-        let arguments: &[&str] = match agent {
-            Agent::Claude => &[
-                "--safe-mode",
-                "-p",
-                "/usage",
-                "--output-format",
-                "stream-json",
-                "--verbose",
-                "--no-session-persistence",
-            ],
-            Agent::Codex => &["app-server"],
-            Agent::Copilot => &["--server", "--stdio", "--no-auto-update"],
-            Agent::Cursor | Agent::Opencode | Agent::Antigravity => {
-                return Err(format!("{} reports no plan usage.", agent.label()));
-            }
-        };
-        let mut command = tokio::process::Command::new(&runner.program);
-        command
-            .args(arguments)
-            .current_dir(home)
-            .env("NO_COLOR", "1")
-            .env("TERM", "dumb")
-            .env("COPILOT_AUTO_UPDATE", "false")
-            .stdin(if agent == Agent::Claude {
-                Stdio::null()
-            } else {
-                Stdio::piped()
-            })
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .kill_on_drop(true);
-        if let Some(path) = &runner.path {
-            command.env("PATH", path);
-        }
-        if let Some((_, variable)) = agent.home() {
-            command.env_remove(variable);
-        }
-        for (name, value) in &runner.variables {
-            command.env(name, value);
-        }
-        kodosi_os::process::without_terminal(command.as_std_mut());
-        let mut child = command
-            .spawn()
-            .map_err(|error| format!("{} did not start: {error}", agent.label()))?;
-        let output = child
-            .stdout
-            .take()
-            .map(BufReader::new)
-            .ok_or_else(|| format!("{} gave no output.", agent.label()))?;
-        Ok(Self {
-            input: child.stdin.take(),
-            child,
-            output,
-        })
-    }
-
-    async fn finish(mut self) {
-        drop(self.input.take());
-        drop(tokio::time::timeout(END_GRACE, self.child.wait()).await);
-    }
-
-    async fn ask(&mut self, agent: Agent) -> Result<Vec<UsageLimit>, String> {
-        match agent {
-            Agent::Claude => self.claude().await,
-            Agent::Codex => self.codex().await,
-            Agent::Copilot => self.copilot().await,
-            Agent::Cursor | Agent::Opencode | Agent::Antigravity => Ok(Vec::new()),
-        }
-    }
-
-    async fn claude(&mut self) -> Result<Vec<UsageLimit>, String> {
-        while let Some(message) = self.line().await? {
-            if let Some(report) = message.get("usage_report") {
-                return Ok(claude(report));
-            }
-            if message.get("type").and_then(Value::as_str) == Some("result") {
-                return Ok(Vec::new());
-            }
-        }
-        Err(ended(Agent::Claude))
-    }
-
-    async fn codex(&mut self) -> Result<Vec<UsageLimit>, String> {
-        self.send_line(&json!({
-            "method": "initialize",
-            "id": 0,
-            "params": {"clientInfo": {"name": "kodosi", "title": "Kodosi", "version": env!("CARGO_PKG_VERSION")}},
-        }))
-        .await?;
-        self.line_answer(0).await?;
-        self.send_line(&json!({"method": "initialized"})).await?;
-        self.send_line(&json!({"method": "account/rateLimits/read", "id": 1}))
-            .await?;
-        Ok(codex(&self.line_answer(1).await?))
-    }
-
-    async fn copilot(&mut self) -> Result<Vec<UsageLimit>, String> {
-        self.send_frame(
-            &json!({"jsonrpc": "2.0", "id": 1, "method": "account.getQuota", "params": {}}),
-        )
-        .await?;
-        loop {
-            let message = self.frame().await?.ok_or_else(|| ended(Agent::Copilot))?;
-            if let Some(result) = answer(&message, 1)? {
-                return Ok(copilot(&result));
-            }
-        }
-    }
-
-    async fn line_answer(&mut self, id: u64) -> Result<Value, String> {
-        loop {
-            let message = self.line().await?.ok_or_else(|| ended(Agent::Codex))?;
-            if let Some(result) = answer(&message, id)? {
-                return Ok(result);
-            }
-        }
-    }
-
-    async fn line(&mut self) -> Result<Option<Value>, String> {
-        loop {
-            let mut bytes = Vec::new();
-            let read = (&mut self.output)
-                .take(MAX_MESSAGE as u64 + 1)
-                .read_until(b'\n', &mut bytes)
-                .await
-                .map_err(|error| error.to_string())?;
-            if read == 0 {
-                return Ok(None);
-            }
-            if bytes.len() > MAX_MESSAGE {
-                return Err("The agent sent a message that is too long.".to_owned());
-            }
-            if let Ok(value) = serde_json::from_slice(&bytes) {
-                return Ok(Some(value));
-            }
-        }
-    }
-
-    async fn frame(&mut self) -> Result<Option<Value>, String> {
-        let mut length = None;
-        loop {
-            let mut header = Vec::new();
-            let read = (&mut self.output)
-                .take(MAX_HEADER)
-                .read_until(b'\n', &mut header)
-                .await
-                .map_err(|error| error.to_string())?;
-            if read == 0 {
-                return Ok(None);
-            }
-            let header = String::from_utf8_lossy(&header);
-            let header = header.trim();
-            if header.is_empty() {
-                if length.is_some() {
-                    break;
+async fn ask(process: &mut Process, agent: Agent) -> Result<Vec<UsageLimit>, String> {
+    match agent {
+        Agent::Claude => {
+            while let Some(message) = process.line().await? {
+                if let Some(report) = message.get("usage_report") {
+                    return Ok(claude(report));
                 }
-                continue;
+                if message.get("type").and_then(Value::as_str) == Some("result") {
+                    return Ok(Vec::new());
+                }
             }
-            if let Some((name, value)) = header.split_once(':')
-                && name.trim().eq_ignore_ascii_case("content-length")
-            {
-                length = value.trim().parse::<usize>().ok();
-            }
+            Err(server::ended(agent))
         }
-        let length = length
-            .filter(|length| *length <= MAX_MESSAGE)
-            .ok_or_else(|| "The agent sent a message that is too long.".to_owned())?;
-        let mut body = vec![0; length];
-        self.output
-            .read_exact(&mut body)
-            .await
-            .map_err(|error| error.to_string())?;
-        Ok(Some(serde_json::from_slice(&body).unwrap_or_default()))
-    }
-
-    async fn send_line(&mut self, message: &Value) -> Result<(), String> {
-        self.send(format!("{message}\n").as_bytes()).await
-    }
-
-    async fn send_frame(&mut self, message: &Value) -> Result<(), String> {
-        let body = message.to_string();
-        self.send(format!("Content-Length: {}\r\n\r\n{body}", body.len()).as_bytes())
-            .await
-    }
-
-    async fn send(&mut self, bytes: &[u8]) -> Result<(), String> {
-        let input = self
-            .input
-            .as_mut()
-            .ok_or_else(|| "The agent takes no input.".to_owned())?;
-        input
-            .write_all(bytes)
-            .await
-            .map_err(|error| error.to_string())?;
-        input.flush().await.map_err(|error| error.to_string())
-    }
-}
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        #[cfg(unix)]
-        if let (Some(pid), Ok(None)) = (self.child.id(), self.child.try_wait()) {
-            kodosi_os::process::end_group(pid, true);
+        Agent::Codex => {
+            process
+                .send_line(&json!({
+                    "method": "initialize",
+                    "id": 0,
+                    "params": {"clientInfo": {"name": "kodosi", "title": "Kodosi", "version": env!("CARGO_PKG_VERSION")}},
+                }))
+                .await?;
+            process.line_answer(agent, 0).await?;
+            process.send_line(&json!({"method": "initialized"})).await?;
+            process
+                .send_line(&json!({"method": "account/rateLimits/read", "id": 1}))
+                .await?;
+            Ok(codex(&process.line_answer(agent, 1).await?))
         }
+        Agent::Copilot => Ok(copilot(
+            &process.request(agent, 1, "account.getQuota").await?,
+        )),
+        Agent::Antigravity => {
+            let result = process.line().await?.ok_or_else(|| server::ended(agent))?;
+            Ok(antigravity_plan(&result, crate::identity::now_ms())
+                .into_iter()
+                .flat_map(|group| group.limits)
+                .collect())
+        }
+        Agent::Cursor | Agent::Opencode => Ok(Vec::new()),
     }
-}
-
-fn ended(agent: Agent) -> String {
-    format!("{} ended without its usage.", agent.label())
-}
-
-fn answer(message: &Value, id: u64) -> Result<Option<Value>, String> {
-    if message.get("method").is_some() || message.get("id").and_then(Value::as_u64) != Some(id) {
-        return Ok(None);
-    }
-    if let Some(error) = message.get("error") {
-        return Err(error
-            .get("message")
-            .and_then(Value::as_str)
-            .unwrap_or("The agent refused the usage request.")
-            .to_owned());
-    }
-    Ok(Some(message.get("result").cloned().unwrap_or_default()))
 }
 
 fn claude(report: &Value) -> Vec<UsageLimit> {
@@ -408,7 +240,6 @@ fn claude(report: &Value) -> Vec<UsageLimit> {
         .collect()
 }
 
-/// Parses the rate-limit windows reported live by a running Claude Code session.
 pub(crate) fn claude_limits(windows: &Value) -> Vec<UsageLimit> {
     let limits = windows
         .as_array()
@@ -437,7 +268,6 @@ pub(crate) fn claude_limits(windows: &Value) -> Vec<UsageLimit> {
     upcoming(limits, crate::identity::now_ms())
 }
 
-/// Parses Codex `rateLimits` snapshots from both account polling and live `app-server` events.
 pub(crate) fn codex(result: &Value) -> Vec<UsageLimit> {
     let Some(snapshot) = result.get("rateLimits") else {
         return Vec::new();
@@ -476,7 +306,6 @@ fn copilot(result: &Value) -> Vec<UsageLimit> {
         })
 }
 
-/// Parses the plan quota reported live by a running Copilot CLI session.
 pub(crate) fn copilot_limits(quota: &Value) -> Vec<UsageLimit> {
     let resets_at_ms = quota.get("resetDateEpochMs").and_then(Value::as_u64);
     upcoming(copilot_plan(quota, resets_at_ms), crate::identity::now_ms())
@@ -503,6 +332,60 @@ fn copilot_plan(quota: &Value, resets_at_ms: Option<u64>) -> Vec<UsageLimit> {
             ..limit
         })
         .into_iter()
+        .collect()
+}
+
+pub(crate) fn antigravity_plan(result: &Value, now_ms: u64) -> Vec<UsageGroup> {
+    result
+        .pointer("/command/data/groups")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|group| {
+            let scope = group
+                .get("name")
+                .and_then(Value::as_str)
+                .and_then(scope_name);
+            let limits = group
+                .get("buckets")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter(|bucket| bucket.get("disabled").and_then(Value::as_bool) != Some(true))
+                .filter_map(|bucket| {
+                    let hours = match bucket.get("window")?.as_str()? {
+                        "5h" => SESSION_HOURS,
+                        "weekly" => WEEK_HOURS,
+                        _ => return None,
+                    };
+                    let left = bucket.get("remaining_fraction")?.as_f64()?;
+                    Some(UsageLimit {
+                        scope: scope.clone(),
+                        resets_at_ms: bucket
+                            .get("reset_time")
+                            .and_then(Value::as_str)
+                            .and_then(rfc3339_ms),
+                        ..limit(Some(hours), (1.0 - left) * 100.0, false, false)?
+                    })
+                })
+                .collect::<Vec<_>>();
+            let models = group
+                .get("description")
+                .and_then(Value::as_str)
+                .and_then(|description| description.split_once(':'))
+                .map_or_default(|(_, models)| {
+                    models
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|model| !model.is_empty())
+                        .map(str::to_owned)
+                        .collect()
+                });
+            (!limits.is_empty()).then(|| UsageGroup {
+                models,
+                limits: upcoming(limits, now_ms),
+            })
+        })
         .collect()
 }
 
@@ -534,14 +417,7 @@ fn limit(hours: Option<u32>, percent: f64, warned: bool, continues: bool) -> Opt
 }
 
 fn claude_model(name: String) -> String {
-    let model = name
-        .split(|letter: char| !letter.is_alphanumeric())
-        .find_map(|word| {
-            CLAUDE_MODELS
-                .iter()
-                .find(|(_, label)| label.eq_ignore_ascii_case(word))
-        });
-    model.map_or(name, |(id, _)| (*id).to_owned())
+    claude_alias(&name).map_or(name, str::to_owned)
 }
 
 fn rfc3339_ms(text: &str) -> Option<u64> {

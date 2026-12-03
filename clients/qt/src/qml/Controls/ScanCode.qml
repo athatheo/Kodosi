@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import Kodosi 1.0
 import QtQuick
 
-// Keep the QR card light in both themes so mobile cameras can reliably scan dark modules.
 Item {
     id: root
 

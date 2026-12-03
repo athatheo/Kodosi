@@ -292,7 +292,6 @@
   z-index: 2;
   display: flex;
   align-items: flex-start;
-  gap: calc(var(--logo-size) * 0.1);
   height: calc(var(--logo-size) * 1.5);
   padding-top: calc(var(--logo-size) * 0.15);
   transform: translateX(-50%);
@@ -309,28 +308,6 @@
   aspect-ratio: 2813 / 617;
   background: url("./assets/wordmark.webp") center / contain no-repeat;
 }
-.logo-cursor {
-  display: block;
-  width: calc(var(--logo-size) * 0.43);
-  height: calc(var(--logo-size) * 0.86);
-  margin-top: calc(var(--logo-size) * 0.32);
-  border-radius: calc(var(--logo-size) * 0.05);
-  background-color: var(--accent);
-}
-.cursor-live .logo-cursor {
-  visibility: hidden;
-  background-color: transparent;
-  box-shadow: inset 0 0 0 1.25px var(--accent);
-  opacity: 0.55;
-}
-.cursor-away .logo-cursor {
-  visibility: visible;
-}
-:root[data-ended] #cursor {
-  background-color: transparent;
-  box-shadow: inset 0 0 0 2px var(--accent);
-  mix-blend-mode: normal;
-}
 
 .logo[data-banner] {
   --logo-size: var(--banner-size);
@@ -346,8 +323,8 @@
   mix-blend-mode: var(--cursor-blend);
   will-change: transform;
 }
-#cursor[data-glows] {
-  box-shadow: 0 0 calc(var(--logo-size) * 0.3) color-mix(in srgb, var(--accent) 45%, transparent);
+#cursor[data-hidden] {
+  visibility: hidden;
 }
 @keyframes cursor-blink {
   to {
@@ -379,11 +356,6 @@
   .arrive .logo-word {
     animation: roll-in 0.62s var(--ease-glide) both;
     animation-delay: calc(0s - var(--arrived, 0s));
-  }
-  .arrive .logo-cursor {
-    transform-origin: 50% 100%;
-    animation: cursor-in 0.34s var(--ease-out) both;
-    animation-delay: calc(0.52s - var(--arrived, 0s));
   }
   .arrive #cursor {
     animation: cursor-in 0.34s var(--ease-out) both;
@@ -450,7 +422,6 @@
   caret-color: transparent;
 }
 
-/* A phone's browser zooms into a field whose letters are smaller than 16px. */
 @media (pointer: coarse) {
   .row-input,
   .row-label,
@@ -459,7 +430,6 @@
   }
 }
 
-/* A browser paints a field that it filled in its own colour. */
 .row-input:autofill,
 .row-input:autofill:hover,
 .row-input:autofill:focus {

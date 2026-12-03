@@ -13,6 +13,7 @@ use documents::{Documents, OpenError, Viewer};
 use tauri::{
     AppHandle, Manager as _, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent, Wry,
+    http::{HeaderValue, header::CONTENT_SECURITY_POLICY},
     ipc::{Channel, InvokeBody, InvokeResponseBody, Request},
     menu::{Menu, MenuBuilder, MenuEvent, MenuItemBuilder, SubmenuBuilder},
     webview::{NewWindowResponse, PermissionKind, PermissionResponse},
@@ -85,14 +86,11 @@ fn main() -> tauri::Result<()> {
             },
         ))
         .plugin(tauri_plugin_dialog::init())
-        // Disable the opener plugin's click handler because it lacks a capability to open URLs;
-        // external links are handled in `on_new_window` instead.
         .plugin(
             tauri_plugin_opener::Builder::new()
                 .open_js_links_on_click(false)
                 .build(),
         )
-        // Documents may be untrusted and should not access camera, microphone, or location.
         .on_permission_request(|_, kind| match kind {
             PermissionKind::ClipboardRead => PermissionResponse::Default,
             _ => PermissionResponse::Deny,
@@ -121,8 +119,6 @@ fn main() -> tauri::Result<()> {
     Ok(())
 }
 
-/// Invoked on startup and when a second instance forwards its files here so a single process owns
-/// every open document.
 fn launched(app: &AppHandle, files: &[PathBuf]) -> tauri::Result<()> {
     if files.is_empty() {
         pick(app);
@@ -133,8 +129,6 @@ fn launched(app: &AppHandle, files: &[PathBuf]) -> tauri::Result<()> {
     Ok(())
 }
 
-/// On macOS, a native Edit menu is required for the webview to receive cut/copy/paste/select-all
-/// shortcuts; Linux and Windows handle them directly.
 fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let item = |id: &str, text: &str, keys: &str| {
         MenuItemBuilder::with_id(id, text)
@@ -232,11 +226,27 @@ fn show(app: &AppHandle, file: &Path) -> tauri::Result<()> {
     );
     let label = app.state::<App>().add(file);
     let opener = app.clone();
+    // Tauri adds the CSP only to HTML responses, so workers would otherwise run without one.
+    let policy = app
+        .config()
+        .app
+        .security
+        .csp
+        .as_ref()
+        .and_then(|csp| HeaderValue::from_str(&csp.to_string()).ok());
     WebviewWindowBuilder::new(app, label, WebviewUrl::default())
         .title(title)
         .inner_size(1100.0, 820.0)
         .min_inner_size(440.0, 360.0)
         .initialization_script(PAGE)
+        .on_web_resource_request(move |_, response| {
+            if let Some(policy) = &policy {
+                response
+                    .headers_mut()
+                    .entry(CONTENT_SECURITY_POLICY)
+                    .or_insert_with(|| policy.clone());
+            }
+        })
         .on_navigation(is_own)
         .on_new_window(move |url, _| {
             follow(&opener, &url);

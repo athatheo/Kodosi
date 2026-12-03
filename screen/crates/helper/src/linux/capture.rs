@@ -1,8 +1,3 @@
-//! The shown display's frames: a `PipeWire` stream from the desktop's portal on a thread of its
-//! own, cropped and scaled to the size that the host asks for, then encoded. Frames stay in the
-//! GPU's memory when the encoder can read them there, and come in shared memory otherwise. The
-//! pointer comes with the frames but apart from them, so that viewers draw it themselves.
-
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
@@ -45,32 +40,21 @@ use super::{
 };
 use crate::common::png;
 
-/// Frames a second at most, as viewers show them.
 const FRAME_RATE: u32 = 60;
-/// The changed rectangles that a frame lists at most.
 const DAMAGE_RECTANGLES: i32 = 16;
-/// `DRM_FORMAT_MOD_LINEAR`: rows one after the other, which a GPU reads whichever GPU drew them.
 const LINEAR: u64 = 0;
 
-/// What the host asks the capture to show.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Wanted {
-    /// The `PipeWire` node of the display's stream.
     pub(super) node: u32,
-    /// Where the display's top left is on the desktop, in points.
     pub(super) origin: (f64, f64),
-    /// The display's size in points.
     pub(super) logical: (f64, f64),
-    /// The stream's size in pixels that `logical` and the host's order follow, or `None` before
-    /// the stream told it, when they follow its first size.
     pub(super) stream: Option<(u32, u32)>,
-    /// The part of the display to capture, in its points, or `None` for all of it.
     pub(super) region: Option<Region>,
     pub(super) width: u32,
     pub(super) height: u32,
 }
 
-/// The `PipeWire` thread of one portal session, which shows one display at a time.
 pub(super) struct Video {
     orders: pw::channel::Sender<Order>,
     thread: Option<JoinHandle<()>>,
@@ -78,10 +62,8 @@ pub(super) struct Video {
 
 enum Order {
     Show(Wanted, Arc<Frames>),
-    /// The helper put the pointer here, in the shown display's points, and the desktop did not
-    /// show it there: `KWin` at times sends no picture for a move of the pointer alone.
+    /// `KWin` sometimes sends no frame when only the pointer moves.
     Point((f64, f64)),
-    /// The encoder needs the newest picture again.
     Redraw,
     Hide,
     Quit,
@@ -206,14 +188,13 @@ fn work(
         }
     });
     main.run();
-    // Each stream goes before its connection, and each listener before what it listens to.
+    // PipeWire needs each stream dropped before its core and each listener before its object.
     shown.borrow_mut().take();
     drop(orders);
     drop(ended);
     drop(core);
 }
 
-/// The stream of the shown display.
 struct Shown {
     node: u32,
     drawing: Rc<RefCell<Drawing>>,
@@ -267,8 +248,7 @@ impl Shown {
             })
             .register()
             .map_err(|error| error.to_string())?;
-        // The metadata comes with the format, so that the buffers are not made again later and the
-        // first frame, which carries the only picture of the pointer until it changes, stays.
+        // Metadata requested later reallocates the buffers and loses the first cursor bitmap.
         let params: Vec<Vec<u8>> = imports
             .then(|| format(Some(LINEAR)))
             .into_iter()
@@ -300,8 +280,6 @@ impl Shown {
         self.change(|drawing| drawing.want(wanted, frames));
     }
 
-    /// Changes what the drawing shows, and asks the stream for frames in shared memory when the
-    /// encoder could not read the frame in the GPU's memory.
     fn change(&self, change: impl FnOnce(&mut Drawing)) {
         let copies = {
             let mut drawing = self.drawing.borrow_mut();
@@ -314,7 +292,6 @@ impl Shown {
     }
 }
 
-/// Asks the stream for frames in shared memory, which the processor reads.
 fn copy(stream: &pw::stream::Stream) {
     let Some(format) = format(None) else {
         return;
@@ -327,47 +304,34 @@ fn copy(stream: &pw::stream::Stream) {
 impl Drop for Shown {
     fn drop(&mut self) {
         if let Some(held) = self.drawing.borrow_mut().held.take() {
-            // SAFETY: the stream lent the buffer and has it back once.
+            // SAFETY: `held` was dequeued from this stream and has not been queued back.
             unsafe { self.stream.queue_raw_buffer(held.as_ptr()) };
         }
         drop(self.stream.disconnect());
     }
 }
 
-/// What the stream negotiated.
 #[derive(Debug, Clone, Copy)]
 struct Format {
     width: u32,
     height: u32,
-    /// Red comes before blue, which the encoder takes the other way round.
     red_first: bool,
-    /// The stream states that frames in the GPU's memory lie there in rows one after the other,
-    /// the only layout that the encoder reads there.
     linear: bool,
 }
 
-/// The frames of one stream, and what the helper draws of them for the encoder.
 struct Drawing {
     wanted: Wanted,
     frames: Arc<Frames>,
     events: mpsc::UnboundedSender<Event>,
     format: Option<Format>,
-    /// The stream's first size in pixels.
     first: Option<(u32, u32)>,
-    /// Pixels per point of the display, from the last format that the host's order follows.
     scale: f64,
-    /// The newest frame, which the stream lends until a newer one comes, so that a new size or
-    /// region shows at once, even when the screen does not change.
     held: Option<NonNull<pw_sys::pw_buffer>>,
-    /// The encoder's GPU's surfaces of the stream's buffers in the GPU's memory.
     imported: HashMap<NonNull<pw_sys::pw_buffer>, Imported>,
-    /// The encoder could not read a frame in the GPU's memory, so the rest come in shared
-    /// memory; `wants_copies` until the stream was asked for that.
     unimportable: bool,
     wants_copies: bool,
     resizer: Resizer,
     scaled: Vec<u8>,
-    /// The next picture changes all of what viewers see.
     fresh: bool,
     pointer: Pointing,
 }
@@ -401,7 +365,6 @@ impl Drawing {
         drop(self.events.send(Event::Failed(problem.to_owned())));
     }
 
-    /// Shows the frame in another size or region.
     fn want(&mut self, wanted: Wanted, frames: Arc<Frames>) {
         if !Arc::ptr_eq(&self.frames, &frames) {
             self.imported.clear();
@@ -411,13 +374,11 @@ impl Drawing {
         self.redraw();
     }
 
-    /// Encodes the held frame again, as all new.
     fn redraw(&mut self) {
         self.fresh = true;
         self.draw(1.0);
     }
 
-    /// Once, after the encoder could not read a frame in the GPU's memory.
     fn wants_copies(&mut self) -> bool {
         std::mem::take(&mut self.wants_copies)
     }
@@ -450,9 +411,6 @@ impl Drawing {
         }));
     }
 
-    /// Whether the host's order follows the stream's size. A display that turns or takes
-    /// another resolution changes the size first, and its frames wait for the order that
-    /// follows: they would show in the old shape.
     fn fits(&self, format: Format) -> bool {
         let size = (format.width, format.height);
         self.wanted
@@ -469,7 +427,6 @@ impl Drawing {
         }
     }
 
-    /// Takes the frames that came, and draws the newest.
     fn take(&mut self, stream: &pw::stream::Stream) {
         let mut newest = None;
         let mut changed: f64 = 0.0;
@@ -480,17 +437,17 @@ impl Drawing {
                 break;
             };
             let scale = self.pixels_per_point();
-            // SAFETY: the stream lent the buffer, which stays valid until it goes back.
+            // SAFETY: `buffer` is dequeued, and `lent` is not used after `buffer` is queued back.
             let lent = unsafe { Lent::of(buffer) };
             self.pointer.look(&lent, scale, self.wanted.origin);
             if lent.shows_video() {
                 changed = (changed + lent.changed(self.format)).min(1.0);
                 if let Some(older) = newest.replace(buffer) {
-                    // SAFETY: the stream lent the buffer and has it back once.
+                    // SAFETY: `older` was dequeued from `stream` and has not been queued back.
                     unsafe { stream.queue_raw_buffer(older.as_ptr()) };
                 }
             } else {
-                // SAFETY: as above.
+                // SAFETY: `buffer` was dequeued from `stream` and has not been queued back.
                 unsafe { stream.queue_raw_buffer(buffer.as_ptr()) };
             }
         }
@@ -498,7 +455,7 @@ impl Drawing {
             return;
         };
         if let Some(earlier) = self.held.replace(newest) {
-            // SAFETY: as above.
+            // SAFETY: `earlier` was dequeued from `stream` and has not been queued back.
             unsafe { stream.queue_raw_buffer(earlier.as_ptr()) };
         }
         self.draw(changed);
@@ -511,7 +468,6 @@ impl Drawing {
         self.scale
     }
 
-    /// Encodes the held frame as the host wants it.
     fn draw(&mut self, changed: f64) {
         let (Some(held), Some(format)) = (self.held, self.format) else {
             return;
@@ -519,7 +475,7 @@ impl Drawing {
         if !self.fits(format) {
             return;
         }
-        // SAFETY: the stream lent the held buffer until the helper gives it back.
+        // SAFETY: `held` stays dequeued while `lent` is in use.
         let lent = unsafe { Lent::of(held) };
         if let Some(buffer) = lent.dmabuf(format) {
             if !self.unimportable {
@@ -596,8 +552,6 @@ impl Drawing {
         );
     }
 
-    /// Encodes the held frame in the GPU's memory as the host wants it; false when the encoder
-    /// cannot read it there.
     fn draw_imported(
         &mut self,
         held: NonNull<pw_sys::pw_buffer>,
@@ -625,8 +579,6 @@ impl Drawing {
             .encode_imported(imported, crop, size, region, changed)
     }
 
-    /// The pixels of the frame that the host wants, and the region of the display in its points,
-    /// or `None` for all of it.
     fn crop(&self, format: Format) -> (Crop, Option<Region>) {
         frames::crop(
             self.wanted.region,
@@ -636,7 +588,6 @@ impl Drawing {
     }
 }
 
-/// A buffer that the stream lent the helper.
 struct Lent<'b> {
     buffer: &'b spa_sys::spa_buffer,
 }
@@ -644,9 +595,9 @@ struct Lent<'b> {
 impl Lent<'_> {
     /// # Safety
     ///
-    /// The stream lent `buffer`, and the result goes before the buffer goes back.
+    /// `buffer` is dequeued, and the result is dropped before `buffer` is queued back.
     unsafe fn of(buffer: NonNull<pw_sys::pw_buffer>) -> Self {
-        // SAFETY: a lent buffer has its SPA buffer, which lives as long as the lending.
+        // SAFETY: a dequeued `pw_buffer` points to its `spa_buffer` until it is queued back.
         let buffer = unsafe { &*buffer.as_ref().buffer };
         Self { buffer }
     }
@@ -655,17 +606,16 @@ impl Lent<'_> {
         if self.buffer.n_datas == 0 || self.buffer.datas.is_null() {
             return None;
         }
-        // SAFETY: the buffer has at least one data.
+        // SAFETY: `datas` is non-null and points to at least one `spa_data`.
         Some(unsafe { &*self.buffer.datas })
     }
 
     fn chunk(&self) -> Option<&spa_sys::spa_chunk> {
         let data = self.data()?;
-        // SAFETY: a data's chunk is null or valid.
+        // SAFETY: `chunk` is null or points to a chunk that lives as long as the buffer.
         unsafe { data.chunk.as_ref() }
     }
 
-    /// A metadata of the buffer and its size in bytes.
     fn meta(&self, kind: u32) -> Option<(NonNull<u8>, usize)> {
         let buffer = std::ptr::from_ref(self.buffer).cast_mut();
         // SAFETY: the buffer is valid, and the lookup only reads it.
@@ -674,7 +624,6 @@ impl Lent<'_> {
         Some((data, usize::try_from(meta.size).ok()?))
     }
 
-    /// False for a frame that only moves the pointer, whose picture did not change.
     fn shows_video(&self) -> bool {
         let corrupted = self
             .meta(spa_sys::SPA_META_Header)
@@ -690,7 +639,6 @@ impl Lent<'_> {
             })
     }
 
-    /// The frame in the GPU's memory, when it is there in the layout that the stream states.
     fn dmabuf(&self, format: Format) -> Option<Dmabuf<'_>> {
         let data = self.data()?;
         if data.type_ != spa_sys::SPA_DATA_DmaBuf || !format.linear {
@@ -699,7 +647,7 @@ impl Lent<'_> {
         let chunk = self.chunk()?;
         let fd = i32::try_from(data.fd).ok().filter(|fd| *fd >= 0)?;
         Some(Dmabuf {
-            // SAFETY: the stream keeps the buffer's descriptor open while it lends the buffer.
+            // SAFETY: the stream keeps the buffer's descriptor open while the buffer is dequeued.
             fd: unsafe { BorrowedFd::borrow_raw(fd) },
             width: format.width,
             height: format.height,
@@ -710,7 +658,6 @@ impl Lent<'_> {
         })
     }
 
-    /// The bytes of the frame and the length of its rows.
     fn pixels(&self, format: Format) -> Option<(&[u8], usize)> {
         let data = self.data()?;
         let chunk = self.chunk()?;
@@ -727,13 +674,12 @@ impl Lent<'_> {
         {
             return None;
         }
-        // SAFETY: the stream mapped `maxsize` bytes at `data`, which hold the frame.
+        // SAFETY: the stream mapped `maxsize` bytes at `data`, and `offset + length` fits in them.
         let pixels =
             unsafe { std::slice::from_raw_parts(data.data.cast::<u8>().add(offset), length) };
         Some((pixels, stride))
     }
 
-    /// The share of the picture that changed, as far as the stream says.
     fn changed(&self, format: Option<Format>) -> f64 {
         let (Some(format), Some((regions, size))) =
             (format, self.meta(spa_sys::SPA_META_VideoDamage))
@@ -764,7 +710,6 @@ impl Lent<'_> {
         }
     }
 
-    /// Where the pointer is and its picture when it changed, in the stream's pixels.
     fn cursor(&self) -> Option<Cursor<'_>> {
         let (meta, size) = self.meta(spa_sys::SPA_META_Cursor)?;
         if size < size_of::<spa_sys::spa_meta_cursor>() {
@@ -793,17 +738,14 @@ impl Lent<'_> {
     }
 }
 
-/// Copies a structure out of a metadata, whose bytes need not be aligned for it.
-///
 /// # Safety
 ///
 /// The metadata holds a `T` at `offset`.
 unsafe fn read<T>(meta: NonNull<u8>, offset: usize) -> T {
-    // SAFETY: as the caller promises.
+    // SAFETY: the caller guarantees that the metadata holds a `T` at `offset`.
     unsafe { meta.as_ptr().add(offset).cast::<T>().read_unaligned() }
 }
 
-/// A cursor's bitmap, when the metadata holds a whole one.
 fn bitmap<'m>(
     meta: NonNull<u8>,
     size: usize,
@@ -849,23 +791,18 @@ struct Bitmap<'b> {
     hotspot: (f64, f64),
 }
 
-/// What the host knows of the pointer.
 #[derive(Clone, Copy, PartialEq)]
 enum Known {
     Nothing,
     Where(Option<Pointer>),
 }
 
-/// Where the pointer is over the shown display and what it looks like, as the host knows it.
 struct Pointing {
     say: mpsc::Sender<Bytes>,
     hand: Arc<Hand>,
     told: Known,
-    /// The shapes that the host has.
     shapes: HashSet<u64>,
     shape: Option<u64>,
-    /// A shape that the host does not have yet. The desktop sends each picture of the pointer
-    /// once, so it waits for room on the link rather than going.
     unsent: Option<Shape>,
 }
 
@@ -922,7 +859,6 @@ impl Pointing {
         }
     }
 
-    /// Tells the host where the pointer is, in the display's points, in its last shape.
     fn place(&mut self, at: (f64, f64)) {
         let Some(shape) = self.shape else {
             return;
@@ -942,7 +878,6 @@ impl Pointing {
         }
     }
 
-    /// Names a pointer picture by its pixels and hotspot, for the host to have it once.
     fn learn(&mut self, picture: &Bitmap<'_>, scale: f64) {
         let Some(rgba) = straight(picture) else {
             return;
@@ -970,7 +905,6 @@ impl Pointing {
     }
 }
 
-/// The pointer's pixels as rows of straight red, green, blue and alpha.
 fn straight(picture: &Bitmap<'_>) -> Option<Vec<u8>> {
     let order: [usize; 4] = match picture.format {
         spa_sys::SPA_VIDEO_FORMAT_RGBA => [0, 1, 2, 3],
@@ -995,7 +929,6 @@ fn straight(picture: &Bitmap<'_>) -> Option<Vec<u8>> {
     Some(rgba)
 }
 
-/// Desktops hand pointer pictures over with their colors multiplied by their alpha.
 pub(super) fn unpremultiplied(color: u8, alpha: u8) -> u8 {
     if alpha == 0 {
         return 0;
@@ -1004,8 +937,6 @@ pub(super) fn unpremultiplied(color: u8, alpha: u8) -> u8 {
     u8::try_from(straight).unwrap_or(u8::MAX)
 }
 
-/// A format that the helper takes: four bytes a pixel, at most as many frames as viewers show; in
-/// the GPU's memory with `modifier`, else in shared memory.
 fn format(modifier: Option<u64>) -> Option<Vec<u8>> {
     let mut object = spa::pod::object!(
         SpaTypes::ObjectParamFormat,
@@ -1063,8 +994,6 @@ fn format(modifier: Option<u64>) -> Option<Vec<u8>> {
         ),
     );
     if let Some(modifier) = modifier.and_then(|modifier| i64::try_from(modifier).ok()) {
-        // A compositor without one of these modifiers takes the next format, in shared memory;
-        // one with them chooses among them.
         object.properties.push(Property {
             key: FormatProperties::VideoModifier.as_raw(),
             flags: PropertyFlags::MANDATORY | PropertyFlags::DONT_FIXATE,
@@ -1080,10 +1009,6 @@ fn format(modifier: Option<u64>) -> Option<Vec<u8>> {
     serialize(object)
 }
 
-/// The modifier that a negotiated format states for frames in the GPU's memory, as `info` read
-/// it from the format. A format without one leaves their layout to the compositor and the
-/// driver, which the encoder cannot know. Compositors state it as a choice of one value, which
-/// `info` reads as well as a plain value.
 fn modifier(format: &Pod, info: &VideoInfoRaw) -> Option<u64> {
     format
         .as_object()
@@ -1092,7 +1017,6 @@ fn modifier(format: &Pod, info: &VideoInfoRaw) -> Option<u64> {
     Some(info.modifier())
 }
 
-/// The metadata that the helper reads: the header, the changed rectangles and the pointer.
 fn metas() -> Vec<Vec<u8>> {
     let cursor = |side: i32| {
         i32::try_from(size_of::<spa_sys::spa_meta_cursor>() + size_of::<spa_sys::spa_meta_bitmap>())
@@ -1155,7 +1079,6 @@ fn serialize(object: Object) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
-    /// A negotiated format, with the modifier property when one is given.
     fn negotiated(modifier: Option<Value>) -> Vec<u8> {
         let mut object = spa::pod::object!(
             SpaTypes::ObjectParamFormat,

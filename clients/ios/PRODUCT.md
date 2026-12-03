@@ -19,18 +19,23 @@ it unread or read.
 
 ### Terminal input and sizing
 You can type directly into the terminal (with an accessory row for keys missing from the iOS
-keyboard) or draft a longer reply in a composer that sends its text as a single paste. The phone
-only resizes a terminal while that terminal has focus.
+keyboard) or draft a longer reply in a composer that sends its text as a single paste. On an iPad,
+files and pictures dropped on the terminal go to the session's computer, which types their paths,
+and dropped words or a link go in as a paste. The phone only resizes a terminal while that terminal
+has focus.
 
 ### Screen and chat views
 Sessions with chat-capable agents can toggle between the terminal screen (with the accessory key
-row) and the chat view. Each session opens in whichever view its agent runs in, and you can
-switch views at any time. In the chat, a long press on a message, a finished answer, or a message
-that waits for the agent copies it whole, as written, opens it to select part of it, or reads it
-aloud in the voice of its language. The answer that ends a turn also has the keys that copy it and
-read it aloud right under it. Typing `@` lists your other running agents to mention, and a
-long press on one hands its work over instead. The picture key beside the mic adds pictures from
-the photo library to your next message; on an iPad you can also drop them on the chat.
+row) and the chat view at any time. Settings chooses which one agents open in on all your computers
+that are on, and picks nothing until you answer the question of a first start, so that question
+still comes. In the chat, a long press on a message, a finished
+answer, or a message that waits for the agent copies it whole, as written, opens it to select part
+of it, or reads it aloud in the voice of its language. The answer that ends a turn also has the keys
+that copy it and read it aloud right under it. Typing `@` lists your other running agents to
+mention, and a long press on one hands its work over instead. The attach key beside the mic adds
+photos from the library or other files to your next message; on an iPad you can also drop them on
+the chat. A tap on a picture of the chat opens it over the whole screen: pinch or double-tap to
+zoom, swipe to the chat's other pictures, swipe down to close it, and Share saves or sends it.
 
 ### Talking in chat
 In the chat view, the mic key beside Send lets you talk instead of typing. Your words appear as your
@@ -60,13 +65,31 @@ shows each place as a tab with its name and has no More.
 
 ### My notes
 On a narrow screen, My notes is a place of the bar when it has a key there, and else a sheet that
-opens from the page of the bar's last key. A copy from the page, or Escape, lowers it, and the
-place then gives way to Sessions, where a copied prompt is going. On a wide iPad screen it opens
-from Settings as a page over the dimmed app, where an Apple Pencil draws wherever the page is empty.
+opens from the page of the bar's last key. On a wide iPad screen it is one of the tabs, and an
+Apple Pencil draws wherever the page is empty. A copy from the page, or Escape, lowers it, and the
+place then gives way to Sessions, where a copied prompt is going. While nobody is signed in, a
+device that kept a notebook has a **My notes** key on the sign-in pages, which opens the notebook as
+a sheet that stays up when the sign-in comes back.
 
 ### Remote Dosi
 Dosi runs on your computers. You pick which of your computers to message, and that machine's Dosi
 handles the turn.
+
+### Talking with Dosi
+In Dosi, the mic key beside Send starts a talk: you speak in English, and Dosi answers aloud. A talk
+bar takes the composer's place. It shows your words while you say them and the sentence that Dosi
+says, and Dosi's face shows whose turn it is. Dosi answers when you finished your thought, and words
+that you say over its voice stop it. Dosi's page keeps the screen on during a talk, and the talk
+goes on behind another app and with the screen locked, so you can talk through a headset with the
+phone in a pocket. A talk also starts with Siri, by "Talk with Dosi in Kodosi": Kodosi opens on
+Dosi's page, so a locked iPhone asks for its unlock first, and after Kodosi's own lock the talk
+starts when Dosi's computer is connected. While a talk goes on, the Lock Screen and the Dynamic
+Island show Dosi, the time that the talk lasts, and a key that ends it. Short sounds tell you when
+Dosi listens, when it took your words, and when the talk ends. "Stop" stops Dosi, "say that again"
+makes it say its answer again, and "goodbye" ends the talk. The talk also ends with the stop key,
+when you go to another page of Kodosi, when a call comes, when your headset goes away, or when
+nobody speaks for some minutes. Speech turns into text on the device and Dosi's voice is made on it,
+so no audio leaves it. A device that can't turn English speech into text shows no mic key in Dosi.
 
 ### Waking a computer
 My machines lists your computers. Each has a page, which also opens from Settings and from its name
@@ -86,4 +109,4 @@ only enroll a new device; approving another device always starts inside Kodosi.
 
 ### App lock
 When enabled, app lock requires Face ID, Touch ID, or the device passcode and conceals app content
-in the app switcher while backgrounded.
+in the app switcher while backgrounded. It covers My notes too while nobody is signed in.

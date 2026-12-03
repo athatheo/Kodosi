@@ -17,23 +17,25 @@ dependencies local to the repository:
   it.
 - The sign-in Keycloak extension builds with Maven inside Docker, caching downloads in
   `.tools/maven/`.
-- Linked Git worktrees use the main checkout's pinned tools, while each worktree keeps its own
-  build output, so removing a worktree removes its builds. To share compiled Rust dependencies
-  between worktrees, set Cargo's `build.rustc-wrapper` to [sccache](https://github.com/mozilla/sccache)
-  in your user Cargo configuration. `just prune-caches --dry-run` lists what deleted worktrees and
-  old pins left behind.
+- Linked Git worktrees use the main checkout's tools, where Bun, the Cargo tools, the Apple tools
+  and agent-browser keep each pinned version in a folder of its own, while each worktree keeps its
+  own build output, so removing a worktree removes its builds. To share compiled Rust dependencies
+  between worktrees, set Cargo's `build.rustc-wrapper` to
+  [sccache](https://github.com/mozilla/sccache) in your user Cargo configuration.
+  `just prune-caches --dry-run` lists what deleted worktrees and old pins left behind.
 - Native client prerequisites live in the [macOS](../clients/macos/README.md),
   [Linux and Windows](../clients/qt/README.md), [iOS](../clients/ios/README.md), and
   [Android](../clients/android/README.md) READMEs. On Windows, run `just` recipes in Git Bash.
 
-Cargo and Bun enforce a minimum publish-age cooldown on new package releases (configured in
-[.cargo/config.toml](../.cargo/config.toml) and each `bunfig.toml`) so compromised releases are
-caught before Kodosi picks them up. To take an urgent fix immediately, run the Cargo or the Bun
-command:
+Cargo, Bun and NuGet enforce a minimum publish-age cooldown on new package releases (configured in
+[.cargo/config.toml](../.cargo/config.toml), each `bunfig.toml` and
+[backend/NuGet.Config](../backend/NuGet.Config)) so compromised releases are caught before Kodosi
+picks them up. To take an urgent fix immediately, run the Cargo, Bun or .NET command:
 
 ```sh
 CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <crate> --precise <version>
 bun add --minimum-release-age=0 <package>@<version>
+dotnet package update <package>@<version> --project backend/Kodosi.slnx
 ```
 
 ## Commands
@@ -53,13 +55,13 @@ Run from the repository root (`just --list` shows every available recipe):
 | `just stream-check` | Format-check, lint, and test the stream crates and encoders |
 | `just screen-check` | Format-check, lint, and test the screen crates and the Kodosi Screen helper |
 | `just browser-engine-build` | Build Kodosi Browser for development into `.tools/kodosi-browser/` |
-| `just rust-check` | Run all Rust formatting, Clippy, dependency, Ghostty, and test checks |
+| `just rust-check` | Run the Rust formatting, Clippy, dependency, Ghostty, and test checks |
+| `just rust-viewer-test` | Lint and test the viewer build; pull requests run it for you, and `just check` after a change to the talk with Dosi |
 | `just backend-check` | Verify the .NET SDK pin, build, and run backend tests (DB tests require Docker) |
-| `just check-all` | Run Rust, documents, notes, browser, stream, screen, backend, and translation checks |
 | `just mac-build`, `just mac-check` | Build or check the macOS app |
 | `just mac-release-build`, `just ios-device-build` | Build the Release macOS app or the Release iOS app for devices, as a release does |
 | `just linux-build`, `just linux-check` | Build or fully check the Linux app |
-| `just windows-check` | Build and check the Windows app (run on Windows) |
+| `just windows-check` | Build and check the Windows app |
 | `just windows-rust-lint` | Cross-lint the Windows Rust runtime in Docker from any host |
 | `just ios-build`, `just ios-check` | Build or check the iOS app |
 | `just android-build`, `just android-check` | Build or fully check the Android app |
@@ -94,26 +96,30 @@ checks that run together slow each other and fail tests that have time limits.
   rules, of the code that they keep for the JNI bridge, or of its Gradle setup, run
   `just android-release-build`, then install the app on a phone and use it, because what R8 removes
   fails only when it runs. `just check` names these builds for the files that it knows.
-- Linux or Windows app code on a computer with another system. For Linux, name once a Linux
-  computer that you reach over SSH and that can [build the app](../clients/qt/README.md), and a
-  folder there that only this check uses:
+- Linux or Windows app code on a computer with another system. Name once a computer of that system
+  that you reach over SSH (into Git Bash on Windows) and that can
+  [build the app](../clients/qt/README.md), and a folder there that only this check uses:
 
   ```sh
   git config kodosi.linux-check <user>@<computer>:<folder>
+  git config kodosi.windows-check <user>@<computer>:<folder>
   ```
 
-  `just linux-check`, and so `just check`, then copies the working tree to that folder with `rsync`,
-  which both computers need and Git for Windows lacks, deletes there what left the working tree, and
-  runs the check there. For Windows, or with no such computer, `just check` names the check that it
-  cannot run. Trigger the `Linux app` or `Windows app` workflow manually against your branch and
-  wait for it to pass:
+  The branch's scripts and tests run there as that user, so make it an account of its own, without
+  release or signing access. `just linux-check` or `just windows-check`, and so `just check`, then
+  copies the working tree to that folder with `rsync`, which both computers need and Git for Windows
+  lacks, deletes there what left the working tree, and runs the check there. With no such computer,
+  `just check` names the check that it cannot run. Trigger the `Linux app` or `Windows app` workflow
+  manually against your branch and wait for it to pass:
 
   ```sh
   gh workflow run "Linux app" --ref <branch>
   ```
 
-Pull request CI repeats only the checks of its workflows and does not build client apps. Nightly
-builds on `main` build the Linux app, Windows app, and Windows package.
+Pull request CI repeats the checks of its workflows and does not build client apps. It also runs
+`just rust-viewer-test`, whose tests repeat those of the full build without the host, so
+`just check` leaves it out. Nightly builds on `main` build the Linux app, Windows app, and
+Windows package.
 
 ## Run the backend
 
@@ -154,6 +160,10 @@ uncommitted native dependencies, such as a rebuilt Ghostty that `Ghostty.lock` d
 the working tree and marks it as one that cannot be published, where `just mac-release-build`
 builds only committed sources against `Ghostty.lock`, as a release does.
 
+[TalkModels.lock](../TalkModels.lock) pins the models of a talk with Dosi: the commit of each
+model's source and the SHA-256 of each file. The builds of the iPhone and Android apps fetch them
+once into `.tools/talk-models/`, check each file, and put them in the app.
+
 [AgentBrowser.lock](../AgentBrowser.lock) pins the `agent-browser` version and Git commit bundled
 alongside the `kodosi` binary. App builds compile it into `.tools/agent-browser/` using its own
 `Cargo.lock`. When updating the pin, verify the release tag, update both fields, rebuild each app,
@@ -179,21 +189,17 @@ time, so Chromium is never compiled from source):
 
 ### Kodosi Screen
 
-Kodosi Screen, the helper that captures a computer's screen and plays viewers' input there, ships
-with each desktop app, which builds it with `screen/build/build-helper.py`:
+Each desktop app builds Kodosi Screen, the helper that captures the screen and plays viewers'
+input, with `screen/build/build-helper.py`:
 
-- On a Mac it is an app of its own inside the Mac app's `Contents/Helpers`, where the Mac build
-  puts it and signs it, so that macOS grants Screen Recording and Accessibility to it alone. The
-  host starts it through Launch Services, so it needs its own permissions in System Settings even
-  when the terminal that starts the host has them.
-- On Linux and Windows it is the `kodosi-screen` program next to the `kodosi` program, where the
-  app's build puts it, optimized even in a development build because it may encode video in
-  software. The host runs it as its child. On Linux it shares the screen through the desktop's
-  portal (remote desktop and screen cast, with the clipboard where the desktop offers it), PipeWire
-  and libei, so it needs a desktop whose portal offers remote desktop with libei input, such as KDE
-  Plasma 6. On X11 it uses the X server's shared memory, DAMAGE, XFIXES, XTEST and RandR instead.
-  Building it needs PipeWire's headers and libclang (`libpipewire-0.3-dev` and `libclang-dev` on
-  Ubuntu), also for `just screen-check`.
+- On a Mac it is an app of its own in the Mac app's `Contents/Helpers`, so it needs its own Screen
+  Recording and Accessibility permissions in System Settings, even when the terminal that starts the
+  host has them.
+- On Linux and Windows it is the `kodosi-screen` program next to the `kodosi` program, optimized
+  even in a development build because it may encode video in software. On Linux it needs a desktop
+  whose portal offers remote desktop with libei input, such as KDE Plasma 6, or an X server with the
+  shared memory, DAMAGE, XFIXES, XTEST and RandR extensions. Building it needs PipeWire's headers
+  and libclang (`libpipewire-0.3-dev` and `libclang-dev` on Ubuntu), also for `just screen-check`.
 
 A host that does not run from an app, such as `just rust-cli-build`, finds the helper through
 `KODOSI_SCREEN_HELPER`: the helper's `Kodosi.app` folder on a Mac, the program elsewhere.

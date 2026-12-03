@@ -139,9 +139,11 @@ pub(crate) enum RemoteRequest {
     PipeClose {
         pipe: Uuid,
     },
-    Picture {
-        picture: crate::terminal::Picture,
-        reply: oneshot::Sender<Result<()>>,
+    File {
+        file: crate::terminal::SentFile,
+        to: wire::FileUse,
+        following: bool,
+        reply: oneshot::Sender<Result<Option<String>>>,
     },
     Delivered {
         reply: oneshot::Sender<()>,
@@ -357,7 +359,6 @@ async fn admitted(
     }
 }
 
-/// The `host:port` of the Kodosi server's UDP relay, when `ready` names one.
 fn relay(ready: &Value) -> Option<String> {
     let relay = ready.get("relay")?;
     let address = relay

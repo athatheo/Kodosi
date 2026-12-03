@@ -4,10 +4,9 @@ use tokio::time::Instant;
 
 use crate::{
     Event,
-    protocol::{EventBody, SessionEntry},
+    protocol::{EventBody, SessionEntry, SessionStatus},
 };
 
-/// Minimum interval between catalog snapshots; throttles rapid title-spinner updates.
 pub(super) const PACE: Duration = Duration::from_millis(250);
 
 #[derive(Default)]
@@ -26,14 +25,12 @@ pub(super) struct Listing {
 }
 
 impl Catalog {
-    /// Forces the next snapshot to emit even if unchanged, so explicit list requests always get
-    /// one.
     pub(super) fn ask(&mut self) {
         self.asked = true;
     }
 
     pub(super) fn changed(&mut self, listing: Listing, now: Instant) -> Option<Event> {
-        if self.shows_new(&listing) {
+        if self.awaited(&listing) {
             self.waiting = None;
             return self.send(listing, now);
         }
@@ -64,18 +61,18 @@ impl Catalog {
         self.send(listing, now)
     }
 
-    /// Whether a canvas in `listing` shows something new, which a person waits for.
-    fn shows_new(&self, listing: &Listing) -> bool {
+    fn awaited(&self, listing: &Listing) -> bool {
         let Some(sent) = &self.sent else {
             return false;
         };
-        listing.sessions.iter().any(|entry| {
-            let before = sent.sessions.iter().find(|before| before.id == entry.id);
-            !crate::canvas::shows_alike(
-                entry.canvas.as_ref(),
-                before.and_then(|before| before.canvas.as_ref()),
-            )
-        })
+        listing.sessions.len() != sent.sessions.len()
+            || listing.sessions.iter().any(|entry| {
+                let Some(before) = sent.sessions.iter().find(|before| before.id == entry.id) else {
+                    return true;
+                };
+                (entry.status == SessionStatus::Closing && before.status != SessionStatus::Closing)
+                    || !crate::canvas::shows_alike(entry.canvas.as_ref(), before.canvas.as_ref())
+            })
     }
 
     fn send(&mut self, listing: Listing, now: Instant) -> Option<Event> {

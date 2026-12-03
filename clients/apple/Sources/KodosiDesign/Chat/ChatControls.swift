@@ -1,8 +1,6 @@
 import KodosiBridge
 import SwiftUI
 
-/// The agent's slash commands that start as a person types after a slash, then the ones that hold
-/// the typed letters.
 enum ChatCommandMatch {
     static func commands(_ commands: [ChatCommand], for draft: String) -> [ChatCommand] {
         guard draft.hasPrefix("/"), !draft.contains(where: \.isWhitespace) else { return [] }
@@ -13,8 +11,6 @@ enum ChatCommandMatch {
     }
 }
 
-/// The commands that fit the draft, above the composer, as the agent's own menu shows them in
-/// its terminal. The pill is on the command that Return takes, and follows the pointer.
 struct ChatCommandList: View {
     @Environment(\.theme) private var theme
     @Namespace private var pill
@@ -29,7 +25,7 @@ struct ChatCommandList: View {
         let picked = min(picked, commands.count - 1)
         let scrolls = Double(commands.count) > Self.visibleRows
         ScrollViewReader { proxy in
-            ScrollView {
+            SteadyScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(commands.enumerated()), id: \.element.id) { index, command in
                         row(command, at: index, picked: index == picked).id(command.id)
@@ -87,8 +83,6 @@ struct ChatCommandList: View {
     }
 }
 
-/// What the agent reports of its use: the limits of its plan with their resets, its context and
-/// the cost of the conversation.
 struct ChatUsage: View {
     @Environment(\.theme) private var theme
     let facts: ChatFacts
@@ -113,6 +107,24 @@ struct ChatUsage: View {
                 } detail: {
                     if let left = ResetTime.left(limit) {
                         Text("Resets in \(ResetTime.spoken(left))", bundle: .module)
+                    }
+                }
+            }
+            if let credits = facts.credits {
+                line {
+                    if let share = credits.share {
+                        UsageRing(used: share, level: credits.level, lineWidth: 2.5).frame(width: 20, height: 20)
+                    } else {
+                        Image(icon: .cost).font(scaled: 18, weight: .regular)
+                            .foregroundStyle(theme.colors.inkMuted).frame(width: 22)
+                    }
+                } title: {
+                    Text("AI credits: \(ChatWords.credits(credits.used))", bundle: .module)
+                } detail: {
+                    if let limit = credits.limit {
+                        Text("Limit for this conversation: \(ChatWords.credits(limit))", bundle: .module)
+                    } else {
+                        Text("This conversation", bundle: .module)
                     }
                 }
             }
@@ -152,8 +164,6 @@ struct ChatUsage: View {
 
 #if os(iOS)
     public extension View {
-        /// What a fact of the composer opens on an iPhone or iPad: a solid sheet with its title and a
-        /// key that closes it.
         func factSheet(
             _ title: Text, isPresented: Binding<Bool>, detents: Set<PresentationDetent>, identifier: String,
             @ContentBuilder content: @escaping () -> some View,
@@ -175,8 +185,6 @@ struct ChatUsage: View {
 
         var body: some View {
             NavigationStack {
-                // A sheet takes the environment of the key that opens it, so also the one line
-                // that the facts keep.
                 content()
                     .lineLimit(nil)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

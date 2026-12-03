@@ -15,7 +15,6 @@ public struct CanvasBrowserView: View {
     @Namespace private var thumb
     let browser: CanvasBrowser
     let feed: BrowserFeed
-    /// The computer that runs the browser.
     let computer: String
     var typing = false
     var ask: CanvasAsk?
@@ -36,8 +35,6 @@ public struct CanvasBrowserView: View {
         self.ask = ask
     }
 
-    /// The active tab is idle on `about:blank`, so the view shows the blank placeholder instead of
-    /// the page's picture.
     private var blank: Bool {
         guard let tab = tabs.first(where: \.active) else { return false }
         return (tab.address.isEmpty || tab.address == Self.blankPage) && !tab.loading
@@ -93,10 +90,6 @@ public struct CanvasBrowserView: View {
             .clipped()
             .onGeometryChange(for: CGSize.self) { $0.size } action: { feed.viewSize = $0 }
             .onChange(of: displayScale, initial: true) { _, scale in feed.viewScale = scale }
-            // Stop watching when off-screen so the host does not encode video or hold this
-            // device's viewport size while nobody is looking.
-            // The runtime keeps the pipe waiting while the computer is offline; one that broke
-            // meanwhile opens again once the computer is back.
             .onChange(of: feed.offline) { _, offline in
                 if !offline, feed.failure != nil {
                     tries += 1
@@ -142,7 +135,6 @@ public struct CanvasBrowserView: View {
         }
     }
 
-    /// Keyed by `(tab, address)` so switching between open tabs does not record duplicate visits.
     private struct TabPage: Hashable {
         let tab: String
         let address: String
@@ -176,7 +168,7 @@ public struct CanvasBrowserView: View {
             }
             HStack(spacing: 4) {
                 ScrollViewReader { reader in
-                    ScrollView(.horizontal) {
+                    SteadyScrollView(.horizontal) {
                         tabKeys(tabs)
                     }
                     .scrollIndicators(.never)
@@ -393,8 +385,6 @@ public struct CanvasBrowserView: View {
         .contentShape(Rectangle())
     }
 
-    /// Mirrors the host's address-bar heuristic: input without a scheme is a search when it holds a
-    /// space or an `@`, or when no valid host/IP comes before its path.
     private static func searches(_ words: String) -> Bool {
         if words.contains("://") || words.hasPrefix("about:") || words.hasPrefix("data:") {
             return false
@@ -444,7 +434,6 @@ public struct CanvasBrowserView: View {
     }
 }
 
-/// The engine's first download, before the browser can start.
 private struct GettingBrowser: View {
     @Environment(\.theme) private var theme
     let percent: Int

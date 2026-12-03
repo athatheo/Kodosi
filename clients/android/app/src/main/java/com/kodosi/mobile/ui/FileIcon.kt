@@ -1,9 +1,7 @@
 package com.kodosi.mobile.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
@@ -34,26 +31,19 @@ fun FileIcon(name: String, kind: String, size: Dp = 36.dp, missing: Boolean = fa
     Box(Modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         Box(
             Modifier.size(size * 0.78f, size)
-                .dropShadow(
-                    fileSheet,
-                    Shadow(
-                        size * 0.06f,
-                        colors.shadow.copy(alpha = if (colors.isDark) 0.4f else 0.18f),
-                        offset = DpOffset(0.5.dp, 1.dp)
-                    )
-                )
-                .background(
-                    Brush.linearGradient(listOf(lerp(tint, Color.White, 0.22f), tint, lerp(tint, Color.Black, 0.2f))),
-                    fileSheet
-                )
-                .border(
-                    BorderStroke(
-                        0.75.dp,
-                        Brush.linearGradient(
-                            listOf(Color.White.copy(alpha = 0.4f), Color.Transparent, Color.Black.copy(alpha = 0.18f))
-                        )
-                    ),
-                    fileSheet
+                .then(
+                    if (colors.paper) {
+                        Modifier.background(tint, fileSheet)
+                    } else {
+                        Modifier.dropShadow(
+                            fileSheet,
+                            Shadow(
+                                size * 0.06f,
+                                colors.shadow.copy(alpha = if (colors.isDark) 0.4f else 0.18f),
+                                offset = DpOffset(0.5.dp, 1.dp)
+                            )
+                        ).litTile(tint, fileSheet)
+                    }
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -109,7 +99,7 @@ private val fileSheet = GenericShape { size, _ ->
     close()
 }
 
-private data class FileLook(val color: Color, val letters: String? = null, val symbol: AppSymbol = AppSymbol.TEXT)
+private data class FileLook(val color: Color, val letters: String? = null, val symbol: AppSymbol = AppSymbol.ALIGN)
 
 private fun fileLook(name: String, kind: String): FileLook = when (name.substringAfterLast('.', "").lowercase()) {
     "doc", "docx", "docm", "dotx" -> FileLook(Color(0xFF2F64C0), "W")
@@ -124,9 +114,9 @@ private fun fileLook(name: String, kind: String): FileLook = when (name.substrin
 
     "json" -> FileLook(Color(0xFFD9A441), symbol = AppSymbol.BRACES)
 
-    "yaml", "yml" -> FileLook(Color(0xFFC2566E), symbol = AppSymbol.LIST)
+    "yaml", "yml" -> FileLook(Color(0xFFC2566E), symbol = AppSymbol.OUTLINE)
 
-    "toml" -> FileLook(Color(0xFF8C7BD1), symbol = AppSymbol.SETTINGS)
+    "toml" -> FileLook(Color(0xFF8C7BD1), symbol = AppSymbol.MENU)
 
     "html", "htm" -> FileLook(Color(0xFFE06A3B), symbol = AppSymbol.CODE)
 

@@ -26,7 +26,6 @@ internal sealed partial class PushRecords(IServiceScopeFactory scopes, ILogger<P
         }
     }
 
-    // Returns false only when the database is unreachable so the caller requeues these records.
     public async Task<bool> SaveAsync(IReadOnlyDictionary<Guid, PushRecord?> records, CancellationToken ct)
     {
         try

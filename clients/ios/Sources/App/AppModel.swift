@@ -25,11 +25,14 @@ final class AppModel {
     let projects: ProjectStore
     let people: PeopleStore
     let dosi: DosiStore
+    let dosiTalk: DosiTalk
     let approvals: SharingApprovals
     let notes: MyNotes
     let push: PushNotifications
     var dosiDevice: String?
     var openedInvite: String?
+    private(set) var talkWanted = false
+    @ObservationIgnored private var talkWish: Task<Void, Never>?
     @ObservationIgnored private var openedJoin: String?
 
     @ObservationIgnored private let inbox: RuntimeEventInbox
@@ -39,7 +42,7 @@ final class AppModel {
     @ObservationIgnored private(set) var accountEpoch: UInt64 = 0
     @ObservationIgnored private var launchers: [String: LauncherState] = [:]
     @ObservationIgnored private var projectScreens: [String: ProjectScreenState] = [:]
-    @ObservationIgnored private var scene = ScenePhase.active
+    private var scene = ScenePhase.active
     @ObservationIgnored private var reportedPresence: String?
     @ObservationIgnored private var reportedLifecycle: String?
     @ObservationIgnored private var pausing: Task<Void, Never>?
@@ -59,6 +62,7 @@ final class AppModel {
         projects = ProjectStore(commands: commands)
         people = PeopleStore(commands: commands)
         dosi = DosiStore(commands: commands)
+        dosiTalk = DosiTalk(commands: commands, runtime: runtime)
         approvals = SharingApprovals(commands: commands)
         notes = MyNotes(commands: commands)
         push = PushNotifications(commands: commands)
@@ -67,6 +71,8 @@ final class AppModel {
         projects.notify = { [notices] message in notices.show(message) }
         approvals.notify = { [notices] message in notices.show(message) }
         projects.isFront = { [weak self] in self?.inFront == true }
+        dosiTalk.notify = { [notices] message in notices.show(message) }
+        dosiTalk.changed = { [weak self] in self?.reportLifecycle() }
         network.start { [weak self] in self?.networkChanged() }
     }
 
@@ -134,11 +140,14 @@ final class AppModel {
         reportPresence()
         reportLifecycle()
         projects.markShownRead()
+        // An iPhone can drop the end of a Live Activity that an app behind the lock screen asks for.
+        if scenePhase == .active, dosiTalk.phase == .off {
+            DosiTalkPresence.end()
+        }
         guard scenePhase == .active, phase == .ready else { return }
         refresh()
     }
 
-    /// Treat `.inactive` (such as Notification Center or a Face ID prompt) as still in the app.
     private func reportPresence() {
         let state = scene == .background ? "away" : "kodosi"
         guard phase == .ready, state != reportedPresence,
@@ -147,15 +156,14 @@ final class AppModel {
         reportedPresence = state
     }
 
-    /// Hold an iOS background task on backgrounding so the runtime can cleanly close its sockets
-    /// before the system suspends the process.
     private func reportLifecycle() {
-        let state = scene == .background ? "background" : "foreground"
+        let away = scene == .background && dosiTalk.phase == .off
+        let state = away ? "background" : "foreground"
         guard phase == .ready, state != reportedLifecycle else { return }
         reportedLifecycle = state
         pausing?.cancel()
         pausing = nil
-        guard scene == .background else {
+        guard away else {
             endBackgroundTask()
             commands.send("app.lifecycle", ["state": .string(state)])
             return
@@ -165,7 +173,8 @@ final class AppModel {
                 self?.endBackgroundTask()
             }
         }
-        pausing = Task { [weak self, commands] in
+        pausing = Task { [weak self, commands, dosiTalk] in
+            await dosiTalk.finished()
             _ = try? await commands.request("app.lifecycle", ["state": .string(state)])
             guard !Task.isCancelled else { return }
             self?.endBackgroundTask()
@@ -179,7 +188,7 @@ final class AppModel {
     }
 
     private func networkChanged() {
-        guard phase == .ready, scene != .background else { return }
+        guard phase == .ready, scene != .background || dosiTalk.phase != .off else { return }
         commands.send("app.network")
     }
 
@@ -199,6 +208,15 @@ final class AppModel {
         let made = LauncherState(commands: commands, computer: computer)
         launchers[computer] = made
         return made
+    }
+
+    func refreshLaunchers() async {
+        let launchers = account.computers.map { launcher(for: $0.deviceId) }
+        await withDiscardingTaskGroup { group in
+            for launcher in launchers {
+                group.addTask { await launcher.refresh() }
+            }
+        }
     }
 
     func refresh() {
@@ -222,7 +240,6 @@ final class AppModel {
         }
     }
 
-    /// Inbox overflow may have dropped replies or document frames, so reset waiters and resync.
     private func catchUp() {
         commands.abandonPending()
         sessions.canvas.renewPipes()
@@ -262,8 +279,8 @@ final class AppModel {
         projects.reset(userId: userId)
         people.reset(userId: userId)
         dosi.reset()
+        dosiTalk.end()
         approvals.reset()
-        notes.release()
         dosiDevice = nil
     }
 
@@ -280,6 +297,11 @@ final class AppModel {
     }
 
     func receive(_ event: RuntimeEvent) throws {
+        // The notebook is of this device, so its events come whatever the sign-in does.
+        if event.type.hasPrefix("notes.") {
+            notes.receive(event)
+            return
+        }
         guard acceptAccount(event) else { return }
         let delivery = commands.receive(event)
         if event.type.hasSuffix(".error") {
@@ -290,10 +312,31 @@ final class AppModel {
         joinOpened()
     }
 
-    /// Buffers join codes that arrive before auth completes and applies them once trust starts.
     func open(join code: String) {
         openedJoin = code
         joinOpened()
+    }
+
+    var talkGranted: Bool {
+        talkWanted && inFront
+    }
+
+    func wantTalk() {
+        talkWish?.cancel()
+        talkWanted = true
+        talkWish = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            guard !Task.isCancelled else { return }
+            self?.talkWanted = false
+        }
+    }
+
+    func talkAsWanted(with computer: DosiComputer) {
+        talkWish?.cancel()
+        talkWanted = false
+        if dosiTalk.phase == .off {
+            talkWithDosi(computer)
+        }
     }
 
     private func joinOpened() {
@@ -314,8 +357,8 @@ final class AppModel {
         case "friends": try people.receive(event)
         case "project", "projects": try projects.receive(event)
         case "dosi": try dosi.receive(event)
+        case "talk": try dosiTalk.receive(event)
         case "sharing": try approvals.receive(event)
-        case "notes": notes.receive(event)
         default: break
         }
     }
@@ -343,6 +386,7 @@ final class AppModel {
         reportPresence()
         reportedLifecycle = nil
         reportLifecycle()
+        sessions.reportVisible()
         refresh()
     }
 

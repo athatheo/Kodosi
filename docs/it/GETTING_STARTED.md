@@ -51,14 +51,18 @@ Le scorciatoie riprendono quelle predefinite di Ghostty e si possono personalizz
   ed eseguire comandi senza chiedere conferma. Fa eccezione Antigravity CLI, che si avvia nella
   propria modalità automatica e chiede comunque conferma prima di azioni irreversibili. Per far sì
   che un agente chieda prima l'autorizzazione, seleziona **Chiedi** in **Altro** (dopo il
-  selettore del modello).
+  selettore del modello). Con **Auto**, il controllo di sicurezza proprio dell'agente approva ciò
+  che è sicuro e ti chiede conferma per il resto.
 - Sempre in **Altro** puoi regolare la verbosità dell'output per Claude Code, Codex, Copilot CLI e
-  Antigravity CLI (il valore predefinito è **Essenziale**). Poiché Copilot CLI legge la verbosità
-  solo dalle proprie impostazioni salvate, Kodosi aggiorna temporaneamente la configurazione di
-  Copilot mentre Copilot CLI è in esecuzione in modalità Essenziale e la ripristina al termine.
+  Antigravity CLI nel suo terminale (il valore predefinito è **Essenziale**). Poiché Copilot CLI
+  legge la verbosità solo dalle proprie impostazioni salvate, Kodosi aggiorna temporaneamente la
+  configurazione di Copilot mentre Copilot CLI è in esecuzione in modalità Essenziale e la
+  ripristina al termine.
 - Claude Code e Codex supportano una modalità veloce (risposte più rapide a un costo maggiore),
   attivabile accanto ai selettori di modello e livello di ragionamento. Vale solo per quel singolo
   avvio e si disattiva di nuovo al lancio successivo.
+- Per i modelli di Copilot CLI che offrono una finestra di contesto più lunga, sceglila quando avvii
+  una sessione. Una finestra più lunga spesso costa di più; **Auto** mantiene la scelta di Copilot.
 
 ### Account e modifiche al volo
 
@@ -66,10 +70,14 @@ Le scorciatoie riprendono quelle predefinite di Ghostty e si possono personalizz
   come `~/.claude-work`. Rileva inoltre gli account definiti tramite alias nella shell, ad esempio
   `alias cw='CLAUDE_CONFIG_DIR=~/.claude-work claude'`.
 - Mentre un agente è in esecuzione, usa il pulsante delle azioni (due cursori) nell'intestazione
-  per cambiare modello, livello di ragionamento, modalità veloce e (per gli agenti supportati)
-  autorizzazioni senza riavviarlo. Kodosi invia il comando slash dell'agente stesso al termine del
-  turno in corso. Tieni presente che Claude Code ricorda le modifiche a modello, livello di
-  ragionamento e modalità veloce anche per le conversazioni future.
+  per cambiare modello, livello di ragionamento, finestra di contesto, modalità veloce e (per gli
+  agenti supportati) autorizzazioni senza riavviarlo. Kodosi invia il comando slash dell'agente
+  stesso al termine del turno in corso; Copilot CLI cambia livello di ragionamento e finestra di
+  contesto tramite la sua chat. Tieni presente che Claude Code ricorda le modifiche a modello,
+  livello di ragionamento e modalità veloce anche per le conversazioni future.
+- Quando rinomini una sessione, Claude Code e Copilot CLI rinominano anche la loro conversazione, e
+  una sessione a cui hai dato un nome li avvia con quel nome, così anche i loro elenchi di
+  conversazioni corrispondono.
 
 ### Link, immagini, worktree e temi
 
@@ -85,6 +93,11 @@ Linux e Windows, oppure Incolla su iPhone). Kodosi la salva sul computer host de
 incolla il percorso del file così che l'agente possa allegarla, mostrando l'avanzamento del
 caricamento per le sessioni remote. La scorciatoia di incolla propria dell'agente (come Ctrl+V in
 Claude Code) continua invece a leggere gli appunti del computer su cui l'agente è in esecuzione.
+
+Per dare a un agente qualsiasi altro file, trascinalo sul terminale o incolla un file copiato. In
+una sessione del tuo computer, Kodosi digita il percorso del file; in una sessione di un altro
+computer, prima invia lì il file, fino a 32 MB per file, e digita il percorso della copia, che la
+sessione conserva finché non viene chiusa.
 
 Per dare a un agente una copia isolata di un repository Git, passa il puntatore sulla cartella del
 repository nella barra laterale, fai clic sul pulsante del branch e inserisci un nome per il
@@ -103,12 +116,17 @@ scuri anche quando Kodosi usa la modalità chiara, attiva **Mantieni i terminali
 
 ### Le mie note
 
-Dopo aver effettuato l'accesso, premi ⌘P oppure scegli **Le mie note** dal menu accanto al tuo
-account per aprire il tuo taccuino sopra la finestra. Su un telefono ha una propria icona nella
-barra; in **Impostazioni › Accanto a Sessioni** scegli quali luoghi hanno un'icona e in quale
-ordine. Su un iPad o un tablet Android è la prima riga delle **Impostazioni**. Le tue note sono
-soltanto tue: sono crittografate end-to-end, restano sincronizzate sui tuoi dispositivi e nessuna
-delle persone con cui condividi una sessione o un progetto può vederle.
+Premi ⌘P oppure scegli **Le mie note** dal menu accanto al tuo
+account per aprire il tuo taccuino nella sua finestra. Resta aperto accanto alle tue sessioni finché
+non lo chiudi, e su un Mac o un computer Windows la puntina in alto lo tiene sopra le altre
+finestre. Su un telefono ha una propria icona nella barra; in **Impostazioni › Accanto a Sessioni**
+scegli quali luoghi hanno un'icona e in quale ordine. Su un iPad o un tablet Android è una delle
+schede. Le tue note sono soltanto tue: sono crittografate end-to-end, restano sincronizzate sui tuoi
+dispositivi e nessuna delle persone con cui condividi una sessione o un progetto può vederle.
+
+Un computer ha il suo taccuino prima che tu acceda, e ciò che scrivi lì passa al tuo account quando
+accedi. Le tue note si aprono anche senza connessione e dopo l'uscita: restano sul dispositivo e
+tornano a sincronizzarsi quando hai effettuato l'accesso.
 
 - **Giorni** ha una pagina per ogni giorno. Scrivi sulla prima riga a cosa serve la giornata e sotto
   le tue attività, e passa da un giorno all'altro con la riga della settimana in basso. Le attività
@@ -121,17 +139,18 @@ delle persone con cui condividi una sessione o un progetto può vederle.
   nome sparisce da sola, e il cestino accanto al nome di una pagina la rimuove.
 - In una pagina **Prompt**, scrivi un nome e sotto il prompt, lasciando una riga vuota tra un prompt
   e l'altro. Fai clic sul pulsante di copia accanto a un nome, o premi ⌘C (Ctrl+C) senza nulla di
-  selezionato, per copiare il prompt. Il taccuino si chiude, così puoi incollarlo direttamente nella
-  sessione.
+  selezionato, per copiare il prompt. Su un computer il taccuino resta aperto; su un telefono o un
+  tablet lascia il posto a Sessioni, così puoi incollare il prompt direttamente in una sessione.
 - Su iPad e sui tablet Android, scrivi con una penna nella parte vuota di una pagina.
 
 ### Chiusura, uscita e autorizzazioni su macOS
 
-Ogni sessione è una vera shell in esecuzione sul proprio computer host. **Riduci a icona**
-nasconde la sessione mantenendola attiva; **Chiudi** termina la shell e tutti i suoi processi
-figli. Chiudendo la finestra dell'app, Kodosi e le tue sessioni restano attivi nella barra dei
-menu o nell'area di notifica (tranne sui desktop Linux privi di area di notifica, dove chiudere la
-finestra chiude Kodosi). Puoi cambiare questo comportamento in **Impostazioni**.
+Ogni sessione è una vera shell in esecuzione sul proprio computer host. **Riduci a icona** nasconde
+la sessione mantenendola attiva; **Chiudi** termina la shell e tutti i suoi processi figli.
+Chiudendo la finestra dell'app, Kodosi e le tue sessioni restano attivi nella barra dei menu o
+nell'area di notifica (tranne sui desktop Linux privi di area di notifica, dove chiudere la finestra
+chiude Kodosi). La prima volta che la chiudi mentre ci sono sessioni attive, Kodosi chiede se
+restare attivo o chiudersi. Puoi cambiare questo comportamento in **Impostazioni**.
 
 Quando esci da Kodosi, le sessioni si arrestano e Kodosi salva localmente sul tuo computer lo stato
 del loro schermo (mai sul server). Alla riapertura, le sessioni si riaprono nelle stesse cartelle,
@@ -192,12 +211,28 @@ Puoi rispondere o fermare l'agente direttamente dalla chat; se scrivi un testo p
 l'agente sta ponendo una domanda, gli indichi cosa fare in alternativa. Tutto ciò che fai in chat
 avviene anche nel terminale sottostante.
 
-Per inviare immagini con il tuo messaggio, incollale nel campo del messaggio, trascinale sulla chat
-oppure sceglile con il pulsante delle immagini su iPhone, iPad e Android. Kodosi le comprime prima
-di inviarle. Il pulsante di copia sotto la risposta che chiude un turno copia quella risposta così
-com'è scritta e, su un computer, lo stesso pulsante compare accanto a un tuo messaggio quando ci
-passi sopra con il puntatore. Su un telefono o un tablet, tieni premuto un messaggio qualsiasi,
-anche uno che aspetta ancora l'agente, per copiarlo.
+Su un Mac o su un computer Linux, Antigravity CLI può aprirsi nella chat invece che nella sua app
+nel terminale. Nella chat lavora in una conversazione tutta sua, che si vede solo lì, e accede con
+i suoi passaggi nel terminale.
+
+La prima volta che avvii uno di questi agenti, Kodosi chiede se si apre nel suo terminale o nella
+sua chat. Lascia selezionato **Usalo come predefinito per tutti gli agenti** per mantenere la tua
+risposta. Puoi cambiarla più tardi in **Si apre in** quando avvii una sessione, in
+**Impostazioni › Agenti** su un computer, oppure in **Gli agenti si aprono in** nelle Impostazioni di
+un telefono o tablet.
+
+Per inviare immagini o altri file con il tuo messaggio, incollali nel campo del messaggio,
+trascinali sulla chat oppure sceglili con il pulsante degli allegati su iPhone, iPad e Android.
+Kodosi comprime le immagini prima di inviarle e invia gli altri file così come sono. Il pulsante di
+copia sotto la risposta che chiude un turno copia quella risposta così com'è scritta e, su un
+computer, lo stesso pulsante compare accanto a un tuo messaggio quando ci passi sopra con il
+puntatore. Su un telefono o un tablet, tieni premuto un messaggio qualsiasi, anche uno che aspetta
+ancora l'agente, per copiarlo.
+
+La chat mostra le immagini stesse: le tue, quelle incollate nel terminale dell'agente, quelle che
+uno strumento ha dato all'agente, dentro quel passaggio, e quelle che l'agente disegna, a parte. Fai
+clic o tocca un'immagine per vederla in grande; con i tasti freccia o scorrendo passi tra le
+immagini della chat.
 
 Nella chat, digita `@` per menzionare un altro dei tuoi agenti in esecuzione, così i due possono
 parlarsi: Kodosi dice all'agente della chat chi è e come scrivergli. Per passare il lavoro di un
@@ -208,6 +243,9 @@ la conversazione dell'altro agente e prosegue il lavoro; l'altro agente non rice
 Con Claude Code, l'ingranaggio sotto il campo del messaggio, oppure `/config`, apre le impostazioni
 di Claude Code. Claude Code controlla e salva ogni modifica e spiega il motivo quando non ne accetta
 una.
+
+Con Copilot CLI, la vista di utilizzo della chat mostra anche i crediti IA usati dalla conversazione
+e il relativo limite, se ne hai impostato uno in Copilot CLI.
 
 Su Mac, iPhone, iPad e Android, fai clic sul microfono accanto al campo del messaggio, o toccalo,
 per parlare invece di scrivere. Le tue parole compaiono come tuo messaggio mentre parli e vengono
@@ -343,6 +381,21 @@ scegliere a quale computer inviare il messaggio proprio sopra il campo di testo 
 predefinita viene selezionato l'ultimo che ha risposto). I messaggi diretti a un computer offline
 restano in coda finché non torna online, e puoi annullare un messaggio in coda con **Non inviare**.
 
+Su iPhone, iPad e Android, tocca il microfono accanto al campo dei messaggi di Dosi per parlare con
+Dosi: tu parli in inglese e Dosi risponde ad alta voce. Risponde quando hai finito il pensiero, e
+puoi parlare sopra la sua voce per fermarlo. La conversazione continua a schermo spento e mentre usi
+un'altra app, quindi puoi tenere il telefono in tasca e parlare con le cuffie. Per avviare una
+conversazione senza aprire Kodosi, di' a Siri «Parla con Dosi in Kodosi» su iPhone o iPad. Su
+Android, tieni premuta l'icona di Kodosi e tocca **Parla con Dosi**, oppure aggiungi il riquadro
+**Parla con Dosi** alle Impostazioni rapide. Mentre parli, la schermata di blocco mostra Dosi con un
+tasto che termina la conversazione. Brevi suoni ti dicono quando Dosi ascolta, quando ha ricevuto le
+tue parole e quando la conversazione termina. Mentre parli, Dosi ti dice anche quando una delle tue
+sessioni inizia ad aspettarti, ha finito o è fallita. Di' «stop» per fermare Dosi, «say that again»
+per riascoltare la risposta e «goodbye» per terminare la conversazione. La conversazione termina
+anche quando tocchi il tasto di arresto, quando passi a un'altra pagina di Kodosi, quando le cuffie
+si scollegano o quando nessuno parla per qualche minuto. Il parlato diventa testo sul tuo
+dispositivo e la voce di Dosi viene generata lì, quindi nessun audio lo lascia.
+
 La riga di stato accanto al volto di Dosi indica quando sta lavorando, quando ha risposto o quando
 attende una tua risposta. Se su quel computer non è ancora installato alcun agente, mostra
 **Configura Dosi** e apre **Impostazioni › Dosi**. Per disattivare Dosi su un computer, disattiva
@@ -442,7 +495,7 @@ condivisa e a un elenco di attività. Fai clic su `+` accanto a **Progetti**, po
 sessioni nel progetto (o condividi quelle esistenti al suo interno) e invita gli amici quando sei
 pronto.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Un progetto con una sessione condivisa e una conversazione tra persone e agenti."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Un progetto con una sessione condivisa e una chat tra persone e agenti."></p>
 
 - Una sessione di un progetto arriva ai membri che sono amici del suo proprietario, e ogni membro
   può condividere le proprie. Se qualcuno vi condivide sessioni e non siete ancora amici, il progetto
@@ -474,7 +527,7 @@ compare subito nell'app.
 
 | Comando | Cosa fa |
 | --- | --- |
-| `kodosi session start --agent claude --prompt "fix the failing test"` | Avvia un agente con le ultime impostazioni usate. Puoi sostituirle con `--account`, `--model`, `--effort`, `--fast`, `--permissions` e `--output`. |
+| `kodosi session start --agent claude --prompt "fix the failing test"` | Avvia un agente con le ultime impostazioni usate. Puoi sostituirle con `--account`, `--model`, `--effort`, `--context`, `--fast`, `--permissions`, `--output` e `--chat`. |
 | `kodosi session start --directory <repository> --branch <name>` | Avvia una sessione su un nuovo branch dentro il proprio worktree Git. |
 | `kodosi session start --computer <computer> --directory <folder>` | Avvia una sessione su un altro dei tuoi computer. I percorsi relativi e `~` fanno riferimento alla tua directory home su quella macchina. Usa `kodosi devices list` per vedere quali computer sono online. |
 | `kodosi agent list` | Elenca gli agenti installati, i loro account e le ultime impostazioni usate. |

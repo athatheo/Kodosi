@@ -33,14 +33,9 @@ const VIEWER_QUEUE: usize = 1024;
 const TICK: Duration = Duration::from_millis(100);
 const SLEEP_AFTER: Duration = Duration::from_mins(10);
 const RETRY_CAPTURE: Duration = Duration::from_secs(1);
-/// Max time a pending resize waits for the page to ack the last press, release, or wheel event.
 const ANSWER_LIMIT: Duration = Duration::from_secs(1);
-/// Lower bound allows landscape phone viewports shorter than 200 pt.
 const SIZES: std::ops::RangeInclusive<u32> = 100..=4096;
-/// Minimum page width, matching the narrowest window that Chrome allows.
 const NARROWEST: u32 = 500;
-/// Max encoded frame dimensions (long, short): `VideoToolbox` caps at 4096x2304 and `OpenH264` at
-/// 3840x2160.
 const MOST_PICTURE: (u16, u16) = if cfg!(target_os = "macos") {
     (4096, 2304)
 } else {
@@ -48,17 +43,14 @@ const MOST_PICTURE: (u16, u16) = if cfg!(target_os = "macos") {
 };
 const MOST_DOWNLOADS: usize = 16;
 const MOST_TEXT: usize = 1024 * 1024;
-/// Page-controlled strings are broadcast in every state update and capped to bound message size.
 const MOST_LINE: usize = 1024;
 const MOST_ADDRESS: usize = 8 * 1024;
 const MOST_MESSAGE: usize = 16 * 1024;
 const MOST_ITEMS: usize = 1000;
-/// Sentinel menu ID for host-handled context menus (distinct from page `<select>` menus).
 const CONTEXT_MENU: u32 = u32::MAX;
 const COPY_SELECTION: u32 = 0;
 const COPY_LINK: u32 = 1;
 const BLANK: &str = "about:blank";
-/// Monotonic join ID so a closing pipe only removes its own seat, not a reconnected viewer's.
 static SEATS: AtomicU64 = AtomicU64::new(1);
 
 pub(crate) const FIRST_SIZE: Size = Size {
@@ -85,13 +77,10 @@ pub(crate) enum Event {
     Driven,
     Close,
     Frame(EncodedFrame),
-    /// Standalone keyframe snapshot for layer-hosting views.
     Still(Encoded),
     CaptureFailed,
-    /// Core Animation context ID for the window's hosted layer.
     Layer(u32),
     NoLayer,
-    /// The page finished handling the input event that was blocking a pending resize.
     Answered,
     Tabs {
         tabs: Vec<EngineTab>,
@@ -136,8 +125,6 @@ pub(crate) enum Event {
 }
 
 impl Event {
-    /// One-shot engine signals that must be queued asynchronously rather than dropped if the
-    /// window's event channel is full.
     pub(crate) const fn must_arrive(&self) -> bool {
         matches!(self, Self::CaptureFailed | Self::Layer(_) | Self::NoLayer)
     }
@@ -156,7 +143,6 @@ pub struct Window {
 }
 
 impl Window {
-    /// Registers a viewer; the caller must send a `watch` message first on the returned `Pipe`.
     pub async fn watch(&self, viewer: Viewer) -> Result<Pipe, Error> {
         let (outgoing, incoming) = mpsc::channel(VIEWER_QUEUE);
         let mailbox = Arc::new(Mailbox::default());
@@ -197,12 +183,10 @@ impl Window {
         drop(open.wait_for(|open| !open).await);
     }
 
-    /// Returns `true` if the window closed because its last tab was closed.
     pub fn emptied(&self) -> bool {
         self.emptied.load(Ordering::Acquire)
     }
 
-    /// Returns `true` if the window closed because its browser starts again with other settings.
     pub fn restarted(&self) -> bool {
         self.restarted.load(Ordering::Acquire)
     }
@@ -215,8 +199,6 @@ impl Window {
         *self.used.borrow()
     }
 
-    /// Marks the window as driven by an agent, keeping it awake and preventing subsequent page
-    /// copies from going to a user's clipboard.
     pub async fn driven(&self) {
         drop(self.events.send(Event::Driven).await);
     }
@@ -231,8 +213,6 @@ impl Window {
     }
 }
 
-/// Bidirectional stream for one viewer. Outgoing messages must be delivered reliably and in
-/// order: frame dropping is handled here, and downstream drops corrupt subsequent delta frames.
 pub struct Pipe {
     viewer: String,
     seat: u64,
@@ -241,8 +221,6 @@ pub struct Pipe {
     events: mpsc::Sender<Event>,
 }
 
-/// Single-slot coalescing queue for viewer `State` updates. Replacing an unread state preserves
-/// one-shot fields (`copied` and pending `icons`) so they are delivered once.
 #[derive(Default)]
 pub(crate) struct Mailbox {
     state: Mutex<Option<State>>,
@@ -285,7 +263,6 @@ impl Pipe {
             .map_err(|_| Error::Stopped)
     }
 
-    /// Returns the next outgoing message, prioritizing the latest state update over queued frames.
     pub async fn receive(&mut self) -> Option<Bytes> {
         loop {
             if let Some(state) = self.mailbox.take() {
@@ -370,12 +347,9 @@ struct Seat {
     mailbox: Arc<Mailbox>,
     pointer: Option<(f64, f64)>,
     size: Option<Size>,
-    /// `None` until `Watch` arrives; state is withheld until then since it depends on layer mode.
     watching: Option<Watching>,
     decoders: Vec<Decoder>,
     anchors: bool,
-    /// Timestamp of an unacked fallback still for a layer-hosting view; gates further stills and
-    /// triggers `HOPELESS` eviction on timeout.
     still_since: Option<Instant>,
 }
 
@@ -395,7 +369,6 @@ impl Seat {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Watching {
     Video,
-    /// Local view hosting the Core Animation layer.
     Layer,
 }
 
@@ -433,11 +406,8 @@ struct Context {
     link: Option<String>,
 }
 
-/// Viewer currently driving the window (last to act, or first to join). Its viewport sets the
-/// page size, and menus, copies, and file pickers route to it.
 struct Control {
     viewer: String,
-    /// Suppresses resizes while a mouse button is held down.
     held: bool,
 }
 
@@ -455,7 +425,6 @@ struct Copied {
     text: String,
 }
 
-/// Tracks whether a user or agent acted last so agent-triggered copies do not reach a clipboard.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Actor {
     Person,
@@ -477,36 +446,27 @@ struct Live {
     reported: Vec<EngineTab>,
     active: Option<i64>,
     capturing: Option<i64>,
-    /// What the encoder makes for the video viewers.
     format: Format,
     capture_failed_at: Option<Instant>,
-    /// Tab currently rendered into the window's Core Animation layer.
     layering: Option<i64>,
     layer: Layer,
     next_frame: u32,
     used_at: Instant,
     control: Option<Control>,
     actor: Actor,
-    /// Pending CDP reply for the last mouse press/release/wheel; resizes wait on this.
     answer: Option<oneshot::Receiver<Result<serde_json::Value, Error>>>,
     answering: bool,
     events: mpsc::WeakSender<Event>,
-    /// One-shot clipboard copy cleared after publishing so repeated identical copies still deliver.
     copied: Option<Copied>,
-    /// Full favicon cache for new joiners, plus changes pending broadcast in the next publish.
     icons: BTreeMap<String, String>,
     new_icons: BTreeMap<String, String>,
     open_menu: Option<OpenMenu>,
     context: Option<Context>,
-    /// Open tab dialogs ordered oldest-first; the newest is shown.
     dialogs: Vec<(i64, Dialog)>,
     chooser: Option<Waiting>,
     downloads: HashMap<String, String>,
-    /// Allows one download per user or agent action so pages cannot flood the folder.
     may_download: bool,
-    /// Unsolicited download GUIDs cancelled on start and tracked until cleanup in `download_ended`.
     refused: HashSet<String>,
-    /// Latest queued CDP commands per method waiting for the initial page session to attach.
     waiting: Vec<(&'static str, serde_json::Value)>,
 }
 
@@ -702,8 +662,6 @@ impl Live {
         }
     }
 
-    /// Hides pointers belonging to the same user (already visible locally) and scopes `layer`,
-    /// `menu`, `copied`, and `chooser` to the eligible viewer.
     fn state_for(&self, viewer: &Viewer, layer: bool) -> State {
         let pressed = self.in_control(&viewer.id);
         let mut state = self.state.clone();
@@ -725,7 +683,6 @@ impl Live {
         state
     }
 
-    /// Returns `true` when the window should close.
     async fn handle(&mut self, event: Event) -> bool {
         match event {
             Event::Join {
@@ -772,7 +729,6 @@ impl Live {
                 self.capture_failed_at = Some(Instant::now());
             }
             Event::Layer(context) => {
-                // Ignore a queued `Layer` event that arrives after `NoLayer` disabled layer mode.
                 if self.layer != Layer::Missing {
                     self.layer = Layer::Shows(context);
                     self.publish();
@@ -780,7 +736,6 @@ impl Live {
             }
             Event::NoLayer => self.take_video(),
             Event::Tabs { tabs, active } => return self.tabs(tabs, active),
-            // The user's own pointer takes this shape, so publish it now rather than at the tick.
             Event::Shape(shape) => {
                 self.state.shape = shape;
                 self.publish();
@@ -957,8 +912,6 @@ impl Live {
                 data: picture.data,
             })
             .encode();
-            // A viewer that joined while the encoder still makes another codec waits for the
-            // keyframe in its own.
             for viewer in &delivery.to {
                 let sent = self.seats.get(viewer).is_some_and(|seat| {
                     codec.decoded_by(&seat.decoders)
@@ -974,7 +927,6 @@ impl Live {
         }
     }
 
-    /// Reuses `next_frame` without incrementing it so video viewers do not see a frame ID gap.
     fn still(&mut self, picture: Encoded) {
         let now = Instant::now();
         let message = ToViewer::Frame(Frame {
@@ -996,7 +948,6 @@ impl Live {
         }
     }
 
-    /// Returns `true` if the last tab closed.
     fn tabs(&mut self, tabs: Vec<EngineTab>, active: Option<i64>) -> bool {
         let emptied = !self.state.tabs.is_empty() && tabs.is_empty();
         self.active = active;
@@ -1105,8 +1056,6 @@ impl Live {
         });
     }
 
-    /// Stores each viewer's size so passive viewers never change the page dimensions, only the
-    /// render scale factor when sharper.
     fn keep_size(&mut self, viewer: &str, size: Size) {
         if let Some(seat) = self.seats.get_mut(viewer) {
             seat.size = Some(size);
@@ -1127,8 +1076,6 @@ impl Live {
         }
     }
 
-    /// Hands control to a newly opened view from the same user; another user's view only takes
-    /// control when it interacts, avoiding unexpected resizes.
     fn opened(&mut self, viewer: &str) {
         let person = |view: &str| self.seats.get(view).map(|seat| &seat.viewer.person);
         let own = self.control.as_ref().is_some_and(|control| {
@@ -1148,8 +1095,6 @@ impl Live {
             .is_some_and(|control| control.viewer == viewer)
     }
 
-    /// Transfers control to another view of the same user if one remains, otherwise to the
-    /// earliest remaining viewer, then recalculates page size and scale.
     fn gone(&mut self, left: &Seat) {
         if self.in_control(&left.viewer.id) {
             self.control = self
@@ -1161,9 +1106,6 @@ impl Live {
         self.follow();
     }
 
-    /// Resizes the page to match the controlling viewer once no mouse button is held and the last
-    /// press/release/wheel has been processed. Input travels over CDP while resizes use the engine
-    /// link, so waiting prevents clicks from landing on a newly reflowed layout.
     fn follow(&mut self) {
         if self.answering {
             return;
@@ -1195,8 +1137,6 @@ impl Live {
         self.resize(size);
     }
 
-    /// Sends the new size to the engine and publishes immediately because viewers use the window
-    /// dimensions to map pointer coordinates.
     fn resize(&mut self, size: Size) {
         self.size = size;
         self.state.width = size.width;
@@ -1227,8 +1167,6 @@ impl Live {
         }
     }
 
-    /// Sends a CDP command immediately, or queues the latest call per method until the new
-    /// window's initial page attaches.
     fn page_soon(&mut self, method: &'static str, params: serde_json::Value) {
         if let Some(session) = self.active_session() {
             self.engine.devtools().send(method, &params, Some(&session));
@@ -1603,9 +1541,6 @@ fn keep_latest(
     waiting.push((method, params));
 }
 
-/// Computes engine viewport dimensions and scale for the controlling `size` and all `views`.
-/// Views narrower than `NARROWEST` expand proportionally at a lower scale to preserve aspect
-/// ratio and pixel count, then scale up to match the sharpest viewer.
 fn fitted(size: Size, views: impl IntoIterator<Item = Size>) -> Option<Size> {
     if !usable(size) {
         return None;
@@ -1635,7 +1570,6 @@ fn usable(size: Size) -> bool {
     SIZES.contains(&size.width) && SIZES.contains(&size.height) && size.scale > 0.0
 }
 
-/// Effective device pixels per page CSS pixel when aspect-fitting `width` x `height` into `view`.
 fn shown(view: Size, width: u32, height: u32) -> Option<f32> {
     if !usable(view) {
         return None;
@@ -1648,8 +1582,6 @@ fn shown(view: Size, width: u32, height: u32) -> Option<f32> {
     Some(fit * view.scale)
 }
 
-/// Clamps scale (and, if needed, CSS dimensions at scale 1.0) so the encoded frame fits within
-/// the encoder's limits. Uses `ceil` because Chromium rounds fractional pixel dimensions up.
 fn encodable(size: Size, (most_long, most_short): (u16, u16)) -> Option<Size> {
     let tall = size.height > size.width;
     let (long, short) = if tall {
@@ -1688,8 +1620,6 @@ fn cut(text: &str, most: usize) -> String {
     text[..text.floor_char_boundary(most)].to_owned()
 }
 
-/// Strips directory components from the page-supplied `name` before moving the download into
-/// `folder` under a unique filename.
 async fn deliver(source: &Path, folder: &Path, name: &str) -> Result<PathBuf, Error> {
     let name = Path::new(name)
         .file_name()

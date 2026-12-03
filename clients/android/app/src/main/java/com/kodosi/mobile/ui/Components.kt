@@ -18,7 +18,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,10 +55,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -86,7 +83,6 @@ fun reducedMotion(): Boolean = LocalReducedMotion.current
 @Composable
 private fun powerSaving(): Boolean = LocalPowerSaving.current
 
-// Forces reduced motion for long-lived decorative illustrations so embedded indicators stay static.
 @Composable
 fun Still(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalReducedMotion provides true, content = content)
@@ -95,7 +91,6 @@ fun Still(content: @Composable () -> Unit) {
 @Composable
 private fun signsMove(): Boolean = !reducedMotion() && !powerSaving()
 
-// Quantize all animated indicators onto a shared stepped clock so updates coalesce into one frame.
 @Composable
 private fun SignSteps(step: (phase: Float) -> Unit) {
     val stepping by rememberUpdatedState(step)
@@ -123,8 +118,6 @@ private const val SIGN_STEP_MILLIS = 2400L / SIGN_STEPS
 private const val BREATHS = 3
 private const val SPIN_MILLIS = 800L
 
-// Cap small spinner updates at ~30 fps (28 ms lands after 3 frames at 120 Hz and 1 at 60 Hz), since
-// each frame costs the system about as much as it costs the app.
 private const val SPIN_REST_MILLIS = 28L
 
 private val FadeEasing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
@@ -194,7 +187,6 @@ private fun SpinnerSteps(sign: SignNode) {
 
 private fun SignNode.breathe(phase: Float) = breathe(1f + 1.4f * phase, 1f - phase)
 
-// Stops pulsing after BREATHS cycles since a reconnecting banner can stay visible during an outage.
 @Composable
 fun BreathingDot(color: Color, modifier: Modifier = Modifier) {
     val still = reducedMotion() || powerSaving()
@@ -210,7 +202,6 @@ fun BreathingDot(color: Color, modifier: Modifier = Modifier) {
         Spacer(
             Modifier
                 .wrapContentSize(unbounded = true)
-                // Sized for the ring at max 2.4x scale: (3.5 + 1.5 / 2) * 2.4 * 2 = 20.4 dp.
                 .requiredSize(21.dp)
                 .sign(sign) { drawCircle(color.copy(alpha = 0.55f), 3.5.dp.toPx(), style = Stroke(1.5.dp.toPx())) }
         )
@@ -231,8 +222,6 @@ fun ProgressCaption(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-// With patience, a quiet dot comes first and the word only once the wait goes on, and both go the
-// moment the wait ends.
 @Composable
 fun ReconnectingNotice(shown: Boolean, modifier: Modifier = Modifier, patience: Duration = Duration.ZERO) {
     val colors = KodosiTheme.colors
@@ -292,7 +281,6 @@ fun ErrorNote(message: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Says why an action waits for the connection, with the one step that can bring it back. */
 @Composable
 fun OfflineNote(retry: () -> Unit, modifier: Modifier = Modifier) {
     Row(
@@ -312,22 +300,11 @@ fun OfflineNote(retry: () -> Unit, modifier: Modifier = Modifier) {
 
 @Composable
 fun Wordmark(height: Dp, modifier: Modifier = Modifier) {
-    val colors = KodosiTheme.colors
-    val description = stringResource(R.string.app_name)
-    Row(modifier = modifier.semantics { contentDescription = description }) {
-        Image(
-            painterResource(R.drawable.kodosi_wordmark),
-            contentDescription = null,
-            modifier = Modifier.height(height * 1.2f).width(height * 1.2f * WORDMARK_ASPECT)
-        )
-        Spacer(Modifier.width(height * 0.1f))
-        Box(
-            Modifier
-                .padding(top = height * 0.32f)
-                .size(width = height * 0.43f, height = height * 0.86f)
-                .background(colors.accent, RoundedCornerShape(height * 0.06f))
-        )
-    }
+    Image(
+        painterResource(R.drawable.kodosi_wordmark),
+        contentDescription = stringResource(R.string.app_name),
+        modifier = modifier.height(height * 1.2f).width(height * 1.2f * WORDMARK_ASPECT)
+    )
 }
 
 private const val WORDMARK_ASPECT = 729f / 160f
@@ -370,20 +347,27 @@ fun AgentMark(
     val tint = kind.tint(account)
     val asleep = activity == MarkActivity.ASLEEP
     val shape = RoundedCornerShape(size * 0.3f)
-    val fill = if (asleep) {
-        Brush.linearGradient(listOf(lerp(colors.raised, tint, 0.14f), lerp(colors.raised, tint, 0.3f)))
-    } else {
-        Brush.linearGradient(listOf(lerp(tint, Color.White, 0.2f), tint, lerp(tint, Color.Black, 0.2f)))
+    val fill = when {
+        colors.paper -> SolidColor(if (asleep) lerp(colors.raised, tint, 0.22f) else tint)
+        asleep -> Brush.linearGradient(listOf(lerp(colors.raised, tint, 0.14f), lerp(colors.raised, tint, 0.3f)))
+        else -> Brush.linearGradient(listOf(lerp(tint, Color.White, 0.2f), tint, lerp(tint, Color.Black, 0.2f)))
     }
     val ink = if (asleep) lerp(tint, colors.ink, 0.35f) else Color.White
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
-            .shadow(if (asleep) 0.dp else size * 0.08f, shape)
+            .shadow(if (asleep || colors.paper) 0.dp else size * 0.08f, shape)
             .background(fill, shape)
             .border(
-                BorderStroke(0.75.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.4f), Color.Transparent))),
+                if (colors.paper) {
+                    BorderStroke(1.dp, colors.hairline)
+                } else {
+                    BorderStroke(
+                        0.75.dp,
+                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.4f), Color.Transparent))
+                    )
+                },
                 shape
             )
     ) {
@@ -392,21 +376,7 @@ fun AgentMark(
         if (glyph != null) {
             Icon(painterResource(glyph), contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.6f))
         } else {
-            Canvas(Modifier.size(size * 0.6f)) {
-                val stroke = this.size.width * 0.14f
-                val chevron = Path().apply {
-                    moveTo(this@Canvas.size.width * 0.08f, this@Canvas.size.height * 0.24f)
-                    lineTo(this@Canvas.size.width * 0.4f, this@Canvas.size.height * 0.5f)
-                    lineTo(this@Canvas.size.width * 0.08f, this@Canvas.size.height * 0.76f)
-                }
-                drawPath(chevron, ink, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawRoundRect(
-                    if (asleep) colors.accent.copy(alpha = 0.6f) else lerp(colors.accent, Color.White, 0.25f),
-                    topLeft = Offset(this.size.width * 0.58f, this.size.height * 0.2f),
-                    size = Size(this.size.width * 0.25f, this.size.height * 0.6f),
-                    cornerRadius = CornerRadius(this.size.width * 0.05f)
-                )
-            }
+            AppIcon(AppSymbol.PROMPT, Modifier.size(size * 0.66f), tint = ink)
         }
     }
 }
@@ -419,7 +389,6 @@ private fun WorkingLight(colors: KodosiColors, size: Dp, modifier: Modifier) {
     Spacer(
         modifier
             .clip(RoundedCornerShape(size * 0.3f))
-            // Pad by (sqrt(2) - 1) / 2 (~0.21) so corners are not clipped while rotating.
             .sign(sign, reach = size * 0.21f) {
                 val width = (size * 0.07f).toPx().coerceAtLeast(1.5.dp.toPx())
                 val light = if (moving) {
@@ -433,10 +402,6 @@ private fun WorkingLight(colors: KodosiColors, size: Dp, modifier: Modifier) {
     )
 }
 
-/**
- * The helpers that an agent started and that work now: a small squircle in the agent's color for
- * each, up to three. It stays still, because the agent's own mark carries the light of work.
- */
 @Composable
 fun HelperMarks(kind: AgentKind, count: Int, modifier: Modifier = Modifier, account: Int? = null) {
     val tint = kind.tint(account)

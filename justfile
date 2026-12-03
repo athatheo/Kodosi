@@ -1,29 +1,28 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 main_checkout := `python3 scripts/worktree.py root`
-cargo_tools_root := main_checkout + "/.tools/rust"
-cargo_tools_bin := cargo_tools_root + "/bin"
-cargo_deny_version := "0.22.0"
+cargo_deny_version := "0.22.1"
 cargo_machete_version := "0.10.1"
-cargo_ndk_version := "4.1.2"
+cargo_deny := main_checkout + "/.tools/rust/cargo-deny-" + cargo_deny_version
+cargo_machete := main_checkout + "/.tools/rust/cargo-machete-" + cargo_machete_version
 ghostty_dir := env('KODOSI_GHOSTTY_DIR', justfile_directory() + "/terminal/ghostty")
 test_lints := "-D warnings -A clippy::unwrap_used -A clippy::expect_used"
 
 path_separator := if os_family() == "windows" { ";" } else { ":" }
 bun_bin := main_checkout + "/.tools/bun/" + trim(read(".bun-version"))
 
-export PATH := bun_bin + path_separator + main_checkout + "/backend/.tools/dotnet" + path_separator + cargo_tools_bin + path_separator + env('PATH')
+export PATH := bun_bin + path_separator + main_checkout + "/backend/.tools/dotnet" + path_separator + cargo_deny + "/bin" + path_separator + cargo_machete + "/bin" + path_separator + env('PATH')
 export KODOSI_CONPTY_DIR := env('KODOSI_CONPTY_DIR', justfile_directory() + "/runtime/target/debug")
 
 [private]
 default:
     @just --list
 
-# Install the Rust check tools in .tools/rust.
+# Install the Rust check tools in .tools/rust, one folder for each tool and version.
 [group('tools')]
 rust-tools-install:
-    cargo install --root "{{ cargo_tools_root }}" cargo-deny --version {{ cargo_deny_version }}
-    cargo install --root "{{ cargo_tools_root }}" cargo-machete --version {{ cargo_machete_version }}
+    cargo install --root "{{ cargo_deny }}" cargo-deny --version {{ cargo_deny_version }}
+    cargo install --root "{{ cargo_machete }}" cargo-machete --version {{ cargo_machete_version }}
 
 [private]
 bun-install:
@@ -40,7 +39,7 @@ check *arguments:
 
 [private]
 rust-tool-check tool version:
-    @"{{ cargo_tools_bin }}/{{ tool }}" --version 2>/dev/null | grep -qF "{{ version }}" || { printf '%s\n' 'Run just rust-tools-install first.' >&2; exit 1; }
+    @{{ tool }} --version 2>/dev/null | grep -qF "{{ version }}" || { printf '%s\n' 'Run just rust-tools-install first.' >&2; exit 1; }
 
 # Check Ghostty pins, digests, and notices without building.
 [group('ghostty')]
@@ -85,11 +84,11 @@ agent-browser-build:
 rust-format-check:
     cargo fmt --manifest-path runtime/Cargo.toml --all -- --check
 
-# Lint both the full and viewer Rust workspace builds with Clippy.
+# Lint the full Rust workspace build and the viewer library with Clippy.
 [group('rust')]
 rust-lint:
     CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --all-targets -- -D warnings
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --all-targets -- -D warnings
+    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings
 
 # Check Rust dependency licenses and sources with cargo-deny.
 [group('rust')]
@@ -143,11 +142,19 @@ conpty-install:
 [unix]
 conpty-install:
 
-# Run Rust tests for both the full and viewer builds.
+# Run the Rust tests of the full build.
 [group('rust')]
 rust-test: conpty-install
     cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests
-    cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --tests
+
+# Lint and run the tests of the viewer build; pull requests run them, and `just check` only after a change to the talk with Dosi.
+[group('rust')]
+rust-viewer-test: (turn "rust-viewer-test-steps")
+
+[private]
+rust-viewer-test-steps:
+    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests -- -D warnings
+    cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests
 
 # Generate protocol/desktop-runtime.json from Rust definitions (verified by tests).
 [group('protocol')]
@@ -278,9 +285,6 @@ backend-sdk-check:
 [group('backend')]
 backend-check: (turn "backend-sdk-check backend-test")
 
-# Run the Rust, documents, notes, browser, stream, backend and translation checks.
-check-all: rust-check documents-check notes-check browser-check stream-check screen-check backend-check translations-check
-
 # Check that every user-facing string is translated into all supported languages.
 [group('translations')]
 translations-check:
@@ -296,7 +300,7 @@ apple-strings-sync:
 mac-build:
     just --justfile clients/macos/justfile build
 
-# Lint and test the Mac app and check its icons and translations.
+# Lint and test the Mac app and check its icons and string catalogs.
 [group('mac')]
 mac-check: (turn "--justfile clients/macos/justfile check")
 
@@ -309,7 +313,7 @@ mac-release-build: (turn "--justfile clients/macos/justfile release-build")
 ios-build:
     just --justfile clients/ios/justfile build
 
-# Lint the runtime for iOS, lint and test the iPhone and iPad app, then check its icons and translations.
+# Lint the runtime for iOS, lint and test the iPhone and iPad app, then check its icons and string catalogs.
 [group('ios')]
 ios-check: (turn "ios-rust-lint") (turn "--justfile clients/ios/justfile check")
 
@@ -322,17 +326,15 @@ ios-device-build: (turn "--justfile clients/ios/justfile device-build")
 ios-rust-targets-install:
     rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 
-# Lint the viewer runtime for iOS devices and the iOS simulator. Xcode passes its own environment to
-# the build scripts of the runtime it builds, so the lint keeps its own target folder.
+# Lint the viewer runtime for iOS devices and the iOS simulator.
 [group('ios')]
 ios-rust-lint:
-    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path runtime/Cargo.toml --locked --target-dir runtime/target/ios-lint -p kodosi-runtime -p kodosi-ffi-c --no-default-features --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim -- -D warnings
+    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path runtime/Cargo.toml --locked --target-dir runtime/target/ios-lint -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim -- -D warnings
 
 # Install the Rust target for Android devices and cargo-ndk in .tools/rust.
 [group('android')]
 android-tools-install:
-    rustup target add aarch64-linux-android
-    cargo install --root "{{ cargo_tools_root }}" cargo-ndk --version {{ cargo_ndk_version }}
+    just --justfile clients/android/justfile tools-install
 
 # Build the viewer runtime for Android as a shared library, for the dev or dist profile.
 [group('android')]
@@ -379,7 +381,7 @@ android-test:
 android-device-test:
     just --justfile clients/android/justfile device-test
 
-# Lint the runtime for Android, lint and test the Android app, build it, then check its icons and translations.
+# Lint the runtime for Android, lint and test the Android app, build it, then check its icons.
 [group('android')]
 android-check: (turn "android-rust-lint") (turn "--justfile clients/android/justfile check")
 
@@ -405,9 +407,17 @@ linux-check:
 linux-strings-sync:
     just --justfile clients/qt/justfile strings-sync
 
-# Build and test the Windows app on Windows in Git Bash.
+# Build and test the Windows app in Git Bash.
 [group('windows')]
+[windows]
 windows-check: (turn "--justfile clients/qt/justfile windows-check")
+
+# Run windows-check on the Windows computer that `git config kodosi.windows-check` names.
+[group('windows')]
+[linux]
+[macos]
+windows-check:
+    @python3 scripts/remote-check.py windows-check
 
 # Lint the runtime for both Windows targets in Docker on any host.
 [group('windows')]
@@ -428,7 +438,7 @@ windows-rust-lint-steps:
 sign-in-check: (turn "sign-in-check-steps")
 
 [private]
-sign-in-check-steps: bun-install translations-check
+sign-in-check-steps: bun-install
     cd sign-in && bun ci && bun run lint && bun run format:check && bun run build
     sign-in/extension/maven.sh -q verify
 

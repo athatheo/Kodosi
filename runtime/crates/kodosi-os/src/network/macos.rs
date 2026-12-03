@@ -47,25 +47,18 @@ pub(super) const fn fast_startup() -> bool {
     false
 }
 
-/// The cards that macOS knows as hardware: a tunnel or a bridge has no entry.
-///
-/// The socket interface of macOS gives an app a placeholder in place of the hardware address of
-/// a card, so the address comes from here.
+// On macOS `getifaddrs` returns a placeholder hardware address for each card.
 fn hardware_cards() -> BTreeMap<String, (Medium, Option<Hardware>)> {
-    // SAFETY: the call takes no arguments and gives an array that this code owns, or null.
     let all = unsafe { SCNetworkInterfaceCopyAll() };
     if all.is_null() {
         return BTreeMap::new();
     }
-    // SAFETY: the array is not null, and the copy rule gives its ownership to this code.
     let all = unsafe { CFArray::<*const c_void>::wrap_under_create_rule(all) };
     let text = |text: CFStringRef| {
-        // SAFETY: the string is not null and belongs to its interface, which the array keeps.
         (!text.is_null()).then(|| unsafe { CFString::wrap_under_get_rule(text) }.to_string())
     };
     all.iter()
         .filter_map(|interface| {
-            // SAFETY: each item of the array is a network interface that the array keeps alive.
             let (name, kind, address) = unsafe {
                 (
                     text(SCNetworkInterfaceGetBSDName(*interface))?,
@@ -89,10 +82,9 @@ fn output(program: &str, arguments: &[&str]) -> Option<String> {
     output
         .status
         .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+        .then(|| String::from_utf8_lossy_owned(output.stdout))
 }
 
-/// The card that has the route to the internet, and the hardware address of its router.
 fn router() -> Option<(String, Option<Hardware>)> {
     let route = output("/sbin/route", &["-n", "get", "default"])?;
     let field = |name: &str| {
@@ -108,8 +100,6 @@ fn router() -> Option<(String, Option<Hardware>)> {
     Some((card, known))
 }
 
-/// A portable Mac has one value for each power source. The value for the power adapter counts,
-/// because a Mac that waits for a packet is at its desk.
 fn wakes() -> Wakes {
     let Some(settings) = output("/usr/bin/pmset", &["-g", "custom"]) else {
         return Wakes::Unknown;

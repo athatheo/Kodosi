@@ -12,18 +12,14 @@ use crate::{
     filters, renderer,
 };
 
-/// Minimum virtual screen size reported to pages so the screen is not shrunk to the viewport.
 const SCREEN_WIDTH: u32 = 1920;
 const SCREEN_HEIGHT: u32 = 1080;
 const MENU_BAR: c_int = 25;
-/// Favicons render at 16pt in tabs, so request 32px for 2x displays.
 const ICON_PIXELS: u32 = 32;
 
-/// `cef` only defines `CursorHandle` on Linux and Windows.
 #[cfg(target_os = "macos")]
 type CursorHandle = *mut u8;
 
-/// Host pages only load their own files, so request filtering applies only to tabs.
 pub(crate) fn new(origin: Origin, shared: Shared) -> Client {
     let blocker = matches!(origin, Origin::Tab { .. }).then(filters::blocker);
     ClientBuilder::new(
@@ -45,8 +41,7 @@ fn id_of(browser: Option<&mut Browser>) -> Option<i64> {
     browser.map(|browser| i64::from(browser.identifier()))
 }
 
-/// Reads the first URL and frees its CEF string copy manually, working around `cef-rs#516`
-/// where `CefStringList`'s iterator leaks each copied string.
+/// The iterator of `CefStringList` leaks each string it copies, so this frees the copy itself.
 fn first_address(urls: &mut CefStringList) -> Option<String> {
     let list: *mut cef_dll_sys::_cef_string_list_t = urls.into();
     if list.is_null() {
@@ -57,8 +52,7 @@ fn first_address(urls: &mut CefStringList) -> Option<String> {
         length: 0,
         dtor: None,
     };
-    // SAFETY: CEF keeps the list valid for this call, and `value` owns the copy that
-    // `cef_string_list_value` makes until `cef_string_utf16_clear` frees it.
+    // SAFETY: CEF keeps the list valid for this call, and `value` owns its copy until cleared.
     unsafe {
         if cef_dll_sys::cef_string_list_size(list) == 0
             || cef_dll_sys::cef_string_list_value(list, 0, &raw mut value) == 0
@@ -181,8 +175,7 @@ wrap_render_handler! {
             if type_ != PaintElementType::VIEW || buffer.is_null() {
                 return;
             }
-            // SAFETY: CEF provides a `width * height` BGRA buffer that remains valid until
-            // this callback returns.
+            // SAFETY: CEF's `width * height` BGRA buffer stays valid until this callback returns.
             let pixels = unsafe { std::slice::from_raw_parts(buffer, width * height * 4) };
             #[cfg(target_os = "macos")]
             if let Some(layer) = self.shared.layer.borrow_mut().as_mut().filter(|layer| layer.tab == Some(tab)) {
@@ -243,8 +236,6 @@ wrap_render_handler! {
     }
 }
 
-/// The share of the page that `dirty_rects` cover. CEF reports them in physical pixels, so the
-/// page's size is scaled to match.
 fn changed(dirty_rects: Option<&[Rect]>, shared: &Shared) -> f64 {
     let size = shared.size.get();
     let pixels = |points: u32| f64::from(points) * f64::from(size.scale);
@@ -358,7 +349,7 @@ wrap_download_image_callback! {
             let address = image_url.map_or_default(CefString::to_string);
             let png = image
                 .and_then(|image| {
-                    // CEF requires non-null width/height out pointers or `as_png` returns None.
+                    // `as_png` returns None when the width and height out pointers are null.
                     let (mut width, mut height) = (0, 0);
                     image.as_png(1.0, 1, Some(&mut width), Some(&mut height))
                 })
@@ -396,8 +387,7 @@ wrap_request_handler! {
     }
 
     impl RequestHandler {
-        // CEF loads and saves the cookies of each request that has a handler by itself, past
-        // Chromium's cookie settings, so only a request that the filters block gets one.
+        // CEF handles cookies itself for any request with a handler, bypassing Chromium's settings.
         fn resource_request_handler(
             &self,
             browser: Option<&mut Browser>,
@@ -426,7 +416,6 @@ wrap_request_handler! {
     }
 }
 
-/// Forwards page JS dialogs to the host so the engine never opens native dialog windows.
 fn take_dialog(
     browser: Option<&mut Browser>,
     kind: DialogKind,

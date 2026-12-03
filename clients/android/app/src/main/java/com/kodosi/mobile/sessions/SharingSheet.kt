@@ -18,10 +18,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -63,6 +61,7 @@ import com.kodosi.mobile.ui.CheckRow
 import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.IconTile
 import com.kodosi.mobile.ui.KodosiButton
+import com.kodosi.mobile.ui.KodosiSheet
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.ListButton
@@ -73,7 +72,6 @@ import com.kodosi.mobile.ui.OfflineNote
 import com.kodosi.mobile.ui.PersonAvatar
 import com.kodosi.mobile.ui.ProgressCaption
 import com.kodosi.mobile.ui.ProjectMark
-import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.TileTint
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.raised
@@ -82,10 +80,8 @@ import com.kodosi.mobile.ui.well
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** The project the owner picked, or none; until they pick, the sheet shows the terminal's own. */
 private data class ProjectPick(val projectId: String?)
 
-/** The people the owner picked, and those the terminal had when they began, which the runtime checks are unchanged. */
 private data class PeoplePick(val had: Set<String>, val chosen: Set<String>)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -99,18 +95,14 @@ fun SharingSheet(model: AppModel, session: RuntimeSession, dismiss: () -> Unit, 
     )
     var saving by remember { mutableStateOf(false) }
     val close: () -> Unit = { scope.launch { sheet.hide() }.invokeOnCompletion { dismiss() } }
-    ModalBottomSheet(
+    KodosiSheet(
         onDismissRequest = { if (!saving) dismiss() },
         sheetState = sheet,
-        sheetMaxWidth = 600.dp,
         sheetGesturesEnabled = !saving,
         properties = ModalBottomSheetProperties(
             shouldDismissOnBackPress = !saving,
             shouldDismissOnClickOutside = !saving
-        ),
-        shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
-        containerColor = colors.surface,
-        tonalElevation = 0.dp
+        )
     ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
@@ -137,7 +129,7 @@ fun SharingSheet(model: AppModel, session: RuntimeSession, dismiss: () -> Unit, 
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AppIcon(AppSymbol.LOCK, Modifier.size(10.dp), tint = colors.inkMuted)
+                        AppIcon(AppSymbol.LOCK, Modifier.size(10.dp), tint = colors.inkMuted, solid = true)
                         Text(
                             stringResource(R.string.encrypted_end_to_end),
                             style = KodosiType.caption,
@@ -173,7 +165,6 @@ private fun OwnerChoices(
     var projectPick by remember { mutableStateOf<ProjectPick?>(null) }
     var peoplePick by remember { mutableStateOf<PeoplePick?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
-    // While a change is on its way, the sheet keeps showing what it sent, so updates do not flash by.
     var sent by remember { mutableStateOf<RuntimeSession?>(null) }
     val session = sent ?: live
     val projectId = projectPick.let { pick -> if (pick == null) session.projectId else pick.projectId }
@@ -211,7 +202,7 @@ private fun OwnerChoices(
                     ListButton(onClick = addFriend, enabled = !saving) {
                         ListLine(
                             stringResource(R.string.add_friend),
-                            leading = { IconTile(AppSymbol.ADD, TileTint.blue) }
+                            leading = { IconTile(AppSymbol.PERSON_ADD, TileTint.blue) }
                         )
                     }
                 }
@@ -220,7 +211,6 @@ private fun OwnerChoices(
                     people.friends.forEach { friend ->
                         val selected = friend.userId in chosen
                         val changedIdentity = friend.identityState == "changed"
-                        // A changed identity may be someone else's, so it gets no new access until it is trusted.
                         val blocked = changedIdentity && !selected
                         CheckRow(
                             friend.name,
@@ -333,7 +323,6 @@ private fun SharedBy(session: RuntimeSession) {
     }
 }
 
-// The name beside the avatar already says who it is, so its initials stay silent.
 @Composable
 private fun Avatar(name: String, id: String) {
     Box(Modifier.clearAndSetSemantics {}) { PersonAvatar(name, id, 32.dp) }

@@ -52,15 +52,15 @@ ColumnLayout {
     }
     ListGroup {
         Layout.fillWidth: true
-        footer: qsTr("Kodosi Browser starts again when you change one of these, and its open pages load again.")
+        footer: qsTr("Changing these restarts Kodosi Browser and reloads its pages.")
 
         ListRow {
             id: formPredictions
 
-            iconName: "note"
+            iconName: "form"
             tint: KodosiTheme.tileGreen
             title: qsTr("Form predictions from Google")
-            subtitle: qsTr("Sends Google a code of each form to learn what its fields are for")
+            subtitle: qsTr("Sends Google a code for each form to help fill it in")
 
             KSwitch {
                 Accessible.id: objectName
@@ -82,7 +82,7 @@ ColumnLayout {
             iconName: "eye"
             tint: KodosiTheme.tilePurple
             title: qsTr("Cross-site cookies")
-            subtitle: qsTr("Sites shown inside a page, such as YouTube or Google, know you there")
+            subtitle: qsTr("Sites inside a page, like a YouTube video, recognize you")
 
             KSwitch {
                 Accessible.id: objectName
@@ -101,7 +101,7 @@ ColumnLayout {
     }
     ListGroup {
         Layout.fillWidth: true
-        footer: [qsTr("Sites then know you in your private sessions on this computer. Passkeys and sign-ins bound to a device stay in their own browser.")]
+        footer: [qsTr("After you copy, sites recognize you in your private sessions on this computer. Passkeys stay in their own browser.")]
             .concat(Qt.platform.os === "windows" ? [qsTr("Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.")] : [])
             .join(" ")
 
@@ -201,7 +201,7 @@ ColumnLayout {
 
         PlainLabel {
             color: KodosiTheme.inkMuted
-            text: qsTr("Sites forget you in your private sessions on this computer. Their open pages load again.")
+            text: qsTr("Sites forget you in your private sessions on this computer, and open pages reload.")
             width: 380
             wrapMode: Text.WordWrap
         }

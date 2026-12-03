@@ -100,8 +100,6 @@ private struct Sent {
     }
 }
 
-/// A picture as a camera takes it, the left half red and the right half blue: on its side with an
-/// orientation that turns it upright, and with where it was taken.
 private func picture(_ type: UTType, width: Int, height: Int, turned: Bool) throws -> Data {
     let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
@@ -115,7 +113,6 @@ private func picture(_ type: UTType, width: Int, height: Int, turned: Bool) thro
     ])
 }
 
-/// A picture of random pixels, which cover what is behind them as much as `cover` says: 0xFF fully.
 private func picture(_ type: UTType, width: Int, height: Int, noise cover: UInt8) throws -> Data {
     let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                          space: CGColorSpaceCreateDeviceRGB(),

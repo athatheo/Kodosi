@@ -1,5 +1,5 @@
 import { RotateCw, TriangleExclamationPoint } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { cn } from "../parts/cn";
 import { RowAction, rule } from "../parts/rows";
@@ -66,9 +66,6 @@ function injectedKey(scripts: string[] | undefined): string | null {
   return null;
 }
 
-// Supports three Keycloak CAPTCHA providers: built-in reCAPTCHA (recaptcha*),
-// github.com/panpaul/keycloak-turnstile (captcha*), and
-// github.com/zymlabs/keycloak-cloudflare-turnstile-provider (turnstile* and reset scripts).
 function personCheckOf(kcContext: object): PersonCheck | null {
   const given = kcContext as Given;
   if (given.recaptchaRequired && given.recaptchaSiteKey)
@@ -130,7 +127,7 @@ export function usePersonCheck(kcContext: KcContext, form: string, i18n: I18n) {
     else names.grecaptcha?.reset();
   }, [service]);
 
-  const hold = (event: FormEvent) => {
+  const hold = (event: SubmitEvent) => {
     if (passed || free.current) {
       free.current = false;
       return false;

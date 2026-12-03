@@ -7,7 +7,6 @@ import { inTable } from "./tables";
 export type Align = "left" | "center" | "right" | "both";
 export type MarkName = "bold" | "italic" | "underline" | "strike" | "superscript" | "subscript";
 
-/** Run styling attributes: color is 6-digit hex (no #), size is in half-points. */
 interface TextLook {
   color?: string | null;
   size?: string | null;
@@ -27,9 +26,7 @@ const LOOK_MARKS = [
   "textStyle",
 ];
 const MOST_LEVEL = 8;
-// 0.5 in in twips (1/20 pt), matching OOXML indent units.
 const INDENT_STEP = 720;
-// Default A4 page width and 1 in margins, in points.
 const PAGE = { width: 595, left: 72, right: 72 };
 const EMAIL = /^[^\s@/:]+@[^\s@/]+\.[^\s@/]+$/;
 const HOST = /^[^\s@/:]+\.[^\s@/:]+([:/?#]|$)/;
@@ -140,7 +137,6 @@ export function setAlign(editor: Editor, align: Align): void {
   eachParagraph(editor, () => ({ align }));
 }
 
-/** `line` is in 240ths of a line. */
 export function setLine(editor: Editor, line: string): void {
   eachParagraph(editor, () => ({ line }));
 }
@@ -163,7 +159,6 @@ export function alignOf(view: DocxView, paragraph: ProseNode | null): Align {
   return "left";
 }
 
-/** In points. */
 export function sizeOf(view: DocxView, state: EditorState): number {
   const own = textLook(state).size;
   if (own) return Number(own) / 2;
@@ -207,7 +202,6 @@ function levelled(paragraph: ProseNode, step: 1 | -1): Attrs | null {
   return next === level ? null : { ilvl: String(next) };
 }
 
-/** In twips (1/20 pt). */
 function indentOf(view: DocxView, paragraph: ProseNode): number {
   const own = paragraph.attrs.indent as string | null | undefined;
   if (own != null) return Number(own) || 0;
@@ -256,7 +250,6 @@ interface Tracked {
   mark: Mark;
 }
 
-// Paragraph attributes tracking whether the paragraph break itself was inserted or deleted.
 const ENDS = ["inserted", "deleted"] as const;
 
 interface TrackedEnd {
@@ -276,12 +269,6 @@ function hasChangedEnd(node: ProseNode): boolean {
   return ENDS.some((name) => node.attrs[name] != null);
 }
 
-/**
- * Returns tracked-change ranges in a textblock (content starting at `start`). Adjacent changes
- * (e.g. a deletion next to an insertion) are merged into a single replacement, bridging any
- * intervening inlineOpaque nodes such as bookmarks. A tracked paragraph break is represented as a
- * zero-length range at the end of the block.
- */
 function changeRunsIn(block: ProseNode, start: number): { from: number; to: number }[] {
   const runs: { from: number; to: number }[] = [];
   let joins = -1;
@@ -367,12 +354,6 @@ export function canDecide(state: EditorState): boolean {
   return words.length > 0 || ends.length > 0;
 }
 
-/**
- * Removes a tracked paragraph break at `pos`. Deletes the paragraph if only inlineOpaque nodes
- * remain, unless it is the only block; otherwise merges its content into the start of the next
- * paragraph so that paragraph keeps its formatting. If there is no following paragraph (end of
- * body/cell, or before a table), clears only the tracked-change attribute.
- */
 function removeEnd(transaction: Transaction, pos: number, name: TrackedEnd["name"]): void {
   const node = transaction.doc.nodeAt(pos);
   if (!node) return;
@@ -391,10 +372,6 @@ function removeEnd(transaction: Transaction, pos: number, name: TrackedEnd["name
   transaction.setNodeAttribute(pos, name, null);
 }
 
-/**
- * Applies an accept/reject decision in a single transaction so undo reverses it atomically:
- * strips marks from kept changes first, then deletes discarded content and paragraph breaks.
- */
 export function decision(state: EditorState, accept: boolean, all: boolean): Transaction | null {
   const { words, ends } = changesAt(state, all);
   if (words.length === 0 && ends.length === 0) return null;
@@ -420,7 +397,6 @@ export function decide(editor: Editor, accept: boolean, all: boolean): void {
   if (transaction) editor.view.dispatch(transaction);
 }
 
-/** Normalizes http(s) and mailto links, adding missing schemes; rejects other schemes. */
 export function linkAddress(typed: string): string | null {
   const text = typed.trim();
   let address = text;

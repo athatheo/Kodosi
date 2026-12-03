@@ -1,12 +1,10 @@
-//! Adapter interface between a chat room and a specific coding agent's link protocol.
-
 use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
 use super::{
-    ChatAnswer, ChatBody, ChatNow, ChatOption, ChatPerson, ChatPicture, ChatQuestion, ChatState,
-    MOST_CALLS, MOST_OPTIONS, MOST_TARGET, MOST_TEXT, ToolState,
+    ChatAnswer, ChatBody, ChatFacts, ChatNow, ChatOption, ChatPerson, ChatPicture, ChatQuestion,
+    ChatState, MOST_CALLS, MOST_OPTIONS, MOST_TARGET, MOST_TEXT, ToolState,
     antigravity::Antigravity,
     claude::Claude,
     codex::Codex,
@@ -14,42 +12,29 @@ use super::{
     mention::Message,
     state::{Chat, ends_of, start_of},
 };
-use crate::terminal::{MOST_MESSAGE_PICTURES, TerminalFace};
+use crate::terminal::{MOST_MESSAGE_FILES, TerminalFace};
 
 pub(super) trait Agent: Send {
     fn name(&self) -> &'static str;
 
-    /// Applies one link event to `chat`. Returns IDs of asks closed without a chat decision
-    /// (for example, answered in the terminal or dropped when the turn ended).
     fn apply(&mut self, chat: &mut Chat, event: &Value) -> Vec<String>;
 
-    /// Called when the agent exits or its link disconnects; returns closed ask IDs.
     fn lost(&mut self, chat: &mut Chat) -> Vec<String>;
 
-    /// Called when the link resumes reporting after going silent.
     fn back(&mut self, chat: &mut Chat);
 
-    /// Called when another link of the same agent takes over the chat, as after the agent
-    /// started again: what the earlier link had given the agent is gone with it.
     fn relinked(&mut self, _chat: &mut Chat) {}
 
     fn is_linked(&self) -> bool;
 
-    /// Clears any send hold so queued messages can be retried after a new user message.
     fn retry(&mut self);
 
-    /// Whether the agent runs this message from the chat, which it does not for a command that
-    /// only its terminal has.
     fn takes(&self, _text: &str) -> bool {
         true
     }
 
-    /// Returns true if the queued message has already been handed to the agent and cannot be
-    /// recalled.
     fn has(&self, queued: &str) -> bool;
 
-    /// Converts a user's answer into the agent's protocol payload, or `None` if it does not
-    /// match the pending ask.
     fn decision(
         &mut self,
         ask: &str,
@@ -57,40 +42,34 @@ pub(super) trait Agent: Send {
         by: Option<&ChatPerson>,
     ) -> Option<Value>;
 
-    /// Records a chat decision immediately in `chat`. Returns true if the link is waiting for
-    /// `decision`, or false if the adapter synthesized the ask and handles the response itself.
     fn answered(&mut self, chat: &mut Chat, ask: &str, decision: &Value) -> bool;
 
-    /// Returns pending adapter calls and, when the agent is ready, the next queued prompt.
     fn commands(&mut self, chat: &mut Chat) -> Vec<Value>;
 
     fn stop(&mut self, chat: &Chat) -> Stop;
 
-    /// The command for the link that changes the agent's model, effort or fast mode by the line
-    /// that a person would type, when the link runs it as the agent's own command.
     fn change(&mut self, _line: &str) -> Option<Value> {
         None
     }
 
-    /// The command for the link that lists the agent's own settings, when the agent has them.
     fn settings(&mut self, _chat: &mut Chat) -> Option<Value> {
         None
     }
 
-    /// The command for the link that changes one of the agent's settings to `value`, in the words
-    /// of `ChatSetting::value`.
     fn set(&mut self, _chat: &mut Chat, _key: &str, _value: &str) -> Option<Value> {
         None
     }
 
-    /// Returns the active conversation ID when only the adapter knows it, such as Codex threads
-    /// (kept in an app-server outside the terminal's process tree) or ACP conversations.
     fn conversation(&self) -> Option<&str> {
         None
     }
 
     fn works_in(&self) -> TerminalFace {
         TerminalFace::Terminal
+    }
+
+    fn runs<'a>(&'a self, _facts: &'a ChatFacts) -> Option<(&'a str, Option<&'a str>)> {
+        None
     }
 }
 
@@ -128,13 +107,10 @@ pub(super) fn list<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a 
         .flatten()
 }
 
-/// A message as the agent got it, which the chat shows as the person's words with the agents that
-/// they name and the pictures apart.
 pub(super) fn person(said: &str, by: Option<ChatPerson>) -> ChatBody {
     pictured(said, by, Vec::new())
 }
 
-/// A message as the agent got it with `pictures`, which the agent took beside its words.
 pub(super) fn pictured(said: &str, by: Option<ChatPerson>, pictures: Vec<ChatPicture>) -> ChatBody {
     let heard = Message::heard(said);
     ChatBody::Person {
@@ -146,8 +122,9 @@ pub(super) fn pictured(said: &str, by: Option<ChatPerson>, pictures: Vec<ChatPic
             .pictures
             .into_iter()
             .chain(pictures)
-            .take(MOST_MESSAGE_PICTURES)
+            .take(MOST_MESSAGE_FILES)
             .collect(),
+        files: heard.files.into_iter().take(MOST_MESSAGE_FILES).collect(),
     }
 }
 
@@ -233,8 +210,6 @@ impl Places {
         }
     }
 
-    /// Formats a path for display: basename only when inside the working directory, or full path
-    /// (with `~` for home) for external paths so permission prompts make external access clear.
     pub(super) fn file(&self, path: &str) -> String {
         if path.is_empty() {
             return String::new();
@@ -262,8 +237,6 @@ impl Places {
         }
     }
 
-    /// Formats the directory prefix of a file-glob rule via `file()`, keeping the glob suffix
-    /// intact (e.g., `src/**` inside the working directory, `~/Repos/other/**` outside it).
     pub(super) fn rule(&self, rule: &str) -> String {
         let (folders, pattern) = match rule.find(['*', '?', '[', '{']) {
             None => (rule, ""),
@@ -376,7 +349,6 @@ impl<'a> Place<'a> {
     }
 }
 
-/// A slash command for the agent: words that start with a slash, as its own composer reads them.
 pub(super) fn is_command(text: &str) -> bool {
     text.trim_start().starts_with('/')
 }

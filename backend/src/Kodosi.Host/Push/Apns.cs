@@ -35,8 +35,6 @@ internal sealed class Apns(ApnsSettings settings, IHttpClientFactory http, TimeP
         }
         else if (notice.Clears)
         {
-            // Sending badge=0 as an alert push clears all of the app's notifications immediately, even
-            // when the app is not running, which background pushes cannot guarantee.
             request.Headers.Add("apns-push-type", "alert");
             request.Headers.Add("apns-priority", "10");
             request.Headers.Add("apns-expiration", (clock.GetUtcNow() + Expiry).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
@@ -118,7 +116,7 @@ internal sealed class Apns(ApnsSettings settings, IHttpClientFactory http, TimeP
         json.WriteString("interruption-level", state == "blocked" ? "active" : "passive");
         json.WritePropertyName("relevance-score");
         json.WriteRawValue(state switch { "blocked" => "1.0", "error" => "0.6", _ => "0.3" });
-        // Omit badge when zero; badge=0 makes iOS clear all of the app's notifications, including this one.
+        // A badge of 0 makes iOS clear all of the app's notifications, including this one.
         if (alert.Waits > 0) json.WriteNumber("badge", alert.Waits);
     }
 

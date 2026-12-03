@@ -15,26 +15,24 @@ public enum AppTextStyle: Sendable {
 
     fileprivate func font(_ theme: AppTheme) -> Font {
         #if os(iOS)
-            textStyleFont
+            theme.font(textStyle, weight: weight, design: design)
         #else
-            .system(size: theme.scaled(points), weight: weight, design: design)
+            theme.font(theme.scaled(points), weight: weight, design: design)
         #endif
     }
 
     #if os(iOS)
-        private var textStyleFont: Font {
+        private var textStyle: Font.TextStyle {
             switch self {
-            case .large: .system(.largeTitle, weight: .semibold)
-            case .title: .system(.title2, weight: .semibold)
-            case .headline: .system(.headline, weight: .semibold)
-            case .subhead: .system(.subheadline, weight: .semibold)
-            case .callout: .system(.callout)
-            case .body: .system(.body)
-            case .footnote: .system(.footnote)
-            case .caption: .system(.caption, weight: .medium)
-            case .caption2: .system(.caption2, weight: .medium)
-            case .mono: .system(.subheadline, design: .monospaced)
-            case .monoCaption: .system(.caption, design: .monospaced)
+            case .large: .largeTitle
+            case .title: .title2
+            case .headline: .headline
+            case .subhead, .mono: .subheadline
+            case .callout: .callout
+            case .body: .body
+            case .footnote: .footnote
+            case .caption, .monoCaption: .caption
+            case .caption2: .caption2
             }
         }
     #else
@@ -51,22 +49,22 @@ public enum AppTextStyle: Sendable {
             case .caption2: 10
             }
         }
-
-        private var weight: Font.Weight {
-            switch self {
-            case .large, .title, .headline, .subhead: .semibold
-            case .caption, .caption2: .medium
-            case .callout, .body, .footnote, .mono, .monoCaption: .regular
-            }
-        }
-
-        private var design: Font.Design {
-            switch self {
-            case .mono, .monoCaption: .monospaced
-            case .large, .title, .headline, .subhead, .callout, .body, .footnote, .caption, .caption2: .default
-            }
-        }
     #endif
+
+    private var weight: Font.Weight {
+        switch self {
+        case .large, .title, .headline, .subhead: .semibold
+        case .caption, .caption2: .medium
+        case .callout, .body, .footnote, .mono, .monoCaption: .regular
+        }
+    }
+
+    private var design: Font.Design {
+        switch self {
+        case .mono, .monoCaption: .monospaced
+        case .large, .title, .headline, .subhead, .callout, .body, .footnote, .caption, .caption2: .default
+        }
+    }
 
     fileprivate var tracking: CGFloat {
         switch self {
@@ -84,7 +82,7 @@ private struct AppTextStyleFont: ViewModifier {
     let style: AppTextStyle
 
     func body(content: Content) -> some View {
-        content.font(style.font(theme)).tracking(style.tracking * theme.textScale)
+        content.font(style.font(theme)).tracking(theme.appFont == .kodosi ? 0 : style.tracking * theme.textScale)
     }
 }
 
@@ -98,12 +96,12 @@ private struct ScaledFont: ViewModifier {
     func body(content: Content) -> some View {
         #if os(iOS)
             if let style {
-                content.font(.system(style, design: design, weight: weight))
+                content.font(theme.font(style, weight: weight, design: design))
             } else {
-                content.font(.system(size: size, weight: weight, design: design))
+                content.font(theme.font(size, weight: weight, design: design))
             }
         #else
-            content.font(.system(size: theme.scaled(size), weight: weight, design: design))
+            content.font(theme.font(theme.scaled(size), weight: weight, design: design))
         #endif
     }
 }
@@ -127,19 +125,14 @@ public extension View {
         modifier(AppTextStyleFont(style: style))
     }
 
-    /// `size` points at the person's text size on a Mac, and the same points on iPhone and iPad.
     func font(scaled size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
         modifier(ScaledFont(size: size, style: nil, weight: weight, design: design))
     }
 
-    /// `size` points at the person's text size on a Mac, and the text style `style` on iPhone and
-    /// iPad, where it grows with Dynamic Type.
     func font(mac size: CGFloat, ios style: Font.TextStyle, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
         modifier(ScaledFont(size: size, style: style, weight: weight, design: design))
     }
 
-    /// On macOS the height is exact, and it follows the text size when the control contains text.
-    /// On iPhone and iPad it's a minimum, because Dynamic Type can make the text taller.
     func controlHeight(_ height: CGFloat, holdsWords: Bool = true) -> some View {
         modifier(ControlHeight(height: height, holdsWords: holdsWords))
     }

@@ -49,7 +49,6 @@ struct ChatLine: Identifiable, Equatable {
 }
 
 extension ChatRow {
-    /// Rows emitted before the agent connection reports timestamps have `at == 0`.
     var date: Date? {
         at > 0 ? Date(timeIntervalSince1970: TimeInterval(at) / 1000) : nil
     }
@@ -58,23 +57,18 @@ extension ChatRow {
         switch kind {
         case .person: false
         case let .note(note): note != .compacted
-        case .answer, .plan, .work, .end: true
+        case .answer, .plan, .work, .pictures, .end: true
         }
     }
 }
 
-/// Gives the latest user message and everything after it a minimum height equal to the viewport,
-/// so sending a message scrolls it to the top and lets the response grow below it.
 struct ChatThread: View {
     @Environment(\.theme) private var theme
     let chat: SessionChat
     let agent: AgentKind
     let me: String?
-    /// Incremented on each local send to trigger scrolling to the bottom.
     let sent: Int
     @State private var following = true
-    /// Tracks whether the last actual row is visible, separate from `following` because the
-    /// viewport-tall trailing section can leave empty space below it.
     @State private var endShown = true
     @State private var viewport: CGFloat = 0
     @State private var position = ScrollPosition(edge: .bottom)
@@ -91,7 +85,7 @@ struct ChatThread: View {
         let newest = start < lines.endIndex ? lines[start].id : nil
         let working = chat.state == .working ? lines.last(where: \.lead)?.id : nil
         ScrollViewReader { proxy in
-            ScrollView {
+            SteadyScrollView {
                 VStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(lines[..<start]) { line in
@@ -132,7 +126,6 @@ struct ChatThread: View {
                 .animation(theme.motion.spring, value: !following && !endShown)
             }
             .onChange(of: sent) { _, _ in toEnd(proxy) }
-            // Scroll queued or cross-device user messages to the top if the user is at the end.
             .onChange(of: newest) { _, _ in
                 if following || endShown {
                     toEnd(proxy)
@@ -174,7 +167,6 @@ struct ChatThread: View {
         withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }
     }
 
-    /// Stops auto-scrolling when the user expands a step so the viewport stays anchored.
     private func hold() {
         following = false
     }
@@ -250,7 +242,8 @@ struct ChatRowView: View {
                 }
                 .padding(.top, 18)
             } else {
-                PersonBubble(text: said.text, targets: targets, pictures: said.pictures.count, copies: true)
+                PersonBubble(text: said.text, targets: targets, pictures: said.pictures, files: said.files.map(\.name),
+                             copies: true)
                     .padding(.top, 18)
             }
         case let .answer(text, live, end):
@@ -278,6 +271,8 @@ struct ChatRowView: View {
             .padding(.top, 8)
         case let .work(items):
             ChatWork(items: items, hold: hold).padding(.top, 4)
+        case let .pictures(pictures, text):
+            ChatShownPictures(pictures: pictures, text: text).padding(.top, 8).padding(.bottom, 4)
         case let .end(end):
             ChatTurnFoot(end: end, row: row.id).padding(.top, 8)
         case let .note(note):
@@ -303,6 +298,9 @@ private struct ChatOtherPerson: View {
                         ProjectMessageTime(date: time)
                     }
                 }
+                if !said.pictures.isEmpty {
+                    MessagePictures(pictures: said.pictures)
+                }
                 Group {
                     if let handoff = said.handoff {
                         ChatHandOffLine(handoff: handoff)
@@ -312,8 +310,8 @@ private struct ChatOtherPerson: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if !said.pictures.isEmpty {
-                    ChatPictureTiles(count: said.pictures.count)
+                if !said.files.isEmpty {
+                    MessageFiles(files: said.files.map(\.name))
                 }
             }
         }
@@ -325,28 +323,18 @@ struct ChatNowLine: View {
     let chat: SessionChat
 
     var body: some View {
-        let words = ChatWords.now(chat.now, in: chat)
-        ZStack(alignment: .leading) {
-            Text(verbatim: words).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-                .lineLimit(1).truncationMode(.middle)
-                .id(words)
-                .transition(AnyTransition.roll)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .controlHeight(20)
-        .clipped()
-        .animation(theme.motion.snappy, value: words)
-        .accessibilityIdentifier("chat.live")
+        Text(verbatim: ChatWords.now(chat.now, in: chat)).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+            .lineLimit(1).truncationMode(.middle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .controlHeight(20)
+            .accessibilityIdentifier("chat.live")
     }
 }
 
-/// What closes a turn under its last words: the keys that copy the words or read them aloud, how
-/// the turn ended when it did not just end, and how long it took when that was long.
 struct ChatTurnFoot: View {
     @Environment(\.theme) private var theme
     let end: ChatRow.End
     let row: String
-    /// The last words of the turn, which the keys take.
     var words: String?
 
     var body: some View {
@@ -431,7 +419,6 @@ extension View {
     }
 }
 
-/// A message that handed the agent the work of the agent of another terminal.
 struct ChatHandOffLine: View {
     @Environment(\.theme) private var theme
     let handoff: ChatMention
@@ -448,8 +435,6 @@ struct ChatHandOffLine: View {
 }
 
 extension ChatSaid {
-    /// The agents that the words name, as chips; a chip opens its terminal while the chat reaches
-    /// that agent.
     func targets(in peers: [ChatPeer]) -> [ProjectMention] {
         mentions.map { mention in
             ProjectMention(

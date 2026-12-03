@@ -21,9 +21,6 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// The video pipes (the shared browser's and the screen's) that this app watches. The runtime hands each watched pipe's
-// messages and frames over on a thread of that pipe, so they never wait for the main thread; the feeds' own state stays
-// on this executor's single thread.
 class VideoPipes(
     private val commands: CommandSink,
     thread: Executor = Executors.newSingleThreadExecutor { Thread(it, "Kodosi video") },
@@ -37,13 +34,14 @@ class VideoPipes(
     @Volatile
     var runtime: VideoRuntime? = null
 
+    @Volatile
+    var paced = false
+
     private val work = CoroutineScope(SupervisorJob() + dispatcher)
     private val links = mutableListOf<DocumentLink>()
     private val feeds = mutableListOf<VideoFeed>()
     private val watched = ConcurrentHashMap<String, VideoFeed>()
 
-    // Each terminal's screen and browser feed lasts while the terminal's canvas holds it, so that its
-    // still, zoom and sources wait for the next view. On the main thread.
     private val kept = mutableMapOf<Pair<String, String>, VideoFeed>()
     private val showing = mutableSetOf<VideoFeed>()
     private val chosen = mutableSetOf<String>()
@@ -51,8 +49,6 @@ class VideoPipes(
     private var awake: Job? = null
     private var hot = false
 
-    // Android's thermal status, which rises from THERMAL_STATUS_NONE as the phone heats. Decoders read
-    // it on their own threads.
     @Volatile
     internal var heat = PowerManager.THERMAL_STATUS_NONE
         private set
@@ -75,16 +71,11 @@ class VideoPipes(
         watched[pipe]?.stale(stale)
     }
 
-    // Called on this executor's thread whenever a feed starts or stops decoding onto a surface.
     internal fun shows(feed: VideoFeed, on: Boolean) {
         if (on) showing.add(feed) else showing.remove(feed)
         if (showing.isEmpty()) rest()
     }
 
-    // Called on this executor's thread for each video frame that reaches a feed and each input sent
-    // through it. Wi-Fi stays out of its power saving only while pictures arrive or the person acts, so
-    // that a still page, an asleep browser or a pipe that reconnects lets it save power, while the
-    // answer to a first tap after a quiet spell is not held back.
     internal fun wake(feed: VideoFeed) {
         if (feed !in showing) return
         lastWake = time.markNow()
@@ -104,11 +95,8 @@ class VideoPipes(
         wifi?.keep(false)
     }
 
-    // A hot phone asks the host for pictures of half its density.
     internal fun scale(density: Float) = if (hot) (density / 2).coerceAtLeast(1f) else density
 
-    // A phone turns hot at severe but cools only below moderate: one that hovers around severe would
-    // otherwise resize every stream, and pay for a keyframe, at each change.
     private fun heated(status: Int) {
         heat = status
         val hotNow = status >= PowerManager.THERMAL_STATUS_SEVERE ||
@@ -118,7 +106,6 @@ class VideoPipes(
         feeds.forEach(VideoFeed::rescale)
     }
 
-    // Methods on the returned link must only be called on this executor's thread.
     internal fun link(feed: VideoFeed, key: String): DocumentLink {
         val watch = object : DocumentLink.Watch {
             override fun watch(pipe: String) {
@@ -135,12 +122,10 @@ class VideoPipes(
             .also { link -> execute { links.add(link) } }
     }
 
-    // The decoder of the pipe started over, so the runtime waits for a keyframe and asks for one.
     internal fun restart(pipe: String) {
         runtime?.restartVideo(pipe)
     }
 
-    // The opens, losses and closes of the pipes, which come on the main thread.
     fun receive(event: RuntimeEvent) {
         if (event.type !in LIFECYCLE) return
         execute { links.toList().forEach { it.receive(event) } }
@@ -148,15 +133,11 @@ class VideoPipes(
 
     fun renewPipes() = execute { links.toList().forEach(DocumentLink::renewAfterLoss) }
 
-    // Mark that the user explicitly opened the browser or the screen here so its size follows this
-    // device (immediately if watching, or on the next watch). Returning from background or
-    // reconnecting without choose() leaves the size to whichever device was active last.
     fun choose(session: String) = execute {
         chosen += session
         feeds.filter { it.session == session }.forEach(VideoFeed::chosen)
     }
 
-    // Clear any pending claim when leaving the browser or the screen before watch is sent.
     fun forget(session: String) = execute { chosen -= session }
 
     internal fun takeChoice(session: String) = chosen.remove(session)
@@ -175,7 +156,6 @@ class VideoPipes(
     fun browser(session: String): BrowserFeed =
         kept.getOrPut(session to BROWSER) { BrowserFeed(this, session, work, VideoCodec.decodable) } as BrowserFeed
 
-    // Drops the feeds whose terminal is gone or whose canvas no longer holds them.
     fun keep(sessions: List<RuntimeSession>) {
         val held = sessions.flatMap { session ->
             listOfNotNull(
@@ -186,7 +166,6 @@ class VideoPipes(
         kept.entries.removeAll { (part, feed) -> (part !in held).also { gone -> if (gone) drop(feed) } }
     }
 
-    // Lets go of the stills that no view shows, when the system runs short of memory.
     fun trim() = kept.values.forEach(VideoFeed::freeStill)
 
     private fun drop(feed: VideoFeed) {

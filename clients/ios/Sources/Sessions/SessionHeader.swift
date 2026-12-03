@@ -5,6 +5,7 @@ import SwiftUI
 struct SessionTitle: View {
     @Environment(\.theme) private var theme
     let session: RuntimeSession
+    let system: ComputerPower.System?
     let sign: StatusSign.Form?
     let unreachable: Bool
     let rename: (() -> Void)?
@@ -121,9 +122,14 @@ struct SessionTitle: View {
                 .foregroundStyle(theme.colors.inkMuted)
         case .place:
             if let place = session.place {
-                SessionLocation(host: session.kind == .remote ? session.hostLabel : nil, glyph: PlaceGlyph.symbol(for: place.kind), name: place.name)
+                SessionLocation(
+                    host: session.kind == .remote ? session.hostLabel : nil,
+                    system: system,
+                    glyph: PlaceGlyph.symbol(for: place.kind),
+                    name: place.name,
+                )
             } else {
-                SessionLocation(host: session.hostLabel, glyph: .folder, name: session.folderName)
+                SessionLocation(host: session.hostLabel, system: system, glyph: .folder, name: session.folderName)
             }
         }
     }
@@ -161,14 +167,14 @@ struct SessionMenu: View {
                 if session.isOwner {
                     Button("Rename", icon: .edit) { prompt = .rename(session) }
                         .accessibilityIdentifier("terminal.menu.rename")
-                    Button("Share…", icon: .personAdd) { showsSharing = true }
+                    Button("Share…", icon: .share) { showsSharing = true }
                         .accessibilityIdentifier("terminal.menu.sharing")
                 } else {
-                    Button("Sharing", icon: .friends) { showsSharing = true }
+                    Button("Sharing", icon: .shared) { showsSharing = true }
                         .accessibilityIdentifier("terminal.menu.sharing")
                 }
                 if session.canControl {
-                    Button("Interrupt", icon: .stopCircle, action: interrupt)
+                    Button("Interrupt", icon: .stop.fill, action: interrupt)
                         .accessibilityIdentifier("terminal.menu.interrupt")
                 }
             }
@@ -180,7 +186,7 @@ struct SessionMenu: View {
                     .accessibilityIdentifier("terminal.menu.leave")
             }
             if session.canClose {
-                Button("Close session", icon: .error, role: .destructive) { prompt = .closing(session) }
+                Button("Close session", icon: .close, role: .destructive) { prompt = .closing(session) }
                     .accessibilityIdentifier("terminal.menu.close")
             }
         } label: {

@@ -46,14 +46,11 @@ impl Awake {
                 SimpleReasonString: reason.as_mut_ptr(),
             },
         };
-        // SAFETY: the context and its string live through the call, which copies them.
         let request = unsafe { PowerCreateRequest(&raw const context) };
         if request.is_null() || request == INVALID_HANDLE_VALUE {
             return Err(io::Error::last_os_error());
         }
-        // SAFETY: the call above made this handle, and nothing else owns it.
         let request = unsafe { OwnedHandle::from_raw_handle(request) };
-        // SAFETY: the handle is an open power request.
         if unsafe { PowerSetRequest(request.as_raw_handle(), PowerRequestSystemRequired) } == 0 {
             return Err(io::Error::last_os_error());
         }
@@ -63,27 +60,22 @@ impl Awake {
 
 impl Drop for Awake {
     fn drop(&mut self) {
-        // SAFETY: the handle is the open power request that `hold` set.
         unsafe { PowerClearRequest(self.0.as_raw_handle(), PowerRequestSystemRequired) };
     }
 }
 
-/// A computer with Modern Standby has no S3 sleep. It goes to standby when its screen turns off.
 pub(super) fn sleeps_with_its_screen() -> bool {
     let mut capabilities = SYSTEM_POWER_CAPABILITIES::default();
-    // SAFETY: `capabilities` is a valid place for the result.
     unsafe { GetPwrCapabilities(&raw mut capabilities) && capabilities.AoAc }
 }
 
 pub(super) fn on_battery() -> bool {
     const AC_OFFLINE: u8 = 0;
     let mut status = SYSTEM_POWER_STATUS::default();
-    // SAFETY: `status` is a valid place for the result.
     unsafe { GetSystemPowerStatus(&raw mut status) != 0 && status.ACLineStatus == AC_OFFLINE }
 }
 
 pub(super) fn can_sleep() -> io::Result<()> {
-    // SAFETY: the call takes no arguments and only reads the power policy.
     if unsafe { IsPwrSuspendAllowed() } || sleeps_with_its_screen() {
         Ok(())
     } else {
@@ -95,11 +87,8 @@ pub(super) fn can_sleep() -> io::Result<()> {
 }
 
 pub(super) fn sleep() -> io::Result<super::Sleep> {
-    // SAFETY: the call takes no arguments and only reads the power policy.
     if unsafe { IsPwrSuspendAllowed() } {
         allow_shutdown()?;
-        // SAFETY: the call takes no pointers. Wake events stay on, so that the network card can
-        // wake the computer.
         if unsafe { SetSuspendState(false, false, false) } {
             Ok(super::Sleep::Ended)
         } else {
@@ -107,7 +96,6 @@ pub(super) fn sleep() -> io::Result<super::Sleep> {
         }
     } else if sleeps_with_its_screen() {
         let mut result = 0;
-        // SAFETY: `result` is a valid place for the answer, and the message carries no pointers.
         unsafe {
             SendMessageTimeoutW(
                 HWND_BROADCAST,
@@ -125,11 +113,8 @@ pub(super) fn sleep() -> io::Result<super::Sleep> {
     }
 }
 
-/// `SetSuspendState` needs the shutdown privilege, which each account has but no process starts
-/// with.
 fn allow_shutdown() -> io::Result<()> {
     let mut token: HANDLE = ptr::null_mut();
-    // SAFETY: `token` is a valid place for the handle of this process's own token.
     if unsafe {
         OpenProcessToken(
             GetCurrentProcess(),
@@ -140,10 +125,8 @@ fn allow_shutdown() -> io::Result<()> {
     {
         return Err(io::Error::last_os_error());
     }
-    // SAFETY: the call above made this handle, and nothing else owns it.
     let token = unsafe { OwnedHandle::from_raw_handle(token) };
     let mut privilege = LUID::default();
-    // SAFETY: the name is a constant string, and `privilege` is a valid place for the result.
     if unsafe { LookupPrivilegeValueW(ptr::null(), SE_SHUTDOWN_NAME, &raw mut privilege) } == 0 {
         return Err(io::Error::last_os_error());
     }
@@ -154,7 +137,6 @@ fn allow_shutdown() -> io::Result<()> {
             Attributes: SE_PRIVILEGE_ENABLED,
         }],
     };
-    // SAFETY: `wanted` lives through the call, and the earlier state is not asked for.
     if unsafe {
         AdjustTokenPrivileges(
             token.as_raw_handle(),

@@ -21,10 +21,6 @@ private func copyTerminalAction(_ action: ghostty_action_s) -> TerminalActionSna
             width: action.action.cell_size.width,
             height: action.action.cell_size.height
         )
-    case GHOSTTY_ACTION_RENDER:
-        .render
-    case GHOSTTY_ACTION_CONFIG_CHANGE:
-        .configChange
     case GHOSTTY_ACTION_OPEN_URL:
         .openURL(
             kind: TerminalOpenURLKind(action.action.open_url.kind),
@@ -64,7 +60,7 @@ private enum TerminalCallbacks {
         let controller = Unmanaged<TerminalController>.fromOpaque(userdata)
             .takeUnretainedValue()
         terminalRunOnMain {
-            controller.handleWakeup()
+            controller.tick()
         }
     }
 
@@ -83,14 +79,12 @@ private enum TerminalCallbacks {
             .takeUnretainedValue()
         let snapshot = copyTerminalAction(action)
         if Thread.isMainThread, case let .mouseOverLink(url) = snapshot {
-            // Set hoverLink synchronously; tap link lookup reads it right after sendMousePos.
             MainActor.assumeIsolated { bridge.hoverLink = url }
         }
         Task { @MainActor in
             bridge.handleAction(snapshot)
         }
 
-        // Claim openURL actions so Ghostty does not open links itself.
         if case .openURL = snapshot {
             return true
         }
@@ -145,14 +139,20 @@ private enum TerminalCallbacks {
         guard let surface = bridge.rawSurface else {
             return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE
         }
-        let string = TerminalPasteboardContent.text()
-        guard let string else {
-            if let picture = TerminalPasteboardContent.picture() {
-                TerminalDebugLog.log(.input, "clipboard paste read picture bytes=\(picture.count)")
-                Task { @MainActor in bridge.pastePicture(picture) }
-            } else {
-                TerminalDebugLog.log(.input, "clipboard paste read empty")
-            }
+        let string: String
+        switch TerminalPasteboardContent.paste() {
+        case let .text(text):
+            string = text
+        case .files:
+            TerminalDebugLog.log(.input, "clipboard paste read files")
+            Task { @MainActor in bridge.pasteFiles(TerminalPasteboardContent.files()) }
+            return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE
+        case let .picture(picture):
+            TerminalDebugLog.log(.input, "clipboard paste read picture bytes=\(picture.count)")
+            Task { @MainActor in bridge.pastePicture(picture) }
+            return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE
+        case nil:
+            TerminalDebugLog.log(.input, "clipboard paste read empty")
             return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE
         }
 

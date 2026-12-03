@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Write the Kodosi icons that the Android app shows, from clients/icons/svg: the AppSymbol enum
-with each icon's outlines, and the notification icon as a vector drawable.
+with each icon's outlines, and the icons that the system shows as vector drawables.
 
 Run it after an icon changes, and after a change of the names below:
     python3 clients/android/scripts/generate-icons.py"""
@@ -17,11 +17,12 @@ import icons
 MAIN = ANDROID / "app" / "src" / "main"
 SYMBOLS_FILE = MAIN / "java" / "com" / "kodosi" / "mobile" / "ui" / "AppSymbol.kt"
 NOTIFICATION_FILE = MAIN / "res" / "drawable" / "ic_notification.xml"
+DOSI_FILE = MAIN / "res" / "drawable" / "ic_dosi.xml"
 HOW = "Generated from clients/icons/svg. To write it again: python3 clients/android/scripts/generate-icons.py"
 
-# Each name in AppSymbol, and the icon that it shows.
 SYMBOLS = {
     "TERMINAL": "terminal",
+    "SESSIONS": "sessions",
     "PROJECTS": "projects",
     "FRIENDS": "friends",
     "SETTINGS": "settings",
@@ -39,7 +40,7 @@ SYMBOLS = {
     "HIDE_KEYBOARD": "hide-keyboard",
     "COMPOSE": "compose",
     "REFRESH": "refresh",
-    "STOP": "stop-circle",
+    "STOP": "stop",
     "CHECK": "check",
     "TASKS": "tasks",
     "REPOSITORY": "repository",
@@ -47,17 +48,19 @@ SYMBOLS = {
     "INFO": "info",
     "FILE": "doc",
     "BROWSER": "browser-a",
+    "WEB": "web",
     "DISPLAY": "display",
     "WINDOW": "window",
     "SHRINK": "shrink",
     "LOCK": "lock",
     "COMPUTER": "machines",
-    "LAPTOP": "laptop",
+    "COMPUTER_MAC": "computer-mac",
+    "COMPUTER_WINDOWS": "computer-windows",
+    "COMPUTER_LINUX": "computer-linux",
     "PHONE": "phone",
     "PERSON": "person",
     "KEY": "key",
     "APPEARANCE": "appearance",
-    "SUN": "sun",
     "MOON": "moon",
     "BOLT": "bolt",
     "UNRESTRICTED": "unrestricted",
@@ -65,6 +68,7 @@ SYMBOLS = {
     "LANGUAGE": "language",
     "NOTIFICATIONS": "bell",
     "TEXT_SIZE": "text-size",
+    "TEXT_FORMAT": "text-format",
     "SHEET": "sheet",
     "PRESENTATION": "presentation",
     "CHEVRONS": "chevrons",
@@ -86,7 +90,6 @@ SYMBOLS = {
     "PENCIL": "edit",
     "SPARKLE": "agent",
     "CLOCK": "clock",
-    "UNSHARED": "unshared",
     "OFFLINE": "offline",
     "RECORDING": "recording",
     "WARNING": "warning",
@@ -96,8 +99,42 @@ SYMBOLS = {
     "MIC": "mic",
     "SPEAKER": "speaker",
     "COPY": "copy",
+    "SHARE": "share",
     "BOX": "checkbox",
     "CHECKED_BOX": "checked",
+    "SHARED": "shared",
+    "DOC_ADD": "doc-add",
+    "EYE_OFF": "eye-off",
+    "ASLEEP": "asleep",
+    "AWAKE": "awake",
+    "ALARM": "alarm",
+    "AGENTS": "agents",
+    "DONE": "done",
+    "CIRCLE": "circle",
+    "DISCLOSURE": "disclosure",
+    "COST": "cost",
+    "SYNC": "sync",
+    "TEXT_APPEND": "text-append",
+    "PROMPT": "prompt",
+    "TOOLS": "tools",
+    "PERSON_ADD": "person-add",
+    "SCAN": "scan",
+    "VERIFIED": "verified",
+    "CHATS": "chats",
+    "GAUGE": "gauge",
+    "CHIP": "chip",
+    "MENU": "menu",
+    "EMPTY": "empty",
+    "PAIR": "pair",
+    "ALIGN": "align",
+    "TITLE": "title",
+    "LIVE_DOC": "live-doc",
+    "PAGES": "pages",
+    "ABOUT": "about",
+    "SHIELD_LOCK": "shield-lock",
+    "SUPPORT": "support",
+    "TRASH": "trash",
+    "OUTLINE": "outline",
     "PLACE_SESSIONS": "place.sessions",
     "PLACE_NOTES": "place.notes",
     "PLACE_DOSI": "place.dosi",
@@ -107,11 +144,11 @@ SYMBOLS = {
     "PLACE_MORE": "place.more",
 }
 NOTIFICATION = "terminal.fill"
+DOSI = "dosi.fill"
 LINE_LENGTH = 120
 
 
 def literal(data: str, indent: int) -> str:
-    """Path data as a Kotlin string, in pieces that fit the lines."""
     first = LINE_LENGTH - indent - len('"" +')
     rest = first - 4
     pieces = [data[:first]] + [data[at : at + rest] for at in range(first, len(data), rest)]
@@ -145,7 +182,7 @@ enum class AppSymbol(internal val line: String, internal val solid: String = lin
 """
 
 
-def notification() -> str:
+def drawable(icon: str) -> str:
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <!-- {HOW} -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -155,10 +192,17 @@ def notification() -> str:
     android:viewportHeight="24">
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="{icons.outline(NOTIFICATION)}" />
+        android:pathData="{icons.outline(icon)}" />
 </vector>
 """
 
 
 if __name__ == "__main__":
-    icons.publish(__doc__, {SYMBOLS_FILE: symbols().encode(), NOTIFICATION_FILE: notification().encode()})
+    icons.publish(
+        __doc__,
+        {
+            SYMBOLS_FILE: symbols().encode(),
+            NOTIFICATION_FILE: drawable(NOTIFICATION).encode(),
+            DOSI_FILE: drawable(DOSI).encode(),
+        },
+    )

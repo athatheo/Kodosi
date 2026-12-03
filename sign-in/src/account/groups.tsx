@@ -1,7 +1,7 @@
 import {
   Check,
   ChevronRight,
-  Fingerprint,
+  FingerprintPattern,
   KeyRound,
   LifeBuoy,
   Monitor,
@@ -145,7 +145,7 @@ const LOOKS: Record<
     many: false,
   },
   "webauthn-passwordless": {
-    icon: <Fingerprint />,
+    icon: <FingerprintPattern />,
     tint: "copper",
     name: "passkey",
     add: "passkeyAdd",
@@ -602,11 +602,10 @@ function DetailRow({
           spellCheck={false}
           onChange={(event) => onChange(event.target.value)}
           onBlur={() => {
-            // Ignore blur caused by switching windows or tabs rather than leaving the field.
             if (document.hasFocus()) onLeave();
           }}
           onKeyDown={(event) => {
-            // Safari reports keyCode 229 instead of isComposing when confirming an IME entry.
+            // oxlint-disable-next-line typescript/no-deprecated -- Safari reports keyCode 229 instead of isComposing when confirming an IME entry
             if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             if (event.key === "Enter") event.currentTarget.blur();
             if (event.key === "Escape") onCancel();
@@ -669,7 +668,6 @@ export function Details({
       return;
     }
     try {
-      // Keycloak validates the entire profile on every save, so submit all edited fields together.
       await service.save(waiting);
     } catch (error) {
       const refused = error instanceof Refused ? error : null;

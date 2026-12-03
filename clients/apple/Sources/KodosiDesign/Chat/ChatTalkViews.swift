@@ -4,10 +4,6 @@ import SwiftUI
     import UIKit
 #endif
 
-/// The composer, or while a person talks, their message so far and the talk bar in its place, with
-/// what went wrong the last time talking tried to start. Like queued messages, words that the
-/// agent did not get yet stay down here; the conversation shows what it got. `stop` ends talking,
-/// `edit` ends it to change the words, and `send` sends words that the person typed before talking.
 struct ChatTalkArea<Composer: View>: View {
     let talk: ChatTalk
     let chat: SessionChat
@@ -18,7 +14,7 @@ struct ChatTalkArea<Composer: View>: View {
 
     var body: some View {
         if let trouble = talk.trouble {
-            ChatTalkTrouble(trouble: trouble) { talk.trouble = nil }
+            TalkTroubleNote(trouble: trouble, identifier: "chat.talk") { talk.trouble = nil }
                 .transition(AnyTransition.rise)
         }
         if talk.phase == .off {
@@ -35,15 +31,12 @@ struct ChatTalkArea<Composer: View>: View {
 }
 
 extension SessionChat {
-    /// The person typed words that are not sent yet.
     var typed: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }
 
 extension View {
-    /// Talking stops when the chat can no longer take messages, leaves the screen or the app
-    /// goes to the background; `sent` follows each message that talking sends.
     func talking(_ talk: ChatTalk, in chat: SessionChat, sent: @escaping () -> Void) -> some View {
         modifier(ChatTalkLife(talk: talk, chat: chat, sent: sent))
     }
@@ -76,13 +69,19 @@ private struct ChatTalkLife: ViewModifier {
     }
 }
 
-/// The microphone key of the composer, which starts talking.
-struct TalkKey: View {
+public struct TalkKey: View {
     @Environment(\.theme) private var theme
     let enabled: Bool
+    let identifier: String
     let action: () -> Void
 
-    var body: some View {
+    public init(enabled: Bool, identifier: String = "chat.talk", action: @escaping () -> Void) {
+        self.enabled = enabled
+        self.identifier = identifier
+        self.action = action
+    }
+
+    public var body: some View {
         Button(action: action) {
             Image(icon: .mic).font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(enabled ? theme.colors.ink : theme.colors.inkFaint)
@@ -94,15 +93,11 @@ struct TalkKey: View {
         .disabled(!enabled)
         .tip(Text("Talk", bundle: .module))
         .accessibilityLabel(Text("Talk", bundle: .module))
-        // VoiceOver stays quiet once talking starts, so the microphone does not hear it.
         .accessibilityAddTraits(.startsMediaSession)
-        .accessibilityIdentifier("chat.talk")
+        .accessibilityIdentifier(identifier)
     }
 }
 
-/// Takes the place of the composer while a person talks: bars that rise with the voice and say
-/// that the microphone listens, then the stop key in the place of the mic, and Send in its own
-/// place, whose ring fills during the pause that sends.
 private struct ChatTalkBar: View {
     @Environment(\.theme) private var theme
     let talk: ChatTalk
@@ -152,8 +147,6 @@ private struct ChatTalkBar: View {
     }
 }
 
-/// The message so far, where the person's next message will be: the words that they typed before
-/// talking and the settled spoken words in ink, words that the recognizer may still change faint.
 private struct ChatTalkBubble: View {
     @Environment(\.theme) private var theme
     let typed: String
@@ -170,7 +163,7 @@ private struct ChatTalkBubble: View {
             HeightLimit(168) {
                 ViewThatFits(in: .vertical) {
                     spoken
-                    ScrollView { spoken }.defaultScrollAnchor(.bottom).scrollIndicators(.hidden)
+                    SteadyScrollView { spoken }.defaultScrollAnchor(.bottom).scrollIndicators(.hidden)
                 }
             }
             .projectBubble()
@@ -197,8 +190,6 @@ private struct ChatTalkBubble: View {
     }
 }
 
-/// Offers its content no more height than the limit and takes the content's own size, where a frame
-/// with only a maximum height grows to the height that it is offered.
 private struct HeightLimit: Layout {
     let limit: CGFloat
 
@@ -219,15 +210,18 @@ private struct HeightLimit: Layout {
     }
 }
 
-/// Bars that rise with how loud the microphone hears the person, flat and faint until it listens.
-/// The status beside them says it in words.
-private struct TalkLevel: View {
+public struct TalkLevel: View {
     @Environment(\.theme) private var theme
     let level: Double
     let live: Bool
     private static let profile: [Double] = [0.55, 0.85, 1, 0.75, 0.5]
 
-    var body: some View {
+    public init(level: Double, live: Bool) {
+        self.level = level
+        self.live = live
+    }
+
+    public var body: some View {
         HStack(spacing: 2) {
             ForEach(Self.profile.indices, id: \.self) { index in
                 Capsule().fill(live ? theme.colors.ink : theme.colors.inkFaint)
@@ -241,18 +235,13 @@ private struct TalkLevel: View {
     }
 }
 
-/// The send key of talking. Its ring fills at the pace of the clock during the pause that sends
-/// the words, and shows full at once when motion is reduced.
 private struct TalkSendKey: View {
     @Environment(\.theme) private var theme
     let enabled: Bool
-    /// The words wait for the recognizer to settle the last of them before they go.
     let waiting: Bool
-    /// When the person last talked, while a pause can send their words.
     let quietSince: Date?
     let action: () -> Void
     @State private var filled = 0.0
-    /// A breath does not start the ring.
     private static let ringDelay: TimeInterval = 0.8
 
     private var countingFrom: Date? {
@@ -293,14 +282,24 @@ private struct TalkSendKey: View {
     }
 }
 
-/// Why talking stopped or could not start, with the one step that fixes it.
-private struct ChatTalkTrouble: View {
+public enum TalkTrouble: Equatable, Sendable {
+    case microphone, unsupported, failed
+}
+
+public struct TalkTroubleNote: View {
     @Environment(\.openURL) private var openURL
-    let trouble: ChatTalk.Trouble
+    let trouble: TalkTrouble
+    let identifier: String
     let dismiss: () -> Void
 
-    var body: some View {
-        CautionNote(message: message, identifier: "chat.talk.trouble", dismiss: dismiss) {
+    public init(trouble: TalkTrouble, identifier: String, dismiss: @escaping () -> Void) {
+        self.trouble = trouble
+        self.identifier = identifier
+        self.dismiss = dismiss
+    }
+
+    public var body: some View {
+        CautionNote(message: message, identifier: "\(identifier).trouble", dismiss: dismiss) {
             if trouble == .microphone, let settings = URL(string: Self.microphoneSettings) {
                 Button {
                     openURL(settings)
@@ -309,7 +308,7 @@ private struct ChatTalkTrouble: View {
                     settingsLabel
                 }
                 .buttonStyle(.kodosi(.tinted, size: .small))
-                .accessibilityIdentifier("chat.talk.settings")
+                .accessibilityIdentifier("\(identifier).settings")
             }
         }
     }

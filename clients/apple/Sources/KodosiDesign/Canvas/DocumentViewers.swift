@@ -37,8 +37,7 @@ public struct DocumentViewers: Equatable, Sendable {
     }
 }
 
-/// Explicit `Codable` avoids infinite recursion: Swift's default implementation for a `String`
-/// `RawRepresentable` encodes via `rawValue`, which calls `JSONEncoder().encode(self)`.
+/// The default `Codable` of a `RawRepresentable` encodes `rawValue`, which here encodes `self`.
 extension DocumentViewers: Codable {
     private enum CodingKeys: String, CodingKey {
         case documents, documentPages, darkDocuments, sheets, darkSheets, presentations, pdfs, darkPdfs, texts
@@ -71,7 +70,6 @@ extension DocumentViewers: Codable {
     }
 }
 
-/// `@AppStorage` persists the viewers as JSON text.
 extension DocumentViewers: RawRepresentable {
     public init?(rawValue: String) {
         guard let viewers = try? JSONDecoder().decode(Self.self, from: Data(rawValue.utf8)) else { return nil }

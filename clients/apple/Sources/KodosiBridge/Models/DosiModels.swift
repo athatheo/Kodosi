@@ -71,17 +71,7 @@ public struct DosiItem: Decodable, Equatable, Sendable, Identifiable {
     public let turn: String
     public let at: Int64
     public let body: DosiBody
-    /// The computer whose Dosi took the item's turn, when it is another computer than this one: a
-    /// path in the item names a file of that computer.
     public let computer: String?
-
-    public init(id: String, turn: String, at: Int64, body: DosiBody, computer: String? = nil) {
-        self.id = id
-        self.turn = turn
-        self.at = at
-        self.body = body
-        self.computer = computer
-    }
 
     public var date: Date {
         Date(timeIntervalSince1970: TimeInterval(at) / 1000)
@@ -139,14 +129,6 @@ public struct DosiTool: Decodable, Equatable, Sendable {
     public let text: String?
     public let status: Status
     public let output: String?
-
-    public init(action: Action, target: DosiTarget?, text: String? = nil, status: Status, output: String? = nil) {
-        self.action = action
-        self.target = target
-        self.text = text
-        self.status = status
-        self.output = output
-    }
 }
 
 public struct DosiTarget: Decodable, Equatable, Sendable {
@@ -156,11 +138,6 @@ public struct DosiTarget: Decodable, Equatable, Sendable {
 
     public let kind: Kind
     public let value: String
-
-    public init(kind: Kind, value: String) {
-        self.kind = kind
-        self.value = value
-    }
 }
 
 public struct DosiQuestion: Decodable, Equatable, Sendable {

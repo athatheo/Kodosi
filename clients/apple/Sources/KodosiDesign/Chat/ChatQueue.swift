@@ -1,8 +1,6 @@
 import KodosiBridge
 import SwiftUI
 
-/// A message that waits for the agent, and when the agent reads it. Its words select and copy as in
-/// the conversation, and a key takes it back while the agent does not have it yet.
 struct ChatQueuedRow: View {
     @Environment(\.theme) private var theme
     let chat: SessionChat
@@ -34,7 +32,15 @@ struct ChatQueuedRow: View {
                                 .messageTextSelection()
                         }
                         if !queued.said.pictures.isEmpty {
-                            ChatPictureTiles(count: queued.said.pictures.count, size: 20)
+                            HStack(spacing: 4) {
+                                ForEach(Array(queued.said.pictures.enumerated()), id: \.offset) { _, picture in
+                                    ChatPictureThumb(picture: picture, size: CGSize(width: 24, height: 24), radius: Radius.xs).fixedSize()
+                                }
+                            }
+                            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                        }
+                        if !queued.said.files.isEmpty {
+                            MessageFiles(files: queued.said.files.map(\.name), size: 24)
                         }
                     }
                 }

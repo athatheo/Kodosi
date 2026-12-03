@@ -31,28 +31,19 @@ public final class CanvasStore {
     }
 
     private static let mostStoredBytes = 64 * 1024 * 1024
-    private static let mostFileBytes = 32 * 1024 * 1024
-    private static let partBytes = 256 * 1024
 
     private let commands: CommandSink
     private let videoPipes: VideoPipes
     private var marks: [String: [String: UInt64]] = [:]
     private var firstSeen: [String: UInt64] = [:]
     public private(set) var picks: [String: String] = [:]
-    /// Sessions whose canvas shows all of its files as cards.
     public private(set) var shelves: Set<String> = []
     private var lastFiles: [String: String] = [:]
-    /// Fetch progress (0...1) for in-flight item reads.
     public private(set) var reads: [String: Double] = [:]
-    /// Sessions awaiting a locally requested browser or screen so it is selected on arrival.
     private var opening: [String: CanvasSection] = [:]
-    /// Dismissed sections and their `changed` timestamp at dismissal; newer changes reopen them.
     private var closed: [String: [CanvasSection: UInt64]] = [:]
-    /// High-water timestamps (seeded at launch) so pre-launch agent opens do not re-trigger.
     private var opened: [String: UInt64] = [:]
-    /// High-water timestamps (seeded at launch) so pre-launch canvas changes do not re-trigger.
     private var noticed: [String: UInt64] = [:]
-    /// Sessions whose canvas was manually closed; ordinary changes leave it closed until reopened.
     private var shut: Set<String> = []
     private let started: UInt64
     @ObservationIgnored private var stored: [Stored: Data] = [:]
@@ -60,11 +51,9 @@ public final class CanvasStore {
     @ObservationIgnored private var reading: [Stored: Task<(UInt64, Data), any Error>] = [:]
     @ObservationIgnored private var feeds: [String: BrowserFeed] = [:]
     @ObservationIgnored private var screens: [String: ScreenFeed] = [:]
-    /// The sessions as last observed, which tell a new feed about its browser or screen.
     @ObservationIgnored private var seen: [String: RuntimeSession] = [:]
     @ObservationIgnored private var chats: [String: SessionChat] = [:]
     @ObservationIgnored private let documents = NSHashTable<DocumentLink>.weakObjects()
-    /// While the device is hot, video feeds ask for fewer pixels.
     @ObservationIgnored var hot = false {
         didSet {
             guard hot != oldValue else { return }
@@ -80,7 +69,6 @@ public final class CanvasStore {
     #if os(iOS)
         @ObservationIgnored private var heat: any NSObjectProtocol?
     #endif
-    /// Lets go of the feeds' still pictures when the device runs short of memory.
     @ObservationIgnored private let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
 
     public init(commands: CommandSink, videoPipes: VideoPipes = VideoPipes(),
@@ -127,8 +115,6 @@ public final class CanvasStore {
         }
     }
 
-    /// Its open, loss and close come here; its frames and messages come through `videoPipes`, off
-    /// the main actor.
     func browser(of session: String) -> DocumentLink {
         video(CanvasShown.browserKey, of: session)
     }
@@ -151,7 +137,6 @@ public final class CanvasStore {
 
     private static let chatKey = "chat"
 
-    /// Cached for the lifetime of the session so drafts and chat state survive view transitions.
     public func chat(_ session: String) -> SessionChat {
         if let chat = chats[session] {
             return chat
@@ -296,8 +281,6 @@ public final class CanvasStore {
         use(session)
     }
 
-    /// Claims the browser's page size or the screen's capture for this device when the person
-    /// turns to them here.
     public func use(_ session: RuntimeSession) {
         switch current(session) {
         case .browser:
@@ -471,7 +454,6 @@ public final class CanvasStore {
         _ = try await commands.request("browser.clear", [:])
     }
 
-    /// The browser or the screen that this device asked for is on its way to the canvas.
     public func isOpening(_ session: String) -> Bool {
         opening[session] != nil
     }
@@ -486,7 +468,6 @@ public final class CanvasStore {
         }
     }
 
-    /// Puts the computer's screen on the canvas, which only its owner's devices do.
     public func openScreen(of session: RuntimeSession) async throws {
         guard session.canvas?.screen == nil else {
             show(.screen, in: session)
@@ -522,39 +503,25 @@ public final class CanvasStore {
     }
 
     func upload(_ file: URL, to session: String, page: Bool = false) async throws -> String? {
-        let granted = file.startAccessingSecurityScopedResource()
-        defer {
-            if granted {
-                file.stopAccessingSecurityScopedResource()
-            }
-        }
-        let data = try Data(contentsOf: file, options: .mappedIfSafe)
-        guard data.count <= Self.mostFileBytes else {
-            throw RuntimeError.operation(String(localized: "The canvas takes files up to 32 MB.", bundle: .module))
-        }
+        #if os(iOS)
+            let given = try await FileCopy.make(of: file)
+            defer { FileCopy.remove([given]) }
+        #else
+            let given = file
+        #endif
         if !page {
             closed[session]?[.files] = nil
         }
-        let upload = UUIDv7.generate()
-        var offset = 0
-        var key: String?
-        repeat {
-            let end = min(offset + Self.partBytes, data.count)
-            key = try await ask(session, .object([
-                "type": .string("attach"), "upload": .string(upload), "name": .string(file.lastPathComponent),
-                "offset": .uint(UInt64(offset)), "data": .string(data[offset ..< end].base64EncodedString()),
-                "last": .bool(end == data.count), "page": .bool(page),
-            ])).key
-            offset = end
-        } while offset < data.count
-        return key
+        let event = try await commands.request("canvas.attach", [
+            "sessionId": .string(session), "path": .string(given.path), "page": .bool(page),
+        ])
+        return try event.value("answer", as: Answer.self).key
     }
 
     public func remove(_ keys: [String], in session: String) async throws {
         _ = try await ask(session, .object(["type": .string("remove"), "keys": .array(keys.map(JSONValue.string))]))
     }
 
-    /// An empty `keys` list instructs the canvas protocol to remove all files.
     public func removeAll(in session: String) async throws {
         try await remove([], in: session)
     }

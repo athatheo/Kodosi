@@ -1,55 +1,41 @@
-#if os(macOS)
-    import AppKit
-#endif
+import Dispatch
 import KodosiBridge
 import SwiftUI
 
-/// The person's page of notes in this app. The page stays for a while after it is lowered, so that
-/// it is back at once, and then goes, because it owns a WebKit process.
 @MainActor
 @Observable
 public final class MyNotes {
-    public enum Frame: String, Sendable {
-        /// The page lies over the app, which shows around it.
-        case desk
-        /// The page is the whole view.
-        case fill
-    }
-
-    private static let kept = Duration.seconds(300)
-    /// The page goes down by itself, in this time.
-    private static let fall = Duration.milliseconds(200)
-
     public private(set) var raised = false
-    public private(set) var falling = false
-    public private(set) var frame = Frame.desk
+    public private(set) var notebook: UInt64?
     @ObservationIgnored private let link: NotesLink
     @ObservationIgnored private var page: NotesPage?
-    /// A view shows the page. A `WebPage` attaches to one view at a time.
+    // A `WebPage` attaches to one view at a time.
     @ObservationIgnored private var held = false
-    @ObservationIgnored private var leaving: Task<Void, Never>?
+    @ObservationIgnored private var lowered: ContinuousClock.Instant?
+    @ObservationIgnored private let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
 
     public init(commands: CommandSink) {
         link = NotesLink(commands: commands)
         link.onFrame = { [weak self] frame in self?.page?.deliver(frame) }
+        link.onNotebook = { [weak self] notebook in self?.turn(to: notebook) }
+        pressure.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.yieldMemory() }
+        }
+        pressure.resume()
     }
 
-    public var inSight: Bool {
-        raised || falling
+    isolated deinit {
+        pressure.cancel()
     }
 
     public func receive(_ event: RuntimeEvent) {
         link.receive(event)
     }
 
-    public func raise(_ frame: Frame) {
+    public func raise() {
         guard !raised else { return }
-        leaving?.cancel()
-        leaving = nil
-        self.frame = frame
         raised = true
-        falling = false
-        if held, page?.frame == frame {
+        if held {
             page?.show()
         }
     }
@@ -57,42 +43,48 @@ public final class MyNotes {
     public func lower() {
         guard raised else { return }
         raised = false
-        falling = true
+        lowered = .now
         page?.hide()
-        leaving = Task { [weak self] in
-            try? await Task.sleep(for: Self.fall)
-            guard !Task.isCancelled else { return }
-            self?.falling = false
-            try? await Task.sleep(for: Self.kept)
-            guard !Task.isCancelled else { return }
-            self?.release()
-        }
     }
 
     public func release() {
-        leaving?.cancel()
-        leaving = nil
-        raised = false
-        falling = false
+        turn(to: nil)
+    }
+
+    private func turn(to named: UInt64?) {
+        guard named != notebook else { return }
         held = false
         page?.close()
         page = nil
+        notebook = named
+        if named == nil {
+            raised = false
+        }
     }
 
-    /// Events of the runtime were lost, and answers of the notebook may be among them.
     public func renewAfterLoss() {
         page?.reopen()
     }
 
-    func enter(look: [String: String], scale: Double) -> NotesPage {
+    /// The page owns a WebKit process. One that just went down still sends what it holds.
+    private func yieldMemory() {
+        guard !raised, !held, let lowered, lowered.duration(to: .now) > .seconds(2) else { return }
+        page?.close()
+        page = nil
+    }
+
+    func enter(look: [String: String], scale: Double) -> NotesPage? {
+        guard let notebook else { return nil }
         let entered: NotesPage
-        if let page, !held, page.frame == frame {
+        if let page, !held {
             page.restyle(look)
             page.rescale(scale)
             entered = page
         } else {
             page?.close()
-            entered = NotesPage(frame: frame, look: look, scale: scale, post: { [link] in link.send($0) }, close: { [weak self] in self?.lower() })
+            entered = NotesPage(
+                look: look, scale: scale, post: { [link] in link.send($0, to: notebook) }, close: { [weak self] in self?.lower() },
+            )
             page = entered
         }
         held = true
@@ -108,15 +100,3 @@ public final class MyNotes {
         }
     }
 }
-
-#if os(macOS)
-    public extension MyNotes {
-        /// The page has the keyboard, so it takes the key itself.
-        func hears(_ event: NSEvent) -> Bool {
-            guard raised, page?.ready == true, let window = event.window, let view = window.contentView?.notesWebView,
-                  let holder = window.firstResponder as? NSView
-            else { return false }
-            return holder.isDescendant(of: view)
-        }
-    }
-#endif

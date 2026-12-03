@@ -10,7 +10,7 @@ struct PickerRow: Identifiable, Equatable {
     enum Icon: Equatable {
         case none, folder
         case account(initial: String, key: String, signedIn: Bool, tint: Color)
-        case device(String)
+        case device(ComputerPower.System?)
         case slot(KodosiIcon)
     }
 
@@ -28,6 +28,7 @@ struct PickerRow: Identifiable, Equatable {
 struct PickerKey<Glyph: View, Accessory: View>: View {
     @Environment(\.theme) private var theme
     let title: String
+    var value: String?
     var quiet = false
     var loading = false
     let open: Bool
@@ -63,7 +64,7 @@ struct PickerKey<Glyph: View, Accessory: View>: View {
         .animation(theme.motion.spring, value: title)
         .help(help ?? label)
         .accessibilityLabel(Text(verbatim: label))
-        .accessibilityValue(Text(verbatim: title))
+        .accessibilityValue(Text(verbatim: value ?? title))
         .accessibilityAddTraits(open ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }
@@ -105,7 +106,6 @@ struct PickerList: View {
         rows.contains { $0.subtitle != nil } ? 44 : 32
     }
 
-    /// A short list shows its filter only once a person types.
     private var filters: Bool {
         typed || rows.count > Self.visibleRows
     }
@@ -179,8 +179,6 @@ struct PickerList: View {
             case nil:
                 close()
             case .filter:
-                // AppKit selects the whole text of a field that it focuses, and the next key would
-                // replace what the person typed so far.
                 Task { caret = TextSelection(insertionPoint: filter.endIndex) }
             case .list:
                 break
@@ -306,11 +304,11 @@ struct PickerIcon: View {
         case .none:
             EmptyView()
         case .folder:
-            IconTile(symbol: .folder.fill, tint: TileTint.teal, size: 26)
+            IconTile(symbol: .folder, tint: TileTint.teal, size: 26)
         case let .account(initial, key, signedIn, tint):
             AccountMark(initial: initial, key: key, signedIn: signedIn, size: 26, usage: usage, loading: loadsUsage, tint: tint)
-        case let .device(label):
-            IconTile(symbol: DeviceGlyph.symbol(for: label), tint: TileTint.graphite, size: 26)
+        case let .device(system):
+            IconTile(symbol: .computer(system), tint: TileTint.graphite, size: 26)
         case let .slot(symbol):
             SlotMark(symbol: symbol, round: symbol != .folder, size: 26)
         }

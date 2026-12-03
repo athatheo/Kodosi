@@ -1,8 +1,3 @@
-//! The X keysyms of the keys that viewers press, by DOM `KeyboardEvent.code`: what each key is
-//! that does not type, and the character that a key types on a US keyboard, for a key that comes
-//! without its character. The X server's keymap then says which of its keys has the keysym, as X
-//! servers number their keys differently.
-
 use xkeysym::Keysym;
 
 use crate::common::single;
@@ -89,7 +84,6 @@ fn named(code: &str) -> Option<Keysym> {
     })
 }
 
-/// The character that the key types on a US keyboard without Shift.
 fn typing(code: &str) -> Option<char> {
     if let Some(letter) = code.strip_prefix("Key").and_then(single) {
         return letter

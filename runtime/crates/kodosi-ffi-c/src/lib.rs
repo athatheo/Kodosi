@@ -31,6 +31,8 @@ mod prose;
 mod screen;
 mod stage;
 mod subscriptions;
+#[cfg(feature = "talk")]
+mod talk;
 mod terminal_bridge;
 mod video;
 
@@ -40,10 +42,12 @@ pub use instance::kodosi_start;
 use callbacks::{CallbackScope, Gate, State, UserData, lock};
 use instance::{Instance, caught, code, handles, instance, payload, text};
 use subscriptions::{SubscriptionState, Subscriptions};
+#[cfg(feature = "talk")]
+pub use talk::*;
 pub use terminal_bridge::*;
 pub use video::{kodosi_video_restart, kodosi_video_unwatch, kodosi_video_watch};
 
-pub const KODOSI_FFI_ABI_VERSION: u32 = 13;
+pub const KODOSI_FFI_ABI_VERSION: u32 = 15;
 pub const KODOSI_MAX_FRAME_BYTES: usize = 8_388_608;
 pub const KODOSI_TERMINAL_SNAPSHOT_MAX_BYTES: usize = 281_018_368;
 pub const KODOSI_TERMINAL_IMAGE_STORAGE_MAX_BYTES: u64 = 67_108_864;
@@ -79,12 +83,10 @@ pub const KODOSI_APP_SECONDARY: i32 = 1;
 pub const KODOSI_APP_FORWARDED: i32 = 2;
 pub const KODOSI_APP_FAILED: i32 = 3;
 pub const KODOSI_ACTIVATION_MAX_BYTES: usize = 16_384;
-/// Room for what `kodosi_screen_vouch` writes.
 pub const KODOSI_SCREEN_VOUCH_BYTES: usize = 128;
 pub const KODOSI_LOG_INFO: i32 = 0;
 pub const KODOSI_LOG_WARNING: i32 = 1;
 pub const KODOSI_LOG_ERROR: i32 = 2;
-/// What `on_video_frame` returns: the decoder took the frame, or it cannot go on.
 pub const KODOSI_VIDEO_TAKEN: i32 = 0;
 pub const KODOSI_VIDEO_FAILED: i32 = 1;
 pub const KODOSI_VIDEO_H264: u8 = 0;
@@ -92,15 +94,13 @@ pub const KODOSI_VIDEO_HEVC: u8 = 1;
 pub const KODOSI_VIDEO_DELTA: u8 = 0;
 pub const KODOSI_VIDEO_KEY: u8 = 1;
 pub const KODOSI_VIDEO_ANCHOR: u8 = 2;
-/// The quality, out of 100, of a picture that `kodosi_picture_side` has an app encode as a JPEG.
 pub const KODOSI_PICTURE_QUALITY: u8 = 80;
-/// The first bytes of a picture that `kodosi_picture_side` reads at most.
 pub const KODOSI_PICTURE_HEAD_BYTES: usize = 65_536;
-/// The bytes that a picture that an app encodes again holds at most.
 pub const KODOSI_PICTURE_MAX_BYTES: u64 = 3_145_728;
-/// The pictures of one chat message, and their bytes together.
-pub const KODOSI_MESSAGE_MAX_PICTURES: usize = 8;
-pub const KODOSI_MESSAGE_MAX_PICTURE_BYTES: usize = 33_554_432;
+pub const KODOSI_FILE_MAX_BYTES: usize = 33_554_432;
+pub const KODOSI_PASTE_MAX_FILES: usize = 8;
+pub const KODOSI_MESSAGE_MAX_FILES: usize = 8;
+pub const KODOSI_MESSAGE_MAX_BYTES: usize = 33_554_432;
 
 #[cfg(feature = "host")]
 const _: () = assert!(KODOSI_ACTIVATION_MAX_BYTES == local_host::MAX_ACTIVATION_BYTES);
@@ -115,8 +115,10 @@ const _: () = assert!(
     KODOSI_PICTURE_QUALITY == terminal::PICTURE_QUALITY
         && KODOSI_PICTURE_HEAD_BYTES == terminal::PICTURE_HEAD_BYTES
         && KODOSI_PICTURE_MAX_BYTES == terminal::MOST_KEPT_PICTURE_BYTES
-        && KODOSI_MESSAGE_MAX_PICTURES == terminal::MOST_MESSAGE_PICTURES
-        && KODOSI_MESSAGE_MAX_PICTURE_BYTES == terminal::MOST_MESSAGE_PICTURE_BYTES
+        && KODOSI_FILE_MAX_BYTES == terminal::MOST_FILE_BYTES
+        && KODOSI_PASTE_MAX_FILES == terminal::MOST_PASTED_FILES
+        && KODOSI_MESSAGE_MAX_FILES == terminal::MOST_MESSAGE_FILES
+        && KODOSI_MESSAGE_MAX_BYTES == terminal::MOST_MESSAGE_BYTES
 );
 
 const MAX_SUBSCRIPTIONS: usize = 4_096;
@@ -152,7 +154,6 @@ type VideoFrameCb =
 type VideoMessageCb = Option<unsafe extern "C" fn(*const c_char, *const u8, usize, *mut c_void)>;
 type VideoStaleCb = Option<unsafe extern "C" fn(*const c_char, bool, *mut c_void)>;
 
-/// The part of a stream's source that a frame shows, in the source's points.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct KodosiVideoRegion {
@@ -162,8 +163,6 @@ pub struct KodosiVideoRegion {
     pub height: f32,
 }
 
-/// A frame for the app's decoder, valid during the call: `region` is null when the frame shows
-/// the whole source, and `data` is its Annex B picture.
 #[repr(C)]
 pub struct KodosiVideoFrame {
     pub codec: u8,
@@ -266,9 +265,6 @@ pub extern "C" fn kodosi_protocol_version() -> u32 {
     kodosi_runtime::protocol::VERSION
 }
 
-/// Sets the runtime's UI language using a language tag such as `de` or
-/// `zh-Hans`. Apps should call this before starting the runtime; the `kodosi`
-/// command never does.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kodosi_set_language(tag: *const c_char) -> i32 {
     caught(|| {

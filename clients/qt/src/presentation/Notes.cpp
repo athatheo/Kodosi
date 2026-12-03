@@ -11,23 +11,41 @@ Notes::Notes(CommandDispatcher& commands, QObject* parent)
 {
 }
 
-void Notes::send(const QString& frame)
+void Notes::send(qulonglong notebook, const QString& frame)
 {
     const QJsonObject command { { QStringLiteral("type"), QStringLiteral("notes.send") },
         { QStringLiteral("requestId"), QUuid::createUuidV7().toString(QUuid::WithoutBraces) },
-        { QStringLiteral("frame"), frame } };
-    // A runtime that stopped signs the person out, which releases the page, so a refused frame needs no answer.
+        { QStringLiteral("notebook"), static_cast<qint64>(notebook) }, { QStringLiteral("frame"), frame } };
     (void)m_commands.send(QJsonDocument(command).toJson(QJsonDocument::Compact));
 }
 
 void Notes::apply(const QJsonObject& event)
 {
-    emit received(event.value(QStringLiteral("frame")).toString());
+    const auto type = event.value(QStringLiteral("type")).toString();
+    if (type == QStringLiteral("notes.frame")) {
+        emit received(event.value(QStringLiteral("frame")).toString());
+    } else if (type == QStringLiteral("notes.state")) {
+        const auto named = event.value(QStringLiteral("notebook"));
+        turn(named.isDouble() ? std::optional<qulonglong>(static_cast<qulonglong>(named.toInteger())) : std::nullopt);
+    }
 }
 
 void Notes::renew()
 {
     emit lost();
+}
+
+void Notes::reset()
+{
+    turn(std::nullopt);
+}
+
+void Notes::turn(std::optional<qulonglong> notebook)
+{
+    if (notebook == m_notebook)
+        return;
+    m_notebook = notebook;
+    emit notebookChanged();
 }
 
 }

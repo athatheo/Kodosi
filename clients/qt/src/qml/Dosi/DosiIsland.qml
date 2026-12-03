@@ -84,8 +84,10 @@ AbstractButton {
             }
             Cue {
                 id: faceCue
-                anchors.fill: parent
-                radius: 6
+                anchors.centerIn: parent
+                width: face.headWidth
+                height: face.size
+                radius: face.headCorner
                 ringColor: KodosiTheme.accent
             }
             StatusSign {

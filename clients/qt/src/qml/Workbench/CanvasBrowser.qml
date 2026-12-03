@@ -23,15 +23,12 @@ Item {
     readonly property string browserState: browser.state || ""
     readonly property var activeTab: (browser.tabs || []).find(tab => tab.active) || null
     readonly property string failure: browser.problem || ""
-    // What the page shows: the engine download as before, or as the video tells, where the browser's
-    // own problem counts as the video's failure.
     readonly property string showing: video.showing === "offline" ? "offline"
         : browser.getting !== undefined ? "getting"
         : failure.length > 0 ? "failed"
         : video.showing
     readonly property bool live: showing === "live"
     readonly property bool pictured: live || showing === "resting"
-    // A browser that fell asleep wakes once its page shows, as the person would wake it.
     readonly property bool wakes: browserState === "asleep" && failure.length === 0 && !offline && KodosiTheme.shown
     readonly property var parts: video.window
     readonly property var tabs: (parts.tabs || []).length > 0 ? parts.tabs
@@ -56,7 +53,7 @@ Item {
     Connections {
         target: Models.Canvas
 
-        function onFilesGiven(sessionId, paths) {
+        function onFilesGiven(sessionId: string, paths: list<string>) {
             if (sessionId === root.sessionId)
                 video.step({ kind: "files", paths: paths });
         }
@@ -361,7 +358,7 @@ Item {
 
                 visible: root.browser.ownSignIns === true
                 text: qsTr("Shared")
-                iconName: "friends"
+                iconName: "shared.fill"
                 objectName: "canvas.browser.shared"
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
@@ -652,7 +649,7 @@ Item {
                 }
                 KMenuItem {
                     text: qsTr("Paste")
-                    iconName: "doc"
+                    iconName: "paste"
                     visible: !!pageMenu.context
                     onTriggered: {
                         pageMenu.choose();
@@ -668,7 +665,7 @@ Item {
                     id: ask
 
                     text: root.askTitle
-                    iconName: "chat"
+                    iconName: "message-agent"
                     visible: !!pageMenu.context && root.askTitle.length > 0
                     onTriggered: {
                         const words = pageMenu.context.selection || pageMenu.context.link || "";

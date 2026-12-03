@@ -1,19 +1,29 @@
 #[cfg(feature = "host")]
 use bytes::Bytes;
 use serde_json::{Value, json};
-#[cfg(feature = "host")]
+use tokio::time::{Duration, Instant};
 use uuid::Uuid;
 
-#[cfg(feature = "host")]
-use super::Completion;
-use super::Runtime;
+use super::{Completion, MAX_JOBS, Runtime};
 #[cfg(feature = "host")]
 use crate::dosi::SharedInstructions;
 use crate::{
-    Command, Error, Result,
-    dosi::{DosiComputer, DosiContext, DosiRecord, Failure, Message, Output},
+    Command, Error, EventBody, Result,
+    dosi::{DosiComputer, DosiContext, DosiLive, DosiRecord, Failure, Message, Output},
     network,
 };
+
+const FIRST_RETRY: Duration = Duration::from_secs(1);
+const LAST_RETRY: Duration = Duration::from_secs(30);
+
+#[derive(Default)]
+pub(super) struct Watch {
+    turn: Option<String>,
+    asking: bool,
+    version: Option<u64>,
+    next: Option<Instant>,
+    failures: u32,
+}
 
 fn failure(error: &network::Error) -> Failure {
     Failure {
@@ -36,7 +46,7 @@ impl Runtime {
                     .as_ref()
                     .and_then(|context| self.dosi_context(context));
                 let computer = device.as_deref().map(|device| self.dosi_computer(device));
-                self.dosi.send(text, context, computer, &mut out)?;
+                self.dosi.send(text, context, computer, false, &mut out)?;
                 None
             }
             Command::DosiStop { .. } => {
@@ -98,8 +108,24 @@ impl Runtime {
                 Some(json!({"instructions":instructions}))
             }
             Command::DosiHistory { before, .. } => Some(json!({"page":self.dosi.page(before)})),
+            #[cfg(feature = "host")]
+            Command::DosiLive { after, .. } => {
+                let (version, live) = self.dosi.live_since(*after);
+                let mut fields = json!({"liveVersion":version});
+                if let Some(live) = live {
+                    fields["live"] = json!(live);
+                }
+                Some(fields)
+            }
+            #[cfg(feature = "host")]
+            Command::DosiWarm { conversation, .. } => {
+                self.dosi.warm(conversation, &mut out);
+                None
+            }
             #[cfg(not(feature = "host"))]
             Command::DosiAsk { .. }
+            | Command::DosiLive { .. }
+            | Command::DosiWarm { .. }
             | Command::DosiUse { .. }
             | Command::DosiConfigure { .. }
             | Command::DosiReadInstructions { .. }
@@ -141,7 +167,7 @@ impl Runtime {
         self.dosi_output(out);
     }
 
-    fn dosi_computer(&self, device: &str) -> DosiComputer {
+    pub(super) fn dosi_computer(&self, device: &str) -> DosiComputer {
         let name = self
             .cached_events
             .get("devices.list")
@@ -158,6 +184,12 @@ impl Runtime {
         }
     }
 
+    pub(super) fn dosi_retry_now(&mut self) {
+        let mut out = Output::default();
+        self.dosi.retry_now(&mut out);
+        self.dosi_output(out);
+    }
+
     pub(super) fn dosi_nudge(&mut self, event: &Value) {
         let mut out = Output::default();
         self.dosi
@@ -166,15 +198,23 @@ impl Runtime {
     }
 
     #[cfg_attr(
-        not(feature = "host"),
+        not(any(feature = "host", feature = "talk")),
         expect(clippy::needless_pass_by_ref_mut, reason = "a computer types answers")
     )]
     pub(super) fn dosi_output(&mut self, out: Output) {
+        #[cfg(feature = "talk")]
+        let items = out.items;
         for event in out.events {
             self.emit(event);
         }
         if out.snapshot {
             self.emit(self.dosi.snapshot());
+        }
+        #[cfg(feature = "host")]
+        {
+            let version = self.dosi.live_version();
+            self.dosi_live
+                .send_if_modified(|told| std::mem::replace(told, version) != version);
         }
         #[cfg(feature = "host")]
         for typing in out.typing {
@@ -190,6 +230,84 @@ impl Runtime {
         if let Some(instructions) = out.save {
             self.dosi_save(instructions);
         }
+        #[cfg(feature = "talk")]
+        self.talk_hears(&items);
+    }
+
+    pub(super) fn watch_dosi(&mut self) {
+        let Some((device, turn)) = self.dosi.watched().filter(|_| self.shows_dosi()) else {
+            return;
+        };
+        if self.dosi_watch.turn.as_deref() != Some(turn.as_str()) {
+            self.dosi_watch = Watch {
+                turn: Some(turn.clone()),
+                asking: self.dosi_watch.asking,
+                ..Watch::default()
+            };
+        }
+        let watch = &mut self.dosi_watch;
+        if watch.asking
+            || watch.next.is_some_and(|next| next > Instant::now())
+            || self.jobs.len() >= MAX_JOBS
+        {
+            return;
+        }
+        let Ok(request) = serde_json::to_value(Command::DosiLive {
+            request_id: Uuid::now_v7().to_string(),
+            after: watch.version,
+        }) else {
+            return;
+        };
+        watch.asking = true;
+        let network = self.network.clone();
+        self.spawn(async move {
+            let result = network
+                .ask_computer(&device, request)
+                .await
+                .map_err(Error::from);
+            Completion::DosiLive { turn, result }
+        });
+    }
+
+    pub(super) fn dosi_watched(&mut self, turn: &str, result: Result<Value>) {
+        self.dosi_watch.asking = false;
+        if self.dosi_watch.turn.as_deref() == Some(turn) {
+            let mut out = Output::default();
+            let told = result.and_then(live_of).and_then(|(version, live)| {
+                live.is_none_or(|live| self.dosi.live(live, &mut out))
+                    .then_some(version)
+                    .ok_or_else(|| Error::Invalid("the words continue no shown text".to_owned()))
+            });
+            let watch = &mut self.dosi_watch;
+            watch.version = told.as_ref().ok().copied();
+            match told {
+                Ok(_) => {
+                    watch.failures = 0;
+                    watch.next = None;
+                }
+                Err(error) => {
+                    watch.failures = watch.failures.saturating_add(1);
+                    watch.next = Some(Instant::now() + retry_after(watch.failures));
+                    tracing::debug!(%error, "another computer did not tell what its Dosi writes");
+                }
+            }
+            self.dosi_output(out);
+        }
+        self.watch_dosi();
+    }
+
+    fn shows_dosi(&self) -> bool {
+        #[cfg(feature = "talk")]
+        if self.talk.is_open() {
+            return true;
+        }
+        self.on_screen()
+    }
+
+    pub(super) fn dosi_due(&self) -> Option<Instant> {
+        self.dosi_watch
+            .next
+            .filter(|_| !self.dosi_watch.asking && self.dosi.watched().is_some())
     }
 
     fn dosi_write(&self, record: DosiRecord) {
@@ -298,5 +416,23 @@ impl Runtime {
             }
             (None, None) => None,
         }
+    }
+}
+
+fn retry_after(failures: u32) -> Duration {
+    FIRST_RETRY
+        .saturating_mul(1_u32 << failures.saturating_sub(1).min(5))
+        .min(LAST_RETRY)
+}
+
+fn live_of(answer: Value) -> Result<(u64, Option<DosiLive>)> {
+    match EventBody::new(answer) {
+        Ok(EventBody::DosiResult {
+            live_version: Some(version),
+            live,
+            ..
+        }) => Ok((version, live)),
+        Ok(EventBody::DosiError { message, .. }) => Err(Error::Text(message)),
+        _ => Err(Error::Text(crate::protocol::other_version())),
     }
 }

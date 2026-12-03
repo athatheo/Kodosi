@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://updates.kodosi.com/download/macos"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Mac-c98566?style=for-the-badge&labelColor=2a211d" alt="下载 Mac 版 Kodosi"></a>
   <a href="https://updates.kodosi.com/download/linux"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Linux-c98566?style=for-the-badge&labelColor=2a211d" alt="下载 Linux 版 Kodosi"></a>
-  <a href="https://updates.kodosi.com/download/windows"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows-c98566?style=for-the-badge&labelColor=2a211d" alt="下载 Windows 版 Kodosi"></a>
+  <a href="https://kodosi.com/download#windows"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows-c98566?style=for-the-badge&labelColor=2a211d" alt="下载 Windows 版 Kodosi"></a>
   <a href="https://updates.kodosi.com/download/android"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Android-c98566?style=for-the-badge&labelColor=2a211d" alt="下载 Android 版 Kodosi"></a>
 </p>
 
@@ -64,7 +64,7 @@ Dosi 是专门统筹其他 Agent 的 Agent。它会检查你的各个会话，�
 
 你可以将正在运行的会话共享给好友，也可以把会话、聊天和任务整合到同一个项目中，供大家和各自的 Agent 一起协作。
 
-<p align="center"><img src="../media/project.webp" width="900" alt="一个包含共享会话以及人与 Agent 对话的项目。"></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="一个包含共享会话以及人与 Agent 聊天的项目。"></p>
 
 ### 私密且开放
 
@@ -77,7 +77,7 @@ Dosi 是专门统筹其他 Agent 的 Agent。它会检查你的各个会话，�
 | --- | --- | --- |
 | Mac | Apple silicon，macOS 26 或更高版本 | 打开磁盘映像，将 Kodosi 拖入“应用程序”文件夹，或运行 `brew install --cask johnkozaris/tap/kodosi`。应用支持自动更新。 |
 | Linux | x86-64，Ubuntu 24.04 或 Debian 13 及更高版本 | 安装 Debian 软件包。它会自动添加 Kodosi 的 apt 仓库，方便随系统更新同步升级 Kodosi。[最新版本](https://github.com/johnkozaris/Kodosi/releases/latest)页面还提供 Arch 软件包和便携压缩包。 |
-| Windows | x64，Windows 11 24H2 或更高版本 | 首次打开安装程序前，请以管理员身份将 [Kodosi 证书](https://updates.kodosi.com/windows/Kodosi.cer)添加到“本地计算机 › 受信任人”。应用支持自动更新。 |
+| Windows | x64，Windows 11 24H2 或更高版本 | 首次安装前，请先信任一次 Kodosi 的证书。所需的两条命令见[下载页面](https://kodosi.com/download#windows)（英文）。应用支持自动更新。 |
 | Android | ARM64，Android 15 或更高版本 | 在设备上下载并打开 APK，在 Android 弹出提示时允许安装。后续更新也采用相同方式安装。 |
 | iPhone 和 iPad | iOS 26 或更高版本 | 从源码为 [iPhone 和 iPad](../../clients/ios/README.md) 构建 Kodosi。 |
 

@@ -11,12 +11,12 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use super::{
-    AGENTS, DosiAgent, DosiBody, DosiComputer, DosiInstructions, DosiItem, DosiPage, DosiQueued,
-    DosiRecord, DosiSnapshot, DosiState, DosiTone, DosiToolStatus, SharedInstructions,
-    TOKEN_VARIABLE,
+    AGENTS, DosiAgent, DosiBody, DosiComputer, DosiInstructions, DosiItem, DosiLive, DosiLiveItem,
+    DosiPage, DosiQueued, DosiRecord, DosiSnapshot, DosiState, DosiTone, DosiToolStatus,
+    SharedInstructions, TOKEN_VARIABLE,
     adapters::{Adapter, Choice, Event},
     chat::{Account, Chat, Heard, Message, Output},
-    context, conversation, folder,
+    context, conversation, folder, live,
     process::{self, Child, Spawn},
     store::{ProviderConversation, Saved, Store},
 };
@@ -31,6 +31,9 @@ const FLUSH_DELAY: Duration = Duration::from_millis(80);
 const BEAT: Duration = Duration::from_mins(3);
 const MAX_QUEUED: usize = super::chat::MAX_WAITING;
 const MAX_CONVERSATIONS: usize = 8;
+const SPOKEN_EFFORT: &str = "low";
+const SPOKEN: &str = "(The person said the next message aloud, and a voice reads your answer to \
+    them: follow \"Talking by voice\".)";
 
 pub(crate) enum Run {
     Prepared {
@@ -128,6 +131,8 @@ struct Key {
     conversation: String,
     agent: Agent,
     account: String,
+    /// An agent's thinking is most of the wait for its first words.
+    spoken: bool,
 }
 
 impl Key {
@@ -158,7 +163,7 @@ pub(crate) struct Engine {
     turns: u64,
     queue: VecDeque<DosiQueued>,
     process: Option<Running>,
-    preparing: Option<(u64, Key, String, String)>,
+    preparing: Option<(u64, Key, Option<String>, String)>,
     processes: u64,
     notes: Vec<String>,
     wake: bool,
@@ -166,6 +171,7 @@ pub(crate) struct Engine {
     edited: bool,
     restart: bool,
     dirty: Vec<String>,
+    told: live::Book,
 }
 
 impl Engine {
@@ -194,6 +200,7 @@ impl Engine {
             edited: store.instructions().is_some(),
             restart: false,
             dirty: Vec::new(),
+            told: live::Book::default(),
             store,
         };
         (engine, receiver)
@@ -305,6 +312,7 @@ impl Engine {
             setup: AgentChoice {
                 agent: self.agent(),
                 picks: AGENTS.map(|agent| self.saved.setup.pick(agent)).to_vec(),
+                view_chosen: false,
             },
             agents: self.agents.clone(),
             instructions_edited: self.edited,
@@ -319,6 +327,68 @@ impl Engine {
             last: self.chat.last(),
         };
         json!({"type":"dosi.snapshot","dosi":snapshot})
+    }
+
+    fn unfinished(&self) -> Option<DosiLive> {
+        let conversation = self
+            .chat
+            .conversation()
+            .filter(|_| self.phase != Phase::Idle)?;
+        Some(DosiLive {
+            turn: conversation.turn()?.to_owned(),
+            items: conversation
+                .unfinished()
+                .into_iter()
+                .map(|item| DosiLiveItem { item, from: None })
+                .collect(),
+        })
+    }
+
+    pub(crate) fn live_version(&mut self) -> u64 {
+        let live = self.unfinished();
+        self.told.note(live.as_ref())
+    }
+
+    pub(crate) fn live_since(&mut self, after: Option<u64>) -> (u64, Option<DosiLive>) {
+        let live = self.unfinished();
+        let version = self.told.note(live.as_ref());
+        let news = live
+            .filter(|_| after != Some(version))
+            .map(|live| self.told.since(after, live));
+        (version, news)
+    }
+
+    pub(crate) fn watched(&self) -> Option<(String, String)> {
+        self.chat.watched()
+    }
+
+    #[cfg(feature = "talk")]
+    pub(crate) fn conversation(&self) -> Option<String> {
+        self.chat.conversation().map(|open| open.id.clone())
+    }
+
+    #[cfg(feature = "talk")]
+    pub(crate) fn works_on(&self, turn: &str) -> bool {
+        let here = self.phase != Phase::Idle
+            && self
+                .chat
+                .conversation()
+                .is_some_and(|conversation| conversation.turn() == Some(turn));
+        here || self.chat.works_on(turn)
+    }
+
+    #[cfg(feature = "talk")]
+    pub(crate) fn awaits(&self, turn: &str) -> bool {
+        self.works_on(turn) || self.chat.awaits(turn)
+    }
+
+    #[cfg(feature = "talk")]
+    pub(crate) fn take_back_turn(&mut self, turn: &str, out: &mut Output) -> Option<String> {
+        self.chat.take_back_turn(turn, out)
+    }
+
+    pub(crate) fn live(&mut self, live: DosiLive, out: &mut Output) -> bool {
+        self.chat.live(live, out)
     }
 
     fn save(&self) {
@@ -336,11 +406,12 @@ impl Engine {
         text: &str,
         context: Option<String>,
         computer: Option<DosiComputer>,
+        spoken: bool,
         out: &mut Output,
     ) -> Result<()> {
         let text = text.trim();
         if let Some(computer) = computer.filter(|computer| computer.device != self.chat.device()) {
-            return self.chat.ask(text, context, computer, out);
+            return self.chat.ask(text, context, computer, spoken, out);
         }
         if !self.saved.on {
             return Err(Error::Refused(text!(
@@ -359,19 +430,23 @@ impl Engine {
             self.queue.push_back(DosiQueued {
                 id: Uuid::now_v7().to_string(),
                 text: text.to_owned(),
+                spoken,
             });
             out.snapshot = true;
             return Ok(());
         }
-        let message = self.compose(text, context);
-        self.begin(None, Some(text), message, out);
+        let message = self.compose(text, context, spoken);
+        self.begin(None, Some(text), message, spoken, out);
         Ok(())
     }
 
-    fn compose(&mut self, text: &str, context: Option<String>) -> String {
+    fn compose(&mut self, text: &str, context: Option<String>, spoken: bool) -> String {
         self.wake = false;
         let mut parts = std::mem::take(&mut self.notes);
         parts.extend(context);
+        if spoken {
+            parts.push(SPOKEN.to_owned());
+        }
         parts.push(text.to_owned());
         parts.join("\n\n")
     }
@@ -381,22 +456,26 @@ impl Engine {
             if self.saved.on
                 && let Some(next) = self.queue.pop_front()
             {
-                let message = self.compose(&next.text, None);
-                self.begin(None, Some(&next.text), message, out);
+                let message = self.compose(&next.text, None, next.spoken);
+                self.begin(None, Some(&next.text), message, next.spoken, out);
             } else if let Some(ask) = self.chat.asked_here() {
-                let (turn, text, context) =
-                    (ask.turn.clone(), ask.text.clone(), ask.context.clone());
+                let (turn, text, context, spoken) = (
+                    ask.turn.clone(),
+                    ask.text.clone(),
+                    ask.context.clone(),
+                    ask.spoken,
+                );
                 self.chat.take(&turn);
                 if let Some(reason) = self.refusal() {
                     self.refuse(&turn, &reason, out);
                     continue;
                 }
-                let message = self.compose(&text, context);
-                self.begin(Some(turn), None, message, out);
+                let message = self.compose(&text, context, spoken);
+                self.begin(Some(turn), None, message, spoken, out);
             } else if self.saved.on && self.wake {
                 self.wake = false;
                 let message = std::mem::take(&mut self.notes).join("\n\n");
-                self.begin(None, None, message, out);
+                self.begin(None, None, message, false, out);
             }
             return;
         }
@@ -457,6 +536,7 @@ impl Engine {
         turn: Option<String>,
         person: Option<&str>,
         text: String,
+        spoken: bool,
         out: &mut Output,
     ) {
         let Some(agent) = self.agent().filter(|_| self.saved.on) else {
@@ -490,6 +570,7 @@ impl Engine {
             conversation: id,
             agent,
             account: self.account(agent),
+            spoken,
         };
         let message = self.message(&key, &text);
         let reused = self.process.as_ref().is_some_and(|running| {
@@ -506,7 +587,40 @@ impl Engine {
             }
         } else {
             self.end_process();
-            self.launch(key, message, text, out);
+            self.launch(key, Some(message), text, out);
+        }
+    }
+
+    pub(crate) fn warm(&mut self, conversation: &str, out: &mut Output) {
+        if !self.free() || self.preparing.is_some() {
+            return;
+        }
+        let Some(agent) = self.agent().filter(|_| self.saved.on) else {
+            return;
+        };
+        let key = Key {
+            conversation: conversation.to_owned(),
+            agent,
+            account: self.account(agent),
+            spoken: true,
+        };
+        let keeps = Adapter::new(agent).is_some_and(|adapter| !adapter.per_turn());
+        let open = self
+            .chat
+            .conversation()
+            .is_some_and(|open| open.id == conversation);
+        let known = self
+            .saved
+            .conversations
+            .iter()
+            .any(|saved| key.matches(saved) && saved.native_conversation_id.is_some());
+        let waits = self
+            .process
+            .as_ref()
+            .is_some_and(|running| running.key == key);
+        if keeps && open && known && !waits {
+            self.end_process();
+            self.launch(key, None, String::new(), out);
         }
     }
 
@@ -572,7 +686,7 @@ impl Engine {
         )
     }
 
-    fn launch(&mut self, key: Key, message: String, text: String, out: &mut Output) {
+    fn launch(&mut self, key: Key, message: Option<String>, text: String, out: &mut Output) {
         if let Err(error) = folder::prepare(&self.folder, &self.instructions()) {
             self.finish(
                 true,
@@ -601,7 +715,7 @@ impl Engine {
         &mut self,
         runner: agents::Runner,
         key: Key,
-        message: &str,
+        message: Option<&str>,
         text: String,
         out: &mut Output,
     ) {
@@ -634,9 +748,13 @@ impl Engine {
                 conversation: conversation_id.as_deref(),
                 resume: resuming,
                 model: pick.model.as_deref(),
-                effort: pick.effort.as_deref(),
+                effort: if key.spoken {
+                    Some(SPOKEN_EFFORT)
+                } else {
+                    pick.effort.as_deref()
+                },
             },
-            message,
+            message.unwrap_or_default(),
         );
         let mut variables = runner
             .variables
@@ -671,8 +789,18 @@ impl Engine {
         );
         match spawned {
             Ok(child) => {
-                if let Some(line) = adapter.message(message) {
-                    child.write(line);
+                match message.map(|message| adapter.message(message)) {
+                    Some(Some(line)) => {
+                        child.write(line);
+                    }
+                    Some(None) => {}
+                    None => self.later(
+                        IDLE_LIFE,
+                        Run::Idle {
+                            process: child.id,
+                            turns: self.turns,
+                        },
+                    ),
                 }
                 self.process = Some(Running {
                     child,
@@ -790,11 +918,16 @@ impl Engine {
         let Some((_, key, message, text)) = self.preparing.take() else {
             return;
         };
-        if self.phase != Phase::Working {
+        let wanted = if message.is_some() {
+            Phase::Working
+        } else {
+            Phase::Idle
+        };
+        if self.phase != wanted {
             return;
         }
         match result {
-            Ok(runner) => self.start(runner, key, &message, text, out),
+            Ok(runner) => self.start(runner, key, message.as_deref(), text, out),
             Err(error) => self.finish(true, Some(error), out),
         }
     }
@@ -1012,7 +1145,7 @@ impl Engine {
                 saved.native_conversation_id = None;
             }
             let message = self.message(&running.key, &running.text);
-            self.launch(running.key, message, running.text, out);
+            self.launch(running.key, Some(message), running.text, out);
             return;
         }
         match running.adapter.ended() {
@@ -1204,6 +1337,9 @@ impl Engine {
         let agent = match change {
             AgentChoiceChange::Tab { agent } => *agent,
             AgentChoiceChange::Pick(pick) => Some(pick.agent),
+            AgentChoiceChange::View { .. } => {
+                return Err(Error::Invalid("Dosi has no terminal to open.".to_owned()));
+            }
         };
         if agent.is_some_and(|agent| !AGENTS.contains(&agent)) {
             return Err(Error::Refused(text!("Dosi cannot run on that agent.")));
@@ -1267,6 +1403,10 @@ impl Engine {
 
     pub(crate) fn nudge(&mut self, sequence: Option<u64>, out: &mut Output) {
         self.chat.nudge(sequence, out);
+    }
+
+    pub(crate) fn retry_now(&mut self, out: &mut Output) {
+        self.chat.retry_now(out);
     }
 
     fn end_process(&mut self) {

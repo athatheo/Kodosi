@@ -1,13 +1,13 @@
 use std::{
     collections::HashMap,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 
 use serde_json::{Value, json};
 use tokio::{
-    io::AsyncReadExt as _,
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
     sync::{Semaphore, mpsc, oneshot, watch},
 };
 use tokio_util::sync::CancellationToken;
@@ -20,7 +20,7 @@ use super::{
 };
 
 const ROLE: &str = "agents";
-/// Long-poll timeout; kept below the agent link client's 30-second request timeout.
+/// The agents' link clients time out a request after 30 seconds.
 const HOLD: Duration = Duration::from_secs(20);
 const MOST_CONNECTIONS: usize = 256;
 const MOST_EVENTS: usize = 4096;
@@ -32,7 +32,6 @@ type Variables = Vec<(&'static str, String)>;
 
 pub(crate) struct SessionChat {
     pub(crate) handle: ChatHandle,
-    /// Environment variables passed to the terminal so agents know where to report.
     pub(crate) variables: Variables,
 }
 
@@ -40,7 +39,7 @@ impl SessionChat {
     #[cfg(test)]
     pub(crate) fn alone() -> Self {
         Self {
-            handle: ChatHandle::spawn(String::new(), None, None),
+            handle: ChatHandle::spawn(String::new(), None, None, None),
             variables: Vec::new(),
         }
     }
@@ -50,7 +49,6 @@ impl SessionChat {
 pub(crate) struct Links {
     rooms: Rooms,
     peers: Arc<watch::Sender<Peers>>,
-    /// The folder of the pictures that the sessions of this computer keep.
     pictures: Option<Arc<Path>>,
     addresses: Arc<[(&'static str, String)]>,
     codex: Option<CodexAddresses>,
@@ -67,7 +65,15 @@ impl Links {
     pub(crate) async fn serve(root: &Path) -> Self {
         let rooms = Rooms::default();
         let stop = CancellationToken::new();
-        let (addresses, codex) = match listen(root, Arc::clone(&rooms), stop.clone()).await {
+        let pictures: Arc<Path> = crate::terminal::pictures_root(root).into();
+        let (addresses, codex) = match listen(
+            root,
+            Arc::clone(&rooms),
+            Arc::clone(&pictures),
+            stop.clone(),
+        )
+        .await
+        {
             Ok((addresses, namespace)) => (addresses, CodexAddresses::new(namespace, &stop)),
             Err(error) => {
                 tracing::warn!(%error, "agents cannot report to the chats of their sessions");
@@ -77,7 +83,7 @@ impl Links {
         Self {
             rooms,
             peers: Arc::new(watch::Sender::new(Peers::default())),
-            pictures: Some(crate::terminal::pictures_root(root).into()),
+            pictures: Some(pictures),
             addresses: addresses.into(),
             codex,
             _served: Arc::new(stop.drop_guard()),
@@ -97,13 +103,16 @@ impl Links {
         }
     }
 
-    pub(crate) fn room(&self, session: Uuid) -> SessionChat {
+    pub(crate) fn room(&self, session: Uuid, files: PathBuf) -> SessionChat {
+        let pictures = self
+            .pictures
+            .as_ref()
+            .map(|pictures| pictures.join(session.to_string()));
         let handle = ChatHandle::spawn(
             session.to_string(),
             Some(self.peers.subscribe()),
-            self.pictures
-                .as_ref()
-                .map(|pictures| pictures.join(session.to_string())),
+            Some(files),
+            pictures.clone(),
         );
         {
             let mut rooms = self.rooms.lock().unwrap_or_else(PoisonError::into_inner);
@@ -113,7 +122,7 @@ impl Links {
         let codex = self
             .codex
             .as_ref()
-            .and_then(|codex| codex.serve(session, &handle))
+            .and_then(|codex| codex.serve(session, &handle, pictures))
             .map(|address| (super::CODEX_VARIABLE, address));
         SessionChat {
             variables: self.addresses.iter().cloned().chain(codex).collect(),
@@ -121,8 +130,6 @@ impl Links {
         }
     }
 
-    /// Gives the chat of each session the agents that its agent can reach: those of the other
-    /// sessions that this computer lists.
     pub(crate) fn reach(&self, peers: Vec<Peer>) {
         self.peers.send_if_modified(|known| {
             let changed = **known != peers;
@@ -133,7 +140,6 @@ impl Links {
         });
     }
 
-    /// Returns the common address prefix shared by all per-session Codex servers.
     pub(crate) fn codex_servers(&self) -> Option<String> {
         let folder = kodosi_os::ipc::private_dir(&self.codex.as_ref()?.namespace).ok()?;
         super::codex_link::address(&folder.join(super::codex_link::NAME))
@@ -141,8 +147,6 @@ impl Links {
 }
 
 impl CodexAddresses {
-    /// Probes once with a dummy UUID to verify socket paths fit within OS path-length limits,
-    /// since every session produces endpoints of the same length.
     fn new(namespace: Arc<str>, stop: &CancellationToken) -> Option<Self> {
         Self::endpoints(&namespace, Uuid::max())?;
         Some(Self {
@@ -151,7 +155,7 @@ impl CodexAddresses {
         })
     }
 
-    fn serve(&self, session: Uuid, chat: &ChatHandle) -> Option<String> {
+    fn serve(&self, session: Uuid, chat: &ChatHandle, pictures: Option<PathBuf>) -> Option<String> {
         let (endpoint, server) = Self::endpoints(&self.namespace, session)?;
         let address = super::codex_link::address(endpoint.address())?;
         tokio::spawn(super::codex_link::serve(
@@ -160,13 +164,11 @@ impl CodexAddresses {
             chat.jobs(),
             chat.linked(),
             self.stop.clone(),
+            pictures,
         ));
         Some(address)
     }
 
-    /// Returns the proxy and server socket endpoints for a session's Codex server.
-    /// Uses the trailing 16 hex chars of the UUID v7 (the random suffix) to stay within
-    /// Unix socket path length limits.
     fn endpoints(
         namespace: &str,
         session: Uuid,
@@ -184,6 +186,7 @@ impl CodexAddresses {
 async fn listen(
     root: &Path,
     rooms: Rooms,
+    pictures: Arc<Path>,
     stop: CancellationToken,
 ) -> std::io::Result<(Variables, Arc<str>)> {
     let root = kodosi_os::fs::canonicalize(root)?;
@@ -200,13 +203,12 @@ async fn listen(
         tokio::spawn(accept(
             listener,
             Arc::clone(&rooms),
+            Arc::clone(&pictures),
             Arc::clone(&slots),
             stop.clone(),
         ));
         addresses.push((variable, address));
     }
-    // Binding succeeded, so this host owns the namespace and any remaining Codex servers are
-    // orphans from a previous host.
     #[cfg(unix)]
     if let Ok(folder) = kodosi_os::ipc::private_dir(&namespace) {
         super::codex_link::end_left_servers(&folder).await;
@@ -214,8 +216,6 @@ async fn listen(
     Ok((addresses, namespace.into()))
 }
 
-/// Claude Code's link uses a Unix socket file, while Node-based links on Windows require
-/// a named pipe for local IPC.
 fn endpoints(namespace: &str) -> std::io::Result<Vec<(&'static str, kodosi_os::ipc::Endpoint)>> {
     let mut endpoints = vec![(
         super::LINK_VARIABLE,
@@ -233,6 +233,7 @@ fn endpoints(namespace: &str) -> std::io::Result<Vec<(&'static str, kodosi_os::i
 async fn accept(
     mut listener: kodosi_os::ipc::Listener,
     rooms: Rooms,
+    pictures: Arc<Path>,
     slots: Arc<Semaphore>,
     stop: CancellationToken,
 ) {
@@ -250,22 +251,23 @@ async fn accept(
         let Ok(slot) = Arc::clone(&slots).try_acquire_owned() else {
             continue;
         };
-        let (rooms, stop) = (Arc::clone(&rooms), stop.clone());
+        let (rooms, pictures, stop) = (Arc::clone(&rooms), Arc::clone(&pictures), stop.clone());
         tokio::spawn(async move {
             let _slot = slot;
             tokio::select! {
                 () = stop.cancelled() => {}
-                () = connection(stream, rooms) => {}
+                () = connection(stream, rooms, pictures) => {}
             }
         });
     }
 }
 
-async fn connection(mut stream: kodosi_os::ipc::Stream, rooms: Rooms) {
+async fn connection(mut stream: kodosi_os::ipc::Stream, rooms: Rooms, pictures: Arc<Path>) {
     let peer = stream.peer_pid();
     let mut kept = Vec::new();
     while let Ok(Some(request)) = http::read(&mut stream, &mut kept).await {
-        let Some((status, body)) = respond(&mut stream, &mut kept, &rooms, peer, request).await
+        let Some((status, body)) =
+            respond(&mut stream, &mut kept, &rooms, &pictures, peer, request).await
         else {
             return;
         };
@@ -279,11 +281,11 @@ async fn connection(mut stream: kodosi_os::ipc::Stream, rooms: Rooms) {
     }
 }
 
-/// Handles one HTTP request, returning `None` if the peer disconnected while waiting.
 async fn respond(
     stream: &mut kodosi_os::ipc::Stream,
     kept: &mut Vec<u8>,
     rooms: &Rooms,
+    pictures: &Path,
     peer: Option<u32>,
     request: http::Request,
 ) -> Option<(u16, Option<Value>)> {
@@ -299,13 +301,12 @@ async fn respond(
             .filter(|name| !name.is_empty() && name.len() <= MOST_NAME)
             .map(str::to_owned)
     };
-    let room = name("terminal")
-        .and_then(|session| Uuid::parse_str(&session).ok())
-        .and_then(|session| {
-            let rooms = rooms.lock().unwrap_or_else(PoisonError::into_inner);
-            rooms.get(&session).and_then(mpsc::WeakSender::upgrade)
-        });
-    let (Some(room), Some(link)) = (room, name("link")) else {
+    let session = name("terminal").and_then(|session| Uuid::parse_str(&session).ok());
+    let room = session.and_then(|session| {
+        let rooms = rooms.lock().unwrap_or_else(PoisonError::into_inner);
+        rooms.get(&session).and_then(mpsc::WeakSender::upgrade)
+    });
+    let (Some(session), Some(room), Some(link)) = (session, room, name("link")) else {
         return Some((404, None));
     };
     Some(match request.path.as_str() {
@@ -315,6 +316,15 @@ async fn respond(
             };
             events.truncate(MOST_EVENTS);
             started_with(&mut events, peer);
+            if events.iter().any(super::pictures::carries) {
+                let folder = pictures.join(session.to_string());
+                events = tokio::task::spawn_blocking(move || {
+                    super::pictures::take(&mut events, &folder);
+                    events
+                })
+                .await
+                .unwrap_or_default();
+            }
             let (reply, heard) = oneshot::channel();
             let job = Job::Events {
                 link,
@@ -330,6 +340,17 @@ async fn respond(
                 (204, None)
             } else {
                 (410, None)
+            }
+        }
+        "/v1/conversation" => {
+            let job = Job::AppShows {
+                conversation: name("conversation"),
+                process_session: peer.and_then(process_session_of),
+            };
+            if room.send(job).await.is_ok() {
+                (204, None)
+            } else {
+                (404, None)
             }
         }
         "/v1/ask" => {
@@ -369,6 +390,31 @@ async fn respond(
     })
 }
 
+pub(crate) async fn report_shown(session: &str, conversation: &str) {
+    const REPORT_TIME: Duration = Duration::from_secs(1);
+    let Some(socket) = std::env::var_os(super::LINK_VARIABLE) else {
+        return;
+    };
+    let body = json!({
+        "v": claude::VERSION,
+        "terminal": session,
+        "link": "title",
+        "conversation": conversation,
+    })
+    .to_string();
+    let request = format!(
+        "POST /v1/conversation HTTP/1.1\r\nhost: kodosi\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let sent = async {
+        let mut stream = kodosi_os::ipc::connect_file(Path::new(&socket)).await?;
+        stream.write_all(request.as_bytes()).await?;
+        stream.flush().await?;
+        stream.read(&mut [0; 64]).await
+    };
+    drop(tokio::time::timeout(REPORT_TIME, sent).await);
+}
+
 #[cfg(unix)]
 fn process_session_of(pid: u32) -> Option<u32> {
     kodosi_pty::process_session(pid)
@@ -379,8 +425,6 @@ const fn process_session_of(_pid: u32) -> Option<u32> {
     None
 }
 
-/// Attaches the peer process's launch arguments to its `hello` event. Some session settings,
-/// such as Claude Code's permission flags, appear only on the command line and nowhere else.
 fn started_with(events: &mut [Value], peer: Option<u32>) {
     let Some(hello) = events
         .iter_mut()
@@ -393,9 +437,6 @@ fn started_with(events: &mut [Value], peer: Option<u32>) {
     }
 }
 
-/// Waits up to `HOLD` for `answer` while monitoring `stream` for peer disconnect.
-/// Returns `Some(Some(val))` on reply, `Some(None)` on timeout or dropped channel,
-/// and `None` if the peer closed the connection or exceeded `MOST_KEPT`.
 async fn wait<T>(
     stream: &mut kodosi_os::ipc::Stream,
     kept: &mut Vec<u8>,

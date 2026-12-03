@@ -19,17 +19,16 @@ Item {
     readonly property var models: launcher ? launcher.models[agent] || null : null
     readonly property string model: facts.model || ""
     readonly property string modelName: Models.Chats.modelName(model, models || ({}))
-    readonly property var levels: {
-        const offer = models ? models.models || [] : []
-        const allowed = (offer.find(option => option.id === model) || {}).efforts || []
-        return (models ? models.efforts || [] : []).filter(option => allowed.length === 0 || allowed.includes(option.id))
-    }
+    readonly property var levels: models ? Models.Launcher.efforts(models, model) : []
     readonly property int level: levels.findIndex(option => option.id === facts.effort)
     readonly property string effortWords: level >= 0 ? Models.DesktopSettings.effortLabel(facts.effort) : facts.effort || ""
     readonly property string modeWords: (facts.mode || "").length > 0 ? facts.modeLabel || "" : ""
     readonly property bool context: facts.context !== undefined
     readonly property var limit: facts.limit || null
-    readonly property bool useShown: context || limit !== null || (facts.cost || "").length > 0
+    readonly property var credits: facts.credits || null
+    readonly property string creditsWords: credits ? qsTr("AI credits: %1").arg(credits.spent) : ""
+    readonly property string spentWords: (facts.cost || "").length > 0 ? facts.cost : creditsWords
+    readonly property bool useShown: context || limit !== null || spentWords.length > 0
     readonly property real modelWords: modeWords.length > 0 ? modeLabel.wordWidth : 0
     readonly property real useWords: useShown ? (context ? contextWords.implicitWidth - contextPercent.implicitWidth : 0)
         + (limit ? limitWords.implicitWidth - limitPercent.implicitWidth : 0) : 0
@@ -189,8 +188,6 @@ Item {
             ink: face.ink
         }
     }
-    // A fact that opens something: quiet words on the composer's own face, which rise as a key
-    // under the pointer, under a press and while what the key opens shows.
     component FactKey: AbstractButton {
         id: key
 
@@ -420,7 +417,8 @@ Item {
                     objectName: "chat.usage.key"
                     Accessible.name: qsTr("Usage")
                     Accessible.description: [root.context ? qsTr("Context: %1% used").arg(root.facts.context) : "",
-                        root.limit ? root.limit.spoken || "" : "", root.facts.cost || ""].filter(part => part.length > 0).join(", ")
+                        root.limit ? root.limit.spoken || "" : "", root.context || root.limit !== null ? root.facts.cost || "" : root.spentWords]
+                        .filter(part => part.length > 0).join(", ")
                     ToolTip.visible: hovered && !usage.visible
                     ToolTip.text: qsTr("Usage")
                     marks: Row {
@@ -502,7 +500,7 @@ Item {
                         PlainLabel {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: !root.context && root.limit === null
-                            text: root.facts.cost || ""
+                            text: root.spentWords
                             color: usageKey.ink
                             font.pixelSize: KodosiTheme.fontFootnote
                             font.weight: Font.Medium
@@ -564,6 +562,44 @@ Item {
                                         size: 22
                                         look: root.look
                                         Accessible.ignored: true
+                                    }
+                                }
+                            }
+                            UsageLine {
+                                id: creditsLine
+
+                                readonly property bool limited: root.credits?.limit !== undefined
+
+                                visible: root.credits !== null
+                                title: root.creditsWords
+                                detail: limited ? qsTr("Limit for this conversation: %1").arg(root.credits.limit) : qsTr("This conversation")
+                                look: root.look
+
+                                UsageRing {
+                                    anchors.centerIn: parent
+                                    visible: creditsLine.limited
+                                    width: 20
+                                    height: 20
+                                    lineWidth: 2.5
+                                    look: root.look
+                                    limit: creditsLine.limited ? root.credits : null
+                                }
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    visible: !creditsLine.limited
+                                    width: 18
+                                    height: 18
+                                    radius: 9
+                                    color: "transparent"
+                                    border.width: 1.5
+                                    border.color: root.look.inkMuted
+
+                                    KIcon {
+                                        anchors.centerIn: parent
+                                        width: KodosiTheme.scaled(12)
+                                        height: KodosiTheme.scaled(12)
+                                        name: "cost"
+                                        color: root.look.inkMuted
                                     }
                                 }
                             }
@@ -647,7 +683,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         width: KodosiTheme.scaled(13)
                         height: KodosiTheme.scaled(13)
-                        name: "refresh"
+                        name: "sync"
                         color: root.look.inkMuted
                     }
                     PlainLabel {

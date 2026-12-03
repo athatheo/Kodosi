@@ -2,6 +2,7 @@
 
 #include "presentation/DesktopSettings.hpp"
 
+#include <QAction>
 #include <QIcon>
 #include <QMenu>
 #include <QSystemTrayIcon>
@@ -16,6 +17,8 @@ DesktopTray::DesktopTray(DesktopSettings& settings, QObject* parent)
         return;
     m_menu = std::make_unique<QMenu>();
     m_menu->addAction(tr("Open Kodosi"), this, &DesktopTray::openRequested);
+    m_notesAction = m_menu->addAction(tr("My notes"), this, &DesktopTray::notesRequested);
+    m_notesAction->setVisible(m_notesOffered);
     m_menu->addSeparator();
     m_menu->addAction(tr("Quit Kodosi"), this, &DesktopTray::quitRequested);
     m_icon = std::make_unique<QSystemTrayIcon>(QIcon(QStringLiteral(":/kodosi/kodosi-tray.svg")));
@@ -31,18 +34,19 @@ DesktopTray::DesktopTray(DesktopSettings& settings, QObject* parent)
 
 DesktopTray::~DesktopTray() = default;
 
+void DesktopTray::setNotesOffered(bool value)
+{
+    if (m_notesOffered == value)
+        return;
+    m_notesOffered = value;
+    if (m_notesAction)
+        m_notesAction->setVisible(value);
+    emit notesOfferedChanged();
+}
+
 void DesktopTray::follow()
 {
     m_icon->setVisible(m_settings.keepRunning());
-}
-
-void DesktopTray::noteHidden()
-{
-    if (!m_icon || !m_icon->isVisible() || m_settings.closeHintShown())
-        return;
-    m_settings.setCloseHintShown();
-    m_icon->showMessage(tr("Kodosi keeps running"),
-        tr("Your sessions keep running. Open or quit Kodosi from the system tray."), m_icon->icon(), 8000);
 }
 
 }

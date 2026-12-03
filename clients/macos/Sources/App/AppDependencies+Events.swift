@@ -7,6 +7,7 @@ import KodosiTerminalSessions
 struct VisibleReport: Equatable {
     var sessionIds: [String]
     var watching: Bool
+    var onScreen: Bool
 }
 
 extension AppDependencies {
@@ -32,8 +33,7 @@ extension AppDependencies {
             dosi.reset()
             projects.reset(userId: event.accountUserId); projectWorkspaces.removeAll()
             approvals.reset()
-            notes.release()
-            freshTerminals.removeAll(); reportedVisible = nil
+            reportedVisible = nil
             activationTasks.values.forEach { $0.cancel() }; activationTasks.removeAll()
             accountKnown = true
             accountEpoch = event.accountEpoch
@@ -44,6 +44,11 @@ extension AppDependencies {
     }
 
     func receive(_ event: RuntimeEvent) throws {
+        // The notebook is of this computer, so its events come whatever the sign-in does.
+        if event.type.hasPrefix("notes.") {
+            notes.receive(event)
+            return
+        }
         guard acceptAccount(event) else { return }
         let delivery = commandSink.receive(event)
         if event.type.hasSuffix(".error") {
@@ -62,7 +67,6 @@ extension AppDependencies {
         case "project", "projects": try receiveProject(event)
         case "dosi": try receiveDosi(event)
         case "sharing": try approvals.receive(event)
-        case "notes": notes.receive(event)
         case "term", "session", "document": receiveTerminal(event)
         default: break
         }
@@ -78,7 +82,6 @@ extension AppDependencies {
         if workbench.selectedProjectId != nil {
             workbench.selectedProjectId = nil
         }
-        notes.release()
     }
 
     private func receiveDosi(_ event: RuntimeEvent) throws {
@@ -123,8 +126,8 @@ extension AppDependencies {
             activateSession(id)
             return
         }
-        if event.type == "session.picture" {
-            terminalManager.receivePicture(event)
+        if event.type == "session.file" {
+            terminalManager.receiveFile(event)
             return
         }
         guard let cue = event.string("cue").flatMap(SessionNotifications.Cue.init) else { return }
@@ -137,7 +140,7 @@ extension AppDependencies {
               let incarnation = event.string("runtimeIncarnationId"),
               let current = session(id), current.kind == .local, current.incarnationId == incarnation
         else { return }
-        sessionNotifications.post(title: event.string("title"), body: event.string("body"), session: current, cue: cue)
+        sessionNotifications.post(heading: event.string("title"), body: event.string("body"), session: current, cue: cue)
     }
 
     func showWindow() {
@@ -145,10 +148,12 @@ extension AppDependencies {
         bringToFront()
     }
 
-    /// An agent can ask Kodosi to show something while the person works in another app, so Kodosi
-    /// comes forward only when it is already in front, and otherwise bounces its Dock icon.
+    var atWorkbench: Bool {
+        isFront() && !notesFront
+    }
+
     private func showAsked() {
-        if isFront() {
+        if atWorkbench {
             showWindow()
         } else {
             askAttention()
@@ -165,14 +170,11 @@ extension AppDependencies {
         workbench.sharingSessionId = nil
         workbench.reporting = nil
         workbench.blocking = nil
-        notes.lower()
         workbench.section = .sessions
         notified = (session, .now + .seconds(30))
         showNotifiedSession()
     }
 
-    /// Keeps a clicked notification pending briefly because cold-launch clicks arrive before
-    /// `sessions.snapshot` and restored sessions come back under a new ID.
     private func showNotifiedSession() {
         guard let notified else { return }
         guard ContinuousClock.now < notified.until else {
@@ -238,7 +240,6 @@ extension AppDependencies {
             consumeDeepLink()
         case "auth.required":
             askRestore()
-            notes.release()
             commandSink.perform("session.list")
         case "auth.restoring":
             askRestore()
@@ -273,7 +274,6 @@ extension AppDependencies {
         let previous = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
         sessions = received
         canvas.observe(received)
-        freshTerminals.formIntersection(received.map(\.id))
         sessionNotifications.reconcile(sessions: received, accountEpoch: accountEpoch)
         for value in received {
             if let old = previous[value.id], old.incarnationId != value.incarnationId {
@@ -313,11 +313,12 @@ extension AppDependencies {
     }
 
     func reportVisible() {
-        let report = VisibleReport(sessionIds: shownSessionIds, watching: isFront())
+        let report = VisibleReport(sessionIds: shownSessionIds, watching: atWorkbench, onScreen: windowShown())
         guard report != reportedVisible, commandSink.transport != nil else { return }
         reportedVisible = report
         commandSink.perform("session.visible", [
             "sessionIds": .array(report.sessionIds.map(JSONValue.string)), "watching": .bool(report.watching),
+            "onScreen": .bool(report.onScreen),
         ])
     }
 
@@ -354,15 +355,12 @@ extension AppDependencies {
             case .changed: !open && settings.opensCanvas && !canvas.isShut(id)
             }
             guard opens else { continue }
-            // Agent-triggered reveals are not local user actions, so call `reveal` (not `open`)
-            // to avoid taking browser viewport sizing from whichever device is actively using it.
             canvas.reveal(news.shown, in: session)
             showCanvas(id)
             open = true
         }
     }
 
-    /// A person asked for something that the canvas of a terminal shows, as with a link in its chat.
     func openCanvas(_ shown: CanvasShown, of session: RuntimeSession) {
         canvas.open(shown, in: session)
         showCanvas(session.id)

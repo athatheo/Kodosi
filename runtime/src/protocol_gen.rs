@@ -310,7 +310,7 @@ fn invalid(message: impl Into<String>) -> Error {
 fn rendered() -> Result<String> {
     let value = json!({
         "protocolVersion":protocol::VERSION,
-        "ffiAbiVersion":13,
+        "ffiAbiVersion":15,
         "commands":schema::<protocol::CommandEnvelope>(Direction::Input)?,
         "events":shape::<protocol::Event>()?,
         "chat":{"pipe":kodosi_runtime::chat::CHAT_PIPE,"frames":shape::<kodosi_runtime::chat::ChatFrame>()?,"requests":schema::<kodosi_runtime::chat::ChatRequest>(Direction::Input)?},
@@ -482,6 +482,7 @@ mod tests {
                 ("path", json!(DIRECTORY)),
                 ("paths", json!([DIRECTORY])),
                 ("pictures", json!([DIRECTORY])),
+                ("files", json!([DIRECTORY])),
                 ("folder", json!(DIRECTORY)),
                 ("address", json!("https://example.com")),
                 ("worktrees", json!(WORKTREES)),
@@ -505,6 +506,9 @@ mod tests {
             }
             if object["type"] == "push.register" {
                 object["token"] = json!("ab".repeat(32));
+            }
+            if object["type"] == "chat.picture" {
+                object["name"] = json!("picture-0123456789abcdef.png");
             }
             let command: protocol::CommandEnvelope = serde_json::from_value(value.clone())
                 .unwrap_or_else(|error| panic!("{value}: {error}"));

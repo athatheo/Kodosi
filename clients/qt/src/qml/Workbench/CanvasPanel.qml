@@ -30,7 +30,6 @@ Item {
         ? current.key + "\n" + current.item.revision : ""
     readonly property bool local: session.kind === "local"
     readonly property bool hostOffline: session.kind === "remote" && session.status === "offline"
-    // Whether the person at the computer shares its screen, which stays on the canvas while not.
     readonly property bool screenShared: !!canvas && !!canvas.screen && canvas.screen.shared === true
     readonly property bool agent: Models.DesktopSettings.agentOf(session.program || "") !== "shell"
     property string readyKey: ""
@@ -128,8 +127,6 @@ Item {
     Accessible.name: qsTr("Canvas of %1").arg(session.name || qsTr("Session"))
 
     onLoadKeyChanged: load()
-    // Defer updates because onCurrentKeyChanged runs before dependent bindings (e.g. current,
-    // documentView) re-evaluate for the new key.
     onCurrentKeyChanged: {
         Qt.callLater(placeDocument);
         Qt.callLater(renewView);
@@ -147,21 +144,21 @@ Item {
         function onChanged() {
             Qt.callLater(root.markSeen);
         }
-        function onLoaded(id, key) {
+        function onLoaded(id: string, key: string) {
             if (id === root.sessionId && root.current && key === root.current.key) {
                 root.readyKey = key;
                 ++root.readyCount;
             }
         }
-        function onFailed(id, key, message) {
+        function onFailed(id: string, key: string, message: string) {
             if (id === root.sessionId && root.current && key === root.current.key)
                 root.failure = message;
         }
-        function onLinkQuestionRequested(id, link, target) {
+        function onLinkQuestionRequested(id: string, link: url, target: string) {
             if (id === root.sessionId)
                 linkReview.ask(link, target);
         }
-        function onLinkRefused(id, target, reason) {
+        function onLinkRefused(id: string, target: string, reason: string) {
             if (id === root.sessionId)
                 linkReview.refuse(target, reason);
         }
@@ -219,7 +216,7 @@ Item {
 
                 KIconButton {
                     visible: !!root.current && root.session.canControl === true && root.agent
-                    glyph: "chat"
+                    glyph: "message-agent"
                     size: 26
                     terminalLook: root.look
                     Accessible.name: qsTr("Ask %1 about this").arg(Models.DesktopSettings.agentLabel(root.session.program))
@@ -227,7 +224,7 @@ Item {
                     onClicked: root.ask(root.currentKey)
                 }
                 KIconButton {
-                    glyph: "focus"
+                    glyph: root.wide ? "shrink" : "expand"
                     size: 26
                     terminalLook: root.look
                     active: root.wide
@@ -236,7 +233,7 @@ Item {
                     onClicked: root.widen(!root.wide)
                 }
                 KIconButton {
-                    glyph: "sidebar"
+                    glyph: "canvas"
                     size: 26
                     terminalLook: root.look
                     Accessible.name: qsTr("Hide canvas")
@@ -293,7 +290,7 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: KodosiTheme.scaled(12)
                                     height: KodosiTheme.scaled(12)
-                                    name: "grid"
+                                    name: "stack"
                                     color: root.shelf ? KodosiTheme.ink : KodosiTheme.inkMuted
                                 }
                                 PlainLabel {
@@ -591,7 +588,7 @@ Item {
         }
         KMenuItem {
             text: qsTr("Ask %1 about this").arg(Models.DesktopSettings.agentLabel(root.session.program))
-            iconName: "chat"
+            iconName: "message-agent"
             visible: root.agent && root.session.canControl === true
             onTriggered: root.ask(fileMenu.item.key)
         }
@@ -643,7 +640,6 @@ Item {
             offline: root.hostOffline
         }
     }
-    // Other devices show this computer's screen; this one only says that it is on the canvas.
     Component {
         id: hereScreenView
 

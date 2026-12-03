@@ -8,18 +8,13 @@ use crate::{Error, Result};
 
 #[cfg(feature = "host")]
 const REMOVAL_LIMIT: Duration = Duration::from_secs(5);
-/// New files that Git does not track yet count as changes only up to these sizes, so a folder of
-/// build output or a large data file cannot make the count or the diff slow.
 #[cfg(feature = "host")]
 const MOST_NEW_FILES: usize = 200;
 #[cfg(feature = "host")]
 const MOST_NEW_FILE_BYTES: u64 = 1024 * 1024;
-/// The diff shown on the canvas stops at this size, with a line that says it stopped.
 #[cfg(feature = "host")]
 const MOST_DIFF_BYTES: usize = 4 * 1024 * 1024;
 
-/// The lines that a branch folder added and removed since its branch started, with the lines of
-/// new files that Git does not track yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorktreeChanges {
@@ -36,7 +31,6 @@ pub(crate) struct Worktree {
     base: String,
 }
 
-/// The folder of the Git repository that holds `directory`.
 #[cfg(feature = "host")]
 pub(crate) fn repository(directory: &Path) -> Option<&Path> {
     directory
@@ -122,7 +116,6 @@ pub(crate) async fn create(
 
 #[cfg(feature = "host")]
 impl Worktree {
-    /// Counts the lines that changed since the branch started. `None` when nothing changed.
     pub(crate) async fn changes(&self) -> Result<Option<WorktreeChanges>> {
         let counts = git(
             &self.path,
@@ -144,7 +137,6 @@ impl Worktree {
         Ok((added > 0 || removed > 0).then_some(WorktreeChanges { added, removed }))
     }
 
-    /// The changes since the branch started as one unified diff, new files included.
     pub(crate) async fn diff(&self) -> Result<String> {
         let mut diff = git_at_most(
             &self.path,
@@ -194,7 +186,6 @@ impl Worktree {
     }
 }
 
-/// Sums Git's `--numstat` lines. Binary files show `-` and count as no lines.
 #[cfg(feature = "host")]
 fn numstat(counts: &str) -> (u32, u32) {
     counts.lines().fold((0u32, 0u32), |(added, removed), line| {
@@ -210,7 +201,6 @@ fn numstat(counts: &str) -> (u32, u32) {
     })
 }
 
-/// The text of a new file, or `None` for a link, a large file or one that is not text.
 #[cfg(feature = "host")]
 async fn new_text(file: &Path) -> Option<String> {
     let metadata = tokio::fs::symlink_metadata(file).await.ok()?;
@@ -294,8 +284,6 @@ async fn git(directory: &Path, arguments: &[&str]) -> Result<String> {
     git_at_most(directory, arguments, usize::MAX).await
 }
 
-/// Runs Git and keeps at most `most` bytes of what it prints. Git stops once it printed more, so a
-/// large diff cannot fill the memory.
 #[cfg(feature = "host")]
 async fn git_at_most(directory: &Path, arguments: &[&str], most: usize) -> Result<String> {
     use tokio::io::AsyncReadExt;
@@ -328,7 +316,7 @@ async fn git_at_most(directory: &Path, arguments: &[&str], most: usize) -> Resul
         drop(child.start_kill());
         drop(child.wait().await);
         output.truncate(most);
-        return Ok(String::from_utf8_lossy(&output).into_owned());
+        return Ok(String::from_utf8_lossy_owned(output));
     }
     let status = child.wait().await?;
     if status.success() {

@@ -5,7 +5,6 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Kodosi.Models 1.0 as Models
 
-// The marks stay still, because the agent's own mark carries the light of work.
 Item {
     id: root
 

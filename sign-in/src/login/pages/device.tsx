@@ -33,7 +33,10 @@ export function DeviceCode({ kcContext, i18n }: Page<"login-oauth2-device-verify
         action={url.oauth2DeviceVerificationAction}
         method="post"
         noValidate
-        onSubmit={(event) => keepCode(`${new FormData(event.currentTarget).get(FIELD) ?? ""}`)}
+        onSubmit={(event) => {
+          const typed = new FormData(event.currentTarget).get(FIELD);
+          keepCode(typeof typed === "string" ? typed : "");
+        }}
       >
         <CodeCells
           id="device-user-code"
@@ -128,7 +131,7 @@ export function Grant({ kcContext, i18n }: Page<"login-oauth-grant.ftl">) {
         >
           {msgStr(code ? "kdsNotSame" : "kdsCancel")}
         </button>{" "}
-        {/* No autofocus: a stray key must not connect a computer. */}
+        {/* Without autofocus, a stray keypress cannot connect a computer. */}
         <button
           type="submit"
           name="accept"

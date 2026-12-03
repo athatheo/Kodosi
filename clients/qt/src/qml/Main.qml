@@ -14,8 +14,6 @@ ApplicationWindow {
     readonly property string notice: Models.AppState.error || Models.DesktopState.lastError || Models.DesktopFiles.errorMessage
     readonly property bool updateNotice: Models.ApplicationLifecycle.updateInstalled && !updateNoticeDismissed
     property bool updateNoticeDismissed: false
-    // Windows only applies a staged MSIX update once all Kodosi processes exit, including a
-    // foreground `kodosi host`.
     readonly property string updateText: Qt.platform.os === "windows" && Models.ApplicationLifecycle.hostForeground
         ? qsTr("Kodosi was updated. Stop the kodosi host command, then restart Kodosi.")
         : qsTr("Kodosi was updated. Restart it to use the new version.")
@@ -79,6 +77,10 @@ ApplicationWindow {
         quitLoader.active = true;
         return quitLoader.item as QuitDialog;
     }
+    function keepRunningQuestion(): KeepRunningQuestion {
+        keepRunningLoader.active = true;
+        return keepRunningLoader.item as KeepRunningQuestion;
+    }
     function projectsView(): ProjectsView {
         projectsLoader.active = true;
         return projectsLoader.item as ProjectsView;
@@ -112,6 +114,10 @@ ApplicationWindow {
         Models.DesktopState.selectAdjacentSession(offset);
         (stageLoader.item as SessionStage)?.scheduleTerminalFocus();
     }
+    function comeToFront(): void {
+        if (!window.active)
+            Models.DesktopState.bringToFront();
+    }
 
     color: KodosiTheme.ground
     flags: drawsTitleBar
@@ -126,20 +132,31 @@ ApplicationWindow {
 
     onClosing: close => {
         close.accepted = false;
-        if (Models.DesktopSettings.keepRunning) {
+        if (Models.Tray.available && !Models.DesktopSettings.keepRunningChosen
+                && !Models.ApplicationLifecycle.hostForeground
+                && Models.Sessions.sessions.some(session => session.kind === "local")) {
+            window.keepRunningQuestion().open();
+        } else if (Models.DesktopSettings.keepRunning) {
             window.hide();
-            Models.Tray.noteHidden();
         } else {
             window.quitDialog().request(false);
         }
     }
 
     Connections {
+        function onNotesRequested() {
+            notes.open();
+        }
         function onQuitRequested() {
             window.quitDialog().request(false);
         }
 
         target: Models.Tray
+    }
+    Binding {
+        target: Models.Tray
+        property: "notesOffered"
+        value: notes.offered
     }
     Connections {
         function onRestartOffered() {
@@ -157,6 +174,13 @@ ApplicationWindow {
             onAboutToShow: Models.DesktopState.bringToFront()
         }
     }
+    Loader {
+        id: keepRunningLoader
+        active: false
+        sourceComponent: KeepRunningQuestion {
+            onKept: window.hide()
+        }
+    }
 
     Binding {
         target: KodosiTheme
@@ -164,8 +188,6 @@ ApplicationWindow {
         value: window.visible && window.visibility !== Window.Minimized
     }
 
-    // The title bar that the window draws on Windows stays usable while a page such as My notes
-    // covers the app, so it lies outside the part that the page turns off.
     Item {
         visible: window.drawsTitleBar
         anchors.left: parent.left
@@ -190,8 +212,6 @@ ApplicationWindow {
 
             readonly property real reach: 560
 
-            // Clamp the shape to the radial gradient's reach so the rest of the window avoids
-            // transparent overdraw.
             width: Math.min(parent.width, light.centerX + reach)
             height: Math.min(parent.height, light.centerY + reach)
             preferredRendererType: Shape.CurveRenderer
@@ -238,7 +258,7 @@ ApplicationWindow {
                         window.settingsView().section = 2
                 }
                 onAboutRequested: window.aboutDialog().open()
-                onNotesRequested: notes.toggle()
+                onNotesRequested: notes.open()
                 onMachinesRequested: computer => window.machinesSheet().openAt(computer)
             }
             Item {
@@ -413,7 +433,7 @@ ApplicationWindow {
         tip.exit = null;
     }
     Connections {
-        function onSignInPageReady(page) {
+        function onSignInPageReady(page: string) {
             Models.DesktopFiles.openWebUrl(page);
         }
         function onBrowserAnswered() {
@@ -423,7 +443,7 @@ ApplicationWindow {
         target: Models.Account
     }
     Connections {
-        function onActivated(sessionId) {
+        function onActivated(sessionId: string) {
             const currentStage = stageLoader.item as SessionStage;
             if (currentStage) currentStage.scheduleTerminalFocus();
         }
@@ -475,8 +495,10 @@ ApplicationWindow {
         id: paletteLoader
         active: false
         sourceComponent: CommandPalette {
+            notesOffered: notes.offered
             onNewTerminalRequested: window.openLauncher("")
             onNewProjectRequested: window.openNewProject()
+            onNotesRequested: notes.open()
             onResumeRequested: window.historyView().openModal()
         }
     }
@@ -487,48 +509,70 @@ ApplicationWindow {
     }
     StartupOverlay {}
     SharingApprovalDialog {}
-    NotesSheet {
+    NotesWindow {
         id: notes
-
-        keepsTitleBar: window.drawsTitleBar
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         enabled: !window.modalOpen
         sequences: Models.Shortcuts.keys.newTerminal
 
-        onActivated: window.openLauncher("")
+        onActivated: {
+            window.comeToFront();
+            window.openLauncher("");
+        }
     }
     Shortcut {
         autoRepeat: false
+        context: Qt.ApplicationShortcut
         enabled: !window.modalOpen
         sequences: Models.Shortcuts.keys.sameAgent
 
-        onActivated: Models.SessionActions.createSameAgent()
+        onActivated: {
+            window.comeToFront();
+            Models.SessionActions.createSameAgent();
+        }
     }
     Shortcut {
         autoRepeat: false
+        context: Qt.ApplicationShortcut
         enabled: !window.modalOpen
         sequences: Models.Shortcuts.keys.quickTerminal
 
-        onActivated: Models.SessionActions.createQuick()
+        onActivated: {
+            window.comeToFront();
+            Models.SessionActions.createQuick();
+        }
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         enabled: !window.modalOpen
         sequences: Models.Shortcuts.keys.goTo.concat(["Ctrl+K"])
 
-        onActivated: window.commandPalette().open()
+        onActivated: {
+            window.comeToFront();
+            window.commandPalette().open();
+        }
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         enabled: !window.modalOpen
         sequences: Models.Shortcuts.keys.resume
 
-        onActivated: window.historyView().openModal()
+        onActivated: {
+            window.comeToFront();
+            window.historyView().openModal();
+        }
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         enabled: !window.modalOpen
         sequences: Models.Shortcuts.keys.settings.concat(["Ctrl+,"])
 
-        onActivated: Models.DesktopState.activeView = Models.DesktopState.Settings
+        onActivated: {
+            window.comeToFront();
+            Models.DesktopState.activeView = Models.DesktopState.Settings;
+        }
     }
     Shortcut {
         enabled: !window.modalOpen && Models.DesktopState.activeView === Models.DesktopState.Sessions
@@ -586,10 +630,10 @@ ApplicationWindow {
         onActivated: Models.Dosi.stop()
     }
     Shortcut {
-        enabled: !window.modalOpen && !notes.visible && notes.offered
+        enabled: !window.modalOpen && notes.offered
         sequences: Models.Shortcuts.keys.notes
 
-        onActivated: notes.toggle()
+        onActivated: notes.open()
     }
     Shortcut {
         enabled: !window.modalOpen

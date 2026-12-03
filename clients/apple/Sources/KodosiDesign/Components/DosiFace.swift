@@ -43,7 +43,7 @@ public struct DosiFace: View {
     }
 
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+        let shape = DosiHead()
         ZStack {
             shape.fill(AppTheme.dark.colors.terminal)
             shape.strokeBorder(
@@ -60,6 +60,54 @@ public struct DosiFace: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "Dosi"))
         .accessibilityValue(Text(verbatim: mood.label))
+    }
+}
+
+public struct DosiHead: InsettableShape {
+    private var inset: CGFloat = 0
+
+    public init() {}
+
+    public func path(in rect: CGRect) -> Path {
+        let head = DosiGrid.head(in: rect).insetBy(dx: inset, dy: inset)
+        let corner = head.width * DosiGrid.corner / DosiGrid.head.width
+        let bend = head.width * DosiGrid.bend / DosiGrid.head.width
+        var path = Path()
+        path.move(to: CGPoint(x: head.minX + corner, y: head.minY))
+        path.addCurve(to: CGPoint(x: head.minX, y: head.minY + corner),
+                      control1: CGPoint(x: head.minX + bend, y: head.minY), control2: CGPoint(x: head.minX, y: head.minY + bend))
+        path.addLine(to: CGPoint(x: head.minX, y: head.maxY - corner))
+        path.addCurve(to: CGPoint(x: head.minX + corner, y: head.maxY),
+                      control1: CGPoint(x: head.minX, y: head.maxY - bend), control2: CGPoint(x: head.minX + bend, y: head.maxY))
+        path.addLine(to: CGPoint(x: head.maxX - corner, y: head.maxY))
+        path.addCurve(to: CGPoint(x: head.maxX, y: head.maxY - corner),
+                      control1: CGPoint(x: head.maxX - bend, y: head.maxY), control2: CGPoint(x: head.maxX, y: head.maxY - bend))
+        path.addLine(to: CGPoint(x: head.maxX, y: head.minY + corner))
+        path.addCurve(to: CGPoint(x: head.maxX - corner, y: head.minY),
+                      control1: CGPoint(x: head.maxX, y: head.minY + bend), control2: CGPoint(x: head.maxX - bend, y: head.minY))
+        path.closeSubpath()
+        return path
+    }
+
+    public func inset(by amount: CGFloat) -> DosiHead {
+        var head = self
+        head.inset += amount
+        return head
+    }
+}
+
+private enum DosiGrid {
+    static let head = CGSize(width: 14.8, height: 17.8)
+    static let corner: CGFloat = 7.04
+    static let bend: CGFloat = 2.307
+    static let eye = CGSize(width: 3.1, height: 4.9)
+    static let eyeAside: CGFloat = 2.3
+    static let eyeLine: CGFloat = 7.4
+
+    static func head(in rect: CGRect) -> CGRect {
+        let height = min(rect.height, rect.width * head.height / head.width)
+        let width = height * head.width / head.height
+        return CGRect(x: rect.midX - width / 2, y: rect.midY - height / 2, width: width, height: height)
     }
 }
 
@@ -117,7 +165,8 @@ private final class FaceRig {
     private let pose = CALayer()
     private let gaze = CALayer()
     private let drift = CALayer()
-    private let eyes = [CALayer(), CALayer()]
+    private let eyes = [CAShapeLayer(), CAShapeLayer()]
+    private var head = CGRect.zero
     private var state: State?
     private var looking = CGPoint.zero
     private var reacted: Int?
@@ -134,7 +183,6 @@ private final class FaceRig {
         let live = surface.live
         guard size.width > 0, size.height > 0 else { return }
         let next = State(art: art, surface: surface)
-        let side = min(size.width, size.height)
         let previous = state
         let relaid = previous?.surface.size != size || previous?.surface.scale != surface.scale
         CATransaction.begin()
@@ -144,19 +192,19 @@ private final class FaceRig {
             if relaid {
                 layout(size, scale: surface.scale)
             }
-            eyes.forEach { $0.backgroundColor = color }
+            eyes.forEach { $0.fillColor = color }
             let from = live && art.eases && previous?.surface.live == true && !relaid ? frame() : nil
             stopLoops()
-            apply(FacePose(art.mood, closes: art.eases), side: side)
+            apply(FacePose(art.mood, closes: art.eases))
             if let from {
                 ease(from, closing: art.mood == .stopping && previous?.art.mood != .stopping)
             }
             if live, art.loops {
-                startLoops(art.mood, side: side)
+                startLoops(art.mood)
             }
         }
         if look != looking || relaid {
-            glance(look, side: side, eases: live && art.eases && !relaid)
+            glance(look, eases: live && art.eases && !relaid)
         }
         if let reacted, reacts != reacted, live, art.eases {
             react()
@@ -165,9 +213,9 @@ private final class FaceRig {
         CATransaction.commit()
     }
 
-    private func glance(_ point: CGPoint, side: CGFloat, eases: Bool) {
+    private func glance(_ point: CGPoint, eases: Bool) {
         let from = (gaze.presentation() ?? gaze).transform
-        gaze.transform = CATransform3DMakeTranslation(point.x * side * 0.09, point.y * side * 0.07, 0)
+        gaze.transform = CATransform3DMakeTranslation(point.x * head.width * 0.09, point.y * head.height * 0.07, 0)
         looking = point
         if eases {
             Self.settle(gaze, "transform", NSValue(caTransform3D: from), NSValue(caTransform3D: gaze.transform),
@@ -188,27 +236,31 @@ private final class FaceRig {
 
     private func layout(_ size: CGSize, scale: CGFloat) {
         let bounds = CGRect(origin: .zero, size: size)
-        for layer in [root, pose, gaze, drift] {
+        head = DosiGrid.head(in: bounds)
+        let unit = head.width / DosiGrid.head.width
+        let between = CGPoint(x: head.midX, y: head.minY + DosiGrid.eyeLine * unit)
+        root.bounds = bounds
+        root.position = CGPoint(x: size.width / 2, y: size.height / 2)
+        root.contentsScale = scale
+        for layer in [pose, gaze, drift] {
             layer.bounds = bounds
-            layer.position = CGPoint(x: size.width / 2, y: size.height / 2)
+            layer.anchorPoint = CGPoint(x: between.x / size.width, y: between.y / size.height)
+            layer.position = between
             layer.contentsScale = scale
         }
-        let side = min(size.width, size.height)
-        let width = side * 0.15
-        let height = side * 0.3
-        let gap = side * 0.12
         for (index, eye) in eyes.enumerated() {
             let direction: CGFloat = index == 0 ? -1 : 1
-            eye.bounds = CGRect(x: 0, y: 0, width: width, height: height)
-            eye.position = CGPoint(x: size.width / 2 + direction * (gap / 2 + width / 2), y: size.height / 2)
-            eye.cornerRadius = width * 0.3
-            eye.cornerCurve = .continuous
+            eye.bounds = CGRect(x: 0, y: 0, width: DosiGrid.eye.width * unit, height: DosiGrid.eye.height * unit)
+            eye.position = CGPoint(x: between.x + direction * DosiGrid.eyeAside * unit, y: between.y)
+            eye.path = CGPath(ellipseIn: eye.bounds, transform: nil)
             eye.contentsScale = scale
         }
     }
 
-    private func apply(_ look: FacePose, side: CGFloat) {
-        pose.transform = CATransform3DRotate(CATransform3DMakeTranslation(look.gaze.x * side, look.gaze.y * side, 0), look.tilt, 0, 0, 1)
+    private func apply(_ look: FacePose) {
+        pose.transform = CATransform3DRotate(
+            CATransform3DMakeTranslation(look.gaze.x * head.width, look.gaze.y * head.height, 0), look.tilt, 0, 0, 1,
+        )
         pose.opacity = look.opacity
         drift.transform = CATransform3DIdentity
         eyes[0].transform = CATransform3DMakeScale(1, look.left, 1)
@@ -265,20 +317,21 @@ private final class FaceRig {
         }
     }
 
-    private func startLoops(_ mood: DosiFace.Mood, side: CGFloat) {
+    private func startLoops(_ mood: DosiFace.Mood) {
+        let (wide, high) = (head.width, head.height)
         switch mood {
         case .talking:
-            drift.add(Self.wander("transform.translation.y", [0, 0.02 * side, 0], period: 1.6), forKey: "loop.nod")
+            drift.add(Self.wander("transform.translation.y", [0, 0.02 * high, 0], period: 1.6), forKey: "loop.nod")
         case .thinking:
-            drift.add(Self.wander("transform.translation.x", [0, -0.035 * side, 0.02 * side, 0], period: 3.6), forKey: "loop.x")
-            drift.add(Self.wander("transform.translation.y", [0, -0.025 * side, 0.015 * side, 0], period: 3.6), forKey: "loop.y")
+            drift.add(Self.wander("transform.translation.x", [0, -0.035 * wide, 0.02 * wide, 0], period: 3.6), forKey: "loop.x")
+            drift.add(Self.wander("transform.translation.y", [0, -0.025 * high, 0.015 * high, 0], period: 3.6), forKey: "loop.y")
             eyes[0].add(Self.wander("transform.scale.y", [0, 0.18, 0], period: 3.6), forKey: "loop.ponder")
         case .reading:
-            drift.add(Self.wander("transform.translation.x", [0, 0.07 * side, 0], period: 3.2), forKey: "loop.scan")
-            drift.add(Self.wander("transform.translation.y", [0, 0.02 * side, 0], period: 6.4), forKey: "loop.lines")
+            drift.add(Self.wander("transform.translation.x", [0, 0.07 * wide, 0], period: 3.2), forKey: "loop.scan")
+            drift.add(Self.wander("transform.translation.y", [0, 0.02 * high, 0], period: 6.4), forKey: "loop.lines")
         case .working:
-            drift.add(Self.wander("transform.translation.y", [0, 0.025 * side, 0], period: 2.4), forKey: "loop.y")
-            drift.add(Self.wander("transform.translation.x", [0, 0.03 * side, 0, -0.03 * side, 0], period: 4.8), forKey: "loop.x")
+            drift.add(Self.wander("transform.translation.y", [0, 0.025 * high, 0], period: 2.4), forKey: "loop.y")
+            drift.add(Self.wander("transform.translation.x", [0, 0.03 * wide, 0, -0.03 * wide, 0], period: 4.8), forKey: "loop.x")
         case .resting, .listening, .asking, .stuck, .stopping, .off:
             break
         }

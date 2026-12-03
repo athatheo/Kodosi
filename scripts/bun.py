@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Prints the path of the Bun of .bun-version in .tools/bun, which it installs there first if needed."""
 
-# Xcode runs this with its own Python 3.9.
+# Xcode runs scripts that import this module with its own Python 3.9.
 import hashlib
 import platform
 import subprocess

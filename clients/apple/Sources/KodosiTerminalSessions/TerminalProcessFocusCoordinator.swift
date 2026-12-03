@@ -35,8 +35,6 @@ public final class TerminalProcessFocusCoordinator {
         var focus: PendingFocus?
         var release: TerminalProcessFocusReleaseAuthority?
         var focusRetries = 0
-        /// True for passive focus restoration (app foreground or reconnect), which should not
-        /// claim PTY size from another viewer.
         var returning = false
     }
 
@@ -100,7 +98,6 @@ public final class TerminalProcessFocusCoordinator {
         leases[lease]?.focus = nil
         if accepted {
             leases[lease]?.focusRetries = 0
-            // The user interacted while passive focus was in flight; re-request active focus.
             if pending.returning, leases[lease]?.returning == false {
                 requestFocus(lease, generation: pending.generation)
             }
@@ -112,8 +109,6 @@ public final class TerminalProcessFocusCoordinator {
         }
     }
 
-    /// Promotes an already-focused surface to active focus after user interaction so it can claim
-    /// the terminal's PTY size.
     public func act(surfaceId: UUID) {
         guard let lease = leaseBySurfaceId[surfaceId], leases[lease] != nil else { return }
         leases[lease]?.returning = false

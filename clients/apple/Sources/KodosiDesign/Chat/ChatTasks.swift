@@ -19,14 +19,11 @@ struct ChatTasks: View {
                         if !open, let current {
                             Text(verbatim: current.text).appTextStyle(.footnote).foregroundStyle(theme.colors.ink)
                                 .lineLimit(1).truncationMode(.tail)
-                                .id(current.text)
-                                .transition(AnyTransition.roll)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .clipped()
-                    Image(icon: .chevronUp).font(mac: 8, ios: .caption2, weight: .bold)
-                        .rotationEffect(.degrees(open ? 180 : 0)).foregroundStyle(theme.colors.inkFaint)
+                    Image(icon: .disclosure).font(mac: 8, ios: .caption2, weight: .bold)
+                        .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(theme.colors.inkFaint)
                 }
                 .controlHeight(22).touchTarget(Rectangle())
             }
@@ -48,7 +45,6 @@ struct ChatTasks: View {
         .padding(.horizontal, 10).padding(.vertical, 2)
         .background { BezelBackground(shape: RoundedRectangle(cornerRadius: 13, style: .continuous), fill: theme.colors.raised, bezel: .quiet) }
         .animation(theme.motion.snappy, value: open)
-        .animation(theme.motion.snappy, value: current?.text)
         .animation(theme.motion.snappy, value: done)
     }
 }

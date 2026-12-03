@@ -1,7 +1,6 @@
 import KodosiBridge
 import SwiftUI
 
-/// Forces a light surface even in dark mode so cameras can reliably scan the dark QR modules.
 public struct ScanCodeCard<Content: View>: View {
     @Environment(\.theme) private var theme
     private let content: Content

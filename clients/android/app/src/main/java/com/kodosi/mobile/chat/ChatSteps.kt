@@ -54,10 +54,6 @@ import com.kodosi.mobile.ui.snappy
 
 private const val SHOWN_CHANGE_LINES = 40
 
-/**
- * A turn's steps as one quiet line: what they did, and the steps that did not go as the agent
- * intended. The line appears with the first step so a person can open a step while it runs.
- */
 @Composable
 internal fun ChatWork(items: List<ChatItem>, hold: () -> Unit) {
     val colors = KodosiTheme.colors
@@ -114,7 +110,7 @@ internal fun ChatWork(items: List<ChatItem>, hold: () -> Unit) {
             PoppingSign(sign, 11.dp)
             Spacer(Modifier.width(6.dp))
             AppIcon(
-                AppSymbol.FORWARD,
+                AppSymbol.DISCLOSURE,
                 Modifier.size(8.dp).graphicsLayer { rotationZ = turn },
                 tint = colors.inkFaint
             )
@@ -179,7 +175,7 @@ private fun ChatStepLine(item: ChatItem, hold: () -> Unit) {
                     if (details) {
                         Spacer(Modifier.width(6.dp))
                         AppIcon(
-                            AppSymbol.FORWARD,
+                            AppSymbol.DISCLOSURE,
                             Modifier.size(8.dp).graphicsLayer { rotationZ = turn },
                             tint = colors.inkFaint
                         )
@@ -214,7 +210,7 @@ private fun StepState(state: ChatToolState) {
     }
 }
 
-private fun shows(tool: ChatTool): Boolean = when (val detail = tool.detail) {
+private fun shows(tool: ChatTool): Boolean = tool.pictures.isNotEmpty() || when (val detail = tool.detail) {
     is ChatToolDetail.Command -> detail.output.isNotEmpty() || detail.background || detail.command != tool.target
     is ChatToolDetail.Change, is ChatToolDetail.Plan, is ChatToolDetail.Agent -> true
     is ChatToolDetail.Output -> detail.text.isNotEmpty()
@@ -231,7 +227,7 @@ private fun StepDetail(tool: ChatTool, modifier: Modifier = Modifier) {
                 if (detail.command != tool.target || detail.output.isNotEmpty()) Printed(detail.command, detail.output)
                 if (detail.background) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppIcon(AppSymbol.REFRESH, Modifier.size(10.dp), tint = colors.inkFaint)
+                        AppIcon(AppSymbol.SYNC, Modifier.size(10.dp), tint = colors.inkFaint)
                         Spacer(Modifier.width(5.dp))
                         Text(
                             stringResource(R.string.chat_in_background),
@@ -317,10 +313,10 @@ private fun StepDetail(tool: ChatTool, modifier: Modifier = Modifier) {
 
             null -> Unit
         }
+        if (tool.pictures.isNotEmpty()) StepPictures(tool.pictures)
     }
 }
 
-// Start scrolled to the bottom when output is present so the final result or error is visible.
 @Composable
 private fun Printed(text: String, output: String) {
     val colors = KodosiTheme.colors

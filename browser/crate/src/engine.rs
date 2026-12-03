@@ -43,14 +43,10 @@ pub(crate) struct Routes {
     session_of_target: HashMap<String, String>,
     downloads: HashMap<String, i64>,
     pages: HashMap<String, mpsc::UnboundedSender<devtools::Event>>,
-    /// Pending host page opens waiting for their CDP target ID.
     opening: HashMap<i64, oneshot::Sender<String>>,
-    /// Pending driver-initiated tab opens waiting for their CDP target ID.
     asked: HashMap<i64, oneshot::Sender<String>>,
     attaching: HashSet<String>,
-    /// Most recent tab snapshot from the engine, re-dispatched once new targets attach.
     last_tabs: Vec<EngineTab>,
-    /// Windows that dropped a frame and must skip delta frames until the next keyframe.
     behind: HashSet<i64>,
 }
 
@@ -103,10 +99,8 @@ pub(crate) struct Engine {
     encodable: Vec<Codec>,
     commands: mpsc::Sender<ToEngine>,
     routes: Arc<Mutex<Routes>>,
-    /// Notified whenever tab-to-window mappings are updated.
     placed: watch::Sender<()>,
     stopped: watch::Sender<bool>,
-    /// Dropping this sender releases the engine process task, killing the child.
     kept: Mutex<Option<oneshot::Sender<()>>>,
     downloads: PathBuf,
     next_window: AtomicI64,
@@ -202,7 +196,6 @@ impl Engine {
         &self.devtools
     }
 
-    /// Codecs the engine's computer encodes in real time.
     pub(crate) fn encodable(&self) -> &[Codec] {
         &self.encodable
     }
@@ -264,7 +257,6 @@ impl Engine {
         let ask = self.next_ask.fetch_add(1, Ordering::Relaxed);
         let (named, target) = oneshot::channel();
         self.routes().asked.insert(ask, named);
-        // Remove the pending entry if the driver disconnects and cancels this future.
         let _asking = DropGuard::new(ask, |ask| {
             self.routes().asked.remove(&ask);
         });
@@ -300,7 +292,6 @@ impl Engine {
         let page = self.next_page.fetch_add(1, Ordering::Relaxed);
         let (named, target) = oneshot::channel();
         self.routes().opening.insert(page, named);
-        // Close the page in the engine if this future is cancelled before returning.
         let opening = DropGuard::new(page, |page| {
             self.routes().opening.remove(&page);
             self.command(ToEngine::ClosePage { page });
@@ -332,8 +323,7 @@ impl Engine {
         })
     }
 
-    /// Attaches to newly reported targets manually because CEF's browser-wide auto-attach
-    /// misses engine-opened pages and pauses popups.
+    /// CEF's browser-wide auto-attach pauses popups and misses pages that the engine opens.
     fn attach_new(self: &Arc<Self>, tabs: &[EngineTab]) {
         let targets: Vec<String> = {
             let mut routes = self.routes();
@@ -392,7 +382,6 @@ impl Engine {
         self.stop_if_idle().await;
     }
 
-    /// Synchronous teardown for `HostPage::drop`, which cannot await `stop_if_idle`.
     pub(crate) fn forget_page(&self, page: i64, target: Option<&str>) {
         if let Some(session) = target.and_then(|target| self.session_of(target)) {
             self.routes().pages.remove(&session);
@@ -426,7 +415,6 @@ impl Engine {
         }
     }
 
-    /// Requests a clean quit and waits for exit so the profile directory is unlocked.
     pub(crate) async fn stop(&self) {
         if self.is_stopped() {
             return;
@@ -437,7 +425,6 @@ impl Engine {
             .await
             .is_err()
         {
-            // A hung engine would hold its profile's lock against the next one.
             tracing::warn!("the browser did not quit in time, so it is killed");
             drop(
                 self.kept
@@ -544,8 +531,6 @@ impl Engine {
         ))
     }
 
-    /// Drops frames for slow windows until the next keyframe so one window cannot stall
-    /// others or block engine reports.
     fn deliver_frame(&self, frame: EncodedFrame) {
         let window = frame.window;
         let sender = {
@@ -649,7 +634,6 @@ impl Engine {
     }
 }
 
-/// Dispatches engine and `DevTools` events without blocking on windows so incoming streams drain.
 async fn follow(
     engine: Arc<Engine>,
     mut events: mpsc::UnboundedReceiver<devtools::Event>,
@@ -735,10 +719,6 @@ fn arguments(
     arguments
 }
 
-/// Chromium features that call Google by themselves. `AimEnabled` asks Google, with its cookies,
-/// whether Chromium's own address bar may offer AI Mode, and `PreconnectToSearch` connects to the
-/// search engine early. Kodosi Browser has no such address bar, and its windowless pages never
-/// count as being in front, which the early connection waits for.
 fn features_off(privacy: Privacy) -> Vec<&'static str> {
     let mut features = vec!["AimEnabled", "PreconnectToSearch"];
     if !privacy.form_predictions {
@@ -753,8 +733,6 @@ async fn free_port() -> Result<u16, Error> {
     Ok(listener.local_addr()?.port())
 }
 
-/// Reads the `DevTools` URL from stderr and continues draining stderr so the engine never blocks
-/// on a full pipe.
 async fn wait_for_address(port: u16, process: &mut Child) -> Result<String, Error> {
     let output = process
         .stderr
@@ -777,8 +755,7 @@ async fn wait_for_address(port: u16, process: &mut Child) -> Result<String, Erro
     Ok(address)
 }
 
-/// Parses the `DevTools` URL from the engine's own stderr rather than probing the port, preventing
-/// hijacking if another process binds the port first. Accepts `::1` for IPv6 fallback.
+/// A port probe could reach a process that bound the port first, so the address comes from stderr.
 fn debug_address(line: &str, port: u16) -> Option<String> {
     let address = line.trim().strip_prefix("DevTools listening on ")?;
     let browser = ["127.0.0.1", "[::1]"]

@@ -26,16 +26,12 @@ use crate::{
 
 const MOST_APPROVALS: usize = 8;
 const MOST_NAME: usize = 64;
-/// How long a command may hold the lane while this device reads what its question needs.
 const READING: Duration = Duration::from_mins(5);
 
-/// Where a command comes from. A command of an app or of a program on this device that lets
-/// someone new into the owner's terminals or projects waits for the owner's OK in an app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Origin {
     App,
     Command,
-    /// Another device of the owner, which asked the owner before it sent the command.
     Device,
 }
 
@@ -59,12 +55,10 @@ pub(super) struct Requester {
     pub(super) origin: Origin,
 }
 
-/// A command that waits before it runs, as its client sent it.
 pub(super) struct Held {
     command: Command,
     computer: Option<String>,
     requester: Requester,
-    /// The account that a friend request goes to, as this device found it before it asked.
     account: Option<String>,
 }
 
@@ -79,10 +73,8 @@ impl Held {
     }
 }
 
-/// What waits for the owner's answer in an app.
 enum Asked {
     Command(Box<Held>),
-    /// A sign-in whose account would take the terminals that run on this computer.
     SignIn(network::SignIn),
 }
 
@@ -112,8 +104,6 @@ pub(super) struct Approval {
     until: Instant,
 }
 
-/// The commands that change who reaches this account's terminals run one after another, so that
-/// each question counts what the commands before it did.
 #[derive(Default)]
 pub(super) struct Lane {
     running: Option<Running>,
@@ -132,7 +122,6 @@ struct Queued {
 }
 
 impl Lane {
-    /// The final answer of the running command went out, so the next command may decide.
     pub(super) fn ended(&self, request: &str) {
         if let Some(running) = self
             .running
@@ -158,22 +147,15 @@ impl Lane {
     }
 }
 
-/// What this device read for a question. A part stays missing when this device could not read
-/// it, and a missing part asks the owner.
 #[derive(Default)]
 pub(super) struct Facts {
     pub(super) friends: Option<Friends>,
-    /// This account's terminals as the server lists them now.
     pub(super) terminals: Option<Vec<RemoteSession>>,
     pub(super) members: Members,
-    /// The device that shows the code of an approval, or why it cannot be approved. The question
-    /// names the device, so an approval with no device read is refused.
     pub(super) device: Option<std::result::Result<String, Text>>,
-    /// The account that a friend request goes to, or why the request cannot go.
     pub(super) account: Option<std::result::Result<String, Text>>,
 }
 
-/// The friend list that this account's devices signed, and the friends whose identity changed.
 pub(super) struct Friends {
     pub(super) list: FriendList,
     pub(super) changed: BTreeSet<String>,
@@ -184,28 +166,20 @@ struct Needs {
     friends: bool,
     terminals: bool,
     projects: BTreeSet<Uuid>,
-    /// The projects of this computer's terminals, when the question counts every project that
-    /// holds a terminal of this account.
     holding: Option<Vec<Uuid>>,
     names: bool,
     code: Option<String>,
     named: Option<Named>,
 }
 
-/// A person whom a friend request names by user name.
 pub(super) struct Named {
     pub(super) handle: String,
-    /// The account that the server lists with this user name as a friend or in a request.
     pub(super) listed: Option<String>,
 }
 
-/// What this device knows of the people of a project.
 #[derive(Default)]
 pub(super) struct Membership {
-    /// The people of the newest key state of the project that this device verified, when this
-    /// account is one of them. Only these people can enter the project's terminals.
     pub(super) verified: Option<BTreeSet<String>>,
-    /// The members as the server lists them, only for their handles.
     pub(super) listed: Vec<ProjectMember>,
 }
 
@@ -225,26 +199,23 @@ impl Gate {
 pub(super) struct Question {
     pub(super) title: Text,
     pub(super) message: Text,
-    /// What the owner ticks before the confirm button works: whom they trust, or what they know.
     pub(super) consent: Text,
     pub(super) confirm: Text,
 }
 
-/// Where a terminal of this account is, and who has it.
 struct Spot {
     project: Option<Uuid>,
     people: Vec<String>,
 }
 
-/// What the server says about people: their handles and names.
 #[derive(Default)]
 struct Directory {
     friends: Vec<FriendEntry>,
-    requests: Vec<FriendRequestEntry>,
+    incoming: Vec<FriendRequestEntry>,
+    outgoing: Vec<FriendRequestEntry>,
 }
 
 impl Directory {
-    /// Each person with their account, handle and name.
     fn people(&self) -> impl Iterator<Item = (&str, &str, &str)> {
         let friends = self.friends.iter().map(|friend| {
             (
@@ -253,7 +224,7 @@ impl Directory {
                 friend.display_name.as_str(),
             )
         });
-        let requests = self.requests.iter().map(|request| {
+        let requests = self.incoming.iter().chain(&self.outgoing).map(|request| {
             (
                 request.user_id.as_str(),
                 request.handle.as_str(),
@@ -263,18 +234,22 @@ impl Directory {
         friends.chain(requests)
     }
 
-    /// The handle and the name of a person.
     fn about(&self, user: &str) -> Option<(&str, &str)> {
         self.people()
             .find(|(id, ..)| *id == user)
             .map(|(_, handle, name)| (handle, name))
     }
 
-    /// The account of a handle.
     fn account(&self, handle: &str) -> Option<&str> {
         self.people()
             .find(|(_, listed, _)| listed.eq_ignore_ascii_case(handle))
             .map(|(id, ..)| id)
+    }
+
+    fn asked_by(&self, handle: &str) -> bool {
+        self.incoming
+            .iter()
+            .any(|request| request.handle.eq_ignore_ascii_case(handle))
     }
 }
 
@@ -329,9 +304,6 @@ impl Runtime {
         self.decide(held)
     }
 
-    /// The next command decides once the command before it ended, or took too long. A command
-    /// whose wait ran out ends at once, even while another one runs, since the run loop wakes for
-    /// its deadline until it ends.
     pub(super) fn advance_lane(&mut self) {
         let now = Instant::now();
         let mut overdue = Vec::new();
@@ -390,11 +362,8 @@ impl Runtime {
         self.lane.due()
     }
 
-    /// A guarded command makes the checks that this device can make at once, so that the owner is
-    /// asked only about a command that can run. Then it reads what its question needs.
     fn decide(&mut self, held: Held) -> Result<()> {
         if self.scope.user.is_none() {
-            // The credentials that run a command come before the account settles.
             return Err(network::Error::SignedOut.into());
         }
         self.precheck(&held)?;
@@ -439,16 +408,11 @@ impl Runtime {
     }
 
     fn computer_online(&self, computer: &str) -> Result<()> {
-        let online = self
-            .cached_events
+        self.cached_events
             .get("devices.hosts")
             .and_then(|hosts| hosts["deviceIds"].as_array())
-            .is_none_or(|hosts| hosts.iter().any(|host| host.as_str() == Some(computer)));
-        if online {
-            Ok(())
-        } else {
-            Err(Error::Text(text!("That computer is not online.")))
-        }
+            .is_none_or(|hosts| hosts.iter().any(|host| host.as_str() == Some(computer)))
+            .ok_or_else(|| Error::Text(text!("That computer is not online.")))
     }
 
     fn needs(&self, command: &Command, origin: Origin) -> Result<Option<Needs>> {
@@ -480,7 +444,7 @@ impl Runtime {
                 needs.friends = true;
                 needs.terminals = true;
             }
-            Command::RequestFriend { .. }
+            Command::Befriend { .. }
             | Command::AcceptFriend { .. }
             | Command::VerifyFriend { .. }
             | Command::TrustFriend { .. } => {
@@ -488,7 +452,7 @@ impl Runtime {
                 needs.terminals = true;
                 needs.holding = Some(self.local_projects());
                 needs.names = !matches!(command, Command::TrustFriend { .. });
-                if let Command::RequestFriend { username, .. } = command {
+                if let Command::Befriend { username, .. } = command {
                     let handle = invited(username).0;
                     needs.named = Some(Named {
                         listed: self.directory().account(&handle).map(str::to_owned),
@@ -533,7 +497,6 @@ impl Runtime {
         }
     }
 
-    /// Runs a command that waited, as its client sent it.
     fn run_held(&mut self, held: Held) -> Result<()> {
         let Held {
             command,
@@ -548,8 +511,6 @@ impl Runtime {
         self.carry_out(&command, computer.as_deref(), requester, account)
     }
 
-    /// Runs a command here or on its computer. A friend request goes to the account that this
-    /// device found for it before it asked.
     fn carry_out(
         &mut self,
         command: &Command,
@@ -562,15 +523,13 @@ impl Runtime {
             account,
         ) {
             (Some(computer), _) => self.ask_computer(command, computer),
-            (None, Some(account)) => self.request_friend(command.clone(), account),
+            (None, Some(account)) => self.befriend(command.clone(), account),
             (None, None) => {
                 self.apply_for_consumer(command, requester.consumer, requester.lifetime)
             }
         }
     }
 
-    /// The computer that runs the command when it is another one. A command from another device
-    /// runs here, so it never travels on.
     pub(super) fn destination(
         &self,
         command: &Command,
@@ -636,7 +595,7 @@ impl Runtime {
                 user_id,
                 ..
             } => Ok(Gate::ask(self.invite_question(project_id, user_id, facts))),
-            Command::RequestFriend { username, .. } | Command::AcceptFriend { username, .. } => {
+            Command::Befriend { username, .. } | Command::AcceptFriend { username, .. } => {
                 match &facts.account {
                     Some(Err(why)) => return Err(Error::Text(why.clone())),
                     Some(Ok(account)) if account == me => {
@@ -677,8 +636,6 @@ impl Runtime {
         }
     }
 
-    /// People who get a terminal directly: only those who did not have it ask the owner, and only
-    /// when the computer that hosts the terminal would let them in.
     fn share_gate(
         &self,
         command: &Command,
@@ -732,9 +689,6 @@ impl Runtime {
         }))
     }
 
-    /// The people whom a share adds. Only the computer that hosts a terminal knows who has it. It
-    /// refuses a share whose expected people are not those, so another computer's list counts
-    /// only with them.
     fn added(&self, command: &Command, me: &str) -> Result<Vec<String>> {
         let Command::ShareSession {
             user_ids,
@@ -762,9 +716,6 @@ impl Runtime {
             .collect())
     }
 
-    /// Who gets a terminal through a project: its verified people who are friends and do not have
-    /// the terminal yet. Where the terminal is now comes from this computer for its own terminals
-    /// and fresh from the server for the others.
     fn attach_gate(
         &self,
         command: &Command,
@@ -867,8 +818,6 @@ impl Runtime {
         }))
     }
 
-    /// The verified people of a project who are friends of the signed list and do not have the
-    /// terminal yet, or nothing when this device could not read who they are.
     fn gaining(
         &self,
         me: &str,
@@ -933,9 +882,6 @@ impl Runtime {
         }
     }
 
-    /// Making a friend always asks: a friend gets the terminals of the projects that both people
-    /// are in, and each terminal that the owner shares with them later. Who a handle is comes
-    /// from the server, so its list only names the projects in the question.
     fn friend_question(
         &self,
         command: &Command,
@@ -992,7 +938,12 @@ impl Runtime {
         if let Some(root) = root {
             message = sentences(message, identity_in(&root));
         }
-        let (title, confirm) = if matches!(command, Command::AcceptFriend { .. }) {
+        let accepts = match command {
+            Command::AcceptFriend { .. } => true,
+            Command::Befriend { .. } => self.directory().asked_by(&handle),
+            _ => false,
+        };
+        let (title, confirm) = if accepts {
             (
                 text!("Accept {person} as a friend?", person = &person),
                 text!("Accept"),
@@ -1011,8 +962,6 @@ impl Runtime {
         }
     }
 
-    /// Trusting a new identity always asks, unless the command cannot run: it trusts only a
-    /// friend whom nobody verified with an invite.
     fn trust_gate(&self, username: &str, facts: &Facts) -> Gate {
         let handle = username.trim();
         let user = match &facts.friends {
@@ -1037,8 +986,6 @@ impl Runtime {
         })
     }
 
-    /// Verifying with an invite always asks: for a person outside the signed list it makes a
-    /// friend, and for a friend it trusts the identity of the invite.
     fn verify_gate(
         &self,
         command: &Command,
@@ -1084,8 +1031,6 @@ impl Runtime {
         Gate::ask(question)
     }
 
-    /// What whoever holds the identity of a friend gets. A friend whom this device cannot find
-    /// may have terminals already.
     fn holder(&self, facts: &Facts, user: Option<&str>, person: &str) -> Text {
         if user.is_none_or(|user| self.reached(facts, |shared| shared == user)) {
             text!(
@@ -1100,7 +1045,6 @@ impl Runtime {
         }
     }
 
-    /// A handle as a question shows it, with the name of a friend of the signed list.
     fn friend_named(&self, facts: &Facts, handle: &str) -> String {
         facts
             .friends
@@ -1112,8 +1056,6 @@ impl Runtime {
             )
     }
 
-    /// Whether one of these people may reach a terminal of this account: one shared with them, one
-    /// in a project that has them, or one that this device could not read.
     fn reached(&self, facts: &Facts, who: impl Fn(&String) -> bool) -> bool {
         let Some(spots) = self.spots(facts) else {
             return true;
@@ -1130,7 +1072,6 @@ impl Runtime {
         })
     }
 
-    /// Where a terminal of this account is now, and who has it.
     fn placement(&self, id: Uuid, facts: &Facts) -> Option<Spot> {
         self.spot_here(id).or_else(|| {
             facts
@@ -1153,8 +1094,6 @@ impl Runtime {
         None
     }
 
-    /// This account's terminals: this computer's own as it keeps them, and the others as the
-    /// server lists them now.
     fn spots(&self, facts: &Facts) -> Option<Vec<Spot>> {
         let others = facts
             .terminals
@@ -1167,7 +1106,6 @@ impl Runtime {
         Some(others.collect())
     }
 
-    /// The projects that hold terminals of this account, with how many each holds.
     fn holding(&self, facts: &Facts) -> Option<BTreeMap<Uuid, usize>> {
         let mut holding = BTreeMap::new();
         for project in self
@@ -1224,7 +1162,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Asks every app of this computer, and gives until when the question waits.
     fn ask_owner(
         &mut self,
         asked: Asked,
@@ -1317,7 +1254,6 @@ impl Runtime {
         Some(approval)
     }
 
-    /// Questions whose time ran out, or whose asker left, end without an answer.
     pub(super) fn expire_approvals(&mut self) {
         let now = Instant::now();
         let ended = self
@@ -1357,7 +1293,6 @@ impl Runtime {
             .min()
     }
 
-    /// The open questions, for an app that joins or reads the whole state again.
     pub(super) fn open_questions(&self, consumer: Uuid) -> Vec<Event> {
         if !self
             .consumers
@@ -1382,8 +1317,6 @@ impl Runtime {
         }
     }
 
-    /// A sign-in that the kodosi command started asks the owner before its account takes the
-    /// terminals that run here from the account that ran them.
     pub(super) fn sign_in_asked(&mut self, sign_in: network::SignIn) {
         let running = self.taken_by(&sign_in.user_id);
         if running == 0 {
@@ -1436,8 +1369,6 @@ impl Runtime {
         );
     }
 
-    /// How many terminals that run here a sign-in of the kodosi command would take from the
-    /// account that ran them.
     #[cfg(feature = "host")]
     fn taken_by(&self, user: &str) -> usize {
         if self.sign_in_origin != Some(Origin::Command)
@@ -1501,7 +1432,8 @@ impl Runtime {
         };
         Directory {
             friends,
-            requests: incoming.into_iter().chain(outgoing).collect(),
+            incoming,
+            outgoing,
         }
     }
 
@@ -1511,7 +1443,6 @@ impl Runtime {
     }
 }
 
-/// The commands that the owner may have to allow.
 fn guarded(command: &Command, origin: Origin) -> bool {
     changes_access(command)
         || origin == Origin::Command
@@ -1523,7 +1454,6 @@ fn guarded(command: &Command, origin: Origin) -> bool {
             )
 }
 
-/// The commands that change who reaches this account's terminals.
 const fn changes_access(command: &Command) -> bool {
     matches!(
         command,
@@ -1534,14 +1464,13 @@ const fn changes_access(command: &Command) -> bool {
                 ..
             }
             | Command::InviteProject { .. }
-            | Command::RequestFriend { .. }
+            | Command::Befriend { .. }
             | Command::AcceptFriend { .. }
             | Command::TrustFriend { .. }
             | Command::VerifyFriend { .. }
     )
 }
 
-/// A device that joins the account gets every terminal, so a command that approves one asks.
 fn device_gate(code: &str, facts: &Facts) -> Result<Gate> {
     let device = match &facts.device {
         Some(Ok(label)) => shown(label),
@@ -1572,7 +1501,6 @@ fn device_gate(code: &str, facts: &Facts) -> Result<Gate> {
     }))
 }
 
-/// Reads what a question needs.
 async fn read_facts(network: &BackendClient, needs: Needs) -> Facts {
     let friends = if needs.friends {
         network
@@ -1630,9 +1558,6 @@ async fn read_facts(network: &BackendClient, needs: Needs) -> Facts {
     }
 }
 
-/// The account that a friend request goes to: that of a person whom this device knows by the user
-/// name, or the one that the server finds when it checks that the request can go. The server counts
-/// the check of a stranger's user name, so a known person goes without one.
 pub(super) async fn account_of(
     network: &BackendClient,
     named: Named,
@@ -1664,7 +1589,6 @@ pub(super) async fn account_of(
     }
 }
 
-/// A project whose people this device cannot verify counts as one that anybody may be in.
 async fn members_of(network: &BackendClient, projects: BTreeSet<Uuid>, names: bool) -> Members {
     let mut members = Members::new();
     for project in projects {
@@ -1710,8 +1634,7 @@ fn computer_of(terminal: &SessionEntry) -> String {
     name.as_deref().map_or_default(shown)
 }
 
-/// How a question names a person: by handle, since anybody can take any name, and with the
-/// name too for a friend whom this account's devices signed.
+/// Anyone can choose any display name, so only a signed friend's name appears beside the handle.
 fn person(facts: &Facts, directory: &Directory, user: &str) -> String {
     let signed = facts
         .friends
@@ -1724,7 +1647,6 @@ fn person(facts: &Facts, directory: &Directory, user: &str) -> String {
     }
 }
 
-/// A handle as the apps show it, with the name in front when the name says something more.
 fn called(handle: &str, name: Option<&str>) -> String {
     let handle = shown(handle);
     name.map(shown)
@@ -1742,7 +1664,6 @@ fn identity_in(root: &crate::identity::pins::Root) -> Text {
     )
 }
 
-/// The handle that a friend request names, and the identity of its invite when it is one.
 fn invited(username: &str) -> (String, Option<crate::identity::pins::Root>) {
     parse_invite(username).map_or_else(
         || (username.trim().to_ascii_lowercase(), None),
@@ -1750,12 +1671,10 @@ fn invited(username: &str) -> (String, Option<crate::identity::pins::Root>) {
     )
 }
 
-/// Names come from other people and from agents, so they are clipped and lose hidden letters.
 fn shown(name: &str) -> String {
     crate::terminal::display_text(name, MOST_NAME).unwrap_or_default()
 }
 
-/// The names of people, and whether there is only one.
 fn listed(mut names: Vec<String>) -> Option<(Arg, bool)> {
     names.sort_by_key(|name| name.to_lowercase());
     let list = match names.as_slice() {

@@ -1,8 +1,6 @@
 import KodosiBridge
 import SwiftUI
 
-/// Renders headless-browser dialogs (and menus on iOS) inside SwiftUI; macOS presents menus
-/// natively via `NSMenu` in `BrowserInputArea`.
 struct BrowserPartsLayer: View {
     @Environment(\.theme) private var theme
     let feed: BrowserFeed
@@ -42,7 +40,7 @@ struct BrowserPartsLayer: View {
         }
 
         private func list(_ menu: BrowserWindow.Menu) -> some View {
-            ScrollView {
+            SteadyScrollView {
                 VStack(alignment: .leading, spacing: 1) {
                     if let context = menu.context {
                         contextRows(menu, context)
@@ -87,7 +85,7 @@ struct BrowserPartsLayer: View {
             .frame(minHeight: 32)
             .accessibilityIdentifier("canvas.browser.paste")
             if let ask {
-                row(MenuRow(title: ask.title, symbol: .message)) {
+                row(MenuRow(title: ask.title, symbol: .messageAgent)) {
                     feed.send(.choose(menu: menu.id, choice: nil))
                     ask.send(context.words)
                 }

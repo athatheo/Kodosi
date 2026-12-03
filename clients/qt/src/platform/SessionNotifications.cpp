@@ -62,25 +62,24 @@ void SessionNotifications::apply(const QJsonObject& event)
     const auto cue = cueOf(event.value(QStringLiteral("cue")));
     if (!cue)
         return;
+    const auto session = m_sessions.session(sessionId);
+    if (!session)
+        return;
+    const auto name = notificationPlainText(session->name, 160);
     if (type == QStringLiteral("term.attention")) {
-        const auto session = m_sessions.session(sessionId);
-        if (!session)
-            return;
         post({ .sessionId = sessionId, .runtimeIncarnationId = session->incarnationId, .origin = Origin::Mark },
-            notificationPlainText(session->name, 160),
-            notificationPlainText(m_sessions.attentionText(sessionId), 240), *cue);
+            name, notificationPlainText(m_sessions.attentionText(sessionId), 240), *cue);
         return;
     }
-    auto title = notificationPlainText(event.value(QStringLiteral("title")).toString(), 160);
-    auto body = notificationPlainText(event.value(QStringLiteral("body")).toString(), 240);
-    if (title.isEmpty())
-        title = tr("Session");
-    if (body.isEmpty())
-        body = notificationPlainText(sessionId, 160);
+    auto heading = notificationPlainText(event.value(QStringLiteral("title")).toString(), 160);
+    if (heading == name)
+        heading.clear();
+    const auto text = notificationPlainText(event.value(QStringLiteral("body")).toString(), 240);
+    auto body = heading.isEmpty() || text.isEmpty() ? heading + text : heading + QStringLiteral(" · ") + text;
     post({ .sessionId = sessionId,
              .runtimeIncarnationId = event.value(QStringLiteral("runtimeIncarnationId")).toString(),
              .origin = Origin::Program },
-        std::move(title), std::move(body), *cue);
+        name, std::move(body), *cue);
 }
 
 void SessionNotifications::setNotifies(const bool notifies)

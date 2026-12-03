@@ -1,6 +1,3 @@
-//! Where the pointer is over the shown source and what it looks like, read on the main thread,
-//! where `AppKit` keeps the cursor.
-
 use std::{
     collections::HashSet,
     hash::{DefaultHasher, Hash, Hasher},
@@ -20,12 +17,9 @@ use tokio::sync::mpsc;
 
 use super::{app, sources};
 
-/// Seconds between two looks at the pointer: as often as frames come.
 const EVERY: f64 = 1.0 / 60.0;
-/// Pixels per point of the pointer pictures, at most, for viewers that zoom in on them.
 const SHARPEST: f64 = 6.0;
 
-/// What the host knows of the pointer.
 #[derive(Clone, Copy, PartialEq)]
 enum Known {
     Nothing,
@@ -37,9 +31,7 @@ pub(super) struct Pointing {
     source: Option<Source>,
     timer: Option<Retained<NSTimer>>,
     told: Known,
-    /// The shapes that the host has.
     shapes: HashSet<u64>,
-    /// The last cursor picture and its shape, to know it again without reading its pixels.
     last: Option<(Retained<NSImage>, u64)>,
 }
 
@@ -55,14 +47,13 @@ impl Pointing {
         }
     }
 
-    /// Follows the pointer over a source, or stops when there is none.
     pub(super) fn follow(&mut self, source: Option<Source>) {
         self.source = source;
         self.told = Known::Nothing;
         match (source, &self.timer) {
             (Some(_), None) => {
                 let look = RcBlock::new(|_: NonNull<NSTimer>| app::pointing(Self::look));
-                // SAFETY: the block takes the timer that it is given.
+                // SAFETY: `look` matches the timer block type, which takes the firing timer.
                 self.timer = Some(unsafe {
                     NSTimer::scheduledTimerWithTimeInterval_repeats_block(EVERY, true, &look)
                 });
@@ -105,7 +96,6 @@ impl Pointing {
         }
     }
 
-    /// The current cursor's shape, once the host has its picture.
     fn shape(&mut self) -> Option<u64> {
         #[expect(
             deprecated,
@@ -134,9 +124,8 @@ impl Pointing {
     }
 }
 
-/// Names a cursor by its pixels and hotspot, so that the same shape keeps its number.
 fn identity(image: &NSImage, hotspot: CGPoint) -> Option<u64> {
-    // SAFETY: without a rectangle, context or hints, the image draws at its own size.
+    // SAFETY: the rectangle, context and hints may all be null, which selects the image's size.
     let picture =
         unsafe { image.CGImageForProposedRect_context_hints(ptr::null_mut(), None, None) }?;
     let pixels = CGDataProvider::data(CGImage::data_provider(Some(&picture)).as_deref())?;
@@ -148,7 +137,6 @@ fn identity(image: &NSImage, hotspot: CGPoint) -> Option<u64> {
     Some(hasher.finish())
 }
 
-/// The cursor's sharpest picture up to `SHARPEST`, as a PNG with its size and hotspot in points.
 fn picture(image: &NSImage, hotspot: CGPoint, id: u64) -> Option<Shape> {
     let size = image.size();
     let mut pictures = image.representations().to_vec();
@@ -161,11 +149,11 @@ fn picture(image: &NSImage, hotspot: CGPoint, id: u64) -> Option<Shape> {
             f64::from(wide) <= size.width * SHARPEST
         })
         .or_else(|| pictures.first())?;
-    // SAFETY: without a rectangle, context or hints, the picture draws at its own size.
+    // SAFETY: the rectangle, context and hints may all be null, which selects the picture's size.
     let drawn =
         unsafe { sharpest.CGImageForProposedRect_context_hints(ptr::null_mut(), None, None) }?;
     let bitmap = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), &drawn);
-    // SAFETY: PNG takes no properties.
+    // SAFETY: PNG encoding accepts an empty properties dictionary.
     let png = unsafe {
         bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
     }?;

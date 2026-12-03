@@ -32,32 +32,45 @@ interface TerminalRuntime {
     fun input(sessionId: String, incarnationId: String, link: TerminalLink, bytes: ByteArray): Int
 }
 
-// Where the runtime hands the messages and frames of the video pipes that the app watches, on each pipe's own thread.
 interface VideoSink {
-    // Returns false when the decoder cannot go on. The bytes are valid only during the call.
     fun frame(pipe: String, codec: Int, key: Boolean, region: FloatArray?, bytes: ByteBuffer): Boolean
 
     fun message(pipe: String, json: ByteArray)
 
-    // True when the picture is not the stream's newest any more, false when it is again.
     fun stale(pipe: String, stale: Boolean)
 }
 
-// The app watches each video pipe (the shared browser's or the screen's) that it opened, until before it closes it.
 interface VideoRuntime {
     fun watchVideo(pipe: String)
 
-    // The pipe's decoder started over outside a frame's call, so it needs a keyframe.
     fun restartVideo(pipe: String)
 
-    // Returns once no call of the pipe runs and none will come.
     fun unwatchVideo(pipe: String)
+}
+
+interface TalkSpeaker {
+    fun sound(wave: Long, sentence: Long, samples: FloatArray)
+
+    fun ended(wave: Long, sentence: Long)
+
+    fun hush(wave: Long)
+}
+
+interface TalkRuntime {
+    var talkSpeaker: TalkSpeaker?
+
+    fun talkHear(samples: FloatArray, count: Int)
+
+    fun talkWords(done: String, pending: String, from: Double, to: Double, settled: Boolean)
+
+    fun talkSounded(sentence: Long, ended: Boolean)
 }
 
 class RuntimeHandle(private val video: VideoSink) :
     RuntimeCallbacks,
     TerminalRuntime,
-    VideoRuntime {
+    VideoRuntime,
+    TalkRuntime {
     sealed interface Start {
         data object Started : Start
 
@@ -70,10 +83,12 @@ class RuntimeHandle(private val video: VideoSink) :
 
     @Volatile
     private var handle = 0L
+
+    @Volatile
+    override var talkSpeaker: TalkSpeaker? = null
     private val links = ConcurrentHashMap<String, TerminalLink>()
     private val faults = RuntimeEventFaults()
 
-    // Blocks during native startup; call off the main thread.
     fun start(context: Context, language: String): Start {
         if (NativeRuntime.abiVersion() != Ffi.ABI_VERSION || NativeRuntime.protocolVersion() != Ffi.PROTOCOL_VERSION) {
             return Start.Incompatible
@@ -87,7 +102,6 @@ class RuntimeHandle(private val video: VideoSink) :
         return Start.Started
     }
 
-    // Blocks until the runtime's callbacks have ended.
     fun stop() {
         val current = handle
         handle = 0
@@ -175,6 +189,29 @@ class RuntimeHandle(private val video: VideoSink) :
     override fun onVideoMessage(pipe: String, json: ByteArray) = video.message(pipe, json)
 
     override fun onVideoStale(pipe: String, stale: Boolean) = video.stale(pipe, stale)
+
+    override fun talkHear(samples: FloatArray, count: Int) {
+        handle.takeIf { it != 0L }?.let { NativeRuntime.talkHear(it, samples, count) }
+    }
+
+    override fun talkWords(done: String, pending: String, from: Double, to: Double, settled: Boolean) {
+        handle.takeIf { it != 0L }?.let {
+            NativeRuntime.talkWords(it, done.encodeToByteArray(), pending.encodeToByteArray(), from, to, settled)
+        }
+    }
+
+    override fun talkSounded(sentence: Long, ended: Boolean) {
+        handle.takeIf { it != 0L }?.let { NativeRuntime.talkSounded(it, sentence, ended) }
+    }
+
+    override fun onTalkSound(wave: Long, kind: Int, sentence: Long, samples: FloatArray) {
+        val speaker = talkSpeaker ?: return
+        when (kind) {
+            Ffi.TALK_SOUND -> speaker.sound(wave, sentence, samples)
+            Ffi.TALK_SENTENCE_END -> speaker.ended(wave, sentence)
+            Ffi.TALK_HUSH -> speaker.hush(wave)
+        }
+    }
 
     companion object {
         fun setLanguage(language: String) = NativeRuntime.setLanguage(language)

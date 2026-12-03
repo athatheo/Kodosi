@@ -1,6 +1,3 @@
-//! DOCX format support. Keeps a text tree of the document body alongside each block's original
-//! XML so saves rewrite only modified blocks and preserve all other bytes.
-
 mod apply;
 mod blank;
 mod model;
@@ -34,8 +31,6 @@ impl Format for Docx {
         }))
     }
 
-    /// Clients may only send steps (without raw XML payloads) or named ops; `keep`, `sources`, and
-    /// `Merge` are host-only for external-write merges.
     fn sendable(change: &Change) -> Result<(), String> {
         match change {
             Change::Steps { keep, sources, .. } if keep.is_empty() && sources.is_empty() => Ok(()),

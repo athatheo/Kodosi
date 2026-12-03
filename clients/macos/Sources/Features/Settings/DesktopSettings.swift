@@ -62,12 +62,20 @@ final class DesktopSettings {
         didSet { defaults.set(keepRunning, forKey: Self.keepRunningKey) }
     }
 
+    var keepRunningChosen = false {
+        didSet { defaults.set(keepRunningChosen, forKey: Self.keepRunningChosenKey) }
+    }
+
     var opensCanvas = true {
         didSet { defaults.set(opensCanvas, forKey: Self.opensCanvasKey) }
     }
 
     var keepsTerminalsDark = false {
         didSet { defaults.set(keepsTerminalsDark, forKey: Self.keepsTerminalsDarkKey) }
+    }
+
+    var notesKeepOnTop = false {
+        didSet { defaults.set(notesKeepOnTop, forKey: Self.notesKeepOnTopKey) }
     }
 
     var terminalCell: TerminalCell? {
@@ -87,8 +95,10 @@ final class DesktopSettings {
     }
 
     private static let keepRunningKey = "app.keepRunning"
+    private static let keepRunningChosenKey = "app.keepRunningChosen"
     private static let opensCanvasKey = "canvas.opensItself"
     private static let keepsTerminalsDarkKey = "terminal.keepsDark"
+    private static let notesKeepOnTopKey = "notes.keepOnTop"
     private static let terminalCellKey = "terminal.cell"
     private static let shortcutsKey = "app.shortcuts"
 
@@ -149,8 +159,10 @@ final class DesktopSettings {
         lastComputer = d.string(forKey: "session.lastComputer")
         branchFolder = d.string(forKey: "session.branchFolder")
         keepRunning = d.object(forKey: Self.keepRunningKey) == nil || d.bool(forKey: Self.keepRunningKey)
+        keepRunningChosen = d.bool(forKey: Self.keepRunningChosenKey)
         opensCanvas = d.object(forKey: Self.opensCanvasKey) == nil || d.bool(forKey: Self.opensCanvasKey)
         keepsTerminalsDark = d.bool(forKey: Self.keepsTerminalsDarkKey)
+        notesKeepOnTop = d.bool(forKey: Self.notesKeepOnTopKey)
         terminalCell = d.data(forKey: Self.terminalCellKey).flatMap { try? JSONDecoder().decode(TerminalCell.self, from: $0) }
         shortcuts = d.data(forKey: Self.shortcutsKey).flatMap { try? JSONDecoder().decode(ShortcutTable.self, from: $0) } ?? ShortcutTable()
     }

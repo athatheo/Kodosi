@@ -59,7 +59,6 @@ internal object KeystoreSecrets {
         cipher.init(Cipher.ENCRYPT_MODE, key())
         cipher.updateAAD(name.encodeToByteArray())
         val encoded = Base64.getEncoder().encodeToString(byteArrayOf(1) + cipher.iv + cipher.doFinal(data))
-        // The KTX editor does not return whether a synchronous commit succeeded.
         if (!saved().edit().putString(name, encoded).commit()) throw IOException("Credential storage failed")
     }
 

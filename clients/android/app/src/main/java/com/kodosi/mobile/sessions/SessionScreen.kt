@@ -1,7 +1,8 @@
 package com.kodosi.mobile.sessions
 
+import android.content.Context
 import android.content.res.Configuration
-import android.view.View
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
@@ -43,7 +44,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,11 +57,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -80,8 +81,11 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.kodosi.mobile.AgentPictures
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
+import com.kodosi.mobile.SentFiles
 import com.kodosi.mobile.account.ComputerPower
 import com.kodosi.mobile.chat.SessionChatView
+import com.kodosi.mobile.machines.computerSymbol
+import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
@@ -99,6 +103,7 @@ import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.ListButton
 import com.kodosi.mobile.ui.ListLine
+import com.kodosi.mobile.ui.LocalScreenRefresh
 import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.MessageComposer
 import com.kodosi.mobile.ui.ProgressCaption
@@ -114,12 +119,23 @@ import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.terminalTile
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+@Composable
+internal fun shownLook(host: TerminalLook): TerminalLook {
+    val colors = KodosiTheme.colors
+    return when {
+        !colors.paper -> host
+        colors.isDark -> TerminalLook.DARK
+        else -> TerminalLook.LIGHT
+    }
+}
 
 @Composable
 fun SessionScreen(
@@ -140,16 +156,18 @@ fun SessionScreen(
     val session = remember(sessionId) {
         model.sessions.state.map { catalog -> catalog.sessions.firstOrNull { it.id == sessionId } }
     }.collectAsStateWithLifecycle(model.sessions.session(sessionId)).value
-    val look by remember(sessionId) {
+    val hostLook by remember(sessionId) {
         model.sessions.state.mapNotNull { catalog -> catalog.sessions.firstOrNull { it.id == sessionId }?.look }
     }.collectAsStateWithLifecycle(model.sessions.session(sessionId)?.look ?: TerminalLook.DARK)
+    val epaper = colors.paper
+    val look = shownLook(hostLook)
     var view by remember { mutableStateOf<TerminalView?>(null) }
     var control by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(false) }
     BackHandler(selected) { view?.endSelection() }
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val chatting = session?.shownFace == SessionFace.CHAT
-    val chatShown = chatting && session?.isConnected == true
+    val chatShown = chatting && session.isConnected
     val news by model.canvas.news.collectAsStateWithLifecycle()
     var composing by rememberSaveable(sessionId) { mutableStateOf(false) }
     val draft = rememberSaveable(sessionId, saver = TextFieldState.Saver) { TextFieldState() }
@@ -171,13 +189,7 @@ fun SessionScreen(
             connection.show(false)
         }
     }
-    LaunchedEffect(session) { connection.refresh() }
-    val window = LocalView.current
-    val keepAwake = preferences.keepScreenOn
-    DisposableEffect(window, keepAwake) {
-        if (keepAwake) ScreenAwake.hold(window)
-        onDispose { if (keepAwake) ScreenAwake.release(window) }
-    }
+    SideEffect(session) { connection.refresh() }
     LifecycleResumeEffect(composing, view, chatShown) {
         connection.inputFocus(!composing && !chatShown)
         val terminal = view
@@ -201,7 +213,8 @@ fun SessionScreen(
     val typing = WindowInsets.isImeVisible
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val textSize = (if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 14f else 12f) + preferences.textSize
-    Column(Modifier.fillMaxSize().background(colors.surface).statusBarsPadding().imePadding()) {
+    val awake = if (preferences.keepScreenOn) Modifier.keepScreenOn() else Modifier
+    Column(Modifier.fillMaxSize().then(awake).background(colors.surface).statusBarsPadding().imePadding()) {
         if (!(typing && landscape) || chatShown) {
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
@@ -215,7 +228,8 @@ fun SessionScreen(
                             session?.let { shown ->
                                 scope.launch { model.runAction { model.sessions.act("session.changes", shown) } }
                             }
-                        }
+                        },
+                        system = session?.hostDeviceId?.let { account.power[it]?.system }
                     )
                 }
                 if (typing && !landscape && !composing && !chatShown) {
@@ -252,7 +266,7 @@ fun SessionScreen(
                 CanvasNotice(terminal, key, open = { canvas(key) }, dismiss = { model.canvas.saw(terminal) })
             }
         }
-        if (chatShown && session != null) {
+        if (chatShown) {
             SessionChatView(model, session, terminal, canvas, Modifier.weight(1f).fillMaxWidth())
         } else {
             Box(
@@ -265,7 +279,7 @@ fun SessionScreen(
             ) {
                 AndroidView(
                     factory = { context ->
-                        TerminalView(context, connection, scope).also { created ->
+                        TerminalView(context, connection, scope, epaper).also { created ->
                             created.onControlChanged = { control = it }
                             created.onSelectionChanged = { selected = it }
                             created.onClipboardRead = { clipboardAnswer = it }
@@ -278,24 +292,10 @@ fun SessionScreen(
                         it.fontSize(textSize)
                         it.look(look)
                         it.onLink = { address -> links.open(address, session?.hostName) }
-                        it.onPastePicture = { uri ->
+                        it.onPasteFiles = { items ->
                             val target = session
                             if (target?.canControl == true) {
-                                scope.launch {
-                                    model.runAction {
-                                        val file = AgentPictures.file(context)
-                                        try {
-                                            AgentPictures.ready(context, uri, file)
-                                            model.sessions.act(
-                                                "session.picture",
-                                                target,
-                                                fields("path" to file.absolutePath)
-                                            )
-                                        } finally {
-                                            withContext(NonCancellable + Dispatchers.IO) { file.delete() }
-                                        }
-                                    }
-                                }
+                                scope.launch { model.runAction { pasteFiles(model, context, target, items) } }
                             }
                         }
                     },
@@ -313,7 +313,6 @@ fun SessionScreen(
                     } else {
                         val power = session.hostDeviceId?.let { account.power[it] }
                         val cover = coverOf(session, online, state, openResults[sessionId], power)
-                        // Freeze the cover during exit so disconnecting on back does not flash it.
                         val leaving =
                             LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
                         val kept = remember(leaving) { cover }
@@ -454,18 +453,28 @@ fun SessionScreen(
     }
 }
 
-// Reference-counted because transitioning from one terminal to another overlaps their lifecycles.
-private object ScreenAwake {
-    private var holders = 0
-
-    fun hold(window: View) {
-        holders++
-        window.keepScreenOn = true
+private suspend fun pasteFiles(model: AppModel, context: Context, session: RuntimeSession, items: List<Uri>) {
+    val picture = items.singleOrNull()?.takeIf { AgentPictures.decodes(context, it) }
+    if (picture != null) {
+        val file = AgentPictures.file(context)
+        try {
+            AgentPictures.ready(context, picture, file)
+            model.sessions.act("session.picture", session, fields("path" to file.absolutePath))
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { file.delete() }
+        }
+        return
     }
-
-    fun release(window: View) {
-        holders--
-        if (holders == 0) window.keepScreenOn = false
+    if (items.size > SentFiles.MOST_PASTED) {
+        val most = SentFiles.MOST_PASTED
+        throw RuntimeFailure(context.resources.getQuantityString(R.plurals.paste_too_many_files, most, most))
+    }
+    val files = mutableListOf<File>()
+    try {
+        for (item in items) files += SentFiles.copy(context, item)
+        model.sessions.act("session.files", session, fields("paths" to files.map(File::getAbsolutePath)))
+    } finally {
+        files.forEach { SentFiles.discard(it) }
     }
 }
 
@@ -516,7 +525,7 @@ private fun SessionActions(
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
     Box {
-        ActionIcon(AppSymbol.SETTINGS, R.string.session_actions, { menu = true }, open = menu)
+        ActionIcon(AppSymbol.MENU, R.string.session_actions, { menu = true }, open = menu)
         KodosiMenu(menu, { menu = false }) {
             if (session?.canControl == true && session.programLive != null) {
                 AgentSettingsSection(model, session)
@@ -573,6 +582,12 @@ private fun SessionActions(
                     }
                 })
             }
+            LocalScreenRefresh.current?.let { refresh ->
+                KodosiMenuItem(text = { Text(stringResource(R.string.refresh_screen)) }, onClick = {
+                    menu = false
+                    refresh()
+                })
+            }
             if (view != null) {
                 KodosiMenuItem(text = {
                     Text(stringResource(R.string.paste))
@@ -614,7 +629,7 @@ private fun <T : Any> NameSign(value: T?, label: String, content: @Composable (T
 private sealed interface HeaderLine {
     data class Caption(val words: String, val color: Color) : HeaderLine
 
-    data class Place(val host: String, val folder: String?) : HeaderLine
+    data class Place(val host: String, val folder: String?, val system: String?) : HeaderLine
 }
 
 @Composable
@@ -624,7 +639,8 @@ private fun Header(
     retryConnection: () -> Unit,
     back: () -> Unit,
     rename: () -> Unit,
-    showChanges: () -> Unit
+    showChanges: () -> Unit,
+    system: String?
 ) {
     val colors = KodosiTheme.colors
     Row(
@@ -672,7 +688,8 @@ private fun Header(
                     val host = session.hostName ?: stringResource(R.string.remote_computer)
                     HeaderLine.Place(
                         if (session.direct) "$host · ${stringResource(R.string.straight_connection)}" else host,
-                        session.folderName
+                        session.folderName,
+                        system
                     )
                 }
                 Crossfade(line, animationSpec = fade(), label = "line") { shown ->
@@ -689,7 +706,7 @@ private fun Header(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AppIcon(AppSymbol.COMPUTER, Modifier.size(10.dp), tint = colors.inkFaint)
+                            AppIcon(computerSymbol(shown.system), Modifier.size(10.dp), tint = colors.inkFaint)
                             Text(
                                 shown.host,
                                 style = KodosiType.caption,
@@ -726,7 +743,6 @@ private data class SessionCover(val title: String, val message: String?, val wor
 
 private enum class CoverAction { CONNECT, RECONNECT, RETRY, WAKE, WAKING }
 
-// Treat an offline session with no message and no OpenResult yet as still connecting.
 @Composable
 private fun coverOf(
     session: RuntimeSession,
@@ -884,8 +900,16 @@ private fun KeyCap(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val fill = if (on) colors.accentSoft else colors.lifted
-    val ink = if (on) colors.accentStrong else colors.inkMuted
+    val fill = when {
+        on && colors.paper -> colors.ink
+        on -> colors.accentSoft
+        else -> colors.lifted
+    }
+    val ink = when {
+        on && colors.paper -> colors.raised
+        on -> colors.accentStrong
+        else -> colors.inkMuted
+    }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -931,7 +955,6 @@ private fun FaceSwitch(chatting: Boolean, choose: (Boolean) -> Unit) {
     ) { choose(it == 1) }
 }
 
-/** What a terminal's branch folder changed, as one quiet key that shows the diff on the canvas. */
 @Composable
 private fun BranchChangesKey(changes: BranchChanges, show: () -> Unit) {
     val description = stringResource(R.string.branch_changes, changes.added, changes.removed)

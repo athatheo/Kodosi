@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 
-# Required for Python 3.9 compatibility when invoked from Xcode builds for macOS and iOS.
 from __future__ import annotations
 
 import argparse
@@ -27,11 +26,8 @@ def bytes_sha256(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
-def cargo_metadata(
-    manifest: Path, target: str | None, no_default_features: bool = False
-) -> dict:
+def cargo_metadata(manifest: Path, target: str | None, features: list[str]) -> dict:
     platform = ["--filter-platform", target] if target else []
-    features = ["--no-default-features"] if no_default_features else []
     result = subprocess.run(
         [
             "cargo",
@@ -122,6 +118,7 @@ def main() -> None:
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--target", required=True)
     parser.add_argument("--no-default-features", action="store_true")
+    parser.add_argument("--features", help="more features, as Cargo takes them")
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument(
         "--overrides",
@@ -140,9 +137,10 @@ def main() -> None:
     except (OSError, ValueError) as error:
         fail(str(error))
 
-    metadata = cargo_metadata(
-        arguments.manifest, arguments.target, arguments.no_default_features
-    )
+    features = ["--no-default-features"] if arguments.no_default_features else []
+    if arguments.features:
+        features += ["--features", arguments.features]
+    metadata = cargo_metadata(arguments.manifest, arguments.target, features)
     packages = {package["id"]: package for package in metadata["packages"]}
     nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
     roots = [
@@ -262,7 +260,9 @@ def main() -> None:
 
     resolved_on_any_target = {
         (package["name"], package["version"], package["source"])
-        for package in cargo_metadata(arguments.manifest, None)["packages"]
+        for package in cargo_metadata(arguments.manifest, None, ["--all-features"])[
+            "packages"
+        ]
     }
     if unused := sorted(set(overrides) - resolved_on_any_target):
         fail(f"override manifest contains unused identities: {unused}")

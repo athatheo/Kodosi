@@ -76,7 +76,6 @@ QString terminalSymbolFamily()
 QStringList terminalFamilies(const QString& requestedFamily)
 {
 #ifdef Q_OS_WIN
-    // Windows has no generic monospace family.
     if (requestedFamily == u"monospace") {
         return {QStringLiteral("Cascadia Mono"), QStringLiteral("Consolas")};
     }
@@ -232,6 +231,7 @@ TerminalView::TerminalView(QQuickItem* parent)
     setFlag(ItemHasContents, true);
     setClip(true);
     setFlag(ItemAcceptsInputMethod, true);
+    setFlag(ItemAcceptsDrops, true);
     setActiveFocusOnTab(true);
     setAcceptedMouseButtons(Qt::AllButtons);
     setAcceptHoverEvents(true);
@@ -298,7 +298,6 @@ QSizeF TerminalView::terminalCellSize() const
     return TerminalRasterizer::cellSize(m_font, m_lineHeight, devicePixelRatio());
 }
 
-// Computes the initial PTY grid for a view size so the child process starts at its final size.
 QJsonObject TerminalView::startSize(
     const QSizeF view,
     const QString& fontFamily,
@@ -847,7 +846,6 @@ void TerminalView::clearPendingInput()
 void TerminalView::synchronizeInteraction()
 {
     if (interactionAvailable()) {
-        // Send any resize that was skipped while the view was hidden or disabled.
         scheduleResize();
         if (auto* inputMethod = QGuiApplication::inputMethod())
             inputMethod->update(Qt::ImEnabled | Qt::ImCursorRectangle);
@@ -927,9 +925,6 @@ void TerminalView::drainGuiEvents(const std::uint64_t epoch)
             } else if constexpr (std::is_same_v<T, std::int32_t>) {
                 emit connectionCompleted(value == KODOSI_FFI_OK, value);
                 if (m_attachmentEpoch.load(std::memory_order_acquire) == epoch && value == KODOSI_FFI_OK) {
-                    // A view that already held focus when reconnecting sends returning=true, unless
-                    // the user moved focus here, so it restores focus without claiming resize
-                    // ownership from another active user.
                     if (hasActiveFocus() && interactionAvailable()) sendFocus(true, !m_focusMovedHere);
                     scheduleResize();
                 }

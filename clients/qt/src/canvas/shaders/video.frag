@@ -13,8 +13,6 @@ layout(std140, binding = 0) uniform Placement {
 layout(binding = 1) uniform sampler2D luma;
 layout(binding = 2) uniform sampler2D chroma;
 
-// BT.709 limited range, as every Kodosi encoder writes it. A resting picture shows at half its
-// brightness and with a little over half its colour.
 void main()
 {
     float y = (texture(luma, at).r - 16.0 / 255.0) * (255.0 / 219.0);

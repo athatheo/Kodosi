@@ -34,7 +34,6 @@ void upload(QRhiResourceUpdateBatch& updates, QRhiTexture* texture, const QByteA
     updates.uploadTexture(texture, QRhiTextureUploadEntry(0, 0, description));
 }
 
-// A plane that the scene graph samples, held by the planes of the picture on screen.
 class PlaneTexture final : public QSGTexture {
 public:
     PlaneTexture()
@@ -61,21 +60,17 @@ private:
     QRhiTexture* m_texture = nullptr;
 };
 
-// Planes that the processor uploads: the software decoder's pictures, pictures copied from the GPU, or
-// black while nothing else shows.
 class MemoryPlanes final : public VideoPlanes {
 public:
     bool take(QRhi& rhi, QRhiResourceUpdateBatch& updates, std::shared_ptr<const VideoFrame> frame) override
     {
         const auto* av = frame->av();
-        // NV12 keeps chroma as the shader samples it, Cb and Cr side by side.
         const bool sideBySide = av->format == AV_PIX_FMT_NV12;
         if (!sideBySide && av->format != AV_PIX_FMT_YUV420P && av->format != AV_PIX_FMT_YUVJ420P)
             return false;
         const auto size = frame->size();
         if (!fit(rhi, size))
             return false;
-        // The upload reads the frame's own memory, which this keeps until the next picture.
         upload(updates, m_luma.get(),
             QByteArray::fromRawData(reinterpret_cast<const char*>(av->data[0]), qsizetype(av->linesize[0]) * size.height()),
             av->linesize[0]);
@@ -152,7 +147,6 @@ public:
         return this == other ? 0 : (std::less<const QSGMaterial*>()(this, other) ? -1 : 1);
     }
 
-    // Puts the newest picture in the planes when its node is drawn, where the GPU's resources are at hand.
     void prepare(QRhi& rhi, QRhiResourceUpdateBatch& updates)
     {
         if (frame == m_shown)
@@ -162,7 +156,6 @@ public:
             if (const auto gpu = videoGpu(); gpu && !gpu->failed.exchange(true))
                 qCWarning(kodosiVideo) << "Qt Quick cannot show the pictures of this GPU, so video decodes in software";
         }
-        // Planes that could not take a picture may have let their textures go.
         if (!m_planes || m_planes->luma() == nullptr) {
             auto blank = std::make_unique<MemoryPlanes>();
             if (blank->black(rhi, updates)) {
@@ -170,7 +163,6 @@ public:
                 m_planesOnGpu = false;
             }
         }
-        // Qt Quick samples these next, so they must not point at a texture deleted above.
         luma.hold(m_planes ? m_planes->luma() : nullptr);
         chroma.hold(m_planes ? m_planes->chroma() : nullptr);
     }
@@ -182,8 +174,6 @@ public:
     bool restMoved = true;
 
 private:
-    // Planes of the other kind replace the ones on screen only once they hold the picture, so the last
-    // picture stays when they cannot.
     bool take(QRhi& rhi, QRhiResourceUpdateBatch& updates)
     {
         const bool onGpu = frame->onGpu();

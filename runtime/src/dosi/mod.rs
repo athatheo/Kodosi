@@ -8,6 +8,7 @@ mod conversation;
 mod engine;
 #[cfg(feature = "host")]
 mod folder;
+mod live;
 #[cfg(feature = "host")]
 mod process;
 #[cfg(feature = "host")]
@@ -76,7 +77,6 @@ pub struct DosiSnapshot {
     pub earlier: bool,
     pub queued: Vec<DosiQueued>,
     pub asks: Vec<DosiAsk>,
-    /// Last computer that replied; used as the default target for devices without a local Dosi.
     pub last: Option<DosiComputer>,
 }
 
@@ -119,6 +119,8 @@ pub struct DosiConversation {
 pub struct DosiQueued {
     pub id: String,
     pub text: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spoken: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -128,10 +130,23 @@ pub struct DosiItem {
     pub turn: String,
     pub at: i64,
     pub body: DosiBody,
-    /// The computer whose Dosi took the item's turn, when it is another computer than this one: a
-    /// path in the item names a file of that computer. Each device names it, and a record does not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub computer: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DosiLive {
+    pub turn: String,
+    pub items: Vec<DosiLiveItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DosiLiveItem {
+    pub item: DosiItem,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -255,6 +270,94 @@ impl DosiBody {
     }
 }
 
+#[cfg(feature = "talk")]
+impl DosiBody {
+    pub(crate) fn doing(&self) -> Option<String> {
+        let Self::Tool { action, target, .. } = self else {
+            return None;
+        };
+        let kind = target.as_ref().map(|target| target.kind);
+        let name = target.as_ref().map_or("", |target| target.value.trim());
+        let named = match kind {
+            Some(DosiTargetKind::Terminal) if !name.is_empty() => {
+                Some(format!("the session {name}"))
+            }
+            Some(DosiTargetKind::Project) if !name.is_empty() => {
+                Some(format!("the project {name}"))
+            }
+            Some(DosiTargetKind::Terminals) => Some("your sessions".to_owned()),
+            Some(DosiTargetKind::Projects) => Some("your projects".to_owned()),
+            Some(DosiTargetKind::Agent) if *action == DosiAction::Look => {
+                Some("your agents".to_owned())
+            }
+            Some(DosiTargetKind::Agent) if *action == DosiAction::Start && !name.is_empty() => {
+                Some(format!("the agent {name}"))
+            }
+            _ => None,
+        };
+        Some(match named {
+            Some(named) if action.takes_a_target() => format!("{} {named}.", action.doing()),
+            _ if *action == DosiAction::Read && kind == Some(DosiTargetKind::File) => {
+                "Reading a file.".to_owned()
+            }
+            _ => format!("{}.", action.doing_alone()),
+        })
+    }
+}
+
+#[cfg(feature = "talk")]
+impl DosiAction {
+    const fn doing(self) -> &'static str {
+        match self {
+            Self::Look => "Looking at",
+            Self::Read => "Reading",
+            Self::Type => "Writing to",
+            Self::Press => "Pressing keys in",
+            Self::Start => "Starting",
+            Self::Interrupt => "Interrupting",
+            Self::Close => "Closing",
+            Self::Show => "Showing",
+            Self::Wait => "Waiting for",
+            Self::Post => "Posting in",
+            Self::Run
+            | Self::Write
+            | Self::Edit
+            | Self::Search
+            | Self::Fetch
+            | Self::Plan
+            | Self::Delegate
+            | Self::Other => "",
+        }
+    }
+
+    const fn takes_a_target(self) -> bool {
+        !self.doing().is_empty()
+    }
+
+    const fn doing_alone(self) -> &'static str {
+        match self {
+            Self::Look => "Taking a look",
+            Self::Read => "Reading",
+            Self::Type => "Writing",
+            Self::Press => "Pressing keys",
+            Self::Start => "Starting it",
+            Self::Interrupt => "Interrupting it",
+            Self::Close => "Closing it",
+            Self::Show => "Showing it",
+            Self::Wait => "Waiting",
+            Self::Post => "Posting",
+            Self::Run => "Running a command",
+            Self::Write => "Writing a file",
+            Self::Edit => "Changing a file",
+            Self::Search => "Searching the web",
+            Self::Fetch => "Reading a web page",
+            Self::Plan => "Making a plan",
+            Self::Delegate => "Asking a helper agent",
+            Self::Other => "Working on it",
+        }
+    }
+}
+
 impl DosiAction {
     const fn done(self) -> &'static str {
         match self {
@@ -327,13 +430,12 @@ pub enum DosiRecord {
         conversation: String,
         item: DosiItem,
     },
-    /// User prompt targeted at `computer`. The host replies using `item.turn`; a `Stop` with
-    /// that turn ID before the turn opens withdraws the prompt.
     Ask {
         conversation: String,
         computer: DosiComputer,
-        /// What the person had open on the asking device, for Dosi.
         context: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        spoken: bool,
         item: DosiItem,
     },
 }
@@ -343,7 +445,6 @@ pub enum DosiRecord {
 pub struct DosiEntry {
     pub sequence: u64,
     pub mine: bool,
-    /// Signer device ID verified from the record's signature.
     pub device: String,
     pub record: DosiRecord,
 }
@@ -359,7 +460,6 @@ pub struct DosiLog {
     pub sequence: u64,
     pub instructions: Option<SharedInstructions>,
     pub reset: bool,
-    /// Currently authorized device IDs, derived from the verified Dosi project key state.
     pub devices: std::collections::BTreeSet<String>,
 }
 

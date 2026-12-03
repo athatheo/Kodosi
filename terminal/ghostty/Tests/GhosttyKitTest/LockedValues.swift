@@ -11,3 +11,15 @@ final class LockedValues<Value: Sendable>: Sendable {
         storage.withLock { $0.append(value) }
     }
 }
+
+extension LockedValues where Value: Equatable {
+    func last(after count: Int, awaiting expected: Value) async -> Value? {
+        var latest: Value?
+        for _ in 0 ..< 250 {
+            latest = values.dropFirst(count).last
+            if latest == expected { break }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return latest
+    }
+}

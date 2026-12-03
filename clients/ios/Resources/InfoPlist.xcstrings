@@ -182,61 +182,61 @@
       }
     },
     "NSMicrophoneUsageDescription" : {
-      "comment" : "The reason that iOS shows when Kodosi asks to use the microphone, so that a person can talk in a chat.",
+      "comment" : "The reason that iOS shows when Kodosi asks to use the microphone, so that a person can talk in a chat or with Dosi.",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi hört zu, wenn du in einem Chat sprichst, und macht aus deinen Worten auf diesem Gerät eine Nachricht."
+            "value" : "Kodosi hört zu, wenn du in einem Chat oder mit Dosi sprichst, und macht aus deinen Worten auf diesem Gerät Text."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi ακούει όταν μιλάτε σε μια συνομιλία και μετατρέπει τα λόγια σας σε μήνυμα σε αυτήν τη συσκευή."
+            "value" : "Το Kodosi ακούει όταν μιλάτε σε μια συνομιλία ή με το Dosi και μετατρέπει τα λόγια σας σε κείμενο σε αυτήν τη συσκευή."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi listens when you talk in a chat, and turns your words into a message on this device."
+            "value" : "Kodosi listens when you talk in a chat or with Dosi, and turns your words into text on this device."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi escucha cuando hablas en un chat y convierte tus palabras en un mensaje en este dispositivo."
+            "value" : "Kodosi escucha cuando hablas en un chat o con Dosi y convierte tus palabras en texto en este dispositivo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi écoute quand vous parlez dans une discussion et transforme vos mots en message sur cet appareil."
+            "value" : "Kodosi écoute quand vous parlez dans une discussion ou avec Dosi et transforme vos mots en texte sur cet appareil."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi ascolta quando parli in una chat e trasforma le tue parole in un messaggio su questo dispositivo."
+            "value" : "Kodosi ascolta quando parli in una chat o con Dosi e trasforma le tue parole in testo su questo dispositivo."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "チャットで話すと、Kodosi が聞き取り、このデバイス上であなたの言葉をメッセージにします。"
+            "value" : "チャットで話すとき、または Dosi と話すとき、Kodosi が聞き取り、このデバイス上であなたの言葉をテキストにします。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "채팅에서 말하면 Kodosi가 듣고 이 기기에서 말을 메시지로 바꿉니다."
+            "value" : "채팅에서 말하거나 Dosi와 대화하면 Kodosi가 듣고 이 기기에서 말을 텍스트로 바꿉니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当你在聊天中说话时，Kodosi 会聆听，并在这台设备上把你的话变成消息。"
+            "value" : "当你在聊天中说话或与 Dosi 交谈时，Kodosi 会聆听，并在这台设备上把你的话变成文字。"
           }
         }
       }

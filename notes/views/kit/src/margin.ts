@@ -1,6 +1,3 @@
-// Margin controls beside the lines: a checkbox per task, a copy button per block on a copy page, and a faint
-// checkbox that turns the hovered or focused plain line into a task.
-
 import { say } from "@notes/words";
 import { button, icon, label, make } from "./dom";
 import type { Editor } from "./editor";
@@ -9,9 +6,17 @@ import { blocks } from "./lines";
 interface Hooks {
   toggled(line: number): void;
   copied(text: string, key: HTMLButtonElement): void;
+  /** The line that gets the faint checkbox, if any. */
+  offered(): number | undefined;
 }
 
 type Sort = "box" | "copy";
+
+interface Wanted {
+  readonly line: number;
+  readonly name: string;
+  readonly done: boolean;
+}
 
 export class Margin {
   readonly root = make("div", "gutter");
@@ -19,6 +24,9 @@ export class Margin {
   private keys: HTMLButtonElement[] = [];
   private sort: Sort = "box";
   private texts: string[] = [];
+  private copy = false;
+  private stale = false;
+  private frame = 0;
 
   private readonly editor: Editor;
   private readonly hooks: Hooks;
@@ -38,21 +46,52 @@ export class Margin {
         this.hooks.copied(this.texts[this.keys.indexOf(key)] ?? "", key);
       else this.hooks.toggled(at);
     });
-    // Keeps the caret, and a phone's on-screen keyboard, where they are when a checkbox is pressed.
     this.root.addEventListener("pointerdown", (event) => {
       if (event.target instanceof Element && event.target.closest("[data-sort='box']"))
         event.preventDefault();
     });
   }
 
-  /** Lays out one control beside each task line, or beside each block when `copy` is set. */
   draw(copy: boolean): void {
+    this.copy = copy;
+    this.stale = true;
+    this.soon();
+  }
+
+  /** Shows the faint checkbox beside the line that it is offered for, or hides it. */
+  offer(): void {
+    this.soon();
+  }
+
+  /** The controls move with the lines in the next frame, which lays the page out once however often they change. */
+  private soon(): void {
+    this.frame ||= requestAnimationFrame(() => {
+      this.frame = 0;
+      this.lay();
+    });
+  }
+
+  /** Writes, then reads, then writes again, so that the whole margin costs a single layout pass. */
+  private lay(): void {
+    const wanted = this.stale ? this.mark() : undefined;
+    this.stale = false;
+    const tops = wanted?.map((want) => this.top(want.line)) ?? [];
+    const line = this.hooks.offered();
+    const top = line === undefined ? "" : this.top(line);
+    if (wanted) this.put(wanted, tops);
+    this.offered.hidden = line === undefined;
+    if (line === undefined) return;
+    this.offered.dataset.line = String(line);
+    this.offered.style.top = top;
+  }
+
+  /** Finds the lines that get a control, and marks the names of a copy page's blocks. */
+  private mark(): Wanted[] {
     const { lines } = this.editor;
-    const sort: Sort = copy ? "copy" : "box";
-    const wanted: { line: number; name: string; done: boolean }[] = [];
+    const wanted: Wanted[] = [];
     const named = new Set<number>();
     this.texts = [];
-    if (copy) {
+    if (this.copy) {
       for (const block of blocks(lines)) {
         named.add(block.name);
         this.texts.push(block.text);
@@ -64,15 +103,18 @@ export class Margin {
           wanted.push({ line: at, name: line.text, done: line.kind === "done" });
       });
     }
+    lines.forEach((_, at) => this.editor.lineAt(at)?.classList.toggle("named", named.has(at)));
+    return wanted;
+  }
+
+  private put(wanted: readonly Wanted[], tops: readonly string[]): void {
+    const sort: Sort = this.copy ? "copy" : "box";
     const resorted = sort !== this.sort;
     if (resorted) this.keys = [];
     this.sort = sort;
     const count = this.keys.length;
     while (this.keys.length < wanted.length) this.keys.push(this.key(sort));
     this.keys.length = wanted.length;
-    // Writes, then reads, then writes again, so the whole margin costs a single layout pass.
-    lines.forEach((_, at) => this.editor.lineAt(at)?.classList.toggle("named", named.has(at)));
-    const tops = wanted.map((want) => this.top(want.line));
     wanted.forEach((want, at) => {
       const key = this.keys[at];
       if (!key) return;
@@ -88,14 +130,6 @@ export class Margin {
     if (resorted || count !== wanted.length || this.offered.parentElement !== this.root) {
       this.root.replaceChildren(...this.keys, this.offered);
     }
-  }
-
-  /** Shows the faint checkbox beside `line`, or hides it. */
-  offer(line: number | undefined): void {
-    this.offered.hidden = line === undefined;
-    if (line === undefined) return;
-    this.offered.dataset.line = String(line);
-    this.offered.style.top = this.top(line);
   }
 
   private top(line: number): string {

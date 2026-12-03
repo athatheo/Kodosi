@@ -1,8 +1,6 @@
 import Foundation
 import KodosiKit
 
-/// A block of an agent's words. The runtime reads the agent's Markdown into the same blocks for
-/// every app, in the order that the app draws them.
 public struct ProseBlock: Equatable, Sendable {
     public enum Body: Equatable, Sendable {
         case text([ProseRun])
@@ -20,16 +18,10 @@ public struct ProseBlock: Equatable, Sendable {
     }
 
     public let body: Body
-    /// The lists that the block is in, from the outer one: the length of the longest number of
-    /// each, and 0 for a list of bullets.
     public let lists: [Int]
     public let quote: Int
-    /// The sign of an item of a list, on the first block of the item.
     public let mark: Mark?
 
-    /// `folder` is the folder of the agent's terminal, from which a path in the words names a file.
-    /// `shown` are the paths of the files that the terminal's canvas shows: the name of one of them
-    /// in the words leads to it.
     public static func blocks(of text: String, folder: String? = nil, shown: [String] = []) -> [ProseBlock] {
         let text = Array(text.utf8)
         let folder = Array((folder ?? "").utf8)
@@ -56,10 +48,28 @@ public struct ProseRun: Equatable, Sendable {
     public let emphasis: Bool
     public let code: Bool
     public let struck: Bool
-    /// The web or mail address that the words lead to.
     public let link: String?
-    /// The file that the words name, from the root or from the person's home (`~/`).
     public let file: String?
+    public let mention: Int?
+
+    public static func runs(of text: String, names: [String] = []) -> [ProseRun] {
+        let words = Array(text.utf8)
+        let names = (try? JSONEncoder().encode(names)).map(Array.init) ?? []
+        var runs = [UInt8](repeating: 0, count: max(4096, words.count * 4))
+        func read() -> Int {
+            Int(kodosi_prose_inline(words, UInt(words.count), names, UInt(names.count), &runs, UInt(runs.count)))
+        }
+        var length = read()
+        if length > runs.count {
+            runs = [UInt8](repeating: 0, count: length)
+            length = read()
+        }
+        let decoded = (0 ... runs.count).contains(length)
+            ? try? JSONDecoder().decode([ProseRun].self, from: Data(runs.prefix(length))) : nil
+        return decoded ?? [ProseRun(
+            text: text, strong: false, emphasis: false, code: false, struck: false, link: nil, file: nil, mention: nil,
+        )]
+    }
 }
 
 public struct ProseTable: Equatable, Sendable {
@@ -83,7 +93,7 @@ extension ProseBlock: Decodable {
         case kind, lists, quote, mark, number, level, runs, language, text, sides, header, rows
     }
 
-    public init(from decoder: Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: Key.self)
         lists = try values.decode([Int].self, forKey: .lists)
         quote = try values.decode(Int.self, forKey: .quote)
@@ -115,10 +125,10 @@ extension ProseBlock: Decodable {
 
 extension ProseRun: Decodable {
     private enum Key: String, CodingKey {
-        case text, strong, emphasis, code, struck, link, file
+        case text, strong, emphasis, code, struck, link, file, mention
     }
 
-    public init(from decoder: Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: Key.self)
         text = try values.decode(String.self, forKey: .text)
         strong = try values.decodeIfPresent(Bool.self, forKey: .strong) ?? false
@@ -127,5 +137,6 @@ extension ProseRun: Decodable {
         struck = try values.decodeIfPresent(Bool.self, forKey: .struck) ?? false
         link = try values.decodeIfPresent(String.self, forKey: .link)
         file = try values.decodeIfPresent(String.self, forKey: .file)
+        mention = try values.decodeIfPresent(Int.self, forKey: .mention)
     }
 }

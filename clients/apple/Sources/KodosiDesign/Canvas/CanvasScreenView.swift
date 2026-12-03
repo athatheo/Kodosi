@@ -3,8 +3,6 @@ import SwiftUI
 
 private let control = CanvasBar.key
 
-/// The screen of the terminal's computer, which its owner watches and controls from their other
-/// devices. The computer itself only says that the screen is on its canvas, and whether it shares it.
 public struct CanvasScreenView: View {
     let session: RuntimeSession
     let feed: ScreenFeed
@@ -71,8 +69,6 @@ private struct ScreenStage: View {
     @State private var tries = 0
     @State private var copies = 0
 
-    /// The screen is watched only while it shows here and is shared, and at once when either
-    /// comes back.
     private struct Watch: Equatable {
         let onScreen: Bool
         let shared: Bool
@@ -104,14 +100,11 @@ private struct ScreenStage: View {
         .clipped()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { feed.viewSize = $0 }
         .onChange(of: displayScale, initial: true) { _, scale in feed.viewScale = scale }
-        // The input area goes without hearing that the pointer left it.
         .onChange(of: feed.access?.input) { _, input in
             if input == false {
                 inside = false
             }
         }
-        // The runtime keeps the pipe waiting while the computer is offline; one that broke meanwhile
-        // opens again once the computer is back.
         .onChange(of: feed.offline) { _, offline in
             if !offline, feed.failure != nil {
                 tries += 1
@@ -129,8 +122,6 @@ private struct ScreenStage: View {
     }
 }
 
-/// The computer's pointer where the local one does not stand in for it, with its shape there,
-/// growing and shrinking with the picture but kept large enough to find.
 private struct ScreenPointer: View {
     private static let smallest: CGFloat = 0.6
 
@@ -153,8 +144,6 @@ private struct ScreenPointer: View {
     }
 }
 
-/// Why the picture takes no input, and where the person at the computer allows it, which a
-/// watcher would not guess from a picture that looks live.
 private struct UncontrolledLine: View {
     @Environment(\.theme) private var theme
     let computer: String
@@ -212,7 +201,7 @@ private struct ScreenBar: View {
                 .accessibilityHint(Text("Show another display or window", bundle: .module))
                 .accessibilityIdentifier("canvas.screen.source")
                 .kodosiPopover(isPresented: $picking, arrowEdge: .bottom, alignment: .leading) {
-                    ScrollView {
+                    SteadyScrollView {
                         VStack(alignment: .leading, spacing: 1) {
                             ForEach(choices, id: \.source) { choice in
                                 Button {

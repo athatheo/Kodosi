@@ -6,18 +6,25 @@ matches its behavior.
 
 ## Window and navigation
 
-The app lives in a single window. A sidebar lists your sessions grouped by computer and folder,
+The app lives in one window, and My notes has a second one. A sidebar lists your sessions grouped by computer and folder,
 followed by shared sessions from friends, and then projects. Dragging a session up or down in its
 folder, or among the pinned sessions, gives it another place, and the sidebar keeps that order on
 this Mac. A right click on a session or a project in the sidebar marks it unread or read. The main
 stage shows one session at a time or all open sessions as a grid, and the app remembers which. A
 keyboard command palette (**Go to**) jumps to any session, project, person, or action. When an agent
 or the `kodosi` command shows a session or a project while you work in another app, Kodosi shows it
-in its window and bounces its Dock icon instead of taking the focus.
+in its window and bounces its Dock icon instead of taking the focus. Closing the window leaves
+Kodosi in the menu bar with its sessions running; the first close while sessions run asks whether it
+keeps running or quits.
 
-**My notes** is the first entry of the sidebar's menu, and a shortcut of its own raises the page
-over the window and lowers it again. When the page goes down, the keyboard is back where it was, so
-a prompt that you copied from the page pastes into your session with the next key.
+**My notes** has a window of its own, so it stays open beside your sessions while you write, look
+at your week or copy a prompt. It is there with no account too, and stays open when you sign in or
+out. The sidebar's menu, **Go to**, the menu bar and a shortcut open it, and the same shortcut hides
+it. Only you close it: a copied prompt and Escape leave it where it is.
+The pin at its top keeps it above your other windows. While you are in it, you are away from your
+sessions: Kodosi's keys that open something, such as a new session, **Go to** or Settings, take you
+back to the main window, its keys that act on a session do nothing, and a session or a project that
+an agent shows waits in the main window, as it does while you work in another app.
 
 **My machines**, in the sidebar's menu and behind a right click on one of your computers in the
 sidebar, is the one place for a computer of yours: what it is, when it stays awake, if it wakes from
@@ -38,13 +45,18 @@ canvas, and rename it. A session on its own branch shows how many lines the bran
 clicking the count shows the diff on the canvas. When a restart stopped its agent in the middle of a
 task, the header offers to continue it.
 
-A session supports both a terminal screen view and a chat view. It opens in whichever view its
-agent works in, the header switches between them, the terminal screen stays live while chat is
-shown, and you can switch the agent's model from either view. The answer that ends a turn has a
-key under it that copies it whole, as written, and pointing at a message of yours shows that key
+A session supports both a terminal screen view and a chat view. The header switches between them,
+the terminal screen stays live while chat is shown, and you can switch the agent's model from
+either view. The answer that ends a turn has a key under it that copies it whole, as written, and
+pointing at a message of yours shows that key
 beside it. Typing `@` lists your other running agents to mention, and dropping a session from the sidebar or its
-header onto a chat asks whether to mention its agent or hand its work over. Pasting a picture into
-the message field, or dropping one on the chat, adds it to your next message.
+header onto a chat asks whether to mention its agent or hand its work over. Pasting pictures or
+other files into the message field, or dropping them on the chat, adds them to your next message.
+
+Pictures show in the chat where they came: in the message that they came with, small in a step of
+the agent once you open the step, and on their own under the agent's words when the agent made them
+to show. A click opens a picture large over the window, where the arrow keys go through all of the
+chat's pictures, a pinch, a double click or a scroll with Command zooms, and Copy and Save keep it.
 
 In the chat view, the mic key beside Send lets you talk instead of typing. Your words appear as your
 next message while you speak, after any words you typed, and the message sends after a long pause,

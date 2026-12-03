@@ -68,8 +68,8 @@ Item {
                         { value: 6, label: qsTr("Browser"), icon: "browser-a" },
                         { value: 7, label: qsTr("Documents"), icon: "live-doc" },
                         { value: 2, label: qsTr("Account"), icon: "person" },
-                        { value: 3, label: qsTr("Devices"), icon: "laptop" },
-                        { value: 5, label: qsTr("Shortcuts"), icon: "keyboard" }
+                        { value: 3, label: qsTr("Devices"), icon: "pair" },
+                        { value: 5, label: qsTr("Shortcuts"), icon: "command" }
                     ]
                     currentValue: root.section
                     onActivated: value => root.section = value

@@ -20,7 +20,7 @@ struct PeopleView: View {
         if !deps.account.isReady {
             SignInView(title: "Add the people you work with", message: "Friends can open the sessions you share, and you can open theirs.")
         } else {
-            ScrollView {
+            SteadyScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     PageHeader(title: "Friends", facts: facts) {
                         Button { deps.copyInvite() } label: {
@@ -133,7 +133,7 @@ struct PeopleView: View {
         Task {
             defer { sending = false }
             do {
-                try await deps.people.add(name)
+                try await deps.people.befriend(name)
                 deps.workbench.friendDraft = ""
             } catch RuntimeError.refused {
             } catch {

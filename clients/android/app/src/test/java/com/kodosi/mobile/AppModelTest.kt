@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -41,7 +42,8 @@ class AppModelTest {
         model.present(true)
         assertEquals(emptyList<String>(), states("app.presence"))
         model.receive(event("system.ready", """"awaySeconds":180"""))
-        assertEquals(listOf("app.presence", "app.lifecycle", "session.list"), sent.types)
+        assertEquals(listOf("app.presence", "app.lifecycle", "session.visible", "session.list"), sent.types)
+        assertEquals(JsonPrimitive(true), sent.last("session.visible")["onScreen"])
         assertEquals(listOf("kodosi"), states("app.presence"))
         assertEquals(listOf("foreground"), states("app.lifecycle"))
 
@@ -56,6 +58,26 @@ class AppModelTest {
         model.present(true)
         assertEquals(listOf("kodosi", "away", "away", "kodosi"), states("app.presence"))
         assertEquals(listOf("foreground", "background", "background", "foreground"), states("app.lifecycle"))
+    }
+
+    @Test
+    fun theNotebookOfThePhoneIsKnownWhateverTheSignInDoes() {
+        val model = AppModel(RuntimeEnvironment.getApplication())
+        model.commands.transport = SentCommands().sink.transport
+        model.receive(event("auth.required", ""))
+        model.receive(event("notes.state", """"notebook":1"""))
+        assertEquals(1L, model.notes.notebook.value)
+
+        model.receive(event("""{"type":"auth.finalizing","accountUserId":"ana","accountEpoch":1}"""))
+        model.receive(event("""{"type":"notes.state","accountUserId":"ana","accountEpoch":1,"notebook":2}"""))
+        assertEquals("the sign-in is not confirmed yet", 2L, model.notes.notebook.value)
+        model.receive(
+            event("""{"type":"auth.ready","accountUserId":"ana","accountEpoch":1,"userId":"ana","enrolled":true}""")
+        )
+        model.receive(event("""{"type":"auth.required","accountUserId":null,"accountEpoch":2,"reason":"signedOut"}"""))
+        assertEquals(2L, model.notes.notebook.value)
+        model.receive(event("""{"type":"notes.state","accountUserId":null,"accountEpoch":2}"""))
+        assertEquals(null, model.notes.notebook.value)
     }
 
     @Test

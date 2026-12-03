@@ -3,18 +3,16 @@ package com.kodosi.mobile.runtime
 import android.content.Context
 import java.nio.ByteBuffer
 
-/** The runtime calls these on its own threads. Each call must return quickly, except [onVideoFrame]. */
+/** Called on the runtime's threads, where only [onVideoFrame] may block, and buffers are valid only during the call. */
 interface RuntimeCallbacks {
     fun onEvent(json: ByteArray)
 
-    /** The bytes are valid only during the call. */
     fun onTerminalData(sessionId: String, subscriptionId: String, generation: Long, sequence: Long, bytes: ByteBuffer)
 
     fun onTerminalControl(sessionId: String, subscriptionId: String, generation: Long, json: ByteArray)
 
     fun onTerminalConnectResult(sessionId: String, subscriptionId: String, generation: Long, result: Int)
 
-    /** The snapshot is valid only during the call. */
     fun onTerminalCheckpoint(
         sessionId: String,
         subscriptionId: String,
@@ -26,18 +24,13 @@ interface RuntimeCallbacks {
         snapshot: ByteBuffer
     ): Int
 
-    /**
-     * On the pipe's own thread, in pipe order with its messages; it may wait about a second for a slow decoder, never
-     * for the main thread. [region] is null when the frame shows the whole source, and the bytes are valid only during
-     * the call. Returns [Ffi.VIDEO_TAKEN], also when the pipe has no decoder now, or [Ffi.VIDEO_FAILED] when the decoder
-     * cannot go on.
-     */
     fun onVideoFrame(pipe: String, codec: Int, kind: Int, region: FloatArray?, bytes: ByteBuffer): Int
 
     fun onVideoMessage(pipe: String, json: ByteArray)
 
-    /** True when the pipe's picture is not the stream's newest any more, false when it is again. */
     fun onVideoStale(pipe: String, stale: Boolean)
+
+    fun onTalkSound(wave: Long, kind: Int, sentence: Long, samples: FloatArray)
 }
 
 internal object NativeRuntime {
@@ -51,7 +44,6 @@ internal object NativeRuntime {
 
     @JvmStatic external fun setEnvironment(name: String, value: ByteArray): Boolean
 
-    // Passes the Android context so the runtime can verify TLS certificates.
     @JvmStatic external fun prepare(context: Context): Int
 
     @JvmStatic external fun setLanguage(language: String)
@@ -66,42 +58,30 @@ internal object NativeRuntime {
 
     @JvmStatic external fun log(level: Int, line: ByteArray): Int
 
-    /** The runtime's decision on a link, as JSON. [computer] is empty for a link of this device. */
     @JvmStatic external fun linkDecision(link: ByteArray, computer: ByteArray): ByteArray?
 
-    /**
-     * The key of the item of a session's canvas that a link in its chat opens, empty when the canvas shows nothing of
-     * the link. [link] is the link as the words wrote it, [home] the home folder that the canvas names, and [files] and
-     * [tabs] hold the keys of the canvas's files and the addresses of its browser's tabs, one in each line.
-     */
     @JvmStatic
     external fun canvasLink(link: ByteArray, home: ByteArray, files: ByteArray, tabs: ByteArray): ByteArray?
 
-    /**
-     * The blocks of an agent's words, as JSON. [folder] is empty when the session's folder is not known, and
-     * [shown] holds the paths of the files that the session's canvas shows, one in each line.
-     */
     @JvmStatic external fun prose(text: ByteArray, folder: ByteArray, shown: ByteArray): ByteArray?
 
-    /**
-     * How a picture goes to an agent with a chat message, by the rule of every app: 0 when it goes as it is, else
-     * the longest side in pixels at which the app encodes it again. [head] holds its first bytes, up to
-     * [pictureHeadBytes], [width] and [height] its pixels and [length] its bytes, or -1 when unknown.
-     */
+    @JvmStatic external fun proseInline(text: ByteArray, names: ByteArray): ByteArray?
+
     @JvmStatic external fun pictureSide(head: ByteArray, width: Int, height: Int, length: Long): Int
 
     @JvmStatic external fun pictureHeadBytes(): Int
 
-    /** The quality, out of 100, of a picture that [pictureSide] has the app encode as a JPEG. */
     @JvmStatic external fun pictureQuality(): Int
 
-    /** The bytes that a picture that [pictureSide] has the app encode holds at most. */
     @JvmStatic external fun pictureMaxBytes(): Long
 
-    /** The pictures of one chat message, and their bytes together. */
-    @JvmStatic external fun messagePictures(): Int
+    @JvmStatic external fun fileMaxBytes(): Long
 
-    @JvmStatic external fun messagePictureBytes(): Long
+    @JvmStatic external fun pasteFiles(): Int
+
+    @JvmStatic external fun messageFiles(): Int
+
+    @JvmStatic external fun messageBytes(): Long
 
     @JvmStatic
     external fun terminalConnect(handle: Long, sessionId: String, subscriptionId: String, generation: Long): Int
@@ -122,13 +102,26 @@ internal object NativeRuntime {
 
     @JvmStatic external fun videoRestart(handle: Long, pipe: String): Int
 
-    // Returns once no video callback of the pipe runs and none will come.
     @JvmStatic external fun videoUnwatch(handle: Long, pipe: String): Int
+
+    @JvmStatic external fun talkHear(handle: Long, samples: FloatArray, count: Int): Int
+
+    @JvmStatic
+    external fun talkWords(
+        handle: Long,
+        done: ByteArray,
+        pending: ByteArray,
+        from: Double,
+        to: Double,
+        settled: Boolean
+    ): Int
+
+    @JvmStatic external fun talkSounded(handle: Long, sentence: Long, ended: Boolean): Int
 }
 
 object Ffi {
-    const val ABI_VERSION = 13
-    const val PROTOCOL_VERSION = 126
+    const val ABI_VERSION = 15
+    const val PROTOCOL_VERSION = 135
     const val OK = 0
     const val RUNTIME_STOPPED = 5
     const val BUSY = 6
@@ -140,4 +133,9 @@ object Ffi {
     const val VIDEO_TAKEN = 0
     const val VIDEO_FAILED = 1
     const val VIDEO_KEY = 1
+    const val TALK_MICROPHONE_RATE = 16_000
+    const val TALK_VOICE_RATE = 24_000
+    const val TALK_SOUND = 0
+    const val TALK_SENTENCE_END = 1
+    const val TALK_HUSH = 2
 }

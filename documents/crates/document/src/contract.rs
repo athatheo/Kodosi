@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use ts_rs::TS;
 
-/// Protocol version required to join a live document; mismatched clients are rejected.
 pub const CONTRACT: u32 = 3;
 
 const JSON_FRAME: u8 = 0;
@@ -18,7 +17,6 @@ const MOST_UNPACKED: u64 = 256 * 1024 * 1024;
 pub type Rev = u64;
 pub type Seq = u64;
 
-/// Identifies a user across multiple open views (`id` is shared by all views of the same user).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Viewer {
     pub id: String,
@@ -38,8 +36,6 @@ pub enum ToDocument {
         client: String,
         epoch: u64,
         rev: Rev,
-        /// True when the client has never sent a change batch and has none in flight, so an
-        /// unknown client ID implies no prior changes were accepted.
         fresh: bool,
     },
     Change {
@@ -47,7 +43,6 @@ pub enum ToDocument {
         base: Rev,
         body: Value,
     },
-    /// Cursor or selection state as of `rev`.
     Place {
         rev: Rev,
         body: Value,
@@ -56,7 +51,6 @@ pub enum ToDocument {
         id: u64,
         body: Value,
     },
-    /// Requests connected peers and their selections in the format returned by `read`.
     People {
         id: u64,
     },
@@ -72,8 +66,6 @@ pub struct Changed {
     pub body: Value,
 }
 
-/// `person` is the `Viewer::id` shared across a user's views; `place` is mapped to the current
-/// revision.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Peer {
@@ -97,14 +89,10 @@ pub enum Catchup {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum RefusedReason {
-    /// Transform the change past intervening revisions and retry, or re-read.
     Behind,
-    /// Change is invalid against the current document; reload.
     Invalid,
 }
 
-/// Wire variant names are kept stable so clients on other protocol versions can still parse join
-/// rejections.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum ClosedReason {
@@ -127,8 +115,6 @@ pub enum ToClient {
         can_edit: bool,
         epoch: u64,
         rev: Rev,
-        /// Last accepted sequence number for this client, or `None` if the client is unknown and
-        /// in-flight batch status cannot be determined.
         seq: Option<Seq>,
         peers: Vec<Peer>,
         catchup: Catchup,
@@ -184,7 +170,6 @@ pub fn hash_from_hex(text: &str) -> Option<Hash> {
     Some(hash)
 }
 
-/// An empty `Asset` payload requests that asset by hash from the host.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Frame<T> {
     Message(T),
@@ -277,8 +262,6 @@ mod tests {
         found
     }
 
-    /// The views build from the committed generated files, so a stale file is rewritten here and
-    /// the test fails, so that the same commit includes the fresh one.
     #[test]
     fn the_views_have_the_contract_and_its_number_from_here() {
         let fresh = std::env::temp_dir().join(format!("document-contract-{}", std::process::id()));

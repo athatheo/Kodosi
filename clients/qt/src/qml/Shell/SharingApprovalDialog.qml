@@ -58,7 +58,6 @@ KDialog {
         if (opened && !settling.running)
             cancel.forceActiveFocus();
     }
-    // The read time counts only while the owner can see the question, and from the start each time.
     function countdown(): void {
         reading.stop();
         readLeft = read ? 0 : 1;
@@ -74,8 +73,6 @@ KDialog {
             arrival.restart();
     }
 
-    // The question ends only with an answer, and Escape answers Cancel: neither a click outside nor
-    // a notification that brings a terminal to the front closes it.
     closePolicy: Popup.NoAutoClose
     title: shown.title ?? ""
     objectName: "sharing.question"
@@ -87,7 +84,6 @@ KDialog {
     header: null
     footer: null
     enter: Transition {
-        // Reduced motion keeps the fade: it moves nothing.
         NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 200; easing.type: Easing.BezierSpline; easing.bezierCurve: KodosiTheme.outCurve }
         NumberAnimation { property: "scale"; from: 0.95; to: 1; duration: KodosiTheme.motionSpring; easing.type: Easing.OutBack; easing.overshoot: KodosiTheme.overshoot }
         NumberAnimation { property: "rise"; from: 18; to: 0; duration: KodosiTheme.motionSpring; easing.type: Easing.BezierSpline; easing.bezierCurve: KodosiTheme.outCurve }
@@ -111,21 +107,16 @@ KDialog {
         sequences: [StandardKey.Cancel]
         onActivated: root.answer(false)
     }
-    // A click or a key meant for what was there a moment ago does not answer a new question.
     Timer {
         id: settling
         interval: 500
         onTriggered: root.focusCancel()
     }
-    // A question that the host sends again right away, after it connects or resends its state,
-    // stays on screen.
     Timer {
         id: leaving
         interval: 300
         onTriggered: root.close()
     }
-    // Frames can come faster than the screen's rate, as on a display without vsync, so the read time
-    // follows the clock and not the animation time.
     FrameAnimation {
         id: reading
         onTriggered: {
@@ -375,7 +366,7 @@ KDialog {
                 text: root.shown.confirm ?? ""
                 rightPadding: leftPadding + clock.room
                 onClicked: root.answer(true)
-                // A platform theme can press the focused button with Return, and Return never allows.
+                // Some platform themes press the focused button on Return, which would approve without a click.
                 Keys.onReturnPressed: event => {
                     event.accepted = true;
                 }
@@ -437,6 +428,7 @@ KDialog {
                         text: String(Math.ceil(root.readLeft * root.readSeconds))
                         textFormat: Text.PlainText
                         color: KodosiTheme.inkMuted
+                        font.family: KodosiTheme.fontFamily
                         font.pixelSize: KodosiTheme.fontCaption
                         font.weight: Font.DemiBold
                         font.features: { "tnum": 1 }

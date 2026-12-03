@@ -15,7 +15,7 @@ Item {
     function add(): void {
         if (handle.text.trim().length === 0)
             return;
-        Models.People.request(handle.text);
+        Models.People.befriend(handle.text);
         handle.clear();
     }
 
@@ -81,11 +81,12 @@ Item {
                         anchors.rightMargin: 5
                         spacing: 8
 
-                        KIcon { Layout.preferredWidth: KodosiTheme.scaled(14); Layout.preferredHeight: KodosiTheme.scaled(14); name: "share"; color: KodosiTheme.inkFaint }
+                        KIcon { Layout.preferredWidth: KodosiTheme.scaled(14); Layout.preferredHeight: KodosiTheme.scaled(14); name: "person-add"; color: KodosiTheme.inkFaint }
                         TextInput {
                             id: handle
                             Layout.fillWidth: true
                             color: KodosiTheme.ink
+                            font.family: KodosiTheme.fontFamily
                             font.pixelSize: KodosiTheme.fontBody
                             selectionColor: KodosiTheme.accent
                             selectedTextColor: KodosiTheme.accentInk
@@ -284,8 +285,8 @@ Item {
                                     RowLayout {
                                         spacing: 6
                                         PlainLabel { text: "@" + friend.modelData.handle; color: KodosiTheme.inkMuted; font.pixelSize: KodosiTheme.fontFootnote }
-                                        Tag { visible: friend.modelData.verified === true && !friend.changed; text: qsTr("Verified"); iconName: "check"; tone: Tag.Ready }
-                                        Tag { visible: friend.changed; text: qsTr("Identity changed"); iconName: "warning"; tone: Tag.Caution }
+                                        Tag { visible: friend.modelData.verified === true && !friend.changed; text: qsTr("Verified"); iconName: "verified.fill"; tone: Tag.Ready }
+                                        Tag { visible: friend.changed; text: qsTr("Identity changed"); iconName: "exclaim"; tone: Tag.Caution }
                                     }
                                 }
                                 KIconButton {
@@ -300,7 +301,7 @@ Item {
                                             Accessible.id: objectName
                                             objectName: "panel.people.verify." + friend.modelData.userId
                                             text: qsTr("Verify…")
-                                            iconName: "check"
+                                            iconName: "verified"
                                             enabled: friend.changed || !friend.modelData.verified
                                             onTriggered: friend.verifying = true
                                         }
@@ -308,7 +309,7 @@ Item {
                                             Accessible.id: objectName
                                             objectName: "panel.people.remove." + friend.modelData.userId
                                             text: qsTr("Remove…")
-                                            iconName: "close"
+                                            iconName: "person-remove"
                                             destructive: true
                                             onTriggered: {
                                                 removeFriend.username = friend.modelData.handle;
@@ -328,7 +329,7 @@ Item {
                                             Accessible.id: objectName
                                             objectName: "panel.people.report." + friend.modelData.userId
                                             text: qsTr("Report…")
-                                            iconName: "warning"
+                                            iconName: "flag"
                                             destructive: true
                                             onTriggered: reportPerson.ask(friend.modelData.handle, friend.fullName)
                                         }

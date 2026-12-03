@@ -50,20 +50,16 @@
         <translation>ファイルを変更したりコマンドを実行したりする前に確認します。</translation>
     </message>
     <message>
-        <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
-        <translation>安全チェックが安全な操作を承認し、それ以外は確認します。チェックにはトークンを使います。</translation>
+        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
+        <translation>安全なときはそのまま進め、それ以外は確認します。トークンを多めに使います。</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>このフォルダー内では自分で作業し、それ以外は確認します。</translation>
+        <source>Works on its own and asks before anything it cannot undo.</source>
+        <translation>自分で作業を進め、元に戻せない操作の前に確認します。</translation>
     </message>
     <message>
-        <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
-        <translation>ファイルの編集と安全なコマンドの実行は自分で行い、元に戻せない操作の前に確認します。</translation>
-    </message>
-    <message>
-        <source>Accepts its own actions, except what you denied.</source>
-        <translation>拒否したもの以外の自分の操作を承認します。</translation>
+        <source>Goes ahead on its own, except what you blocked.</source>
+        <translation>ブロックしたもの以外は自分で進めます。</translation>
     </message>
     <message>
         <source>Quiet</source>
@@ -82,12 +78,12 @@
         <translation>作業の表示を減らします。</translation>
     </message>
     <message>
-        <source>Shows each step of its work in full.</source>
-        <translation>作業の各ステップをすべて表示します。</translation>
+        <source>Shows every step in full.</source>
+        <translation>すべてのステップを詳しく表示します。</translation>
     </message>
     <message>
-        <source>Shows its work as the agent is set up.</source>
-        <translation>エージェントの設定どおりに作業を表示します。</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>エージェント自身の設定を使います。</translation>
     </message>
     <message>
         <source>New sessions start with these. What you choose in the launcher changes them too.</source>
@@ -124,6 +120,18 @@
     <message>
         <source>Answers faster and costs more.</source>
         <translation>応答が速くなり、料金が高くなります。</translation>
+    </message>
+    <message>
+        <source>Opens in</source>
+        <translation>開く場所</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>ターミナル</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>チャット</translation>
     </message>
 </context>
 <context>
@@ -309,16 +317,8 @@
         <translation>開く場所</translation>
     </message>
     <message>
-        <source>Its own app runs in the terminal.</source>
-        <translation>専用のアプリがターミナルで動きます。</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>チャット</translation>
-    </message>
-    <message>
-        <source>It works in the chat, in a conversation of its own.</source>
-        <translation>チャットで、専用の会話の中で動きます。</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -341,32 +341,28 @@
         <translation>確認せずに、すべてのコマンドをあなたの権限で実行します。</translation>
     </message>
     <message>
-        <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
-        <translation>安全チェックが安全な操作を承認し、それ以外は確認します。チェックにはトークンを使います。</translation>
+        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
+        <translation>安全なときはそのまま進め、それ以外は確認します。トークンを多めに使います。</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>このフォルダー内では自分で作業し、それ以外は確認します。</translation>
+        <source>Works on its own and asks before anything it cannot undo.</source>
+        <translation>自分で作業を進め、元に戻せない操作の前に確認します。</translation>
     </message>
     <message>
-        <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
-        <translation>ファイルの編集と安全なコマンドの実行は自分で行い、元に戻せない操作の前に確認します。</translation>
-    </message>
-    <message>
-        <source>Accepts its own actions, except what you denied.</source>
-        <translation>拒否したもの以外の自分の操作を承認します。</translation>
+        <source>Goes ahead on its own, except what you blocked.</source>
+        <translation>ブロックしたもの以外は自分で進めます。</translation>
     </message>
     <message>
         <source>Shows less of its work.</source>
         <translation>作業の表示を減らします。</translation>
     </message>
     <message>
-        <source>Shows its work as the agent is set up.</source>
-        <translation>エージェントの設定どおりに作業を表示します。</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>エージェント自身の設定を使います。</translation>
     </message>
     <message>
-        <source>Shows each step of its work in full.</source>
-        <translation>作業の各ステップをすべて表示します。</translation>
+        <source>Shows every step in full.</source>
+        <translation>すべてのステップを詳しく表示します。</translation>
     </message>
     <message>
         <source>Fast mode</source>
@@ -449,28 +445,28 @@
         <translation>ダウンロード</translation>
     </message>
     <message>
-        <source>Kodosi Browser starts again when you change one of these, and its open pages load again.</source>
-        <translation>どちらかを変更すると Kodosi Browser が再起動し、開いているページが再読み込みされます。</translation>
+        <source>Changing these restarts Kodosi Browser and reloads its pages.</source>
+        <translation>変更すると Kodosi Browser が再起動し、ページが再読み込みされます。</translation>
     </message>
     <message>
         <source>Form predictions from Google</source>
         <translation>Google によるフォーム予測</translation>
     </message>
     <message>
-        <source>Sends Google a code of each form to learn what its fields are for</source>
-        <translation>各フォームのコードを Google に送り、各欄の用途を調べます</translation>
+        <source>Sends Google a code for each form to help fill it in</source>
+        <translation>入力しやすくするため、各フォームのコードを Google に送ります</translation>
     </message>
     <message>
         <source>Cross-site cookies</source>
         <translation>クロスサイト Cookie</translation>
     </message>
     <message>
-        <source>Sites shown inside a page, such as YouTube or Google, know you there</source>
-        <translation>ページ内に表示される YouTube や Google などのサイトが、そこであなたを識別します</translation>
+        <source>Sites inside a page, like a YouTube video, recognize you</source>
+        <translation>YouTube の動画など、ページ内のサイトがあなたを識別します</translation>
     </message>
     <message>
-        <source>Sites then know you in your private sessions on this computer. Passkeys and sign-ins bound to a device stay in their own browser.</source>
-        <translation>このコンピュータのプライベートなセッションで、サイトにサインインした状態になります。パスキーやデバイスに紐づくサインインは、元のブラウザに残ります。</translation>
+        <source>After you copy, sites recognize you in your private sessions on this computer. Passkeys stay in their own browser.</source>
+        <translation>コピーすると、このコンピュータのプライベートなセッションでサイトにサインインした状態になります。パスキーは元のブラウザに残ります。</translation>
     </message>
     <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
@@ -523,8 +519,8 @@
         <translation>すべて削除</translation>
     </message>
     <message>
-        <source>Sites forget you in your private sessions on this computer. Their open pages load again.</source>
-        <translation>このコンピュータのプライベートなセッションで、サイトからサインアウトした状態になります。開いているページは再読み込みされます。</translation>
+        <source>Sites forget you in your private sessions on this computer, and open pages reload.</source>
+        <translation>このコンピュータのプライベートなセッションでサイトからサインアウトした状態になり、開いているページは再読み込みされます。</translation>
     </message>
 </context>
 <context>
@@ -1023,6 +1019,14 @@
         <source>Settings</source>
         <translation>設定</translation>
     </message>
+    <message>
+        <source>AI credits: %1</source>
+        <translation>AI クレジット：%1</translation>
+    </message>
+    <message>
+        <source>Limit for this conversation: %1</source>
+        <translation>この会話の上限：%1</translation>
+    </message>
 </context>
 <context>
     <name>ChatHandOff</name>
@@ -1040,6 +1044,42 @@
     <message>
         <source>Hand off</source>
         <translation>引き継ぎ</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPictureViewer</name>
+    <message>
+        <source>Copied</source>
+        <translation>コピーしました</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>画像</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <comment>the place of a picture among the chat&apos;s pictures</comment>
+        <translation>%2 枚中 %1 枚目</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>前の画像</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>次の画像</translation>
+    </message>
+    <message>
+        <source>Copy picture</source>
+        <translation>画像をコピー</translation>
+    </message>
+    <message>
+        <source>Save picture…</source>
+        <translation>画像を保存…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
     </message>
 </context>
 <context>
@@ -1360,6 +1400,21 @@
         <source>Nothing matches.</source>
         <translation>一致するものがありません。</translation>
     </message>
+    <message>
+        <source>My notes</source>
+        <translation>マイノート</translation>
+    </message>
+</context>
+<context>
+    <name>ContextMeter</name>
+    <message>
+        <source>Context window</source>
+        <translation>コンテキストウィンドウ</translation>
+    </message>
+    <message>
+        <source>Model&apos;s own window</source>
+        <translation>モデル既定のウィンドウ</translation>
+    </message>
 </context>
 <context>
     <name>CopyAction</name>
@@ -1446,8 +1501,8 @@
         <translation>このコンピュータを承認</translation>
     </message>
     <message>
-        <source>A device that you use must approve this computer one time.</source>
-        <translation>お使いのデバイスで、このコンピュータを一度承認する必要があります。</translation>
+        <source>One of your devices must approve this computer once.</source>
+        <translation>お使いのデバイスのどれかで、このコンピュータを一度承認する必要があります。</translation>
     </message>
     <message>
         <source>QR code of this code</source>
@@ -1602,8 +1657,8 @@
         <translation>%1 を承認しますか？</translation>
     </message>
     <message>
-        <source>It can then use all your sessions, projects and friends. Approve it only if you hold that device.</source>
-        <translation>承認すると、そのデバイスはあなたのすべてのセッション、プロジェクト、フレンドを使えるようになります。そのデバイスが手元にある場合にだけ承認してください。</translation>
+        <source>It gets all your sessions, projects and friends. Approve it only if you have that device with you.</source>
+        <translation>そのデバイスで、あなたのすべてのセッション、プロジェクト、フレンドを使えるようになります。そのデバイスが手元にある場合にだけ承認してください。</translation>
     </message>
     <message>
         <source>Make a new recovery key?</source>
@@ -1646,8 +1701,8 @@
         <translation>新しく始める</translation>
     </message>
     <message>
-        <source>Scan or type this code on a device that you use</source>
-        <translation>使っているデバイスでこのコードをスキャンまたは入力</translation>
+        <source>Scan or type this code on one of your devices</source>
+        <translation>お使いのデバイスでこのコードをスキャンまたは入力</translation>
     </message>
     <message>
         <source>On that device, open Settings and choose Add a device.</source>
@@ -1678,12 +1733,12 @@
         <translation>リカバリーキーは使えなくなります。新しいキーを作成できます。</translation>
     </message>
     <message>
-        <source>It loses your account and the sessions shared with you. If it was lost or stolen, also make a new recovery key.</source>
-        <translation>アカウントと共有されたセッションにアクセスできなくなります。紛失や盗難の場合は、新しいリカバリーキーも作成してください。</translation>
+        <source>It loses access until you approve it again. Kodosi does not undo what it already did. If it was lost or stolen, also make a new recovery key.</source>
+        <translation>もう一度承認するまで、アクセスできなくなります。すでに行われた操作を Kodosi が元に戻すことはありません。紛失や盗難の場合は、新しいリカバリーキーも作成してください。</translation>
     </message>
     <message>
-        <source>It loses your account and the sessions shared with you.</source>
-        <translation>アカウントと共有されたセッションにアクセスできなくなります。</translation>
+        <source>It loses access until you approve it again. Kodosi does not undo what it already did.</source>
+        <translation>もう一度承認するまで、アクセスできなくなります。すでに行われた操作を Kodosi が元に戻すことはありません。</translation>
     </message>
 </context>
 <context>
@@ -1697,8 +1752,8 @@
         <translation>ページ</translation>
     </message>
     <message>
-        <source>When off, the text fits the canvas</source>
-        <translation>オフにすると、テキストがキャンバスの幅に合わせて表示されます</translation>
+        <source>Shows documents as printed pages</source>
+        <translation>書類を印刷したページのように表示します</translation>
     </message>
     <message>
         <source>Dark pages</source>
@@ -1725,8 +1780,8 @@
         <translation>テキストビューア</translation>
     </message>
     <message>
-        <source>When a viewer is off, you save a copy of its files or open them in their own app.</source>
-        <translation>ビューアがオフのときは、ファイルのコピーを保存するか、対応アプリで開きます。</translation>
+        <source>Files whose viewer is off can be saved or opened in their own app.</source>
+        <translation>ビューアがオフのファイルは、保存するか対応アプリで開けます。</translation>
     </message>
     <message>
         <source>PDF viewer</source>
@@ -1814,8 +1869,8 @@
         <translation>Dosi を使う</translation>
     </message>
     <message>
-        <source>Off removes Dosi from this computer.</source>
-        <translation>オフにすると、このコンピュータから Dosi が削除されます。</translation>
+        <source>On this computer</source>
+        <translation>このコンピュータで</translation>
     </message>
     <message>
         <source>Account</source>
@@ -1922,8 +1977,8 @@
         <translation>フルアクセス</translation>
     </message>
     <message>
-        <source>Dosi uses every tool of its agent and does not ask first.</source>
-        <translation>Dosi はエージェントのすべてのツールを確認なしで使います。</translation>
+        <source>Dosi uses all its agent&apos;s tools without asking.</source>
+        <translation>Dosi は確認なしでエージェントのすべてのツールを使います。</translation>
     </message>
 </context>
 <context>
@@ -2468,10 +2523,6 @@
         <source>Effort</source>
         <translation>推論レベル</translation>
     </message>
-    <message>
-        <source>Auto</source>
-        <translation>自動</translation>
-    </message>
 </context>
 <context>
     <name>GeneralSettings</name>
@@ -2492,8 +2543,8 @@
         <translation>あなたの承認待ち</translation>
     </message>
     <message>
-        <source>Kodosi keeps your sign-in in the keychain (Secret Service).</source>
-        <translation>Kodosi はサインイン情報をキーチェーン（Secret Service）に保存します。</translation>
+        <source>Kodosi keeps your sign-in in the system keychain.</source>
+        <translation>Kodosi はサインイン情報をシステムのキーチェーンに保存します。</translation>
     </message>
     <message>
         <source>Kodosi keeps your sign-in in private files in %1.</source>
@@ -2584,12 +2635,12 @@
         <translation>言語</translation>
     </message>
     <message>
-        <source>Quit Kodosi and open it again to show %1.</source>
-        <translation>%1 で表示するには、Kodosi を終了してもう一度開いてください。</translation>
+        <source>Quit and reopen Kodosi to switch to %1.</source>
+        <translation>%1 に切り替えるには、Kodosi を終了してもう一度開いてください。</translation>
     </message>
     <message>
-        <source>Kodosi shows the language of your system, or the one that you choose here.</source>
-        <translation>Kodosi はシステムの言語、またはここで選んだ言語で表示されます。</translation>
+        <source>Kodosi uses the language of your system unless you choose another.</source>
+        <translation>Kodosi はシステムの言語を使います。ほかの言語も選べます。</translation>
     </message>
     <message>
         <source>Same as the system</source>
@@ -2616,8 +2667,8 @@
         <translation>自動的にアップデート</translation>
     </message>
     <message>
-        <source>Kodosi installs updates by itself while nobody uses it.</source>
-        <translation>Kodosi は、誰も使っていないときにアップデートを自動でインストールします。</translation>
+        <source>Kodosi installs updates while nobody is using it.</source>
+        <translation>Kodosi は、誰も使っていないときにアップデートをインストールします。</translation>
     </message>
     <message>
         <source>Kodosi installs updates when you restart it.</source>
@@ -2628,32 +2679,32 @@
         <translation>通知</translation>
     </message>
     <message>
-        <source>When an agent waits for you, finishes or fails</source>
-        <translation>エージェントが待っているとき、完了したとき、失敗したとき</translation>
+        <source>When an agent needs you, finishes or fails</source>
+        <translation>エージェントがあなたを必要とするとき、完了したとき、失敗したとき</translation>
     </message>
     <message>
         <source>Open the canvas by itself</source>
         <translation>キャンバスを自動で開く</translation>
     </message>
     <message>
-        <source>The canvas opens when the agent shows something on it. A change of a file or the browser on it opens it too, unless you closed it.</source>
-        <translation>エージェントがキャンバスに何かを表示すると、キャンバスが開きます。キャンバス上のファイルやブラウザが変わったときも開きますが、自分で閉じた場合は開きません。</translation>
+        <source>The canvas opens when an agent shows or changes something on it, unless you closed it.</source>
+        <translation>エージェントがキャンバスに何かを表示したり変更したりすると開きます。自分で閉じた場合は開きません。</translation>
     </message>
     <message>
-        <source>The canvas opens only when you open it. Its keys show what is new.</source>
-        <translation>キャンバスは自分で開いたときだけ開きます。新しいものはボタンに表示されます。</translation>
+        <source>You open the canvas yourself. Its keys show what is new.</source>
+        <translation>キャンバスは自分で開きます。新しいものはボタンに表示されます。</translation>
     </message>
     <message>
         <source>Quit Kodosi</source>
         <translation>Kodosi を終了</translation>
     </message>
     <message>
-        <source>Your sessions keep running in the kodosi host command.</source>
-        <translation>セッションは kodosi host コマンドで実行を続けます。</translation>
+        <source>Your sessions keep running after Kodosi quits.</source>
+        <translation>Kodosi を終了しても、セッションは動き続けます。</translation>
     </message>
     <message>
-        <source>Sessions stop. They start again when Kodosi opens.</source>
-        <translation>セッションは停止します。Kodosi を開くと再び開始されます。</translation>
+        <source>Your sessions stop until Kodosi opens again.</source>
+        <translation>Kodosi をもう一度開くまで、セッションは止まります。</translation>
     </message>
     <message>
         <source>Quit</source>
@@ -2664,8 +2715,8 @@
         <translation>画面</translation>
     </message>
     <message>
-        <source>While someone watches, Kodosi shows who, with a way to stop.</source>
-        <translation>誰かが見ているあいだ、Kodosi はそれが誰かを表示し、止める方法も示します。</translation>
+        <source>Kodosi shows who is watching and lets you stop it.</source>
+        <translation>Kodosi は誰が見ているかを表示し、止めることもできます。</translation>
     </message>
     <message>
         <source>Let my other devices see and control this computer</source>
@@ -2706,6 +2757,10 @@
     <message>
         <source>These projects close for everyone in them: %1.</source>
         <translation>次のプロジェクトは全員に対して閉じられます：%1。</translation>
+    </message>
+    <message>
+        <source>Your notes stay on this device.</source>
+        <translation>ノートはこのデバイスに残ります。</translation>
     </message>
     <message>
         <source>The sessions on this computer keep running. You cannot undo this.</source>
@@ -2816,6 +2871,33 @@
     <message>
         <source>Add %1 to tasks</source>
         <translation>%1 をタスクに追加</translation>
+    </message>
+</context>
+<context>
+    <name>KeepRunningQuestion</name>
+    <message>
+        <source>Keep Kodosi running when you close the window?</source>
+        <translation>ウィンドウを閉じても Kodosi の実行を続けますか？</translation>
+    </message>
+    <message>
+        <source>Keep running</source>
+        <translation>実行を続ける</translation>
+    </message>
+    <message>
+        <source>Quit Kodosi</source>
+        <translation>Kodosi を終了</translation>
+    </message>
+    <message>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>セッションは実行を続け、Kodosi はシステムトレイに残ります。</translation>
+    </message>
+    <message>
+        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <translation>Kodosi を終了すると、セッションは停止し、Kodosi を開くと再び開始されます。</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>あとで設定から変更できます。</translation>
     </message>
 </context>
 <context>
@@ -3053,10 +3135,25 @@
     </message>
 </context>
 <context>
-    <name>NotesSheet</name>
+    <name>Meter</name>
+    <message>
+        <source>Auto</source>
+        <translation>自動</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>このモデルでは料金が高くなります。</translation>
+    </message>
+</context>
+<context>
+    <name>NotesWindow</name>
     <message>
         <source>My notes</source>
         <translation>マイノート</translation>
+    </message>
+    <message>
+        <source>Keep on top</source>
+        <translation>常に手前に表示</translation>
     </message>
 </context>
 <context>
@@ -3982,6 +4079,10 @@
         <translation>プロジェクトから削除</translation>
     </message>
     <message>
+        <source>Costs more with this model.</source>
+        <translation>このモデルでは料金が高くなります。</translation>
+    </message>
+    <message>
         <source>Only at start</source>
         <translation>起動時のみ</translation>
     </message>
@@ -4028,6 +4129,10 @@
     <message>
         <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
         <translation>%1 は、次回の起動時もこのモデル、推論レベル、高速モードを使います。</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>コンテキストウィンドウ</translation>
     </message>
 </context>
 <context>
@@ -4326,6 +4431,14 @@
         <source>Open devices</source>
         <translation>デバイスを開く</translation>
     </message>
+    <message>
+        <source>Sending %1 to %2</source>
+        <translation>%2 に %1 を送信中</translation>
+    </message>
+    <message>
+        <source>%1 sent to %2</source>
+        <translation>%2 に %1 を送信しました</translation>
+    </message>
 </context>
 <context>
     <name>SettingsView</name>
@@ -4490,14 +4603,6 @@
     <message>
         <source>New project</source>
         <translation>新しいプロジェクト</translation>
-    </message>
-    <message>
-        <source>Approve this device to work together</source>
-        <translation>いっしょに作業するには、このデバイスを承認してください</translation>
-    </message>
-    <message>
-        <source>Sign in to work together</source>
-        <translation>サインインしていっしょに作業</translation>
     </message>
     <message>
         <source>%1 invited you</source>
@@ -4820,6 +4925,14 @@
         <translation>特大</translation>
     </message>
     <message>
+        <source>App font</source>
+        <translation>アプリのフォント</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>システム</translation>
+    </message>
+    <message>
         <source>Keep terminals dark</source>
         <translation>ターミナルを常にダークにする</translation>
     </message>
@@ -4912,8 +5025,8 @@
         <translation>適用</translation>
     </message>
     <message>
-        <source>A session on a new branch gets its own folder. Kodosi removes a folder with no changes when its session ends.</source>
-        <translation>新しいブランチのセッションには専用のフォルダが作られます。セッションが終了したとき、変更のないフォルダは Kodosi が削除します。</translation>
+        <source>A session on a new branch gets its own folder. When the session ends, Kodosi deletes it if nothing changed.</source>
+        <translation>新しいブランチのセッションには専用のフォルダが作られます。セッションが終わったとき、何も変わっていなければ Kodosi が削除します。</translation>
     </message>
     <message>
         <source>Branch folders</source>
@@ -4990,6 +5103,33 @@
     <message>
         <source>Try again</source>
         <translation>再試行</translation>
+    </message>
+</context>
+<context>
+    <name>ViewQuestion</name>
+    <message>
+        <source>Terminal or chat?</source>
+        <translation>ターミナルとチャットのどちらにしますか？</translation>
+    </message>
+    <message>
+        <source>Choose how %1 opens.</source>
+        <translation>%1 の開き方を選んでください。</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>ターミナル</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>チャット</translation>
+    </message>
+    <message>
+        <source>Make this my default for every agent</source>
+        <translation>すべてのエージェントの既定にする</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>あとで設定から変更できます。</translation>
     </message>
 </context>
 <context>
@@ -5143,6 +5283,10 @@
         <source>Kodosi cannot read this picture.</source>
         <translation>Kodosi はこの画像を読み込めません。</translation>
     </message>
+    <message>
+        <source>Kodosi cannot read this file.</source>
+        <translation>Kodosi はこのファイルを読み込めません。</translation>
+    </message>
 </context>
 <context>
     <name>kodosi::AppearanceModel</name>
@@ -5157,6 +5301,10 @@
     <message>
         <source>Text size settings could not be written. The previous choice remains active.</source>
         <translation>テキストサイズの設定を保存できませんでした。以前の設定のままです。</translation>
+    </message>
+    <message>
+        <source>App font settings could not be written. The previous choice remains active.</source>
+        <translation>アプリのフォントの設定を保存できませんでした。以前の設定のままです。</translation>
     </message>
     <message>
         <source>Title settings could not be written. The previous choice remains active.</source>
@@ -5221,14 +5369,6 @@
     <message>
         <source>Kodosi got a canvas answer it cannot read.</source>
         <translation>Kodosi が読み取れないキャンバスの応答を受け取りました。</translation>
-    </message>
-    <message>
-        <source>Kodosi could not read this file.</source>
-        <translation>Kodosi はこのファイルを読み込めませんでした。</translation>
-    </message>
-    <message>
-        <source>The canvas takes files up to 32 MB.</source>
-        <translation>キャンバスに置けるファイルは 32 MB までです。</translation>
     </message>
     <message>
         <source>Up to date</source>
@@ -5354,6 +5494,22 @@
         <translation>最大</translation>
     </message>
     <message>
+        <source>Works in the chat, in a separate conversation.</source>
+        <translation>チャットで、別の会話として動きます。</translation>
+    </message>
+    <message>
+        <source>Its own app runs in the terminal.</source>
+        <translation>専用のアプリがターミナルで動きます。</translation>
+    </message>
+    <message>
+        <source>You can switch to the terminal at any time.</source>
+        <translation>いつでもターミナルに切り替えられます。</translation>
+    </message>
+    <message>
+        <source>You can switch to the chat at any time.</source>
+        <translation>いつでもチャットに切り替えられます。</translation>
+    </message>
+    <message>
         <source>Choose valid terminal settings.</source>
         <translation>有効なターミナル設定を選んでください。</translation>
     </message>
@@ -5384,12 +5540,8 @@
         <translation>Kodosi を終了</translation>
     </message>
     <message>
-        <source>Kodosi keeps running</source>
-        <translation>Kodosi は実行を続けています</translation>
-    </message>
-    <message>
-        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>セッションは実行を続けます。システムトレイから Kodosi を開いたり終了したりできます。</translation>
+        <source>My notes</source>
+        <translation>マイノート</translation>
     </message>
 </context>
 <context>
@@ -5635,10 +5787,6 @@
 <context>
     <name>kodosi::SessionChat</name>
     <message>
-        <source>A message takes up to %1 pictures, %2 MB in all.</source>
-        <translation>1 つのメッセージに添付できる画像は %1 枚、合計 %2 MB までです。</translation>
-    </message>
-    <message>
         <source>Approve</source>
         <translation>承認</translation>
     </message>
@@ -5692,12 +5840,9 @@
         <source>worked for %1</source>
         <translation>%1 作業</translation>
     </message>
-</context>
-<context>
-    <name>kodosi::SessionNotifications</name>
     <message>
-        <source>Session</source>
-        <translation>セッション</translation>
+        <source>A message takes up to %1 files, %2 MB in all.</source>
+        <translation>1 つのメッセージに添付できるファイルは %1 個、合計 %2 MB までです。</translation>
     </message>
 </context>
 <context>

@@ -13,8 +13,7 @@ use super::{
 };
 
 pub(super) const MAX_ITEMS: usize = 1000;
-#[cfg(feature = "host")]
-const MAX_TEXT_BYTES: usize = 256 * 1024;
+pub(super) const MAX_TEXT_BYTES: usize = 256 * 1024;
 #[cfg(feature = "host")]
 const MAX_OUTPUT_BYTES: usize = 4 * 1024;
 const WINDOW_ITEMS: usize = 60;
@@ -33,7 +32,6 @@ pub(super) struct Conversation {
     pub confirmed: bool,
     entries: VecDeque<Entry>,
     withdrawn: HashSet<String>,
-    /// The computer of each recent turn that another device's Dosi took.
     writers: VecDeque<(String, String)>,
     #[cfg(feature = "host")]
     turn: Option<String>,
@@ -199,7 +197,6 @@ impl Conversation {
         self.bound();
     }
 
-    /// Another device's Dosi took the turn on `computer`, which the turn's items name.
     pub(super) fn taken_on(&mut self, turn: &str, computer: &str) {
         if !self.writers.iter().any(|(known, _)| known == turn) {
             self.writers
@@ -418,6 +415,25 @@ impl Conversation {
             *shown = (!output.is_empty()).then(|| clip(output, MAX_OUTPUT_BYTES));
         }
         Some(item.clone())
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) fn unfinished(&self) -> Vec<DosiItem> {
+        let Some(turn) = &self.turn else {
+            return Vec::new();
+        };
+        let mut items = self
+            .entries
+            .iter()
+            .rev()
+            .filter(|entry| entry.mine && entry.item.turn == *turn)
+            .map(|entry| &entry.item)
+            .filter(|item| super::live::unfinished(&item.body))
+            .take(super::live::MAX_LIVE_ITEMS)
+            .cloned()
+            .collect::<Vec<_>>();
+        items.reverse();
+        items
     }
 
     #[cfg(feature = "host")]

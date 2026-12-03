@@ -53,6 +53,7 @@ ColumnLayout {
                 id: search
                 Layout.fillWidth: true
                 color: KodosiTheme.ink
+                font.family: KodosiTheme.fontFamily
                 font.pixelSize: KodosiTheme.fontBody
                 selectionColor: KodosiTheme.accent
                 selectedTextColor: KodosiTheme.accentInk
@@ -81,7 +82,7 @@ ColumnLayout {
             anchors.rightMargin: 6
             spacing: 10
 
-            KIcon { Layout.preferredWidth: KodosiTheme.scaled(14); Layout.preferredHeight: KodosiTheme.scaled(14); name: "friends"; color: KodosiTheme.accentStrong }
+            KIcon { Layout.preferredWidth: KodosiTheme.scaled(14); Layout.preferredHeight: KodosiTheme.scaled(14); name: "key"; color: KodosiTheme.accentStrong }
             PlainLabel {
                 Layout.fillWidth: true
                 text: root.choices.github === "missing" ? qsTr("Install GitHub CLI to see your repositories") : qsTr("Connect GitHub to see your repositories")
@@ -148,7 +149,7 @@ ColumnLayout {
                         elide: Text.ElideMiddle
                     }
                 }
-                KIcon { visible: row.modelData.private === true; Layout.preferredWidth: KodosiTheme.scaled(11); Layout.preferredHeight: KodosiTheme.scaled(11); name: "lock"; color: KodosiTheme.inkFaint }
+                KIcon { visible: row.modelData.private === true; Layout.preferredWidth: KodosiTheme.scaled(11); Layout.preferredHeight: KodosiTheme.scaled(11); name: "lock"; solid: true; color: KodosiTheme.inkFaint }
                 KIcon { visible: row.done; Layout.rightMargin: 8; Layout.preferredWidth: KodosiTheme.scaled(12); Layout.preferredHeight: KodosiTheme.scaled(12); name: "check"; color: KodosiTheme.ready }
             }
             background: Rectangle {

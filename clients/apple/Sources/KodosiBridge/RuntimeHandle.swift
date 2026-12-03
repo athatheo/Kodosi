@@ -12,6 +12,9 @@ public final class RuntimeHandle: Sendable {
 
     private let inbox: RuntimeEventInbox
     public let videoPipes = VideoPipes()
+    #if os(iOS)
+        let talkSpeaker = TalkSpeakerSlot()
+    #endif
 
     public init(inbox: RuntimeEventInbox) {
         self.inbox = inbox
@@ -37,9 +40,9 @@ public final class RuntimeHandle: Sendable {
         return body(snapshot.pointer)
     }
 
-    public static let expectedFFIABIVersion: Int32 = 13
+    public static let expectedFFIABIVersion: Int32 = 15
 
-    public static let expectedProtocolVersion: UInt32 = 126
+    public static let expectedProtocolVersion: UInt32 = 135
 
     public enum StartOutcome: Equatable {
         case started
@@ -270,8 +273,7 @@ public final class RuntimeHandle: Sendable {
         return Unmanaged<RuntimeHandle>.fromOpaque(ud).takeUnretainedValue()
     }
 
-    /// These FFI callbacks run on Rust runtime threads without an autorelease pool, so each wraps
-    /// its body in `autoreleasepool` to avoid leaking autoreleased Foundation objects.
+    /// These FFI callbacks run on Rust runtime threads, which have no autorelease pool.
     private static let onEvent: kodosi_event_cb_t = { json, len, ud in
         autoreleasepool {
             guard len <= KODOSI_MAX_FRAME_BYTES, let json, let runtime = resolve(ud) else { return }

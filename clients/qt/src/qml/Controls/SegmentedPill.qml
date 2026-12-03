@@ -107,7 +107,7 @@ Item {
                             Layout.preferredWidth: root.symbolic ? 13 : KodosiTheme.scaled(13)
                             Layout.preferredHeight: root.symbolic ? 13 : KodosiTheme.scaled(13)
                             name: option.modelData.icon || ""
-                            solid: root.dock && option.selected
+                            solid: option.selected
                             color: root.dock ? (option.selected ? root.look.accentStrong : root.look.inkMuted) : label.color
                         }
                         Text {
@@ -116,6 +116,7 @@ Item {
                             text: option.modelData.label
                             textFormat: Text.PlainText
                             color: !root.enabled ? root.look.inkFaint : option.selected || option.hovered ? root.look.ink : root.look.inkMuted
+                            font.family: KodosiTheme.fontFamily
                             font.pixelSize: root.compact || root.dock ? KodosiTheme.fontFootnote : KodosiTheme.fontBody
                             font.weight: option.selected && !root.dock ? Font.DemiBold : Font.Medium
 

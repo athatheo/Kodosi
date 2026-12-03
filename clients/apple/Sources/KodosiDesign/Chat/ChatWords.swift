@@ -27,7 +27,7 @@ enum ChatWords {
     static func symbol(_ kind: ChatToolKind) -> KodosiIcon {
         switch kind {
         case .question: .ask
-        case .skill: .agents
+        case .skill: .tools
         default: deed(kind).symbol
         }
     }
@@ -130,6 +130,10 @@ enum ChatWords {
 
     static func cost(_ dollars: Double) -> String {
         dollars.formatted(.currency(code: "USD").precision(.fractionLength(2)).locale(locale))
+    }
+
+    static func credits(_ credits: Double) -> String {
+        credits.formatted(.number.precision(.fractionLength(0 ... 2)).locale(locale))
     }
 
     private static func sentence(_ text: String) -> String {

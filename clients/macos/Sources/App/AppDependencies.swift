@@ -24,7 +24,6 @@ final class AppDependencies {
     let documentPages = CanvasDocumentPages()
     let notes: MyNotes
     var sessions: [RuntimeSession] = []
-    /// The order of the person's last drop in the sidebar, until the runtime answers it.
     @ObservationIgnored var arrangement: [String]?
     var inviteRequested: ContinuousClock.Instant?
     var inviteCopies = 0
@@ -37,13 +36,21 @@ final class AppDependencies {
     var restoreAsked = false
     var hostForeground = false
     var isFront: () -> Bool = { NSApp?.isActive == true }
-    var windowShown: () -> Bool = { MainWindowLocator.titledWindow()?.occlusionState.contains(.visible) == true }
-    var freshTerminals: Set<String> = []
+    var windowShown: () -> Bool = { AppWindow.main.window?.occlusionState.contains(.visible) == true }
+    var notesFront = false {
+        didSet {
+            guard notesFront != oldValue else { return }
+            reportVisible()
+            projects.markShownRead()
+        }
+    }
+
+    var question: AppWindow?
     var dosiTouches: [String: DosiTouch] = [:]
     var dosiTouched: Set<String> = []
     var signInPresented = false
     var openExternalURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
-    var bringToFront: () -> Void = { MainWindowLocator.activate() }
+    var bringToFront: () -> Void = { AppWindow.main.bringToFront() }
     var askAttention: () -> Void = { _ = NSApp.requestUserAttention(.informationalRequest) }
     var copyText: (String) -> Void = { text in
         NSPasteboard.general.clearContents()
@@ -54,7 +61,6 @@ final class AppDependencies {
     var errorMessage: String?
     var doneMessage: String?
     let updater = AppUpdater()
-    /// How many terminals would lose a running program if Kodosi restarted now.
     var restartStops = 0
     var updateRequired = false
     var updateNoticeDismissed = false
@@ -66,6 +72,8 @@ final class AppDependencies {
 
     @ObservationIgnored var notified: (session: String, until: ContinuousClock.Instant)?
     @ObservationIgnored var openMainWindow: () -> Void = {}
+    @ObservationIgnored var showNotesWindow: () -> Void = {}
+    @ObservationIgnored var closeNotesWindow: () -> Void = {}
 
     var accountEpoch: UInt64 = 0
     var accountKnown = false
@@ -135,7 +143,7 @@ final class AppDependencies {
         commandSink.onFailure = { [weak self] message in self?.errorMessage = message }
         account.notify = { [weak self] message in self?.errorMessage = message }
         projects.notify = { [weak self] message in self?.errorMessage = message }
-        projects.isFront = { [weak self] in self?.isFront() == true }
+        projects.isFront = { [weak self] in self?.atWorkbench == true }
         approvals.notify = { [weak self] message in self?.errorMessage = message }
     }
 
@@ -265,7 +273,6 @@ final class AppDependencies {
         runtimeHandle.stop(completion: completion)
     }
 
-    /// Inbox overflow may have dropped replies or document frames, so reset waiters and resync.
     private func catchUp() {
         commandSink.abandonPending()
         canvas.renewPipes()
@@ -338,7 +345,6 @@ final class AppDependencies {
         release(id)
     }
 
-    /// Lets go of what the app holds for a terminal that left the stage.
     func release(_ id: String) {
         activationTasks.removeValue(forKey: id)?.cancel()
         terminalFocus.releaseSession(sessionId: id)
@@ -408,7 +414,6 @@ final class AppDependencies {
             settings.save()
         }
         guard let id = created.string("sessionId") else { return nil }
-        freshTerminals.insert(id)
         activateSession(id, inProject: projectId)
         return id
     }
@@ -421,9 +426,6 @@ final class AppDependencies {
         commandSink.perform("session.face", ["sessionId": .string(id), "face": .string(face.rawValue)])
     }
 
-    /// The person put these sessions, which share a list in the sidebar, in this order. The rows
-    /// keep it until the runtime answers, also through a list that it sent before it took the order,
-    /// and go back to the order before when the runtime refuses it.
     func arrange(_ ids: [String]) {
         let before = sessions.map(\.id).filter(Set(ids).contains)
         arrangement = ids
@@ -443,7 +445,6 @@ final class AppDependencies {
         }
     }
 
-    /// Marks the session unread, or read, on all of the person's devices.
     func markUnread(_ session: RuntimeSession, _ unread: Bool) {
         Task {
             do {
@@ -452,14 +453,12 @@ final class AppDependencies {
         }
     }
 
-    /// Lets the terminal's agent go on with the task that a restart cut off.
     func continueTask(_ session: RuntimeSession) {
         Task {
             do { try await mutateSession("session.continue", session: session) } catch { errorMessage = error.localizedDescription }
         }
     }
 
-    /// Shows what the terminal's branch folder changed on its canvas.
     func showChanges(_ session: RuntimeSession) {
         Task {
             do { try await mutateSession("session.changes", session: session) } catch { errorMessage = error.localizedDescription }
@@ -481,6 +480,11 @@ final class AppDependencies {
 }
 
 extension AppDependencies {
+    func hostSystem(_ deviceId: String?) -> ComputerPower.System? {
+        guard let deviceId, deviceId != account.selfDeviceId else { return .mac }
+        return power.system(of: deviceId)
+    }
+
     func openStaged(_ id: String) {
         guard let current = session(id) else { return }
         if let replaced = current.restoredFrom {

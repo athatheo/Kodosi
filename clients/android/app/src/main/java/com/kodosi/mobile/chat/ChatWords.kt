@@ -25,17 +25,17 @@ import java.util.Locale
 
 internal object ChatWords {
     fun symbol(kind: ChatToolKind): AppSymbol = when (kind) {
-        ChatToolKind.COMMAND -> AppSymbol.TERMINAL
-        ChatToolKind.READ -> AppSymbol.TEXT
+        ChatToolKind.COMMAND -> AppSymbol.PROMPT
+        ChatToolKind.READ -> AppSymbol.FILE
         ChatToolKind.EDIT -> AppSymbol.PENCIL
         ChatToolKind.WRITE -> AppSymbol.COMPOSE
         ChatToolKind.SEARCH -> AppSymbol.SEARCH
-        ChatToolKind.WEB -> AppSymbol.BROWSER
-        ChatToolKind.AGENT -> AppSymbol.FRIENDS
-        ChatToolKind.SKILL -> AppSymbol.SPARKLE
-        ChatToolKind.QUESTION -> AppSymbol.CHAT
+        ChatToolKind.WEB -> AppSymbol.WEB
+        ChatToolKind.AGENT -> AppSymbol.AGENTS
+        ChatToolKind.SKILL -> AppSymbol.TOOLS
+        ChatToolKind.QUESTION -> AppSymbol.ASK
         ChatToolKind.PLAN -> AppSymbol.TASKS
-        ChatToolKind.OTHER -> AppSymbol.BRACES
+        ChatToolKind.OTHER -> AppSymbol.TOOLS
     }
 
     fun modeSymbol(mode: ChatMode): AppSymbol = when (mode) {
@@ -43,7 +43,7 @@ internal object ChatWords {
         ChatMode.EDITS -> AppSymbol.PENCIL
         ChatMode.PLAN -> AppSymbol.TASKS
         ChatMode.AUTO -> AppSymbol.WAND
-        ChatMode.RULES -> AppSymbol.LIST
+        ChatMode.RULES -> AppSymbol.LOCK
         ChatMode.UNRESTRICTED -> AppSymbol.UNRESTRICTED
     }
 
@@ -51,8 +51,6 @@ internal object ChatWords {
         if (tool.kind == ChatToolKind.SKILL || tool.kind == ChatToolKind.OTHER) tool.name else null
     }
 
-    // Agents report full model IDs (e.g. "claude-sonnet-4-5-20250929") while the launcher uses
-    // short IDs ("sonnet"). Match the short ID and append short version segments ("Sonnet 4.5").
     fun modelName(id: String, models: List<AgentModel>?): String {
         val known = models ?: return id
         known.firstOrNull { it.id == id }?.let { return it.label }
@@ -117,7 +115,6 @@ internal object ChatWords {
         return remember(clauses, locale) { sentence(ListFormatter.getInstance(locale).format(clauses), locale) }
     }
 
-    /** Counts of the calls that failed, were denied or were stopped, such as "1 failed" or "1 denied". */
     @Composable
     fun setbacks(tools: List<ChatTool>): List<Pair<ChatToolState, String>> = listOf(
         ChatToolState.FAILED to R.plurals.chat_count_failed,
@@ -226,6 +223,14 @@ internal object ChatWords {
                 minimumFractionDigits = 2
                 maximumFractionDigits = 2
             }.format(dollars)
+        }
+    }
+
+    @Composable
+    fun credits(amount: Double): String {
+        val locale = locale()
+        return remember(amount, locale) {
+            NumberFormat.getInstance(locale).apply { maximumFractionDigits = 2 }.format(amount)
         }
     }
 

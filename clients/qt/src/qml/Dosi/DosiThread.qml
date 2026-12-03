@@ -105,7 +105,7 @@ Item {
                 anchors.centerIn: parent
                 compact: true
                 variant: KButton.Ghost
-                iconName: "chevron-up"
+                iconName: "arrow-up"
                 text: qsTr("Earlier")
                 enabled: root.details.loadingEarlier !== true
                 objectName: "dosi.earlier"
@@ -166,7 +166,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         width: KodosiTheme.scaled(11)
                         height: KodosiTheme.scaled(11)
-                        name: "laptop"
+                        name: "machines"
                         color: KodosiTheme.inkFaint
                     }
                     ShimmerText {
@@ -248,9 +248,8 @@ Item {
                         id: bubble
 
                         width: parent.width
-                        html: Models.Markdown.text(entry.row.text || "")
                         text: entry.row.text || ""
-                        onLinkActivated: link => Prose.open(link)
+                        onLinkActivated: link => linkReview.follow(link, entry.row.computer || "")
                     }
                     Row {
                         id: waiting
@@ -264,7 +263,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             width: KodosiTheme.scaled(10)
                             height: KodosiTheme.scaled(10)
-                            name: "history"
+                            name: "clock"
                             color: KodosiTheme.inkFaint
                         }
                         PlainLabel {
@@ -312,7 +311,7 @@ Item {
                 AgentProse {
                     blocks: Models.Markdown.blocks(entry.row.text || "")
                     live: entry.row.live === true
-                    onLinkActivated: link => Prose.open(link)
+                    onLinkActivated: link => linkReview.follow(link, entry.row.computer || "")
                 }
             }
             Component {
@@ -339,8 +338,8 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: KodosiTheme.scaled(10)
                                 height: KodosiTheme.scaled(10)
-                                name: "chevron-down"
-                                rotation: thinking.open ? 0 : -90
+                                name: "disclosure"
+                                rotation: thinking.open ? 90 : 0
                                 color: KodosiTheme.inkFaint
 
                                 Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
@@ -438,6 +437,7 @@ Item {
                                     width: KodosiTheme.scaled(13)
                                     height: KodosiTheme.scaled(13)
                                     name: entry.row.tone === "signIn" ? "key" : "warning"
+                                    solid: true
                                     color: KodosiTheme.caution
                                 }
                                 PlainLabel {
@@ -523,5 +523,11 @@ Item {
         shown: !root.following
         objectName: "dosi.latest"
         onClicked: root.showLatest()
+    }
+    LinkDialog {
+        id: linkReview
+        objectName: "dosi.linkReview"
+
+        onCopyRequested: target => Models.DesktopFiles.copyText(target)
     }
 }

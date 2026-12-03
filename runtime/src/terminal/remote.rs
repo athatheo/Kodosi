@@ -23,21 +23,21 @@ use uuid::Uuid;
 use super::subscribers::{DATA_BYTES, DATA_CAPACITY, MAX_RAW_BYTES, Subscribers};
 use super::validation::validate_terminal_checkpoint;
 use super::{
-    CellPixels, Checkpoint, ControlFrame, DataFrame, Picture, SessionChange, Subscription,
-    TerminalPixelGeometry, TerminalSize,
+    CellPixels, Checkpoint, ControlFrame, DataFrame, Picture, SentFile, SessionChange,
+    Subscription, TerminalPixelGeometry, TerminalSize,
 };
 use crate::{
     Error, Result,
     network::{
-        CONTROL_TIMEOUT, CheckpointCut, RECONNECT_WAIT, RemoteConnection, RemoteControl,
+        CONTROL_TIMEOUT, CheckpointCut, FileUse, RECONNECT_WAIT, RemoteConnection, RemoteControl,
         RemoteUpdate, TerminalControl,
     },
-    protocol::PictureState,
+    protocol::FileState,
     text::Text,
 };
 
 const CONTROL_CAPACITY: usize = 64;
-const PICTURES_WAITING: usize = 8;
+const FILES_WAITING: usize = 8;
 const INPUT_BUDGET: usize = 4 * 1024 * 1024;
 const BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(5);
 const MERGED_INPUT_BYTES: usize = 64 * 1024;
@@ -75,10 +75,24 @@ enum Request {
         name: String,
         reply: oneshot::Sender<Result<crate::canvas::PipeEnds>>,
     },
-    Picture {
-        picture: Picture,
+    Files {
+        files: Vec<Outgoing>,
         reply: oneshot::Sender<Result<()>>,
     },
+}
+
+struct Outgoing {
+    file: SentFile,
+    to: FileUse,
+    following: bool,
+    shown: Option<String>,
+    done: Option<oneshot::Sender<Result<String>>>,
+}
+
+impl Outgoing {
+    fn is(&self, file: &SentFile, to: FileUse) -> bool {
+        self.to == to && self.file.digest == file.digest && self.file.name == file.name
+    }
 }
 
 struct QueuedControl {
@@ -86,7 +100,6 @@ struct QueuedControl {
     control: TerminalControl,
     reply: Option<oneshot::Sender<Result<Value>>>,
     budget: Option<OwnedSemaphorePermit>,
-    /// True when restoring prior focus after a reconnect; does not claim resize ownership.
     returning: bool,
 }
 
@@ -337,13 +350,61 @@ impl RemoteTerminal {
         )
     }
 
-    pub(crate) fn picture(
+    pub(crate) fn paste_picture(
         &self,
         picture: Picture,
     ) -> impl Future<Output = Result<()>> + Send + use<> {
+        self.send_files(vec![Outgoing {
+            file: picture.into_file(),
+            to: FileUse::Paste,
+            following: false,
+            shown: None,
+            done: None,
+        }])
+    }
+
+    pub(crate) fn paste_files(
+        &self,
+        files: Vec<SentFile>,
+    ) -> impl Future<Output = Result<()>> + Send + use<> {
+        self.send_files(
+            files
+                .into_iter()
+                .enumerate()
+                .map(|(index, file)| Outgoing {
+                    shown: Some(file.name.clone()),
+                    file,
+                    to: FileUse::Paste,
+                    following: index > 0,
+                    done: None,
+                })
+                .collect(),
+        )
+    }
+
+    pub(crate) fn attach(
+        &self,
+        file: SentFile,
+        page: bool,
+    ) -> impl Future<Output = Result<String>> + Send + use<> {
+        let (done, attached) = oneshot::channel();
+        let queued = self.send_files(vec![Outgoing {
+            shown: Some(file.name.clone()),
+            file,
+            to: if page { FileUse::Page } else { FileUse::Canvas },
+            following: false,
+            done: Some(done),
+        }]);
+        async move {
+            queued.await?;
+            attached.await.unwrap_or(Err(Error::Stale))
+        }
+    }
+
+    fn send_files(&self, files: Vec<Outgoing>) -> impl Future<Output = Result<()>> + Send + use<> {
         let (reply, result) = oneshot::channel();
         wait_for(
-            self.send(Request::Picture { picture, reply }),
+            self.send(Request::Files { files, reply }),
             result,
             CONTROL_TIMEOUT,
         )
@@ -449,9 +510,9 @@ impl RequestedResize {
 }
 
 struct Sending {
-    digest: [u8; 32],
+    file: Outgoing,
     total: u64,
-    result: Pin<Box<dyn Future<Output = crate::network::Result<()>> + Send>>,
+    result: Pin<Box<dyn Future<Output = crate::network::Result<Option<String>>> + Send>>,
 }
 
 struct InFlight {
@@ -499,13 +560,11 @@ fn wakes(request: &Request) -> bool {
         | Request::Checkpoint { .. }
         | Request::Canvas { .. }
         | Request::Document { .. }
-        | Request::Picture { .. } => true,
+        | Request::Files { .. } => true,
         Request::Reconnected(_) | Request::Unsubscribe(_) => false,
     }
 }
 
-/// The latest output, for a view that joins with a screen from before it. It keeps no more than a
-/// view can have waiting, so that all of it can follow the screen.
 #[derive(Default)]
 struct Recent {
     frames: VecDeque<DataFrame>,
@@ -587,12 +646,10 @@ struct RemoteActor {
     resize_owner: Option<(Uuid, CancellationToken)>,
     requested: HashMap<Uuid, RequestedResize>,
     claiming: Option<Uuid>,
-    /// Views that blurred on disconnect and will re-focus automatically on reconnect without user
-    /// action.
     returning: HashSet<Uuid>,
     typed_at: Option<tokio::time::Instant>,
     lost_at: Option<tokio::time::Instant>,
-    pictures: VecDeque<Picture>,
+    files: VecDeque<Outgoing>,
     sending: Option<Sending>,
 }
 
@@ -644,7 +701,7 @@ impl RemoteActor {
             returning: HashSet::new(),
             typed_at: None,
             lost_at: None,
-            pictures: VecDeque::new(),
+            files: VecDeque::new(),
             sending: None,
         }
     }
@@ -681,12 +738,10 @@ impl RemoteActor {
             waiting.reply.reject(refuse());
         }
         if let Some(sending) = self.sending.take() {
-            self.tell_picture(
-                sending.total,
-                PictureState::Failed,
-                0,
-                Some(text!(
-                    "The connection to the other computer was lost, so the picture did not arrive. Paste it again."
+            self.sent(
+                sending,
+                Err(text!(
+                    "The connection to the other computer was lost, so the file did not arrive. Send it again."
                 )),
             )
             .await;
@@ -795,7 +850,7 @@ impl RemoteActor {
     fn idle(&self) -> bool {
         self.in_flight.is_none()
             && self.queued.is_empty()
-            && self.pictures.is_empty()
+            && self.files.is_empty()
             && self.sending.is_none()
             && self.pending.is_empty()
             && self.held.is_empty()
@@ -1023,7 +1078,7 @@ impl RemoteActor {
                 self.geometry(size, cell, at_sequence);
             }
             RemoteUpdate::Resync => self.reset(),
-            RemoteUpdate::Picture { sent, total } => self.picture_progress(sent, total),
+            RemoteUpdate::File { sent, total } => self.file_progress(sent, total),
             RemoteUpdate::Stalled(stalled) => {
                 self.stalled.store(stalled, Ordering::Release);
                 self.tell_route();
@@ -1050,8 +1105,6 @@ impl RemoteActor {
         self.tell_route();
     }
 
-    /// Only advances `told_route` if `try_send` succeeds; otherwise `unsent()` retries once the
-    /// runtime channel has capacity so stall/path changes are never lost.
     fn tell_route(&mut self) {
         let route = self.route();
         if route != self.told_route && self.changes.try_send(self.route_change()).is_ok() {
@@ -1373,8 +1426,6 @@ impl RemoteActor {
         });
     }
 
-    /// Waits for host delivery confirmation before replying to one-shot commands (whose connection
-    /// closes as soon as they get a reply); interactive views stay open and continue immediately.
     fn deliver(&self, replies: Vec<oneshot::Sender<Result<Value>>>) {
         let delivered = self.controls.delivered();
         self.carrying.push(tokio::spawn(async move {
@@ -1485,8 +1536,6 @@ impl RemoteActor {
         {
             self.capture_requested = false;
         }
-        // Rate-limit capture retries so a heavily producing terminal does not loop on stale
-        // snapshots.
         if now < self.capture_asked + LOOK_AGAIN {
             return Ok(());
         }
@@ -1572,18 +1621,18 @@ impl RemoteActor {
         }
     }
 
-    /// Best-effort progress update; drops if the channel is full since newer progress will follow.
-    fn picture_progress(&self, sent: u64, total: u64) {
-        if self
+    fn file_progress(&self, sent: u64, total: u64) {
+        if let Some(sending) = self
             .sending
             .as_ref()
-            .is_some_and(|sending| sending.total == total)
+            .filter(|sending| sending.total == total)
         {
-            drop(self.changes.try_send(SessionChange::Picture {
+            drop(self.changes.try_send(SessionChange::File {
                 id: self.connection.session.id,
                 incarnation: self.connection.session.incarnation_id,
                 instance_id: self.instance_id,
-                state: PictureState::Sending,
+                name: sending.file.shown.clone(),
+                state: FileState::Sending,
                 sent,
                 total,
                 message: None,
@@ -1591,59 +1640,85 @@ impl RemoteActor {
         }
     }
 
-    fn wait_picture(&mut self, picture: Picture) -> Result<()> {
-        let digest = picture.digest;
-        if self
-            .sending
-            .as_ref()
-            .is_some_and(|sending| sending.digest == digest)
-            || self.pictures.iter().any(|waiting| waiting.digest == digest)
-        {
-            return Ok(());
-        }
-        if self.pictures.len() >= PICTURES_WAITING {
+    fn wait_files(&mut self, files: Vec<Outgoing>) -> Result<()> {
+        let files = files
+            .into_iter()
+            .filter(|outgoing| {
+                outgoing.to != FileUse::Paste
+                    || !self
+                        .sending
+                        .iter()
+                        .map(|sending| &sending.file)
+                        .chain(&self.files)
+                        .any(|going| going.is(&outgoing.file, outgoing.to))
+            })
+            .collect::<Vec<_>>();
+        if self.files.len() + files.len() > FILES_WAITING {
             return Err(Error::Refused(text!(
-                "Kodosi still sends earlier pictures to this session. Paste this one in a moment."
+                "Kodosi still sends earlier files to this session. Send this in a moment."
             )));
         }
-        self.pictures.push_back(picture);
+        self.files.extend(files);
         Ok(())
     }
 
-    async fn next_picture(&mut self) {
+    async fn next_file(&mut self) {
         if self.sending.is_some() || self.next_sequence.is_none() {
             return;
         }
-        let Some(picture) = self.pictures.pop_front() else {
+        let Some(file) = self.files.pop_front() else {
             return;
         };
-        let sending = Sending {
-            digest: picture.digest,
-            total: picture.bytes.len() as u64,
-            result: Box::pin(self.controls.send_picture(picture)),
-        };
-        self.tell_picture(sending.total, PictureState::Sending, 0, None)
+        let total = file.file.bytes.len() as u64;
+        let result = Box::pin(
+            self.controls
+                .send_file(file.file.clone(), file.to, file.following),
+        );
+        self.tell_file(file.shown.clone(), FileState::Sending, 0, total, None)
             .await;
-        self.sending = Some(sending);
+        self.sending = Some(Sending {
+            file,
+            total,
+            result,
+        });
+    }
+
+    async fn sent(&mut self, sending: Sending, result: std::result::Result<Option<String>, Text>) {
+        let Sending { file, total, .. } = sending;
+        let (state, sent, message) = match &result {
+            Ok(_) => (FileState::Sent, total, None),
+            Err(message) => (FileState::Failed, 0, Some(message.clone())),
+        };
+        self.tell_file(file.shown, state, sent, total, message)
+            .await;
+        if let Some(done) = file.done {
+            drop(done.send(match result {
+                Ok(Some(key)) => Ok(key),
+                Ok(None) => Err(Error::Text(text!("The canvas did not take the file."))),
+                Err(message) => Err(Error::Text(message)),
+            }));
+        }
     }
 
     #[expect(
         clippy::needless_pass_by_ref_mut,
         reason = "exclusive borrow keeps the actor future Send across the await"
     )]
-    async fn tell_picture(
+    async fn tell_file(
         &mut self,
-        total: u64,
-        state: PictureState,
+        name: Option<String>,
+        state: FileState,
         sent: u64,
+        total: u64,
         message: Option<Text>,
     ) {
         drop(
             self.changes
-                .send(SessionChange::Picture {
+                .send(SessionChange::File {
                     id: self.connection.session.id,
                     incarnation: self.connection.session.incarnation_id,
                     instance_id: self.instance_id,
+                    name,
                     state,
                     sent,
                     total,
@@ -1664,10 +1739,8 @@ impl RemoteActor {
                 self.forward(request);
             }
             self.next_control();
-            self.next_picture().await;
+            self.next_file().await;
         }
-        // Subscribers drain their queues concurrently; if one catches up after `awaits_reading()`,
-        // either `due()` wakes us or `subscribers.read_up()` resolves immediately.
         let (reading, unsent) = (self.awaits_reading(), self.unsent());
         let due = self.due();
         if let Some(at) = due
@@ -1680,11 +1753,7 @@ impl RemoteActor {
             result = async { match self.in_flight.as_mut() { Some(active) => active.result.as_mut().await, None => std::future::pending().await } } => self.finish_control(result),
             result = async { match self.sending.as_mut() { Some(sending) => sending.result.as_mut().await, None => std::future::pending().await } } => {
                 if let Some(sending) = self.sending.take() {
-                    let (state, message) = match result {
-                        Ok(()) => (PictureState::Sent, None),
-                        Err(error) => (PictureState::Failed, Some(error.text())),
-                    };
-                    self.tell_picture(sending.total, state, sending.total, message).await;
+                    self.sent(sending, result.map_err(|error| error.text())).await;
                 }
                 Ok(())
             }
@@ -1723,8 +1792,8 @@ impl RemoteActor {
                     self.forward(request);
                     Ok(())
                 }
-                Some(Request::Picture { picture, reply }) => {
-                    drop(reply.send(self.wait_picture(picture)));
+                Some(Request::Files { files, reply }) => {
+                    drop(reply.send(self.wait_files(files)));
                     Ok(())
                 }
                 None => return Step::Stop(text!("Disconnected from the session.")),
@@ -1780,8 +1849,22 @@ impl RemoteActor {
         self.subscribers
             .close(&reason, self.next_sequence.unwrap_or(self.delivered));
         if let Some(sending) = self.sending.take() {
-            self.tell_picture(sending.total, PictureState::Failed, 0, Some(reason.clone()))
+            self.sent(sending, Err(reason.clone())).await;
+        }
+        for waiting in std::mem::take(&mut self.files) {
+            if let Some(done) = waiting.done {
+                drop(done.send(Err(Error::Text(reason.clone()))));
+            } else {
+                let total = waiting.file.bytes.len() as u64;
+                self.tell_file(
+                    waiting.shown,
+                    FileState::Failed,
+                    0,
+                    total,
+                    Some(reason.clone()),
+                )
                 .await;
+            }
         }
         for waiting in self.pending {
             waiting.reply.reject(Error::Text(reason.clone()));

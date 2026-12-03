@@ -28,25 +28,22 @@ SBOM_FORMATS = {
     "spdx.json": "spdx-json",
     "cdx.json": "cyclonedx-json",
 }
-# Qt WebEngine uses an independent version number and ships Chromium in a separate SBOM.
 WEBENGINE_SBOMS = ("qtwebengine", "qtwebengine-chromium-webengine")
 QT_ARCHIVE_SHA256 = {
-    "qtbase": "a951bd163c7b80fc6b8c88d7668fb56abf91c152373e13c10666763238131307",
-    "qtdeclarative": "311f3a2603e1973bb59baef9dfa740a376de713157d4782ee043681e889c9260",
-    "qtsvg": "e4ab39534ec97987b1b9b60ef7f4d3253d5912a69f8c713a01753174a4029331",
-    "qtwayland": "ae14d9bcf1bb3c300a3ab2e6a53f50284e5c6c966a4ac4cc5aedcb1bc74e4d02",
-    "qtpositioning": "b060d410fac7413b05a0e7938bbf3325f7ad08d7df14af3956270f0696e76763",
-    "qtwebchannel": "9afdfb64855b33c1cc16a4fdce69a556876f0d5b9df79d88de7306ffa2dca327",
-    "qtmultimedia": "3143f53b64257ba2a0685c940f5dce476c75871ff86b516de45cfd54ea93a62d",
+    "qtbase": "cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53",
+    "qtdeclarative": "91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc",
+    "qtsvg": "6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1",
+    "qtwayland": "226cafcfd3b8c009f178d157d0772f902f6ee693ee39d219aba50eef0473c143",
+    "qtpositioning": "8d8a27660c52c45ad71ab552968c1b073912cd09a4eb864ef67b7d6133e74fef",
+    "qtwebchannel": "1bbaf9a23f807f3d1dd749b85bd9c145e8ee9ca9361e00b2321897904209d09e",
+    "qtmultimedia": "5a125bc2bede8c6512296e0f3204a9922741fd144fcae7d4a66b3c007bb125e3",
 }
-# Qt WebEngine is published separately as a Qt repository extension.
 QT_WEBENGINE_ARCHIVE = (
-    "https://download.qt.io/online/qtsdkrepository/all_os/extensions/qtwebengine/6120/61400/src_doc_examples/"
-    "extensions.qtwebengine.6120.61400.src/6.12.0-0-202611110526qtwebengine-everywhere-src-6.140.0.tar.xz",
-    "e081473af432e2b09d17caa3ca3bffd45992a0bd",
-    "bb00fb3f2475122ecde4b52b294cee34c3404fb9a6c3fb1b6150a7e85e938898",
+    "https://download.qt.io/online/qtsdkrepository/all_os/extensions/qtwebengine/6121/61400/src_doc_examples/"
+    "extensions.qtwebengine.6121.61400.src/6.12.1-0-202611261246qtwebengine-everywhere-src-6.140.0.tar.xz",
+    "3a2e0225bb1a65795dcbd4b150279085d19d956a",
+    "dcaf1b9e65457ae04d36964676db928e191de4023e56b9001aa1cd0b18c65e69",
 )
-# Qt Multimedia ships these FFmpeg libraries.
 FFMPEG_LIBRARIES = ("libavcodec", "libavutil", "libswresample")
 REQUIRED_FFMPEG_LICENSES = {"LICENSE.md", "COPYING.LGPLv2.1"}
 REQUIRED_QT_LICENSES = {

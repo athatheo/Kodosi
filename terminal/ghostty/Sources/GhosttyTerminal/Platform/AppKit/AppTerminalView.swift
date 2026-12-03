@@ -5,13 +5,23 @@ import GhosttyKit
 @MainActor
 open class AppTerminalView: NSView {
     let core = TerminalSurfaceCoordinator()
-    var metalLayer: CAMetalLayer?
     var inputHandler: TerminalKeyEventHandler?
     var lastPerformKeyEvent: TimeInterval?
     var pointer: NSCursor = .iBeam {
         didSet { window?.invalidateCursorRects(for: self) }
     }
     public var onFocusChange: ((Bool) -> Void)?
+
+    public var takesDroppedFiles = false {
+        didSet {
+            guard takesDroppedFiles != oldValue else { return }
+            if takesDroppedFiles {
+                registerForDraggedTypes([.fileURL])
+            } else {
+                unregisterDraggedTypes()
+            }
+        }
+    }
 
     open weak var delegate: (any TerminalSurfaceViewDelegate)? {
         get { core.delegate }
@@ -50,19 +60,9 @@ open class AppTerminalView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// Ghostty gives the view its layer when it creates the surface.
     func commonInit() {
         wantsLayer = true
-
-        let metal = CAMetalLayer()
-        metal.device = MTLCreateSystemDefaultDevice()
-        metal.pixelFormat = .bgra8Unorm
-        metal.framebufferOnly = true
-        metal.contentsScale = NSScreen.main?.backingScaleFactor ?? 2.0
-        metal.isOpaque = false
-        metal.backgroundColor = NSColor.clear.cgColor
-        layer = metal
-        metalLayer = metal
-        layer?.backgroundColor = NSColor.clear.cgColor
 
         inputHandler = TerminalKeyEventHandler(view: self)
         setupTrackingArea()
@@ -97,10 +97,7 @@ open class AppTerminalView: NSView {
             )
         }
         core.onMetricsUpdate = { [weak self] in
-            self?.updateMetalLayerMetrics()
-        }
-        core.onPostRender = { [weak self] in
-            self?.enforceMetalLayerScale()
+            self?.updateLayerScale()
         }
     }
 
@@ -144,6 +141,19 @@ open class AppTerminalView: NSView {
             .input,
             "selection copied to clipboard"
         )
+        return true
+    }
+
+    override open func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        TerminalPasteboardContent.files(from: sender.draggingPasteboard).isEmpty ? [] : .copy
+    }
+
+    override open func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let files = TerminalPasteboardContent.files(from: sender.draggingPasteboard)
+        guard takesDroppedFiles, !files.isEmpty,
+              let delegate = delegate as? any TerminalSurfacePasteDelegate
+        else { return false }
+        delegate.terminalDidPasteFiles(files)
         return true
     }
 

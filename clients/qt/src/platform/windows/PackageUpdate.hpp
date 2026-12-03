@@ -20,7 +20,6 @@ struct XmlDocument;
 
 namespace kodosi {
 
-// Stages MSIX updates in the background; Windows applies the staged package on next launch.
 class PackageUpdate final : public QObject {
     Q_OBJECT
 

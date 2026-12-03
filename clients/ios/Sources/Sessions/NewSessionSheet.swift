@@ -36,6 +36,7 @@ struct NewSessionSheet: View {
     @State private var draft: NewSession
     @State private var folders: [FolderRoute] = []
     @State private var made = 0
+    @State private var asking: AgentInfo?
     @FocusState private var typing: Bool
     let started: (String) -> Void
 
@@ -73,7 +74,7 @@ struct NewSessionSheet: View {
                     .accessibilityIdentifier("terminals.new.unreachable")
                 } else {
                     EmptyState(title: "No computer is online", message: "Open Kodosi on one of your computers to start a session on it.") {
-                        IconTile(symbol: .laptop, tint: TileTint.graphite, size: 56)
+                        IconTile(symbol: .machines, tint: TileTint.graphite, size: 56)
                     } actions: {
                         EmptyView()
                     }
@@ -134,10 +135,6 @@ struct NewSessionSheet: View {
                         agentRows(agent, plan: plan, launcher: launcher)
                     }
                 }
-                if let agent {
-                    FirstPrompt(agent: agent, prompt: $draft.prompt, typing: $typing)
-                        .transition(.opacity)
-                }
                 if let projectId = draft.projectId, let project = model.projects.project(projectId) {
                     HStack(spacing: 8) {
                         ProjectSigil(key: projectId, size: 18)
@@ -165,6 +162,12 @@ struct NewSessionSheet: View {
         .task(id: "\(launcher.computer ?? "")|\(agent?.agent ?? "")") {
             if let agent {
                 await launcher.loadModels(agent.agent)
+            }
+        }
+        .sheet(item: $asking) { agent in
+            ViewQuestionSheet(agent: agent, chat: LaunchPlan(launcher: launcher, agent: agent.agent).chat) { chat, always in
+                asking = nil
+                launch(launcher, chat: chat, always: always)
             }
         }
     }
@@ -211,6 +214,9 @@ struct NewSessionSheet: View {
         if !plan.efforts.isEmpty {
             effortRow(plan, launcher: launcher)
         }
+        if !plan.contexts.isEmpty {
+            contextRow(plan, launcher: launcher)
+        }
         if agent.fast {
             fastRow(agent, plan: plan, launcher: launcher)
         }
@@ -220,8 +226,8 @@ struct NewSessionSheet: View {
         if agent.permissions.count > 1 {
             permissionsRow(agent, plan: plan, launcher: launcher)
         }
-        if !agent.outputs.isEmpty, !plan.chat {
-            outputRow(agent, plan: plan, launcher: launcher)
+        if !plan.outputs.isEmpty {
+            outputRow(plan, launcher: launcher)
         }
     }
 
@@ -238,7 +244,7 @@ struct NewSessionSheet: View {
                     disabled: waking,
                 ) { model.power.wake(device.deviceId) }
             },
-            leading: { IconTile(symbol: DeviceGlyph.symbol(for: name), tint: TileTint.graphite, size: 28) },
+            leading: { IconTile(symbol: .computer(model.power.system(of: launcher.computer)), tint: TileTint.graphite, size: 28) },
         )
         .accessibilityIdentifier("terminals.new.computer")
     }
@@ -248,7 +254,7 @@ struct NewSessionSheet: View {
         let places = launcher.places
         return NavigationLink(value: FolderRoute(computer: launcher.computer ?? "", path: nil)) {
             SheetRow(title: String(localized: "Folder"), subtitle: folder.map { places?.shown($0) ?? $0 } ?? "~", monoSubtitle: true) {
-                IconTile(symbol: .folder.fill, tint: TileTint.teal, size: 28)
+                IconTile(symbol: .folder, tint: TileTint.teal, size: 28)
             } trailing: {
                 Disclosure()
             }
@@ -304,6 +310,18 @@ struct NewSessionSheet: View {
         .accessibilityIdentifier("terminals.new.effort")
     }
 
+    private func contextRow(_ plan: LaunchPlan, launcher: LauncherState) -> some View {
+        let label = { (id: String?) in id.map { id in plan.contexts.first { $0.id == id }?.label ?? id } ?? String(localized: "Auto") }
+        return ChoiceRow(
+            title: String(localized: "Context window"),
+            subtitle: plan.context?.costsMore == true ? String(localized: "Costs more with this model.") : nil,
+            value: label(plan.contextId), values: [nil] + plan.contexts.map(\.id), selection: plan.contextId, label: label,
+            choose: { context in choosePick(plan, launcher) { $0.context = context } },
+            leading: { IconTile(symbol: .chip, tint: TileTint.blue, size: 28) },
+        )
+        .accessibilityIdentifier("terminals.new.context")
+    }
+
     private func fastRow(_ agent: AgentInfo, plan: LaunchPlan, launcher: LauncherState) -> some View {
         SwitchRow(
             String(localized: "Fast mode"), subtitle: String(localized: "Answers faster and costs more."), symbol: .bolt,
@@ -326,27 +344,22 @@ struct NewSessionSheet: View {
     }
 
     private func viewRow(_ agent: AgentInfo, plan: LaunchPlan, launcher: LauncherState) -> some View {
-        let opens = { (chat: Bool) in chat ? String(localized: "Chat") : String(localized: "Terminal") }
+        let face = SessionFace(chat: plan.chat)
         return ChoiceRow(
-            title: String(localized: "Opens in"),
-            subtitle: plan.chat
-                ? String(localized: "It works in the chat, in a conversation of its own.")
-                : String(localized: "Its own app runs in the terminal."),
-            value: opens(plan.chat), values: [false, true], selection: plan.chat, label: opens,
+            title: String(localized: "Opens in"), subtitle: face.opening(ownChat: agent.ownChat), value: face.label, values: [false, true],
+            selection: plan.chat, label: { SessionFace(chat: $0).label },
             choose: { chat in choosePick(plan, launcher) { $0.chat = chat } },
-            leading: {
-                IconTile(symbol: plan.chat ? .message : .terminal, tint: agent.kind.tint, size: 28)
-            },
+            leading: { IconTile(symbol: face.symbol, tint: agent.kind.tint, size: 28) },
         )
         .accessibilityIdentifier("terminals.new.view")
     }
 
-    private func outputRow(_ agent: AgentInfo, plan: LaunchPlan, launcher: LauncherState) -> some View {
+    private func outputRow(_ plan: LaunchPlan, launcher: LauncherState) -> some View {
         ChoiceRow(
             title: String(localized: "Verbosity"), subtitle: plan.output.detail, value: plan.output.label,
-            values: agent.outputs, selection: plan.output, label: \.label,
+            values: plan.outputs, selection: plan.output, label: \.label,
             choose: { output in choosePick(plan, launcher) { $0.output = output } },
-            leading: { IconTile(symbol: .align, tint: TileTint.graphite, size: 28) },
+            leading: { IconTile(symbol: .lines, tint: TileTint.graphite, size: 28) },
         )
         .accessibilityIdentifier("terminals.new.output")
     }
@@ -357,17 +370,25 @@ struct NewSessionSheet: View {
         launcher.choose(.pick(pick))
     }
 
+    /// The first prompt sits with the start key above the keyboard: in the page, SwiftUI lets the lines that a growing
+    /// text field adds go under the keyboard.
     private func startBar(_ launcher: LauncherState, agent: AgentInfo?) -> some View {
-        Button { start(launcher) } label: {
-            Text(draft.starting ? "Starting…" : startTitle(agent))
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .shimmer(draft.starting)
+        VStack(spacing: 12) {
+            if agent != nil {
+                FirstPrompt(prompt: $draft.prompt, typing: $typing)
+                    .transition(.opacity)
+            }
+            Button { start(launcher) } label: {
+                Text(draft.starting ? "Starting…" : startTitle(agent))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .shimmer(draft.starting)
+            }
+            .buttonStyle(.kodosi(.primary, size: .large))
+            .disabled(draft.starting || !draft.ready(in: launcher))
+            .accessibilityIdentifier("terminals.new.start")
         }
-        .buttonStyle(.kodosi(.primary, size: .large))
-        .disabled(draft.starting || !draft.ready(in: launcher))
-        .accessibilityIdentifier("terminals.new.start")
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 12)
@@ -382,8 +403,16 @@ struct NewSessionSheet: View {
 
     private func start(_ launcher: LauncherState) {
         typing = false
+        if let agent = draft.agent(in: launcher), LaunchPlan(launcher: launcher, agent: agent.agent).asksView {
+            asking = agent
+        } else {
+            launch(launcher)
+        }
+    }
+
+    private func launch(_ launcher: LauncherState, chat: Bool? = nil, always: Bool = false) {
         Task {
-            guard let id = await draft.start(in: launcher, on: model.sessions) else { return }
+            guard let id = await draft.start(in: launcher, on: model.sessions, chat: chat, always: always) else { return }
             made += 1
             started(id)
             dismiss()

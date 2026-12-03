@@ -3,9 +3,6 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-/// Asks the runtime's sharing questions one at a time in a sheet on the frontmost Kodosi window,
-/// or app-modal while no window is open and Kodosi is in front. In the background it bounces the
-/// Dock icon and never brings a window forward, so it does not take the focus from another app.
 final class SharingQuestions {
     private struct Shown {
         let approval: SharingApproval
@@ -15,18 +12,16 @@ final class SharingQuestions {
 
     private let approvals: SharingApprovals
     private let defaults: UserDefaults
-    private let dimmed: (Bool) -> Void
+    private let dimmed: (NSWindow?) -> Void
     private var shown: Shown? {
-        didSet { dimmed(shown?.window != nil) }
+        didSet { dimmed(shown?.window) }
     }
 
-    /// The sheet of the question just answered, which can still be on its way out. The next
-    /// question waits behind it on the same window.
     private weak var leaving: NSWindow?
     private var attention: (approvalId: String, request: Int)?
     private var watching: [Task<Void, Never>] = []
 
-    init(approvals: SharingApprovals, defaults: UserDefaults, dimmed: @escaping (Bool) -> Void) {
+    init(approvals: SharingApprovals, defaults: UserDefaults, dimmed: @escaping (NSWindow?) -> Void) {
         self.approvals = approvals
         self.defaults = defaults
         self.dimmed = dimmed
@@ -78,13 +73,11 @@ final class SharingQuestions {
         window.beginSheet(sheet) { [weak self] response in
             self?.answered(approval, response)
         }
-        // AppKit puts its sheet material behind the content of a sheet; the panel draws its own surface.
         for backdrop in sheet.contentView?.superview?.subviews ?? [] where backdrop is NSVisualEffectView {
             backdrop.isHidden = true
         }
     }
 
-    /// The modal loop runs in a task of its own, so that the question can still close while it waits.
     private func askAppModal(_ approval: SharingApproval) {
         let sheet = sheet(asking: approval)
         shown = Shown(approval: approval, sheet: sheet, window: nil)
@@ -141,7 +134,7 @@ final class SharingQuestions {
             window.endSheet(shown.sheet, returnCode: .abort)
         } else if NSApp.modalWindow === shown.sheet {
             NSApp.stopModal(withCode: .abort)
-            // The modal loop sees the stop only with its next event.
+            // `stopModal` takes effect only when the modal loop receives its next event.
             if let wake = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
                                              windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0)
             {
@@ -152,7 +145,6 @@ final class SharingQuestions {
         }
     }
 
-    /// The panel draws its own shadow, which needs room inside the see-through sheet.
     private static let shadowRoom: CGFloat = 36
 
     private static var frontWindow: NSWindow? {
@@ -163,7 +155,6 @@ final class SharingQuestions {
     }
 }
 
-/// A borderless window takes no keys unless it says so, and the question answers Escape.
 private final class QuestionWindow: NSWindow {
     override var canBecomeKey: Bool {
         true

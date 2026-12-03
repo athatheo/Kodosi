@@ -1,6 +1,3 @@
-//! The displays and windows that viewers can watch, as `ScreenCaptureKit` lists them, and where
-//! each one is on the screens.
-
 use std::sync::{Mutex, PoisonError};
 
 use block2::RcBlock;
@@ -18,9 +15,7 @@ use tokio::sync::oneshot;
 
 use super::{item, rect, value};
 
-/// Windows smaller than this, in points, are palettes and badges rather than something to watch.
 const SMALLEST_WINDOW: f64 = 64.0;
-/// The layer of ordinary app windows, below menus, the Dock and overlays.
 const APP_LAYER: isize = 0;
 
 pub(super) struct Content(Retained<SCShareableContent>);
@@ -29,7 +24,7 @@ pub(super) struct Content(Retained<SCShareableContent>);
     clippy::non_send_fields_in_send_ty,
     reason = "objc2 marks every Objective-C object as !Send"
 )]
-// SAFETY: shareable content is a snapshot that nothing changes once `ScreenCaptureKit` made it.
+// SAFETY: shareable content is an immutable snapshot once `ScreenCaptureKit` creates it.
 unsafe impl Send for Content {}
 
 impl Content {
@@ -38,7 +33,7 @@ impl Content {
         let done = Mutex::new(Some(done));
         let block = RcBlock::new(
             move |content: *mut SCShareableContent, error: *mut NSError| {
-                // SAFETY: each is null or valid during the call.
+                // SAFETY: `content` and `error` are each null or valid during the call.
                 let answer =
                     match unsafe { (Retained::retain(content), error.as_ref()) } {
                         (Some(content), _) => Ok(Self(content)),
@@ -51,7 +46,7 @@ impl Content {
                 }
             },
         );
-        // SAFETY: the block takes what the completion handler gets.
+        // SAFETY: `block` matches the completion handler's content and error parameters.
         unsafe {
             SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(
                 true, true, &block,
@@ -62,15 +57,14 @@ impl Content {
             .unwrap_or_else(|_| Err("macOS did not answer".to_owned()))
     }
 
-    /// The main display comes first.
     pub(super) fn sources(&self) -> Sources {
         let main = CGMainDisplayID();
-        // SAFETY: getters of a snapshot.
+        // SAFETY: this getter only reads the valid content snapshot.
         let mut displays: Vec<(Display, CGRect)> = unsafe { self.0.displays() }
             .to_vec()
             .iter()
             .map(|display| {
-                // SAFETY: getters of a snapshot.
+                // SAFETY: these getters only read the valid content snapshot.
                 let (id, frame) = unsafe { (display.displayID(), display.frame()) };
                 let display = Display {
                     id,
@@ -82,7 +76,7 @@ impl Content {
             })
             .collect();
         displays.sort_by_key(|(display, _)| display.id != main);
-        // SAFETY: a getter of a snapshot.
+        // SAFETY: this getter only reads the valid content snapshot.
         let windows = unsafe { self.0.windows() }
             .to_vec()
             .iter()
@@ -95,7 +89,7 @@ impl Content {
     }
 
     pub(super) fn display(&self, id: u32) -> Option<Retained<SCDisplay>> {
-        // SAFETY: getters of a snapshot.
+        // SAFETY: these getters only read the valid content snapshot.
         unsafe { self.0.displays() }
             .to_vec()
             .into_iter()
@@ -103,7 +97,7 @@ impl Content {
     }
 
     pub(super) fn window(&self, id: u32) -> Option<Retained<SCWindow>> {
-        // SAFETY: getters of a snapshot.
+        // SAFETY: these getters only read the valid content snapshot.
         unsafe { self.0.windows() }
             .to_vec()
             .into_iter()
@@ -112,7 +106,7 @@ impl Content {
 }
 
 fn listed(window: &SCWindow, displays: &[(Display, CGRect)]) -> Option<Window> {
-    // SAFETY: getters of a snapshot.
+    // SAFETY: these getters only read the valid content snapshot.
     let (layer, shown, frame) =
         unsafe { (window.windowLayer(), window.isOnScreen(), window.frame()) };
     if layer != APP_LAYER
@@ -122,7 +116,7 @@ fn listed(window: &SCWindow, displays: &[(Display, CGRect)]) -> Option<Window> {
     {
         return None;
     }
-    // SAFETY: getters of a snapshot.
+    // SAFETY: these getters only read the valid content snapshot.
     let (id, app, title) = unsafe {
         (
             window.windowID(),
@@ -141,7 +135,7 @@ fn listed(window: &SCWindow, displays: &[(Display, CGRect)]) -> Option<Window> {
         .map_or(1.0, |(display, _)| display.scale);
     Some(Window {
         id,
-        // SAFETY: a getter of a snapshot.
+        // SAFETY: this getter only reads the valid content snapshot.
         app: unsafe { app.applicationName() }.to_string(),
         title: title.map_or_else(String::new, |title| title.to_string()),
         width: frame.size.width,
@@ -150,7 +144,6 @@ fn listed(window: &SCWindow, displays: &[(Display, CGRect)]) -> Option<Window> {
     })
 }
 
-/// Pixels per point of a display in its current mode.
 fn scale(display: u32) -> f64 {
     let mode = CGDisplayCopyDisplayMode(display);
     let (pixels, points) = (
@@ -175,7 +168,6 @@ pub(super) fn contains(rect: CGRect, point: CGPoint) -> bool {
         && point.y < rect.origin.y + rect.size.height
 }
 
-/// Where a source is now, in global points from the top left of the main display.
 pub(super) fn bounds(source: Source) -> Option<CGRect> {
     match source {
         Source::Display { id } => Some(CGDisplayBounds(id)),
@@ -183,7 +175,6 @@ pub(super) fn bounds(source: Source) -> Option<CGRect> {
     }
 }
 
-/// A window as the window server places it now.
 pub(super) struct Placed {
     pub(super) id: u32,
     pub(super) owner: i32,
@@ -196,7 +187,6 @@ pub(super) fn placed_window(id: u32) -> Option<Placed> {
     placed(&windows).into_iter().find(|window| window.id == id)
 }
 
-/// The app window in front at a point, which a click there reaches.
 pub(super) fn front_window_at(at: CGPoint) -> Option<u32> {
     let windows = CGWindowListCopyWindowInfo(
         CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements,
@@ -208,12 +198,11 @@ pub(super) fn front_window_at(at: CGPoint) -> Option<u32> {
         .map(|window| window.id)
 }
 
-/// The window server's descriptions of windows, front to back.
 fn placed(windows: &CFArray) -> Vec<Placed> {
     (0..windows.count())
         .filter_map(|index| {
             let window = item::<CFDictionary>(windows, index)?;
-            // SAFETY: Core Graphics constants.
+            // SAFETY: the `kCGWindow` keys are immutable Core Graphics constants.
             let (id, owner, layer, bounds) = unsafe {
                 (
                     kCGWindowNumber,

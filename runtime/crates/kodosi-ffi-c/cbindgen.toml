@@ -27,6 +27,7 @@ include = []
 "VideoFrameCb" = "kodosi_video_frame_cb_t"
 "VideoMessageCb" = "kodosi_video_message_cb_t"
 "VideoStaleCb" = "kodosi_video_stale_cb_t"
+"TalkSoundCb" = "kodosi_talk_sound_cb_t"
 
 [parse]
 parse_deps = false

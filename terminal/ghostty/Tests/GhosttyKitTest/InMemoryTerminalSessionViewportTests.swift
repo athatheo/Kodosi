@@ -5,12 +5,6 @@ import Testing
 @MainActor
 struct InMemoryTerminalSessionViewportTests {
     @Test
-    func `read viewport text returns nil before surface attached`() {
-        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
-        #expect(session.readViewportText() == nil)
-    }
-
-    @Test
     func `backend resize callback does not dispatch host resize`() {
         let collector = LockedValues<InMemoryTerminalViewport>()
         let session = InMemoryTerminalSession(

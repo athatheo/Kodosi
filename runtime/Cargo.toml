@@ -5,14 +5,13 @@ resolver = "3"
 [workspace.package]
 edition = "2024"
 publish = false
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 version = "0.1.0"
 
 [workspace.lints.rust]
 dead_code = "warn"
 elided_lifetimes_in_paths = "warn"
 let_underscore_drop = "warn"
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(tokio_unstable)"] }
 unreachable_pub = "warn"
 unsafe_code = "deny"
 unused_lifetimes = "warn"
@@ -76,7 +75,8 @@ version.workspace = true
 
 [features]
 default = ["host"]
-host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:httparse", "dep:kodosi-pty", "dep:rusqlite", "dep:screen", "dep:shared-browser", "dep:tar", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
+talk = ["dep:ptts", "dep:rustfft", "dep:tract-onnx", "dep:xn"]
+host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:httparse", "dep:image", "dep:kodosi-pty", "dep:rusqlite", "dep:screen", "dep:shared-browser", "dep:tar", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
 
 [dependencies]
 ghostty-vt = { path = "crates/ghostty-vt" }
@@ -92,6 +92,7 @@ base64 = { workspace = true }
 bytes = { workspace = true }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs", "runtime_detection"] }
 futures-util = { workspace = true }
+image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"], optional = true }
 noq = { version = "1.5.0", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 noq-proto = { version = "1.5.0", default-features = false }
 notes = { path = "../notes/crates/notes" }
@@ -120,13 +121,15 @@ zeroize = { workspace = true }
 clap = { version = "4.6.10", features = ["derive"], optional = true }
 httparse = { version = "1.10.1", optional = true }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
-
+ptts = { version = "=0.8.0", features = ["hf"], optional = true }
+rustfft = { version = "6.4.1", optional = true }
+tract-onnx = { version = "=0.23.11", optional = true }
+xn = { version = "=0.2.15", optional = true }
 
 [build-dependencies]
 serde_json = { workspace = true }
 
 [dev-dependencies]
-document = { path = "../documents/crates/document" }
 kodosi-os = { workspace = true, features = ["test-programs"] }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
@@ -138,7 +141,6 @@ workspace = true
 debug = "line-tables-only"
 split-debuginfo = "off"
 
-# Release builds check the app locally; shipped builds use dist.
 [profile.release]
 opt-level = 3
 overflow-checks = true
@@ -150,9 +152,43 @@ inherits = "release"
 codegen-units = 1
 lto = "fat"
 
-[profile.dev.package."*"]
-debug = false
-opt-level = 1
+[profile.dev.package]
+"*" = { debug = false, opt-level = 1 }
+arrow-arith.opt-level = 0
+arrow-array.opt-level = 0
+arrow-buffer.opt-level = 0
+arrow-cast.opt-level = 0
+arrow-cmp.opt-level = 0
+arrow-data.opt-level = 0
+arrow-ord.opt-level = 0
+arrow-schema.opt-level = 0
+arrow-select.opt-level = 0
+arrow-string.opt-level = 0
+formualizer.opt-level = 0
+formualizer-common.opt-level = 0
+formualizer-eval.opt-level = 0
+formualizer-parse.opt-level = 0
+formualizer-sheetport.opt-level = 0
+formualizer-workbook.opt-level = 0
+
+# The voice and the two models of a talk run slower than they speak without all optimizations.
+[profile.dev.package.ptts]
+opt-level = 3
+
+[profile.dev.package.xn]
+opt-level = 3
+
+[profile.dev.package.xn-gemm]
+opt-level = 3
+
+[profile.dev.package.tract-core]
+opt-level = 3
+
+[profile.dev.package.tract-linalg]
+opt-level = 3
+
+[profile.dev.package.rustfft]
+opt-level = 3
 
 [[bin]]
 name = "kodosi"

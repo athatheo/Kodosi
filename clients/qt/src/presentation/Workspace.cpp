@@ -25,8 +25,6 @@ QString requestId()
     return QUuid::createUuidV7().toString(QUuid::WithoutBraces);
 }
 
-// Suppress error banners for background refreshes and state reports; the runtime retries on
-// reconnect and the app re-sends on the next change.
 bool isRefresh(const QString& operation)
 {
     static const QStringList refreshes { QStringLiteral("session.list"), QStringLiteral("auth.refresh"),
@@ -53,6 +51,7 @@ Workspace::Workspace(CommandDispatcher& commands, SessionCatalogModel& sessions,
 {
     connect(&sessions, &SessionCatalogModel::visibleChanged, this, &Workspace::reportVisible);
     connect(&desktop, &DesktopStateModel::watchingChanged, this, &Workspace::reportVisible);
+    connect(&desktop, &DesktopStateModel::onScreenChanged, this, &Workspace::reportVisible);
 }
 
 bool Workspace::validName(const QString& name)
@@ -101,8 +100,7 @@ bool Workspace::sendTracked(PendingDomain domain, QString type, QJsonObject valu
         return false;
     }
     m_pending.insert(id,
-        { domain, std::move(type), std::move(sessionId), std::move(projectId), m_projects.presentation(), quiet,
-            std::move(values) });
+        { domain, std::move(type), std::move(sessionId), std::move(projectId), m_projects.presentation(), quiet });
     notifyBusy();
     clearError();
     return true;
@@ -122,12 +120,13 @@ void Workspace::notifyBusy()
 
 void Workspace::reportVisible()
 {
-    const auto visible = std::pair { m_sessions.visible(), m_desktop.watching() };
+    const auto visible = std::tuple { m_sessions.visible(), m_desktop.watching(), m_desktop.onScreen() };
     if (!m_hostReady || m_reportedVisible == visible)
         return;
+    const auto& [sessionIds, watching, onScreen] = visible;
     if (sendUntracked(QStringLiteral("session.visible"),
-            { { QStringLiteral("sessionIds"), QJsonArray::fromStringList(visible.first) },
-                { QStringLiteral("watching"), visible.second } }))
+            { { QStringLiteral("sessionIds"), QJsonArray::fromStringList(sessionIds) },
+                { QStringLiteral("watching"), watching }, { QStringLiteral("onScreen"), onScreen } }))
         m_reportedVisible = visible;
 }
 
@@ -148,7 +147,6 @@ void Workspace::reportLook()
 void Workspace::attachCanvas(CanvasModel& canvas)
 {
     m_canvas = &canvas;
-    // Queue followCanvas so focus and stage changes settle before deciding whether to auto-open.
     connect(&m_sessions, &SessionCatalogModel::authoritativeSnapshotApplied, this, &Workspace::followCanvas,
         Qt::QueuedConnection);
     connect(&m_sessions, &SessionCatalogModel::visibleChanged, this, &Workspace::followCanvas, Qt::QueuedConnection);
@@ -259,8 +257,6 @@ void Workspace::clearAccountData(bool clearLinks, const QString& userId)
     notifyBusy();
 }
 
-// Drop pending project.open requests without clearing the selection; the post-resync project list
-// snapshot will reopen the selected project.
 void Workspace::abandonPending(const QString& message)
 {
     const auto epoch = m_account.m_epoch.value_or(0);
@@ -323,10 +319,8 @@ void Workspace::receiveResult(const QString& type, const QJsonObject& event)
     if (pending.operation == QStringLiteral("session.suggestBranch"))
         emit m_sessionActions.branchSuggested(event.value(QStringLiteral("branch")).toString());
     const auto created = event.value(QStringLiteral("sessionId")).toString();
-    if (pending.operation == QStringLiteral("session.create") && !created.isEmpty()) {
-        const auto chat = pending.request.value(QStringLiteral("agent")).toObject().value(QStringLiteral("chat")).toBool();
-        m_sessionActions.completeCreation(created, pending.projectId, chat);
-    }
+    if (pending.operation == QStringLiteral("session.create") && !created.isEmpty())
+        m_sessionActions.completeCreation(created, pending.projectId);
     if (pending.operation == QStringLiteral("session.attachProject") && !pending.projectId.isEmpty())
         m_sessionActions.showInProject(pending.sessionId, pending.projectId);
     if (pending.operation == QStringLiteral("project.open") && pending.projectId == m_projects.m_selectedId) {
@@ -360,7 +354,6 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
     if (type == QStringLiteral("system.ready")) {
         m_hostReady = true;
         m_restoreAsked = false;
-        // The host sends its open questions again right after this event.
         m_sharing.reset();
         m_reportedLook.clear();
         reportLook();
@@ -457,8 +450,8 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
         m_sharing.apply(type, event);
         return;
     }
-    if (type == QStringLiteral("session.picture")) {
-        m_sessions.receivePicture(event);
+    if (type == QStringLiteral("session.file")) {
+        m_sessions.receiveFile(event);
         return;
     }
     if (type == QStringLiteral("session.show")) {
@@ -626,7 +619,6 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
     if (type == QStringLiteral("friends.error") && m_people.answerReport(event))
         return;
 
-    // The owner said no in the app, or let the question run out, so the request ends without a notice.
     auto quiet = event.value(QStringLiteral("refused")).toBool();
     const auto pendingIt = m_pending.constFind(id);
     if (pendingIt != m_pending.cend()) {

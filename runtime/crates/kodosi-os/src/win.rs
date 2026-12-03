@@ -63,7 +63,6 @@ fn query_user_sid() -> io::Result<String> {
     let mut length = 0u32;
     unsafe { GetTokenInformation(handle, TokenUser, ptr::null_mut(), 0, &raw mut length) };
     let mut buffer = vec![0u64; (length as usize).div_ceil(8)];
-    // SAFETY: the buffer is at least `length` bytes and aligned for `TOKEN_USER`.
     if unsafe {
         GetTokenInformation(
             handle,
@@ -95,8 +94,7 @@ fn sid_string(sid: PSID) -> io::Result<String> {
     }))
 }
 
-// Treat the built-in Administrators SID as matching because elevated processes
-// create objects owned by Administrators rather than the user's SID.
+// Elevated processes create objects owned by Administrators rather than by the user.
 pub(crate) fn owned_by_user(handle: HANDLE, kind: SE_OBJECT_TYPE) -> io::Result<bool> {
     let mut owner: PSID = ptr::null_mut();
     let mut descriptor: PSECURITY_DESCRIPTOR = ptr::null_mut();
@@ -124,13 +122,11 @@ pub(crate) fn owned_by_user(handle: HANDLE, kind: SE_OBJECT_TYPE) -> io::Result<
 
 pub(crate) struct Descriptor(Local);
 
-// SAFETY: the descriptor is immutable heap memory owned by this value.
 #[expect(
     clippy::non_send_fields_in_send_ty,
     reason = "the pointer is an owned, immutable LocalAlloc block"
 )]
 unsafe impl Send for Descriptor {}
-// SAFETY: Windows only reads the descriptor.
 unsafe impl Sync for Descriptor {}
 
 impl Descriptor {
@@ -145,8 +141,6 @@ impl Descriptor {
         Self::parse(&format!("D:P(A;{flags};{rights};;;{sid}){system}"))
     }
 
-    /// Owned by the current user, with full access granted only to that user
-    /// (inherited by children), excluding SYSTEM.
     pub(crate) fn user_only_folder() -> io::Result<Self> {
         let sid = user_sid()?;
         Self::parse(&format!("O:{sid}D:P(A;OICI;FA;;;{sid})"))

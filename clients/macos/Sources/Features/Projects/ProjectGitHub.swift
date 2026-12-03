@@ -26,7 +26,7 @@ struct RepositoryPicker: View {
 
     private var address: String? {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let looksLikeOne = text.contains("://") || text.hasPrefix("git@") || text.filter { $0 == "/" }.count >= 2
+        let looksLikeOne = text.contains("://") || text.hasPrefix("git@") || text.count(where: { $0 == "/" }) >= 2
         return looksLikeOne && !text.contains(" ") ? text : nil
     }
 
@@ -43,7 +43,7 @@ struct RepositoryPicker: View {
             if let github = choices?.github, github != .ready {
                 notice(github)
             }
-            ScrollView {
+            SteadyScrollView {
                 LazyVStack(alignment: .leading, spacing: 1) {
                     if let address {
                         row(RepositoryChoice(name: address, url: address), link: true)
@@ -74,7 +74,7 @@ struct RepositoryPicker: View {
 
     private func notice(_ github: RepositoryChoices.GitHub) -> some View {
         HStack(spacing: 10) {
-            Image(icon: .personAdd).font(scaled: 14, weight: .medium)
+            Image(icon: .key).font(scaled: 14, weight: .medium)
                 .foregroundStyle(theme.colors.accentStrong)
             Text(github == .missing ? "Install GitHub CLI to see your repositories" : "Connect GitHub to see your repositories")
                 .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
@@ -97,7 +97,7 @@ struct RepositoryPicker: View {
     private func row(_ choice: RepositoryChoice, link: Bool = false) -> some View {
         let url = choice.url
         let done = linked.contains(url.lowercased())
-        let symbol: KodosiIcon = link ? .link : choice.folder == nil ? .repository.fill : .folder.fill
+        let symbol: KodosiIcon = link ? .link : choice.folder == nil ? .repository : .folder
         return Button { add(url) } label: {
             HStack(spacing: 10) {
                 IconTile(symbol: symbol, tint: link ? TileTint.blue : choice.folder == nil ? TileTint.purple : TileTint.teal, size: 24)
@@ -227,7 +227,7 @@ struct IssuePicker: View {
     private func numberRow(_ number: UInt64, in repository: ProjectRepository) -> some View {
         Button { add(number, from: repository) } label: {
             HStack(spacing: 10) {
-                Image(icon: .hash).font(scaled: 12, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
+                Image(icon: .issue).font(scaled: 12, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
                 Text("Add issue #\(String(number))").appTextStyle(.body).foregroundStyle(theme.colors.ink)
                 Spacer(minLength: 6)
                 if adding == key(number, in: repository) {

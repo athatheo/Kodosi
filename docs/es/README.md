@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://updates.kodosi.com/download/macos"><img src="https://img.shields.io/badge/Descargar-Mac-c98566?style=for-the-badge&labelColor=2a211d" alt="Descargar Kodosi para Mac"></a>
   <a href="https://updates.kodosi.com/download/linux"><img src="https://img.shields.io/badge/Descargar-Linux-c98566?style=for-the-badge&labelColor=2a211d" alt="Descargar Kodosi para Linux"></a>
-  <a href="https://updates.kodosi.com/download/windows"><img src="https://img.shields.io/badge/Descargar-Windows-c98566?style=for-the-badge&labelColor=2a211d" alt="Descargar Kodosi para Windows"></a>
+  <a href="https://kodosi.com/download#windows"><img src="https://img.shields.io/badge/Descargar-Windows-c98566?style=for-the-badge&labelColor=2a211d" alt="Descargar Kodosi para Windows"></a>
   <a href="https://updates.kodosi.com/download/android"><img src="https://img.shields.io/badge/Descargar-Android-c98566?style=for-the-badge&labelColor=2a211d" alt="Descargar Kodosi para Android"></a>
 </p>
 
@@ -71,7 +71,7 @@ amigos y el agente podéis editar documentos en directo a la vez.
 Comparte una sesión en marcha con un amigo, o reúne sesiones, un chat y tareas en un proyecto
 para personas y sus agentes.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Un proyecto con una sesión compartida y una conversación entre personas y agentes."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Un proyecto con una sesión compartida y un chat entre personas y agentes."></p>
 
 ### Privado y abierto
 
@@ -86,7 +86,7 @@ cuenta.
 | --- | --- | --- |
 | Mac | Apple silicon, macOS 26 o posterior | Abre la imagen de disco y arrastra Kodosi a Aplicaciones, o ejecuta `brew install --cask johnkozaris/tap/kodosi`. La app se actualiza sola. |
 | Linux | x86-64, Ubuntu 24.04 o Debian 13 o posterior | Instala el paquete Debian. Añade el repositorio apt de Kodosi para que las actualizaciones del sistema mantengan Kodosi al día. La [última versión](https://github.com/johnkozaris/Kodosi/releases/latest) también incluye un paquete para Arch y un archivo portable. |
-| Windows | x64, Windows 11 24H2 o posterior | Antes de abrir el instalador por primera vez, añade como administrador el [certificado de Kodosi](https://updates.kodosi.com/windows/Kodosi.cer) a Equipo local › Personas de confianza. La app se actualiza sola. |
+| Windows | x64, Windows 11 24H2 o posterior | Antes de la primera instalación, confía una vez en el certificado de Kodosi. La [página de descarga](https://kodosi.com/download#windows) (en inglés) indica los dos comandos. La app se actualiza sola. |
 | Android | ARM64, Android 15 o posterior | Descarga el APK en tu dispositivo, ábrelo y permite la instalación cuando Android te lo pida. Las actualizaciones se instalan del mismo modo. |
 | iPhone y iPad | iOS 26 o posterior | Compila Kodosi desde el código fuente para [iPhone y iPad](../../clients/ios/README.md). |
 

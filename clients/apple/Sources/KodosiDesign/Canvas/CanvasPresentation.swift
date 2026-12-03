@@ -60,7 +60,7 @@ public extension CanvasSection {
 
     var symbol: KodosiIcon {
         switch self {
-        case .files: .copy
+        case .files: .stack
         case .browser: .browserA
         case .screen: CanvasSymbol.screen
         }
@@ -92,7 +92,6 @@ public enum CanvasQuestion {
             ?? String(localized: "About \(place): ", bundle: .module)
     }
 
-    /// A name of a file can hold a line break, which would end the line that the agent reads.
     private static func writtenOut(_ text: String) -> String {
         text.unicodeScalars.map { scalar in
             CharacterSet.controlCharacters.contains(scalar) || CharacterSet.newlines.contains(scalar)

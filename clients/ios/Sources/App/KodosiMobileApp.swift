@@ -5,11 +5,22 @@ import SwiftUI
 @main
 struct KodosiMobileApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var model = AppModel()
+    @State private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(AppFont.storageKey) private var appFont = AppFont.system.rawValue
 
     init() {
-        BarAppearance.apply()
+        let model = AppModel()
+        _model = State(initialValue: model)
+        TalkWithDosi.start = { model.wantTalk() }
+        EndDosiTalk.end = {
+            model.dosiTalk.end()
+            await model.dosiTalk.finished()
+            await DosiTalkPresence.end().value
+        }
+        BarAppearance.apply(AppFont(rawValue: appFont) ?? .system)
+        FileCopy.removeLeft()
+        DosiTalkPresence.end()
     }
 
     var body: some Scene {
@@ -21,15 +32,15 @@ struct KodosiMobileApp: App {
                 .textFieldStyle(WellTextFieldStyle())
                 .toggleStyle(KodosiSwitchStyle())
                 .kodosiTheme()
+                .onChange(of: appFont) { _, font in
+                    BarAppearance.apply(AppFont(rawValue: font) ?? .system)
+                }
                 .task {
                     AppDelegate.push = model.push
                     model.start()
                 }
                 .onChange(of: model.account.isReady, initial: true) { _, ready in
                     model.push.accountChanged(ready: ready)
-                    if !ready {
-                        model.notes.release()
-                    }
                 }
                 .onOpenURL { url in
                     if url.scheme == "com.kodosi" {

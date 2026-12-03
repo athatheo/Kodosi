@@ -21,7 +21,7 @@ struct ProjectTasksView: View {
     var body: some View {
         let lanes = ProjectTaskLanes(tasks, repository: state.repositoryFilter)
         let done = lanes.done
-        ScrollView {
+        SteadyScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 composer
                 if lanes.tasks.isEmpty {

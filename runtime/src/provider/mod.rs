@@ -234,9 +234,6 @@ pub(crate) async fn shown_conversation(
     .flatten()
 }
 
-/// The conversation that Claude Code's background holds in place of `conversation` now: the one
-/// that it went on in when a person moved it there, as Claude Code marks at the end of
-/// `conversation`, or `conversation` itself while a job of the background runs it.
 #[cfg(feature = "host")]
 pub(crate) async fn claude_background(
     root: PathBuf,

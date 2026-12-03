@@ -50,20 +50,16 @@
         <translation>Fragt, bevor er Dateien ändert oder Befehle ausführt.</translation>
     </message>
     <message>
-        <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
-        <translation>Eine Sicherheitsprüfung erlaubt, was sicher ist, und fragt dich beim Rest. Die Prüfung verbraucht Tokens.</translation>
+        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
+        <translation>Macht weiter, wenn es sicher ist, und fragt dich sonst. Verbraucht zusätzliche Tokens.</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>Arbeitet in diesem Ordner selbstständig und fragt dich beim Rest.</translation>
+        <source>Works on its own and asks before anything it cannot undo.</source>
+        <translation>Arbeitet selbstständig und fragt vor allem, was sich nicht rückgängig machen lässt.</translation>
     </message>
     <message>
-        <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
-        <translation>Bearbeitet Dateien und führt sichere Befehle selbstständig aus und fragt, bevor er etwas tut, das sich nicht rückgängig machen lässt.</translation>
-    </message>
-    <message>
-        <source>Accepts its own actions, except what you denied.</source>
-        <translation>Erlaubt seine eigenen Aktionen, außer dem, was du verboten hast.</translation>
+        <source>Goes ahead on its own, except what you blocked.</source>
+        <translation>Macht selbstständig weiter, außer bei dem, was du gesperrt hast.</translation>
     </message>
     <message>
         <source>Quiet</source>
@@ -82,12 +78,12 @@
         <translation>Zeigt weniger von seiner Arbeit.</translation>
     </message>
     <message>
-        <source>Shows each step of its work in full.</source>
-        <translation>Zeigt jeden Schritt seiner Arbeit vollständig.</translation>
+        <source>Shows every step in full.</source>
+        <translation>Zeigt jeden Schritt vollständig.</translation>
     </message>
     <message>
-        <source>Shows its work as the agent is set up.</source>
-        <translation>Zeigt seine Arbeit so, wie der Agent eingerichtet ist.</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>Nutzt die eigene Einstellung des Agents.</translation>
     </message>
     <message>
         <source>New sessions start with these. What you choose in the launcher changes them too.</source>
@@ -124,6 +120,18 @@
     <message>
         <source>Answers faster and costs more.</source>
         <translation>Antwortet schneller und kostet mehr.</translation>
+    </message>
+    <message>
+        <source>Opens in</source>
+        <translation>Öffnet in</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
     </message>
 </context>
 <context>
@@ -309,16 +317,8 @@
         <translation>Öffnet in</translation>
     </message>
     <message>
-        <source>Its own app runs in the terminal.</source>
-        <translation>Seine eigene App läuft im Terminal.</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>Chat</translation>
-    </message>
-    <message>
-        <source>It works in the chat, in a conversation of its own.</source>
-        <translation>Er arbeitet im Chat, in einem eigenen Gespräch.</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -341,32 +341,28 @@
         <translation>Fragt nie und führt jeden Befehl mit deinen Rechten aus.</translation>
     </message>
     <message>
-        <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
-        <translation>Eine Sicherheitsprüfung erlaubt, was sicher ist, und fragt dich beim Rest. Die Prüfung verbraucht Tokens.</translation>
+        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
+        <translation>Macht weiter, wenn es sicher ist, und fragt dich sonst. Verbraucht zusätzliche Tokens.</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>Arbeitet in diesem Ordner selbstständig und fragt dich beim Rest.</translation>
+        <source>Works on its own and asks before anything it cannot undo.</source>
+        <translation>Arbeitet selbstständig und fragt vor allem, was sich nicht rückgängig machen lässt.</translation>
     </message>
     <message>
-        <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
-        <translation>Bearbeitet Dateien und führt sichere Befehle selbstständig aus und fragt, bevor er etwas tut, das sich nicht rückgängig machen lässt.</translation>
-    </message>
-    <message>
-        <source>Accepts its own actions, except what you denied.</source>
-        <translation>Erlaubt seine eigenen Aktionen, außer dem, was du verboten hast.</translation>
+        <source>Goes ahead on its own, except what you blocked.</source>
+        <translation>Macht selbstständig weiter, außer bei dem, was du gesperrt hast.</translation>
     </message>
     <message>
         <source>Shows less of its work.</source>
         <translation>Zeigt weniger von seiner Arbeit.</translation>
     </message>
     <message>
-        <source>Shows its work as the agent is set up.</source>
-        <translation>Zeigt seine Arbeit so, wie der Agent eingerichtet ist.</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>Nutzt die eigene Einstellung des Agents.</translation>
     </message>
     <message>
-        <source>Shows each step of its work in full.</source>
-        <translation>Zeigt jeden Schritt seiner Arbeit vollständig.</translation>
+        <source>Shows every step in full.</source>
+        <translation>Zeigt jeden Schritt vollständig.</translation>
     </message>
     <message>
         <source>Fast mode</source>
@@ -449,28 +445,28 @@
         <translation>Laden</translation>
     </message>
     <message>
-        <source>Kodosi Browser starts again when you change one of these, and its open pages load again.</source>
-        <translation>Kodosi Browser startet neu, wenn du eine dieser Einstellungen änderst, und seine offenen Seiten laden neu.</translation>
+        <source>Changing these restarts Kodosi Browser and reloads its pages.</source>
+        <translation>Wenn du diese änderst, startet Kodosi Browser neu und lädt seine Seiten neu.</translation>
     </message>
     <message>
         <source>Form predictions from Google</source>
         <translation>Formularvorhersagen von Google</translation>
     </message>
     <message>
-        <source>Sends Google a code of each form to learn what its fields are for</source>
-        <translation>Sendet Google einen Code jedes Formulars, um zu erfahren, wofür seine Felder da sind</translation>
+        <source>Sends Google a code for each form to help fill it in</source>
+        <translation>Sendet Google einen Code für jedes Formular, um beim Ausfüllen zu helfen</translation>
     </message>
     <message>
         <source>Cross-site cookies</source>
         <translation>Websiteübergreifende Cookies</translation>
     </message>
     <message>
-        <source>Sites shown inside a page, such as YouTube or Google, know you there</source>
-        <translation>Websites, die in einer Seite erscheinen, etwa YouTube oder Google, erkennen dich dort</translation>
+        <source>Sites inside a page, like a YouTube video, recognize you</source>
+        <translation>Websites in einer Seite, etwa ein YouTube-Video, erkennen dich</translation>
     </message>
     <message>
-        <source>Sites then know you in your private sessions on this computer. Passkeys and sign-ins bound to a device stay in their own browser.</source>
-        <translation>Websites kennen dich dann in deinen privaten Sessions auf diesem Computer. Passkeys und gerätegebundene Anmeldungen bleiben in ihrem eigenen Browser.</translation>
+        <source>After you copy, sites recognize you in your private sessions on this computer. Passkeys stay in their own browser.</source>
+        <translation>Nach dem Kopieren erkennen dich Websites in deinen privaten Sessions auf diesem Computer. Passkeys bleiben in ihrem eigenen Browser.</translation>
     </message>
     <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
@@ -524,8 +520,8 @@
         <translation>Alle entfernen</translation>
     </message>
     <message>
-        <source>Sites forget you in your private sessions on this computer. Their open pages load again.</source>
-        <translation>Websites vergessen dich in deinen privaten Sessions auf diesem Computer. Ihre offenen Seiten laden neu.</translation>
+        <source>Sites forget you in your private sessions on this computer, and open pages reload.</source>
+        <translation>Websites vergessen dich in deinen privaten Sessions auf diesem Computer, und offene Seiten laden neu.</translation>
     </message>
 </context>
 <context>
@@ -1027,6 +1023,14 @@
         <source>Settings</source>
         <translation>Einstellungen</translation>
     </message>
+    <message>
+        <source>AI credits: %1</source>
+        <translation>KI-Credits: %1</translation>
+    </message>
+    <message>
+        <source>Limit for this conversation: %1</source>
+        <translation>Limit für dieses Gespräch: %1</translation>
+    </message>
 </context>
 <context>
     <name>ChatHandOff</name>
@@ -1044,6 +1048,42 @@
     <message>
         <source>Hand off</source>
         <translation>Übergeben</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPictureViewer</name>
+    <message>
+        <source>Copied</source>
+        <translation>Kopiert</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Bild</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <comment>the place of a picture among the chat&apos;s pictures</comment>
+        <translation>%1 von %2</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>Vorheriges Bild</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>Nächstes Bild</translation>
+    </message>
+    <message>
+        <source>Copy picture</source>
+        <translation>Bild kopieren</translation>
+    </message>
+    <message>
+        <source>Save picture…</source>
+        <translation>Bild speichern…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
     </message>
 </context>
 <context>
@@ -1379,6 +1419,21 @@
         <source>Nothing matches.</source>
         <translation>Keine Treffer.</translation>
     </message>
+    <message>
+        <source>My notes</source>
+        <translation>Meine Notizen</translation>
+    </message>
+</context>
+<context>
+    <name>ContextMeter</name>
+    <message>
+        <source>Context window</source>
+        <translation>Kontextfenster</translation>
+    </message>
+    <message>
+        <source>Model&apos;s own window</source>
+        <translation>Standardfenster des Modells</translation>
+    </message>
 </context>
 <context>
     <name>CopyAction</name>
@@ -1465,8 +1520,8 @@
         <translation>Diesen Computer freigeben</translation>
     </message>
     <message>
-        <source>A device that you use must approve this computer one time.</source>
-        <translation>Ein Gerät, das du nutzt, muss diesen Computer einmal freigeben.</translation>
+        <source>One of your devices must approve this computer once.</source>
+        <translation>Eines deiner Geräte muss diesen Computer einmal freigeben.</translation>
     </message>
     <message>
         <source>QR code of this code</source>
@@ -1621,8 +1676,8 @@
         <translation>%1 freigeben?</translation>
     </message>
     <message>
-        <source>It can then use all your sessions, projects and friends. Approve it only if you hold that device.</source>
-        <translation>Es kann dann alle deine Sessions, Projekte und Freunde nutzen. Gib es nur frei, wenn du dieses Gerät in der Hand hast.</translation>
+        <source>It gets all your sessions, projects and friends. Approve it only if you have that device with you.</source>
+        <translation>Es bekommt alle deine Sessions, Projekte und Freunde. Gib es nur frei, wenn du dieses Gerät bei dir hast.</translation>
     </message>
     <message>
         <source>Make a new recovery key?</source>
@@ -1665,8 +1720,8 @@
         <translation>Neu beginnen</translation>
     </message>
     <message>
-        <source>Scan or type this code on a device that you use</source>
-        <translation>Scanne diesen Code auf einem Gerät, das du nutzt, oder gib ihn dort ein</translation>
+        <source>Scan or type this code on one of your devices</source>
+        <translation>Scanne diesen Code auf einem deiner Geräte oder gib ihn dort ein</translation>
     </message>
     <message>
         <source>On that device, open Settings and choose Add a device.</source>
@@ -1697,12 +1752,12 @@
         <translation>Der Wiederherstellungsschlüssel funktioniert dann nicht mehr. Du kannst einen neuen erstellen.</translation>
     </message>
     <message>
-        <source>It loses your account and the sessions shared with you. If it was lost or stolen, also make a new recovery key.</source>
-        <translation>Es verliert dein Konto und die mit dir geteilten Sessions. Wenn es verloren oder gestohlen wurde, erstelle auch einen neuen Wiederherstellungsschlüssel.</translation>
+        <source>It loses access until you approve it again. Kodosi does not undo what it already did. If it was lost or stolen, also make a new recovery key.</source>
+        <translation>Es verliert den Zugriff, bis du es wieder freigibst. Kodosi macht nicht rückgängig, was es schon getan hat. Wenn es verloren oder gestohlen wurde, erstelle auch einen neuen Wiederherstellungsschlüssel.</translation>
     </message>
     <message>
-        <source>It loses your account and the sessions shared with you.</source>
-        <translation>Es verliert dein Konto und die mit dir geteilten Sessions.</translation>
+        <source>It loses access until you approve it again. Kodosi does not undo what it already did.</source>
+        <translation>Es verliert den Zugriff, bis du es wieder freigibst. Kodosi macht nicht rückgängig, was es schon getan hat.</translation>
     </message>
 </context>
 <context>
@@ -1716,8 +1771,8 @@
         <translation>Seiten</translation>
     </message>
     <message>
-        <source>When off, the text fits the canvas</source>
-        <translation>Wenn aus, passt sich der Text dem Canvas an</translation>
+        <source>Shows documents as printed pages</source>
+        <translation>Zeigt Dokumente als gedruckte Seiten</translation>
     </message>
     <message>
         <source>Dark pages</source>
@@ -1744,8 +1799,8 @@
         <translation>Textansicht</translation>
     </message>
     <message>
-        <source>When a viewer is off, you save a copy of its files or open them in their own app.</source>
-        <translation>Wenn eine Ansicht aus ist, speicherst du eine Kopie ihrer Dateien oder öffnest sie in ihrer eigenen App.</translation>
+        <source>Files whose viewer is off can be saved or opened in their own app.</source>
+        <translation>Dateien, deren Ansicht aus ist, kannst du speichern oder in ihrer eigenen App öffnen.</translation>
     </message>
     <message>
         <source>PDF viewer</source>
@@ -1833,8 +1888,8 @@
         <translation>Dosi verwenden</translation>
     </message>
     <message>
-        <source>Off removes Dosi from this computer.</source>
-        <translation>„Aus“ entfernt Dosi von diesem Computer.</translation>
+        <source>On this computer</source>
+        <translation>Auf diesem Computer</translation>
     </message>
     <message>
         <source>Account</source>
@@ -1941,8 +1996,8 @@
         <translation>Vollzugriff</translation>
     </message>
     <message>
-        <source>Dosi uses every tool of its agent and does not ask first.</source>
-        <translation>Dosi nutzt jedes Tool seines Agents und fragt nicht vorher.</translation>
+        <source>Dosi uses all its agent&apos;s tools without asking.</source>
+        <translation>Dosi nutzt alle Tools seines Agents, ohne zu fragen.</translation>
     </message>
 </context>
 <context>
@@ -2489,10 +2544,6 @@
         <source>Effort</source>
         <translation>Denkaufwand</translation>
     </message>
-    <message>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
 </context>
 <context>
     <name>GeneralSettings</name>
@@ -2513,8 +2564,8 @@
         <translation>Wartet auf dich</translation>
     </message>
     <message>
-        <source>Kodosi keeps your sign-in in the keychain (Secret Service).</source>
-        <translation>Kodosi speichert deine Anmeldung im Schlüsselbund (Secret Service).</translation>
+        <source>Kodosi keeps your sign-in in the system keychain.</source>
+        <translation>Kodosi speichert deine Anmeldung im Schlüsselbund des Systems.</translation>
     </message>
     <message>
         <source>Kodosi keeps your sign-in in private files in %1.</source>
@@ -2605,12 +2656,12 @@
         <translation>Sprache</translation>
     </message>
     <message>
-        <source>Quit Kodosi and open it again to show %1.</source>
-        <translation>Beende Kodosi und öffne es erneut, um es auf %1 anzuzeigen.</translation>
+        <source>Quit and reopen Kodosi to switch to %1.</source>
+        <translation>Beende Kodosi und öffne es erneut, um zu %1 zu wechseln.</translation>
     </message>
     <message>
-        <source>Kodosi shows the language of your system, or the one that you choose here.</source>
-        <translation>Kodosi zeigt die Sprache deines Systems oder die, die du hier wählst.</translation>
+        <source>Kodosi uses the language of your system unless you choose another.</source>
+        <translation>Kodosi nutzt die Sprache deines Systems, außer du wählst eine andere.</translation>
     </message>
     <message>
         <source>Same as the system</source>
@@ -2637,8 +2688,8 @@
         <translation>Automatisch aktualisieren</translation>
     </message>
     <message>
-        <source>Kodosi installs updates by itself while nobody uses it.</source>
-        <translation>Kodosi installiert Updates selbst, solange niemand es benutzt.</translation>
+        <source>Kodosi installs updates while nobody is using it.</source>
+        <translation>Kodosi installiert Updates, während niemand es benutzt.</translation>
     </message>
     <message>
         <source>Kodosi installs updates when you restart it.</source>
@@ -2649,32 +2700,32 @@
         <translation>Mitteilungen</translation>
     </message>
     <message>
-        <source>When an agent waits for you, finishes or fails</source>
-        <translation>Wenn ein Agent auf dich wartet, fertig ist oder fehlschlägt</translation>
+        <source>When an agent needs you, finishes or fails</source>
+        <translation>Wenn ein Agent dich braucht, fertig ist oder fehlschlägt</translation>
     </message>
     <message>
         <source>Open the canvas by itself</source>
         <translation>Canvas automatisch öffnen</translation>
     </message>
     <message>
-        <source>The canvas opens when the agent shows something on it. A change of a file or the browser on it opens it too, unless you closed it.</source>
-        <translation>Das Canvas öffnet sich, wenn der Agent etwas darauf zeigt. Auch eine Änderung einer Datei oder des Browsers darauf öffnet es, außer du hast es geschlossen.</translation>
+        <source>The canvas opens when an agent shows or changes something on it, unless you closed it.</source>
+        <translation>Das Canvas öffnet sich, wenn ein Agent darauf etwas zeigt oder ändert, außer du hast es geschlossen.</translation>
     </message>
     <message>
-        <source>The canvas opens only when you open it. Its keys show what is new.</source>
-        <translation>Das Canvas öffnet sich nur, wenn du es öffnest. Seine Schaltflächen zeigen, was neu ist.</translation>
+        <source>You open the canvas yourself. Its keys show what is new.</source>
+        <translation>Du öffnest das Canvas selbst. Seine Schaltflächen zeigen, was neu ist.</translation>
     </message>
     <message>
         <source>Quit Kodosi</source>
         <translation>Kodosi beenden</translation>
     </message>
     <message>
-        <source>Your sessions keep running in the kodosi host command.</source>
-        <translation>Deine Sessions laufen im Befehl kodosi host weiter.</translation>
+        <source>Your sessions keep running after Kodosi quits.</source>
+        <translation>Deine Sessions laufen weiter, wenn Kodosi beendet wird.</translation>
     </message>
     <message>
-        <source>Sessions stop. They start again when Kodosi opens.</source>
-        <translation>Sessions werden beendet. Sie starten wieder, wenn Kodosi öffnet.</translation>
+        <source>Your sessions stop until Kodosi opens again.</source>
+        <translation>Deine Sessions stoppen, bis Kodosi wieder öffnet.</translation>
     </message>
     <message>
         <source>Quit</source>
@@ -2685,8 +2736,8 @@
         <translation>Bildschirm</translation>
     </message>
     <message>
-        <source>While someone watches, Kodosi shows who, with a way to stop.</source>
-        <translation>Solange jemand zusieht, zeigt Kodosi, wer es ist, mit einer Möglichkeit, das zu beenden.</translation>
+        <source>Kodosi shows who is watching and lets you stop it.</source>
+        <translation>Kodosi zeigt, wer zusieht, und du kannst es beenden.</translation>
     </message>
     <message>
         <source>Let my other devices see and control this computer</source>
@@ -2727,6 +2778,10 @@
     <message>
         <source>These projects close for everyone in them: %1.</source>
         <translation>Diese Projekte werden für alle darin geschlossen: %1.</translation>
+    </message>
+    <message>
+        <source>Your notes stay on this device.</source>
+        <translation>Deine Notizen bleiben auf diesem Gerät.</translation>
     </message>
     <message>
         <source>The sessions on this computer keep running. You cannot undo this.</source>
@@ -2838,6 +2893,33 @@
     <message>
         <source>Add %1 to tasks</source>
         <translation>%1 zu den Aufgaben hinzufügen</translation>
+    </message>
+</context>
+<context>
+    <name>KeepRunningQuestion</name>
+    <message>
+        <source>Keep Kodosi running when you close the window?</source>
+        <translation>Kodosi weiterlaufen lassen, wenn du das Fenster schließt?</translation>
+    </message>
+    <message>
+        <source>Keep running</source>
+        <translation>Weiterlaufen lassen</translation>
+    </message>
+    <message>
+        <source>Quit Kodosi</source>
+        <translation>Kodosi beenden</translation>
+    </message>
+    <message>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>Deine Sessions laufen weiter, und Kodosi bleibt im Infobereich.</translation>
+    </message>
+    <message>
+        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <translation>Wenn Kodosi beendet wird, werden deine Sessions beendet und starten wieder, wenn Kodosi öffnet.</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>Du kannst das später in den Einstellungen ändern.</translation>
     </message>
 </context>
 <context>
@@ -3075,10 +3157,25 @@
     </message>
 </context>
 <context>
-    <name>NotesSheet</name>
+    <name>Meter</name>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>Kostet mit diesem Modell mehr.</translation>
+    </message>
+</context>
+<context>
+    <name>NotesWindow</name>
     <message>
         <source>My notes</source>
         <translation>Meine Notizen</translation>
+    </message>
+    <message>
+        <source>Keep on top</source>
+        <translation>Immer im Vordergrund</translation>
     </message>
 </context>
 <context>
@@ -4011,6 +4108,10 @@
         <translation>Aus dem Projekt entfernen</translation>
     </message>
     <message>
+        <source>Costs more with this model.</source>
+        <translation>Kostet mit diesem Modell mehr.</translation>
+    </message>
+    <message>
         <source>Only at start</source>
         <translation>Nur beim Start</translation>
     </message>
@@ -4057,6 +4158,10 @@
     <message>
         <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
         <translation>%1 behält Modell, Denkaufwand und Schnellmodus auch beim nächsten Start.</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>Kontextfenster</translation>
     </message>
 </context>
 <context>
@@ -4356,6 +4461,14 @@
         <source>Open devices</source>
         <translation>Geräte öffnen</translation>
     </message>
+    <message>
+        <source>Sending %1 to %2</source>
+        <translation>%1 wird an %2 gesendet</translation>
+    </message>
+    <message>
+        <source>%1 sent to %2</source>
+        <translation>%1 an %2 gesendet</translation>
+    </message>
 </context>
 <context>
     <name>SettingsView</name>
@@ -4520,14 +4633,6 @@
     <message>
         <source>New project</source>
         <translation>Neues Projekt</translation>
-    </message>
-    <message>
-        <source>Approve this device to work together</source>
-        <translation>Gib dieses Gerät frei, um zusammenzuarbeiten</translation>
-    </message>
-    <message>
-        <source>Sign in to work together</source>
-        <translation>Melde dich an, um zusammenzuarbeiten</translation>
     </message>
     <message>
         <source>%1 invited you</source>
@@ -4850,6 +4955,14 @@
         <translation>Größer</translation>
     </message>
     <message>
+        <source>App font</source>
+        <translation>App-Schrift</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>System</translation>
+    </message>
+    <message>
         <source>Keep terminals dark</source>
         <translation>Terminals dunkel halten</translation>
     </message>
@@ -4942,8 +5055,8 @@
         <translation>Übernehmen</translation>
     </message>
     <message>
-        <source>A session on a new branch gets its own folder. Kodosi removes a folder with no changes when its session ends.</source>
-        <translation>Eine Session auf einem neuen Branch bekommt einen eigenen Ordner. Kodosi entfernt einen Ordner ohne Änderungen, wenn seine Session endet.</translation>
+        <source>A session on a new branch gets its own folder. When the session ends, Kodosi deletes it if nothing changed.</source>
+        <translation>Eine Session auf einem neuen Branch bekommt einen eigenen Ordner. Wenn die Session endet, löscht Kodosi ihn, falls sich nichts geändert hat.</translation>
     </message>
     <message>
         <source>Branch folders</source>
@@ -5020,6 +5133,33 @@
     <message>
         <source>Try again</source>
         <translation>Erneut versuchen</translation>
+    </message>
+</context>
+<context>
+    <name>ViewQuestion</name>
+    <message>
+        <source>Terminal or chat?</source>
+        <translation>Terminal oder Chat?</translation>
+    </message>
+    <message>
+        <source>Choose how %1 opens.</source>
+        <translation>Wähle, wie sich %1 öffnet.</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
+    </message>
+    <message>
+        <source>Make this my default for every agent</source>
+        <translation>Für alle Agents als Standard verwenden</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>Du kannst das später in den Einstellungen ändern.</translation>
     </message>
 </context>
 <context>
@@ -5180,6 +5320,10 @@
         <source>Kodosi cannot read this picture.</source>
         <translation>Kodosi kann dieses Bild nicht lesen.</translation>
     </message>
+    <message>
+        <source>Kodosi cannot read this file.</source>
+        <translation>Kodosi kann diese Datei nicht lesen.</translation>
+    </message>
 </context>
 <context>
     <name>kodosi::AppearanceModel</name>
@@ -5194,6 +5338,10 @@
     <message>
         <source>Text size settings could not be written. The previous choice remains active.</source>
         <translation>Die Einstellung der Textgröße konnte nicht gespeichert werden. Die vorherige Wahl bleibt aktiv.</translation>
+    </message>
+    <message>
+        <source>App font settings could not be written. The previous choice remains active.</source>
+        <translation>Die Einstellung der App-Schrift konnte nicht gespeichert werden. Die vorherige Wahl bleibt aktiv.</translation>
     </message>
     <message>
         <source>Title settings could not be written. The previous choice remains active.</source>
@@ -5259,14 +5407,6 @@
     <message>
         <source>Kodosi got a canvas answer it cannot read.</source>
         <translation>Kodosi hat eine Canvas-Antwort erhalten, die es nicht lesen kann.</translation>
-    </message>
-    <message>
-        <source>Kodosi could not read this file.</source>
-        <translation>Kodosi konnte diese Datei nicht lesen.</translation>
-    </message>
-    <message>
-        <source>The canvas takes files up to 32 MB.</source>
-        <translation>Das Canvas nimmt Dateien bis 32 MB an.</translation>
     </message>
     <message>
         <source>Up to date</source>
@@ -5393,6 +5533,22 @@
         <translation>Maximal</translation>
     </message>
     <message>
+        <source>Works in the chat, in a separate conversation.</source>
+        <translation>Arbeitet im Chat, in einem separaten Gespräch.</translation>
+    </message>
+    <message>
+        <source>Its own app runs in the terminal.</source>
+        <translation>Seine eigene App läuft im Terminal.</translation>
+    </message>
+    <message>
+        <source>You can switch to the terminal at any time.</source>
+        <translation>Du kannst jederzeit zum Terminal wechseln.</translation>
+    </message>
+    <message>
+        <source>You can switch to the chat at any time.</source>
+        <translation>Du kannst jederzeit zum Chat wechseln.</translation>
+    </message>
+    <message>
         <source>Choose valid terminal settings.</source>
         <translation>Wähle gültige Terminaleinstellungen.</translation>
     </message>
@@ -5423,12 +5579,8 @@
         <translation>Kodosi beenden</translation>
     </message>
     <message>
-        <source>Kodosi keeps running</source>
-        <translation>Kodosi läuft weiter</translation>
-    </message>
-    <message>
-        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>Deine Sessions laufen weiter. Öffne oder beende Kodosi über den Infobereich.</translation>
+        <source>My notes</source>
+        <translation>Meine Notizen</translation>
     </message>
 </context>
 <context>
@@ -5674,10 +5826,6 @@
 <context>
     <name>kodosi::SessionChat</name>
     <message>
-        <source>A message takes up to %1 pictures, %2 MB in all.</source>
-        <translation>Eine Nachricht nimmt bis zu %1 Bilder mit zusammen %2 MB.</translation>
-    </message>
-    <message>
         <source>Approve</source>
         <translation>Freigeben</translation>
     </message>
@@ -5732,12 +5880,9 @@
         <source>worked for %1</source>
         <translation>%1 gearbeitet</translation>
     </message>
-</context>
-<context>
-    <name>kodosi::SessionNotifications</name>
     <message>
-        <source>Session</source>
-        <translation>Session</translation>
+        <source>A message takes up to %1 files, %2 MB in all.</source>
+        <translation>Eine Nachricht nimmt bis zu %1 Dateien mit zusammen %2 MB.</translation>
     </message>
 </context>
 <context>

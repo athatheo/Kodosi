@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://updates.kodosi.com/download/macos"><img src="https://img.shields.io/badge/Download-Mac-c98566?style=for-the-badge&labelColor=2a211d" alt="Download Kodosi for Mac"></a>
   <a href="https://updates.kodosi.com/download/linux"><img src="https://img.shields.io/badge/Download-Linux-c98566?style=for-the-badge&labelColor=2a211d" alt="Download Kodosi for Linux"></a>
-  <a href="https://updates.kodosi.com/download/windows"><img src="https://img.shields.io/badge/Download-Windows-c98566?style=for-the-badge&labelColor=2a211d" alt="Download Kodosi for Windows"></a>
+  <a href="https://kodosi.com/download#windows"><img src="https://img.shields.io/badge/Download-Windows-c98566?style=for-the-badge&labelColor=2a211d" alt="Download Kodosi for Windows"></a>
   <a href="https://updates.kodosi.com/download/android"><img src="https://img.shields.io/badge/Download-Android-c98566?style=for-the-badge&labelColor=2a211d" alt="Download Kodosi for Android"></a>
 </p>
 
@@ -71,7 +71,7 @@ and the agent can edit live documents together at the same time.
 Share a live session with a friend, or put sessions, a chat, and tasks together in a project
 for people and their agents.
 
-<p align="center"><img src="docs/media/project.webp" width="900" alt="A project with a shared session and a conversation between people and agents."></p>
+<p align="center"><img src="docs/media/project.webp" width="900" alt="A project with a shared session and a chat between people and agents."></p>
 
 ### Private and open
 
@@ -85,7 +85,7 @@ Kodosi is open source, and you can run the server yourself.
 | --- | --- | --- |
 | Mac | Apple silicon, macOS 26 or later | Open the disk image and drag Kodosi to Applications, or run `brew install --cask johnkozaris/tap/kodosi`. The app updates itself. |
 | Linux | x86-64, Ubuntu 24.04 or Debian 13 or later | Install the Debian package. It adds the Kodosi apt repository so system updates keep Kodosi up to date. The [latest release](https://github.com/johnkozaris/Kodosi/releases/latest) also includes an Arch package and a portable archive. |
-| Windows | x64, Windows 11 24H2 or later | Before opening the installer for the first time, add the [Kodosi certificate](https://updates.kodosi.com/windows/Kodosi.cer) to Local Computer › Trusted People as an administrator. The app updates itself. |
+| Windows | x64, Windows 11 24H2 or later | Trust Kodosi's certificate once before the first install. The [download page](https://kodosi.com/download#windows) gives the two commands. The app updates itself. |
 | Android | ARM64, Android 15 or later | Download the APK on your device, open it, and allow the install when Android prompts. Install updates the same way. |
 | iPhone and iPad | iOS 26 or later | Build Kodosi from source for [iPhone and iPad](clients/ios/README.md). |
 

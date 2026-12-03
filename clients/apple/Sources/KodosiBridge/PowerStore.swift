@@ -1,15 +1,12 @@
 import Foundation
 import Observation
 
-/// When a computer holds off the sleep that starts by itself.
 public enum KeepAwake: String, CaseIterable, Decodable, Sendable {
-    /// While an agent works on it, and for a few minutes after.
     case agents
     case always
     case never
 }
 
-/// How one computer of the person wakes, as the runtime knows it now.
 public struct ComputerPower: Decodable, Equatable, Sendable {
     public enum Busy: String, Decodable, Sendable {
         case waking
@@ -30,50 +27,44 @@ public struct ComputerPower: Decodable, Equatable, Sendable {
         }
     }
 
-    /// What the runtime knows about a wake of the computer from sleep.
     public enum Wakes: String, Decodable, Sendable {
         case tested
         case untested
-        /// It does not wake until the person does what the note names.
         case blocked
+    }
+
+    public enum Away: String, Decodable, Sendable {
+        case asleep
+        case offline
+
+        public var label: String {
+            switch self {
+            case .asleep: String(localized: "Asleep", bundle: .module)
+            case .offline: String(localized: "Offline", bundle: .module)
+            }
+        }
     }
 
     public let deviceId: String
     public let system: System
+    public let away: Away?
     public let wakes: Wakes?
-    /// What the person can expect of a wake, or the one setting to change for it.
     public let note: String?
-    /// Why the computer does not wake now, with the one thing to do.
     public let problem: String?
-    /// Why Kodosi may not wake the computer after it goes to sleep.
     public let sleepWarning: String?
     public let canWake: Bool
     public let canTest: Bool
     public let busy: Busy?
     public let keepAwake: KeepAwake
 
-    /// The computer is offline, and a wake can reach it now or is on its way.
-    public var asleep: Bool {
-        canWake || busy == .waking
-    }
-
-    /// The state of the wake when there is something to show for it: a result, or a test to start.
-    public var shownWake: Wakes? {
-        wakes.flatMap { $0 == .untested && !canTest ? nil : $0 }
-    }
-
-    /// What the computer is and that it sleeps or is offline, as the few words under its name.
-    public func kind(online: Bool) -> String {
-        let state: String? = online ? nil
-            : asleep ? String(localized: "Asleep", bundle: .module) : String(localized: "Offline", bundle: .module)
-        return [system.name, state].compactMap(\.self).joined(separator: " · ")
+    public var kind: String {
+        [system.name, away?.label].compactMap(\.self).joined(separator: " · ")
     }
 }
 
 @MainActor
 @Observable
 public final class PowerStore {
-    /// `nil` on a device that hosts no terminals.
     public private(set) var keepsAwake: KeepAwake?
     public private(set) var computers: [String: ComputerPower] = [:]
     @ObservationIgnored private let commands: CommandSink
@@ -90,14 +81,15 @@ public final class PowerStore {
         }
     }
 
-    /// The computers that sleep and that a wake can reach now, and the ones that wake now.
+    public func system(of deviceId: String?) -> ComputerPower.System? {
+        deviceId.flatMap { computers[$0]?.system }
+    }
+
     public func asleep(among devices: [MyDeviceEntry]) -> [MyDeviceEntry] {
-        devices.filter { computers[$0.deviceId]?.asleep == true }
+        devices.filter { computers[$0.deviceId]?.away == .asleep }
             .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
     }
 
-    /// This computer first, when it hosts terminals, then each other computer of the person that
-    /// is online or that said how it wakes.
     public func computers(of account: AccountStore) -> [MyDeviceEntry] {
         let own = keepsAwake == nil ? [] : account.devices.filter { $0.deviceId == account.selfDeviceId }
         let others = account.devices.filter { device in

@@ -16,6 +16,7 @@ TextField {
     placeholderTextColor: KodosiTheme.inkFaint
     selectionColor: KodosiTheme.accent
     selectedTextColor: KodosiTheme.accentInk
+    font.family: KodosiTheme.fontFamily
     font.pixelSize: compact ? KodosiTheme.fontFootnote : KodosiTheme.fontBody
     selectByMouse: true
 

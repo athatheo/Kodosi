@@ -8,7 +8,6 @@ import Kodosi.Models 1.0 as Models
 KPopover {
     id: root
 
-    // The computer that the sheet shows. An empty id is this computer.
     property string shown: ""
     readonly property var machines: Models.Devices.machines
     readonly property bool listed: machines.length > 1
@@ -18,8 +17,7 @@ KPopover {
     readonly property bool own: machine.own === true
     readonly property bool settles: machine.online === true && !power.busy
     readonly property string keepAwake: own ? Models.Devices.keepAwake : power.keepAwake || ""
-    // The state of the wake when there is something to show for it: a result, or a test to start.
-    readonly property string wake: power.wakes === "untested" && power.canTest !== true ? "" : power.wakes || ""
+    readonly property string wake: power.wakes || ""
     readonly property var launcher: own ? Models.Launcher : Models.Launcher.of(machine.deviceId || "")
     readonly property var agents: machine.online === true ? launcher.agents.filter(agent => agent.installed === true) : []
     readonly property string asked: opened && machine.online === true ? "asked " + (machine.deviceId || "") : ""
@@ -73,7 +71,6 @@ KPopover {
         RowLayout {
             Layout.fillWidth: true
             Layout.bottomMargin: 22
-            // The pages of the computers differ in height; the sheet keeps one height for most of them.
             Layout.minimumHeight: root.listed ? 210 : 0
             spacing: 0
 
@@ -149,7 +146,7 @@ KPopover {
 
                                 IconTile {
                                     Layout.leftMargin: 10
-                                    iconName: "laptop"
+                                    iconName: Models.Devices.computerIcons[row.modelData.deviceId] || "machines"
                                     tint: row.modelData.own === true ? KodosiTheme.accent : KodosiTheme.tileTeal
                                     size: 26
                                 }
@@ -170,7 +167,7 @@ KPopover {
                                     Layout.preferredWidth: KodosiTheme.scaled(12)
                                     Layout.preferredHeight: KodosiTheme.scaled(12)
                                     visible: row.modelData.online !== true && row.power.busy !== "waking"
-                                    name: row.modelData.asleep === true ? "moon" : "offline"
+                                    name: row.power.away === "asleep" ? "asleep" : "offline"
                                     color: KodosiTheme.inkFaint
                                 }
                             }
@@ -198,7 +195,7 @@ KPopover {
                     spacing: 14
 
                     IconTile {
-                        iconName: "laptop"
+                        iconName: Models.Devices.computerIcons[root.machine.deviceId || ""] || "machines"
                         tint: root.own ? KodosiTheme.accent : KodosiTheme.tileTeal
                         size: 44
                     }
@@ -268,7 +265,7 @@ KPopover {
 
                     ListRow {
                         visible: root.keepAwake.length > 0
-                        iconName: "sun"
+                        iconName: "awake"
                         tint: KodosiTheme.tileOrange
                         title: qsTr("Stay awake")
                         subtitle: root.keepAwake === "always" ? qsTr("On battery, only while agents work.") : ""
@@ -344,8 +341,6 @@ KPopover {
             }
         }
     }
-    // A question about one computer keeps that computer, as the list can lose it while the question
-    // is open and the sheet then shows this computer.
     component MachineQuestion: KDialog {
         property string deviceId: ""
         property string label: ""

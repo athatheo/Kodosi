@@ -61,8 +61,6 @@ impl Terminal {
         })
     }
 
-    /// Snapshots already preserve terminal modes, so `policy.console` only needs
-    /// to reapply the resize scrollback rule.
     pub fn from_snapshot(snapshot: &[u8], policy: TerminalPolicy) -> Result<Self, Error> {
         let mut raw = RawTerminal::from_snapshot(snapshot, TerminalPolicy::limits())?;
         if policy.console {
@@ -158,8 +156,6 @@ impl Terminal {
         self.raw.encode_snapshot(true, limits)
     }
 
-    /// Encodes only through READY and screen image payloads, omitting older
-    /// history pages (the screen's first page may still contain some history rows).
     pub fn visible_snapshot(&mut self, limits: SnapshotLimits) -> Result<Vec<u8>, Error> {
         self.raw.encode_snapshot(false, limits)
     }
@@ -219,9 +215,6 @@ impl Terminal {
         Ok(output)
     }
 
-    /// Leaves the alternate screen first, then returns the primary screen and its
-    /// history as VT text. Soft-wrapped lines are unwrapped so the receiving
-    /// terminal can re-wrap them to its own width.
     pub fn primary_history(&mut self) -> Result<Vec<u8>, Error> {
         if self.state()?.active_screen == Screen::Alternate {
             self.write(LEAVE_ALTERNATE_SCREEN)?;
@@ -261,8 +254,6 @@ mod tests {
         image_data_bytes: u64::MAX,
     };
 
-    /// Restoring a snapshot repacks pages, so tests compare rendered output and
-    /// state rather than raw snapshot bytes.
     fn appearance(terminal: &mut Terminal) -> (Vec<u8>, TerminalState) {
         let shown = terminal
             .raw
@@ -331,8 +322,6 @@ mod tests {
         assert_eq!(appearance(&mut restored), appearance(&mut source));
     }
 
-    /// At 20 columns, all test history fits in the first page included in a
-    /// visible snapshot, so full appearance matches the host.
     fn visible_parity(host_bytes: &[u8], suffix: &[u8]) {
         let policy = TerminalPolicy::default();
         let mut host = Terminal::new(20, 4, policy).expect("host");

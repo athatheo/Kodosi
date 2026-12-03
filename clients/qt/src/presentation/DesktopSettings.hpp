@@ -21,6 +21,7 @@ class DesktopSettings final : public QObject {
     Q_PROPERTY(QString branchFolder READ branchFolder NOTIFY settingsChanged FINAL)
     Q_PROPERTY(QString lastComputer READ lastComputer WRITE setLastComputer NOTIFY settingsChanged FINAL)
     Q_PROPERTY(bool keepRunning READ keepRunning WRITE setKeepRunning NOTIFY settingsChanged FINAL)
+    Q_PROPERTY(bool keepRunningChosen READ keepRunningChosen NOTIFY settingsChanged FINAL)
     Q_PROPERTY(bool opensCanvas READ opensCanvas WRITE setOpensCanvas NOTIFY settingsChanged FINAL)
     Q_PROPERTY(bool notifies READ notifies WRITE setNotifies NOTIFY settingsChanged FINAL)
     Q_PROPERTY(
@@ -53,11 +54,10 @@ public:
     QString branchFolder() const { return m_branchFolder; }
     QString lastComputer() const { return m_computer; }
     bool keepRunning() const { return m_keepRunning.value_or(m_keepRunningByDefault); }
+    bool keepRunningChosen() const { return m_keepRunning.has_value(); }
     bool opensCanvas() const { return m_opensCanvas; }
     bool notifies() const { return m_notifies; }
-    // Kodosi restarts by itself to install an update while nobody uses it.
     bool updatesAutomatically() const { return m_updatesAutomatically; }
-    bool closeHintShown() const { return m_closeHintShown; }
     QVariantMap viewers() const;
     QVariantMap shownViews() const;
     QVariantMap viewPreferences() const;
@@ -76,7 +76,6 @@ public:
     void setOpensCanvas(bool opens);
     void setNotifies(bool notifies);
     void setUpdatesAutomatically(bool automatic);
-    void setCloseHintShown();
     Q_INVOKABLE void setBranchFolder(const QString& path);
     Q_INVOKABLE void setViewer(const QString& name, bool on);
     Q_INVOKABLE void resetTerminal();
@@ -84,6 +83,7 @@ public:
     Q_INVOKABLE [[nodiscard]] static QString agentNamed(const QString& name);
     Q_INVOKABLE [[nodiscard]] static QString agentLabel(const QString& agent);
     Q_INVOKABLE [[nodiscard]] static QString effortLabel(const QString& effort);
+    Q_INVOKABLE [[nodiscard]] static QString opening(bool ownChat, bool chat);
 signals:
     void settingsChanged();
     void settingsErrorChanged();
@@ -101,7 +101,6 @@ private:
     bool m_updatesAutomatically = true;
     std::optional<bool> m_keepRunning;
     QMap<QString, bool> m_viewers;
-    bool m_closeHintShown = false;
     bool persist();
     void clearError();
 };

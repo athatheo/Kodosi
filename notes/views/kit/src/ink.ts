@@ -1,10 +1,7 @@
-// Pencil strokes: how they are stored, simplified, and drawn. A drawing is 1000 units wide on every screen.
-
-import type { Ink, Stroke } from "@notes/contract";
+import type { Color, Ink, Stroke, Tool } from "@notes/contract";
 
 export const WIDE = 1000;
 
-/** `p` is the pressure from 0 to 1, or 0 when the device reported none. */
 export interface Point {
   readonly x: number;
   readonly y: number;
@@ -13,7 +10,11 @@ export interface Point {
 
 const MOST_PRESSURE = 255;
 
-export function unpack(stroke: Stroke): Point[] {
+const unpacked = new WeakMap<Stroke, readonly Point[]>();
+
+export function unpack(stroke: Stroke): readonly Point[] {
+  const known = unpacked.get(stroke);
+  if (known) return known;
   const points: Point[] = [];
   let x = 0;
   let y = 0;
@@ -22,10 +23,21 @@ export function unpack(stroke: Stroke): Point[] {
     y += stroke.points[at + 1] ?? 0;
     points.push({ x, y, p: (stroke.points[at + 2] ?? 0) / MOST_PRESSURE });
   }
+  unpacked.set(stroke, points);
   return points;
 }
 
-export function pack(id: number, width: number, points: readonly Point[]): Stroke {
+export interface Nib {
+  readonly width: number;
+  readonly tool?: Tool | undefined;
+  readonly color?: Color | undefined;
+}
+
+export function strokeId(): number {
+  return crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+}
+
+export function pack(id: number, nib: Nib, points: readonly Point[]): Stroke {
   const packed: number[] = [];
   let x = 0;
   let y = 0;
@@ -38,7 +50,13 @@ export function pack(id: number, width: number, points: readonly Point[]): Strok
     );
     [x, y] = [nextX, nextY];
   }
-  return { id, width, points: packed };
+  return {
+    id,
+    width: nib.width,
+    points: packed,
+    ...(nib.tool ? { tool: nib.tool } : {}),
+    ...(nib.color ? { color: nib.color } : {}),
+  };
 }
 
 function distance(point: Point, from: Point, to: Point): number {
@@ -49,7 +67,6 @@ function distance(point: Point, from: Point, to: Point): number {
   return Math.hypot(point.x - (from.x + near * dx), point.y - (from.y + near * dy));
 }
 
-/** Drops points that lie within `tolerance` of the line between their neighbors (Ramer-Douglas-Peucker). */
 export function thinned(points: readonly Point[], tolerance: number): Point[] {
   if (points.length < 3) return [...points];
   const keep = new Uint8Array(points.length);
@@ -77,46 +94,56 @@ export function thinned(points: readonly Point[], tolerance: number): Point[] {
 
 const round = (value: number) => Math.round(value * 10) / 10;
 
-/** A stroke's outline as a filled path: wider under pressure and tapered at both ends. */
-export function outline(points: readonly Point[], width: number): string {
-  const first = points[0];
+// With `from` and `until`, the outline of that stretch of the stroke only, which meets the outline of the next
+// stretch where they share a point.
+export function outline(
+  points: readonly Point[],
+  width: number,
+  from = 0,
+  until = points.length,
+): string {
+  const first = points[from];
   if (!first) return "";
   const half = width / 2;
   if (points.length === 1) {
     return `M${round(first.x - half)} ${round(first.y)}a${half} ${half} 0 1 0 ${width} 0a${half} ${half} 0 1 0 ${-width} 0Z`;
   }
   const last = points.length - 1;
-  const left: [number, number][] = [];
-  const right: [number, number][] = [];
-  points.forEach((point, at) => {
-    const before = points[Math.max(0, at - 1)] ?? point;
-    const after = points[Math.min(last, at + 1)] ?? point;
+  const count = Math.min(until, points.length) - from;
+  const left = new Float64Array(count * 2);
+  const right = new Float64Array(count * 2);
+  for (let at = 0; at < count; at++) {
+    const index = from + at;
+    const point = points[index] ?? first;
+    const before = points[index > 0 ? index - 1 : 0] ?? point;
+    const after = points[index < last ? index + 1 : last] ?? point;
     const length = Math.hypot(after.x - before.x, after.y - before.y) || 1;
     const [nx, ny] = [-(after.y - before.y) / length, (after.x - before.x) / length];
     const pressed = point.p ? 0.45 + 1.1 * point.p : 1;
-    const end = Math.min(1, 0.55 + 0.45 * Math.min(at, last - at));
+    const end = Math.min(1, 0.55 + 0.45 * Math.min(index, last - index));
     const reach = half * pressed * end;
-    left.push([point.x + nx * reach, point.y + ny * reach]);
-    right.push([point.x - nx * reach, point.y - ny * reach]);
-  });
-  const through = (side: [number, number][]) =>
-    side
-      .slice(1)
-      .map(([x, y], at) => {
-        const next = side[at + 2];
-        return next
-          ? `Q${round(x)} ${round(y)} ${round((x + next[0]) / 2)} ${round((y + next[1]) / 2)}`
+    const back = count - 1 - at;
+    left[at * 2] = point.x + nx * reach;
+    left[at * 2 + 1] = point.y + ny * reach;
+    right[back * 2] = point.x - nx * reach;
+    right[back * 2 + 1] = point.y - ny * reach;
+  }
+  const through = (side: Float64Array) => {
+    let path = "";
+    for (let at = 1; at < count; at++) {
+      const [x, y] = [side[at * 2] ?? 0, side[at * 2 + 1] ?? 0];
+      path +=
+        at < count - 1
+          ? `Q${round(x)} ${round(y)} ${round((x + (side[at * 2 + 2] ?? 0)) / 2)} ${round((y + (side[at * 2 + 3] ?? 0)) / 2)}`
           : `L${round(x)} ${round(y)}`;
-      })
-      .join("");
-  const back = [...right].reverse();
-  const [start, turn] = [left[0], back[0]];
-  if (!start || !turn) return "";
+    }
+    return path;
+  };
+  const [startX, startY] = [round(left[0] ?? 0), round(left[1] ?? 0)];
   const cap = round(half * 0.55);
-  return `M${round(start[0])} ${round(start[1])}${through(left)}A${cap} ${cap} 0 0 1 ${round(turn[0])} ${round(turn[1])}${through(back)}A${cap} ${cap} 0 0 1 ${round(start[0])} ${round(start[1])}Z`;
+  return `M${startX} ${startY}${through(left)}A${cap} ${cap} 0 0 1 ${round(right[0] ?? 0)} ${round(right[1] ?? 0)}${through(right)}A${cap} ${cap} 0 0 1 ${startX} ${startY}Z`;
 }
 
-/** Whether a stroke passes within `reach` of a point. */
 export function touches(points: readonly Point[], x: number, y: number, reach: number): boolean {
   const at = { x, y, p: 0 };
   return points.some((point, index) => distance(at, points[index - 1] ?? point, point) <= reach);
@@ -126,19 +153,102 @@ export function lowest(ink: Ink): number {
   return Math.max(0, ...ink.strokes.flatMap((stroke) => unpack(stroke).map((point) => point.y)));
 }
 
+/** Whether two sets of drawings are the same. A stroke never changes once it is drawn, so its ID stands for it. */
+export function sameInks(
+  one: Readonly<Record<string, Ink>>,
+  other: Readonly<Record<string, Ink>>,
+): boolean {
+  if (one === other) return true;
+  const ids = Object.keys(one);
+  if (ids.length !== Object.keys(other).length) return false;
+  return ids.every((id) => {
+    const [mine, theirs] = [one[id], other[id]];
+    return (
+      mine !== undefined &&
+      theirs !== undefined &&
+      mine.height === theirs.height &&
+      mine.strokes.length === theirs.strokes.length &&
+      mine.strokes.every((stroke, at) => stroke.id === theirs.strokes[at]?.id)
+    );
+  });
+}
+
 const SVG = "http://www.w3.org/2000/svg";
 
 export function strokePath(stroke: Stroke): SVGPathElement {
   const path = document.createElementNS(SVG, "path");
   path.setAttribute("d", outline(unpack(stroke), stroke.width));
   path.dataset.stroke = String(stroke.id);
+  if (stroke.color) path.dataset.color = stroke.color;
   return path;
 }
 
-export function picture(ink: Ink): SVGSVGElement {
+export function sheet(ink: Ink): SVGSVGElement {
   const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", `0 0 ${WIDE} ${ink.height}`);
   svg.setAttribute("aria-hidden", "true");
-  svg.append(...ink.strokes.map(strokePath));
+  const marks = document.createElementNS(SVG, "g");
+  marks.classList.add("marks");
+  const pens = document.createElementNS(SVG, "g");
+  pens.classList.add("pens");
+  svg.append(marks, pens);
+  resize(svg, ink);
   return svg;
+}
+
+export function resize(svg: SVGSVGElement, ink: Ink): void {
+  const box = `0 0 ${WIDE} ${ink.height}`;
+  if (svg.getAttribute("viewBox") !== box) svg.setAttribute("viewBox", box);
+}
+
+const shown = new WeakMap<SVGSVGElement, Ink>();
+
+export function redraw(svg: SVGSVGElement, ink: Ink): void {
+  resize(svg, ink);
+  if (shown.get(svg) === ink) return;
+  shown.set(svg, ink);
+  const wanted = new Set(ink.strokes.map((stroke) => String(stroke.id)));
+  const paths = new Map<string, SVGPathElement>();
+  for (const path of svg.querySelectorAll<SVGPathElement>("path[data-stroke]")) {
+    const id = path.dataset.stroke ?? "";
+    if (wanted.has(id)) paths.set(id, path);
+    else path.remove();
+  }
+  const previous = new Map<SVGGElement, Element>();
+  const groups = new Map<Tool | undefined, SVGGElement>();
+  for (const stroke of ink.strokes) {
+    const group = groups.get(stroke.tool) ?? layer(svg, stroke.tool);
+    groups.set(stroke.tool, group);
+    let path = paths.get(String(stroke.id));
+    paths.delete(String(stroke.id));
+    if (path?.parentNode !== group) {
+      path?.remove();
+      path = strokePath(stroke);
+    }
+    const before = previous.get(group);
+    const next = before ? before.nextSibling : group.firstChild;
+    if (path !== next) group.insertBefore(path, next);
+    previous.set(group, path);
+  }
+}
+
+export function forget(svg: SVGSVGElement): void {
+  shown.delete(svg);
+}
+
+export function layer(svg: SVGSVGElement, tool: Tool | undefined): SVGGElement {
+  return svg.querySelector(tool === "marker" ? ":scope > .marks" : ":scope > .pens") as SVGGElement;
+}
+
+export function scaleOf(svg: SVGSVGElement): { box: DOMRect; scale: number } {
+  const box = svg.getBoundingClientRect();
+  return { box, scale: box.width ? WIDE / box.width : 0 };
+}
+
+export function inDrawing(
+  { box, scale }: { box: DOMRect; scale: number },
+  x: number,
+  y: number,
+  p: number,
+): Point {
+  return { x: (x - box.left) * scale, y: (y - box.top) * scale, p };
 }

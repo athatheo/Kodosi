@@ -17,12 +17,14 @@ pub(super) struct AgentChanges {
 }
 
 impl AgentChanges {
-    /// Moves queued effort-only changes after a new model change, since switching models resets
-    /// effort.
     pub(super) fn add(&mut self, id: Uuid, lines: Vec<(String, AgentSettings)>) {
         let waiting = self.waiting.entry(id).or_default();
         for (line, part) in lines {
-            waiting.retain(|(_, earlier)| !overlaps(earlier, &part));
+            waiting.retain(|(_, earlier)| {
+                let replaced =
+                    overlaps(earlier, &part) || (part.model.is_some() && earlier.context.is_some());
+                !replaced
+            });
             let efforts = if part.model.is_some() {
                 let (efforts, rest): (VecDeque<_>, VecDeque<_>) = waiting
                     .drain(..)
@@ -54,6 +56,7 @@ impl AgentChanges {
         let change = parts.fold(AgentSettings::default(), |change, part| AgentSettings {
             model: part.model.clone().or(change.model),
             effort: part.effort.clone().or(change.effort),
+            context: part.context.clone().or(change.context),
             permissions: part.permissions.or(change.permissions),
             output: part.output.or(change.output),
             fast: part.fast.or(change.fast),
@@ -122,7 +125,52 @@ pub(super) fn takes_commands(program: Option<&str>, status: Option<&ProgramStatu
 fn overlaps(earlier: &AgentSettings, later: &AgentSettings) -> bool {
     (earlier.model.is_some() && later.model.is_some())
         || (earlier.effort.is_some() && later.effort.is_some())
+        || (earlier.context.is_some() && later.context.is_some())
         || (earlier.permissions.is_some() && later.permissions.is_some())
         || (earlier.output.is_some() && later.output.is_some())
         || (earlier.fast.is_some() && later.fast.is_some())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_model_drops_the_context_window_that_waits_for_the_earlier_one() {
+        let change =
+            |model: Option<&str>, effort: Option<&str>, context: Option<&str>| AgentSettings {
+                model: model.map(str::to_owned),
+                effort: effort.map(str::to_owned),
+                context: context.map(str::to_owned),
+                ..AgentSettings::default()
+            };
+        let id = Uuid::now_v7();
+        let mut changes = AgentChanges::default();
+        changes.add(
+            id,
+            vec![
+                (
+                    "/model --context=long_context".to_owned(),
+                    change(None, None, Some("long_context")),
+                ),
+                (
+                    "/model --effort=high".to_owned(),
+                    change(None, Some("high"), None),
+                ),
+            ],
+        );
+        changes.add(
+            id,
+            vec![("/model gpt-6".to_owned(), change(Some("gpt-6"), None, None))],
+        );
+        assert_eq!(
+            changes.pending(id),
+            Some(change(Some("gpt-6"), Some("high"), None)),
+            "the effort follows the new model, and the window of the earlier one goes"
+        );
+        assert_eq!(
+            changes.take(id).map(|(line, _)| line).as_deref(),
+            Some("/model gpt-6")
+        );
+    }
 }

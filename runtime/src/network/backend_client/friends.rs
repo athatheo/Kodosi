@@ -13,6 +13,7 @@ use crate::identity::{
     qr_code,
     recovery::is_recovery_device,
 };
+use crate::protocol::Befriended;
 
 #[cfg(feature = "host")]
 const MISS_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -241,8 +242,6 @@ impl BackendClient {
         }
     }
 
-    /// A pending relist is only valid while this is the sole non-recovery device on the account,
-    /// guaranteeing no other device has verified friends in the meantime.
     async fn relist_pending(&self, credentials: &Credentials) -> Result<bool> {
         if std::fs::read(self.relist_marker()).ok() != Some(relist_mark(credentials)) {
             return Ok(false);
@@ -433,10 +432,6 @@ impl BackendClient {
         shareable(&list, &changed, users)
     }
 
-    /// Whether this account's devices signed a person as a friend. A list that cannot be read has
-    /// nobody in it. A change of friends that the server reports syncs the kept list, so a person
-    /// whom it does not have fetches the list only once in a while: anybody in a project of the
-    /// owner can try to enter its sessions again and again.
     #[cfg(feature = "host")]
     pub(crate) async fn signed_friend(&self, credentials: &Credentials, user: &str) -> bool {
         if self
@@ -498,8 +493,6 @@ impl BackendClient {
             .unwrap();
     }
 
-    /// The friend list that this account's devices signed, and the friends whose identity
-    /// changed since.
     pub(crate) async fn signed_friends(&self) -> Result<(FriendList, BTreeSet<String>)> {
         let credentials = self.credentials()?;
         let (list, _) = self.sync_friends(&credentials).await?;
@@ -678,8 +671,6 @@ impl BackendClient {
         Ok(())
     }
 
-    /// The account of a user name, when the server would take a friend request to it. The server
-    /// counts the check as it counts a request, so the request that follows goes to the account.
     pub(crate) async fn check_friend_request(&self, handle: &str) -> Result<String> {
         let credentials = self.credentials()?;
         let person: Value = self
@@ -729,67 +720,15 @@ impl BackendClient {
                 .await?;
             return Ok(Vec::new());
         }
+        let mut befriended = None;
         match operation {
-            "friends.request.send" => {
-                let (handle, root) = match parse_invite(typed) {
-                    Some((handle, root)) => (handle, Some(root)),
-                    None => (typed.to_owned(), None),
-                };
+            "friends.befriend" => {
                 let user = wire::id(args, "userId")?.to_string();
-                let known = self
-                    .sync_friends(&credentials)
-                    .await?
-                    .0
-                    .by_handle(&handle)
-                    .and_then(|(_, friend)| friend.root());
-                if let (Some(root), Some(known)) = (root, known)
-                    && root != known
-                {
-                    return Err(Error::Trust(text!(
-                        "This invite is for another identity than the one that Kodosi has for this friend."
-                    )));
-                }
-                let _response: Value = self
-                    .inner
-                    .http
-                    .device(
-                        Method::POST,
-                        "api/friends/requests",
-                        &credentials,
-                        Some(json!({"userId":user})),
-                    )
-                    .await?;
-                self.change_friends(&credentials, |list| {
-                    let mut friend = list.friends.get(&user).cloned().unwrap_or_else(|| Friend {
-                        handle: handle.clone(),
-                        root: None,
-                        verified: false,
-                    });
-                    if let Some(root) = root {
-                        friend.root = Some(hex(&root));
-                        friend.verified = true;
-                    }
-                    list.friends.insert(user.clone(), friend.clone()) != Some(friend)
-                })
-                .await?;
+                befriended = Some(self.befriend(&credentials, typed, &user).await?);
             }
             "friends.request.accept" => {
                 let user = self.friend_user(&credentials, typed).await?;
-                self.change_friends(&credentials, |list| {
-                    if list.friends.contains_key(&user) {
-                        return false;
-                    }
-                    list.friends.insert(
-                        user.clone(),
-                        Friend {
-                            handle: typed.to_ascii_lowercase(),
-                            root: None,
-                            verified: false,
-                        },
-                    );
-                    true
-                })
-                .await?;
+                self.keep_friend(&credentials, &user, typed, None).await?;
                 self.friend_request(&credentials, "accept", typed).await?;
             }
             "friends.request.reject" => self.friend_request(&credentials, "reject", typed).await?,
@@ -890,11 +829,88 @@ impl BackendClient {
         ) {
             self.review_access().await?;
         }
-        Ok(vec![event])
+        let mut events = vec![event];
+        if let Some(befriended) = befriended {
+            events.push(
+                json!({"type":"friends.result","requestId":args["requestId"],
+                "operation":operation,"befriended":befriended}),
+            );
+        }
+        Ok(events)
+    }
+
+    async fn befriend(
+        &self,
+        credentials: &Credentials,
+        typed: &str,
+        user: &str,
+    ) -> Result<Befriended> {
+        let (handle, root) = match parse_invite(typed) {
+            Some((handle, root)) => (handle, Some(root)),
+            None => (typed.trim().to_owned(), None),
+        };
+        let (list, _) = self.sync_friends(credentials).await?;
+        if let Some(root) = root
+            && list
+                .by_handle(&handle)
+                .and_then(|(_, friend)| friend.root())
+                .is_some_and(|known| known != root)
+        {
+            return Err(Error::Trust(text!(
+                "This invite is for another identity than the one that Kodosi has for this friend."
+            )));
+        }
+        let (_, requests) = self.friend_directory(credentials).await?;
+        let asked = requests["incoming"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|person| person.get("userId").and_then(Value::as_str) == Some(user))
+            .map(|person| wire::text(person, "handle"))
+            .transpose()?;
+        if let Some(asked) = asked {
+            self.keep_friend(credentials, user, asked, root).await?;
+            self.friend_request(credentials, "accept", asked).await?;
+            return Ok(Befriended::Accepted);
+        }
+        let _response: Value = self
+            .inner
+            .http
+            .device(
+                Method::POST,
+                "api/friends/requests",
+                credentials,
+                Some(json!({"userId":user})),
+            )
+            .await?;
+        self.keep_friend(credentials, user, &handle, root).await?;
+        Ok(Befriended::Requested)
+    }
+
+    async fn keep_friend(
+        &self,
+        credentials: &Credentials,
+        user: &str,
+        handle: &str,
+        root: Option<Root>,
+    ) -> Result<()> {
+        self.change_friends(credentials, |list| {
+            let mut friend = list.friends.get(user).cloned().unwrap_or_else(|| Friend {
+                handle: handle.to_ascii_lowercase(),
+                root: None,
+                verified: false,
+            });
+            if let Some(root) = root {
+                friend.root = Some(hex(&root));
+                friend.verified = true;
+            }
+            list.friends.insert(user.to_owned(), friend.clone()) != Some(friend)
+        })
+        .await
+        .map(drop)
     }
 }
 
-/// A session is shared only with friends of the signed list whose identity did not change.
 pub(crate) fn shareable(
     list: &FriendList,
     changed: &BTreeSet<String>,

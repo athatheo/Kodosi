@@ -15,50 +15,42 @@ use uuid::Uuid;
 
 use super::context::{Contexts, LocalMachine, TerminalContext};
 use super::emulator::{SessionTerminalHandle, TerminalEffect};
-use super::picture::{self, Picture};
 use super::status::ProgramStatusRecords;
 use super::subscribers::{MAX_RAW_BYTES, Subscribers};
 use super::title::titles_look_same;
 use super::{
-    BlockedKind, CellPixels, ChatAgent, ControlFrame, DataFrame, NO_AGENT, ProgramState,
+    AgentRuns, BlockedKind, CellPixels, ChatAgent, ControlFrame, DataFrame, NO_AGENT, ProgramState,
     SessionChange, Subscription, TYPING, TerminalFace, TerminalLook, TerminalPixelGeometry,
     TerminalSize, agent_asks, someone_typing,
 };
+use super::{Paste, SentFile};
 use crate::{
     Error, Result,
     canvas::{Canvas, CanvasHandle},
     chat::{ChatHandle, SessionChat},
-    network::{CheckpointCut, HostPicture, HostRequest, PublishedFrame, TerminalControl},
+    network::{CheckpointCut, FileUse, HostFile, HostRequest, PublishedFrame, TerminalControl},
     text::Text,
 };
 
 const COMMAND_CAPACITY: usize = 64;
 const MAX_PENDING_BYTES: usize = 4 * 1024 * 1024;
-/// The output of one read goes to the views as one frame.
 const READ_BYTES: usize = MAX_RAW_BYTES;
-/// A PTY hands a program's write over in pieces, and a view that drew between two of them would
-/// show half of a redraw. So the next piece is awaited this long, and the whole rest of the write
-/// at most `REST_OF_WRITE`, before the views get what came.
 const NEXT_PIECE: Duration = Duration::from_millis(1);
 const REST_OF_WRITE: Duration = Duration::from_millis(4);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 const START_PATIENCE: Duration = Duration::from_secs(3);
 const START_LIMIT: Duration = Duration::from_secs(15);
-/// Windows shows no sign that its shell reads keys, so a typed line may still wait there behind
-/// a slow profile.
+/// Windows shells show no sign of reading keys, so a typed line can wait behind a slow profile.
 const LINE_STARTS_WITHIN: Duration = if kodosi_pty::CONSOLE_HOST {
     Duration::from_secs(15)
 } else {
     Duration::from_secs(2)
 };
 const PROMPT_QUIET: Duration = Duration::from_millis(300);
-/// The time that the program of a line that Kodosi typed takes to start, so its agent shows then
-/// and not only at the next look of each second.
 const PROGRAM_STARTS: Duration = Duration::from_millis(200);
 const BUSY_UPKEEP: Duration = Duration::from_millis(20);
 const IDLE_UPKEEP: Duration = Duration::from_millis(250);
-const BUSY_AFTER_OUTPUT: Duration = Duration::from_secs(1);
 
 type Completion = Option<std::result::Result<(), Text>>;
 
@@ -77,8 +69,8 @@ enum Request {
         connection: Uuid,
         write: PendingWrite,
     },
-    Picture {
-        picture: Picture,
+    Paste {
+        paste: Paste,
         reply: oneshot::Sender<Result<()>>,
     },
     Send {
@@ -167,10 +159,11 @@ impl TerminalSession {
         canvas: CanvasHandle,
         chat: SessionChat,
         host_look: watch::Receiver<TerminalLook>,
-        pictures: PathBuf,
+        files: PathBuf,
         changes: mpsc::Sender<SessionChange>,
     ) -> Result<Self> {
         let clear_line = clear_line_keys(&program);
+        let shell = crate::agents::shell_name(&program);
         let launch_directory = directory.clone();
         canvas.moved_to(directory.clone());
         let SessionChat {
@@ -252,6 +245,7 @@ impl TerminalSession {
             account: None,
             agent: RunningAgent::default(),
             clear_line,
+            shell,
             start: None,
             typed_line: None,
             output_at: None,
@@ -273,11 +267,11 @@ impl TerminalSession {
             canvas_due: false,
             screen_available,
             chat_linked: chat.linked(),
-            published_chat: (None, 0),
+            published_chat: (None, 0, None),
             chat,
             host_look,
             look,
-            pictures,
+            files,
             saving: JoinSet::new(),
             stopped: false,
             rested: false,
@@ -337,12 +331,9 @@ impl TerminalSession {
         await_reply(admission, response)
     }
 
-    pub(crate) fn paste_picture(
-        &self,
-        picture: Picture,
-    ) -> impl Future<Output = Result<()>> + Send + use<> {
+    pub(crate) fn paste(&self, paste: Paste) -> impl Future<Output = Result<()>> + Send + use<> {
         let (reply, response) = oneshot::channel();
-        await_reply(self.send(Request::Picture { picture, reply }), response)
+        await_reply(self.send(Request::Paste { paste, reply }), response)
     }
 
     pub(crate) fn send_input(
@@ -380,7 +371,6 @@ impl TerminalSession {
         await_reply(self.send(Request::Read { history, reply }), response)
     }
 
-    /// Leaves the alternate screen, so ask only when the terminal stops.
     pub(crate) fn primary_history(&self) -> impl Future<Output = Result<Vec<u8>>> + Send + use<> {
         let (reply, response) = oneshot::channel();
         await_reply(self.send(Request::PrimaryHistory(reply)), response)
@@ -454,8 +444,6 @@ impl TerminalSession {
         self.send(Request::Pending(pending))
     }
 
-    /// The agent stopped in the middle of a task, so the apps offer to let it go on until it
-    /// works again, someone types or it exits.
     pub(crate) fn offer_continue(&self) -> Result<()> {
         self.send(Request::OfferContinue)
     }
@@ -673,12 +661,10 @@ fn command_path() -> Option<String> {
     )
 }
 
-/// This computer's screen is the owner's alone, also in a terminal shared with friends.
 fn not_the_owner() -> Text {
     text!("Only the devices of this computer's owner watch its screen.")
 }
 
-/// A pipe of a terminal: its chat, or the shared browser, the screen or a document of its canvas.
 pub(crate) async fn pipe(
     canvas: &CanvasHandle,
     chat: &ChatHandle,
@@ -750,8 +736,6 @@ fn path_with_command(path: &std::ffi::OsStr, folder: &Path) -> Option<String> {
         .ok()
 }
 
-/// `PowerShell` and `cmd` cancel a line with Ctrl+C; Unix line editors clear it
-/// with Ctrl+E, Ctrl+U.
 fn clear_line_keys(shell: &Path) -> &'static str {
     let stem = shell
         .file_stem()
@@ -798,6 +782,7 @@ struct LocalActor {
     account: Option<u8>,
     agent: RunningAgent,
     clear_line: &'static str,
+    shell: String,
     start: Option<StartLine>,
     typed_line: Option<TypedLine>,
     output_at: Option<tokio::time::Instant>,
@@ -816,21 +801,16 @@ struct LocalActor {
     published_context: Option<TerminalContext>,
     canvas: CanvasHandle,
     canvas_state: watch::Receiver<Canvas>,
-    /// A canvas change that the viewers did not get yet. Waiting for a change marks it as seen in
-    /// `canvas_state`, so this keeps it until the next upkeep publishes it.
     canvas_due: bool,
-    /// Whether this computer can share its screen, which the metadata tells the viewers.
     screen_available: watch::Receiver<bool>,
     chat: ChatHandle,
     chat_linked: watch::Receiver<Option<ChatAgent>>,
-    published_chat: (Option<TerminalFace>, u8),
+    published_chat: (Option<TerminalFace>, u8, Option<AgentRuns>),
     host_look: watch::Receiver<TerminalLook>,
     look: TerminalLook,
-    pictures: PathBuf,
-    saving: JoinSet<SavedPicture>,
-    /// The agent stopped in the middle of a task when the last host stopped.
+    files: PathBuf,
+    saving: JoinSet<SavedFile>,
     stopped: bool,
-    /// The agent rested since it came back, so work it reports now is new work.
     rested: bool,
     branch_changes: Option<crate::worktree::WorktreeChanges>,
     metadata_dirty: bool,
@@ -838,10 +818,10 @@ struct LocalActor {
     next_refresh: tokio::time::Instant,
 }
 
-/// A picture of a view on another computer is pasted only while that view may type.
-struct SavedPicture {
+struct SavedFile {
     authorization: Option<CancellationToken>,
-    path: Result<PathBuf>,
+    path: Result<Option<PathBuf>>,
+    following: bool,
     completion: InputCompletion,
 }
 
@@ -943,10 +923,8 @@ impl LocalActor {
         }
     }
 
-    /// Where the agent that reports to the chat works. An agent of the chat waits for its sign-in
-    /// in the terminal, where its own steps ask the person.
     fn face(&self) -> Option<TerminalFace> {
-        let face = (*self.chat_linked.borrow())?.face;
+        let face = self.chat_linked.borrow().as_ref()?.face;
         let signs_in = face == TerminalFace::Chat
             && self
                 .status
@@ -960,14 +938,29 @@ impl LocalActor {
     }
 
     fn helpers(&self) -> u8 {
-        self.chat_linked.borrow().map_or(0, |agent| agent.helpers)
+        self.chat_linked
+            .borrow()
+            .as_ref()
+            .map_or(0, |agent| agent.helpers)
     }
 
     fn publish_chat(&mut self) {
         let (face, helpers) = (self.face(), self.helpers());
-        if (face, helpers) == self.published_chat {
+        let (published_face, published_helpers, published_runs) = &self.published_chat;
+        let same_runs = self
+            .chat_linked
+            .borrow()
+            .as_ref()
+            .and_then(|agent| agent.runs.as_ref())
+            == published_runs.as_ref();
+        if same_runs && (face, helpers) == (*published_face, *published_helpers) {
             return;
         }
+        let runs = self
+            .chat_linked
+            .borrow()
+            .as_ref()
+            .and_then(|agent| agent.runs.clone());
         self.metadata_dirty = true;
         if self
             .changes
@@ -975,10 +968,11 @@ impl LocalActor {
                 id: self.id,
                 face,
                 helpers,
+                runs: runs.clone(),
             })
             .is_ok()
         {
-            self.published_chat = (face, helpers);
+            self.published_chat = (face, helpers, runs);
         }
     }
 
@@ -1019,8 +1013,6 @@ impl LocalActor {
         }
     }
 
-    /// A wait, a finish or a failure that a program reports tells its person once, so the
-    /// program's own notification about it would tell them again.
     fn reports_wait(&self) -> bool {
         self.status_program
             .is_some_and(|program| self.pty.foreground_process_group() == Some(program))
@@ -1070,8 +1062,6 @@ impl LocalActor {
         }
     }
 
-    /// Keys of a person go after the start line, which the shell would otherwise read after
-    /// them on the same line.
     fn type_keys(&mut self, write: PendingWrite) {
         self.typed_at = Some(tokio::time::Instant::now());
         self.set_stopped(false);
@@ -1147,8 +1137,7 @@ impl LocalActor {
             .resize(size.rows(), size.cols(), width, height)
             .map_err(Error::from)
             .map_err(ResizeError::Rejected)?;
-        // Ghostty clears a prompt after it reflows it, when a long prompt line has become rows
-        // that its clear does not reach. A taller screen clears the prompt before the reflow.
+        // Ghostty's post-reflow prompt clear misses wrapped rows, so a taller screen clears it first.
         if size.cols() != self.size.cols()
             && self
                 .emulator
@@ -1244,9 +1233,6 @@ impl LocalActor {
         Ok(())
     }
 
-    /// A focus takes the size only as a person's act: a view that gives its focus back after its
-    /// connection came back takes none, and another device's runtime claims the size with the
-    /// resize of the view where its person acted.
     async fn focus_view(
         &mut self,
         controller: Controller,
@@ -1402,12 +1388,7 @@ impl LocalActor {
     }
 
     fn busy(&self) -> bool {
-        self.start.is_some()
-            || !self.queue.is_empty()
-            || self.subscribers.behind()
-            || self
-                .output_at
-                .is_some_and(|output| output.elapsed() < BUSY_AFTER_OUTPUT)
+        self.start.is_some() || !self.queue.is_empty() || self.subscribers.behind()
     }
 
     async fn maintain(&mut self) -> Option<Text> {
@@ -1534,8 +1515,6 @@ impl LocalActor {
         }
     }
 
-    /// `writer` is the process group in front of the terminal when the output came, which the
-    /// reports in it belong to: a program can end while the rest of its write is awaited.
     async fn apply_output(
         &mut self,
         bytes: Bytes,
@@ -1684,7 +1663,16 @@ impl LocalActor {
             .live_program()
             .and_then(|program| crate::agents::Agent::named(&program))
             .ok_or_else(|| Error::Invalid(crate::agents::NO_RUNNING_AGENT.to_owned()))?;
-        agent.live_lines(&change).map_err(Error::Invalid)?;
+        agent
+            .live_lines(
+                &change,
+                self.face(),
+                self.agent
+                    .settings
+                    .as_ref()
+                    .and_then(|settings| settings.permissions),
+            )
+            .map_err(Error::Invalid)?;
         self.changes
             .try_send(SessionChange::AgentChange {
                 id: self.id,
@@ -1743,8 +1731,24 @@ impl LocalActor {
             Request::Input { connection, write } => {
                 return self.accept_input(connection, write).await;
             }
-            Request::Picture { picture, reply } => {
-                self.save_picture(None, picture, InputCompletion::Local(reply));
+            Request::Paste {
+                paste: Paste::Picture(picture),
+                reply,
+            } => {
+                self.save_file(
+                    None,
+                    picture.into_file(),
+                    false,
+                    InputCompletion::Local(reply),
+                );
+            }
+            Request::Paste {
+                paste: Paste::Files(paths),
+                reply,
+            } => {
+                let text = super::paste_text(&self.shell, paths.iter().map(PathBuf::as_path));
+                self.paste_text(None, &text, InputCompletion::Local(reply))
+                    .await;
             }
             Request::Send { write, message } => self.accept_command_input(write, message),
             Request::Read { history, reply } => {
@@ -1994,31 +1998,70 @@ impl LocalActor {
                     .host_control(connection_id, authorization, control, reply)
                     .await;
             }
-            HostRequest::Picture {
+            HostRequest::File {
                 authorization,
-                picture,
+                file,
+                to,
+                following,
                 reply,
-                ..
-            } => match picture {
-                HostPicture::Whole(picture) => {
-                    self.save_picture(Some(authorization), picture, InputCompletion::Remote(reply));
-                }
-                HostPicture::Known { digest, format } => {
-                    let path = self.pictures.join(picture::name(&digest, format));
-                    if path.is_file() {
-                        self.paste_saved(SavedPicture {
-                            authorization: Some(authorization),
-                            path: Ok(path),
-                            completion: InputCompletion::Remote(reply),
-                        })
-                        .await;
-                    } else {
-                        drop(reply.send(Ok(serde_json::json!({"missing": true}))));
-                    }
-                }
-            },
+            } => self.host_file(authorization, file, to, following, reply),
         }
         None
+    }
+
+    fn host_file(
+        &mut self,
+        authorization: CancellationToken,
+        file: HostFile,
+        to: FileUse,
+        following: bool,
+        reply: oneshot::Sender<std::result::Result<serde_json::Value, Text>>,
+    ) {
+        if authorization.is_cancelled() {
+            drop(reply.send(Err(text!(
+                "This connection to the session is no longer authorized."
+            ))));
+            return;
+        }
+        match (file, to) {
+            (HostFile::Whole(file), FileUse::Paste) => {
+                self.save_file(
+                    Some(authorization),
+                    file,
+                    following,
+                    InputCompletion::Remote(reply),
+                );
+            }
+            (HostFile::Known { name, size, digest }, FileUse::Paste) => {
+                let folder = self.files.clone();
+                self.saving.spawn(async move {
+                    let path = tokio::task::spawn_blocking(move || {
+                        super::kept_file(&folder, &name, size, &digest)
+                    })
+                    .await
+                    .map_err(|error| Error::Other(format!("The file was not found: {error}")));
+                    SavedFile {
+                        authorization: Some(authorization),
+                        path,
+                        following,
+                        completion: InputCompletion::Remote(reply),
+                    }
+                });
+            }
+            (HostFile::Whole(file), FileUse::Canvas | FileUse::Page) => {
+                let canvas = self.canvas.clone();
+                tokio::spawn(async move {
+                    let attached = canvas
+                        .attach(file, to == FileUse::Page)
+                        .await
+                        .map(|key| serde_json::json!({ "key": key }));
+                    drop(reply.send(attached));
+                });
+            }
+            (HostFile::Known { .. }, FileUse::Canvas | FileUse::Page) => {
+                drop(reply.send(Ok(serde_json::json!({"missing": true}))));
+            }
+        }
     }
 
     fn document(
@@ -2045,48 +2088,69 @@ impl LocalActor {
         });
     }
 
-    fn save_picture(
+    fn save_file(
         &mut self,
         authorization: Option<CancellationToken>,
-        picture: Picture,
+        file: SentFile,
+        following: bool,
         completion: InputCompletion,
     ) {
-        let folder = self.pictures.clone();
+        let folder = self.files.clone();
         self.saving.spawn(async move {
-            let path = tokio::task::spawn_blocking(move || picture::save(&folder, &picture))
+            let path = tokio::task::spawn_blocking(move || super::keep_file(&folder, &file))
                 .await
-                .map_err(|error| Error::Other(format!("The picture was not saved: {error}")))
-                .and_then(|saved| saved);
-            SavedPicture {
+                .map_err(|error| Error::Other(format!("The file was not kept: {error}")))
+                .and_then(|kept| kept.map(Some));
+            SavedFile {
                 authorization,
                 path,
+                following,
                 completion,
             }
         });
     }
 
-    async fn paste_saved(&mut self, saved: SavedPicture) {
-        let SavedPicture {
+    async fn paste_saved(&mut self, saved: SavedFile) {
+        let SavedFile {
             authorization,
             path,
+            following,
             completion,
         } = saved;
-        let write = match path {
-            Ok(_)
-                if authorization
-                    .as_ref()
-                    .is_some_and(CancellationToken::is_cancelled) =>
-            {
-                Err(Error::Stale)
+        match path {
+            Ok(Some(path)) => {
+                let text = super::paste_text(&self.shell, [path.as_path()]);
+                let text = if following { format!(" {text}") } else { text };
+                self.paste_text(authorization, &text, completion).await;
             }
-            Ok(path) => self
-                .emulator
-                .paste(picture::paste_text(&path))
+            Ok(None) => match completion {
+                InputCompletion::Remote(reply) => {
+                    drop(reply.send(Ok(serde_json::json!({"missing": true}))));
+                }
+                InputCompletion::Local(reply) => drop(reply.send(Err(Error::NotFound))),
+            },
+            Err(error) => completion.send(Err(error)),
+        }
+    }
+
+    async fn paste_text(
+        &mut self,
+        authorization: Option<CancellationToken>,
+        text: &str,
+        completion: InputCompletion,
+    ) {
+        let write = if authorization
+            .as_ref()
+            .is_some_and(CancellationToken::is_cancelled)
+        {
+            Err(Error::Stale)
+        } else {
+            self.emulator
+                .paste(text.to_owned())
                 .await
                 .and_then(|bytes| {
                     PendingWrite::new(Bytes::from(bytes), &self.input_budget, authorization)
-                }),
-            Err(error) => Err(error),
+                })
         };
         match write {
             Ok(mut write) => {
@@ -2097,7 +2161,6 @@ impl LocalActor {
         }
     }
 
-    /// Whether a connection comes from a device of this computer's owner.
     fn owns(&self, connection_id: Uuid) -> bool {
         self.owner.is_some() && self.viewers.get(&connection_id) == self.owner.as_ref()
     }
@@ -2301,8 +2364,6 @@ impl LocalActor {
                     false
                 },
                 Some(saved) = self.saving.join_next(), if !self.saving.is_empty() => { if let Ok(saved) = saved { self.paste_saved(saved).await; } false }
-                // A person waits for what they asked the canvas to show, so a change brings the
-                // next upkeep at the busy pace, not the idle one.
                 changed = self.canvas_state.changed(), if canvas_open => { if changed.is_ok() { self.canvas_due = true; } else { canvas_open = false; } false }
                 transfer = self.reader.transfer(&mut buffer, input.as_deref()) => match transfer {
                     Ok(Transfer::Read(0)) => break text!("The session ended."),
@@ -2371,8 +2432,6 @@ impl LocalActor {
         drop(self.emulator.shutdown().await);
         drop(self.pty);
         self.saving.abort_all();
-        let pictures = self.pictures.clone();
-        drop(tokio::task::spawn_blocking(move || std::fs::remove_dir_all(pictures)).await);
         self.completed.send_replace(Some(completion));
         drop(
             self.changes

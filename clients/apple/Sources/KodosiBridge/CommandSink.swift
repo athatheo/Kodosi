@@ -5,7 +5,6 @@ import Synchronization
 @MainActor
 public final class CommandSink {
     public typealias DispatchCompletion = @MainActor (Int32?) -> Void
-    /// Must be thread-safe because browser pipes send commands from their background reader task.
     public typealias Transport = @Sendable (Data) -> Int32?
 
     public enum Delivery: Equatable, Sendable {
@@ -33,8 +32,6 @@ public final class CommandSink {
 
     private nonisolated let line = Mutex(Line())
     private var pending: [String: Pending] = [:]
-    /// Cancelled or timed-out requests whose late replies should be swallowed instead of routed
-    /// to app-level error handling.
     private var abandoned: [Abandoned] = []
     public var onFailure: ((String) -> Void)?
 
@@ -174,8 +171,6 @@ public final class CommandSink {
         }
     }
 
-    /// Fails all in-flight requests after dropped runtime events; late replies are ignored via
-    /// `abandoned`.
     public func abandonPending() {
         let waiting = pending
         pending.removeAll()
@@ -206,8 +201,6 @@ public final class CommandSink {
         result == Int32(KODOSI_FFI_OK)
     }
 
-    /// Pass `returning: true` when focus is restored by app activation or reconnect rather than
-    /// user interaction, so the host does not resize the terminal to this client.
     public func sendTerminalFocus(sessionId: String, clientId: String, subscriptionGeneration: UInt64, requestId: String,
                                   expectedRuntimeIncarnationId: String, returning: Bool = false) -> Int32?
     {

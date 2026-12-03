@@ -34,7 +34,6 @@ struct Content {
     sequence: u64,
     messages: BTreeMap<u64, projects::Message>,
     replacements: BTreeMap<u64, projects::Message>,
-    /// `(message_id, author_id)` for older messages that clients received outside of `messages`.
     shown_older: BTreeMap<u64, (String, String)>,
     tasks: BTreeMap<String, projects::Task>,
     repositories: BTreeMap<String, projects::Repository>,
@@ -89,7 +88,6 @@ struct RecipientKey {
     public_key: String,
     signature: String,
 }
-/// A member of a project as the server lists the members to each of them.
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ProjectMember {
@@ -112,8 +110,6 @@ struct Standing {
 }
 
 impl ContentPage {
-    /// The sequence that a read starting after `after` has covered; the next read continues
-    /// after it.
     fn read_through(&self, after: u64) -> Result<u64> {
         let last = self.items.last().map(|item| item.sequence);
         if self.has_more {
@@ -164,7 +160,6 @@ impl ProjectCache {
             .try_for_each(|item| content.take(cached, project, item, &credentials.user_id))
     }
 
-    /// Returns `true` if `cleared_position` advanced.
     fn merge(
         &mut self,
         credentials: &Credentials,
@@ -319,10 +314,6 @@ impl Content {
         Ok(())
     }
 
-    /// Messages are immutable except for deletion (preventing the server from resurrecting deleted
-    /// text), and a deletion applies only if both ID and author match because server-assigned
-    /// positions are unsigned. `messages` is kept contiguous, so deletions of older messages emit
-    /// replacements only for clients that already received them.
     fn keep(&mut self, message: projects::Message) {
         let position = message.position;
         if position <= self.cleared_position {
@@ -965,8 +956,6 @@ impl BackendClient {
         Ok((path, heads))
     }
 
-    /// Rejects histories that fork from or roll back the saved head. If an in-memory cache already
-    /// holds a newer continuation of this history (from a concurrent fetch), returns that instead.
     async fn remember_project(
         &self,
         credentials: &Credentials,
@@ -1054,8 +1043,6 @@ impl BackendClient {
         .ok_or_else(|| invalid("The project membership did not change."))
     }
 
-    /// Pins a state this device signed and the server accepted, preventing rollback to the prior
-    /// state.
     pub(super) async fn apply_own_state(
         &self,
         credentials: &Credentials,
@@ -1314,8 +1301,6 @@ impl BackendClient {
             .any(|state| state.hash == hash))
     }
 
-    /// The people of the newest key state of a project that this device verified, as hosts admit
-    /// them, or nothing when this account is not one of them.
     pub(crate) async fn verified_members(&self, project: Uuid) -> Result<Option<BTreeSet<String>>> {
         let credentials = self.credentials()?;
         Ok(self

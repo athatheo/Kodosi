@@ -114,3 +114,20 @@ private func expectNoWake(_ runtime: FeedRuntime) async {
     runtime.feed.hide(from: next)
     #expect(player == nil)
 }
+
+@MainActor
+@Test func `a file for the canvas goes to the session's folder in one request by its path, and the canvas shows it`() async throws {
+    let runtime = FeedRuntime()
+    let plan = FileManager.default.temporaryDirectory.appending(path: "plan-\(UUID().uuidString).md")
+    try Data(count: 300 * 1024).write(to: plan)
+    defer { try? FileManager.default.removeItem(at: plan) }
+
+    let adding = Task { try await runtime.store.attach(plan, in: FeedRuntime.terminalId) }
+    let asked = try await runtime.attach(as: "/work/plan.md")
+    try await adding.value
+
+    #expect(asked["path"] as? String == plan.path)
+    #expect(asked["page"] as? Bool == false)
+    #expect(runtime.unanswered() == 0)
+    #expect(runtime.store.picks[FeedRuntime.terminalId] == "/work/plan.md")
+}

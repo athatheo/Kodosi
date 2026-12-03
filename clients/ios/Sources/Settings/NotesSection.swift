@@ -1,27 +1,8 @@
 import KodosiDesign
 import SwiftUI
 
-/// The way to My notes on a wide screen. A narrow bar lists My notes with its places.
-struct NotesSection: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        ListGroup {
-            Button { model.notes.raise(.desk) } label: {
-                ListRow(String(localized: "My notes"), symbol: .notes, tint: TileTint.amber) {
-                    Disclosure()
-                }
-            }
-            .buttonStyle(ListRowButtonStyle())
-            .accessibilityIdentifier("settings.notes")
-        }
-    }
-}
-
-/// My notes as a place of the bar. The page comes up when the person enters the place and goes down when they leave.
 struct NotesPlace: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
 
     private var notes: MyNotes {
         model.notes
@@ -29,19 +10,31 @@ struct NotesPlace: View {
 
     var body: some View {
         ZStack {
-            theme.colors.lifted.ignoresSafeArea()
-            if notes.inSight, notes.frame == .fill {
+            NotesGround().ignoresSafeArea()
+            if notes.raised {
                 NotesView(notes: notes)
             }
         }
-        .onAppear { notes.raise(.fill) }
+        .onAppear { notes.raise() }
         .onDisappear { notes.lower() }
     }
 }
 
+struct NotesKey: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.notes.notebook != nil {
+            Button { model.notes.raise() } label: {
+                Label("My notes", icon: .notes)
+            }
+            .buttonStyle(.kodosi(.ghost, size: .small))
+            .accessibilityIdentifier("launch.notes")
+        }
+    }
+}
+
 extension View {
-    /// Shows My notes over the app when the person raises them: a page on its desk, or a sheet where `sheet` is true.
-    /// The notes that are a place of the bar need no sheet.
     func myNotes(sheet: Bool) -> some View {
         modifier(NotesPresentation(sheet: sheet))
     }
@@ -50,8 +43,9 @@ extension View {
 private struct NotesPresentation: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    @State private var onDesk = false
     let sheet: Bool
+    /// A sheet that is up stays up when the sign-in comes back and the app gets its bar.
+    @State private var up = false
 
     private var notes: MyNotes {
         model.notes
@@ -59,7 +53,7 @@ private struct NotesPresentation: ViewModifier {
 
     private var inSheet: Binding<Bool> {
         Binding(
-            get: { sheet && notes.raised && notes.frame == .fill },
+            get: { up && notes.raised },
             set: { shown in
                 if !shown {
                     notes.lower()
@@ -76,12 +70,8 @@ private struct NotesPresentation: ViewModifier {
                     .presentationDragIndicator(.visible)
                     .kodosiSheet(fill: theme.colors.lifted)
             }
-            .fullScreenCover(isPresented: $onDesk, onDismiss: { notes.lower() }) {
-                NotesDesk(notes: notes).presentationBackground(.clear)
-            }
-            // The page rises and falls by itself, so the cover comes and goes without its own motion.
-            .onChange(of: notes.inSight && notes.frame == .desk, initial: true) { _, shown in
-                withTransaction(\.disablesAnimations, true) { onDesk = shown }
+            .onChange(of: notes.raised, initial: true) { _, raised in
+                up = raised && sheet
             }
     }
 }

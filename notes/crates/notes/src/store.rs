@@ -1,5 +1,3 @@
-//! The notebook as stored on this device: one file per unit, all in one folder.
-
 use std::{
     collections::BTreeMap,
     fs, io,
@@ -10,9 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::book::Unit;
 
-/// This device's replica of one unit. `version` and `base` are the state the devices last agreed
-/// on, and `local` is what the person sees. `base` is `None` when no such state exists yet, or
-/// when `local` equals it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Replica {
     pub(crate) version: u64,
@@ -20,8 +15,6 @@ pub(crate) struct Replica {
     pub(crate) base: Option<Unit>,
     pub(crate) local: Unit,
     pub(crate) dirty: bool,
-    /// Pushes from this device whose outcome is unknown: it never learned whether the others
-    /// accepted them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) unanswered: Vec<Unit>,
 }
@@ -56,7 +49,6 @@ impl Store {
             let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
                 continue;
             };
-            // A save that stopped before its rename never happened.
             if path.extension().is_some_and(|kind| kind == FRESH) {
                 drop(fs::remove_file(&path));
                 continue;
@@ -64,8 +56,6 @@ impl Store {
             let Some(name) = name.strip_suffix(".json") else {
                 continue;
             };
-            // An unreadable file is treated as a unit this device never had: either the other
-            // devices still have it, or the person writes it again.
             if let Ok(bytes) = fs::read(&path)
                 && let Ok(replica) = serde_json::from_slice::<Replica>(&bytes)
             {
@@ -80,8 +70,6 @@ impl Store {
         ))
     }
 
-    /// Replaces the file of a unit. The new file is on disk before it takes the old one's place, so
-    /// that a power loss leaves one of the two, never a file half written.
     pub(crate) fn keep(&self, name: &str, replica: &Replica) -> io::Result<()> {
         let file = self
             .folder
@@ -94,6 +82,13 @@ impl Store {
         }
         kept?;
         sync_folder(&self.folder)
+    }
+
+    pub(crate) fn forget(&self, name: &str) -> io::Result<()> {
+        fs::remove_file(
+            self.folder
+                .join(format!("{}.json", name.replacen(':', "-", 1))),
+        )
     }
 }
 
@@ -109,8 +104,6 @@ fn write_synced(path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.sync_all()
 }
 
-/// Makes the renames in a folder last. Windows journals renames and cannot open a folder to sync
-/// it.
 fn sync_folder(folder: &Path) -> io::Result<()> {
     if cfg!(unix) {
         fs::File::open(folder)?.sync_all()

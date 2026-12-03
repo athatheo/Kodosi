@@ -10,13 +10,6 @@ use super::{
 };
 
 thread_local! {
-    #[cfg_attr(
-        target_os = "android",
-        expect(
-            clippy::missing_const_for_thread_local,
-            reason = "Clippy flags an initializer that is already const where std keeps thread locals with the OS (rust-clippy#17566)"
-        )
-    )]
     static CALLBACK_GATES: RefCell<Vec<*const Gate>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -60,7 +53,6 @@ impl Gate {
     pub(super) fn close(&self) {
         lock(&self.state).closed = true;
     }
-    /// Closed, and no call runs any more.
     pub(super) fn is_done(&self) -> bool {
         let state = lock(&self.state);
         state.closed && state.active == 0

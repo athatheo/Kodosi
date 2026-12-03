@@ -5,7 +5,6 @@ use tokio::sync::watch;
 use super::saver::Saver;
 use crate::terminal::TerminalLook;
 
-/// Persists the last terminal color scheme set by the desktop app for headless host runs.
 pub(super) struct HostLook {
     look: watch::Sender<TerminalLook>,
     saver: Saver,

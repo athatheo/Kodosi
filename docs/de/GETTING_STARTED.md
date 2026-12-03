@@ -51,14 +51,18 @@ Kurzbefehle** anpassen:
 - Standardmäßig starten Agents ohne Einschränkungen, sodass sie Dateien bearbeiten und Befehle
   ausführen können, ohne nachzufragen. Eine Ausnahme ist Antigravity CLI: Es startet im eigenen
   Auto-Modus, der vor nicht umkehrbaren Aktionen weiterhin nachfragt. Soll ein Agent vorher um
-  Erlaubnis fragen, wähle **Fragen** unter **Mehr** (nach der Modellauswahl).
+  Erlaubnis fragen, wähle **Fragen** unter **Mehr** (nach der Modellauswahl). Mit **Auto** genehmigt
+  die eigene Sicherheitsprüfung des Agents, was sicher ist, und fragt dich bei allem anderen.
 - Unter **Mehr** legst du außerdem die Ausführlichkeit der Ausgabe für Claude Code, Codex, Copilot
-  CLI und Antigravity CLI fest (standardmäßig **Knapp**). Da Copilot CLI die Ausführlichkeit nur
-  aus seinen gespeicherten Einstellungen liest, passt Kodosi die Konfiguration von Copilot
-  vorübergehend an, solange Copilot CLI im Modus **Knapp** läuft, und stellt sie danach wieder her.
+  CLI und Antigravity CLI im Terminal fest (standardmäßig **Knapp**). Da Copilot CLI die
+  Ausführlichkeit nur aus seinen gespeicherten Einstellungen liest, passt Kodosi die Konfiguration
+  von Copilot vorübergehend an, solange Copilot CLI im Modus **Knapp** läuft, und stellt sie danach
+  wieder her.
 - Claude Code und Codex bieten einen Schnellmodus (schnellere Antworten zu höheren Kosten), der
   neben der Auswahl für Modell und Denkaufwand umgeschaltet wird. Der Schnellmodus gilt nur für
   diesen einen Start und ist beim nächsten Mal wieder ausgeschaltet.
+- Für Modelle von Copilot CLI mit einem längeren Kontextfenster wählst du es, wenn du eine Session
+  startest. Ein längeres Fenster kostet oft mehr; **Auto** behält die Wahl von Copilot bei.
 
 ### Konten und Wechsel im laufenden Betrieb
 
@@ -66,10 +70,14 @@ Kurzbefehle** anpassen:
   Beispiel `~/.claude-work`. Kodosi erkennt auch Konten, die über Shell-Aliase eingerichtet sind,
   etwa `alias cw='CLAUDE_CONFIG_DIR=~/.claude-work claude'`.
 - Während ein Agent läuft, kannst du über den Aktionen-Button (zwei Regler) in der Kopfzeile ohne
-  Neustart das Modell, den Denkaufwand, den Schnellmodus und (bei unterstützten Agents) die
-  Berechtigungen wechseln. Kodosi sendet dafür den eigenen Slash-Befehl des Agents, sobald der
-  laufende Schritt abgeschlossen ist. Beachte, dass Claude Code Änderungen an Modell, Denkaufwand
-  und Schnellmodus auch für künftige Unterhaltungen speichert.
+  Neustart das Modell, den Denkaufwand, das Kontextfenster, den Schnellmodus und (bei unterstützten
+  Agents) die Berechtigungen wechseln. Kodosi sendet dafür den eigenen Slash-Befehl des Agents,
+  sobald der laufende Schritt abgeschlossen ist; Copilot CLI ändert seinen Denkaufwand und sein
+  Kontextfenster über seinen Chat. Beachte, dass Claude Code Änderungen an Modell, Denkaufwand und
+  Schnellmodus auch für künftige Unterhaltungen speichert.
+- Wenn du eine Session umbenennst, benennen Claude Code und Copilot CLI auch ihre Unterhaltung um,
+  und in einer Session, die du benannt hast, starten sie gleich mit deren Namen, damit ihre eigenen
+  Unterhaltungslisten dazu passen.
 
 ### Links, Bilder, Worktrees und Designs
 
@@ -86,6 +94,11 @@ auf dem die Session läuft, und fügt den Dateipfad ein, sodass der Agent sie an
 entfernten Sessions wird dabei der Übertragungsfortschritt angezeigt. Die eigene
 Einfüge-Tastenkombination eines Agents (etwa Strg+V in Claude Code) liest weiterhin die
 Zwischenablage des Computers, auf dem der Agent läuft.
+
+Um einem Agent eine andere Datei zu geben, ziehe sie auf das Terminal oder füge eine kopierte Datei
+ein. In einer Session auf deinem eigenen Computer tippt Kodosi den Pfad der Datei; in einer Session
+auf einem anderen Computer sendet Kodosi die Datei zuerst dorthin, bis 32 MB pro Datei, und tippt
+den Pfad der Kopie, die die Session behält, bis sie geschlossen wird.
 
 Um einem Agent eine eigene Kopie eines Git-Repositorys zu geben, fahre in der Seitenleiste über den
 Repository-Ordner, klicke auf den Branch-Button und gib einen Branch-Namen ein. Kodosi öffnet die
@@ -104,13 +117,18 @@ unter **Einstellungen › Terminal**.
 
 ### Meine Notizen
 
-Wenn du angemeldet bist, öffnest du mit ⌘P oder über **Meine Notizen** im Menü neben deinem Konto
-dein eigenes Notizbuch über dem Fenster. Auf einem Smartphone hat es ein eigenes Symbol in der
-Leiste; unter **Einstellungen › Neben Sessions** wählst du, welche Orte dort ein Symbol haben und
-in welcher Reihenfolge. Auf einem iPad oder Android-Tablet ist es die erste Zeile in den
-**Einstellungen**. Deine Notizen gehören nur dir: Sie sind Ende-zu-Ende-verschlüsselt, bleiben auf
-deinen Geräten synchron, und niemand, mit dem du eine Session oder ein Projekt teilst, kann sie
-sehen.
+Mit ⌘P oder über **Meine Notizen** im Menü neben deinem Konto öffnest du dein eigenes Notizbuch
+in einem eigenen Fenster. Es bleibt neben deinen Sessions offen, bis du es
+schließt, und auf einem Mac oder Windows-Computer hält die Stecknadel oben im Fenster es über deinen
+anderen Fenstern. Auf einem Smartphone hat es ein eigenes Symbol in der Leiste; unter
+**Einstellungen › Neben Sessions** wählst du, welche Orte dort ein Symbol haben und in welcher
+Reihenfolge. Auf einem iPad oder Android-Tablet ist es einer der Tabs. Deine Notizen gehören nur
+dir: Sie sind Ende-zu-Ende-verschlüsselt, bleiben auf deinen Geräten synchron, und niemand, mit dem
+du eine Session oder ein Projekt teilst, kann sie sehen.
+
+Ein Computer hat sein Notizbuch schon, bevor du dich anmeldest, und was du dort schreibst, kommt bei
+der Anmeldung zu deinem Konto. Deine Notizen öffnen sich auch ohne Verbindung und nach dem Abmelden:
+Sie bleiben auf dem Gerät und werden wieder synchronisiert, sobald du angemeldet bist.
 
 - **Tage** hat für jeden Tag eine Seite. Schreib in die erste Zeile, wofür der Tag da ist, und
   darunter deine Aufgaben; mit der Wochenleiste unten wechselst du zwischen den Tagen. Offene
@@ -124,17 +142,19 @@ sehen.
   sie.
 - Auf einer **Prompts**-Seite schreibst du einen Namen und darunter den Prompt, mit einer Leerzeile
   zwischen den Prompts. Klicke auf die Kopieren-Taste neben einem Namen oder drücke ⌘C (Strg+C),
-  wenn nichts ausgewählt ist, um den Prompt zu kopieren. Das Notizbuch schließt sich, damit du ihn
-  direkt in die Session einfügen kannst.
+  wenn nichts ausgewählt ist, um den Prompt zu kopieren. Auf einem Computer bleibt das Notizbuch
+  offen; auf einem Smartphone oder Tablet macht es Platz für Sessions, damit du den Prompt direkt in
+  eine Session einfügen kannst.
 - Auf dem iPad und auf Android-Tablets schreibst du mit einem Stift in den leeren Teil einer Seite.
 
 ### Schließen, Beenden und macOS-Berechtigungen
 
-Jede Session ist eine echte Shell auf ihrem Host-Computer. **Minimieren** blendet eine Session
-aus, lässt sie aber weiterlaufen; **Schließen** beendet die Shell samt ihren Kindprozessen. Wenn du
-das App-Fenster schließt, laufen Kodosi und deine Sessions in der Menüleiste oder im Infobereich
-weiter (außer auf Linux-Desktops ohne Infobereich, wo das Schließen des Fensters Kodosi beendet).
-Das Verhalten beim Schließen des Fensters kannst du in den **Einstellungen** ändern.
+Jede Session ist eine echte Shell auf ihrem Host-Computer. **Minimieren** blendet eine Session aus,
+lässt sie aber weiterlaufen; **Schließen** beendet die Shell samt ihren Kindprozessen. Wenn du das
+App-Fenster schließt, laufen Kodosi und deine Sessions in der Menüleiste oder im Infobereich weiter
+(außer auf Linux-Desktops ohne Infobereich, wo das Schließen des Fensters Kodosi beendet). Wenn du
+es zum ersten Mal schließt, während Sessions laufen, fragt Kodosi, ob es weiterlaufen oder sich
+beenden soll. Das Verhalten beim Schließen des Fensters kannst du in den **Einstellungen** ändern.
 
 Wenn du Kodosi beendest, werden deine Sessions gestoppt, und Kodosi speichert ihren
 Bildschirminhalt lokal auf deinem Computer (niemals auf dem Server). Beim nächsten Start öffnet
@@ -196,12 +216,28 @@ Antwort-Buttons. Du kannst direkt im Chat antworten oder den Agent stoppen; gibs
 Rückfrage eigenen Text ein, erfährt der Agent, was er stattdessen tun soll. Alles, was du im Chat
 machst, passiert zugleich im zugrunde liegenden Terminal.
 
-Um Bilder mit deiner Nachricht zu senden, füge sie in das Nachrichtenfeld ein, ziehe sie auf den
-Chat oder wähle sie auf dem iPhone, iPad und Android mit der Bild-Taste aus. Kodosi komprimiert sie
-vor dem Senden. Die Kopieren-Taste unter der Antwort, mit der ein Schritt endet, kopiert diese
-Antwort so, wie sie geschrieben ist; auf einem Computer erscheint dieselbe Taste neben einer deiner
-Nachrichten, wenn du mit dem Zeiger darauf zeigst. Auf einem Smartphone oder Tablet hältst du eine
-Nachricht gedrückt, auch eine, die noch auf den Agent wartet, um sie zu kopieren.
+Auf einem Mac oder einem Linux-Computer kann sich Antigravity CLI statt in seiner eigenen App im
+Terminal im Chat öffnen. Im Chat arbeitet es in einem eigenen Gespräch, das nur dort zu sehen ist,
+und es meldet sich mit seinen eigenen Schritten im Terminal an.
+
+Wenn du einen dieser Agents zum ersten Mal startest, fragt Kodosi, ob er in seinem Terminal oder in
+seinem Chat geöffnet wird. Lass **Für alle Agents als Standard verwenden** angehakt, um deine
+Antwort zu behalten. Ändern kannst du sie später unter **Öffnet in**, wenn du eine Session startest,
+auf einem Computer unter **Einstellungen › Agents** oder auf einem Smartphone oder Tablet in den
+Einstellungen unter **Agents öffnen in**.
+
+Um Bilder oder andere Dateien mit deiner Nachricht zu senden, füge sie in das Nachrichtenfeld ein,
+ziehe sie auf den Chat oder wähle sie auf dem iPhone, iPad und Android mit der Anhängen-Taste aus.
+Kodosi komprimiert Bilder vor dem Senden und sendet andere Dateien unverändert. Die Kopieren-Taste
+unter der Antwort, mit der ein Schritt endet, kopiert diese Antwort so, wie sie geschrieben ist; auf
+einem Computer erscheint dieselbe Taste neben einer deiner Nachrichten, wenn du mit dem Zeiger
+darauf zeigst. Auf einem Smartphone oder Tablet hältst du eine Nachricht gedrückt, auch eine, die
+noch auf den Agent wartet, um sie zu kopieren.
+
+Der Chat zeigt die Bilder selbst: deine, die in das Terminal des Agents eingefügten, die ein
+Werkzeug dem Agent gegeben hat, in diesem Schritt, und die, die der Agent zeichnet, für sich. Klicke
+oder tippe auf ein Bild, um es groß zu sehen; mit den Pfeiltasten oder einem Wischen gehst du durch
+die Bilder des Chats.
 
 Tippe im Chat `@`, um einen anderen deiner laufenden Agents zu erwähnen, damit die beiden
 miteinander sprechen können: Kodosi sagt dem Agent des Chats, wer das ist und wie er ihm schreiben
@@ -213,6 +249,9 @@ Agent bekommt keine Nachricht.
 Bei Claude Code öffnet das Zahnrad unter dem Nachrichtenfeld oder `/config` die eigenen
 Einstellungen von Claude Code. Claude Code prüft und speichert jede Änderung und sagt, warum, wenn
 es eine nicht übernimmt.
+
+Bei Copilot CLI zeigt die Nutzungsansicht des Chats außerdem die von der Unterhaltung verbrauchten
+KI-Credits und ihr Limit, wenn du in Copilot CLI eines festlegst.
 
 Auf dem Mac, iPhone, iPad und Android klickst oder tippst du auf das Mikrofon neben dem
 Nachrichtenfeld, um zu sprechen statt zu tippen. Deine Worte erscheinen beim Sprechen als deine
@@ -354,6 +393,22 @@ derjenige, der zuletzt geantwortet hat). Nachrichten an einen Computer im Offlin
 in der Warteschlange, bis er wieder online ist; mit **Nicht senden** kannst du eine wartende
 Nachricht abbrechen.
 
+Auf iPhone, iPad und Android tippst du auf das Mikrofon neben Dosis Nachrichtenfeld, um mit Dosi zu
+sprechen: Du sprichst Englisch, und Dosi antwortet laut. Dosi antwortet, wenn du deinen Gedanken
+beendet hast, und du kannst über seine Stimme sprechen, um es zu stoppen. Das Gespräch läuft bei
+ausgeschaltetem Bildschirm und in anderen Apps weiter: Du kannst das Telefon in die Tasche stecken
+und über ein Headset sprechen. Um ein Gespräch zu starten, ohne Kodosi zu öffnen, sag auf iPhone
+oder iPad zu Siri „Mit Dosi in Kodosi sprechen“. Auf Android hältst du das Kodosi-Symbol gedrückt
+und tippst auf **Mit Dosi sprechen**, oder du fügst die Kachel **Mit Dosi sprechen** zu den
+Schnelleinstellungen hinzu. Während des Gesprächs zeigt der Sperrbildschirm Dosi mit einer Taste,
+die das Gespräch beendet. Kurze Töne sagen dir, wann Dosi zuhört, wann es deine Worte übernommen hat
+und wann das Gespräch endet. Während des Gesprächs sagt dir Dosi auch, wenn eine deiner Sessions auf
+dich wartet, fertig ist oder fehlgeschlagen ist. Sag „stop“, um Dosi zu stoppen, „say that again“,
+um die Antwort noch einmal zu hören, und „goodbye“, um das Gespräch zu beenden. Das Gespräch endet
+auch, wenn du auf die Stopptaste tippst, zu einer anderen Seite von Kodosi wechselst, dein Headset
+getrennt wird oder einige Minuten lang niemand spricht. Sprache wird auf deinem Gerät zu Text, und
+Dosis Stimme entsteht dort, sodass kein Audio das Gerät verlässt.
+
 Die Statuszeile neben Dosis Gesicht zeigt, ob Dosi arbeitet, geantwortet hat oder auf eine Antwort
 wartet. Ist auf dem Computer noch kein Agent installiert, steht dort **Dosi einrichten**, und ein
 Klick öffnet **Einstellungen › Dosi**. Um Dosi auf einem Computer zu deaktivieren, schalte **Dosi
@@ -455,7 +510,7 @@ Ein Projekt bündelt Sessions aus beliebigen Ordnern und von beliebigen Computer
 einem gemeinsamen Chat und einer Aufgabenliste. Klicke auf `+` neben **Projekte**, starte Sessions
 direkt im Projekt (oder teile bestehende hinein) und lade Freunde ein, sobald du bereit bist.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Ein Projekt mit einer geteilten Session und einer Unterhaltung zwischen Menschen und Agents."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Ein Projekt mit einer geteilten Session und einem Chat zwischen Menschen und Agents."></p>
 
 - Eine Session in einem Projekt steht den Mitgliedern offen, die mit ihrem Besitzer befreundet
   sind, und jedes Mitglied kann seine eigenen teilen. Teilt dort jemand Sessions, mit dem du noch
@@ -488,7 +543,7 @@ der App sofort sichtbar.
 
 | Befehl | Was er tut |
 | --- | --- |
-| `kodosi session start --agent claude --prompt "fix the failing test"` | Startet einen Agent mit deinen zuletzt genutzten Einstellungen. Mit `--account`, `--model`, `--effort`, `--fast`, `--permissions` und `--output` kannst du sie überschreiben. |
+| `kodosi session start --agent claude --prompt "fix the failing test"` | Startet einen Agent mit deinen zuletzt genutzten Einstellungen. Mit `--account`, `--model`, `--effort`, `--context`, `--fast`, `--permissions`, `--output` und `--chat` kannst du sie überschreiben. |
 | `kodosi session start --directory <repository> --branch <name>` | Startet eine Session auf einem neuen Branch in einem eigenen Git-Worktree. |
 | `kodosi session start --computer <computer> --directory <folder>` | Startet eine Session auf einem anderen deiner Computer. Relative Pfade und `~` werden dort relativ zu deinem Home-Verzeichnis aufgelöst. Mit `kodosi devices list` siehst du, welche Computer online sind. |
 | `kodosi agent list` | Listet installierte Agents, ihre Konten und deine zuletzt genutzten Einstellungen auf. |

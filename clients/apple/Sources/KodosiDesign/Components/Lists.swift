@@ -53,7 +53,6 @@ public struct ListRow<Leading: View, Trailing: View>: View {
     public var subtitle: String?
     public var monoSubtitle = false
     public var titleColor: Color?
-    /// A subtitle that the person must read to the end, such as the one thing to do.
     public var showsWholeSubtitle = false
 
     @ContentBuilder public let leading: () -> Leading
@@ -211,8 +210,6 @@ private struct RowFace<Label: View>: View {
     }
 }
 
-/// The row that a list has in hand: a raised pill with the copper bar. It moves from row to row
-/// when the rows of a list draw it in one namespace.
 public struct SelectionPill: View {
     @Environment(\.theme) private var theme
     let namespace: Namespace.ID

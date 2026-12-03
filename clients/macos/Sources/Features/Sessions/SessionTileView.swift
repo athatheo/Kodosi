@@ -30,8 +30,6 @@ struct SessionTileView: View {
     @State private var isClosing = false
     @State private var hovered = false
     @State private var lit = false
-    @State private var born = true
-    @State private var veil = 0.0
     @State private var joined: AvatarStack.Person?
     @State private var joinCount = 0
     @State private var renaming = false
@@ -40,16 +38,10 @@ struct SessionTileView: View {
         deps.workbench.selectedSessionId == session.id
     }
 
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
-    }
-
     private var showsChat: Bool {
         deps.workbench.showsChat(session)
     }
 
-    /// The chat of the picked terminal takes the keyboard as its terminal screen does, also when a
-    /// person picks the terminal again, unless a sheet or the name field has the keyboard.
     private var chatKeys: Int? {
         isSelected && showsChat && !renaming && interactionEnabled && stageVisible && tileVisible
             ? deps.workbench.picks : nil
@@ -75,12 +67,6 @@ struct SessionTileView: View {
         }
         .sessionTile(radius: radius, selected: lit && !projectEmbedded && !alone, shown: !joinsCanvas,
                      fill: showsChat ? theme.colors.chat : nil)
-        .overlay {
-            shape.fill(theme.colors.accent)
-                .opacity(veil)
-                .scaleEffect(born ? 1 : 0.03, anchor: UnitPoint(x: 0.04, y: 0.16))
-                .allowsHitTesting(false)
-        }
         .dosiTouch(deps.dosiTouches[session.id] ?? DosiTouch(), radius: radius)
         .overlay(alignment: .topTrailing) {
             if let joined {
@@ -101,13 +87,6 @@ struct SessionTileView: View {
         }
         .onAppear {
             lit = isSelected
-            guard deps.freshTerminals.remove(session.id) != nil, !theme.motion.reduced else { return }
-            born = false
-            veil = 0.6
-            withAnimation(theme.motion.hover) {
-                born = true
-                veil = 0
-            }
         }
         .onChange(of: viewers.map(\.id)) { old, new in
             guard let added = new.first(where: { !old.contains($0) }), let person = viewers.first(where: { $0.id == added }) else { return }
@@ -159,7 +138,7 @@ struct SessionTileView: View {
                         .accessibilityIdentifier("\(AccessibilityIdentifier.stageSession(session.id)).connect")
                 } else if session.connectionState == .blocked {
                     Button("Open devices") { deps.workbench.showAccount() }
-                } else if let power, power.canWake || power.busy == .waking {
+                } else if let power, power.away == .asleep {
                     Button(power.canWake ? "Wake" : "Waking…") { deps.power.wake(power.deviceId) }
                         .buttonStyle(.kodosi(.primary))
                         .disabled(!power.canWake)
@@ -195,7 +174,6 @@ struct SessionTileView: View {
         }
     }
 
-    /// Opens the session of an agent that a message of the chat names.
     private func openSession(_ id: String) {
         deps.activateSession(id)
     }
@@ -228,7 +206,6 @@ struct SessionTileView: View {
                     deps.workbench.notedOutside.insert(session.id)
                 }
                 .padding(.top, 5)
-                .transition(.opacity)
             } else if let note = programNote {
                 SessionNote(
                     text: Text(verbatim: note),
@@ -239,11 +216,8 @@ struct SessionTileView: View {
                     deps.workbench.dismissedNotes[session.id] = note
                 }
                 .padding(.top, 5)
-                .transition(.opacity)
             }
         }
-        .animation(theme.motion.soft, value: session.programOutside == true && !deps.workbench.notedOutside.contains(session.id))
-        .animation(theme.motion.soft, value: session.programNote.map { deps.workbench.dismissedNotes[session.id] != $0 })
     }
 
     private func surface(manager: TerminalSessionManager, managed: ManagedTerminalSession, state: TerminalRenderState) -> some View {
@@ -299,16 +273,16 @@ struct SessionTileView: View {
             .animation(theme.motion.spring, value: waits)
         }
         .overlay(alignment: .bottomTrailing) {
-            let picture = manager.picture(for: session.id)
+            let file = manager.file(for: session.id)
             ZStack {
-                if let picture, let computer = session.otherComputer {
-                    PictureNotice(computer: computer, fraction: picture.fraction, arrived: picture.arrived)
+                if let file, let computer = session.otherComputer {
+                    FileNotice(name: file.name, computer: computer, fraction: file.fraction, arrived: file.arrived)
                         .padding(10)
                         .transition(.opacity.combined(with: .offset(y: 8))
                             .combined(with: .scale(scale: 0.96, anchor: .bottomTrailing)))
                 }
             }
-            .animation(theme.motion.spring, value: picture == nil)
+            .animation(theme.motion.spring, value: file == nil)
             .allowsHitTesting(false)
         }
     }
@@ -346,7 +320,6 @@ struct SessionTileView: View {
     }
 }
 
-/// A terminal of this computer connects within a few frames, so this waits before it shows.
 private struct ConnectingCard: View {
     @Environment(\.theme) private var theme
     @State private var late = false

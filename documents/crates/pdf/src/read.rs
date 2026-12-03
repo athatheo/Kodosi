@@ -55,7 +55,6 @@ pub(crate) fn inherited<'d>(
     None
 }
 
-/// Decodes a PDF text string, falling back to lossy UTF-16BE or UTF-8 if `lopdf` rejects it.
 pub(crate) fn text_of(string: &Object) -> Option<String> {
     let bytes = string.as_str().ok()?;
     Some(lopdf::decode_text_string(string).unwrap_or_else(|_| {

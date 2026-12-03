@@ -13,7 +13,6 @@ public extension UsageLevel {
 
 public struct UsageRing: View {
     @Environment(\.theme) private var theme
-    /// Percent used, or `nil` while there is no reading.
     let used: Int?
     let level: UsageLevel
     var lineWidth: CGFloat = 2
@@ -68,16 +67,39 @@ public struct UsageRing: View {
 private struct LoadingArc: View {
     @Environment(\.theme) private var theme
     let lineWidth: CGFloat
-    @State private var turning = false
 
     var body: some View {
-        Circle().inset(by: lineWidth / 2)
-            .trim(from: 0, to: 0.24)
-            .stroke(theme.colors.inkMuted, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-            .rotationEffect(.degrees(turning ? 270 : -90))
-            .animation(turning ? .linear(duration: 1.1).repeatForever(autoreverses: false) : nil, value: turning)
-            .onAppear { turning = !theme.motion.reduced }
-            .onChange(of: theme.motion.reduced) { _, reduced in turning = !reduced }
+        LayerArt(setup: Turn(color: theme.colors.inkMuted, lineWidth: lineWidth, turns: !theme.motion.reduced), draw: Turn.draw)
+    }
+}
+
+private struct Turn: Hashable {
+    static let period: TimeInterval = 1.1
+
+    let color: Color
+    let lineWidth: CGFloat
+    let turns: Bool
+
+    @MainActor
+    static func draw(_ turn: Turn, _ canvas: LayerCanvas) {
+        let side = min(canvas.size.width, canvas.size.height)
+        let frame = CGRect(x: (canvas.size.width - side) / 2, y: (canvas.size.height - side) / 2, width: side, height: side)
+        let arc = CAShapeLayer()
+        arc.path = CGPath(ellipseIn: CGRect(origin: .zero, size: frame.size).insetBy(dx: turn.lineWidth / 2, dy: turn.lineWidth / 2),
+                          transform: nil)
+        arc.fillColor = nil
+        arc.strokeColor = canvas.color(turn.color)
+        arc.lineWidth = turn.lineWidth
+        arc.lineCap = .round
+        arc.strokeEnd = 0.24
+        canvas.place(arc, frame)
+        arc.transform = CATransform3DMakeRotation(-.pi / 2, 0, 0, 1)
+        guard turn.turns else { return }
+        let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+        spin.fromValue = -Double.pi / 2
+        spin.toValue = 1.5 * Double.pi
+        spin.timingFunction = CAMediaTimingFunction(name: .linear)
+        arc.add(spin.looping(period: period), forKey: "turn")
     }
 }
 
@@ -129,7 +151,6 @@ public struct UsagePercent: View {
     }
 }
 
-/// How long until a limit of a plan starts again, in words.
 public enum ResetTime {
     public static func left(_ limit: UsageLimit, now: Date = .now) -> TimeInterval? {
         guard let resets = limit.resetsAt, resets > now else { return nil }

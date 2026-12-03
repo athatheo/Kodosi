@@ -2,18 +2,6 @@ import KodosiBridge
 import KodosiLinks
 import SwiftUI
 
-/// Rows keep the name of the agent that wrote them after the agent ends; until the agent reports,
-/// `agent` (the terminal's program) names them. Pass the signed-in user ID as `me` so messages
-/// from other participants display their names. `modelKey` builds the control that changes the
-/// agent's model and effort, which `/model` also opens. `showTerminal` shows the terminal's screen
-/// in place of the chat. Links open by the same rules as links in the terminal, and
-/// `otherComputer` names the computer of a session that is not on this device, where its files
-/// are. A link to what the session's `canvas` shows opens there instead, with `openCanvas`, and so
-/// does the name of a file that the canvas shows. `names`, such as the session's and its project's, help talking spell them right.
-/// `goOn` lets an agent that a restart stopped in the middle of a task go on. `openSession` opens
-/// the session of an agent that a message names. `keys` counts the times that a person picked the
-/// session while its chat may take the keyboard: the message field takes the keyboard at each new
-/// count, while the chat takes messages.
 public struct SessionChatView<ModelKey: View>: View {
     @Environment(\.theme) private var theme
     let chat: SessionChat
@@ -30,6 +18,8 @@ public struct SessionChatView<ModelKey: View>: View {
     let modelKey: (_ model: String, _ effort: String?, _ open: Binding<Bool>) -> ModelKey
     @FocusState private var focused: Bool
     @State private var sent = 0
+    @State private var opened: ChatPictureOpening?
+    @State private var refocus = false
 
     public init(
         chat: SessionChat, agent: AgentKind, me: String?, otherComputer: String?, canvas: KodosiBridge.Canvas? = nil,
@@ -63,7 +53,9 @@ public struct SessionChatView<ModelKey: View>: View {
             .layoutPriority(1)
         }
         .background(theme.colors.chat)
-        .takesPictures(chat)
+        .takesFiles(chat)
+        .environment(\.chatPictures, ChatPictureShow(chat: chat, open: openPicture))
+        .showsPictures(of: chat, opened: $opened, close: closePicture)
         .environment(\.proseFolder, chat.facts.folder)
         .environment(\.proseShown, openCanvas == nil ? [] : canvas?.items.map(\.key) ?? [])
         .environment(\.openURL, OpenURLAction { url in
@@ -91,9 +83,22 @@ public struct SessionChatView<ModelKey: View>: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("chat")
     }
+
+    private func openPicture(_ picture: ChatPicture) {
+        guard opened == nil, !picture.name.isEmpty else { return }
+        refocus = focused
+        focused = false
+        withTransaction(\.disablesAnimations, true) { opened = ChatPictureOpening(name: picture.name) }
+    }
+
+    private func closePicture() {
+        withTransaction(\.disablesAnimations, true) { opened = nil }
+        if refocus {
+            Task { focused = true }
+        }
+    }
 }
 
-/// The two ways to bring the agent of another terminal into a chat.
 public enum ChatSymbol {
     public static let mention = KodosiIcon.at
     public static let handOff = KodosiIcon.turn
@@ -109,9 +114,9 @@ public struct SessionFaceSwitch: View {
     }
 
     public var body: some View {
-        SegmentedPill(selection: $face, options: [
-            SegmentOption(value: .terminal, title: String(localized: "Terminal", bundle: .module), symbol: .terminal),
-            SegmentOption(value: .chat, title: String(localized: "Chat", bundle: .module), symbol: .message),
-        ], compact: true, symbolic: true, identifier: identifier)
+        SegmentedPill(
+            selection: $face, options: [SessionFace.terminal, .chat].map { SegmentOption(value: $0, title: $0.label, symbol: $0.symbol) },
+            compact: true, symbolic: true, identifier: identifier,
+        )
     }
 }

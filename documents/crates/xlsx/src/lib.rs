@@ -1,6 +1,3 @@
-//! XLSX format support. Saves patch only modified cells in sheet XML. Views evaluate formulas
-//! locally for display, while the host evaluates them for queries and saved cached values.
-
 mod apply;
 mod blank;
 mod calculate;

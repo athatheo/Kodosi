@@ -68,7 +68,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 10
                     height: 10
-                    name: "history"
+                    name: "clock"
                     color: KodosiTheme.inkFaint
                 }
                 PlainLabel {
@@ -171,6 +171,7 @@ Item {
                         color: KodosiTheme.ink
                         selectionColor: KodosiTheme.accent
                         selectedTextColor: KodosiTheme.accentInk
+                        font.family: KodosiTheme.fontFamily
                         font.pixelSize: KodosiTheme.fontCallout
                         wrapMode: TextEdit.Wrap
                         topPadding: 6

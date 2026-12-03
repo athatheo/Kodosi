@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,13 +42,6 @@ import com.kodosi.mobile.ui.LinkOpener
 import com.kodosi.mobile.ui.LocalLinkOpener
 import kotlinx.coroutines.launch
 
-/**
- * A session's chat, shown in place of its terminal on the app's surface. The chat's pipe stays open
- * while the chat is visible, links in it follow the rules of the session's computer, and its rows
- * keep the name of the agent that wrote them after that agent ends. A session that a message names
- * opens with [openSession]. A link to what the session's canvas shows opens there with [openCanvas],
- * and so does the name of a file that the canvas shows.
- */
 @Composable
 fun SessionChatView(
     model: AppModel,
@@ -84,10 +78,16 @@ fun SessionChatView(
         focus.clearFocus()
         keyboard?.hide()
     }
+    var viewing by remember(session.id) { mutableStateOf<String?>(null) }
+    val pictureSource = remember(chat) {
+        ChatPictureSource(chat) { picture ->
+            hideKeyboard()
+            viewing = picture.name
+        }
+    }
     val ask = view.asks.firstOrNull()?.id
     var seen by remember { mutableStateOf(ask) }
     LaunchedEffect(ask) {
-        // Dismiss the keyboard on a new prompt so the ask card has enough vertical space.
         if (ask != null && ask != seen) {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             if (draft.text.isBlank()) hideKeyboard()
@@ -109,7 +109,6 @@ fun SessionChatView(
         }
     }
     val shownFiles = remember(session.canvas?.items) { session.canvas?.items.orEmpty().map { it.key } }
-    // The words [typed] in the composer leave it only once the runtime has the message.
     val submit: (text: String, typed: String, lost: () -> Unit) -> Boolean = { text, typed, lost ->
         chat.submit(text, scope) { taken ->
             if (taken) {
@@ -121,8 +120,6 @@ fun SessionChatView(
             }
         }
     }
-    // Talking goes on from the words that the person typed, which go out with its first message; spoken words
-    // that did not go wait in the composer.
     val talkSubmit: (String) -> Boolean = { message ->
         val typed = draft.text.toString()
         submit(joinedWords(typed.trim(), message), typed) {
@@ -131,13 +128,13 @@ fun SessionChatView(
     }
     val talk = rememberChatTalk(chat, session, view, talkSubmit) { words ->
         draft.setTextAndPlaceCursorAtEnd(joinedWords(draft.text.toString().trimEnd(), words))
-        // Talk mode also ends as the chat view leaves, when the draft no longer follows its field.
         chat.draft = draft.text.toString()
     }
     CompositionLocalProvider(
         LocalLinkOpener provides opener,
         LocalProseFolder provides view.facts.folder,
-        LocalProseShown provides shownFiles
+        LocalProseShown provides shownFiles,
+        LocalChatPictures provides pictureSource
     ) {
         Box(modifier.semantics { testTagsAsResourceId = true }, contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
@@ -184,9 +181,12 @@ fun SessionChatView(
             }
         }
     }
+    viewing?.let { start ->
+        val viewed = remember(view.items, view.queued) { viewedPictures(view.items, view.queued) }
+        key(start) { PictureViewer(chat, viewed, start) { viewing = null } }
+    }
 }
 
-/** Takes the words that went out of the draft, and keeps the words that the person typed after them. */
 private fun TextFieldState.leave(sent: String) {
     val now = text.toString()
     if (now.startsWith(sent)) setTextAndPlaceCursorAtEnd(now.removePrefix(sent).trimStart())

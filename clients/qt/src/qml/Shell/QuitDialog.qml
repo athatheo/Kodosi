@@ -29,7 +29,7 @@ KDialog {
     title: restart ? qsTr("Restart Kodosi?") : qsTr("Quit Kodosi?")
 
     onAccepted: finish()
-    onOpened: standardButton(Dialog.Ok).text = restart ? qsTr("Restart") : qsTr("Quit")
+    onAboutToShow: standardButton(Dialog.Ok).text = restart ? qsTr("Restart") : qsTr("Quit")
 
     PlainLabel {
         color: KodosiTheme.inkMuted

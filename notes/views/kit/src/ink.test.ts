@@ -11,7 +11,7 @@ const line = [
 ];
 
 test("a stroke comes back from its packed steps where the pencil went", () => {
-  const back = unpack(pack(7, 8, line));
+  const back = unpack(pack(7, { width: 8 }, line));
   expect(back.map((point) => [point.x, point.y])).toEqual([
     [10, 10],
     [20, 10],
@@ -36,8 +36,15 @@ test("a stroke is a closed shape, and a dot is a circle", () => {
   expect(outline([{ x: 5, y: 5, p: 0 }], 8)).toBe("M1 5a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z");
 });
 
+test("a stroke drawn in pieces has no seam where two pieces meet", () => {
+  const end = /L([\d.-]+) ([\d.-]+)A/.exec(outline(line, 8, 0, 3))?.slice(1);
+  const start = /^M([\d.-]+) ([\d.-]+)/.exec(outline(line, 8, 2))?.slice(1);
+  expect(end).toHaveLength(2);
+  expect(end).toEqual(start);
+});
+
 test("a gesture made while another device changed the drawing keeps both", () => {
-  const stroke = (id: number) => pack(id, 5, line);
+  const stroke = (id: number) => pack(id, { width: 5 }, line);
   const from = { height: 240, strokes: [stroke(1), stroke(2)] };
   const drawn = { height: 480, strokes: [stroke(2), stroke(4)] };
   const kept = { height: 240, strokes: [stroke(1), stroke(2), stroke(3)] };

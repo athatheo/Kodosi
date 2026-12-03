@@ -40,9 +40,21 @@ changing any client's UI, also read that client's `PRODUCT.md` and `DESIGN.md`.
 - Never reset live databases or touch real provider data, credentials, conversations, memory, or
   working files.
 - Keep dependencies project-local. Run checks through the root `justfile`.
-- Verify changes locally before opening a pull request
-  ([Before a pull request](docs/DEVELOPMENT.md#before-a-pull-request)). Don't rely on CI to catch
-  what your machine can check.
+- Write the change first. Don't run a check after each edit: while you work, build only what you
+  need to use the app.
+- Validate a change in the running app. A check tells only that the code builds, is formatted and
+  passes its tests, so it is no proof that a feature works. Try the cases that carry the risk, on
+  the platform that the change is about, and stop there.
+- Run `just check` one time, when the work is done and before the pull request
+  ([Before a pull request](docs/DEVELOPMENT.md#before-a-pull-request)). When it fails, read its
+  whole output, fix every failure, and then run only the part that failed. Don't start a full check
+  again for a lint or format fault.
+- Give each check its own turn: don't run a sequence of checks, a script, or a server inside
+  `scripts/worktree.py turn`, and don't start a helper agent only to run a check.
+- When `git config kodosi.linux-check` or `kodosi.windows-check` names a computer, run Linux or
+  Windows builds and test rigs there, not on the computer that runs the agents.
+- Stop the emulators, simulators, containers, and servers you start, and remove your worktree once
+  its pull request merges.
 - Translate every new user-facing string into all supported languages
   ([Texts and languages](docs/DEVELOPMENT.md#texts-and-languages)).
 - Validate real workflows with native or boundary tools. Don't add automated smoke drivers.
@@ -59,7 +71,8 @@ changing any client's UI, also read that client's `PRODUCT.md` and `DESIGN.md`.
   depend on. Don't test constants, defaults, generated code, mocks, language/framework behavior,
   or things the test itself set up.
 - Run each check where it catches bugs earliest: on the developer's machine. Pull requests only
-  repeat the fast checks, while the nightly run on `main` builds the Linux/Windows apps and
+  repeat the fast checks and run the viewer build's tests, which repeat the full build's and add
+  those of the talk with Dosi, while the nightly run on `main` builds the Linux/Windows apps and
   Windows package. Don't add redundant checks for things a build, test, or existing check already
   catches.
 - One job, one implementation. When a change makes code unused, delete it along with its settings,

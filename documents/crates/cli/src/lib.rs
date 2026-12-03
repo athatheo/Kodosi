@@ -306,7 +306,6 @@ fn new_file(file: &Path, from: Option<&Path>) -> Result<String, Failed> {
     Ok(format!("Made {}.\n", file.display()))
 }
 
-/// Bounded read for agent-supplied file paths to avoid unbounded memory use.
 fn read_text(path: &Path) -> Result<String, Failed> {
     if !std::fs::metadata(path)?.is_file() {
         return Err(Failed::Says(format!("{} is not a file.", path.display())));

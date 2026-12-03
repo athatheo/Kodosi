@@ -1,17 +1,13 @@
 import KodosiBridge
 import SwiftUI
 
-/// Takes this device's pointer, keys and gestures over a computer's screen. The pointer and keys
-/// go to the computer, while pinching zooms the view.
 struct ScreenInputArea {
     let feed: ScreenFeed
     let typing: Bool
-    /// The local pointer is over the view and stands in for the computer's pointer.
     let inside: Binding<Bool>
 }
 
 extension ScreenFeed {
-    /// The computer takes this device's clipboard, then pastes it with ⌘V.
     func paste(_ text: String?) {
         if let text {
             sendClipboard(text)
@@ -42,10 +38,8 @@ extension ScreenFeed {
     }
 
     final class ScreenInputView: NSView {
-        /// The edge band of a zoomed view that moves it, and how fast at the very edge.
         private static let panBand: CGFloat = 36
         private static let fastestPan: CGFloat = 900
-        /// The modifier flags of each side's modifier key, by its key code.
         private static let sides: [UInt16: UInt] = [56: 0x02, 60: 0x04, 59: 0x01, 62: 0x2000, 58: 0x20, 61: 0x40, 55: 0x08, 54: 0x10]
         private static let capsLock: UInt16 = 57
 
@@ -55,7 +49,6 @@ extension ScreenFeed {
         private var cursors: [UInt64: NSCursor] = [:]
         private var pointer: CGPoint?
         private var held = ViewerInput.MouseButton.none
-        /// The key up of each key that went down from here and has not come up yet, by its key code.
         private var releases: [UInt16: ViewerInput] = [:]
         private var panning: CADisplayLink?
         private var panned: CFTimeInterval?
@@ -82,7 +75,6 @@ extension ScreenFeed {
             true
         }
 
-        /// The computer's pointer takes the shape that it has there.
         func show(shape: UInt64?, of shapes: [UInt64: ScreenShape]) {
             guard let shape, shape != self.shape, let picture = shapes[shape] else { return }
             self.shape = shape
@@ -120,7 +112,6 @@ extension ScreenFeed {
             }
             NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
             if let window {
-                // Kodosi going to the background, as with Command-Tab, also takes key from the window.
                 NotificationCenter.default.addObserver(self, selector: #selector(windowResignedKey), name: NSWindow.didResignKeyNotification,
                                                        object: window)
             }
@@ -212,8 +203,7 @@ extension ScreenFeed {
             follow()
         }
 
-        /// Shortcuts of the app's menus stay with Kodosi, and the others go to the computer. macOS
-        /// sends no key up for a key that went down with Command, so it goes down and up at once.
+        /// AppKit delivers no key up for a key pressed with Command, so `press` sends both at once.
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
             guard window?.firstResponder === self, event.modifierFlags.contains(.command) else { return false }
             if NSApp.mainMenu?.performKeyEquivalent(with: event) == true {
@@ -248,7 +238,6 @@ extension ScreenFeed {
             }
         }
 
-        /// macOS skips the pasteboard permission prompt only when reading inside a `paste:` action.
         @objc func paste(_: Any?) {
             feed.paste(NSPasteboard.general.string(forType: .string))
         }
@@ -276,7 +265,6 @@ extension ScreenFeed {
             releases[code] = down ? .key(key, typed: typed, down: false, modifiers: []) : nil
         }
 
-        /// Key ups go wherever the keyboard went, so the keys still down from here come up at once.
         private func releaseKeys() {
             for release in releases.values {
                 feed.send(release)
@@ -302,7 +290,6 @@ extension ScreenFeed {
             follow()
         }
 
-        /// A zoomed view moves while the pointer rests at its edge, as Screen Sharing's does.
         private func follow() {
             guard feed.zoom > 1, pan != .zero else {
                 stopPanning()
@@ -315,7 +302,6 @@ extension ScreenFeed {
             }
         }
 
-        /// How fast the view moves, in view points a second, with the pointer where it is.
         private var pan: CGSize {
             guard let pointer, bounds.width > Self.panBand * 3, bounds.height > Self.panBand * 3 else { return .zero }
             let speed = { (depth: CGFloat) in Self.fastestPan * min(max(depth / Self.panBand, 0), 1) }
@@ -323,7 +309,6 @@ extension ScreenFeed {
                           height: speed(Self.panBand - (bounds.height - pointer.y)) - speed(Self.panBand - pointer.y))
         }
 
-        /// Stops once the view reaches the edge of the source, until the pointer moves again.
         @objc private func panFrame(_ link: CADisplayLink) {
             let pan = pan
             guard feed.zoom > 1, pan != .zero, let pointer else {
@@ -362,8 +347,6 @@ extension ScreenFeed {
         }
     }
 
-    /// One finger points, clicks and scrolls on the computer, as in the shared browser. Two fingers
-    /// pinch to zoom the view and move it while it is zoomed.
     final class ScreenTouchView: TouchInputView, UIGestureRecognizerDelegate {
         var feed: ScreenFeed
         private let pinch = UIPinchGestureRecognizer()
@@ -400,7 +383,6 @@ extension ScreenFeed {
             [pinch, move].contains(gesture) && [pinch, move].contains(other)
         }
 
-        /// ⌘V and the keyboard's Paste come here while this device's clipboard has text.
         override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
             action == #selector(paste(_:)) ? UIPasteboard.general.hasStrings : super.canPerformAction(action, withSender: sender)
         }

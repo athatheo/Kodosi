@@ -76,7 +76,6 @@ QSGNode* TerminalView::updatePaintNode(
             delete node;
             return nullptr;
         }
-        // Mark opaque terminal textures so the scene graph can cull covered surfaces underneath.
         auto* texture = window()->createTextureFromImage(
             image,
             m_frame->background.alpha() == 255 ? QQuickWindow::TextureIsOpaque

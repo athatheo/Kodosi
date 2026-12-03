@@ -11,10 +11,6 @@ pub(super) const RESIZE: u8 = 5;
 pub(super) const INPUT_ACK: u8 = 6;
 pub(super) const REFRESH: u8 = 7;
 
-/// A video connection carries the stream's own messages to the app, JSON after
-/// `stream::viewer::JSON` and frames after `stream::viewer::FRAME`, and `STALE` with 1 when the
-/// picture is not the stream's newest any more or 0 when it is again; the app answers each frame
-/// with `TAKEN` or `FAILED`.
 const STALE: u8 = 2;
 const TAKEN: u8 = 3;
 const FAILED: u8 = 4;
@@ -23,8 +19,6 @@ pub(super) const VIDEO_FRAME_MAX: usize = crate::canvas::MOST_PIPE_FRAME + 1;
 
 #[derive(Debug)]
 pub enum TerminalFrame {
-    /// `ended` means the target terminal no longer exists; `shown` means the terminal already
-    /// surfaces the unsent-input notice itself.
     InputAck {
         accepted: bool,
         ended: bool,

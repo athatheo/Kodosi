@@ -33,7 +33,6 @@ struct DeviceSession {
 pub(crate) struct Credentials {
     pub(crate) user_id: String,
     pub(crate) display_name: String,
-    /// The user name, which no other account of the server has.
     #[cfg_attr(
         not(feature = "host"),
         expect(

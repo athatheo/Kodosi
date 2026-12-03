@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 
 Label {
     color: KodosiTheme.ink
+    font.family: KodosiTheme.fontFamily
     font.pixelSize: KodosiTheme.fontBody
     textFormat: Text.PlainText
 }

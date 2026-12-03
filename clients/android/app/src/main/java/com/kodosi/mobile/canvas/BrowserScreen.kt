@@ -43,6 +43,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,6 +81,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
+import com.kodosi.mobile.SentFiles
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.flag
 import com.kodosi.mobile.runtime.number
@@ -106,8 +108,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
-// The shared browser of the terminal's canvas, which rests on its last picture while its own
-// pictures come back, and wakes by itself when someone opens it asleep.
 @Composable
 fun BrowserScreen(
     model: AppModel,
@@ -159,8 +159,8 @@ fun BrowserScreen(
             val paths = mutableListOf<String>()
             model.runAction {
                 for (file in files.take(if (several) files.size else 1)) {
-                    val content = readPickedFile(context, file)
-                    model.canvas.attach(session, content.first, content.second, page = true)?.let(paths::add)
+                    SentFiles.withCopy(context, file) { model.canvas.attach(session, it.absolutePath, page = true) }
+                        ?.let(paths::add)
                 }
             }
             feed.input(fields("kind" to "files", "paths" to paths))
@@ -172,13 +172,13 @@ fun BrowserScreen(
     LaunchedEffect(active, tabs.size, tabs.getOrNull(active)) {
         if (active >= 0) strip.keepInView(active)
     }
-    LaunchedEffect(tabs, feedTabs) {
+    SideEffect(tabs, feedTabs) {
         tabs.firstOrNull { it.active }?.url?.let(address::follow)
         feedTabs.firstOrNull { it.flag("active") && !it.flag("loading") }?.let {
             model.preferences.browsed(it.string("title").orEmpty(), it.string("address").orEmpty())
         }
     }
-    LaunchedEffect(dialog) { dialogText.setTextAndPlaceCursorAtEnd(dialog?.string("text").orEmpty()) }
+    SideEffect(dialog) { dialogText.setTextAndPlaceCursorAtEnd(dialog?.string("text").orEmpty()) }
     CopiesToClipboard(feed)
     LifecycleResumeEffect(feed) {
         feed.show(true)
@@ -195,7 +195,6 @@ fun BrowserScreen(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // The browser says why it did not wake through its problem.
         }
     }
     val shows = browserShows(
@@ -241,7 +240,7 @@ fun BrowserScreen(
                             } else if (icon != null) {
                                 Image(icon, null, Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)))
                             } else {
-                                AppIcon(AppSymbol.BROWSER, Modifier.size(12.dp), tint = colors.accent)
+                                AppIcon(AppSymbol.WEB, Modifier.size(12.dp), tint = colors.accent)
                             }
                         },
                         close = { feed.input(fields("kind" to "closeTab", "id" to tab.id)) }
@@ -312,7 +311,7 @@ fun BrowserScreen(
                                     ) {
                                         AppSymbol.LOCK
                                     } else {
-                                        AppSymbol.BROWSER
+                                        AppSymbol.WEB
                                     },
                                     Modifier.size(11.dp),
                                     tint = colors.inkFaint
@@ -362,7 +361,7 @@ fun BrowserScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AppIcon(AppSymbol.FRIENDS, Modifier.size(11.dp), tint = colors.inkMuted)
+                    AppIcon(AppSymbol.SHARED, Modifier.size(11.dp), tint = colors.inkMuted, solid = true)
                     Text(stringResource(R.string.shared), style = KodosiType.footnote, color = colors.inkMuted)
                 }
             }
@@ -550,8 +549,6 @@ fun BrowserScreen(
 }
 
 @SuppressLint("ViewConstructor")
-// A SurfaceView hands the decoder's pictures straight to the display, a frame sooner than a
-// TextureView, which the app draws first.
 internal class BrowserSurface(context: Context, private val feed: BrowserFeed) :
     StreamInput(context, feed),
     SurfaceHolder.Callback {
@@ -608,9 +605,6 @@ internal class BrowserSurface(context: Context, private val feed: BrowserFeed) :
         super.onSizeChanged(w, h, oldw, oldh)
     }
 
-    // The browser's surface goes with its view, so the feed keeps a copy of the last picture as the
-    // still for the next view, at half size since it shows dimmed and only until the browser's own
-    // pictures come.
     fun keepStill() {
         val surface = video.holder.surface
         if (!surface.isValid || !feed.picture.value || video.width < 2 || video.height < 2) return

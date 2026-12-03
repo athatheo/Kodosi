@@ -5,6 +5,7 @@ import SwiftUI
 struct AppShell: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
+    @State private var picture: ChatPictureViewing?
 
     var body: some View {
         @Bindable var workbench = deps.workbench
@@ -33,10 +34,11 @@ struct AppShell: View {
             .accessibilityHidden(covered)
             .overlay(alignment: .top) { notice }
             .disabled(covered)
+            .onChatPictureViewing { picture = $0 }
+            ChatPictureLayer(viewing: picture)
             if workbench.showsPalette {
                 CommandPalette()
             }
-            NotesLayer(yields: sheet != nil || workbench.showsPalette)
             ZStack {
                 if let sheet, sheet != .launcher {
                     sheetLayer(sheet).transition(.opacity)
@@ -51,14 +53,14 @@ struct AppShell: View {
         .ignoresSafeArea()
         .kodosiPopoverLayer()
         .overlay {
-            if workbench.questionShown {
+            if deps.question == .main {
                 theme.dim
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
                     .transition(.opacity)
             }
         }
-        .animation(theme.motion.fade, value: workbench.questionShown)
+        .animation(theme.motion.fade, value: deps.question == .main)
         .buttonStyle(.kodosi(.secondary))
         .textFieldStyle(WellTextFieldStyle()).toggleStyle(KodosiSwitchStyle())
         .blockConfirmation(item: $workbench.blocking, name: \.name) { target in deps.people.block(handle: target.handle) }
@@ -86,7 +88,7 @@ struct AppShell: View {
     }
 
     private var covered: Bool {
-        sheet != nil || deps.notes.raised
+        sheet != nil || picture != nil
     }
 
     private enum Sheet: Equatable {

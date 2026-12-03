@@ -58,7 +58,6 @@ public struct SendKey: View {
 public struct StopKey: View {
     @Environment(\.theme) private var theme
     let size: CGFloat
-    /// The square's color; ink unless the key stops something that is on, such as talking.
     let tint: Color?
     let label: Text?
     let action: () -> Void
@@ -72,8 +71,7 @@ public struct StopKey: View {
 
     public var body: some View {
         Button(action: action) {
-            RoundedRectangle(cornerRadius: size * 0.075, style: .continuous).fill(tint ?? theme.colors.ink)
-                .frame(width: (size * 0.3).rounded(), height: (size * 0.3).rounded())
+            Image(icon: .stop.fill).font(.system(size: size * 0.37)).foregroundStyle(tint ?? theme.colors.ink)
                 .frame(width: size, height: size)
                 .background { BezelBackground(shape: Circle(), fill: theme.buttonFace(), bezel: .quiet) }
                 .touchTarget()

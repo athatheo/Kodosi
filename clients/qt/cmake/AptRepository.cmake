@@ -1,4 +1,3 @@
-# file(INSTALL) would put DESTDIR in front of the staging folder.
 if(CPACK_GENERATOR STREQUAL "DEB")
     file(
         COPY "${CPACK_KODOSI_LINUX_PACKAGING}/kodosi.sources"

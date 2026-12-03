@@ -2,9 +2,7 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-/// One computer of the person, as the sheet of the person's computers shows it.
 struct Machine: Identifiable, Equatable {
-    /// The id of this Mac while no account knows it.
     static let here = "here"
 
     let id: String
@@ -15,11 +13,11 @@ struct Machine: Identifiable, Equatable {
     let power: ComputerPower?
 
     var asleep: Bool {
-        !online && power?.asleep == true
+        power?.away == .asleep
     }
 
     var symbol: KodosiIcon {
-        DeviceGlyph.symbol(for: name)
+        own ? .computerMac : .computer(power?.system)
     }
 
     var tint: Color {
@@ -67,7 +65,6 @@ struct MachinesSheet: View {
                 }
             }
             .padding(.bottom, 22)
-            // The pages of the computers differ in height; the sheet keeps one height for most of them.
             .frame(minHeight: listed ? 220 : nil, alignment: .top)
         }
         .frame(idealWidth: listed ? 760 : 520, maxWidth: listed ? 760 : 520)
@@ -111,7 +108,7 @@ private struct MachineList: View {
                     .hoverRow(radius: Radius.lg, selected: selected)
                 }
                 .buttonStyle(.plain)
-                .accessibilityValue(Text(verbatim: machine.power?.busy?.label ?? machine.power?.kind(online: machine.online) ?? ""))
+                .accessibilityValue(Text(verbatim: machine.power?.busy?.label ?? machine.power?.kind ?? ""))
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier("panel.machines.machine.\(machine.id)")
             }
@@ -123,15 +120,13 @@ private struct MachineList: View {
     }
 }
 
-/// What a computer is when it is not simply on: asleep, also while it wakes, or out of reach. The
-/// page of the computer shows a wake as it happens.
 private struct MachineSign: View {
     @Environment(\.theme) private var theme
     let machine: Machine
 
     var body: some View {
         if !machine.online {
-            Image(icon: machine.asleep ? .asleep.fill : .offline).font(scaled: 11, weight: .semibold)
+            Image(icon: machine.asleep ? .asleep : .offline).font(scaled: 11, weight: .semibold)
                 .foregroundStyle(theme.colors.inkFaint)
         }
     }
@@ -163,13 +158,13 @@ private struct MachinePage: View {
                 ErrorNote(message: problem).transition(AnyTransition.rise)
             }
             let agents = machine.online ? launcher.installed : []
-            let wakes = machine.power?.shownWake
+            let wakes = machine.power?.wakes
             if keepAwake != nil || wakes != nil || !agents.isEmpty {
                 ListGroup {
                     if let keepAwake {
                         ListRow(String(localized: "Stay awake"),
                                 subtitle: keepAwake == .always ? String(localized: "On battery, only while agents work.") : nil,
-                                symbol: .sun, tint: TileTint.orange)
+                                symbol: .awake, tint: TileTint.orange)
                         {
                             SegmentedPill(selection: Binding(get: { keepAwake }, set: keep), options: [
                                 SegmentOption(value: KeepAwake.agents, title: String(localized: "While agents work")),
@@ -186,7 +181,7 @@ private struct MachinePage: View {
                             .accessibilityIdentifier("panel.machines.wakes")
                     }
                     if !agents.isEmpty {
-                        ListRow(String(localized: "Agents"), symbol: .agent, tint: TileTint.blue) {
+                        ListRow(String(localized: "Agents"), symbol: .agents, tint: TileTint.blue) {
                             HStack(spacing: 6) {
                                 ForEach(agents) { agent in
                                     AgentMark(kind: agent.kind, size: 24).tip(verbatim: agent.kind.label)
@@ -246,10 +241,9 @@ private struct MachinePage: View {
 
     private var kind: String {
         if machine.own {
-            // While no account names this Mac, "This Mac" is already its name.
             return machine.device == nil ? "" : String(localized: "This Mac")
         }
-        return machine.power?.kind(online: machine.online) ?? ""
+        return machine.power?.kind ?? ""
     }
 
     @ContentBuilder

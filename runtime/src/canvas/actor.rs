@@ -11,8 +11,7 @@ use uuid::Uuid;
 
 use super::{
     BROWSER_PIPE, BrowserAct, Canvas, CanvasAnswer, CanvasBrowser, CanvasOpen, CanvasRequest,
-    CanvasScreen, PipeEnds, SCREEN_PIPE, ScreenShown,
-    attach::{Part, Uploads},
+    CanvasScreen, PipeEnds, SCREEN_PIPE, ScreenShown, attach,
     browser::{self, Browser, Places, Session},
     engine::BrowserHost,
     files::{self, Files, Showing, Stamp, key_of},
@@ -20,6 +19,7 @@ use super::{
     screen::ScreenHost,
 };
 use crate::documents::{DocumentAction, DocumentHost, RenderArguments};
+use crate::terminal::SentFile;
 use crate::text::Text;
 
 const JOBS: usize = 64;
@@ -36,7 +36,6 @@ pub(crate) struct CanvasServices {
 }
 
 impl CanvasServices {
-    /// `screen_owner` names the account that owns the host, for Kodosi Screen.
     pub(crate) fn new(
         data_root: &Path,
         isolated: bool,
@@ -72,6 +71,11 @@ enum Job {
     Request {
         request: CanvasRequest,
         reply: Reply,
+    },
+    Attach {
+        file: SentFile,
+        page: bool,
+        reply: oneshot::Sender<Result<String, Text>>,
     },
     Render {
         file: PathBuf,
@@ -114,7 +118,6 @@ pub(crate) struct Show {
     pub(crate) browser_as_it_is: bool,
     pub(crate) screen: Option<ScreenShown>,
     pub(crate) folder: PathBuf,
-    /// The name of the session, for the lines that answer the agent.
     pub(crate) session: String,
     pub(crate) agent: Option<String>,
 }
@@ -148,7 +151,6 @@ impl CanvasHandle {
             screen_kept: kept,
             stamp: Stamp::default(),
             files: Files::default(),
-            uploads: Uploads::default(),
             folder: current_folder,
             own_jobs: jobs.downgrade(),
             sharing,
@@ -181,8 +183,6 @@ impl CanvasHandle {
         }
     }
 
-    /// Shared sessions switch to an isolated browser profile so they do not expose the user's
-    /// saved sign-ins.
     pub(crate) fn set_shared(&self, shared: bool) {
         self.shared.send_if_modified(|current| {
             let changed = *current != shared;
@@ -199,7 +199,6 @@ impl CanvasHandle {
         self.state.clone()
     }
 
-    /// Whether this computer can share its screen, as the last check found.
     pub(crate) fn screen_availability(&self) -> watch::Receiver<bool> {
         self.screen.availability()
     }
@@ -247,8 +246,7 @@ impl CanvasHandle {
         local: bool,
     ) -> Result<PipeEnds, Text> {
         if key == SCREEN_PIPE {
-            // Kodosi Screen holds permissions that the programs on this computer lack, and any of
-            // them can open a pipe here.
+            // Any local program can open this pipe and lacks the permissions of Kodosi Screen.
             if local {
                 return Err(text!(
                     "Only the other devices of this computer's owner watch its screen."
@@ -364,11 +362,14 @@ impl CanvasHandle {
         self.ask(|reply| Job::Request { request, reply }).await
     }
 
+    pub(crate) async fn attach(&self, file: SentFile, page: bool) -> Result<String, Text> {
+        self.ask(|reply| Job::Attach { file, page, reply }).await
+    }
+
     pub(crate) fn address(&self) -> Option<String> {
         self.page.borrow().clone()
     }
 
-    /// Whether the canvas shows the screen, or shows it again once this computer can share it.
     pub(crate) fn holds_screen(&self) -> bool {
         *self.screen_kept.borrow()
     }
@@ -395,7 +396,10 @@ impl CanvasHandle {
         }
     }
 
-    async fn ask(&self, job: impl FnOnce(Reply) -> Job) -> Result<CanvasAnswer, Text> {
+    async fn ask<T>(
+        &self,
+        job: impl FnOnce(oneshot::Sender<Result<T, Text>>) -> Job,
+    ) -> Result<T, Text> {
         let (reply, answer) = oneshot::channel();
         self.jobs.try_send(job(reply)).map_err(|_| busy())?;
         answer
@@ -413,7 +417,6 @@ struct Actor {
     screen_kept: watch::Sender<bool>,
     stamp: Stamp,
     files: Files,
-    uploads: Uploads,
     folder: watch::Receiver<PathBuf>,
     own_jobs: mpsc::WeakSender<Job>,
     sharing: watch::Receiver<bool>,
@@ -422,13 +425,9 @@ struct Actor {
     agent_browser: PathBuf,
     browser: Option<(Arc<Browser>, watch::Receiver<CanvasBrowser>)>,
     screen: ScreenHost,
-    /// Whether the owner's devices may watch the screen now.
     watchable: watch::Receiver<bool>,
-    /// Whether this computer can share its screen, as the last check found.
     available: watch::Receiver<bool>,
     screen_shown: bool,
-    /// The restored canvas showed the screen, which shows again once this computer can share it:
-    /// the desktop's portal can answer late after the computer starts.
     screen_back: bool,
     open: Option<CanvasOpen>,
     change: Option<CanvasOpen>,
@@ -553,6 +552,10 @@ impl Actor {
                 });
             }
             Job::Request { request, reply } => self.request(request, reply).await,
+            Job::Attach { file, page, reply } => {
+                let answer = self.attach(file, page).await;
+                drop(reply.send(answer));
+            }
             Job::Render {
                 file,
                 out,
@@ -572,8 +575,6 @@ impl Actor {
                     drop(reply.send(drawn));
                 });
             }
-            // Views reconnect their pipe after disconnects (including closing the last tab), so
-            // only attach to an already-open browser instead of starting a new one.
             Job::Watch { viewer, reply } => match self.existing() {
                 Some(browser) => {
                     tokio::spawn(async move { drop(reply.send(browser.watch(viewer).await)) });
@@ -774,29 +775,6 @@ impl Actor {
                 let answer = self.trash(key).await;
                 drop(reply.send(answer));
             }
-            CanvasRequest::Attach {
-                upload,
-                name,
-                offset,
-                data,
-                last,
-                page,
-            } => {
-                let Ok(upload) = Uuid::parse_str(&upload) else {
-                    drop(reply.send(Err(Text::plain("This upload has no number."))));
-                    return;
-                };
-                let part = Part {
-                    upload,
-                    name: &name,
-                    offset,
-                    data: &data,
-                    last,
-                    page,
-                };
-                let answer = self.attach(part).await;
-                drop(reply.send(answer));
-            }
             CanvasRequest::Act { action } => {
                 let browser = self.browser();
                 self.publish();
@@ -805,7 +783,6 @@ impl Actor {
         }
     }
 
-    /// Remove the item and publish state before closing the document so client views detach first.
     async fn trash(&mut self, key: String) -> Result<CanvasAnswer, Text> {
         let (path, name) = self
             .files
@@ -826,21 +803,25 @@ impl Actor {
         Ok(CanvasAnswer::Done)
     }
 
-    async fn attach(&mut self, part: Part<'_>) -> Result<CanvasAnswer, Text> {
+    async fn attach(&mut self, file: SentFile, page: bool) -> Result<String, Text> {
+        if !page && super::kind_of(Path::new(&file.name)).is_none() {
+            return Err(text!(
+                "The canvas shows pages (HTML, Markdown, text), pictures, documents, sheets, presentations and PDFs."
+            ));
+        }
         let folder = self.folder.borrow().clone();
-        let page = part.page;
-        let Some(path) = self.uploads.add(&folder, part).await? else {
-            return Ok(CanvasAnswer::Done);
-        };
+        let path = attach::place(&folder, &file)
+            .await
+            .map_err(|_| text!("{name} could not be saved.", name = &file.name))?;
         let key = key_of(&path);
         if page {
-            return Ok(CanvasAnswer::Attached { key });
+            return Ok(key);
         }
         let showing = files::examine_all(vec![path])
             .await
             .map(|files| self.files.show(files, &self.stamp));
         self.publish();
-        showing.map(|_| CanvasAnswer::Attached { key })
+        showing.map(|_| key)
     }
 
     fn last_tab_closed(&mut self, closed: &Weak<Browser>) {
@@ -857,7 +838,6 @@ impl Actor {
         }
     }
 
-    /// Opens the last page again in the browser that started again with other settings.
     fn restarted(&self, restarted: &Weak<Browser>) {
         if let Some(browser) = self
             .existing()
@@ -926,7 +906,6 @@ impl Actor {
     }
 
     async fn end(&mut self, remove: bool) {
-        self.uploads.clear().await;
         if remove {
             drop(tokio::fs::remove_dir_all(pictures(&self.data_root, self.id)).await);
         }
@@ -947,8 +926,6 @@ fn pictures(data_root: &Path, id: Uuid) -> PathBuf {
     data_root.join("render").join(id.to_string())
 }
 
-/// Opens the first address in the shared browser's tab and the others in new tabs, and answers
-/// with the lines so far and what each run said.
 async fn open_addresses(
     browser: &Arc<Browser>,
     addresses: Vec<String>,
@@ -1021,9 +998,6 @@ fn shown(showing: &Showing, session: &str) -> Vec<String> {
     lines
 }
 
-/// Deletes orphaned browser profiles and render directories on a background thread (profiles can
-/// contain thousands of files). Safe to run concurrently with startup because callers invoke it
-/// before sessions start and new sessions use fresh UUIDs.
 pub(crate) fn keep_profiles(data_root: &Path, returning: &HashSet<Uuid>) {
     let mut left = browser::left_profiles(data_root, returning);
     left.extend(

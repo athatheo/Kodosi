@@ -1,5 +1,6 @@
 package com.kodosi.mobile.sessions
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -25,16 +26,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -55,7 +57,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -75,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
+import com.kodosi.mobile.machines.computerSymbol
 import com.kodosi.mobile.runtime.Refused
 import com.kodosi.mobile.runtime.number
 import com.kodosi.mobile.runtime.objects
@@ -85,10 +87,13 @@ import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ButtonKind
 import com.kodosi.mobile.ui.ButtonSize
+import com.kodosi.mobile.ui.CheckRow
 import com.kodosi.mobile.ui.EmptyState
 import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.IconTile
 import com.kodosi.mobile.ui.KodosiButton
+import com.kodosi.mobile.ui.KodosiDialog
+import com.kodosi.mobile.ui.KodosiSheet
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
@@ -135,6 +140,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
     }
     var browsing by remember(chosen?.deviceId) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -153,18 +159,14 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
             failure = error.localizedMessage ?: model.words.didNotWork
         }
     }
-    ModalBottomSheet(
+    KodosiSheet(
         onDismissRequest = { if (!busy) dismiss() },
         sheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
         ),
-        sheetMaxWidth = 600.dp,
         sheetGesturesEnabled = !busy,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !busy, shouldDismissOnClickOutside = !busy),
-        shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
-        containerColor = colors.surface,
-        tonalElevation = 0.dp
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !busy, shouldDismissOnClickOutside = !busy)
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding()) {
             Row(
@@ -282,7 +284,12 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                         stringResource(R.string.computer),
                                         chosen.label,
                                         account.computers.map { it.deviceId to it.label } + sleepers,
-                                        leading = { IconTile(AppSymbol.COMPUTER, TileTint.graphite) },
+                                        leading = {
+                                            IconTile(
+                                                computerSymbol(account.power[chosen.deviceId]?.system),
+                                                TileTint.graphite
+                                            )
+                                        },
                                         enabled = !busy
                                     ) { picked ->
                                         val sleeper = picked.removePrefix(WAKE)
@@ -306,9 +313,8 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                             }
                             if (agent != null) {
                                 item {
-                                    // All terminals on a host share that host's theme.
                                     val known = catalog.sessions.firstOrNull { it.hostDeviceId == chosen.deviceId }
-                                    FirstPrompt(agent, prompt, !busy, known?.look ?: TerminalLook.DARK)
+                                    FirstPrompt(prompt, !busy, shownLook(known?.look ?: TerminalLook.DARK))
                                 }
                             }
                             failure?.let { error ->
@@ -327,38 +333,51 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                         } else {
                             stringResource(R.string.start_agent, agentLabel(AgentKind.of(agent.agent)))
                         }
+                        fun begin(chat: Boolean? = null, everyAgent: Boolean = false) {
+                            busy = true
+                            failure = null
+                            if (chat != null && everyAgent) {
+                                scope.launch { model.runAction { launcher.chooseView(chat) } }
+                            }
+                            scope.launch {
+                                try {
+                                    launcher.start(
+                                        folder,
+                                        prompt.text.toString(),
+                                        request.project,
+                                        chat
+                                    )?.let { id ->
+                                        model.preferences.launched(launcher.computer, folder)
+                                        dismiss()
+                                        started(id)
+                                    }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Refused) {
+                                } catch (error: Exception) {
+                                    failure = error.localizedMessage
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
                         KodosiButton(
                             if (busy) stringResource(R.string.working) else startTitle,
-                            onClick = {
-                                busy = true
-                                failure = null
-                                val inChat = agent?.chat == true && state.pick?.chat == true
-                                scope.launch {
-                                    try {
-                                        launcher.start(
-                                            folder,
-                                            prompt.text.toString(),
-                                            request.project
-                                        )?.let { id ->
-                                            if (inChat) model.sessions.pick(SessionFace.CHAT, id)
-                                            model.preferences.launched(launcher.computer, folder)
-                                            dismiss()
-                                            started(id)
-                                        }
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Refused) {
-                                    } catch (error: Exception) {
-                                        failure = error.localizedMessage
-                                    } finally {
-                                        busy = false
-                                    }
-                                }
-                            },
+                            onClick = { if (state.asksForView) asking = true else begin() },
                             enabled = !busy && state.loaded && (agent == null || state.modelsLoaded),
                             size = ButtonSize.LARGE,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
                         )
+                        if (asking && agent != null) {
+                            ViewQuestion(
+                                agent,
+                                chat = state.pick?.chat == true,
+                                dismiss = { asking = false }
+                            ) { chat, everyAgent ->
+                                asking = false
+                                begin(chat, everyAgent)
+                            }
+                        }
                     }
                 }
             }
@@ -404,26 +423,75 @@ private fun ProgramChoice(kind: AgentKind, selected: Boolean, enabled: Boolean, 
 }
 
 @Composable
-internal fun FirstPrompt(agent: AgentInfo, prompt: TextFieldState, enabled: Boolean, look: TerminalLook) {
+private fun ViewQuestion(
+    agent: AgentInfo,
+    chat: Boolean,
+    dismiss: () -> Unit,
+    pick: (chat: Boolean, everyAgent: Boolean) -> Unit
+) {
+    var everyAgent by remember { mutableStateOf(true) }
+    KodosiDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.view_question)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.view_question_message, agentLabel(AgentKind.of(agent.agent))))
+                ViewChoice(
+                    AppSymbol.TERMINAL,
+                    stringResource(R.string.terminal),
+                    stringResource(openingDetail(agent.ownChat, chat = false)),
+                    suggested = !chat
+                ) { pick(false, everyAgent) }
+                ViewChoice(
+                    AppSymbol.CHAT,
+                    stringResource(R.string.chat),
+                    stringResource(openingDetail(agent.ownChat, chat = true)),
+                    suggested = chat
+                ) { pick(true, everyAgent) }
+                CheckRow(stringResource(R.string.view_every_agent), everyAgent, { everyAgent = it })
+                Text(
+                    stringResource(R.string.view_change_later),
+                    style = KodosiType.footnote,
+                    color = KodosiTheme.colors.inkFaint
+                )
+            }
+        },
+        confirmButton = { KodosiTextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } }
+    )
+}
+
+@Composable
+private fun ViewChoice(symbol: AppSymbol, title: String, detail: String, suggested: Boolean, choose: () -> Unit) {
+    KodosiButton(
+        choose,
+        Modifier.fillMaxWidth().semantics { selected = suggested },
+        kind = if (suggested) ButtonKind.PRIMARY else ButtonKind.SECONDARY,
+        size = ButtonSize.LARGE
+    ) {
+        val ink = LocalContentColor.current
+        AppIcon(symbol, tint = ink)
+        Column(
+            Modifier.weight(1f).padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(title)
+            Text(detail, style = KodosiType.footnote, color = ink.copy(alpha = 0.8f))
+        }
+    }
+}
+
+@Composable
+internal fun FirstPrompt(prompt: TextFieldState, enabled: Boolean, look: TerminalLook) {
     val ground = KodosiTheme.colors
     KodosiTheme(dark = look == TerminalLook.DARK) {
         val colors = KodosiTheme.colors
         val focus = LocalFocusManager.current
         val label = stringResource(R.string.first_prompt)
-        val stacked = LocalConfiguration.current.fontScale >= 1.5f
-        FlowRow(
+        Row(
             Modifier.fillMaxWidth().terminalTile(ground, Radius.lg, look = colors).padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("\u276f", style = KodosiType.mono, color = colors.accent)
-                Text(
-                    agent.program,
-                    style = KodosiType.mono,
-                    color = lerp(AgentKind.of(agent.agent).tint(), colors.ink, 0.35f)
-                )
-            }
+            Text("\u276f", style = KodosiType.mono, color = colors.accent)
             BasicTextField(
                 prompt,
                 enabled = enabled,
@@ -433,7 +501,7 @@ internal fun FirstPrompt(agent: AgentInfo, prompt: TextFieldState, enabled: Bool
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
                 onKeyboardAction = { focus.clearFocus() },
-                modifier = (if (stacked) Modifier.fillMaxWidth() else Modifier.weight(1f))
+                modifier = Modifier.weight(1f)
                     .onPreviewKeyEvent { event ->
                         val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
                         if (enter && event.type == KeyEventType.KeyDown) focus.clearFocus()
@@ -491,22 +559,39 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             stringResource(R.string.model),
             state.models.firstOrNull { it.id == pick.model }?.label ?: stringResource(R.string.default_value),
             listOf("" to stringResource(R.string.default_value)) + state.models.map { it.id to it.label },
-            leading = { IconTile(AppSymbol.DOSI, AgentKind.of(agent.agent).tint()) },
+            leading = { IconTile(AppSymbol.SPARKLE, AgentKind.of(agent.agent).tint()) },
             enabled = enabled
         ) {
-            scope.launch { model.runAction { launcher.choose(pick.copy(model = it.ifBlank { null }, effort = null)) } }
+            val change = pick.copy(model = it.ifBlank { null }, effort = null, context = null)
+            scope.launch { model.runAction { launcher.choose(change) } }
         }
     }
-    val efforts = state.models.firstOrNull { it.id == pick.model }?.efforts?.takeIf { it.isNotEmpty() } ?: state.efforts
+    val efforts = state.levels
     if (efforts.isNotEmpty()) {
         MenuPicker(
             stringResource(R.string.effort),
             pick.effort?.let { effortLabel(it) } ?: stringResource(R.string.default_value),
             listOf("" to stringResource(R.string.default_value)) + efforts.map { it to effortLabel(it) },
-            leading = { IconTile(AppSymbol.TEXT_SIZE, TileTint.amber) },
+            leading = { IconTile(AppSymbol.GAUGE, TileTint.amber) },
             enabled = enabled
         ) {
             scope.launch { model.runAction { launcher.choose(pick.copy(effort = it.ifBlank { null })) } }
+        }
+    }
+    if (state.contexts.isNotEmpty()) {
+        val context = state.contexts.firstOrNull { it.id == state.contextId }
+        val ownWindow = stringResource(R.string.context_window_own)
+        val costsMore = stringResource(R.string.context_window_costs_more)
+        MenuPicker(
+            stringResource(R.string.context_window),
+            context?.label ?: ownWindow,
+            listOf("" to stringResource(R.string.automatic)) + state.contexts.map { it.id to it.label },
+            leading = { IconTile(AppSymbol.CHIP, TileTint.purple) },
+            enabled = enabled,
+            subtitle = costsMore.takeIf { context?.costsMore == true },
+            details = mapOf("" to ownWindow) + state.contexts.filter { it.costsMore }.associate { it.id to costsMore }
+        ) {
+            scope.launch { model.runAction { launcher.choose(pick.copy(context = it.ifBlank { null })) } }
         }
     }
     if (agent.fast) {
@@ -528,8 +613,8 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             leading = { IconTile(if (chat) AppSymbol.CHAT else AppSymbol.TERMINAL, AgentKind.of(agent.agent).tint()) },
             enabled = enabled,
             details = mapOf(
-                "terminal" to stringResource(R.string.opens_in_terminal_detail),
-                "chat" to stringResource(R.string.opens_in_chat_detail)
+                "terminal" to stringResource(openingDetail(agent.ownChat, chat = false)),
+                "chat" to stringResource(openingDetail(agent.ownChat, chat = true))
             )
         ) {
             scope.launch { model.runAction { launcher.choose(pick.copy(chat = it == "chat")) } }
@@ -541,7 +626,7 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             stringResource(R.string.agent_permissions),
             permissions.label(),
             agent.permissions.map { it.name to it.label() },
-            leading = { IconTile(AppSymbol.LOCK, TileTint.orange) },
+            leading = { IconTile(permissions.symbol, TileTint.orange) },
             enabled = enabled,
             details = agent.permissions.associate { it.name to it.detail(AgentKind.of(agent.agent)) }
         ) {
@@ -549,14 +634,15 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
         }
     }
     val output = pick.output?.takeIf(agent.outputs::contains) ?: agent.defaultOutput
-    if (agent.outputs.isNotEmpty() && !chat) {
+    val outputs = if (chat && agent.ownChat) emptyList() else agent.outputs
+    if (outputs.isNotEmpty()) {
         MenuPicker(
             stringResource(R.string.agent_output),
             output.label(),
-            agent.outputs.map { it.name to it.label() },
+            outputs.map { it.name to it.label() },
             leading = { IconTile(AppSymbol.LIST, TileTint.blue) },
             enabled = enabled,
-            details = agent.outputs.associate { it.name to it.detail() }
+            details = outputs.associate { it.name to it.detail() }
         ) {
             scope.launch { model.runAction { launcher.choose(pick.copy(output = AgentOutput.valueOf(it))) } }
         }
@@ -610,7 +696,6 @@ internal fun usageWindow(hours: Int?, scope: String?): String {
     }
 }
 
-/** The window of a limit in one short word, such as 5h or week. */
 @Composable
 internal fun shortUsageWindow(hours: Int?, scope: String?): String = when {
     scope != null -> scope
@@ -683,7 +768,7 @@ private fun FolderChoices(
                 folders?.parent?.let { parent ->
                     item {
                         ListButton(onClick = { load(parent) }) {
-                            ListLine(stringResource(R.string.parent_folder), leading = { AppIcon(AppSymbol.BACK) })
+                            ListLine(stringResource(R.string.parent_folder), leading = { AppIcon(AppSymbol.ARROW_UP) })
                         }
                     }
                 }
@@ -704,4 +789,12 @@ private fun FolderChoices(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
         )
     }
+}
+
+@StringRes
+private fun openingDetail(ownChat: Boolean, chat: Boolean): Int = when {
+    ownChat && chat -> R.string.opens_in_own_chat_detail
+    ownChat -> R.string.opens_in_own_terminal_detail
+    chat -> R.string.opens_in_chat_detail
+    else -> R.string.opens_in_terminal_detail
 }

@@ -80,16 +80,12 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         return new { project = new { project.Id, project.Name, project.OwnerUserId }, members, friendOnly = await FriendOnlyAsync(id, userId, ct) };
     }
 
-    // A session in a project reaches only the friends of its owner. A member who is not one learns
-    // whose sessions wait for a friendship and how many, and nothing else of them.
     private async Task<object> FriendOnlyAsync(Guid id, Guid userId, CancellationToken ct) =>
         await SessionsOf(id).AsNoTracking()
             .Where(x => x.CloseSignature == null && x.OwnerUserId != userId && !db.Friendships.Any(f => f.Accepted
                 && ((f.FirstUserId == x.OwnerUserId && f.SecondUserId == userId) || (f.FirstUserId == userId && f.SecondUserId == x.OwnerUserId))))
             .GroupBy(x => x.OwnerUserId).Select(group => new { userId = group.Key, terminals = group.Count() }).ToListAsync(ct);
 
-    // The people who can use a session hear of it through sessions. The other members of its
-    // project count it in friendOnly, so they hear that the project changed.
     internal async Task NotifyFriendOnlyAsync(Guid? id, IEnumerable<Guid> people, CancellationToken ct)
     {
         if (id is { } project) connections.Notify((await MemberIdsAsync(project, ct)).Except(people), "projects", project);

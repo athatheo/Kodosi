@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Add the texts of the last Mac and iPhone builds to the string catalogs. A text that a build no
-longer has stays: only a sync from the builds of both apps may remove it, with --remove-gone.
-With --check, change nothing and fail when a catalog misses texts of the last builds."""
+"""Add the texts of the last Mac and iPhone builds to the string catalogs.
+--remove-gone also removes texts that the builds no longer have; run it after building both apps.
+--check changes nothing and fails when a catalog lacks texts of the last builds."""
 
 import json
 import shutil
@@ -15,6 +15,7 @@ APPS = {
     "macos": ("KodosiDesktop.xcodeproj", "KodosiDesktop"),
     "ios": ("KodosiMobile.xcodeproj", "KodosiMobile"),
 }
+MORE_CATALOGS = {"ios": (("Resources/AppShortcuts.xcstrings", "KodosiMobile"), ("Talk/Localizable.xcstrings", "KodosiTalk"))}
 
 
 def intermediates(folder: str, project: str, scheme: str) -> list[Path]:
@@ -35,8 +36,6 @@ def intermediates(folder: str, project: str, scheme: str) -> list[Path]:
 
 
 def newest_texts(roots: list[Path], project: str, target: str) -> list[Path]:
-    """The extracted texts of the newest build of a target, so that an old configuration does not
-    bring back texts that the code no longer has."""
     builds = [
         build
         for root in roots
@@ -60,6 +59,8 @@ def main() -> int:
             continue
         catalog = CLIENTS / folder / "Resources/Localizable.xcstrings"
         catalogs.setdefault(catalog, []).extend(newest_texts(folder_roots, APPS[folder][1], APPS[folder][1]))
+        for name, target in MORE_CATALOGS.get(folder, ()):
+            catalogs.setdefault(CLIENTS / folder / name, []).extend(newest_texts(folder_roots, APPS[folder][1], target))
         for module in (CLIENTS / "apple/Sources").glob("*/Resources/Localizable.xcstrings"):
             texts = newest_texts(folder_roots, "KodosiApple", module.parent.parent.name)
             catalogs.setdefault(module, []).extend(texts)

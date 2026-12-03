@@ -4,7 +4,6 @@ import KodosiTerminalSessions
 import UIKit
 
 enum TerminalAppearance {
-    /// A larger size gives the terminal fewer columns while this device is typing in it.
     enum TextSize: String, CaseIterable {
         case smaller
         case standard
@@ -47,6 +46,12 @@ enum TerminalAppearance {
 enum ScreenAwake {
     static let storageKey = "terminal.keepScreenOn"
     private static var sessions = 0
+    private static var talks = false
+
+    static func talk(on: Bool) {
+        talks = on
+        update()
+    }
 
     static func sessionShown() {
         sessions += 1
@@ -59,6 +64,6 @@ enum ScreenAwake {
     }
 
     static func update() {
-        UIApplication.shared.isIdleTimerDisabled = sessions > 0 && UserDefaults.standard.bool(forKey: storageKey)
+        UIApplication.shared.isIdleTimerDisabled = talks || (sessions > 0 && UserDefaults.standard.bool(forKey: storageKey))
     }
 }

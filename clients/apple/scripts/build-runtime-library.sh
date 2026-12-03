@@ -28,14 +28,13 @@ if [[ $1 == macosx && $2 == Release ]]; then
     "$scripts/verify-kodosi-checkout.sh"
 fi
 
-viewer=
+viewer=()
 if [[ $1 != macosx ]]; then
-    viewer=--no-default-features
+    viewer=(--no-default-features --features kodosi-ffi-c/talk)
     export CARGO_INCREMENTAL=0
-    # Clear Xcode's iOS SDKROOT so Cargo host build scripts compile against the macOS SDK.
+    # With Xcode's iOS SDKROOT set, Cargo builds the host build scripts against the iOS SDK.
     unset SDKROOT
 fi
-# Xcode build phases run with a minimal PATH that excludes ~/.cargo/bin.
 export PATH="$HOME/.cargo/bin:$PATH"
 folder=$(python3 "$repository/scripts/build-runtime-library.py" \
     --manifest "$repository/runtime/Cargo.toml" \
@@ -43,7 +42,7 @@ folder=$(python3 "$repository/scripts/build-runtime-library.py" \
     --cargo-target-dir "$repository/runtime/target" \
     --target "$KODOSI_RUST_TARGET" \
     --profile "$profile" \
-    ${viewer:+"$viewer"})
+    ${viewer[@]+"${viewer[@]}"})
 archive="$folder/libkodosi_ffi_c.a"
 verify_stamp="$folder/.verified-$1"
 verify_key="$(stat -f '%m:%z' "$archive"):$KODOSI_DEPLOYMENT_TARGET"

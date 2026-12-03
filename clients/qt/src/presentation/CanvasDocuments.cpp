@@ -10,7 +10,6 @@
 
 namespace kodosi {
 namespace {
-// Base64 length for ~256 KiB, rounded down to a 4-character Base64 boundary.
 constexpr qsizetype partLetters = 256 * 1024 / 3 * 4;
 
 QString newId()
@@ -94,9 +93,6 @@ QString CanvasDocuments::open(const QString& sessionId, const QString& key)
     return openPipe(sessionId, key, {});
 }
 
-// Each terminal browser allows only one active viewer pipe per client, so two overlapping pipes
-// would repeatedly evict each other. QML Loaders destroy the previous item asynchronously, so
-// close any existing video pipe when a new view opens.
 QString CanvasDocuments::openVideo(const QString& sessionId, const QString& key, std::shared_ptr<VideoSink> sink)
 {
     const auto held = std::find_if(m_pipes.cbegin(), m_pipes.cend(),
@@ -121,7 +117,6 @@ QString CanvasDocuments::openPipe(const QString& sessionId, const QString& key, 
     return {};
 }
 
-// Only the answer to the newest open of a pipe counts.
 void CanvasDocuments::registerPipe(const QString& pipe, Pipe& open)
 {
     m_opening.removeIf([&pipe](QHash<QString, QString>::iterator asked) { return asked.value() == pipe; });
@@ -207,8 +202,6 @@ void CanvasDocuments::apply(const QJsonObject& event)
         emit received(pipe, QString::fromLatin1(taken.frame->toBase64()));
 }
 
-// A restarted host has no open pipes, so mark them unregistered to reopen once their sessions are
-// listed.
 void CanvasDocuments::reset()
 {
     m_opening.clear();
@@ -222,7 +215,6 @@ void CanvasDocuments::reset()
         emit lost(pipe, {});
 }
 
-// Dropped runtime events may include pipe chunks or open replies, so reopen registered pipes.
 void CanvasDocuments::renewPipes()
 {
     for (const auto& [pipe, open] : m_pipes.asKeyValueRange()) {
@@ -231,8 +223,6 @@ void CanvasDocuments::renewPipes()
     }
 }
 
-// What the pipe carried lost a part, so close and reopen it; parts still on their way are ignored
-// until the reopened pipe arrives.
 void CanvasDocuments::renew(const QString& pipe)
 {
     const auto found = m_pipes.find(pipe);

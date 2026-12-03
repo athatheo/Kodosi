@@ -1,22 +1,11 @@
-//! When `OpenH264` sharpens a still picture: its rate control spends spare bits on passes that
-//! encode the last picture again.
-
 use std::time::Duration;
 
 use crate::Pace;
 
-/// A picture that stays this long gets a pass every `PASS_EVERY`.
 pub(crate) const STILL: Duration = Duration::from_millis(250);
 pub(crate) const PASS_EVERY: Duration = Duration::from_millis(33);
-/// Cap on passes: `OpenH264` converges from 40 to 54 dB on static text in ~45 frames (plus some
-/// frames skipped by rate control), after which extra passes waste bits.
 const REFINEMENTS: u32 = 60;
-/// Small updates (like a blinking caret or typed character) already get enough bits in a
-/// single frame; only cumulative dirty area reaching this fraction starts passes.
 const LARGE_CHANGE: f64 = 1.0 / 16.0;
-/// Stop refining once `CLEAN_AFTER` consecutive frames stay within 1/3 of a frame's bit
-/// budget. Require `FIRST_REFINEMENTS` passes first because rate control initially starves
-/// refinements right after a keyframe.
 const CLEAN_AFTER: usize = 3;
 const FIRST_REFINEMENTS: usize = 6;
 
@@ -27,7 +16,6 @@ pub(crate) struct Cleanup {
 }
 
 impl Cleanup {
-    /// Counts a picture of which `share` changed; true while it needs passes once it is still.
     pub(crate) fn drawn(&mut self, share: f64) -> bool {
         self.changed += share;
         if self.changed >= LARGE_CHANGE {
@@ -37,7 +25,6 @@ impl Cleanup {
         self.left > 0
     }
 
-    /// Counts a pass; true while more are due.
     pub(crate) fn refined(&mut self, clean: bool) -> bool {
         self.left = if clean {
             0
@@ -62,7 +49,6 @@ impl Convergence {
     }
 }
 
-/// The bytes that `OpenH264` aims a frame at, at `pace`.
 pub(crate) fn frame_budget(bitrate: u32, pace: Pace) -> usize {
     usize::try_from(bitrate / 8 / pace.frame_rate()).unwrap_or(usize::MAX)
 }

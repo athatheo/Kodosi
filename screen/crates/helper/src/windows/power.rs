@@ -1,6 +1,3 @@
-//! Whether the screen can be seen: the account on the display, the lock and the display's sleep,
-//! and the request that keeps the display awake while it is captured.
-
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use screen::link::Away;
@@ -32,13 +29,10 @@ use windows::{
     core::{PWSTR, w},
 };
 
-/// `GUID_CONSOLE_DISPLAY_STATE`'s values.
 const DISPLAY_OFF: u32 = 0;
 const DISPLAY_ON: u32 = 1;
-/// The lock in `WTSINFOEX_LEVEL1_W::SessionFlags`.
 const SESSION_LOCKED: i32 = 0;
 
-/// The display's state as Windows last told the helper's window.
 static DISPLAY: AtomicU32 = AtomicU32::new(DISPLAY_ON);
 
 pub(super) fn display_changed(state: u32) {
@@ -49,8 +43,6 @@ pub(super) fn display_asleep() -> bool {
     DISPLAY.load(Ordering::Relaxed) == DISPLAY_OFF
 }
 
-/// Why this account's session shows nothing: another account has the display, or the session is
-/// locked, or Windows shows another desktop, as for an administrator's prompt.
 pub(super) fn session_away() -> Option<Away> {
     let mut session = 0;
     // SAFETY: `session` is valid to write.
@@ -79,7 +71,7 @@ pub(super) fn session_away() -> Option<Away> {
             .WTSInfoExLevel1;
         (level.SessionState, level.SessionFlags)
     });
-    // SAFETY: the buffer that Windows gave above, freed once.
+    // SAFETY: `buffer` came from `WTSQuerySessionInformationW` above and is freed once.
     unsafe { WTSFreeMemory(buffer.0.cast()) };
     let (state, flags) = level?;
     if state != WTSActive {
@@ -91,10 +83,8 @@ pub(super) fn session_away() -> Option<Away> {
     }
 }
 
-/// True while the session's own desktop takes the input, rather than the lock screen's or an
-/// administrator's prompt's, which only Windows itself may see.
 fn shows_default_desktop() -> bool {
-    // SAFETY: the desktop is closed below.
+    // SAFETY: `OpenInputDesktop` takes no pointers, and the handle is closed below.
     let Ok(desktop) =
         (unsafe { OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_READOBJECTS) })
     else {
@@ -102,7 +92,7 @@ fn shows_default_desktop() -> bool {
     };
     let mut name = [0_u16; 64];
     let mut needed = 0;
-    // SAFETY: `name` holds as many bytes as the call is told, and `needed` is valid to write.
+    // SAFETY: `name` has room for the byte count passed, and `needed` is valid to write.
     let read = unsafe {
         GetUserObjectInformationW(
             HANDLE(desktop.0),
@@ -112,7 +102,7 @@ fn shows_default_desktop() -> bool {
             Some(&raw mut needed),
         )
     };
-    // SAFETY: the desktop opened above.
+    // SAFETY: `desktop` was opened above and is closed once.
     drop(unsafe { CloseDesktop(desktop) });
     let end = name
         .iter()
@@ -121,7 +111,6 @@ fn shows_default_desktop() -> bool {
     read.is_ok() && String::from_utf16_lossy(&name[..end]).eq_ignore_ascii_case("Default")
 }
 
-/// Turns the display on, as a touch of the computer's mouse would.
 pub(super) fn wake() {
     let nudge = INPUT {
         r#type: INPUT_MOUSE,
@@ -132,7 +121,7 @@ pub(super) fn wake() {
             },
         },
     };
-    // SAFETY: one complete input of the size given.
+    // SAFETY: `nudge` is a fully initialized `INPUT`, and the size is `size_of::<INPUT>()`.
     unsafe {
         SendInput(
             &[nudge],
@@ -141,7 +130,6 @@ pub(super) fn wake() {
     };
 }
 
-/// The helper's request that keeps the display awake, which ends with it.
 #[derive(Default)]
 pub(super) struct Power {
     awake: Option<HANDLE>,
@@ -167,11 +155,11 @@ impl Power {
         let Ok(request) = (unsafe { PowerCreateRequest(&raw const reason) }) else {
             return;
         };
-        // SAFETY: the request made above.
+        // SAFETY: `request` is the valid handle created above.
         if unsafe { PowerSetRequest(request, PowerRequestDisplayRequired) }.is_ok() {
             self.awake = Some(request);
         } else {
-            // SAFETY: as above, closed once.
+            // SAFETY: `request` is the valid handle created above, closed once here.
             drop(unsafe { CloseHandle(request) });
         }
     }

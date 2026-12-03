@@ -28,9 +28,7 @@ xcodebuild -exportArchive \
            -exportOptionsPlist "$options/ExportOptions.plist" \
            -exportPath "$folder"
 
-# Xcode's export gives a nested app a provisioning profile only when the profile names that app's
-# identifier. Kodosi Screen carries the profile of the app that contains it, so it gets the profile
-# here, from the certificate that Xcode signed the app with, and the app's seal is made again over it.
+# Xcode's export gives Kodosi Screen no provisioning profile, so it is signed with one here.
 app="$folder/Kodosi.app"
 /usr/bin/codesign --display --extract-certificates="$options/certificate" "$app" 2>/dev/null
 identity=$(/usr/bin/openssl x509 -inform DER -in "$options/certificate0" -noout -fingerprint -sha1 | sed 's/^.*=//; s/://g')

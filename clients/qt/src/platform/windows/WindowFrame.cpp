@@ -22,7 +22,6 @@ COLORREF colorRef(const QColor& color)
     return RGB(color.red(), color.green(), color.blue());
 }
 
-// Windows will not reveal an auto-hide taskbar behind a window that covers the full monitor.
 void leaveAutoHideTaskbars(HWND hwnd, RECT& client)
 {
     APPBARDATA state {};
@@ -86,6 +85,13 @@ void WindowFrame::setColor(const QColor& color)
     RedrawWindow(hwnd, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE | RDW_UPDATENOW);
 }
 
+// Qt's own stays-on-top flag sets the window's style again, without the buttons that the constructor adds.
+void WindowFrame::setOnTop(bool onTop)
+{
+    SetWindowPos(static_cast<HWND>(m_handle), onTop ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+}
+
 bool WindowFrame::nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result)
 {
     if (eventType != "windows_generic_MSG")
@@ -107,7 +113,7 @@ bool WindowFrame::nativeEventFilter(const QByteArray& eventType, void* message, 
         *result = 0;
         return true;
     case WM_NCACTIVATE:
-        // Pass -1 to prevent DefWindowProcW from repainting the non-client frame in system colors.
+        // With lParam -1, DefWindowProcW does not repaint the non-client frame in system colors.
         *result = DefWindowProcW(msg->hwnd, WM_NCACTIVATE, msg->wParam, -1);
         return true;
     default:
@@ -115,7 +121,7 @@ bool WindowFrame::nativeEventFilter(const QByteArray& eventType, void* message, 
     }
 }
 
-// Qt 6.12 leaves a native border around expanded client areas, so cover the entire window.
+// Qt 6.12 leaves a native border around expanded client areas, so the client covers the whole window.
 bool WindowFrame::fitClient(void* parameters) const
 {
     const auto hwnd = static_cast<HWND>(m_handle);
@@ -131,8 +137,7 @@ bool WindowFrame::fitClient(void* parameters) const
     return true;
 }
 
-// Qt 6.12 synthesizes a duplicate mouse press when hit-testing expanded client areas, so handle
-// WM_NCHITTEST directly and treat everything inside the resize border as HTCLIENT.
+// Qt 6.12 synthesizes a duplicate mouse press when it hit-tests expanded client areas.
 qintptr WindowFrame::hitTest(int x, int y) const
 {
     const auto hwnd = static_cast<HWND>(m_handle);
@@ -150,7 +155,7 @@ qintptr WindowFrame::hitTest(int x, int y) const
     return left ? HTLEFT : right ? HTRIGHT : HTCLIENT;
 }
 
-// Qt 6.12 derives an expanded client area's frame from the window style; custom margins correct it.
+// Qt 6.12 derives an expanded client area's frame from the window style, which these margins correct.
 void WindowFrame::alignClient()
 {
     auto* platform = m_window.handle();

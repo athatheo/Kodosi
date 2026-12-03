@@ -50,14 +50,8 @@ export type Change =
   | { kind: "removeShape"; slide: string; shape: string }
   | { kind: "group"; changes: Change[] };
 
-/**
- * Reconciles queued edits in order against a reloaded deck snapshot: drops additions that already
- * exist and drops edits to removed slides or shapes, which would otherwise cause the document to
- * refuse the entire batch.
- */
 export class Fitting {
   private readonly held: Map<string, Set<string>>;
-  /** True if any edit was dropped because its target slide or shape no longer exists. */
   lost = false;
 
   constructor(slides: readonly Slide[]) {

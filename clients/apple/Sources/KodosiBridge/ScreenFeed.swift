@@ -3,47 +3,31 @@ import Foundation
 import Observation
 import os
 
-/// The screen of a terminal's computer on its canvas: the video of the display or window that it
-/// shows, its pointer, and the zoom of this view. Input and pointer positions are in the shown
-/// source's points.
 @MainActor
 @Observable
 public final class ScreenFeed {
     private static let settle = Duration.milliseconds(250)
-    /// How often a zoom or a pan that goes on moves the capture to what the view shows.
     private static let lookEvery = Duration.milliseconds(200)
-    /// The closest view, in view points per source point.
     private static let closest: CGFloat = 4
-    /// The most clipboard text that the computer takes, in UTF-8 bytes.
     private static let mostClipboard = 1024 * 1024
 
     public private(set) var picture = VideoPicture.waiting
-    /// What broke unexpectedly, which the view does not say but lets the person try again.
     public private(set) var failure: String?
-    /// False while the person at the computer does not share its screen, when nothing watches it.
     public private(set) var shared = true
     public private(set) var offline = false
     public private(set) var away: ScreenAway?
-    /// False while another device drives the capture, whose view this one shows.
     public private(set) var control = true
-    /// The part of the source that the frames show while another device drives the capture.
     private var followed: CGRect?
     public var still: VideoStill?
-    /// Text copied on the computer, for this device's clipboard.
     @ObservationIgnored public var copied: (String) -> Void = { _ in }
     public private(set) var sources = ScreenSources()
     public private(set) var source: ScreenSource?
-    /// The shown source's size in points.
     public private(set) var size = CGSize.zero
     public private(set) var pointer: ScreenPointer?
     public private(set) var shapes: [UInt64: ScreenShape] = [:]
-    /// What macOS lets Kodosi Screen do, once the screen said.
     public private(set) var access: ScreenAccess?
-    /// How much closer than the whole source the view shows, from 1.
     public private(set) var zoom: CGFloat = 1
-    /// The source point in the middle of the view while it is zoomed.
     private var center = CGPoint.zero
-    /// The capture's size follows the view that the person opened or used last.
     @ObservationIgnored public var viewSize = CGSize.zero {
         didSet {
             if viewSize != oldValue {
@@ -67,15 +51,12 @@ public final class ScreenFeed {
     @ObservationIgnored private var surfaces = 0
     @ObservationIgnored private var sentSize: VideoSize?
     @ObservationIgnored private var settling: Task<Void, Never>?
-    /// The part of the source that the screen captures for this view, or `nil` for all of it.
     @ObservationIgnored private var sentLook: CGRect?
     @ObservationIgnored private var lookSent: ContinuousClock.Instant?
     @ObservationIgnored private var looking: Task<Void, Never>?
     @ObservationIgnored private var holding = false
-    /// Set when this view acts, until the screen says that this device drives the capture.
     @ObservationIgnored private var taking = false
     @ObservationIgnored private var joined = false
-    /// Set when the person opens the screen here, so that its capture follows this view.
     @ObservationIgnored private var opened = false
 
     init(store: CanvasStore, session: String) {
@@ -108,7 +89,6 @@ public final class ScreenFeed {
         return picture == .kept || still != nil ? .resting : .opening
     }
 
-    /// Watches while the screen is shared; a screen that stops being shared ends the watch.
     public func watch() async {
         guard shared else { return }
         let link = store.screen(of: session)
@@ -125,7 +105,6 @@ public final class ScreenFeed {
         do {
             try await link.open()
         } catch {
-            // Leaving the screen cancels the view's task, which is not a failure of the screen.
             if !Task.isCancelled {
                 failure = error.localizedDescription
             }
@@ -134,7 +113,6 @@ public final class ScreenFeed {
         for await item in heard {
             switch item {
             case .news(.open):
-                // A new pipe is a new seat at the screen, which shows the whole source.
                 sentLook = nil
                 taking = false
                 join()
@@ -153,7 +131,6 @@ public final class ScreenFeed {
         }
     }
 
-    /// Attaches a video surface. A new surface asks for a keyframe at once.
     public func show(on surface: AnyObject, _ display: any VideoDisplay) {
         let fresh = surface !== self.surface
         if fresh {
@@ -167,8 +144,6 @@ public final class ScreenFeed {
         }
     }
 
-    /// Detaches a surface that goes away, so that its display goes with it. Returns whether the
-    /// surface was the one that showed the feed.
     @discardableResult
     public func hide(from surface: AnyObject) -> Bool {
         guard surface === self.surface else { return false }
@@ -194,14 +169,11 @@ public final class ScreenFeed {
         }
     }
 
-    /// Gives the computer this device's clipboard, which it pastes next.
     public func sendClipboard(_ text: String) {
         guard !text.isEmpty, text.utf8.count <= Self.mostClipboard else { return }
         channel.post(ToScreen.clipboard(text))
     }
 
-    /// Turns the sharing of this computer's own screen on, which has macOS ask for what Kodosi
-    /// Screen may not do yet.
     public func share() async {
         do {
             try await store.shareScreen()
@@ -210,7 +182,6 @@ public final class ScreenFeed {
         }
     }
 
-    /// What the canvas says about the screen and its computer.
     func see(_ session: RuntimeSession) {
         let shared = session.canvas?.screen?.shared ?? false
         if shared != self.shared {
@@ -228,8 +199,6 @@ public final class ScreenFeed {
         channel.post(ToScreen.show(source))
     }
 
-    /// Where the source shows in a view of `view` size, or `nil` before the screen said its size.
-    /// While another device drives the capture, the view shows what that device shows.
     public func placement(in view: CGSize) -> VideoPlacement? {
         guard size.width > 0, size.height > 0, view.width > 0, view.height > 0 else { return nil }
         let whole = CGRect(origin: .zero, size: size)
@@ -243,13 +212,10 @@ public final class ScreenFeed {
         return VideoPlacement(source: size, look: look)
     }
 
-    /// The source point under a view point. While a button is held, points outside the source
-    /// keep to its edge, so that a drag that leaves the view still reaches the computer.
     public func point(_ point: CGPoint, in view: CGSize) -> ViewerInput.Point? {
         placement(in: view)?.sourcePoint(point, in: view, clamped: holding).map { ViewerInput.Point(x: $0.x, y: $0.y) }
     }
 
-    /// Zooms by `factor`, keeping the source point under `anchor` where it is.
     public func zoom(by factor: CGFloat, at anchor: CGPoint, in view: CGSize) {
         guard let before = placement(in: view), let held = before.sourcePoint(anchor, in: view, clamped: true) else { return }
         let most = max(1, Self.closest / Self.fit(size, in: view))
@@ -262,7 +228,6 @@ public final class ScreenFeed {
         looked(in: view)
     }
 
-    /// Moves a zoomed view by `distance` in view points.
     public func pan(by distance: CGSize, in view: CGSize) {
         guard zoom > 1 else { return }
         takeControl()
@@ -278,7 +243,6 @@ public final class ScreenFeed {
         sendLook()
     }
 
-    /// Acting here takes the capture over, so this view shows its own look at once.
     private func takeControl() {
         taking = true
         if !control {
@@ -290,7 +254,6 @@ public final class ScreenFeed {
         min(view.width / source.width, view.height / source.height)
     }
 
-    /// Keeps the middle where the source is, so that a pan back starts at once.
     private func looked(in view: CGSize) {
         if let look = placement(in: view)?.look {
             center = CGPoint(x: look.midX, y: look.midY)
@@ -328,10 +291,6 @@ public final class ScreenFeed {
         channel.post(ToScreen.size(size))
     }
 
-    /// Sends what the view shows at most every `lookEvery`, and the last of a zoom or pan once
-    /// it ends. Each look names its source, so the screen leaves one that comes after another
-    /// source took its place. A look takes the capture over, so a device sends one only while it
-    /// drives the capture or acts.
     private func sendLook() {
         guard joined, control, let source else { return }
         let look = zoom > 1 ? placement(in: viewSize)?.look : nil
@@ -379,7 +338,6 @@ public final class ScreenFeed {
         if let sources = message.sources, sources != self.sources {
             self.sources = sources
         }
-        // The screen shows another source whole to every view.
         if message.source != source {
             source = message.source
             zoom = 1
@@ -397,7 +355,6 @@ public final class ScreenFeed {
         }
         if message.away != away {
             away = message.away
-            // The picture rests from now on, until the screen comes back with new frames.
             if away != nil, picture == .live {
                 picture = .kept
                 channel.rest()
@@ -423,8 +380,6 @@ public final class ScreenFeed {
 }
 
 private enum ToScreen: Encodable {
-    /// `commandKey` says that this device's keyboard has ⌘, which a computer that is not a Mac
-    /// takes as Control in shortcuts.
     case watch(VideoSize, decoders: [DeviceDecoder], opened: Bool, commandKey: Bool)
     case size(VideoSize)
     case input(ViewerInput)

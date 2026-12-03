@@ -22,6 +22,8 @@ class AppearanceModel final : public QObject {
     Q_PROPERTY(TextSize textSize READ textSize NOTIFY textSizeChanged FINAL)
     Q_PROPERTY(qreal textScale READ textScale NOTIFY textSizeChanged FINAL)
     Q_PROPERTY(QString initialsFamily READ initialsFamily NOTIFY initialsFamilyChanged FINAL)
+    Q_PROPERTY(AppFont appFont READ appFont NOTIFY appFontChanged FINAL)
+    Q_PROPERTY(QString fontFamily READ fontFamily NOTIFY appFontChanged FINAL)
     Q_PROPERTY(QString settingsError READ settingsError NOTIFY settingsErrorChanged FINAL)
 
 public:
@@ -39,6 +41,13 @@ public:
         Larger = 3,
     };
     Q_ENUM(TextSize)
+
+    // QML looks up enum values by name across all of a type's enums, so these names differ from Preference's.
+    enum class AppFont {
+        SystemFont = 0,
+        KodosiFont = 1,
+    };
+    Q_ENUM(AppFont)
 
     struct StyleHooks {
         std::function<Qt::ColorScheme()> colorScheme;
@@ -61,9 +70,11 @@ public:
     [[nodiscard]] bool summaryFirst() const noexcept;
     [[nodiscard]] TextSize textSize() const noexcept;
     [[nodiscard]] qreal textScale() const noexcept;
-    // The family that the font database gives Kodosi NF, which sets people's initials.
     [[nodiscard]] QString initialsFamily() const;
     void setInitialsFamily(const QString& family);
+    [[nodiscard]] AppFont appFont() const noexcept;
+    [[nodiscard]] QString fontFamily() const;
+    void setFontFamilies(const QString& system, const QString& kodosi);
     [[nodiscard]] QString settingsError() const;
 
     Q_INVOKABLE [[nodiscard]] bool setPreference(int preference);
@@ -71,10 +82,9 @@ public:
     Q_INVOKABLE [[nodiscard]] bool setReducesMotion(bool enabled);
     Q_INVOKABLE [[nodiscard]] bool setSummaryFirst(bool enabled);
     Q_INVOKABLE [[nodiscard]] bool setTextSize(int size);
+    Q_INVOKABLE [[nodiscard]] bool setAppFont(int font);
     Q_INVOKABLE [[nodiscard]] static int stableIndex(const QString& key, int count);
     Q_INVOKABLE [[nodiscard]] static int stableBits(const QString& key);
-    // Only promote an agent's summary above the terminal name when the subtitle line is free to
-    // show the terminal name instead of a connection or status message.
     Q_INVOKABLE [[nodiscard]] static QString leadingSummary(const QVariantMap& session, bool summaryFirst);
 
     void followSystemColorScheme(Qt::ColorScheme scheme);
@@ -88,6 +98,7 @@ signals:
     void summaryFirstChanged();
     void textSizeChanged();
     void initialsFamilyChanged();
+    void appFontChanged();
     void settingsErrorChanged();
 
 private:
@@ -101,6 +112,9 @@ private:
     bool m_summaryFirst = false;
     TextSize m_textSize = TextSize::Normal;
     QString m_initialsFamily;
+    AppFont m_appFont = AppFont::SystemFont;
+    QString m_systemFamily;
+    QString m_kodosiFamily;
     QString m_settingsError;
 
     [[nodiscard]] bool store(const QString& key, const QVariant& value);

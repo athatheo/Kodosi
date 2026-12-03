@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,9 +58,9 @@ import kotlinx.coroutines.launch
 private class AwakeChoice(val value: String, @StringRes val title: Int, val symbol: AppSymbol, val tint: Color)
 
 private val awakeChoices = listOf(
-    AwakeChoice("agents", R.string.keep_awake_agents, AppSymbol.SPARKLE, TileTint.blue),
-    AwakeChoice("always", R.string.keep_awake_always, AppSymbol.SUN, TileTint.orange),
-    AwakeChoice("never", R.string.keep_awake_never, AppSymbol.MOON, TileTint.purple)
+    AwakeChoice("agents", R.string.keep_awake_agents, AppSymbol.AGENTS, TileTint.blue),
+    AwakeChoice("always", R.string.keep_awake_always, AppSymbol.AWAKE, TileTint.orange),
+    AwakeChoice("never", R.string.keep_awake_never, AppSymbol.ASLEEP, TileTint.purple)
 )
 
 @Composable
@@ -76,7 +77,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
     val launcher = model.launcher(id)
     val launched by launcher.state.collectAsStateWithLifecycle()
     val agents = if (online) launched.agents else emptyList()
-    LaunchedEffect(device == null) {
+    SideEffect(device == null) {
         if (device == null) back?.invoke()
     }
     LaunchedEffect(launcher, online) {
@@ -86,7 +87,6 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // Without an answer the page shows no agents.
         }
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -103,7 +103,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    IconTile(AppSymbol.COMPUTER, TileTint.graphite, 56.dp)
+                    IconTile(computerSymbol(power?.system), TileTint.graphite, 56.dp)
                     Text(device.label, style = KodosiType.title, color = colors.ink, textAlign = TextAlign.Center)
                     val kind = computerKind(power, online)
                     if (kind.isNotEmpty()) {
@@ -155,13 +155,13 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                     }
                 }
             }
-            power?.shownWake?.let { wakes ->
+            power?.wakes?.let { wakes ->
                 item {
                     ListGroup {
                         ListLine(
                             stringResource(R.string.wake_from_sleep),
                             subtitle = power.note.takeIf { wakes == "blocked" },
-                            leading = { IconTile(AppSymbol.CLOCK, TileTint.teal) }
+                            leading = { IconTile(AppSymbol.ALARM, TileTint.teal) }
                         ) {
                             when (wakes) {
                                 "tested" -> StatusSign(StatusForm.DONE, 14.dp)
@@ -184,7 +184,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                     ListGroup {
                         ListLine(
                             stringResource(R.string.computer_agents),
-                            leading = { IconTile(AppSymbol.SPARKLE, TileTint.blue) }
+                            leading = { IconTile(AppSymbol.AGENTS, TileTint.blue) }
                         ) {
                             agents.forEach { agent ->
                                 val kind = AgentKind.of(agent.agent)

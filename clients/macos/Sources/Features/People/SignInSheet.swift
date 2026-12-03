@@ -13,13 +13,13 @@ struct SignInSheet: View {
     var body: some View {
         VStack(spacing: 26) {
             HStack {
-                KodosiWordmark(size: 15, blinks: deps.account.stage.isPending)
+                KodosiWordmark(size: 15)
                 Spacer()
                 IconButton(title: "Close", symbol: .close, identifier: "signIn.close") { deps.dismissSignIn() }
             }
             SignInTrack(
                 completed: steps, working: deps.account.stage.isPending,
-                device: String(localized: "This Mac"), symbol: .laptop,
+                device: String(localized: "This Mac"), symbol: .computerMac,
             )
             Group {
                 switch deps.account.stage {

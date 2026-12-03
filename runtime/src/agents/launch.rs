@@ -14,9 +14,9 @@ use uuid::Uuid;
 use super::{
     Agent, AgentAccount, AgentCatalog, AgentChoice, AgentChoiceChange, AgentInfo, AgentModel,
     AgentModels, AgentModelsReply, AgentOption, AgentPick, AgentSettings, AgentStart,
-    AgentUsageReply, Installed, Notes, Output, Permissions, as_shell_word,
+    AgentUsageReply, Installed, ModelContext, Notes, Output, Permissions, as_shell_word,
     quiet::{self, QuietSettings},
-    usage,
+    shell_word, usage,
 };
 
 const FILE: &str = "launcher.json";
@@ -37,9 +37,10 @@ pub struct Launcher {
 
 pub(crate) struct Launch {
     pub(crate) line: String,
+    pub(crate) chat: bool,
     pub(crate) quiet_settings: Option<PathBuf>,
-    /// The account folder of a Copilot that Kodosi starts, where Kodosi allows its extension.
     pub(crate) copilot_home: Option<PathBuf>,
+    pub(crate) opens_in: Option<Agent>,
 }
 
 pub(crate) struct RunningAgent {
@@ -50,17 +51,21 @@ pub(crate) struct RunningAgent {
 }
 
 impl RunningAgent {
-    /// What Kodosi does not know of the running agent stays the launcher's last choice.
     pub(super) fn start(self, accounts: &[AgentAccount], home: &Path) -> AgentStart {
         let pending = self.pending.unwrap_or_default();
         let known = self.settings.is_some();
         let settings = self.settings.unwrap_or_default();
         let known_or_own = |value: Option<String>| known.then(|| value.unwrap_or_default());
-        let effort = if pending.model.is_some() {
-            Some(pending.effort.unwrap_or_default())
-        } else {
-            pending.effort.or_else(|| known_or_own(settings.effort))
+        let model_changes = pending.model.is_some();
+        let of_model = |pending: Option<String>, own: Option<String>| {
+            if model_changes {
+                Some(pending.unwrap_or_default())
+            } else {
+                pending.or_else(|| known_or_own(own))
+            }
         };
+        let effort = of_model(pending.effort, settings.effort);
+        let context = of_model(pending.context, settings.context);
         AgentStart {
             agent: self.agent,
             account: self
@@ -69,6 +74,7 @@ impl RunningAgent {
                 .map(|account| account.name.clone()),
             model: pending.model.or_else(|| known_or_own(settings.model)),
             effort,
+            context,
             permissions: pending.permissions.or(settings.permissions),
             output: pending.output.or(settings.output),
             fast: pending
@@ -128,7 +134,6 @@ impl Launcher {
         }
     }
 
-    /// From now on Codex starts through the server of its terminal.
     pub(crate) fn serve_codex(&self, servers: String) {
         drop(self.codex_servers.set(servers));
     }
@@ -175,7 +180,7 @@ impl Launcher {
     }
 
     pub async fn models(&self, agent: Agent) -> AgentModelsReply {
-        let models = super::models(&self.shell, agent).await;
+        let models = super::models(&self.shell, &self.home, agent).await;
         let mut state = self.state();
         state.models.insert(agent, models.clone());
         AgentModelsReply {
@@ -216,8 +221,6 @@ impl Launcher {
         }
     }
 
-    /// A model or effort that Kodosi cannot start, such as one that a person typed, stays the
-    /// launcher's last choice.
     pub(crate) async fn start_like(&self, running: RunningAgent) -> AgentStart {
         let catalog = self.known_catalog(false).await.ok();
         let accounts = catalog
@@ -250,10 +253,21 @@ impl Launcher {
         }) {
             start.effort = None;
         }
+        if start
+            .context
+            .as_deref()
+            .is_some_and(|id| !id.is_empty() && !contexts(model).any(|context| context.id == id))
+        {
+            start.context = None;
+        }
         start
     }
 
-    pub(crate) async fn line(self: &Arc<Self>, start: &AgentStart) -> Result<Launch, String> {
+    pub(crate) async fn line(
+        self: &Arc<Self>,
+        start: &AgentStart,
+        name: &str,
+    ) -> Result<Launch, String> {
         let mut catalog = self.known_catalog(false).await?;
         let fresh = |catalog: &AgentCatalog| {
             agent_info(catalog, start.agent).is_some_and(|info| {
@@ -281,27 +295,16 @@ impl Launcher {
                 .as_ref()
                 .map_or_else(|| saved.is_some(), |value| !value.is_empty())
         };
-        let models = if wanted(&start.model, &saved.model) || wanted(&start.effort, &saved.effort) {
+        let models = if wanted(&start.model, &saved.model)
+            || wanted(&start.effort, &saved.effort)
+            || wanted(&start.context, &saved.context)
+        {
             Some(self.known_models(start.agent, start.model.as_deref()).await)
         } else {
             None
         };
-        let antigravity_title = if start.agent == Agent::Antigravity {
-            let home = self.home.clone();
-            tokio::task::spawn_blocking(move || !super::antigravity_has_title(&home))
-                .await
-                .unwrap_or(true)
-        } else {
-            false
-        };
-        let (line, pick) = plan(
-            info,
-            models.as_ref(),
-            &saved,
-            start,
-            &self.shell,
-            antigravity_title,
-        )?;
+        let (line, pick) = plan(info, models.as_ref(), &saved, start, name, &self.shell)?;
+        let in_chat = pick.chat;
         let account = info
             .accounts
             .iter()
@@ -312,18 +315,25 @@ impl Launcher {
             .zip(pick.output)
             .and_then(|(folder, output)| quiet::settings_file(start.agent, output, &folder));
         let copilot_home = account.filter(|_| start.agent == Agent::Copilot);
+        let opens_in = (info.chat && in_chat).then_some(start.agent);
         {
             let mut state = self.state();
+            let opens_in_chat = state.saved.choice.pick(start.agent).chat;
             state.saved.apply(&AgentChoiceChange::Tab {
                 agent: Some(start.agent),
             });
-            state.saved.apply(&AgentChoiceChange::Pick(pick));
+            state.saved.apply(&AgentChoiceChange::Pick(AgentPick {
+                chat: opens_in_chat,
+                ..pick
+            }));
         }
         Arc::clone(self).save().await;
         Ok(Launch {
             line: start.agent.with_context(&line, &self.notes()),
+            chat: in_chat && start.agent.runs_in_chat(),
             quiet_settings,
             copilot_home,
+            opens_in,
         })
     }
 
@@ -389,7 +399,7 @@ impl Launcher {
         {
             return models.clone();
         }
-        let models = super::models(&self.shell, agent).await;
+        let models = super::models(&self.shell, &self.home, agent).await;
         self.state().models.insert(agent, models.clone());
         models
     }
@@ -406,6 +416,7 @@ impl AgentChoice {
                 account: None,
                 model: None,
                 effort: None,
+                context: None,
                 permissions: None,
                 output: None,
                 fast: false,
@@ -416,7 +427,20 @@ impl AgentChoice {
     pub(crate) fn apply(&mut self, change: &AgentChoiceChange) {
         match change {
             AgentChoiceChange::Tab { agent } => self.agent = *agent,
-            AgentChoiceChange::Pick(pick) => self.set(pick.clone()),
+            AgentChoiceChange::Pick(pick) => {
+                if pick.chat != self.pick(pick.agent).chat {
+                    self.view_chosen = true;
+                }
+                self.set(pick.clone());
+            }
+            AgentChoiceChange::View { chat } => {
+                for agent in Agent::ALL.into_iter().filter(|agent| agent.has_chat()) {
+                    let mut pick = self.pick(agent);
+                    pick.chat = *chat;
+                    self.set(pick);
+                }
+                self.view_chosen = true;
+            }
         }
     }
 
@@ -440,6 +464,7 @@ impl State {
                 .into_iter()
                 .map(|agent| self.resolved_pick(agent))
                 .collect(),
+            view_chosen: self.saved.choice.view_chosen,
         }
     }
 
@@ -482,11 +507,16 @@ impl State {
             .effort
             .as_deref()
             .and_then(|id| efforts(models, model).find(|effort| effort.id == id));
+        let context = saved
+            .context
+            .as_deref()
+            .and_then(|id| contexts(model).find(|context| context.id == id));
         AgentPick {
             agent,
             account,
             model: model.map(|model| model.id.clone()),
             effort: effort.map(|effort| effort.id.clone()),
+            context: context.map(|context| context.id.clone()),
             ..saved
         }
     }
@@ -516,13 +546,14 @@ fn efforts<'a>(
     models: &'a AgentModels,
     model: Option<&'a AgentModel>,
 ) -> impl Iterator<Item = &'a AgentOption> {
-    let allowed = model
-        .map(|model| &model.efforts)
-        .filter(|ids| !ids.is_empty());
     models
         .efforts
         .iter()
-        .filter(move |effort| allowed.is_none_or(|ids| ids.contains(&effort.id)))
+        .filter(move |effort| model.is_none_or(|model| model.efforts.contains(&effort.id)))
+}
+
+fn contexts(model: Option<&AgentModel>) -> impl Iterator<Item = &ModelContext> {
+    model.into_iter().flat_map(|model| &model.contexts)
 }
 
 fn listed<'a>(items: impl Iterator<Item = &'a str>) -> String {
@@ -539,8 +570,8 @@ pub(super) fn plan(
     models: Option<&AgentModels>,
     saved: &AgentPick,
     start: &AgentStart,
+    name: &str,
     shell: &Path,
-    antigravity_title: bool,
 ) -> Result<(String, AgentPick), String> {
     let label = info.agent.label();
     let account = match start.account.as_deref() {
@@ -602,11 +633,36 @@ pub(super) fn plan(
             .as_deref()
             .and_then(|id| efforts(models, model).find(|effort| effort.id == id)),
     };
+    let context = match start.context.as_deref() {
+        Some("") => None,
+        Some(id) => Some(
+            contexts(model)
+                .find(|context| context.id == id)
+                .ok_or_else(|| {
+                    format!(
+                        "{label} has no context window {id} here. Context windows: {}.",
+                        listed(contexts(model).map(|context| context.id.as_str()))
+                    )
+                })?,
+        ),
+        None => saved
+            .context
+            .as_deref()
+            .and_then(|id| contexts(model).find(|context| context.id == id)),
+    };
     let chose = modes(info.agent, saved, start)?;
-    let chat = info.chat && start.chat.unwrap_or(saved.chat);
+    let in_chat = start.chat.unwrap_or(saved.chat);
     let chosen = [
         model.map(|model| model.argument.clone()),
         effort.map(|effort| effort.argument.clone()),
+        context
+            .zip(info.agent.context_flag())
+            .and_then(|(context, flag)| Some(format!("{flag} {}", shell_word(&context.id)?))),
+        info.agent
+            .name_flag()
+            .zip(info.agent.conversation_name(name))
+            .filter(|_| !crate::names::is_generated(name))
+            .map(|(flag, name)| format!("{flag} {}", as_shell_word(shell, name))),
     ]
     .into_iter()
     .flatten()
@@ -617,8 +673,7 @@ pub(super) fn plan(
             &account.command,
             chosen,
             &chose,
-            chat,
-            antigravity_title,
+            in_chat && info.agent.runs_in_chat(),
             shell,
         ),
         AgentPick {
@@ -626,25 +681,21 @@ pub(super) fn plan(
             account: Some(account.name.clone()),
             model: model.map(|model| model.id.clone()),
             effort: effort.map(|effort| effort.id.clone()),
+            context: context.map(|context| context.id.clone()),
             permissions: Some(chose.permissions),
             output: Some(chose.output),
-            // Fast mode costs more, so each start chooses it again.
             fast: false,
-            chat,
+            chat: in_chat,
         },
     ))
 }
 
-/// In the chat, Kodosi's `acp` gives the session the choices of the line, where the empty mode is
-/// the agent's mode that asks, and only the agent's server takes its own words for no
-/// permissions. The terminal app's output has no chat.
 fn start_line(
     agent: Agent,
     command: &str,
     chosen: Vec<String>,
     chose: &Modes,
     chat: bool,
-    antigravity_title: bool,
     shell: &Path,
 ) -> String {
     let quoted = |words: &[&str]| {
@@ -674,9 +725,7 @@ fn start_line(
             .map(|word| (*word).to_owned())
             .collect::<Vec<_>>();
         let modes = if agent == Agent::Antigravity {
-            if antigravity_title {
-                modes.extend(["--settings".to_owned(), super::ANTIGRAVITY_TITLE.to_owned()]);
-            }
+            modes.extend(["--settings".to_owned(), super::ANTIGRAVITY_TITLE.to_owned()]);
             super::one_settings(modes)
         } else {
             modes
@@ -689,7 +738,6 @@ fn start_line(
     words.join(" ")
 }
 
-/// The modes of a start, and the agent's words for each.
 struct Modes {
     permissions: Permissions,
     output: Output,
@@ -721,7 +769,6 @@ fn modes(agent: Agent, saved: &AgentPick, start: &AgentStart) -> Result<Modes, S
         )
     })?;
     let fast = start.fast.unwrap_or_else(|| fast_of(agent, saved.fast));
-    // An agent keeps a fast mode that it had turned on, so a start without it says so.
     let fast_words = match agent.fast_words(fast) {
         Some(words) => words,
         None if fast => return Err(format!("{label} has no fast mode.")),

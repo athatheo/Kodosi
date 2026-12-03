@@ -2,8 +2,6 @@ import CoreGraphics
 import Foundation
 import KodosiKit
 
-/// The screen stays on the canvas while the person at its computer does not share it, so that the
-/// owner's devices say why it does not show and watch it again once it is shared.
 public struct CanvasScreen: Decodable, Equatable, Sendable {
     public let shared: Bool
 }
@@ -11,14 +9,9 @@ public struct CanvasScreen: Decodable, Equatable, Sendable {
 public struct Canvas: Decodable, Equatable, Sendable {
     public let items: [CanvasItem]
     public let browser: CanvasBrowser?
-    /// The screen of the terminal's computer, which only its owner's devices see.
     public let screen: CanvasScreen?
-    /// Most recent item the agent explicitly opened; each device handles it once.
     public let open: CanvasOpen?
-    /// Most recent file or agent-driven browser change; each device handles it once.
     public let change: CanvasOpen?
-    /// The home folder of the canvas's computer, from which a path that starts with `~` in the chat
-    /// leads.
     public let home: String
 
     public init(from decoder: any Decoder) throws {
@@ -61,9 +54,6 @@ public struct Canvas: Decodable, Equatable, Sendable {
         shown.first { $0.key == key }
     }
 
-    /// What a link in the chat of the canvas's session, as the words wrote it, opens on the canvas,
-    /// by the runtime's rule: the file at the link's path, or the browser while one of its tabs is at
-    /// the link's address.
     public func opened(by link: String) -> CanvasShown? {
         let link = Array(link.utf8)
         let home = Array(home.utf8)
@@ -119,8 +109,6 @@ public enum CanvasShown: Equatable, Identifiable, Sendable {
         key
     }
 
-    /// The screen does not change as a file or the browser does: it shows itself when an agent
-    /// or a person shows it.
     public var changed: UInt64 {
         switch self {
         case let .item(item): item.changed
@@ -189,11 +177,9 @@ public struct CanvasBrowser: Decodable, Equatable, Sendable {
     public let state: State
     public let changed: UInt64
     public let tabs: [BrowserTab]
-    /// Initial browser download progress (0...100) while downloading.
     public let getting: Int?
     public let doing: BrowserDoing?
     public let problem: String?
-    /// True for shared terminals, whose browser uses an isolated sign-in profile.
     public let ownSignIns: Bool
 
     public init(from decoder: any Decoder) throws {
@@ -221,7 +207,6 @@ public struct BrowserTab: Decodable, Equatable, Identifiable, Sendable {
     public let active: Bool
 }
 
-/// `point` is the center of the element the agent is interacting with, in browser CSS pixels.
 public struct BrowserDoing: Decodable, Equatable, Sendable {
     public enum Kind: String, Decodable, Sendable { case open, click, type, scroll, read, wait, other }
 
@@ -239,7 +224,6 @@ public struct BrowserStatus: Equatable, Sendable {
     public struct Source: Decodable, Hashable, Sendable {
         public let name: String
         public let browser: String
-        /// True when macOS blocks reading this browser's profile until Full Disk Access is granted.
         public let protected: Bool
 
         public init(name: String, browser: String, protected: Bool) {
@@ -252,7 +236,6 @@ public struct BrowserStatus: Equatable, Sendable {
     public let sources: [Source]
     public let sites: Int
     public let engine: String?
-    /// Kodosi Browser download progress (0...100) while a download is active.
     public let getting: Int?
     public let formPredictions: Bool
     public let crossSiteCookies: Bool
@@ -298,14 +281,12 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
 
     public struct Menu: Decodable, Equatable, Sendable {
         public let id: Int
-        /// Menu anchor position in page CSS pixels.
         public let x: Double
         public let y: Double
         public let items: [MenuItem]
         public let context: MenuContext?
     }
 
-    /// Context for a right-click; the client builds the context menu items from these fields.
     public struct MenuContext: Decodable, Equatable, Sendable {
         public static let copySelection = 0
         public static let copyLink = 1
@@ -355,9 +336,7 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
     public var dialog: Dialog?
     public var chooser: Chooser?
     public var copied: String?
-    /// Changed tab favicons by tab ID (base64 PNG); an empty string clears a tab's icon.
     public var icons: [String: String] = [:]
-    /// Core Animation `CALayerHost` context ID used instead of video when viewing on the host Mac.
     public var layer: UInt32?
 
     public var size: CGSize {
@@ -384,7 +363,6 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey { case tabs, width, height, shape, pointers, menu, dialog, chooser, copied, icons, layer }
 }
 
-/// What a viewer does in the shared browser: its pointer and keys, and the browser's own commands.
 public enum BrowserInput: Encodable, Equatable, Sendable {
     case viewer(ViewerInput)
     case open(String)

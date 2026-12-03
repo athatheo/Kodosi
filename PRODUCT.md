@@ -14,7 +14,8 @@ from any device, and let a friend or another agent jump into the same work.
 
 ### Every session in one place
 Sessions from all your computers, plus sessions friends share with you, appear side by side on
-every device. Each session is a real shell running on the computer that hosts it.
+every device. Each session is a real shell running on the computer that hosts it. A file that you
+drop or paste into a session goes to that computer, and Kodosi types its path there.
 
 ### Attention and status
 Each session surfaces what its running program reports: working, waiting for input, done, or
@@ -25,12 +26,17 @@ read without opening it; the mark shows on all your devices until you open it on
 ### Chat view
 Any session running a supported agent can also be viewed as a chat: your messages, the agent's
 replies and actions, the helpers working for it, and its prompts with clickable answer buttons.
-Pictures that you paste, drop or pick go with your message to the agents that take pictures, at
-the size that the agents read and without where a photo was taken.
+Pictures and other files that you paste, drop or pick go with your message: pictures at the size
+that the agents read and without where a photo was taken, other files as they are. The chat shows
+the pictures themselves: yours, those pasted into the agent's terminal, those that a tool gave the
+agent, inside that step, and those that the agent draws or that a tool addresses to you, on their
+own. Opening one shows it large in place, from where you move through the chat's pictures.
 You can switch freely between its terminal and its chat, and anything you do in one shows
-up in the other. Typing `@` in a chat names another of your running agents so the two can talk, and
-you can hand an agent's work to the chat's agent, which reads the first agent's conversation and
-carries on without disturbing it.
+up in the other. The first time you start an agent that has a chat, Kodosi asks whether it opens
+in its terminal or in its chat, and offers to keep the answer for every agent, which Settings
+changes later. Typing `@` in a chat
+names another of your running agents so the two can talk, and you can hand an agent's work to the
+chat's agent, which reads the first agent's conversation and carries on without disturbing it.
 
 ### Sharing
 Share any session with friends or with a project, from any of your devices. Everyone with access
@@ -54,13 +60,35 @@ device says so beside the picture, with where the person at the computer allows 
 
 ### My notes
 Everyone has a notebook of their own: a page for each day with what the day is for and its tasks,
-pages they name themselves, and pages of prompts ready to copy into a session. It opens as a
-single page over the app, syncs across the person's devices, and is never shared with anyone.
+pages they name themselves, and pages of prompts ready to copy into a session. On a computer it has
+a window of its own, which stays open beside the work until the person closes it, and on a phone or
+a tablet it is a page of the app. The notebook lives on the device, and an account only syncs it: a
+computer has one before anyone signs in, a device keeps its notebook open with no connection and
+after a sign-out, and the notes that it wrote with no account join the account that signs in. It is
+never shared with anyone.
+
+A pen writes and draws on any page, while fingers keep scrolling it. Once a pen comes near, the
+page offers its toolbox: a pen and a marker in a few colors and widths, an eraser, a lasso, and
+undo and redo. A scribble over strokes erases them, a line held still at its end straightens, the
+lasso moves, recolors, or removes the strokes it surrounds, and a tap of two fingers undoes, of
+three redoes. Phones without a pen never see any of it.
 
 ### Dosi
 Dosi is your meta-agent for managing other agents. It sees all your sessions, agents, and
 projects, acts on them via the `kodosi` CLI, and asks you to pick from clear choices when a
 decision is needed.
+
+On a phone or tablet you can also talk with Dosi: you speak, and it answers aloud, in English. Dosi
+answers when you finished your thought, you can speak over it to stop it, and a short line tells you
+that it works when an answer takes time. A talk needs no look at the screen: it goes on with the
+screen off and behind other apps, so you can talk through a headset with the phone in a pocket. A
+talk also starts from outside the app, by a phrase to Siri on iPhone and from the home screen or the
+quick settings on Android, after the app's own lock, and the lock screen shows a talk while it goes
+on, with a key that ends it. Short sounds tell you when Dosi listens, when it took your words, and
+when the talk ends, and a few plain words end the talk, stop Dosi, or make it say its answer again.
+While you talk, Dosi also tells you when one of your sessions starts to wait for you, is done, or
+failed. Your speech turns into text on the device and Dosi's voice is made on it, so no audio leaves
+the device.
 
 ### Mobile access
 The iOS and Android apps let you watch, answer, and control sessions running on your computers,
@@ -107,6 +135,11 @@ afterward. Copilot also requires experimental features enabled to load Kodosi's 
 folder where it launches Copilot). Antigravity CLI loads plugins only from its own configuration
 folder, so Kodosi links its plugin there while Kodosi runs and removes it when Kodosi stops.
 
+Antigravity CLI's terminal app has no interface for add-ons, so its chat runs Antigravity CLI's own
+server for editors in the session's terminal, which Google's terms allow for other apps. There it
+works in a conversation of its own, so the person picks whether it opens in its terminal app or in
+the chat.
+
 ### Chat and terminal are two views of a session
 The agent still runs inside the session's terminal as usual; the chat is simply a structured view
 of it. Supported agents report activity through their native extension or server interface, and
@@ -117,8 +150,10 @@ works goes to the agent as early as its interface takes it, as typing in the age
 does: into the running turn where the interface takes it there, else into the agent's own queue
 for its next turn, and otherwise it waits in Kodosi's queue. Stopping a turn never drops a message
 that the agent hasn't read. Agents that don't report chat events simply use the normal
-terminal view. Each session opens in whichever view its agent works in, across all devices, and
-each device remembers the view that a person picks for it.
+terminal view. A session opens in its terminal, or in its chat once the agent's chat connects when
+the person chose the chat for that agent, across all devices, and each device remembers the view
+that a person picks for it. Until the chat connects, the terminal shows, so questions that an agent
+asks in its terminal as it starts stay in sight.
 
 ### People and agents are equals in a project
 Both humans and agents read and write the same project chat and tasks, and decide what to pick up

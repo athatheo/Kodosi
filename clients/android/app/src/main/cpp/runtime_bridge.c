@@ -18,6 +18,7 @@ static jmethodID on_terminal_checkpoint;
 static jmethodID on_video_frame;
 static jmethodID on_video_message;
 static jmethodID on_video_stale;
+static jmethodID on_talk_sound;
 static jobject receiver;
 static uint8_t empty_payload;
 
@@ -26,8 +27,6 @@ static void detach(void *attached) {
     (*java)->DetachCurrentThread(java);
 }
 
-// Runtime callbacks run on Rust threads, each watched video pipe's own among them; keep each thread attached until it
-// exits, under the name that the runtime gave it, which Android otherwise replaces with Thread-N.
 static JNIEnv *attach(void) {
     JNIEnv *env = NULL;
     if ((*java)->GetEnv(java, (void **)&env, JNI_VERSION_1_6) == JNI_OK) {
@@ -59,7 +58,6 @@ static jbyteArray byte_array(JNIEnv *env, const uint8_t *bytes, uintptr_t length
     return array;
 }
 
-// A direct buffer over the runtime's bytes, valid only during the callback.
 static jobject borrowed(JNIEnv *env, const uint8_t *bytes, uintptr_t length) {
     void *address = length == 0 ? &empty_payload : (void *)bytes;
     return (*env)->NewDirectByteBuffer(env, address, (jlong)length);
@@ -201,6 +199,24 @@ static void video_stale_callback(const char *pipe, bool stale, void *userdata) {
     (*env)->PopLocalFrame(env, NULL);
 }
 
+static void talk_sound_callback(uint64_t wave, int32_t kind, uint64_t sentence, const float *samples, uintptr_t count,
+                                void *userdata) {
+    JNIEnv *env = attach();
+    if (env == NULL || (*env)->PushLocalFrame(env, 2) != JNI_OK) {
+        return;
+    }
+    jsize length = kind == KODOSI_TALK_SOUND ? (jsize)count : 0;
+    jfloatArray sound = (*env)->NewFloatArray(env, length);
+    if (sound != NULL) {
+        if (length > 0) {
+            (*env)->SetFloatArrayRegion(env, sound, 0, length, samples);
+        }
+        (*env)->CallVoidMethod(env, (jobject)userdata, on_talk_sound, (jlong)wave, (jint)kind, (jlong)sentence, sound);
+    }
+    settle(env);
+    (*env)->PopLocalFrame(env, NULL);
+}
+
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
     (void)reserved;
     java = vm;
@@ -225,10 +241,11 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
         (*env)->GetMethodID(env, callbacks, "onVideoFrame", "(Ljava/lang/String;II[FLjava/nio/ByteBuffer;)I");
     on_video_message = (*env)->GetMethodID(env, callbacks, "onVideoMessage", "(Ljava/lang/String;[B)V");
     on_video_stale = (*env)->GetMethodID(env, callbacks, "onVideoStale", "(Ljava/lang/String;Z)V");
+    on_talk_sound = (*env)->GetMethodID(env, callbacks, "onTalkSound", "(JIJ[F)V");
     (*env)->DeleteLocalRef(env, callbacks);
     if (on_event == NULL || on_terminal_data == NULL || on_terminal_control == NULL ||
         on_terminal_connect_result == NULL || on_terminal_checkpoint == NULL || on_video_frame == NULL ||
-        on_video_message == NULL || on_video_stale == NULL) {
+        on_video_message == NULL || on_video_stale == NULL || on_talk_sound == NULL) {
         return JNI_ERR;
     }
     return JNI_VERSION_1_6;
@@ -246,7 +263,7 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_protocolVers
     return (jint)kodosi_protocol_version();
 }
 
-// Set in native code because an ABI bridge can give the JVM and Rust separate libc environments.
+// A native bridge can give the JVM and Rust separate libc environments, so native code sets the variable.
 JNIEXPORT jboolean JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_setEnvironment(JNIEnv *env, jclass type,
                                                                                       jstring name, jbyteArray value) {
     (void)type;
@@ -308,6 +325,8 @@ JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_start(JNIEn
     if (handle == NULL) {
         (*env)->DeleteGlobalRef(env, receiver);
         receiver = NULL;
+    } else {
+        kodosi_talk_play(handle, talk_sound_callback, receiver);
     }
     return (jlong)(intptr_t)handle;
 }
@@ -362,8 +381,6 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_log(JNIEnv *
 
 typedef int64_t (*written_call)(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity);
 
-// Gives the inputs to a runtime function that writes its answer into a buffer of `expected` bytes or more. The function
-// runs again only when its answer needs a larger one, as reading words again costs as much as the first time.
 static jbyteArray call_written(JNIEnv *env, written_call call, const jbyteArray *arrays, int count, int64_t expected) {
     jbyte *inputs[MOST_INPUTS] = {NULL};
     jsize lengths[MOST_INPUTS] = {0};
@@ -427,6 +444,11 @@ static int64_t prose(const jbyte *const *inputs, const jsize *lengths, uint8_t *
                         (uintptr_t)lengths[1], (const uint8_t *)inputs[2], (uintptr_t)lengths[2], out, capacity);
 }
 
+static int64_t prose_inline(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity) {
+    return kodosi_prose_inline((const uint8_t *)inputs[0], (uintptr_t)lengths[0], (const uint8_t *)inputs[1],
+                               (uintptr_t)lengths[1], out, capacity);
+}
+
 JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_linkDecision(JNIEnv *env, jclass type,
                                                                                        jbyteArray link,
                                                                                        jbyteArray computer) {
@@ -443,7 +465,6 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_canvas
     return call_written(env, canvas_link, arrays, 4, 0);
 }
 
-// The blocks of an agent's words take about twice the bytes of the words, and far more only for hostile words.
 #define PROSE_BYTES_PER_WORD_BYTE 4
 
 JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_prose(JNIEnv *env, jclass type,
@@ -453,6 +474,15 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_prose(
     const jbyteArray arrays[] = {text, folder, shown};
     int64_t expected = (int64_t)(*env)->GetArrayLength(env, text) * PROSE_BYTES_PER_WORD_BYTE;
     return call_written(env, prose, arrays, 3, expected);
+}
+
+JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_proseInline(JNIEnv *env, jclass type,
+                                                                                      jbyteArray text,
+                                                                                      jbyteArray names) {
+    (void)type;
+    const jbyteArray arrays[] = {text, names};
+    int64_t expected = (int64_t)(*env)->GetArrayLength(env, text) * PROSE_BYTES_PER_WORD_BYTE;
+    return call_written(env, prose_inline, arrays, 2, expected);
 }
 
 JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_pictureSide(JNIEnv *env, jclass type,
@@ -487,16 +517,28 @@ JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_pictureMaxB
     return KODOSI_PICTURE_MAX_BYTES;
 }
 
-JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_messagePictures(JNIEnv *env, jclass type) {
+JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_fileMaxBytes(JNIEnv *env, jclass type) {
     (void)env;
     (void)type;
-    return KODOSI_MESSAGE_MAX_PICTURES;
+    return KODOSI_FILE_MAX_BYTES;
 }
 
-JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_messagePictureBytes(JNIEnv *env, jclass type) {
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_pasteFiles(JNIEnv *env, jclass type) {
     (void)env;
     (void)type;
-    return KODOSI_MESSAGE_MAX_PICTURE_BYTES;
+    return KODOSI_PASTE_MAX_FILES;
+}
+
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_messageFiles(JNIEnv *env, jclass type) {
+    (void)env;
+    (void)type;
+    return KODOSI_MESSAGE_MAX_FILES;
+}
+
+JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_messageBytes(JNIEnv *env, jclass type) {
+    (void)env;
+    (void)type;
+    return KODOSI_MESSAGE_MAX_BYTES;
 }
 
 typedef int32_t (*terminal_call)(void *, const char *, const char *, uint64_t);
@@ -593,4 +635,50 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_videoUnwatch
                                                                                  jlong handle, jstring pipe) {
     (void)type;
     return call_video(env, kodosi_video_unwatch, handle, pipe);
+}
+
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_talkHear(JNIEnv *env, jclass type, jlong handle,
+                                                                             jfloatArray samples, jint count) {
+    (void)type;
+    if (count < 0 || count > (*env)->GetArrayLength(env, samples)) {
+        return KODOSI_FFI_DESER_FAILED;
+    }
+    jfloat *sound = (*env)->GetFloatArrayElements(env, samples, NULL);
+    if (sound == NULL) {
+        return KODOSI_FFI_DESER_FAILED;
+    }
+    int32_t result = kodosi_talk_hear((void *)(intptr_t)handle, sound, (uintptr_t)count);
+    (*env)->ReleaseFloatArrayElements(env, samples, sound, JNI_ABORT);
+    return result;
+}
+
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_talkWords(JNIEnv *env, jclass type, jlong handle,
+                                                                              jbyteArray done, jbyteArray pending,
+                                                                              jdouble from, jdouble to,
+                                                                              jboolean settled) {
+    (void)type;
+    jsize done_length = (*env)->GetArrayLength(env, done);
+    jsize pending_length = (*env)->GetArrayLength(env, pending);
+    jbyte *done_bytes = (*env)->GetByteArrayElements(env, done, NULL);
+    jbyte *pending_bytes = (*env)->GetByteArrayElements(env, pending, NULL);
+    jint result = KODOSI_FFI_DESER_FAILED;
+    if (done_bytes != NULL && pending_bytes != NULL) {
+        result = kodosi_talk_words((void *)(intptr_t)handle, (const uint8_t *)done_bytes, (uintptr_t)done_length,
+                                   (const uint8_t *)pending_bytes, (uintptr_t)pending_length, from, to,
+                                   settled == JNI_TRUE ? 1 : 0);
+    }
+    if (pending_bytes != NULL) {
+        (*env)->ReleaseByteArrayElements(env, pending, pending_bytes, JNI_ABORT);
+    }
+    if (done_bytes != NULL) {
+        (*env)->ReleaseByteArrayElements(env, done, done_bytes, JNI_ABORT);
+    }
+    return result;
+}
+
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_talkSounded(JNIEnv *env, jclass type, jlong handle,
+                                                                                jlong sentence, jboolean ended) {
+    (void)env;
+    (void)type;
+    return kodosi_talk_sounded((void *)(intptr_t)handle, (uint64_t)sentence, ended == JNI_TRUE ? 1 : 0);
 }

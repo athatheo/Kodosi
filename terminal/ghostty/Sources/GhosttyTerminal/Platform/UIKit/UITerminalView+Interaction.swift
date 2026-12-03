@@ -8,6 +8,7 @@ extension UITerminalView: UIGestureRecognizerDelegate, @preconcurrency UIEditMen
 
     func setupInteractions() {
         addInteraction(editMenuInteraction)
+        addInteraction(UIDropInteraction(delegate: self))
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         tap.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
@@ -55,9 +56,7 @@ extension UITerminalView: UIGestureRecognizerDelegate, @preconcurrency UIEditMen
         }
     }
 
-    /// Ghostty only reports the hovered link when the pointer moves while Command is held.
-    /// Move the pointer off-surface before and after probing so repeated taps at the same
-    /// position still trigger a move and no hover state lingers.
+    /// Ghostty reports a link only when the pointer moves with Command held.
     private func link(at point: CGPoint, on surface: TerminalSurface) -> String? {
         let none = ghostty_input_mods_e(rawValue: 0)
         surface.sendMousePos(x: -1, y: -1, mods: none)
@@ -112,8 +111,6 @@ extension UITerminalView: UIGestureRecognizerDelegate, @preconcurrency UIEditMen
         switch gesture.state {
         case .began:
             stopMomentumScrolling()
-            // Mouse-reporting programs receive scroll events at the pointer position, so move
-            // the pointer to the touch location for the duration of the scroll.
             let point = gesture.location(in: self)
             surface?.sendMousePos(x: point.x, y: point.y, mods: ghostty_input_mods_e(rawValue: 0))
 
@@ -168,6 +165,7 @@ extension UITerminalView: UIGestureRecognizerDelegate, @preconcurrency UIEditMen
             y: translation.y * scale,
             mods: TerminalScrollModifiers(precision: true, momentum: momentum).rawValue
         )
+        reportCursorRow()
     }
 
     func startMomentumScrolling(velocity: CGPoint) {

@@ -23,8 +23,8 @@ struct LanguageSection: View {
     private var footer: LocalizedStringKey {
         let next = language ?? AppLanguage.systemLanguage
         guard next != AppLanguage.current else {
-            return "Kodosi shows the language of this device, or the one that you choose here."
+            return "Kodosi uses the language of this device unless you choose another."
         }
-        return "Close Kodosi in the app switcher and open it again to show \(AppLanguage.name(of: next))."
+        return "Close and reopen Kodosi to switch to \(AppLanguage.name(of: next))."
     }
 }

@@ -125,8 +125,6 @@ public sealed class UdpRelayTests : IAsyncDisposable
         Assert.Equal(UdpRelay.Bound, (await ReceiveAsync(device, Wait))?[0]);
     }
 
-    /// Asks until an answer comes, once a second as devices do: Linux caps the relay's socket buffer,
-    /// so a flood fills it and the system drops the next packet before the relay reads it.
     private static async Task<byte[]?> AskAsync(Socket socket, Func<byte[]> packet, IPEndPoint relay)
     {
         var until = DateTimeOffset.UtcNow + Wait;

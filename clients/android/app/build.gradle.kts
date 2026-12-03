@@ -129,6 +129,7 @@ android {
     }
 
     sourceSets {
+        getByName("main") { assets.directories += layout.buildDirectory.dir("talk-models").get().asFile.path }
         getByName("debug") { jniLibs.directories += runtimeLibraries.get().dir("dev").asFile.path }
         getByName("release") { jniLibs.directories += runtimeLibraries.get().dir("release").asFile.path }
         getByName("androidTest") { assets.directories += ghostty.resolve("Tests/GhosttyKitTest/Resources").path }
@@ -173,6 +174,10 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions { allWarningsAsErrors = true }
+}
+
 abstract class CollectNotices @Inject constructor(private val files: FileSystemOperations) : DefaultTask() {
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -211,11 +216,10 @@ abstract class CollectNotices @Inject constructor(private val files: FileSystemO
     }
 }
 
-/** Gives the build the fonts of clients/fonts under the names that Android resources take. */
 abstract class CollectFonts @Inject constructor(private val files: FileSystemOperations) : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val letters: RegularFileProperty
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val letters: ConfigurableFileCollection
 
     @get:OutputDirectory
     abstract val output: DirectoryProperty
@@ -224,7 +228,12 @@ abstract class CollectFonts @Inject constructor(private val files: FileSystemOpe
     fun collect() {
         files.sync {
             into(output.dir("font"))
-            from(letters) { rename { "kodosi_nf_heavy.otf" } }
+            from(letters) {
+                rename {
+                    "kodosi_nf_" + it.removePrefix("KodosiNF-").removeSuffix(".otf").lowercase() +
+                        ".otf"
+                }
+            }
         }
     }
 }
@@ -406,6 +415,7 @@ val collectNotices = tasks.register<CollectNotices>("collectNotices") {
     documentViews = layout.buildDirectory.dir("document-views")
     notesViews = layout.buildDirectory.dir("notes-views")
     notices.from(rootDir.resolve("../apple/Notices").listFiles { file -> file.extension == "txt" })
+    notices.from(rootDir.resolve("../talk").listFiles { file -> file.extension == "txt" })
     notices.from(ghostty.resolve("ThirdPartyNotices/licenses/jetbrains-mono-OFL-1.1.txt"))
     ghosttyNotices.from(ghostty.resolve("LICENSE-GHOSTTY"))
     ghosttyNotices.from(ghostty.resolve("THIRD_PARTY_NOTICES.md"))
@@ -415,7 +425,12 @@ val collectNotices = tasks.register<CollectNotices>("collectNotices") {
 }
 
 val collectFonts = tasks.register<CollectFonts>("collectFonts") {
-    letters = rootDir.resolve("../fonts/KodosiNF-Heavy.otf")
+    letters.from(
+        rootDir.resolve("../fonts").listFiles { file ->
+            file.name.startsWith("KodosiNF-") &&
+                file.extension == "otf"
+        }
+    )
     output = layout.buildDirectory.dir("generated/fonts")
 }
 
@@ -463,6 +478,11 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.zxing.core)
     implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.ink.authoring)
+    implementation(libs.androidx.ink.geometry)
+    implementation(libs.androidx.ink.strokes)
+    implementation(libs.androidx.input.motionprediction)
+    implementation(libs.hiddenapibypass)
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
@@ -490,7 +510,6 @@ dependencies {
     }
 }
 
-// Globs make ktlint walk their common parent directory, including build output that other tasks write concurrently.
 val ktlintSources = files(
     fileTree("src") { include("**/*.kt") },
     "build.gradle.kts",

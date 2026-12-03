@@ -1,8 +1,6 @@
 import KodosiBridge
 import SwiftUI
 
-/// A turn's steps as one line: what they did, and the steps that didn't go as the agent wanted.
-/// The line appears with the first step, so a person can open a step while it is running.
 struct ChatWork: View {
     @Environment(\.theme) private var theme
     let items: [ChatItem]
@@ -39,7 +37,7 @@ struct ChatWork: View {
                             StatusSign(form: .done, size: 11).transition(AnyTransition.pop)
                         }
                     }
-                    Image(icon: .chevronRight).font(mac: 8, ios: .caption2, weight: .bold)
+                    Image(icon: .disclosure).font(mac: 8, ios: .caption2, weight: .bold)
                         .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(theme.colors.inkFaint)
                 }
                 .controlHeight(26).touchTarget(Rectangle())
@@ -123,7 +121,7 @@ struct ChatStepLine: View {
                 .lineLimit(1).truncationMode(.middle)
             ChatStepState(state: tool.state)
             if opens {
-                Image(icon: .chevronRight).font(mac: 8, ios: .caption2, weight: .bold)
+                Image(icon: .disclosure).font(mac: 8, ios: .caption2, weight: .bold)
                     .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(theme.colors.inkFaint)
             }
             Spacer(minLength: 0)
@@ -173,16 +171,27 @@ struct ChatStepDetail: View {
     let tool: ChatTool
 
     static func shows(_ tool: ChatTool) -> Bool {
+        guard tool.pictures.isEmpty else { return true }
         switch tool.detail {
-        case let .command(command, output, background): !output.isEmpty || background || command != tool.target
-        case .change, .plan, .agent: true
-        case let .output(text): !text.isEmpty
-        case let .question(questions, _): !questions.isEmpty
-        case nil: false
+        case let .command(command, output, background): return !output.isEmpty || background || command != tool.target
+        case .change, .plan, .agent: return true
+        case let .output(text): return !text.isEmpty
+        case let .question(questions, _): return !questions.isEmpty
+        case nil: return false
         }
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            detail
+            if !tool.pictures.isEmpty {
+                ChatStepPictures(pictures: tool.pictures)
+            }
+        }
+    }
+
+    @ContentBuilder
+    private var detail: some View {
         switch tool.detail {
         case let .command(command, output, background):
             VStack(alignment: .leading, spacing: 6) {
@@ -254,7 +263,7 @@ struct CodeTile: View {
     var most: CGFloat = 180
 
     var body: some View {
-        ScrollView {
+        SteadyScrollView {
             VStack(alignment: .leading, spacing: 6) {
                 if !text.isEmpty {
                     Text(verbatim: text).foregroundStyle(theme.colors.ink)
@@ -266,7 +275,6 @@ struct CodeTile: View {
             .appTextStyle(.monoCaption).textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading).padding(10)
         }
-        // Anchor command output at the bottom so results and errors appear first.
         .defaultScrollAnchor(output.isEmpty ? .top : .bottom)
         .frame(maxHeight: most).fixedSize(horizontal: false, vertical: true)
         .well(Radius.md)

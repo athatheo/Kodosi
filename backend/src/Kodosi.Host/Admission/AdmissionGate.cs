@@ -18,7 +18,6 @@ public sealed class AccountGate
 
     public async ValueTask<IDisposable> EnterAsync(Guid account, CancellationToken cancellationToken) => await TakeAsync(account, cancellationToken);
 
-    // Serializes writes per account so device validity checks hold until the handler returns.
     internal async ValueTask<IDisposable?> AdmitAsync(HttpContext context)
     {
         if (HttpMethods.IsGet(context.Request.Method)) return null;

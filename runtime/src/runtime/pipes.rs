@@ -20,14 +20,10 @@ use crate::{
 };
 
 const MOST_PIPES: usize = 32;
-/// Acknowledgements and asks that wait for room on a video pipe; while it is full, the viewer
-/// takes no more frames.
 const MOST_WAITING_ACKS: usize = 64;
-/// Grace period before reporting a disconnected pipe to the client.
 const PATIENCE: Duration = Duration::from_millis(1500);
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
 
-/// A message on its way through a chat's pipe, which waits for the chat to say whether it took it.
 pub(super) struct Unanswered {
     command: Command,
     pipe: Uuid,
@@ -35,8 +31,6 @@ pub(super) struct Unanswered {
     until: Instant,
 }
 
-/// Client-owned document or browser pipe managed by the runtime. Reopens immediately when its
-/// terminal comes back online, and backs off exponentially when opens fail while online.
 pub(super) struct Kept {
     session: Uuid,
     key: String,
@@ -45,7 +39,6 @@ pub(super) struct Kept {
     news: mpsc::UnboundedSender<News>,
     state: State,
     failures: u32,
-    /// True while the client is mid-frame (`more == true`).
     within_frame: bool,
     opened: bool,
     told: Told,
@@ -67,7 +60,6 @@ enum State {
         attempt: Uuid,
         sender: mpsc::Sender<Vec<u8>>,
         filling: Vec<u8>,
-        /// Discards trailing chunks of a client frame that began before this open completed.
         skipping: bool,
     },
 }
@@ -76,11 +68,9 @@ enum News {
     Open {
         attempt: Uuid,
         frames: mpsc::Receiver<Vec<u8>>,
-        /// The attempt's way to the stream, for a video pipe's acknowledgements.
         sender: mpsc::Sender<Vec<u8>>,
         scope: Scope,
     },
-    /// The app watches the video of the pipe from now on.
     Watch(Outlet),
     Down {
         reason: Option<Text>,
@@ -108,7 +98,6 @@ impl Kept {
         };
     }
 
-    /// Suppresses bare disconnect notices before the first open; only explicit errors are reported.
     fn fall(&mut self, reason: Option<Text>, scope: &Scope) {
         if reason.is_none() && !self.opened {
             return;
@@ -132,7 +121,6 @@ impl Kept {
     }
 }
 
-/// The shared browser and the screen; their apps watch them as video.
 fn shows_video(key: &str) -> bool {
     key == crate::canvas::BROWSER_PIPE || key == crate::canvas::SCREEN_PIPE
 }
@@ -278,15 +266,13 @@ impl Runtime {
         Err(failure)
     }
 
-    /// Reads and checks the pictures of a message off the runtime's loop, and builds its frame. The
-    /// same message sent again while it waits for its chat does not go again: the chat's answer
-    /// answers the request that sent it last.
     pub(super) fn send_to_chat(&mut self, command: &Command) -> Result<()> {
         let Command::ChatSend {
             pipe,
             message_id,
             text,
             pictures,
+            files,
             ..
         } = command
         else {
@@ -309,16 +295,17 @@ impl Runtime {
             return Ok(());
         }
         self.job_capacity()?;
-        let (id, text, files, command) = (
+        let (id, text, pictures, files, command) = (
             message_id.clone(),
             text.clone(),
             pictures.clone(),
+            files.clone(),
             command.clone(),
         );
         self.spawn(async move {
             let frame = tokio::task::spawn_blocking(move || {
-                crate::terminal::read_message_pictures(&files)
-                    .map(|pictures| crate::chat::ChatRequest::message_frame(id, text, &pictures))
+                crate::terminal::Attached::read(&pictures, &files)
+                    .map(|attached| crate::chat::ChatRequest::message_frame(id, text, &attached))
             })
             .await
             .unwrap_or_else(|error| {
@@ -333,8 +320,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Puts the frame of the message of `command` on its way through `pipe`. The chat's answer to
-    /// the message answers `command`.
     pub(super) fn deliver_message(&mut self, command: Command, pipe: Uuid, frame: Vec<u8>) {
         let Command::ChatSend { message_id, .. } = &command else {
             return;
@@ -370,7 +355,32 @@ impl Runtime {
         );
     }
 
-    /// The chat of `pipe` took the message `id`, or did not for `refusal`.
+    pub(super) fn tell_chat(&self, pipe: Uuid, frame: Vec<u8>) -> Option<Uuid> {
+        let Some(Kept {
+            key,
+            state: State::Open {
+                sender, attempt, ..
+            },
+            ..
+        }) = self.pipes.get(&pipe)
+        else {
+            return None;
+        };
+        (key == crate::chat::CHAT_PIPE && sender.try_send(frame).is_ok()).then_some(*attempt)
+    }
+
+    pub(super) fn carries(&self, pipe: Uuid, attempt: Uuid) -> bool {
+        self.pipes
+            .get(&pipe)
+            .is_some_and(|kept| kept.carries(attempt))
+    }
+
+    pub(super) fn is_chat(&self, pipe: Uuid) -> bool {
+        self.pipes
+            .get(&pipe)
+            .is_some_and(|kept| kept.key == crate::chat::CHAT_PIPE)
+    }
+
     pub(super) fn message_answered(&mut self, pipe: Uuid, id: &str, refusal: Option<Text>) {
         if self
             .messages
@@ -388,7 +398,6 @@ impl Runtime {
         }
     }
 
-    /// A message whose pipe broke, or whose chat said nothing in time, may or may not have arrived.
     pub(super) fn expire_messages(&mut self) {
         let now = Instant::now();
         let lost = self
@@ -440,8 +449,6 @@ impl Runtime {
         self.pipes.retain(|_, kept| !kept.lifetime.is_cancelled());
     }
 
-    /// Resets all pipes to reopen under the new account; pipes for unlisted terminals close on the
-    /// next `keep_pipes()` pass.
     pub(super) fn reopen_pipes(&mut self) {
         let scope = self.scope.clone();
         for kept in self.pipes.values_mut() {
@@ -492,7 +499,6 @@ impl Runtime {
         }
     }
 
-    /// True if the terminal can accept a pipe (opening one wakes a dormant remote terminal).
     fn runs(&self, id: Uuid) -> bool {
         self.target(id).is_ok()
             && (self.hosts(&id)
@@ -508,7 +514,6 @@ impl Runtime {
             .and_then(|()| self.target(kept.session))
             .map(|target| {
                 let attempt = Uuid::now_v7();
-                // Only the owner's devices watch the screen, so the computer names the device.
                 let name = if kept.key == crate::canvas::SCREEN_PIPE {
                     crate::network::host_label()
                 } else {
@@ -587,8 +592,6 @@ impl Runtime {
         }
     }
 
-    /// Counts a pipe that closes before delivering any frame as a failure so backoff engages if
-    /// the host immediately rejects the document.
     pub(super) fn document_ended(&mut self, pipe: Uuid, attempt: Uuid, carried: bool) {
         if let Some(kept) = self
             .pipes
@@ -634,32 +637,23 @@ impl Carrier {
     }
 }
 
-/// The app's end of a watched video pipe, as the runtime holds it.
 struct Outlet {
     shown: mpsc::Sender<Shown>,
     took: mpsc::Receiver<Took>,
 }
 
-/// The viewer's side of a video pipe: it hands the app only frames that its decoder can take,
-/// acknowledges each frame that arrives, and asks for keyframes.
 struct Video {
     viewing: Viewing,
     outlet: Option<Outlet>,
-    /// The current attempt's way to the stream.
     stream: Option<mpsc::Sender<Vec<u8>>>,
-    /// Acknowledgements and asks that wait for room on `stream`, in order. The host's flow
-    /// control counts a frame without an acknowledgement as lost, so none is dropped.
     waiting: VecDeque<Vec<u8>>,
     at_app: Option<Handed>,
-    /// A message that came before the app watched, so that the pipe still notices its end.
     held: Option<Bytes>,
 }
 
-/// The frame that the app's decoder has, until the app answers.
 struct Handed {
     id: u32,
     attempt: Option<Uuid>,
-    /// False once the decoder started over, so the answer acknowledges the frame and no more.
     decides: bool,
 }
 
@@ -789,7 +783,6 @@ impl Video {
         }
     }
 
-    /// While the app has a frame the viewer reads nothing more, so no wait or silence counts.
     fn stale_due(&self) -> Option<Instant> {
         (self.outlet.is_some() && self.at_app.is_none())
             .then(|| self.viewing.stale_due())
@@ -837,12 +830,8 @@ impl Video {
     }
 }
 
-/// Serializes `document.opened`, `document.frame`, and `document.lost` per pipe so the client
-/// sees lifecycle events and frames in strict order. A video pipe's frames and messages go to the
-/// app that watches it instead, in pipe order too.
 struct Delivery {
     pipe: Uuid,
-    /// The pipe of a terminal's chat, whose answers to messages go to the runtime, not the app.
     chat: bool,
     carrier: Carrier,
     scope: Scope,
@@ -977,6 +966,32 @@ impl Delivery {
                     pipe: self.pipe,
                     id,
                     refusal,
+                })
+                .await
+                .is_ok();
+        }
+        if self.chat
+            && frame.starts_with(br#"{"picture":"#)
+            && let Ok(crate::chat::ChatFrame::Picture {
+                name,
+                small,
+                offset,
+                total,
+                data,
+            }) = serde_json::from_slice(&frame)
+        {
+            return self
+                .ended
+                .send(SessionChange::ChatPicture {
+                    pipe: self.pipe,
+                    attempt,
+                    part: crate::terminal::PicturePart {
+                        name,
+                        small,
+                        offset,
+                        total,
+                        data,
+                    },
                 })
                 .await
                 .is_ok();

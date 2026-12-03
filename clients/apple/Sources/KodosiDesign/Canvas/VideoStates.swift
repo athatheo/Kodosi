@@ -1,18 +1,13 @@
 import KodosiBridge
 import SwiftUI
 
-/// The one state of a canvas video, over its picture: nothing while it is live, a dot while the
-/// last picture rests and a word once it rests long, a spinner when nothing showed yet, one line
-/// while it is away, and Try again once something broke.
 struct VideoCover: View {
     static let reconnecting = Duration.seconds(6)
     static let opening = Duration.milliseconds(500)
 
     let showing: VideoShowing
     let computer: String
-    /// Says what does not show, once something broke.
     let failed: String
-    /// What broke, which only assistive technologies say.
     let failure: String?
     let identifier: String
     let retry: () -> Void
@@ -90,7 +85,6 @@ private struct OpeningSpinner: View {
 }
 
 extension VideoShowing {
-    /// Away and failed say something in place of the picture.
     var speaks: Bool {
         switch self {
         case .away, .failed: true
@@ -105,8 +99,8 @@ extension VideoAway {
         case .sharingOff: .eyeOff
         case .offline: .offline
         case .locked: .lock
-        case .anotherAccount: .friends
-        case .asleep: .moon
+        case .anotherAccount: .person
+        case .asleep: .asleep
         case .unrecorded: .recording
         }
     }
@@ -123,7 +117,6 @@ extension VideoAway {
     }
 }
 
-/// A check at the bottom of the picture for a moment, once text copied there is on this device.
 struct CopiedNotice: View {
     private static let stays = Duration.milliseconds(1500)
 

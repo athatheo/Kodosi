@@ -5,27 +5,22 @@ import QtQuick
 import QtQuick.Layouts
 import Kodosi.Models 1.0 as Models
 
-// The screen of the session's computer, which its owner watches and controls from this device.
 Item {
     id: root
 
     required property string sessionId
     required property string computer
-    // Whether the person at the computer shares its screen.
     required property bool shared
     required property bool offline
     property real pressedAt: 0
     property point pressedPoint: Qt.point(0, 0)
     property int pressedButton: Qt.NoButton
     property int clicks: 0
-    // Where the local pointer last moved over the view, and whether the view stopped at the source's
-    // edge while it rested there.
     property point mouseAt: Qt.point(0, 0)
     property bool panStopped: false
     readonly property bool live: video.showing === "live"
     readonly property bool pictured: live || video.showing === "resting"
     readonly property bool controls: video.access.input !== false
-    // The edge band of a zoomed view that moves it, and how fast at the very edge, in points a second.
     readonly property real panBand: 36
     readonly property real fastestPan: 900
 
@@ -55,7 +50,6 @@ Item {
         return buttons & Qt.LeftButton ? Qt.LeftButton : buttons & Qt.RightButton ? Qt.RightButton
             : buttons & Qt.MiddleButton ? Qt.MiddleButton : Qt.NoButton;
     }
-    // How fast the view moves with the pointer where it is, in points a second.
     function edgePan(along: real, length: real): real {
         const speed = depth => fastestPan * Math.min(Math.max(depth / panBand, 0), 1);
         return speed(panBand - (length - along)) - speed(panBand - along);
@@ -123,7 +117,6 @@ Item {
 
             Behavior on color { ColorAnimation { duration: KodosiTheme.motionFade } }
 
-            // A paste there pastes what this device copied.
             Keys.onPressed: event => {
                 if (event.matches(StandardKey.Paste))
                     video.giveClipboard();
@@ -150,7 +143,6 @@ Item {
                     root.panStopped = false;
                     video.pointer("move", mouse.x, mouse.y, root.heldButton(mouse.buttons), 0, mouse.modifiers);
                 }
-                // Ctrl and the wheel zoom the view, as in other apps here; the wheel alone scrolls the computer.
                 onWheel: wheel => {
                     if (wheel.modifiers & Qt.ControlModifier) {
                         const steps = (wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.pixelDelta.y) / 120;
@@ -160,7 +152,6 @@ Item {
                     video.wheel(wheel.x, wheel.y, wheel.pixelDelta, wheel.angleDelta, wheel.phase, wheel.modifiers);
                 }
             }
-            // Above the input area, which still gets the events, so that its cursor is the one shown.
             Models.ScreenVideo {
                 id: video
 
@@ -189,8 +180,6 @@ Item {
                 minimumPointCount: 2
                 onTranslationChanged: delta => video.pan(-delta.x, -delta.y)
             }
-            // A zoomed view moves while the pointer rests at its edge, as Screen Sharing's does. A view
-            // that follows another device's does not, or resting there would take the screen over.
             FrameAnimation {
                 readonly property real dx: root.edgePan(root.mouseAt.x, surface.width)
                 readonly property real dy: root.edgePan(root.mouseAt.y, surface.height)

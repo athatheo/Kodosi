@@ -12,6 +12,8 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.onScreen) private var onScreen
     @Environment(\.openURL) private var openURL
+    @Environment(\.wideLayout) private var wide
+    @AppStorage(BarLayout.storageKey) private var layout = BarLayout()
 
     private var screen: Screen {
         switch model.phase {
@@ -30,6 +32,10 @@ struct RootView: View {
         }
     }
 
+    private var notesInSheet: Bool {
+        screen != .main || (!wide && !layout.keyed.contains(.notes))
+    }
+
     var body: some View {
         ZStack {
             GroundBackdrop()
@@ -43,13 +49,13 @@ struct RootView: View {
             case .onboarding:
                 OnboardingView().transition(.opacity.combined(with: .scale(scale: 0.98)))
             case .main:
-                // The lock cover's own window hides this one without taking it off the screen.
                 MainTabView()
                     .environment(\.onScreen, onScreen && !model.lock.locked)
                     .transition(.opacity)
             }
         }
         .animation(theme.motion.fade, value: screen)
+        .myNotes(sheet: notesInSheet)
         .overlay(alignment: .top) {
             if screen == .main || screen == .onboarding, model.updateRequired, !model.updateNoticeDismissed {
                 NoticePill(message: String(localized: "Update Kodosi to connect."), identifier: "notice.update",
@@ -63,7 +69,7 @@ struct RootView: View {
             }
         }
         .background {
-            LockWindow(covers: screen == .main && model.lock.covers(scenePhase), locked: model.lock.locked) {
+            LockWindow(covers: (screen == .main || model.notes.raised) && model.lock.covers(scenePhase), locked: model.lock.locked) {
                 LockCover().environment(model).kodosiTheme()
             }
         }
@@ -106,7 +112,7 @@ struct RestoringView: View {
     var body: some View {
         VStack(spacing: 20) {
             if updates {
-                IconTile(symbol: .download.fill, tint: theme.colors.accent, size: 56)
+                IconTile(symbol: .download, tint: theme.colors.accent, size: 56)
             } else {
                 KodosiWordmark(size: 26)
             }
@@ -128,6 +134,7 @@ struct RestoringView: View {
                     .buttonStyle(.kodosi(.secondary, size: .small))
                     .accessibilityIdentifier("launch.restoring.retry")
             }
+            NotesKey()
         }
         .padding(32)
         .frame(maxWidth: 420)
@@ -142,7 +149,7 @@ struct StartFailureView: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            IconTile(symbol: .warning.fill, tint: theme.colors.caution, size: 56)
+            IconTile(symbol: .warning, tint: theme.colors.caution, size: 56)
             VStack(spacing: 8) {
                 Text("Kodosi stopped")
                     .appTextStyle(.title)

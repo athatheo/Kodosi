@@ -11,8 +11,6 @@
 
 namespace kodosi {
 namespace {
-// Puts the sessions with these ids in this order in the places that they take, so the others stay
-// where they are.
 QVector<SessionCatalogModel::Session> arranged(QVector<SessionCatalogModel::Session> sessions, const QStringList& ids)
 {
     const QSet<QString> wanted(ids.cbegin(), ids.cend());
@@ -33,7 +31,6 @@ QVector<SessionCatalogModel::Session> arranged(QVector<SessionCatalogModel::Sess
     }
     return sessions;
 }
-// A Windows host writes `C:\…` or `\\server\share\…`, and Qt writes the same folder with `/`.
 QString withSlashes(QString path)
 {
     const bool drive = path.size() > 2 && path.at(0).unicode() < 0x80 && path.at(0).isLetter()
@@ -204,28 +201,29 @@ QString SessionCatalogModel::attentionText(const QString& id) const
     return words.isEmpty() ? signLabel(*found) : words;
 }
 
-void SessionCatalogModel::receivePicture(const QJsonObject& event)
+void SessionCatalogModel::receiveFile(const QJsonObject& event)
 {
     const auto id = event.value(QStringLiteral("sessionId")).toString();
     if (!session(id))
         return;
     const auto state = event.value(QStringLiteral("state")).toString();
     if (state == QStringLiteral("failed")) {
-        m_pictures.remove(id);
-        emit picturesChanged();
-        emit pictureFailed(id, event.value(QStringLiteral("message")).toString());
+        m_sending.remove(id);
+        emit sendingChanged();
+        emit sendFailed(id, event.value(QStringLiteral("message")).toString());
         return;
     }
     const auto total = event.value(QStringLiteral("total")).toDouble();
     const auto sent = state == QStringLiteral("sent") ? total : event.value(QStringLiteral("sent")).toDouble();
-    const QVariantMap picture { { QStringLiteral("fraction"), total > 0 ? std::min(1.0, sent / total) : 0.0 },
+    const QVariantMap file { { QStringLiteral("name"), event.value(QStringLiteral("name")).toString() },
+        { QStringLiteral("fraction"), total > 0 ? std::min(1.0, sent / total) : 0.0 },
         { QStringLiteral("arrived"), state == QStringLiteral("sent") } };
-    m_pictures.insert(id, picture);
-    emit picturesChanged();
+    m_sending.insert(id, file);
+    emit sendingChanged();
     if (state == QStringLiteral("sent")) {
-        QTimer::singleShot(2000, this, [this, id, picture] {
-            if (m_pictures.value(id) == picture && m_pictures.remove(id) > 0)
-                emit picturesChanged();
+        QTimer::singleShot(2000, this, [this, id, file] {
+            if (m_sending.value(id) == file && m_sending.remove(id) > 0)
+                emit sendingChanged();
         });
     }
 }
@@ -577,6 +575,7 @@ std::optional<QVariantMap> SessionCatalogModel::decodeAgentSettings(const QJsonV
     if (!value.isObject())
         return std::nullopt;
     const auto settings = value.toObject();
+    const QStringList ids { QStringLiteral("model"), QStringLiteral("effort"), QStringLiteral("context") };
     const QStringList permissions { QStringLiteral("ask"), QStringLiteral("auto"), QStringLiteral("unrestricted") };
     const QStringList outputs { QStringLiteral("quiet"), QStringLiteral("standard"), QStringLiteral("detailed") };
     QVariantMap decoded;
@@ -585,7 +584,7 @@ std::optional<QVariantMap> SessionCatalogModel::decodeAgentSettings(const QJsonV
         const auto word = entry.value().toString();
         const bool valid = key == QStringLiteral("fast") ? entry.value().isBool()
             : entry.value().isString()
-                && ((key == QStringLiteral("model") || key == QStringLiteral("effort")) ? !word.isEmpty() && word.size() <= 128
+                && (ids.contains(key) ? !word.isEmpty() && word.size() <= 128
                     : key == QStringLiteral("permissions") ? permissions.contains(word)
                     : key == QStringLiteral("output") && outputs.contains(word));
         if (!valid)
@@ -607,11 +606,12 @@ std::optional<QVariantMap> SessionCatalogModel::decodeAgentLive(const QJsonValue
         permissions.append(entry.toString());
     }
     if (!value.isObject() || !live.value(QStringLiteral("model")).isBool() || !live.value(QStringLiteral("effort")).isBool()
-        || !live.value(QStringLiteral("fast")).isBool() || !live.value(QStringLiteral("keeps")).isBool()
-        || !live.value(QStringLiteral("permissions")).isArray())
+        || !live.value(QStringLiteral("context")).isBool() || !live.value(QStringLiteral("fast")).isBool()
+        || !live.value(QStringLiteral("keeps")).isBool() || !live.value(QStringLiteral("permissions")).isArray())
         return std::nullopt;
     return QVariantMap { { QStringLiteral("model"), live.value(QStringLiteral("model")).toBool() },
         { QStringLiteral("effort"), live.value(QStringLiteral("effort")).toBool() },
+        { QStringLiteral("context"), live.value(QStringLiteral("context")).toBool() },
         { QStringLiteral("fast"), live.value(QStringLiteral("fast")).toBool() },
         { QStringLiteral("keeps"), live.value(QStringLiteral("keeps")).toBool() },
         { QStringLiteral("permissions"), permissions } };
@@ -727,8 +727,6 @@ void SessionCatalogModel::apply(const QJsonObject& event)
             hidden.append(next.id);
     }
     const bool attentionMoved = attention != m_attention || unseen != m_unseen;
-    // A program that animates its title sends a snapshot for each frame. When nothing
-    // that Kodosi shows changed, keep the views as they are.
     if (m_state == Loaded && !attentionMoved && samePresentation(m_sessions, result)) {
         m_sessions = std::move(result);
         emit authoritativeSnapshotApplied();

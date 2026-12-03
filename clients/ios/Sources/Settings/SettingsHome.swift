@@ -16,9 +16,7 @@ struct SettingsHome: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 AccountHeader()
-                if wide {
-                    NotesSection()
-                } else if bar.endsWithSettings {
+                if !wide, bar.endsWithSettings {
                     RestPlaces()
                 }
                 FriendsSection()
@@ -27,6 +25,7 @@ struct SettingsHome: View {
                     RecoverySection()
                 }
                 TerminalSection()
+                AgentsSection()
                 DocumentsSection()
                 NotificationsSection()
                 PrivacySection()
@@ -36,7 +35,7 @@ struct SettingsHome: View {
                 LanguageSection()
                 AboutSection()
                 AccountDeletion()
-                KodosiWordmark(size: 15, blinks: false)
+                KodosiWordmark(size: 15)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
             }
@@ -56,6 +55,7 @@ struct SettingsHome: View {
         .animation(theme.motion.snappy, value: account.creatingRecoveryKey)
         .refreshable { await account.refreshDevices() }
         .task { await account.refreshDevices() }
+        .task(id: account.computers.map(\.deviceId)) { await model.refreshLaunchers() }
     }
 }
 

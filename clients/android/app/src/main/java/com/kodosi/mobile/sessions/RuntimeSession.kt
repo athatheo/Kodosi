@@ -37,7 +37,6 @@ data class ProgramStatus(val state: State, val kind: Kind? = null) {
     }
 }
 
-/** The lines that a terminal's branch folder added and removed since its branch started. */
 @Serializable
 data class BranchChanges(val added: Int, val removed: Int)
 
@@ -63,7 +62,6 @@ data class RuntimeSession(
     val connectionState: Connection,
     val stalled: Boolean = false,
     val direct: Boolean = false,
-    /** Only its owner's other devices offer the computer's screen, and only when that computer can share it. */
     val showsScreen: Boolean = false,
     @SerialName("working")
     val isWorking: Boolean,
@@ -79,17 +77,11 @@ data class RuntimeSession(
     val sharedWith: List<String> = emptyList(),
     val restoredFrom: String? = null,
     val canvas: Canvas? = null,
-    // Preferred face reported by the agent (chat vs terminal), or null if none.
     val face: SessionFace? = null,
-    /** The face that this device shows: the person's pick while it holds, else where the agent works. */
     val shownFace: SessionFace = SessionFace.TERMINAL,
-    /** How many helpers of the terminal's agent are working now. */
     val helpers: Int = 0,
-    // Terminal color theme chosen by the host computer for all viewers.
     val look: TerminalLook = TerminalLook.DARK,
-    /** The agent stopped in the middle of a task when its computer's Kodosi stopped. */
     val stopped: Boolean = false,
-    /** What the terminal's branch folder changed since its branch started. */
     val changes: BranchChanges? = null
 ) {
     @Serializable
@@ -137,7 +129,6 @@ data class RuntimeSession(
     val isConnected: Boolean get() = connectionState == Connection.LOCAL || connectionState == Connection.CONNECTED
     val canControl: Boolean get() = isConnected && status == Status.RUNNING
 
-    /** The agent stopped in the middle of a task, and anyone here may let it go on. */
     val offersContinue: Boolean get() = stopped && canControl && !isWorking
     val waitsForConnection: Boolean
         get() = kind == Kind.REMOTE && isConnected && (status == Status.RECONNECTING || stalled)
@@ -156,7 +147,6 @@ data class RuntimeSession(
     val folderName: String? get() = workingDir?.let(::lastName)
 }
 
-/** The last component of a path from any computer, or the path itself for a root. */
 fun lastName(path: String): String =
     path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifEmpty { path }
 

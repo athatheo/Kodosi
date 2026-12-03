@@ -31,7 +31,6 @@ public struct PersonAvatar: View {
         return letters.isEmpty ? "·" : letters
     }
 
-    /// Overlapping avatars adapt to narrow and wide initials.
     static func initialsReachRightOfMiddle(of name: String, size: CGFloat) -> CGFloat {
         AvatarLetters.Setting(initials(of: name), in: size).inkWidth / 2
     }
@@ -194,23 +193,19 @@ public struct AgentMark: View {
         if let asset = kind.asset {
             Image(asset, bundle: .module).renderingMode(.template).resizable().scaledToFit().frame(width: size * 0.6, height: size * 0.6)
         } else {
-            HStack(spacing: size * 0.05) {
-                if root {
-                    Text(verbatim: "#").font(.system(size: size * 0.46, weight: .heavy, design: .rounded))
+            if root {
+                HStack(spacing: size * 0.05) {
+                    Image(icon: .hash).font(.system(size: size * 0.4))
                         .foregroundStyle(asleep ? AppTheme.dark.colors.caution.opacity(0.7) : AppTheme.dark.colors.caution)
-                } else {
-                    Image(icon: .chevronRight).font(.system(size: size * 0.38, weight: .heavy))
+                    RoundedRectangle(cornerRadius: size * 0.03).frame(width: size * 0.15, height: size * 0.36)
                 }
-                RoundedRectangle(cornerRadius: size * 0.03)
-                    .fill(asleep ? theme.colors.accent.opacity(0.6) : theme.colors.accent.mix(with: .white, by: 0.25))
-                    .frame(width: size * 0.15, height: size * 0.36)
+            } else {
+                Image(icon: .prompt).font(.system(size: size * 0.52))
             }
         }
     }
 }
 
-/// The helpers that an agent started and that work now: a small squircle in the agent's color for
-/// each, up to three. It stays still, because the agent's own mark carries the light of work.
 public struct HelperMarks: View {
     @Environment(\.theme) private var theme
     public let kind: AgentKind
@@ -273,8 +268,6 @@ public struct StatusSign: View {
             glyph.id(form).transition(.asymmetric(insertion: .scale(scale: 0.6).combined(with: .opacity), removal: .opacity))
         }
         .frame(width: size + 5, height: size + 5)
-        // A drawn check and a dot have no baseline, so a line of words would carry them on their
-        // bottom edge; each form sits where a symbol of its size sits.
         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + size * 0.36 }
         .alignmentGuide(.lastTextBaseline) { $0[VerticalAlignment.center] + size * 0.36 }
         .animation(theme.motion.snappy, value: form)
@@ -446,7 +439,7 @@ public struct PlaceGlyph: View {
     public static func symbol(for kind: TerminalPlace.Kind) -> KodosiIcon {
         switch kind {
         case .remote: .server
-        case .container, .vm: .repository
+        case .container, .vm: .container
         }
     }
 
@@ -455,53 +448,29 @@ public struct PlaceGlyph: View {
     }
 }
 
-public struct DeviceGlyph: View {
-    public let label: String
-
-    public init(label: String) {
-        self.label = label
-    }
-
-    public static func symbol(for label: String) -> KodosiIcon {
-        let lower = label.lowercased()
-        if lower.contains("iphone") || lower.contains("ipad") {
-            return .phone
+public extension KodosiIcon {
+    static func computer(_ system: ComputerPower.System?) -> KodosiIcon {
+        switch system {
+        case .mac: .computerMac
+        case .windows: .computerWindows
+        case .linux: .computerLinux
+        case nil: .machines
         }
-        if lower.contains("book") || lower.contains("laptop") || lower.contains("lenovo") || lower.contains("thinkpad") {
-            return .laptop
-        }
-        if lower.contains("studio") || lower.contains("mini") || lower.contains("server") || lower.contains("station") {
-            return .server
-        }
-        if lower.contains("imac") || lower.contains("desktop") {
-            return .machines
-        }
-        return .laptop
-    }
-
-    public var body: some View {
-        Image(icon: Self.symbol(for: label))
     }
 }
 
 public struct KodosiWordmark: View {
     public var size: CGFloat = 17
-    public var blinks = true
 
-    public init(size: CGFloat = 17, blinks: Bool = true) {
+    public init(size: CGFloat = 17) {
         self.size = size
-        self.blinks = blinks
     }
 
     public var body: some View {
-        HStack(alignment: .top, spacing: size * 0.1) {
-            Image("KodosiWordmark", bundle: .module)
-                .resizable().interpolation(.high).scaledToFit().frame(height: size * 1.2)
-            CursorBlock(width: size * 0.43, height: size * 0.86, blinks: blinks)
-                .padding(.top, size * 0.32)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "Kodosi"))
+        Image("KodosiWordmark", bundle: .module)
+            .resizable().interpolation(.high).scaledToFit().frame(height: size * 1.2)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: "Kodosi"))
     }
 }
 

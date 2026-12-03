@@ -17,6 +17,7 @@ on:
       - clients/apple/Sources/*/Resources/*.xcstrings
       - clients/macos/Resources/*.xcstrings
       - clients/ios/Resources/*.xcstrings
+      - clients/ios/Talk/*.xcstrings
       - clients/qt/i18n/**
       - clients/android/app/src/main/res/values*/strings.xml
       - scripts/check-translations.py
@@ -26,6 +27,8 @@ on:
 
 permissions:
   contents: read
+
+cache-mode: none
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

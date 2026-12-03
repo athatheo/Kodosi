@@ -1,28 +1,23 @@
-//! Chat adapter for Codex via its `app-server` protocol.
-//!
-//! `codex_link` spawns and proxies the app-server and forwards raw JSON-RPC messages here; this
-//! adapter tracks the terminal's active thread and translates updates, approvals, and plan flows.
-//! Field parsing is lenient so schema changes across Codex updates degrade gracefully.
-
-use std::collections::{HashMap, VecDeque};
+use std::{
+    collections::{HashMap, VecDeque},
+    path::Path,
+};
 
 use serde_json::{Map, Value, json};
 
 use super::{
-    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatGiven, ChatMode, ChatNote,
-    ChatNow, ChatPerson, ChatPicture, ChatTask, ChatTool, MOST_OUTPUT, MOST_QUESTIONS, MOST_TARGET,
-    MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
+    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatFacts, ChatGiven, ChatMode,
+    ChatNote, ChatNow, ChatPerson, ChatPicture, ChatTask, ChatTool, MOST_OUTPUT, MOST_QUESTIONS,
+    MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
     agent::{
         Agent, Places, Stop, answer, list, open_items, person, pictured, plan_command, question,
         remember, show_state, stop_open, text, words,
     },
-    diff,
-    mention::picture,
+    diff, pictures,
     state::{Chat, ends_of, start_of},
 };
 
 const HISTORY: u64 = 20;
-/// Prompt Codex's terminal sends when the user chooses to implement a plan.
 const IMPLEMENT: &str = "Implement the plan.";
 const MOST_PASSED: usize = 64;
 
@@ -31,7 +26,6 @@ pub(super) struct Codex {
     linked: bool,
     thread: Option<String>,
     follows: Follows,
-    /// Thread IDs already inspected and ignored (ephemeral, subagent, or already probed).
     passed: VecDeque<String>,
     turn: Option<Turn>,
     items: HashMap<String, String>,
@@ -39,23 +33,16 @@ pub(super) struct Codex {
     calls: VecDeque<Value>,
     handed: VecDeque<Handed>,
     sent: u64,
-    /// Follow-up prompt queued from a plan decision or denial reason, sent on the next turn.
     said: Option<(String, Option<ChatPerson>)>,
-    /// When true, the next prompt switches back to default mode to execute the plan.
     implement: bool,
-    /// Cached `(model, effort)` from default mode, restored when leaving plan mode to implement.
     default_mode: Option<(String, Option<String>)>,
     plan_mode: Option<Value>,
     plan: Option<String>,
-    /// Item IDs of commands interrupted by a chat stop; Codex leaves them running as background
-    /// terminals unless terminated explicitly.
     stopped: Vec<String>,
     now: Option<ChatNow>,
     held: bool,
 }
 
-/// Subscription state for `thread/resume`. Codex only streams thread events to subscribed
-/// clients and rejects `thread/resume` until the thread's first turn has started.
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Follows {
     #[default]
@@ -68,7 +55,6 @@ enum Follows {
 struct Turn {
     id: Option<String>,
     stopped: bool,
-    /// Codex did not take a message into this turn, so the next ones wait for its end.
     refuses_messages: bool,
 }
 
@@ -76,7 +62,6 @@ struct Asked {
     kind: AskKind,
     item: String,
     offered: Vec<Value>,
-    /// Codex question IDs in display order, used to key `requestUserInput` responses.
     questions: Vec<String>,
 }
 
@@ -93,7 +78,6 @@ struct Handed {
     queued: Option<String>,
     text: String,
     by: Option<ChatPerson>,
-    /// Given to the running turn, and Codex has not yet answered whether the turn took it.
     steering: bool,
 }
 
@@ -117,24 +101,17 @@ impl Codex {
             .push_back(json!({"do": "call", "tag": tag, "m": method, "p": params}));
     }
 
-    fn hello(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
+    fn hello(&mut self, chat: &mut Chat) -> Vec<String> {
         let closed = chat.close_asks(|_| true);
         chat.reset();
         *self = Self {
             linked: true,
             ..Self::default()
         };
-        // `server` is a user-agent string such as "codex-tui/0.171.0 (Mac OS 27.2.1; arm64)".
-        let version = text(event, "server")
-            .split_once('/')
-            .map(|(_, rest)| rest.split(' ').next().unwrap_or_default())
-            .filter(|version| !version.is_empty())
-            .map(|version| start_of(version, 32).to_owned());
         chat.change_facts(|facts| {
-            *facts = super::ChatFacts {
+            *facts = ChatFacts {
                 agent: Some(Self::NAME.to_owned()),
-                version,
-                ..super::ChatFacts::default()
+                ..ChatFacts::default()
             };
         });
         self.call("modes", "collaborationMode/list", &json!({}));
@@ -235,8 +212,6 @@ impl Codex {
         }
     }
 
-    /// Codex started to compact the thread for a command of the chat, which shows as its person's
-    /// message.
     fn compacts(&mut self, chat: &mut Chat, n: &str, event: &Value) {
         let n = n.parse::<u64>().ok();
         if let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n)
@@ -271,8 +246,6 @@ impl Codex {
         }
     }
 
-    /// Codex took a message into its turn. When the turn ended before that answer, Codex shows
-    /// nothing more of the message, so it leaves the queue now.
     fn steered(&mut self, chat: &mut Chat, n: &str) {
         let n = n.parse::<u64>().ok();
         let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) else {
@@ -292,8 +265,6 @@ impl Codex {
         }
     }
 
-    /// Codex did not take a message into its turn, as when the turn ended meanwhile; the message
-    /// stays in the queue for the next turn.
     fn not_steered(&mut self, n: &str) {
         let n = n.parse::<u64>().ok();
         if let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) {
@@ -304,8 +275,6 @@ impl Codex {
         }
     }
 
-    /// The first queued message for the turn that runs, as Enter gives it in Codex's terminal. A
-    /// command, and the follow-up of a plan decision, wait for the turn to end.
     fn steer(&mut self, chat: &Chat) -> Option<Value> {
         let turn = self
             .turn
@@ -337,13 +306,11 @@ impl Codex {
             "p": {
                 "threadId": thread,
                 "expectedTurnId": turn,
-                "input": input(&queued.said, &queued.files),
+                "input": input(&queued.said, &queued.pictured),
             },
         }))
     }
 
-    /// Adopts the terminal's main user thread, skipping internal threads Codex creates for title
-    /// generation (`ephemeral`) and subagents or reviews (`parentThreadId` / `source.subAgent`).
     fn consider(&mut self, chat: &mut Chat, thread: &Value) {
         let id = text(thread, "id");
         if id.is_empty() {
@@ -380,8 +347,6 @@ impl Codex {
         self.passed.push_back(thread.to_owned());
     }
 
-    /// Probes an unknown thread ID via `thread/read` to check whether the user switched to it in
-    /// the terminal.
     fn look(&mut self, thread: &str) {
         if thread.is_empty() || self.passed.iter().any(|passed| passed == thread) {
             return;
@@ -467,8 +432,7 @@ impl Codex {
                     self.look(text(params, "threadId"));
                 }
             }
-            // When the terminal resumes an existing thread, `thread/goal/cleared` is the only
-            // notification other clients receive.
+            // When the terminal resumes a thread, other clients only get `thread/goal/cleared`.
             "thread/goal/cleared" if !self.is_ours(params) => self.look(text(params, "threadId")),
             _ if !self.is_ours(params) => {}
             "thread/status/changed" => match text(&params["status"], "type") {
@@ -476,8 +440,7 @@ impl Codex {
                     self.turn.get_or_insert_default();
                     self.follow();
                 }
-                // Before `thread/resume` succeeds we do not receive `turn/completed`, so status
-                // transitions are the only turn-end signal.
+                // Before `thread/resume` succeeds, no `turn/completed` arrives to end the turn.
                 _ if self.follows != Follows::Yes => self.turn = None,
                 _ => {}
             },
@@ -489,15 +452,10 @@ impl Codex {
                 self.now = None;
                 self.held = false;
                 self.plan = None;
-                // Starting a turn dismisses any pending chat plan prompt (e.g., answered in the
-                // terminal).
                 return self.close_plan(chat);
             }
             "turn/completed" => {
                 let closed = self.end_turn(chat, &params["turn"], at);
-                // Unqueue any handed prompts whose echoed text did not match verbatim in
-                // `said_by_person`. A message given to the turn waits for Codex's answer, which
-                // says whether the turn took it before it ended.
                 let (steering, handed) = std::mem::take(&mut self.handed)
                     .into_iter()
                     .partition(|handed| handed.steering);
@@ -527,8 +485,6 @@ impl Codex {
                 let Some(ask) = Self::ask_name(&params["requestId"]) else {
                     return Vec::new();
                 };
-                // Resolved outside chat (answered in the terminal or interrupted); the final
-                // outcome arrives with the completed item.
                 if let Some(asked) = self.asked.remove(&ask) {
                     let answered = match asked.kind {
                         AskKind::Question
@@ -634,8 +590,6 @@ impl Codex {
                     tool: Box::new(plan(item, done)),
                 },
             )),
-            // Plan deltas do not always concatenate to the final text, so replace with the full
-            // completed plan.
             ("plan", Some(shown)) if done => {
                 chat.put(
                     &shown,
@@ -656,7 +610,6 @@ impl Codex {
             }),
             ("commandExecution" | "fileChange", Some(shown)) if done => {
                 chat.change_tool(&shown, |tool| {
-                    // Commands terminated after a chat stop report as failed; preserve `Stopped`.
                     let stopped = tool.state == ToolState::Stopped;
                     end(tool, item);
                     if stopped {
@@ -665,17 +618,30 @@ impl Codex {
                 });
                 None
             }
-            (kind, None) => other(kind, item, places).map(|tool| {
-                chat.push(
+            (kind, None) => other(kind, item, places).map(|mut tool| {
+                let (looked_at, for_person) = pictures_of(kind, item);
+                tool.pictures = looked_at;
+                let shown = chat.push(
                     at,
                     ChatBody::Tool {
                         tool: Box::new(tool),
                     },
-                )
+                );
+                if done {
+                    show(chat, at, for_person, item);
+                }
+                shown
             }),
-            (_, Some(shown)) if done => {
+            (kind, Some(shown)) if done => {
                 let state = state_of(item);
-                chat.change_tool(&shown, |tool| tool.state = state);
+                let (looked_at, for_person) = pictures_of(kind, item);
+                chat.change_tool(&shown, |tool| {
+                    tool.state = state;
+                    if !looked_at.is_empty() {
+                        tool.pictures = looked_at;
+                    }
+                });
+                show(chat, at, for_person, item);
                 None
             }
             _ => None,
@@ -693,7 +659,6 @@ impl Codex {
         }
     }
 
-    /// `/compact` runs Codex's own compaction of the thread, as in its terminal.
     fn compact(
         &mut self,
         thread: &str,
@@ -728,9 +693,6 @@ impl Codex {
         }
     }
 
-    /// Synthesizes a plan-approval ask after a plan-mode turn, matching Codex's terminal prompt
-    /// (the app-server does not emit a server request for this). Whichever side answers first
-    /// wins: a terminal response starts a new turn, which dismisses this ask in `close_plan`.
     fn offer_plan(&mut self, chat: &mut Chat, turn: &Value) {
         let Some(item) = self.plan.take() else {
             return;
@@ -789,10 +751,12 @@ impl Codex {
             .join("\n");
         let pictures = list(item, "content")
             .filter_map(|part| match text(part, "type") {
-                "localImage" => Some(picture(text(part, "path"))),
-                "image" => Some(ChatPicture {
-                    name: String::new(),
-                }),
+                "localImage" => Some(
+                    pictures::of(part)
+                        .filter(|kept| !kept.name.is_empty())
+                        .unwrap_or_else(|| pictures::named(text(part, "path"))),
+                ),
+                "image" => Some(pictures::of(part).unwrap_or_default()),
                 _ => None,
             })
             .collect::<Vec<_>>();
@@ -874,9 +838,6 @@ impl Codex {
         );
     }
 
-    /// Handles `item/tool/requestUserInput`. Synthesizes a chat tool item because Codex creates
-    /// none for user-input requests. Secret prompts (`isSecret`) are skipped so sensitive input
-    /// stays in the terminal.
     fn question(&mut self, chat: &mut Chat, event: &Value) {
         let params = event.get("p").unwrap_or(&Value::Null);
         let Some(ask) = event.get("id").and_then(Self::ask_name) else {
@@ -910,7 +871,7 @@ impl Codex {
                         questions: questions.clone(),
                         answers: Vec::new(),
                     }),
-                    ms: None,
+                    pictures: Vec::new(),
                 }),
             },
         );
@@ -945,8 +906,6 @@ impl Codex {
         for item in &open {
             match chat.body(item).cloned() {
                 Some(ChatBody::Text { text, .. }) => chat.put(item, answer(&text, false)),
-                // Terminal interrupts leave running commands alive in the background (whereas a
-                // chat stop terminates them below).
                 _ => chat.change_tool(item, |tool| match &mut tool.detail {
                     Some(ToolDetail::Command { background, .. })
                         if !stopped
@@ -1037,10 +996,14 @@ impl Agent for Codex {
         Self::NAME
     }
 
+    fn runs<'a>(&'a self, facts: &'a ChatFacts) -> Option<(&'a str, Option<&'a str>)> {
+        facts.model.as_deref().map(|model| (model, None))
+    }
+
     fn apply(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
         let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
         let closed = match text(event, "k") {
-            "hello" => self.hello(chat, event),
+            "hello" => self.hello(chat),
             "note" => self.note(chat, event, at),
             "request" => {
                 self.request(chat, event);
@@ -1117,7 +1080,6 @@ impl Agent for Codex {
                 self.implement = true;
                 return Some(json!({"implement": true}));
             }
-            // "No, stay in Plan mode": follow-up text becomes the next prompt.
             (AskKind::Plan, ChatAnswer::Deny { text }) => {
                 self.said = text
                     .as_deref()
@@ -1138,8 +1100,6 @@ impl Agent for Codex {
                 .clone(),
             (AskKind::Change, ChatAnswer::Always) => json!("acceptForSession"),
             (_, ChatAnswer::Deny { text }) => {
-                // Codex's "cancel" carries no reason field, so send refusal text as the next
-                // prompt (matching its terminal "No, and tell Codex what to do differently" flow).
                 self.said = text
                     .as_deref()
                     .map(str::trim)
@@ -1157,7 +1117,6 @@ impl Agent for Codex {
             return true;
         };
         chat.close_asks(|open| open.id == ask);
-        // Plan approval is synthesized locally; return false so no server reply is sent.
         if asked.kind == AskKind::Plan {
             chat.change_tool(&asked.item, |tool| tool.state = ToolState::Done);
             self.show(chat);
@@ -1219,10 +1178,10 @@ impl Agent for Codex {
                     Some(queued.id.clone()),
                     queued.said.clone(),
                     queued.by.clone(),
-                    queued.files.clone(),
+                    queued.pictured.clone(),
                 ))
             });
-        if let Some((queued, text, by, files)) = next {
+        if let Some((queued, text, by, pictures)) = next {
             self.sent += 1;
             if command_of(&text) == Some("compact") {
                 commands.push(self.compact(&thread, queued, text, by));
@@ -1251,12 +1210,11 @@ impl Agent for Codex {
             }
             let mut start = json!({
                 "threadId": thread,
-                "input": input(&text, &files),
+                "input": input(&text, &pictures),
             });
             if let Some(mode) = plan_mode {
                 start["collaborationMode"] = mode;
             }
-            // Restore default mode's model, effort, and built-in instructions when implementing.
             let default_mode = self.default_mode.clone().or_else(|| {
                 let facts = chat.facts();
                 facts
@@ -1320,22 +1278,19 @@ impl Agent for Codex {
     }
 }
 
-/// A message as Codex takes it into a turn: its words, then each picture as a file of this
-/// computer, which Codex shows its model itself.
-fn input(text: &str, files: &[String]) -> Value {
-    let words = (!text.is_empty() || files.is_empty())
+fn input(text: &str, pictures: &[String]) -> Value {
+    let words = (!text.is_empty() || pictures.is_empty())
         .then(|| json!({"type": "text", "text": text, "text_elements": []}));
     words
         .into_iter()
         .chain(
-            files
+            pictures
                 .iter()
-                .map(|file| json!({"type": "localImage", "path": file})),
+                .map(|path| json!({"type": "localImage", "path": path})),
         )
         .collect()
 }
 
-/// The command that a message names, as Codex's composer reads a word after a slash.
 fn command_of(text: &str) -> Option<&str> {
     let name = text
         .trim_start()
@@ -1357,8 +1312,6 @@ fn describe(chat: &mut Chat, thread: &Value) {
     });
 }
 
-/// Extracts thread settings from either `thread/settings/updated` or `thread/resume`, which use
-/// different field names for sandbox policy and reasoning effort.
 fn settings(chat: &mut Chat, settings: &Value) {
     let sandbox = settings
         .get("sandboxPolicy")
@@ -1397,7 +1350,6 @@ fn limits(chat: &mut Chat, result: &Value) {
 
 fn end(tool: &mut ChatTool, item: &Value) {
     tool.state = state_of(item);
-    tool.ms = item.get("durationMs").and_then(Value::as_u64).or(tool.ms);
     if let Some(ToolDetail::Command {
         output, background, ..
     }) = &mut tool.detail
@@ -1427,8 +1379,6 @@ fn described(item: &Value, places: &Places) -> Option<ChatTool> {
     }
 }
 
-/// Maps a Codex `commandExecution` item, preferring parsed `commandActions` over the raw shell
-/// wrapper to classify pure reads and searches.
 fn command(item: &Value, places: &Places) -> ChatTool {
     let actions = list(item, "commandActions").collect::<Vec<_>>();
     let asked = actions
@@ -1477,7 +1427,7 @@ fn command(item: &Value, places: &Places) -> ChatTool {
             output: String::new(),
             background: false,
         }),
-        ms: None,
+        pictures: Vec::new(),
     }
 }
 
@@ -1510,7 +1460,7 @@ fn change(item: &Value, places: &Places) -> Option<ChatTool> {
         state: ToolState::Running,
         target: start_of(&names, MOST_TARGET).to_owned(),
         detail: Some(lines.detail(text(first, "path").to_owned())),
-        ms: None,
+        pictures: Vec::new(),
     })
 }
 
@@ -1527,8 +1477,21 @@ fn plan(item: &Value, done: bool) -> ChatTool {
         detail: Some(ToolDetail::Plan {
             text: start_of(text(item, "text"), MOST_TEXT).to_owned(),
         }),
-        ms: None,
+        pictures: Vec::new(),
     }
+}
+
+fn show(chat: &mut Chat, at: u64, pictures: Vec<ChatPicture>, item: &Value) {
+    if pictures.is_empty() {
+        return;
+    }
+    chat.push(
+        at,
+        ChatBody::Pictures {
+            pictures,
+            text: start_of(text(item, "revisedPrompt"), MOST_TEXT).to_owned(),
+        },
+    );
 }
 
 fn other(kind: &str, item: &Value, places: &Places) -> Option<ChatTool> {
@@ -1540,21 +1503,109 @@ fn other(kind: &str, item: &Value, places: &Places) -> Option<ChatTool> {
             ToolKind::Read,
             words(item, "path").map(|path| places.file(&path)),
         ),
-        "imageGeneration" => (ToolKind::Other, None),
+        "imageGeneration" => (ToolKind::Other, words(item, "revisedPrompt")),
         _ => return None,
     };
     Some(ChatTool {
         name: kind.to_owned(),
         kind: shown,
         state: state_of(item),
-        target: subject.unwrap_or_default(),
+        target: start_of(&subject.unwrap_or_default(), MOST_TARGET).to_owned(),
         detail: None,
-        ms: None,
+        pictures: Vec::new(),
     })
 }
 
-/// Formats answers for `requestUserInput`. Free-text `Deny` input fills the first question,
-/// matching Codex's "Other" option.
+fn pictures_of(kind: &str, item: &Value) -> (Vec<ChatPicture>, Vec<ChatPicture>) {
+    match kind {
+        "imageView" => (pictures::of(item).into_iter().collect(), Vec::new()),
+        "imageGeneration" => (Vec::new(), pictures::of(item).into_iter().collect()),
+        "mcpToolCall" => {
+            let (for_person, looked_at): (Vec<_>, Vec<_>) = list(&item["result"], "content")
+                .filter(|block| text(block, "type") == "image")
+                .filter_map(|block| Some((for_person(block), pictures::of(block)?)))
+                .partition(|(for_person, _)| *for_person);
+            let pictures = |shown: Vec<(bool, ChatPicture)>| {
+                shown.into_iter().map(|(_, picture)| picture).collect()
+            };
+            (pictures(looked_at), pictures(for_person))
+        }
+        _ => (Vec::new(), Vec::new()),
+    }
+}
+
+fn for_person(block: &Value) -> bool {
+    let audience = list(&block["annotations"], "audience")
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>();
+    audience.contains(&"user") && !audience.contains(&"assistant")
+}
+
+pub(super) fn take_pictures(event: &mut Value, folder: &Path) {
+    match event {
+        Value::Object(fields) => {
+            let kind = fields
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let file = |key: &str| fields.get(key).and_then(Value::as_str).map(Path::new);
+            let kept = match kind {
+                "localImage" | "imageView" => {
+                    file("path").map(|path| pictures::keep_file(path, folder))
+                }
+                "imageGeneration" => file("savedPath")
+                    .map(|path| pictures::keep_file(path, folder))
+                    .filter(|kept| !kept.name.is_empty())
+                    .or_else(|| {
+                        let data = fields.get("result").and_then(Value::as_str)?;
+                        Some(pictures::keep_bytes(data, folder))
+                    }),
+                "image" => fields
+                    .get("data")
+                    .or_else(|| {
+                        fields
+                            .get("url")
+                            .filter(|url| url.as_str().is_some_and(|url| url.starts_with("data:")))
+                    })
+                    .and_then(Value::as_str)
+                    .map(|data| pictures::keep_bytes(data, folder)),
+                _ => None,
+            };
+            if let Some(kept) = kept {
+                fields.remove("result");
+                fields.remove("data");
+                fields.insert(pictures::KEY.to_owned(), pictures::shown(&kept));
+            }
+            for (key, inner) in fields.iter_mut() {
+                if key != pictures::KEY {
+                    take_pictures(inner, folder);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                take_pictures(item, folder);
+            }
+        }
+        _ => {}
+    }
+}
+
+pub(super) fn has_pictures(event: &Value) -> bool {
+    match event {
+        Value::Object(fields) => {
+            !fields.contains_key(pictures::KEY)
+                && matches!(
+                    fields.get("type").and_then(Value::as_str),
+                    Some("localImage" | "imageView" | "imageGeneration" | "image")
+                )
+                || fields.values().any(has_pictures)
+        }
+        Value::Array(items) => items.iter().any(has_pictures),
+        _ => false,
+    }
+}
+
 fn answers_for(questions: &[String], answer: &ChatAnswer) -> Option<Value> {
     let given = match answer {
         ChatAnswer::Answers { answers } if answers.len() == questions.len() => answers.clone(),

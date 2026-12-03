@@ -3,6 +3,7 @@
 #else
     import UIKit
 #endif
+import KodosiBridge
 import KodosiLinks
 import SwiftUI
 import Synchronization
@@ -20,9 +21,6 @@ public struct CanvasAsk {
     }
 }
 
-/// Displays an HTML canvas page in a sandboxed WebView with no network, file, or persistent
-/// storage access. Each view owns its own `CanvasFrame` because a `WebPage` cannot be shown in
-/// two views simultaneously.
 public struct CanvasPageView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.theme) private var theme
@@ -32,7 +30,6 @@ public struct CanvasPageView: View {
     let otherComputer: String?
     let ask: CanvasAsk?
     @State private var frame: CanvasFrame?
-    @State private var shown = false
 
     public init(key: String, frames: CanvasFrames, content: Data, otherComputer: String?, ask: CanvasAsk? = nil) {
         self.key = key
@@ -43,21 +40,25 @@ public struct CanvasPageView: View {
     }
 
     public var body: some View {
+        let ready = frame?.ready == true
         ZStack {
             if let frame {
                 WebView(frame.page)
                     .webViewLinkPreviews(.disabled)
                     .webViewBackForwardNavigationGestures(.disabled)
-                    .opacity(shown ? 1 : 0)
+                    .opacity(ready ? 1 : 0)
                     .overlay { selectionKey(frame) }
                     .task(id: content) {
                         frame.links.open = openURL
                         frame.links.otherComputer = otherComputer
                         await frame.show(content)
-                        withAnimation(theme.motion.fade) { shown = true }
                     }
             }
+            if !ready {
+                CanvasLoading(kind: .page)
+            }
         }
+        .animation(theme.motion.fade, value: ready)
         .onAppear {
             let frame = frame ?? CanvasFrame()
             self.frame = frame
@@ -85,8 +86,6 @@ public struct CanvasPageView: View {
         .animation(theme.motion.snappy, value: frame.selection)
     }
 
-    /// Places the action pill above the selection on macOS and below it on iOS to avoid the
-    /// system edit menu.
     private static func place(of words: CGRect) -> CGFloat {
         #if os(iOS)
             words.maxY + 26
@@ -148,7 +147,6 @@ final class CanvasFrame {
     nonisolated static let scheme = "kodosi-canvas"
     nonisolated static let policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; "
         + "font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'"
-    /// Isolated `WKContentWorld` for Kodosi's injected scripts, unreachable from page JavaScript.
     nonisolated static let world = "kodosi"
     nonisolated static let watch = """
     (() => {
@@ -176,6 +174,7 @@ final class CanvasFrame {
     @ObservationIgnored let page: WebPage
     @ObservationIgnored let links = CanvasLinks()
     private(set) var selection: CanvasSelection?
+    private(set) var ready = false
     @ObservationIgnored private let document = CanvasDocument()
     @ObservationIgnored private let watcher = SelectionWatcher()
     @ObservationIgnored private let scripts: WKUserContentController
@@ -199,14 +198,12 @@ final class CanvasFrame {
         }
     }
 
-    /// WebKit retains `WKUserContentController` and its script message handlers past `WebPage`
-    /// teardown unless explicitly removed.
     isolated deinit {
         scripts.removeAllScriptMessageHandlers()
     }
 
     func show(_ content: Data) async {
-        let place = shown > 0 ? try? await page.callJavaScript("return [scrollX, scrollY]", contentWorld: .defaultClient) as? [Double] : nil
+        let place = ready ? try? await page.callJavaScript("return [scrollX, scrollY]", contentWorld: .defaultClient) as? [Double] : nil
         shown += 1
         selection = nil
         let url = document.publish(content, as: shown)
@@ -216,6 +213,7 @@ final class CanvasFrame {
         if let place, place.count == 2 {
             _ = try? await page.callJavaScript("scrollTo(x, y)", arguments: ["x": place[0], "y": place[1]], contentWorld: .defaultClient)
         }
+        ready = true
     }
 
     func selectedWords() async -> String? {
@@ -246,10 +244,7 @@ private final class SelectionWatcher: NSObject, WKScriptMessageHandler {
     }
 }
 
-/// Prevents untrusted page scripts from programmatically opening external links. WebKit does not
-/// distinguish script-triggered clicks in navigation delegates, so we record `event.isTrusted`
-/// user gestures (excluding Escape) in an isolated content world and allow at most one link
-/// navigation per gesture within `gestureLasts`.
+/// Navigation delegates see script clicks as user clicks, so links need a trusted gesture.
 @MainActor
 final class CanvasLinks: NSObject, WKScriptMessageHandler {
     private static let gestures = """

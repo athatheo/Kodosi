@@ -2,6 +2,7 @@
     import AppKit
     import GhosttyTerminal
     import SwiftUI
+    import Synchronization
 
     @MainActor
     public struct TerminalRendererView: View {
@@ -170,8 +171,6 @@
         }
 
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
-            // AppKit dispatches key equivalents to every view in the window, including hidden
-            // SwiftUI terminals; only handle them when this view is first responder.
             guard window?.firstResponder === self else { return false }
             let modifiers = event.modifierFlags
                 .intersection(.deviceIndependentFlagsMask)
@@ -181,8 +180,6 @@
                 shareShortcut?()
                 return true
             }
-            // Let the app's main menu claim Command shortcuts before Ghostty's default bindings
-            // (such as Cmd+N and Cmd+K) intercept them.
             if modifiers.contains(.command) {
                 keyOfferedToMenu = event
                 defer { keyOfferedToMenu = nil }
@@ -193,8 +190,6 @@
             return super.performKeyEquivalent(with: event)
         }
 
-        /// Programs that select text themselves, such as agent CLIs that take the mouse, copy on
-        /// Cmd+C. With nothing selected in the terminal, the key goes on to the program, as in Ghostty.
         override func copy(_: Any?) {
             if !copySelectedTextToPasteboard(), let keyOfferedToMenu {
                 keyDown(with: keyOfferedToMenu)
@@ -366,6 +361,7 @@
         let onShareShortcut: () -> Void
 
         func makeNSView(context _: Context) -> TerminalRendererHostedView {
+            ScreenReader.follow()
             let view = TerminalRendererHostedView(frame: .zero)
             view.delegateProxy.beginViewUpdate()
             configure(view)
@@ -392,7 +388,9 @@
             view.delegateProxy.target = nil
             view.delegateProxy.viewportDidResize = nil
             view.delegateProxy.clipboardReadRequested = nil
+            view.delegateProxy.filesPasted = nil
             view.delegateProxy.picturePasted = nil
+            view.takesDroppedFiles = false
             view.delegateProxy.linkReviewRequested = nil
             if view.window?.firstResponder === view {
                 view.window?.makeFirstResponder(nil)
@@ -413,7 +411,9 @@
             view.delegateProxy.clipboardReadRequested = { [weak view] answer in
                 view?.askToShareClipboard(sessionName: sessionName, answer)
             }
+            view.delegateProxy.filesPasted = allowsInput ? session.pasteFiles : nil
             view.delegateProxy.picturePasted = allowsInput ? session.pastePicture : nil
+            view.takesDroppedFiles = allowsInput
             view.delegateProxy.linkReviewRequested = { [weak view] link in
                 view?.review(link)
             }
@@ -442,7 +442,9 @@
                     view?.refreshAccessibilityViewport() == true
                 }
             }
-            view.refreshAccessibilityViewport()
+            if TerminalAccessibilityUpdateRelay.screenReaderRuns.load(ordering: .relaxed) {
+                view.refreshAccessibilityViewport()
+            }
             view.registeredFocusRevoker = registerFocusRevoker
             registerFocusRevoker { [weak view] in
                 view?.revokeNativeFocus()
@@ -493,6 +495,19 @@
                 } else if window.firstResponder === view {
                     window.makeFirstResponder(nil)
                 }
+            }
+        }
+    }
+
+    /// VoiceOver is the one reader that waits for a change of the text; the others ask for it.
+    @MainActor
+    enum ScreenReader {
+        private static var watch: NSKeyValueObservation?
+
+        static func follow() {
+            guard watch == nil else { return }
+            watch = NSWorkspace.shared.observe(\.isVoiceOverEnabled, options: [.initial, .new]) { workspace, _ in
+                TerminalAccessibilityUpdateRelay.screenReaderRuns.store(workspace.isVoiceOverEnabled, ordering: .relaxed)
             }
         }
     }

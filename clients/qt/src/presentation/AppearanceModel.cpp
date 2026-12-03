@@ -17,6 +17,8 @@ const auto motionKey = QStringLiteral("appearance/reduceMotion");
 const auto terminalsKey = QStringLiteral("appearance/keepTerminalsDark");
 const auto summaryKey = QStringLiteral("appearance/summaryFirst");
 const auto textSizeKey = QStringLiteral("appearance/textSize");
+const auto appFontKey = QStringLiteral("appearance/appFont");
+const QStringList appFontNames { QStringLiteral("system"), QStringLiteral("kodosi") };
 const QStringList textSizeNames { QStringLiteral("small"), QStringLiteral("normal"), QStringLiteral("large"),
     QStringLiteral("larger") };
 
@@ -94,6 +96,8 @@ AppearanceModel::AppearanceModel(
     m_summaryFirst = m_settings->value(summaryKey).toString() == QStringLiteral("true");
     const auto storedSize = textSizeNames.indexOf(m_settings->value(textSizeKey).toString());
     m_textSize = storedSize < 0 ? TextSize::Normal : static_cast<TextSize>(storedSize);
+    const auto storedFont = appFontNames.indexOf(m_settings->value(appFontKey).toString());
+    m_appFont = storedFont < 0 ? AppFont::SystemFont : static_cast<AppFont>(storedFont);
     applyPreference();
 }
 
@@ -170,6 +174,25 @@ void AppearanceModel::setInitialsFamily(const QString& family)
         return;
     m_initialsFamily = family;
     emit initialsFamilyChanged();
+}
+
+AppearanceModel::AppFont AppearanceModel::appFont() const noexcept
+{
+    return m_appFont;
+}
+
+QString AppearanceModel::fontFamily() const
+{
+    return m_appFont == AppFont::KodosiFont && !m_kodosiFamily.isEmpty() ? m_kodosiFamily : m_systemFamily;
+}
+
+void AppearanceModel::setFontFamilies(const QString& system, const QString& kodosi)
+{
+    if (m_systemFamily == system && m_kodosiFamily == kodosi)
+        return;
+    m_systemFamily = system;
+    m_kodosiFamily = kodosi;
+    emit appFontChanged();
 }
 
 qreal AppearanceModel::textScale() const noexcept
@@ -280,6 +303,26 @@ bool AppearanceModel::setTextSize(const int size)
     setError({});
     m_textSize = chosen;
     emit textSizeChanged();
+    return true;
+}
+
+bool AppearanceModel::setAppFont(const int font)
+{
+    if (font < 0 || font >= appFontNames.size()) {
+        return false;
+    }
+    const auto chosen = static_cast<AppFont>(font);
+    if (chosen == m_appFont) {
+        return true;
+    }
+    if (!store(appFontKey, appFontNames.at(font))) {
+        setError(tr(
+            "App font settings could not be written. The previous choice remains active."));
+        return false;
+    }
+    setError({});
+    m_appFont = chosen;
+    emit appFontChanged();
     return true;
 }
 

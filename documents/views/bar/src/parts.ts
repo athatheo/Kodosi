@@ -50,7 +50,6 @@ function icon(node: IconNode): SVGElement {
   return createElement(node);
 }
 
-/** Preserves editor focus on toolbar clicks so the caret or cell selection stays active. */
 export class Bar {
   readonly element = document.createElement("div");
 

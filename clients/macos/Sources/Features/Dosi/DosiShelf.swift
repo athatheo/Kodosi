@@ -9,7 +9,7 @@ nonisolated enum DosiShelfFit {
     static let nameSize: CGFloat = 11
 
     static func chip(_ name: String, sign: CGFloat?, theme: AppTheme) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: theme.scaled(nameSize), weight: .semibold)
+        let font = KodosiFont.native(theme.appFont, size: theme.scaled(nameSize), weight: .semibold)
         let text = min(ceil((name as NSString).size(withAttributes: [.font: font]).width), nameWidth)
         return 37 + text + (sign.map { 6 + $0 } ?? 0)
     }

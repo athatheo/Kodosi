@@ -1,7 +1,7 @@
 import { useScript as usePasskeyAtName } from "keycloakify/login/pages/LoginPasskeysConditionalAuthenticate.useScript";
 import { useScript as usePasskey } from "keycloakify/login/pages/WebauthnAuthenticate.useScript";
 import { useScript as useNewPasskey } from "keycloakify/login/pages/WebauthnRegister.useScript";
-import { Fingerprint, RotateCw } from "lucide-react";
+import { FingerprintPattern, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { ActionRow, Go, SignOutOthers, TextRow } from "../../parts/rows";
@@ -10,7 +10,6 @@ import { IconTile } from "../../parts/tile";
 import { Stage } from "../stage";
 import type { Page } from "./props";
 
-// Keycloak's passkey scripts find the button by this id.
 export const PASSKEY_BUTTON = "authenticateWebAuthnButton";
 
 export function PasskeyForms({ action, known }: { action: string; known?: string[] | undefined }) {
@@ -51,7 +50,7 @@ export function Passkey({ kcContext, i18n }: Page<"webauthn-authenticate.ftl">) 
         id={PASSKEY_BUTTON}
         type="button"
         onClick={() => setAsks(true)}
-        tile={<IconTile tint="copper" icon={<Fingerprint />} waits={asks} />}
+        tile={<IconTile tint="copper" icon={<FingerprintPattern />} waits={asks} />}
         title={msgStr("kdsPasskeyUse")}
         detail={asks ? msgStr("kdsPasskeyWaiting") : undefined}
       />
@@ -80,7 +79,7 @@ export function PasskeyAtName({
       problem={wrong ? messagesPerField.get("username") : undefined}
       quiet={wrong}
       below={
-        <Way id={PASSKEY_BUTTON} icon={<Fingerprint aria-hidden />}>
+        <Way id={PASSKEY_BUTTON} icon={<FingerprintPattern aria-hidden />}>
           {msgStr("kdsPasskeySignIn")}
         </Way>
       }
@@ -124,8 +123,6 @@ export function NewPasskey({ kcContext, i18n }: Page<"webauthn-register.ftl">) {
   const name = useRef<HTMLInputElement>(null);
   useNewPasskey({ authButtonId: PASSKEY_BUTTON, kcContext, i18n });
   useEffect(() => {
-    // Keycloak's webauthnRegister.js collects the passkey label via window.prompt; supply our
-    // input's value instead.
     const box = window.prompt;
     window.prompt = (_question, first) => name.current?.value.trim() || first || "";
     return () => {
@@ -174,7 +171,7 @@ export function NewPasskey({ kcContext, i18n }: Page<"webauthn-register.ftl">) {
           id={PASSKEY_BUTTON}
           type="button"
           onClick={() => setAsks(true)}
-          tile={<IconTile tint="copper" icon={<Fingerprint />} waits={asks} />}
+          tile={<IconTile tint="copper" icon={<FingerprintPattern />} waits={asks} />}
           title={msgStr("kdsPasskeyCreate")}
           detail={asks ? msgStr("kdsPasskeyWaiting") : undefined}
         />

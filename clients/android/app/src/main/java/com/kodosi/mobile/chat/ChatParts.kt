@@ -79,7 +79,6 @@ internal fun CodeWell(
 
 private const val COPIED_SHOWS = 2000L
 
-/** A key that copies words, and shows for a moment that it did. */
 @Composable
 internal fun CopyKey(text: String, face: Dp) {
     val context = LocalContext.current

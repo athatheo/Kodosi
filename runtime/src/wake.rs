@@ -12,14 +12,10 @@ use crate::{
     text::Text,
 };
 
-/// A broadcast from a phone or over Wi-Fi gets lost easily, and a computer that just fell asleep
-/// does not listen yet. The signal goes again until the computer is back.
 const BETWEEN_SIGNALS: Duration = Duration::from_secs(10);
 pub(crate) const WAKE_WAIT: Duration = Duration::from_secs(90);
 const TEST_SLEEP_WAIT: Duration = Duration::from_mins(1);
-/// A computer leaves the network before its card listens for the wake signal.
 const TEST_SETTLE: Duration = Duration::from_secs(20);
-/// A computer that hibernated takes longer to come back than one that slept.
 const TEST_WAKE_WAIT: Duration = Duration::from_mins(2);
 
 pub(crate) fn hardware(text: &str) -> Option<Hardware> {
@@ -37,7 +33,6 @@ fn hardware_text(hardware: Hardware) -> String {
     hardware.map(|byte| format!("{byte:02x}")).join(":")
 }
 
-/// Where a card is. Two cards at the same place hear the broadcasts of each other.
 #[derive(Clone, Copy)]
 struct Place {
     network: u32,
@@ -64,8 +59,6 @@ impl Place {
         }
     }
 
-    /// Many homes use the same addresses. The router, or else the public address, tells two such
-    /// networks apart when both cards know it.
     fn reaches(&self, other: &Self) -> bool {
         self.prefix == other.prefix
             && self.network == other.network
@@ -95,7 +88,6 @@ fn places(details: &WakeDetails) -> Vec<(Hardware, Place)> {
         .collect()
 }
 
-/// Whether a computer with these details is on the network of the sleeping computer.
 pub(crate) fn helps(helper: &WakeDetails, sleeper: &WakeDetails) -> bool {
     let there = places(sleeper);
     places(helper)
@@ -103,7 +95,6 @@ pub(crate) fn helps(helper: &WakeDetails, sleeper: &WakeDetails) -> bool {
         .any(|(_, here)| there.iter().any(|(_, place)| here.reaches(place)))
 }
 
-/// The cards of this device, read now.
 #[derive(Clone, Default)]
 pub(crate) struct OwnNetwork {
     cards: Vec<Link>,
@@ -115,8 +106,6 @@ pub(crate) struct OwnNetwork {
 }
 
 impl OwnNetwork {
-    /// The public address costs a question to a server on the internet, so `public` says whether
-    /// these cards need it.
     pub(crate) async fn read(
         network: &BackendClient,
         public: impl FnOnce(&[Link]) -> bool,
@@ -199,7 +188,6 @@ impl OwnNetwork {
         }
     }
 
-    /// Sends the wake signal out of each card that is on the network of the sleeping computer.
     pub(crate) fn signal(&self, sleeper: &WakeDetails) -> WakeSignal {
         let there = places(sleeper);
         let mut outcome = WakeSignal::Elsewhere;
@@ -231,20 +219,14 @@ impl OwnNetwork {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WakeAbility {
-    /// A test woke it.
     Tested,
-    /// Its settings allow a wake, and no test ran.
     Ready,
-    /// A test did not wake it.
     Failed,
-    /// A setting of its operating system must change first.
     Fix,
-    /// It is only on Wi-Fi.
     Radio,
     Unknown,
 }
 
-/// A test counts for as long as the computer still has the card that the test woke it through.
 pub(crate) fn ability(details: &WakeDetails, unreported: Option<&WakeTest>) -> WakeAbility {
     let tested = unreported.or(details.tested.as_ref()).filter(|test| {
         details
@@ -278,7 +260,6 @@ pub(crate) fn ability(details: &WakeDetails, unreported: Option<&WakeTest>) -> W
     }
 }
 
-/// The card that a test names: the one that the wake signal most probably used.
 pub(crate) fn tested_card(details: &WakeDetails) -> Option<&str> {
     details
         .links
@@ -292,17 +273,13 @@ pub(crate) fn tested_card(details: &WakeDetails) -> Option<&str> {
 pub(crate) struct Roused {
     pub(crate) woke: bool,
     pub(crate) signaled: bool,
-    /// A Mac of the person whose system did not let Kodosi send on the local network.
     pub(crate) refused: Option<String>,
 }
 
 pub(crate) enum Tested {
-    /// The computer did not take the request to sleep, or says that it did not really sleep.
     Refused(Text),
     StayedAwake,
-    /// The computer woke and has the result.
     Recorded(WakeDetails),
-    /// The computer does not have the result yet.
     Roused(Roused),
 }
 
@@ -311,7 +288,6 @@ pub(crate) struct Rouse {
     pub(crate) own_device: String,
     pub(crate) sleeper: String,
     pub(crate) details: WakeDetails,
-    /// The awake computers of the person, which can be on the network of the sleeping one.
     pub(crate) helpers: Vec<String>,
     pub(crate) online: watch::Receiver<BTreeSet<String>>,
 }
@@ -373,7 +349,6 @@ impl Rouse {
         }
     }
 
-    /// Puts the computer to sleep through its own Sleep, waits until it is gone, and wakes it.
     pub(crate) async fn test(mut self) -> Tested {
         let asleep = Command::Sleep {
             request_id: Uuid::now_v7().to_string(),
@@ -395,7 +370,6 @@ impl Rouse {
             return Tested::StayedAwake;
         }
         tokio::time::sleep(TEST_SETTLE).await;
-        // A computer that is back before the first signal did not stay asleep.
         if self.online.borrow().contains(&self.sleeper) {
             return Tested::StayedAwake;
         }
@@ -403,11 +377,9 @@ impl Rouse {
         let sleeper = self.sleeper.clone();
         let card = tested_card(&self.details).map(str::to_owned);
         let roused = self.wake(TEST_WAKE_WAIT).await;
-        // A computer that came back with no signal sent woke by itself.
         let Some(hardware) = card.filter(|_| roused.woke && roused.signaled) else {
             return Tested::Roused(roused);
         };
-        // Only the computer knows if it really slept: one that stayed awake also comes back.
         let record = serde_json::to_value(Command::RecordWakeTest {
             request_id: Uuid::now_v7().to_string(),
             hardware,
@@ -490,7 +462,6 @@ mod tests {
             vec![link("02:00:5e:10:20:31", cable, "192.168.1.5", HOME)],
             Some("203.0.113.7"),
         );
-        // An office with the same addresses as the home is another network.
         let at_the_office = computer(
             vec![link("02:00:5e:10:20:32", cable, "192.168.1.5", OFFICE)],
             Some("198.51.100.9"),
@@ -503,7 +474,6 @@ mod tests {
         assert!(!helps(&at_the_office, &sleeper));
         assert!(!helps(&on_another_net, &sleeper));
 
-        // A phone knows no router. The public address tells its network then.
         let phone_at_home = computer(
             vec![link(
                 "02:00:5e:10:20:34",
@@ -549,10 +519,8 @@ mod tests {
         assert_eq!(ability(&details, None), WakeAbility::Ready);
         details.tested = Some(test(true));
         assert_eq!(ability(&details, None), WakeAbility::Tested);
-        // A newer result that the computer did not get yet counts first.
         assert_eq!(ability(&details, Some(&test(false))), WakeAbility::Failed);
 
-        // The cable is out: the test of the cable card says nothing about Wi-Fi.
         details.links = vec![radio];
         assert_eq!(ability(&details, None), WakeAbility::Radio);
 

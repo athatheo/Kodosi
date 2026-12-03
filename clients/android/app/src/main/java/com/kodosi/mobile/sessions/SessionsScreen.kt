@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.R
 import com.kodosi.mobile.account.ComputerPower
+import com.kodosi.mobile.machines.computerSymbol
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
@@ -246,7 +247,7 @@ private fun GroupHeader(
         ) {
             val friend = group.place is SessionGroup.Place.Friend
             AppIcon(
-                if (friend) AppSymbol.PERSON else AppSymbol.LAPTOP,
+                if (friend) AppSymbol.PERSON else computerSymbol(power?.system),
                 Modifier.size(18.dp),
                 tint = if (group.away) colors.inkFaint else colors.inkMuted,
                 solid = friend
@@ -347,7 +348,6 @@ internal fun RuntimeSession.captionState(online: Boolean): CaptionState? {
     }
 }
 
-// Keep the terminal name as title when the subtitle shows a status, so the card stays identifiable.
 internal fun RuntimeSession.cardLines(online: Boolean, summaryFirst: Boolean): Pair<String, String?> {
     val summary = activity?.takeIf { summaryFirst && agent.isAgent && captionState(online) == null }
     return if (summary != null) summary to name else name to activity

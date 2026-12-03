@@ -1,8 +1,8 @@
 import { useInsertScriptTags } from "keycloakify/tools/useInsertScriptTags";
 import { TriangleExclamationPoint } from "lucide-react";
 import {
-  type FormEvent,
   type ReactNode,
+  type SubmitEvent,
   type SyntheticEvent,
   useEffect,
   useLayoutEffect,
@@ -46,9 +46,7 @@ export function Stage({
   title,
   lead,
   sign,
-  rest,
   banner,
-  ended,
   wrong,
   problem,
   attempt = 0,
@@ -65,9 +63,7 @@ export function Stage({
   title: ReactNode;
   lead?: ReactNode;
   sign?: "done" | "failed";
-  rest?: boolean;
   banner?: boolean;
-  ended?: boolean;
   wrong?: boolean;
   problem?: string | undefined;
   attempt?: number;
@@ -83,7 +79,7 @@ export function Stage({
   const shell = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [answered, setAnswered] = useState<string | null>(null);
-  const cursor = useCursor({ rest, busy: busy || !!waits });
+  const cursor = useCursor({ busy: busy || !!waits });
   const name = tab ?? (typeof title === "string" ? title : msgStr("kdsSignIn"));
 
   const said =
@@ -107,20 +103,8 @@ export function Stage({
     setRoll((now) => ({ out, turn: now.turn + 1 }));
   }, [name]);
 
-  useEffect(() => {
-    document.title = `${name} · Kodosi`;
-  }, [name]);
-
   const [bannerAtStart] = useState(banner);
   useLayoutEffect(() => (bannerAtStart ? undefined : dropDrawn()), [bannerAtStart]);
-
-  useLayoutEffect(() => {
-    if (!ended) return;
-    document.documentElement.dataset.ended = "";
-    return () => {
-      delete document.documentElement.dataset.ended;
-    };
-  }, [ended]);
 
   useLayoutEffect(() => {
     const leave = () => handOver(shell.current, cursor.current?.box() ?? null, name);
@@ -143,60 +127,37 @@ export function Stage({
 
   useLayoutEffect(() => {
     const logo = document.getElementById("logo");
-    if (!logo || !banner) return;
-    const parts = [...logo.children];
-    const from = parts.map((part) => part.getBoundingClientRect());
+    const mark = logo?.firstElementChild;
+    if (!logo || !mark || !banner) return;
+    const was = mark.getBoundingClientRect();
     logo.dataset.banner = "";
     const drawn = document.getElementById("carry");
-    const home = document.getElementById("cursor-home")?.getBoundingClientRect();
-    let into: Animation | undefined;
-    if (drawn && home && continues && !still()) {
-      const box = drawn.getBoundingClientRect();
-      drawn.style.transformOrigin = "0 0";
-      into = play(
-        drawn,
-        [
-          { transform: "none", opacity: 1 },
-          {
-            transform: `translate(${home.left - box.left}px, ${home.top - box.top}px) scale(${home.width / box.width}, ${home.height / box.height})`,
-            backgroundColor: "var(--accent)",
-            opacity: 1,
-            offset: 0.85,
-          },
-          {
-            transform: `translate(${home.left - box.left}px, ${home.top - box.top}px) scale(${home.width / box.width}, ${home.height / box.height})`,
-            backgroundColor: "var(--accent)",
-            opacity: 0,
-          },
-        ],
-        springSoft,
-        { fill: "forwards" },
-      );
-      into.finished.then(
+    let fades: Animation | undefined;
+    if (drawn && continues && !still()) {
+      fades = play(drawn, [{ opacity: 1 }, { opacity: 0 }], springSoft, { fill: "forwards" });
+      fades.finished.then(
         () => drawn.remove(),
         () => drawn.remove(),
       );
     } else dropDrawn();
-    const moves = continues
-      ? parts.map((part, i) => {
-          const to = part.getBoundingClientRect();
-          const was = from[i] as DOMRect;
-          return play(
-            part,
-            [
-              {
-                transformOrigin: "0 0",
-                transform: `translate(${was.left - to.left}px, ${was.top - to.top}px) scale(${was.width / to.width})`,
-              },
-              { transformOrigin: "0 0", transform: "none" },
-            ],
-            springSoft,
-          );
-        })
-      : [];
+    let grows: Animation | undefined;
+    if (continues) {
+      const to = mark.getBoundingClientRect();
+      grows = play(
+        mark,
+        [
+          {
+            transformOrigin: "0 0",
+            transform: `translate(${was.left - to.left}px, ${was.top - to.top}px) scale(${was.width / to.width})`,
+          },
+          { transformOrigin: "0 0", transform: "none" },
+        ],
+        springSoft,
+      );
+    }
     return () => {
-      for (const move of moves) move.cancel();
-      into?.cancel();
+      grows?.cancel();
+      fades?.cancel();
       delete logo.dataset.banner;
     };
   }, [banner, continues]);
@@ -210,10 +171,10 @@ export function Stage({
       {
         type: "module",
         textContent: [
-          `import { startSessionPolling, checkAuthSession } from "${url.resourcesPath}/js/authChecker.js";`,
-          `startSessionPolling("${url.ssoLoginInOtherTabsUrl}");`,
+          `import { startSessionPolling, checkAuthSession } from ${JSON.stringify(`${url.resourcesPath}/js/authChecker.js`)};`,
+          `startSessionPolling(${JSON.stringify(url.ssoLoginInOtherTabsUrl)});`,
           kcContext.authenticationSession
-            ? `checkAuthSession("${kcContext.authenticationSession.authSessionIdHash}");`
+            ? `checkAuthSession(${JSON.stringify(kcContext.authenticationSession.authSessionIdHash)});`
             : "",
         ].join("\n"),
       },
@@ -226,7 +187,7 @@ export function Stage({
   const typed = (event: SyntheticEvent) => {
     if (event.target instanceof HTMLInputElement && refusal) setAnswered(refusal);
   };
-  const submit = (event: FormEvent) => {
+  const submit = (event: SubmitEvent) => {
     if (busy) event.preventDefault();
     else if (!event.defaultPrevented) setBusy(true);
   };
@@ -259,6 +220,7 @@ export function Stage({
         )
       }
     >
+      <title>{`${name} · Kodosi`}</title>
       <div className={cn("w-full text-center", banner ? "mt-9" : "mt-8")}>
         <h1 className="roll font-mono text-title font-medium text-ink">
           {roll.out && (

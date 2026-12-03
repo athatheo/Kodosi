@@ -1,7 +1,3 @@
-//! The clipboard through the portal session, where the desktop offers it: text copied on the
-//! computer goes to the viewer in control, and a viewer's text comes onto the computer's
-//! clipboard before it pastes there.
-
 use std::{collections::HashMap, os::fd::OwnedFd, time::Duration};
 
 use futures_util::StreamExt as _;
@@ -21,7 +17,6 @@ use super::{
     session::Event,
 };
 
-/// The kinds of text that the helper offers and reads, the best first.
 const TEXT: [&str; 5] = [
     "text/plain;charset=utf-8",
     "text/plain",
@@ -29,14 +24,10 @@ const TEXT: [&str; 5] = [
     "STRING",
     "TEXT",
 ];
-/// Password managers mark what they copy so that clipboard tools leave it alone.
 pub(super) const PRIVATE: &str = "x-kde-passwordManagerHint";
-/// How long another app may take to hand the copied text over, or to take a viewer's.
 const TRANSFER_LIMIT: Duration = Duration::from_secs(2);
-/// How long a viewer's paste waits for the desktop to take their text.
 const PUT_LIMIT: Duration = Duration::from_millis(500);
 
-/// The clipboard task of one portal session.
 pub(super) struct Clipboard {
     puts: mpsc::UnboundedSender<(String, oneshot::Sender<()>)>,
     task: tokio::task::JoinHandle<()>,
@@ -66,8 +57,6 @@ impl Clipboard {
         Some(Self { puts, task })
     }
 
-    /// Puts a viewer's text on the computer's clipboard, and returns once the desktop has it, or
-    /// after a moment.
     pub(super) async fn put(&self, text: String) {
         let (done, taken) = oneshot::channel();
         if self.puts.send((text, done)).is_ok() {
@@ -82,7 +71,6 @@ impl Drop for Clipboard {
     }
 }
 
-/// What the clipboard task calls on.
 struct Session {
     bus: zbus::Connection,
     session: OwnedObjectPath,
@@ -119,7 +107,6 @@ async fn run(
                 if session.offer().await {
                     offered = Some(text);
                 }
-                // The paste that waits for the text goes on.
                 drop(done);
             }
         }
@@ -127,7 +114,6 @@ async fn run(
 }
 
 impl Session {
-    /// Returns false once the helper no longer listens.
     async fn heard(
         &self,
         signal: &zbus::Message,
@@ -195,7 +181,6 @@ impl Session {
         (!text.is_empty() && text.len() <= MOST_CLIPBOARD).then_some(text)
     }
 
-    /// Hands the offered text to the app that pastes it.
     async fn write(&self, serial: u32, text: Option<&str>) {
         let written = match text {
             Some(text) => self.send(serial, text).await.is_some(),

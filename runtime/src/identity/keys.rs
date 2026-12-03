@@ -112,8 +112,7 @@ pub(crate) struct DeviceKeys {
     recovery: Option<(String, ProjectKeyPair)>,
 }
 
-/// Preserves the original `room_*` and `recovery_room` serialized field names so existing stored
-/// device keys load.
+/// Changing these serialized names makes existing stored device keys unreadable.
 #[derive(Serialize, Deserialize)]
 struct StoredKeys {
     version: u8,

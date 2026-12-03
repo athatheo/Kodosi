@@ -23,10 +23,7 @@ ColumnLayout {
     readonly property bool changed: instructions.loaded === true && draft !== instructions.text
 
     function effortsFor(id: var): var {
-        if (!modelSet)
-            return []
-        const allowed = ((modelSet.models || []).find(entry => entry.id === id) || {}).efforts || []
-        return (modelSet.efforts || []).filter(entry => allowed.length === 0 || allowed.indexOf(entry.id) >= 0)
+        return modelSet ? Models.Launcher.efforts(modelSet, id || "") : []
     }
     function chooseModel(id: string): void {
         const kept = effortsFor(id).some(entry => entry.id === setup.effort)
@@ -109,7 +106,7 @@ ColumnLayout {
             iconName: "dosi"
             tint: "#d97757"
             title: qsTr("Use Dosi")
-            subtitle: qsTr("Off removes Dosi from this computer.")
+            subtitle: qsTr("On this computer")
 
             KSwitch {
                 Accessible.id: objectName
@@ -149,7 +146,7 @@ ColumnLayout {
             }
             ListRow {
                 title: qsTr("Model")
-                iconName: "chip"
+                iconName: "agent"
                 tint: "#8660d9"
 
                 KPicker {
@@ -246,7 +243,7 @@ ColumnLayout {
         ListRow {
             title: qsTr("Instructions")
             subtitle: root.instructions.edited === true ? qsTr("Yours") : qsTr("Standard")
-            iconName: "doc"
+            iconName: "agent"
             tint: KodosiTheme.tileTeal
 
             RowLayout {
@@ -400,7 +397,7 @@ ColumnLayout {
         }
         ListRow {
             title: qsTr("Full access")
-            subtitle: qsTr("Dosi uses every tool of its agent and does not ask first.")
+            subtitle: qsTr("Dosi uses all its agent's tools without asking.")
             iconName: "check"
             tint: "#2f7d54"
         }

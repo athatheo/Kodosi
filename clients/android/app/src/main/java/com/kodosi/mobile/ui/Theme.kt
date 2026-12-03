@@ -5,10 +5,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.LocalTonalElevationEnabled
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -26,13 +28,17 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalCursorBlinkEnabled
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kodosi.mobile.R
 import com.kodosi.mobile.sessions.TerminalLook
 
 @Immutable
@@ -61,7 +67,8 @@ data class KodosiColors(
     val onDanger: Color,
     val highlight: Color,
     val lowlight: Color,
-    val shadow: Color
+    val shadow: Color,
+    val paper: Boolean = false
 ) {
     val sheet: Color get() = androidx.compose.ui.graphics.lerp(raised, surface, 0.45f)
 }
@@ -122,7 +129,46 @@ val LightColors = KodosiColors(
     shadow = Color(0xFF2E1F0F)
 )
 
-val TerminalLook.colors: KodosiColors get() = if (this == TerminalLook.LIGHT) LightColors else DarkColors
+// E-paper panels show 16 grays at multiples of 0x11, and fast modes turn text and lines lighter than #555 white.
+val PaperColors = KodosiColors(
+    isDark = false,
+    ground = Color.White,
+    surface = Color.White,
+    raised = Color.White,
+    lifted = Color.White,
+    well = Color(0xFFEEEEEE),
+    terminal = Color.White,
+    hairline = Color(0xFF555555),
+    ink = Color.Black,
+    inkMuted = Color(0xFF333333),
+    inkFaint = Color(0xFF555555),
+    accent = Color(0xFF8C3A10),
+    accentHover = Color(0xFF7D330D),
+    accentStrong = Color(0xFF6E2C0B),
+    accentSoft = Color(0xFFDDDDDD),
+    onAccent = Color.White,
+    glowOrange = Color(0xFF8C3A10),
+    ready = Color(0xFF1F6B42),
+    caution = Color(0xFF6B5010),
+    danger = Color(0xFF9E2A22),
+    dangerSoft = Color(0xFFEEEEEE),
+    onDanger = Color.White,
+    highlight = Color.Transparent,
+    lowlight = Color.Transparent,
+    shadow = Color.Transparent,
+    paper = true
+)
+
+val PaperDarkColors = DarkColors.copy(shadow = Color.Transparent, paper = true)
+
+private fun palette(dark: Boolean, epaper: Boolean): KodosiColors = when {
+    !epaper -> if (dark) DarkColors else LightColors
+    dark -> PaperDarkColors
+    else -> PaperColors
+}
+
+val TerminalLook.colors: KodosiColors
+    @Composable get() = palette(this == TerminalLook.DARK, LocalEpaper.current)
 
 object Radius {
     val xs = 6.dp
@@ -136,26 +182,77 @@ object Radius {
 }
 
 object KodosiType {
-    val large =
-        TextStyle(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp)
-    val title =
-        TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp)
-    val headline =
-        TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
-    val subhead =
-        TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.08).sp)
-    val callout = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, letterSpacing = (-0.08).sp)
-    val body = TextStyle(fontSize = 17.sp, lineHeight = 23.sp, letterSpacing = (-0.08).sp)
-    val footnote = TextStyle(fontSize = 13.sp, lineHeight = 18.sp)
-    val caption = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+    var family by mutableStateOf<FontFamily?>(null)
+
+    private fun spacing(system: Float) = if (family == null) system.sp else 0.sp
+
+    val large get() = TextStyle(
+        fontFamily = family,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = spacing(-0.6f)
+    )
+    val title get() = TextStyle(
+        fontFamily = family,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = spacing(-0.4f)
+    )
+    val headline get() = TextStyle(
+        fontFamily = family,
+        fontSize = 17.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = spacing(-0.2f)
+    )
+    val subhead get() = TextStyle(
+        fontFamily = family,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = spacing(-0.08f)
+    )
+    val callout get() = TextStyle(
+        fontFamily = family,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        letterSpacing = spacing(-0.08f)
+    )
+    val body get() = TextStyle(
+        fontFamily = family,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
+        letterSpacing = spacing(-0.08f)
+    )
+    val footnote get() = TextStyle(fontFamily = family, fontSize = 13.sp, lineHeight = 18.sp)
+    val caption get() = TextStyle(
+        fontFamily = family,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Medium
+    )
     val mono = TextStyle(
-        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+        fontFamily = FontFamily.Monospace,
         fontSize = 13.sp,
         lineHeight = 18.sp
     )
+
+    val kodosi = FontFamily(
+        Font(R.font.kodosi_nf_regular, FontWeight.Normal),
+        Font(R.font.kodosi_nf_medium, FontWeight.Medium),
+        Font(R.font.kodosi_nf_semibold, FontWeight.SemiBold),
+        Font(R.font.kodosi_nf_bold, FontWeight.Bold),
+        Font(R.font.kodosi_nf_heavy, FontWeight.ExtraBold)
+    )
 }
 
+fun appFamily(font: String): FontFamily? = if (font == "kodosi") KodosiType.kodosi else null
+
 private val LocalColors = staticCompositionLocalOf { DarkColors }
+
+val LocalEpaper = staticCompositionLocalOf { false }
 internal val LocalReducedMotion = staticCompositionLocalOf { false }
 internal val LocalPowerSaving = staticCompositionLocalOf { false }
 
@@ -166,8 +263,9 @@ object KodosiTheme {
 
 @Composable
 fun KodosiTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val colors = if (dark) DarkColors else LightColors
-    val inverse = if (dark) LightColors else DarkColors
+    val epaper = LocalEpaper.current
+    val colors = palette(dark, epaper)
+    val inverse = palette(!dark, epaper)
     val motion = rememberCoroutineScope().coroutineContext[MotionDurationScale]
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle(
         minActiveState = Lifecycle.State.CREATED
@@ -258,10 +356,21 @@ fun KodosiTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -
             LocalContentColor provides colors.ink,
             LocalReducedMotion provides reduced,
             LocalPowerSaving provides powerSaving,
-            LocalTonalElevationEnabled provides false,
-            content = content
-        )
+            LocalTonalElevationEnabled provides false
+        ) {
+            if (epaper) StillTouches(content) else content()
+        }
     }
+}
+
+@Composable
+private fun StillTouches(content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalRippleConfiguration provides null,
+        LocalOverscrollFactory provides null,
+        LocalCursorBlinkEnabled provides false,
+        content = content
+    )
 }
 
 @Composable

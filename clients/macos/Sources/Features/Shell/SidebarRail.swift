@@ -23,7 +23,7 @@ struct SidebarRail: View {
             .buttonStyle(PressScaleStyle())
             .fold(FoldPart.newTerminal)
             .tip("New").accessibilityLabel(Text("New")).accessibilityIdentifier("sidebar.newSession")
-            ScrollView {
+            SteadyScrollView {
                 VStack(spacing: 6) {
                     ForEach(deps.projects.entries) { project in
                         railItem(selected: selection == .project(project.id), help: project.name,
@@ -76,7 +76,6 @@ struct SidebarRail: View {
                 SidebarMenu(selected: selection == .people || selection == .settings, size: 34, alignment: .leading)
             }
             .padding(.bottom, 12)
-            .arrive(delay: 0.25, rise: 0)
         }
         .frame(maxWidth: .infinity)
     }

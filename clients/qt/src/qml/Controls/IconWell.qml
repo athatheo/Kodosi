@@ -1,7 +1,6 @@
 import Kodosi 1.0
 import QtQuick
 
-// An icon set into the surface, above the one line that says what is going on.
 Well {
     id: root
 

@@ -9,6 +9,8 @@
 #include <QCoreApplication>
 #include <QCursor>
 #include <QDesktopServices>
+#include <QDir>
+#include <QDropEvent>
 #include <QGuiApplication>
 #include <QHoverEvent>
 #include <QInputMethodEvent>
@@ -322,6 +324,16 @@ QClipboard::Mode selectionOrClipboard()
     return clipboard != nullptr && clipboard->supportsSelection() ? QClipboard::Selection : QClipboard::Clipboard;
 }
 
+QStringList localFiles(const QMimeData& mime)
+{
+    QStringList files;
+    for (const auto& url : mime.urls()) {
+        if (url.isLocalFile())
+            files.append(QDir::toNativeSeparators(url.toLocalFile()));
+    }
+    return files;
+}
+
 }
 
 void TerminalView::setAppKeys(const QList<QKeySequence>& keys)
@@ -355,8 +367,6 @@ void TerminalView::keyPressEvent(QKeyEvent* event)
         QQuickItem::keyPressEvent(event);
         return;
     }
-    // Programs that select text themselves, such as agent CLIs that take the mouse, copy on this
-    // key. With nothing selected in the terminal, the key goes on to the program, as in Ghostty.
     if (event->key() == Qt::Key_C
         && event->modifiers().testFlags(Qt::ControlModifier | Qt::ShiftModifier)
         && copySelection()) {
@@ -402,7 +412,6 @@ void TerminalView::keyPressEvent(QKeyEvent* event)
         return;
     }
     auto text = event->text();
-    // Windows WM_CHAR delivers non-BMP characters (> U+FFFF) as separate UTF-16 surrogate events.
     if (text.size() == 1 && text.front().isHighSurrogate()) {
         m_highSurrogate = text.front();
         event->accept();
@@ -421,7 +430,6 @@ void TerminalView::keyPressEvent(QKeyEvent* event)
         event->accept();
         return;
     }
-    // Some backends (such as VNC) send NUL text on modifier key events.
     const auto typed = std::ranges::none_of(text, [](const QChar character) {
         return character.category() == QChar::Other_Control;
     });
@@ -772,9 +780,14 @@ void TerminalView::pasteClipboard(const QClipboard::Mode mode)
     if (clipboard == nullptr) {
         return;
     }
+    const auto* mime = clipboard->mimeData(mode);
+    if (auto files = mime != nullptr ? localFiles(*mime) : QStringList(); !files.isEmpty()) {
+        emit filesPasted(std::move(files));
+        return;
+    }
     auto text = clipboard->text(mode).toUtf8();
     if (text.isEmpty()) {
-        if (const auto* mime = clipboard->mimeData(mode); mime != nullptr) {
+        if (mime != nullptr) {
             pastePicture(*mime);
         }
         return;
@@ -818,6 +831,39 @@ void TerminalView::pastePicture(const QMimeData& mime)
             emit view->picturePasted(file);
         });
     });
+}
+
+bool TerminalView::takesFiles(const QDropEvent& event) const
+{
+    return interactionAvailable() && m_canSendInput && m_registry != nullptr && m_runtime != nullptr && m_terminalReady
+        && event.possibleActions().testFlag(Qt::CopyAction) && event.mimeData() != nullptr
+        && !localFiles(*event.mimeData()).isEmpty();
+}
+
+void TerminalView::dragEnterEvent(QDragEnterEvent* event)
+{
+    dragMoveEvent(event);
+}
+
+void TerminalView::dragMoveEvent(QDragMoveEvent* event)
+{
+    if (!takesFiles(*event)) {
+        event->ignore();
+        return;
+    }
+    event->setDropAction(Qt::CopyAction);
+    event->accept();
+}
+
+void TerminalView::dropEvent(QDropEvent* event)
+{
+    if (!takesFiles(*event)) {
+        event->ignore();
+        return;
+    }
+    event->setDropAction(Qt::CopyAction);
+    event->accept();
+    emit filesPasted(localFiles(*event->mimeData()));
 }
 
 void TerminalView::applyClipboard(const TerminalClipboardOperations& operations)
@@ -1035,7 +1081,6 @@ std::optional<QString> TerminalView::linkAtCell(const QPoint& cell, const bool r
     return terminalTextLinkAt(*m_frame, column, row);
 }
 
-// Match Ghostty link activation: Ctrl normally, or Ctrl+Shift while mouse tracking is active.
 bool TerminalView::opensLinks(Qt::KeyboardModifiers modifiers) const
 {
     if (!m_canSendInput) {
@@ -1114,7 +1159,6 @@ void TerminalView::showTerminalPointer()
     } else if (m_frame->programPointer) {
         setCursor(*m_frame->programPointer);
     } else {
-        // Show an arrow cursor only when mouse events are forwarded (writable + mouse tracking).
         setCursor(m_frame->mouseTracking && m_canSendInput ? Qt::ArrowCursor : Qt::IBeamCursor);
     }
 }

@@ -13,7 +13,6 @@ extension AppModel {
     }
 }
 
-/// Unified placeholder covering both connection and render states so covers never stack.
 struct SessionCover: Equatable {
     enum Action: Equatable {
         case connect, reconnect, retry, wake, waking
@@ -29,7 +28,6 @@ struct SessionCover: Equatable {
     static let connecting = SessionCover(symbol: nil, title: String(localized: "Connecting"), message: nil, working: true, action: nil,
                                          identifier: "terminal.state.connecting")
 
-    /// Returns `nil` once the terminal draws; `render` is `nil` until the terminal has a surface.
     static func of(
         _ session: RuntimeSession, unreachable: Bool, opening: Bool, failure: String?, power: ComputerPower?, render: TerminalRenderState?,
     ) -> SessionCover? {
@@ -108,7 +106,7 @@ struct SessionEnded: View {
     let back: () -> Void
 
     var body: some View {
-        SessionStateCard(symbol: .asleep, title: String(localized: "This session has ended."), message: nil, working: false) {
+        SessionStateCard(symbol: .boltOff, title: String(localized: "This session has ended."), message: nil, working: false) {
             Button("Back to sessions", action: back)
                 .buttonStyle(.kodosi(.secondary))
                 .accessibilityIdentifier("terminal.ended.back")

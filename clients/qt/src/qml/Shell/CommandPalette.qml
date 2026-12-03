@@ -15,9 +15,11 @@ KPopover {
         return needle.length === 0 ? all : all.filter(item => item.title.toLowerCase().indexOf(needle) >= 0 || (item.detail || "").toLowerCase().indexOf(needle) >= 0)
     }
     property int index: 0
+    property bool notesOffered: false
 
     signal newTerminalRequested
     signal newProjectRequested
+    signal notesRequested
     signal resumeRequested
 
     function terminals(): var {
@@ -44,7 +46,9 @@ KPopover {
             { id: "action.resume", group: group, title: qsTr("Resume a conversation"), kind: "action", icon: "history", tint: KodosiTheme.tileAmber }
         ]
         if (Models.Account.signedIn && Models.Devices.localDeviceEnrolled)
-            list.push({ id: "action.project", group: group, title: qsTr("New project"), kind: "action", icon: "projects", tint: KodosiTheme.tilePurple })
+            list.push({ id: "action.project", group: group, title: qsTr("New project"), kind: "action", icon: "add", tint: KodosiTheme.tilePurple })
+        if (root.notesOffered)
+            list.push({ id: "action.notes", group: group, title: qsTr("My notes"), kind: "action", icon: "notes", tint: KodosiTheme.tileAmber })
         list.push({ id: "action.people", group: group, title: qsTr("Friends"), kind: "action", icon: "friends", tint: KodosiTheme.tileBlue })
         list.push({ id: "action.settings", group: group, title: qsTr("Settings"), kind: "action", icon: "settings", tint: KodosiTheme.tileGraphite })
         return list
@@ -69,6 +73,7 @@ KPopover {
             else if (item.id === "action.quickTerminal") Models.SessionActions.createQuick()
             else if (item.id === "action.resume") root.resumeRequested()
             else if (item.id === "action.project") root.newProjectRequested()
+            else if (item.id === "action.notes") root.notesRequested()
             else if (item.id === "action.people") Models.DesktopState.activeView = Models.DesktopState.People
             else Models.DesktopState.activeView = Models.DesktopState.Settings
         }
@@ -123,6 +128,7 @@ KPopover {
                     id: query
                     Layout.fillWidth: true
                     color: KodosiTheme.ink
+                    font.family: KodosiTheme.fontFamily
                     font.pixelSize: KodosiTheme.fontBody
                     selectionColor: KodosiTheme.accent
                     selectedTextColor: KodosiTheme.accentInk

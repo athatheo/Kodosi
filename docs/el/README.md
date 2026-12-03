@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://updates.kodosi.com/download/macos"><img src="https://img.shields.io/badge/%CE%9B%CE%AE%CF%88%CE%B7-Mac-c98566?style=for-the-badge&labelColor=2a211d" alt="Λήψη του Kodosi για Mac"></a>
   <a href="https://updates.kodosi.com/download/linux"><img src="https://img.shields.io/badge/%CE%9B%CE%AE%CF%88%CE%B7-Linux-c98566?style=for-the-badge&labelColor=2a211d" alt="Λήψη του Kodosi για Linux"></a>
-  <a href="https://updates.kodosi.com/download/windows"><img src="https://img.shields.io/badge/%CE%9B%CE%AE%CF%88%CE%B7-Windows-c98566?style=for-the-badge&labelColor=2a211d" alt="Λήψη του Kodosi για Windows"></a>
+  <a href="https://kodosi.com/download#windows"><img src="https://img.shields.io/badge/%CE%9B%CE%AE%CF%88%CE%B7-Windows-c98566?style=for-the-badge&labelColor=2a211d" alt="Λήψη του Kodosi για Windows"></a>
   <a href="https://updates.kodosi.com/download/android"><img src="https://img.shields.io/badge/%CE%9B%CE%AE%CF%88%CE%B7-Android-c98566?style=for-the-badge&labelColor=2a211d" alt="Λήψη του Kodosi για Android"></a>
 </p>
 
@@ -87,7 +87,7 @@
 | --- | --- | --- |
 | Mac | Apple silicon, macOS 26 ή νεότερο | Ανοίξτε την εικόνα δίσκου και σύρετε το Kodosi στις Εφαρμογές, ή τρέξτε `brew install --cask johnkozaris/tap/kodosi`. Η εφαρμογή ενημερώνεται μόνη της. |
 | Linux | x86-64, Ubuntu 24.04 ή Debian 13 ή νεότερο | Εγκαταστήστε το πακέτο Debian. Προσθέτει το αποθετήριο apt του Kodosi ώστε οι ενημερώσεις του συστήματος να διατηρούν το Kodosi ενημερωμένο. Η [τελευταία έκδοση](https://github.com/johnkozaris/Kodosi/releases/latest) περιλαμβάνει επίσης πακέτο για Arch και ένα φορητό αρχείο. |
-| Windows | x64, Windows 11 24H2 ή νεότερο | Πριν ανοίξετε το πρόγραμμα εγκατάστασης για πρώτη φορά, προσθέστε ως διαχειριστής το [πιστοποιητικό του Kodosi](https://updates.kodosi.com/windows/Kodosi.cer) στο Τοπικός υπολογιστής › Αξιόπιστα άτομα. Η εφαρμογή ενημερώνεται μόνη της. |
+| Windows | x64, Windows 11 24H2 ή νεότερο | Πριν από την πρώτη εγκατάσταση, δηλώστε μία φορά ως αξιόπιστο το πιστοποιητικό του Kodosi. Η [σελίδα λήψης](https://kodosi.com/download#windows) (στα αγγλικά) δίνει τις δύο εντολές. Η εφαρμογή ενημερώνεται μόνη της. |
 | Android | ARM64, Android 15 ή νεότερο | Κατεβάστε το APK στη συσκευή σας, ανοίξτε το και επιτρέψτε την εγκατάσταση όταν σας το ζητήσει το Android. Οι ενημερώσεις εγκαθίστανται με τον ίδιο τρόπο. |
 | iPhone και iPad | iOS 26 ή νεότερο | Κάντε build το Kodosi από τον πηγαίο κώδικα για [iPhone και iPad](../../clients/ios/README.md). |
 

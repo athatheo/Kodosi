@@ -38,7 +38,7 @@ Item {
     readonly property var projects: Models.Projects.projects
     readonly property var invitations: Models.Projects.invitations
     readonly property bool accountReady: Models.Account.signedIn && Models.Devices.localDeviceEnrolled
-    readonly property bool projectsFoldable: !accountReady || projects.length > 0 || invitations.length > 0
+    readonly property bool projectsFoldable: projects.length > 0 || invitations.length > 0
     readonly property bool projectsFolded: projectsFoldable && Models.DesktopState.projectsCollapsed
     readonly property bool projectsUnread: projectsFolded && (invitations.length > 0 || Models.Projects.unreadProjects.length > 0)
     readonly property var projectsWaitingSession: projectsFolded && !projectsUnread
@@ -233,7 +233,6 @@ Item {
         implicitWidth: KodosiTheme.scaled(8)
         implicitHeight: KodosiTheme.scaled(8)
         name: "disclosure"
-        solid: true
         color: KodosiTheme.inkFaint
         rotation: fold.folded ? 0 : 90
 
@@ -541,7 +540,7 @@ Item {
                     SlotMark {
                         anchors.centerIn: parent
                         visible: !Models.Account.signedIn
-                        glyph: "person"
+                        glyph: "person.fill"
                         tint: KodosiTheme.inkMuted
                         size: 26
                     }
@@ -704,6 +703,9 @@ Item {
                             text: Models.Shortcuts.hints.newTerminal
                             color: KodosiTheme.alpha(KodosiTheme.accentInk, 0.6)
                             font.pixelSize: KodosiTheme.fontCaption
+                            opacity: newTerminal.hovered ? 1 : 0
+
+                            Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionHover } }
                         }
                     }
                     onClicked: root.newTerminalRequested()
@@ -802,40 +804,6 @@ Item {
                             tucked: true
                         }
                     }
-                }
-                AbstractButton {
-                    id: signInHint
-                    width: parent.width
-                    height: Math.max(32, hint.implicitHeight + 12)
-                    visible: !root.projectsFolded && !root.accountReady
-                    hoverEnabled: true
-                    objectName: "sidebar.signIn.hint"
-                    Accessible.id: objectName
-                    Accessible.name: hint.text
-                    contentItem: RowLayout {
-                        spacing: 9
-                        Item {
-                            Layout.leftMargin: 8
-                            Layout.preferredWidth: 22
-                            Layout.preferredHeight: 22
-                            KIcon { anchors.centerIn: parent; width: KodosiTheme.scaled(15); height: KodosiTheme.scaled(15); name: "friends" }
-                        }
-                        PlainLabel {
-                            id: hint
-                            Layout.fillWidth: true
-                            text: Models.Account.signedIn ? qsTr("Approve this device to work together") : qsTr("Sign in to work together")
-                            color: KodosiTheme.inkMuted
-                            font.pixelSize: KodosiTheme.fontFootnote
-                            wrapMode: Text.WordWrap
-                            maximumLineCount: 2
-                            elide: Text.ElideRight
-                        }
-                    }
-                    background: Rectangle {
-                        radius: KodosiTheme.radiusMd
-                        color: KodosiTheme.alpha(KodosiTheme.ink, signInHint.hovered ? 0.06 : 0)
-                    }
-                    onClicked: root.signIn()
                 }
                 Repeater {
                     model: root.projectsFolded ? 0 : root.invitations.length
@@ -1070,7 +1038,7 @@ Item {
                                     visible: !folder.group.owner
                                     Layout.preferredWidth: KodosiTheme.scaled(13)
                                     Layout.preferredHeight: KodosiTheme.scaled(13)
-                                    name: "laptop"
+                                    name: Models.Devices.computerIcons[folder.group.computerId || ""] || "machines"
                                     color: KodosiTheme.inkFaint
                                 }
                                 PlainLabel {
@@ -1192,15 +1160,12 @@ Item {
                         DropArea {
                             id: rows
 
-                            // A session of this list that the person drags over it, and the place where it would land.
                             property var moving: null
                             property bool settling: false
-                            // The rows take other sessions while one is dragged and as it lands, which changes no session.
                             readonly property bool shuffling: moving !== null || settling
                             readonly property var sessions: folder.group.sessions || []
                             readonly property var shown: moving ? root.landed(sessions, moving) : sessions
 
-                            // The rows share the list's height evenly, so the pointer's height in the list names the place.
                             function place(y: real): int {
                                 return Math.max(0, Math.min(Math.floor(y / (rows.height + rowColumn.spacing) * rows.sessions.length), rows.sessions.length - 1))
                             }
@@ -1241,7 +1206,6 @@ Item {
                                 if (ids.length > 0)
                                     drop.accept(Qt.MoveAction)
                                 if (ids.length > 0 && ids.join() !== rows.sessions.map(session => session.id).join()) {
-                                    // The rows keep their places and show other sessions now, so the focus goes with its session.
                                     const focused = Array.from({ length: rowRepeater.count }, (_, at) => rowRepeater.itemAt(at)).find(row => row && row.activeFocus)?.sessionId
                                     if (folder.group.pinned)
                                         Models.DesktopState.arrangePins(ids)
@@ -1279,7 +1243,6 @@ Item {
                                         readonly property bool renaming: root.renamingId === sessionId && sessionId.length > 0
                                         readonly property var viewers: (session.connectedUsers || []).filter(user => user !== Models.Account.userId)
                                         readonly property bool unreachable: session.kind === "remote" && !Models.Account.online && session.connectionState !== "blocked"
-                                        // This device is offline, so what it learned of the session's agent may be old.
                                         readonly property bool stale: unreachable && session.connectionState !== "connected"
                                         readonly property string detail: session.kind === "remote" && session.status === "offline"
                                             ? (unreachable ? qsTr("Offline") : qsTr("%1 is offline").arg(session.hostLabel || qsTr("Remote computer")))
@@ -1458,7 +1421,7 @@ Item {
 
                                                 KIconButton {
                                                     size: 24
-                                                    glyph: "remove"
+                                                    glyph: "minimize"
                                                     visible: row.staged
                                                     objectName: row.objectName + ".minimize"
                                                     Accessible.id: objectName
@@ -1574,7 +1537,7 @@ Item {
                         SlotMark {
                             Layout.leftMargin: 8
                             visible: !signInButton.approving
-                            glyph: "person"
+                            glyph: "person.fill"
                             tint: KodosiTheme.inkMuted
                             size: 20
                         }
@@ -1678,7 +1641,7 @@ Item {
 
         property string computer: ""
 
-        KMenuItem { text: qsTr("Machine settings"); iconName: "menu"; onTriggered: root.machinesRequested(machineMenu.computer) }
+        KMenuItem { text: qsTr("Machine settings"); iconName: "machines"; onTriggered: root.machinesRequested(machineMenu.computer) }
     }
     KMenu {
         id: projectMenu
@@ -1713,7 +1676,7 @@ Item {
         KMenuItem { text: qsTr("Share…"); iconName: "share"; enabled: terminalMenu.session.isOwner === true; onTriggered: root.shareRequested(terminalMenu.sessionId) }
         KMenuItem { text: qsTr("Details"); iconName: "info"; onTriggered: root.detailsRequested(terminalMenu.sessionId) }
         MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: KodosiTheme.hairline } }
-        KMenuItem { text: qsTr("Minimize"); iconName: "remove"; enabled: Models.DesktopState.stagedSessionIds.indexOf(terminalMenu.sessionId) >= 0; onTriggered: Models.SessionActions.minimize(terminalMenu.sessionId) }
+        KMenuItem { text: qsTr("Minimize"); iconName: "minimize"; enabled: Models.DesktopState.stagedSessionIds.indexOf(terminalMenu.sessionId) >= 0; onTriggered: Models.SessionActions.minimize(terminalMenu.sessionId) }
         KMenuItem { text: qsTr("Close…"); iconName: "close"; destructive: true; enabled: terminalMenu.session.canClose === true; onTriggered: closeDialog.ask(terminalMenu.sessionId, terminalMenu.session.name || "") }
     }
     KPopover {

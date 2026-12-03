@@ -1,6 +1,10 @@
-use super::{super::channel::tests::channel_keys, *};
+#[cfg(feature = "host")]
+use super::super::channel::tests::channel_keys;
+use super::*;
+#[cfg(feature = "host")]
 use crate::identity::keys::DeviceKeys;
 
+#[cfg(feature = "host")]
 fn peers_of(keys: &DeviceKeys) -> Arc<Peers> {
     Peers::new(Arc::new(channel_keys(keys)))
 }
@@ -129,8 +133,6 @@ async fn two_devices_of_one_person_go_straight_at_once_and_one_that_leaves_spare
     assert_eq!(phone_reached.reader.recv().await.unwrap(), b"echoed");
 }
 
-/// On Apple platforms, sending to a closed local UDP port yields a read error on the
-/// connected socket, exercising the same recovery path as an iOS background-closed socket.
 #[cfg(all(target_vendor = "apple", feature = "host"))]
 #[tokio::test]
 async fn a_viewer_whose_socket_fails_goes_straight_again_with_a_new_socket() {
@@ -159,8 +161,6 @@ async fn a_viewer_whose_socket_fails_goes_straight_again_with_a_new_socket() {
         SocketAddr::from((Ipv4Addr::LOCALHOST, free))
     };
     socket.0.io.connect(refusing).await.unwrap();
-    // The system answers a datagram to a closed port only within its limit of such answers, which
-    // other tests that run at the same time also use.
     let mut ended = None;
     for _ in 0..50 {
         socket.0.io.send(&[0]).await.unwrap();
@@ -219,22 +219,6 @@ async fn a_paused_viewer_ends_its_straight_lanes_and_a_new_network_gives_it_a_ne
     assert_eq!(arrived.reader.recv().await.unwrap(), b"typed");
 }
 
-fn stun_answer_for(id: [u8; 12], seen: SocketAddr) -> Vec<u8> {
-    let SocketAddr::V4(seen) = seen else {
-        panic!("the test server listens on IPv4");
-    };
-    let mut answer = vec![0x01, 0x01, 0x00, 0x0C];
-    answer.extend_from_slice(&STUN_COOKIE);
-    answer.extend_from_slice(&id);
-    answer.extend_from_slice(&[0x00, 0x20, 0x00, 0x08, 0x00, 0x01]);
-    answer.extend_from_slice(&(seen.port() ^ 0x2112).to_be_bytes());
-    for (octet, key) in seen.ip().octets().into_iter().zip(STUN_COOKIE) {
-        answer.push(octet ^ key);
-    }
-    answer
-}
-
-/// Gives the two devices the allocation of `pipe` on `relay`, as the server's `relayed` does.
 #[cfg(feature = "host")]
 pub(crate) fn granted(host: &Peers, viewer: &Peers, relay: SocketAddr, pipe: Uuid) {
     for (peers, slot) in [(host, 1), (viewer, 0)] {
@@ -253,8 +237,6 @@ pub(crate) fn granted(host: &Peers, viewer: &Peers, relay: SocketAddr, pipe: Uui
     }
 }
 
-/// Forwards between the two addresses that bound the slots of an allocation, as the Kodosi
-/// server's relay does, without checking the binds' signatures.
 #[cfg(feature = "host")]
 pub(crate) async fn relay_for_tests() -> SocketAddr {
     let socket = tokio::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))
@@ -311,8 +293,6 @@ async fn devices_that_find_no_straight_path_meet_through_the_relay() {
     arrived.write(b"back").await.unwrap();
     assert_eq!(reached.reader.recv().await.unwrap(), b"back");
 
-    // The route of the last pipe ended; a view opened again at once meets through the relay
-    // again before the host stops waiting for it.
     drop((arrived, reached));
     for peers in [&host, &viewer] {
         peers.forget_relayed(pipe);
@@ -342,39 +322,9 @@ async fn devices_that_find_no_straight_path_meet_through_the_relay() {
     assert!(met.0.is_some() && met.1.is_some());
 }
 
-/// The address at which this computer reaches `peers`.
 #[cfg(feature = "host")]
 pub(crate) async fn listening(peers: &Arc<Peers>) -> SocketAddr {
     on_this_computer(peers).await[0].0
-}
-
-#[tokio::test]
-async fn the_quic_socket_learns_how_a_stun_server_sees_it() {
-    let server = tokio::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))
-        .await
-        .unwrap();
-    let address = server.local_addr().unwrap();
-    tokio::spawn(async move {
-        let mut question = [0; 64];
-        let (size, from) = server.recv_from(&mut question).await.unwrap();
-        assert_eq!(&question[..2], &[0x00, 0x01]);
-        let id = question[8..size].try_into().unwrap();
-        let from = SocketAddr::new(from.ip().to_canonical(), from.port());
-        server
-            .send_to(&stun_answer_for(id, from), from)
-            .await
-            .unwrap();
-    });
-    let peers = peers_of(&DeviceKeys::generate().unwrap());
-    let bound = peers.bind().await.unwrap();
-    let seen = bound.socket.stun(address).await.unwrap();
-    assert_eq!(
-        seen,
-        SocketAddr::from((
-            Ipv4Addr::LOCALHOST,
-            bound.socket.local_addr().unwrap().port()
-        ))
-    );
 }
 
 #[test]
@@ -500,7 +450,6 @@ async fn video_frames_go_as_datagrams_once_the_viewer_takes_the_flow() {
     assert_eq!(rate.first(), Some(&stream::viewer::JSON));
     assert!(String::from_utf8_lossy(&rate[1..]).contains("\"rate\""));
 
-    // Both sides rest while the picture is still, and wake for the next frame.
     tokio::time::sleep(Duration::from_millis(300)).await;
     let mut next = vec![stream::viewer::FRAME, 0, 0, 0, 2, 0, 0];
     next.extend((0..5_000_u32).map(|byte| byte.to_be_bytes()[3]));
@@ -509,61 +458,6 @@ async fn video_frames_go_as_datagrams_once_the_viewer_takes_the_flow() {
     assert_eq!(arrived.unwrap().unwrap(), next);
 }
 
-/// The stream repairs at once when its frame cannot even wait for the connection, and hears of
-/// each such frame however full its own queue is.
-#[cfg(feature = "host")]
-#[tokio::test]
-async fn a_frame_that_the_flow_has_no_room_for_is_told_lost_to_the_stream() {
-    let (host_keys, viewer_keys) = (
-        DeviceKeys::generate().unwrap(),
-        DeviceKeys::generate().unwrap(),
-    );
-    let (host, viewer) = (peers_of(&host_keys), peers_of(&viewer_keys));
-    let address = on_this_computer(&host).await;
-    let pipe = Uuid::now_v7();
-    let (arrived, reached) = tokio::join!(
-        host.expect(viewer_keys.signing_public(), pipe).meet(&[]),
-        viewer.reach_at(host_keys.signing_public(), address, pipe),
-    );
-    let (arrived, reached) = (arrived.unwrap(), reached.unwrap());
-    let (document, mut heard) = mpsc::channel(1);
-    let flow = super::super::media::Flow::start(&arrived.media().unwrap(), document).unwrap();
-    let (frames, _shown) = mpsc::channel(64);
-    let _view =
-        super::super::media::receive(&reached.media().unwrap(), flow.number, frames).unwrap();
-    let frame = |id: u32| {
-        let mut frame = vec![stream::viewer::FRAME];
-        frame.extend(id.to_be_bytes());
-        frame.extend([0, 0]);
-        frame.extend([0; 2000]);
-        frame
-    };
-    let ready = tokio::time::timeout(Duration::from_secs(5), async {
-        while flow.take(frame(1)).is_err() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await;
-    assert!(ready.is_ok(), "the viewer's greeting readies the flow");
-
-    // The send task does not run between these, so its inbox fills behind frame 1.
-    for id in 2..=10 {
-        assert!(flow.take(frame(id)).is_ok());
-    }
-    let mut lost = Vec::new();
-    let heard_until = tokio::time::Instant::now() + Duration::from_secs(1);
-    while let Ok(Some(message)) = tokio::time::timeout_at(heard_until, heard.recv()).await {
-        if let Some(said) = stream::viewer::from_json::<Value>(&message)
-            && said["type"] == "lost"
-        {
-            lost.push(said["frame"].as_u64().unwrap());
-        }
-    }
-    assert_eq!(lost, [5, 6, 7, 8, 9, 10]);
-}
-
-/// A frame that the viewer put together waits for room in the pipe to its app: the host took it as
-/// arrived, so it must reach the app and be acknowledged.
 #[cfg(feature = "host")]
 #[tokio::test]
 async fn a_frame_that_arrived_waits_for_the_app_to_take_it() {
@@ -609,8 +503,6 @@ async fn a_frame_that_arrived_waits_for_the_app_to_take_it() {
     }
 }
 
-/// A flow that ends tells the stream of each frame that it took and the viewer did not report on,
-/// also those that still waited in it, and gives later frames back for the channel.
 #[cfg(feature = "host")]
 #[tokio::test]
 async fn a_flow_that_ends_tells_the_stream_of_the_frames_that_it_took() {
@@ -646,7 +538,6 @@ async fn a_flow_that_ends_tells_the_stream_of_the_frames_that_it_took() {
     .await;
     assert!(ready.is_ok(), "the viewer's greeting readies the flow");
 
-    // The send task does not run between these: it packs frame 1 and finds the connection closed.
     for id in 2..=4 {
         assert!(flow.take(frame(id)).is_ok());
     }

@@ -40,7 +40,7 @@ Item {
     readonly property bool waitsForConnection: remoteConnected && (session.status === "reconnecting" || session.stalled === true)
     readonly property string notice: remoteConnected && !away && session.status !== "reconnecting" ? session.message || "" : ""
     readonly property string shownFace: session.shownFace || "terminal"
-    readonly property bool chatting: shownFace === "chat" && (session.kind === "local" || session.connectionState === "connected")
+    final readonly property bool chatting: shownFace === "chat" && (session.kind === "local" || session.connectionState === "connected")
     property string terminalError: ""
     property bool connectingLong: false
     property string terminalOperationError: ""
@@ -73,7 +73,6 @@ Item {
         else
             Models.SessionActions.pickFace(sessionId, face);
     }
-    // No other control has the keys: they are in this tile, or the view that had them just went away.
     function keysAreFree(): bool {
         const focused = Window.activeFocusItem;
         for (let item = focused; item; item = item.parent) {
@@ -113,7 +112,6 @@ Item {
         forceTerminalFocus();
     }
 
-    // The runtime answers a pick with the face to show, and an agent can change its face by itself.
     onShownFaceChanged: {
         if (active && keysAreFree())
             Qt.callLater(forceTerminalFocus);
@@ -129,8 +127,6 @@ Item {
         refreshSession();
         componentReady = true;
         bindTerminal();
-        if (Models.SessionActions.takeCreated(sessionId) && !KodosiTheme.reduceMotion)
-            birth.start();
     }
     Component.onDestruction: {
         if (shownId !== "")
@@ -156,11 +152,11 @@ Item {
         target: Models.Sessions
     }
     Connections {
-        function onAttachmentReady(surface, id) {
+        function onAttachmentReady(surface: Models.TerminalView, id: string) {
             if (surface === terminal && id === root.sessionId)
                 root.terminalError = "";
         }
-        function onAttachmentRejected(surface, id, reason) {
+        function onAttachmentRejected(surface: Models.TerminalView, id: string, reason: string) {
             if (surface === terminal && id === root.sessionId)
                 root.terminalError = reason;
         }
@@ -195,6 +191,8 @@ Item {
                 sessionId: root.sessionId
             }
             RowLayout {
+                id: headerRow
+
                 anchors.fill: parent
                 anchors.leftMargin: root.projectEmbedded ? 11 : 9
                 anchors.rightMargin: root.canvasOpen ? 16 : 6
@@ -286,7 +284,7 @@ Item {
                     readonly property string host: root.projectEmbedded || root.session.kind === "remote" ? root.session.hostLabel || "" : ""
                     readonly property string place: root.projectEmbedded ? root.session.folderName || "" : root.session.placeName || ""
                     readonly property string placeGlyph: root.projectEmbedded ? "folder"
-                        : root.session.placeKind === "container" || root.session.placeKind === "vm" ? "repository" : "server"
+                        : root.session.placeKind === "container" || root.session.placeKind === "vm" ? "container" : "server"
 
                     Layout.fillWidth: false
                     Layout.maximumWidth: Math.max(80, root.width * 0.45)
@@ -303,7 +301,7 @@ Item {
                         Layout.preferredWidth: KodosiTheme.scaled(11)
                         Layout.preferredHeight: KodosiTheme.scaled(11)
                         visible: location.host.length > 0
-                        name: "laptop"
+                        name: Models.Devices.computerIcons[root.session.hostDeviceId || ""] || "machines"
                         color: root.look.inkMuted
                     }
                     PlainLabel {
@@ -352,13 +350,33 @@ Item {
                     ToolTip.delay: Tip.delay
                     onClicked: Models.SessionActions.showChanges(root.sessionId)
                 }
-                ActivityLine {
+                Item {
+                    id: activityAndKeys
+
+                    readonly property real gap: dosiKeys.visible ? headerRow.spacing : 0
+
                     Layout.fillWidth: true
-                    session: root.session
-                    color: root.look.inkMuted
-                }
-                DosiKeys {
-                    sessionId: root.sessionId
+                    Layout.minimumWidth: dosiKeys.visible ? dosiKeys.narrowest : 0
+                    implicitWidth: activityLine.implicitWidth + gap + (dosiKeys.visible ? dosiKeys.widest : 0)
+                    implicitHeight: Math.max(activityLine.implicitHeight, dosiKeys.visible ? dosiKeys.implicitHeight : 0)
+
+                    ActivityLine {
+                        id: activityLine
+
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(0, activityAndKeys.width - activityAndKeys.gap - (dosiKeys.visible ? dosiKeys.width : 0))
+                        visible: width >= implicitWidth || width >= KodosiTheme.scaled(28)
+                        session: root.session
+                        color: root.look.inkMuted
+                    }
+                    DosiKeys {
+                        id: dosiKeys
+
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        sessionId: root.sessionId
+                        room: activityAndKeys.width
+                    }
                 }
                 KButton {
                     visible: root.session.offersContinue === true
@@ -396,7 +414,7 @@ Item {
                     opacity: tileHover.hovered || root.active && !root.joined ? 1 : 0.35
                     text: root.power.busy === "waking" ? qsTr("Waking…") : qsTr("Wake")
                     variant: KButton.Ghost
-                    visible: root.lostComputer && (root.power.canWake === true || root.power.busy === "waking")
+                    visible: root.lostComputer && root.power.away === "asleep"
 
                     onClicked: Models.Devices.wake(root.session.hostDeviceId)
                 }
@@ -513,7 +531,7 @@ Item {
                     KIconButton {
                         Accessible.id: objectName
                         Accessible.name: qsTr("Minimize")
-                        glyph: "remove"
+                        glyph: "minimize"
                         size: 26
                         terminalLook: root.look
                         visible: !root.canvasOpen
@@ -523,7 +541,7 @@ Item {
                     KIconButton {
                         Accessible.id: objectName
                         Accessible.name: root.zoomed ? qsTr("Return to tiles") : qsTr("Zoom")
-                        glyph: "focus"
+                        glyph: root.zoomed ? "shrink" : "expand"
                         size: 26
                         terminalLook: root.look
                         active: root.zoomed
@@ -584,6 +602,7 @@ Item {
                 onLinkRefused: (target, reason) => linkReview.refuse(target, reason)
                 onOperationError: message => root.terminalOperationError = message
                 onPicturePasted: path => Models.SessionActions.pastePicture(root.sessionId, path)
+                onFilesPasted: paths => Models.SessionActions.pasteFiles(root.sessionId, paths)
                 onTerminalClosed: root.terminalError = qsTr("The session closed.")
                 onTerminalError: message => root.terminalError = message
             }
@@ -618,25 +637,27 @@ Item {
                 objectName: root.objectName + ".reconnecting"
             }
             Item {
-                id: pictureCard
-                readonly property var picture: root.session.kind === "remote" ? Models.Sessions.pictures[root.sessionId] || null : null
+                id: fileCard
+                readonly property var file: root.session.kind === "remote" ? Models.Sessions.sending[root.sessionId] || null : null
                 property var shown: null
-                readonly property string label: shown && shown.arrived
-                    ? qsTr("Picture sent to %1").arg(root.session.hostLabel || "")
-                    : qsTr("Sending picture to %1").arg(root.session.hostLabel || "")
+                readonly property string host: root.session.hostLabel || ""
+                readonly property bool arrived: !!shown && shown.arrived
+                readonly property string label: shown && shown.name
+                    ? (arrived ? qsTr("%1 sent to %2").arg(shown.name, host) : qsTr("Sending %1 to %2").arg(shown.name, host))
+                    : (arrived ? qsTr("Picture sent to %1").arg(host) : qsTr("Sending picture to %1").arg(host))
                 readonly property string percent: shown ? qsTr("%1%").arg(Math.round(shown.fraction * 100)) : ""
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.margins: 10
-                width: pictureRow.implicitWidth + 24
+                width: Math.min(fileRow.implicitWidth + 24, parent.width - 20)
                 height: KodosiTheme.scaled(34)
-                opacity: picture ? 1 : 0
+                opacity: file ? 1 : 0
                 visible: opacity > 0
-                objectName: root.objectName + ".picture"
+                objectName: root.objectName + ".file"
                 Accessible.role: Accessible.StaticText
-                Accessible.name: shown && !shown.arrived ? label + " " + percent : label
+                Accessible.name: shown && !arrived ? label + " " + percent : label
 
-                onPictureChanged: if (picture) shown = picture
+                onFileChanged: if (file) shown = file
                 Behavior on opacity { NumberAnimation { duration: KodosiTheme.reduceMotion ? 0 : KodosiTheme.motionFade } }
 
                 Raised {
@@ -647,19 +668,26 @@ Item {
                     elevation: 2
                 }
                 RowLayout {
-                    id: pictureRow
+                    id: fileRow
                     anchors.verticalCenter: parent.verticalCenter
                     x: 10
+                    width: parent.width - 24
                     spacing: 9
 
                     ProgressRing {
-                        progress: pictureCard.shown ? (pictureCard.shown.arrived ? 1 : pictureCard.shown.fraction) : 0
+                        progress: fileCard.arrived ? 1 : fileCard.shown ? fileCard.shown.fraction : 0
                         track: KodosiTheme.alpha(root.look.ink, 0.22)
                     }
-                    PlainLabel { text: pictureCard.label; color: root.look.ink; font.pixelSize: KodosiTheme.fontFootnote }
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        text: fileCard.label
+                        color: root.look.ink
+                        font.pixelSize: KodosiTheme.fontFootnote
+                        elide: Text.ElideMiddle
+                    }
                     RollingText {
-                        visible: pictureCard.shown && !pictureCard.shown.arrived
-                        text: pictureCard.percent
+                        visible: !!fileCard.shown && !fileCard.arrived
+                        text: fileCard.percent
                         color: root.look.inkMuted
                         font.pixelSize: KodosiTheme.fontFootnote
                     }
@@ -667,7 +695,7 @@ Item {
             }
             Connections {
                 target: Models.Sessions
-                function onPictureFailed(sessionId, message) {
+                function onSendFailed(sessionId: string, message: string) {
                     if (sessionId === root.sessionId)
                         root.terminalOperationError = message;
                 }
@@ -737,7 +765,7 @@ Item {
                         text: root.power.busy === "waking" ? qsTr("Waking…") : qsTr("Wake")
                         variant: KButton.Primary
                         visible: root.away && !root.unreachable && root.terminalError.length === 0
-                            && (root.power.canWake === true || root.power.busy === "waking")
+                            && root.power.away === "asleep"
 
                         onClicked: Models.Devices.wake(root.session.hostDeviceId)
                     }
@@ -940,7 +968,6 @@ Item {
         radius: KodosiTheme.radiusTile
         dashed: false
         objectName: root.objectName + ".drop"
-        // The chat takes the terminals that are dropped on it.
         containmentMask: QtObject {
             function contains(spot: point): bool {
                 return spot.x >= 0 && spot.y >= 0 && spot.x < placing.width
@@ -954,21 +981,6 @@ Item {
             if (Models.DesktopState.stagedSessionIds.indexOf(id) < 0)
                 Models.SessionActions.activate(id)
             Models.DesktopState.moveStaged(id, root.sessionId)
-        }
-    }
-    Rectangle {
-        id: veil
-        anchors.fill: parent
-        radius: KodosiTheme.radiusTile
-        color: root.look.accent
-        opacity: 0
-        visible: opacity > 0
-        transformOrigin: Item.TopLeft
-
-        ParallelAnimation {
-            id: birth
-            NumberAnimation { target: veil; property: "scale"; from: 0.04; to: 1; duration: KodosiTheme.motionHover; easing.type: Easing.BezierSpline; easing.bezierCurve: KodosiTheme.outCurve }
-            NumberAnimation { target: veil; property: "opacity"; from: 0.6; to: 0; duration: KodosiTheme.motionHover; easing.type: Easing.BezierSpline; easing.bezierCurve: KodosiTheme.outCurve }
         }
     }
     Item {
@@ -1043,7 +1055,7 @@ Item {
         KMenuItem {
             Accessible.id: objectName
             enabled: terminal.terminalReady
-            iconName: "doc"
+            iconName: "paste"
             objectName: root.objectName + ".paste"
             text: qsTr("Paste")
 

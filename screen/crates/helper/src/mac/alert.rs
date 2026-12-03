@@ -1,10 +1,3 @@
-//! Kodosi Screen's own alert, in which the person at the Mac allows an account or does not.
-//!
-//! Only this program's click counts, so a look-alike alert of another program gains nothing. A
-//! copy of the bundle with a changed file in its resources still runs with the team's signature,
-//! so the alert takes its words from the host and nothing from the bundle but the icon, and shows
-//! only while the bundle on the disk is whole.
-
 use std::{cell::Cell, ptr, ptr::NonNull};
 
 use block2::RcBlock;
@@ -26,8 +19,7 @@ use tokio::sync::mpsc;
 
 use super::session::Event;
 
-/// How long "Allow" stays off after the alert shows, so that a click or a key meant for another
-/// program cannot allow.
+/// "Allow" stays disabled this long so a click or key meant for another app cannot press it.
 const WAKING: f64 = 1.0;
 const ESCAPE: u16 = 53;
 
@@ -39,11 +31,9 @@ thread_local! {
 enum Showing {
     No,
     Yes,
-    /// The helper quits once the alert is gone.
     Quitting,
 }
 
-/// Whether this program's bundle on the disk is as its team signed it, resources included.
 pub(super) fn intact() -> Result<(), String> {
     let mut code = ptr::null_mut();
     // SAFETY: `code` is valid to write.
@@ -64,30 +54,23 @@ pub(super) fn intact() -> Result<(), String> {
         .ok_or("Kodosi Screen cannot find its bundle")?;
     // SAFETY: `on_disk` is a valid code object.
     let valid = unsafe { on_disk.check_validity(SecCSFlags(kSecCSStrictValidate), None) };
-    if valid == errSecSuccess {
-        Ok(())
-    } else {
-        Err(format!(
-            "Kodosi Screen's bundle is not as its team signed it ({valid}), so it asks nothing"
-        ))
-    }
+    (valid == errSecSuccess).ok_or_else(|| {
+        format!("Kodosi Screen's bundle is not as its team signed it ({valid}), so it asks nothing")
+    })
 }
 
-/// Shows alert number `alert` on the main thread, which answers through `events`.
 pub(super) fn show(question: Question, alert: u64, events: mpsc::UnboundedSender<Event>) {
     let asking = Asking::new(Ask {
         question,
         alert,
         events,
     });
-    // SAFETY: `show` takes nothing. Not a block of the main dispatch queue, so that the queue
-    // still runs while the alert shows, and the helper can quit then.
+    // SAFETY: `Asking` implements `show`, which takes no argument.
     unsafe {
         asking.performSelectorOnMainThread_withObject_waitUntilDone(sel!(show), None, false);
     }
 }
 
-/// Ends the alert that shows, and returns whether one did, after which the helper quits.
 pub(super) fn quit_after() -> bool {
     let showing = SHOWING.get() != Showing::No;
     if showing && let Some(main) = MainThreadMarker::new() {
@@ -104,7 +87,6 @@ struct Ask {
 }
 
 define_class!(
-    /// An alert that the link's thread asks for, which shows on the main thread.
     #[unsafe(super(NSObject))]
     #[name = "KodosiScreenAsking"]
     #[ivars = Ask]
@@ -132,12 +114,11 @@ define_class!(
 impl Asking {
     fn new(ask: Ask) -> Retained<Self> {
         let this = Self::alloc().set_ivars(ask);
-        // SAFETY: `NSObject`'s `init` takes nothing.
+        // SAFETY: `this` is freshly allocated, and `NSObject`'s `init` takes no arguments.
         unsafe { msg_send![super(this), init] }
     }
 }
 
-/// "Don't Allow" is the default and takes Return and Escape.
 fn ask_in(main: MainThreadMarker, question: &Question) -> bool {
     let app = NSApplication::sharedApplication(main);
     let alert = NSAlert::new(main);
@@ -152,9 +133,9 @@ fn ask_in(main: MainThreadMarker, question: &Question) -> bool {
             allow.get(main).setEnabled(true);
         }
     });
-    // SAFETY: the timer runs on the main run loop only, where the block touches the button.
+    // SAFETY: the timer goes on the main run loop only, so its block runs on the main thread.
     let timer = unsafe { NSTimer::timerWithTimeInterval_repeats_block(WAKING, false, &waking) };
-    // SAFETY: the main run loop on the main thread, in every mode, the alert's included.
+    // SAFETY: this runs on the main thread, and `NSRunLoopCommonModes` is a valid mode.
     unsafe { NSRunLoop::mainRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes) };
     let escape = RcBlock::new(|event: NonNull<NSEvent>| {
         // SAFETY: AppKit hands the monitor a valid event.
@@ -166,7 +147,7 @@ fn ask_in(main: MainThreadMarker, question: &Question) -> bool {
         }
         event.as_ptr()
     });
-    // SAFETY: the block takes and returns events, and the monitor goes before the block.
+    // SAFETY: `escape` matches the handler type and outlives the monitor, which is removed below.
     let monitor = unsafe {
         NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &escape)
     };
@@ -175,7 +156,7 @@ fn ask_in(main: MainThreadMarker, question: &Question) -> bool {
     let answer = alert.runModal();
     timer.invalidate();
     if let Some(monitor) = monitor {
-        // SAFETY: the monitor that this function added.
+        // SAFETY: `monitor` was added above and is removed only here.
         unsafe { NSEvent::removeMonitor(&monitor) };
     }
     answer == NSAlertSecondButtonReturn

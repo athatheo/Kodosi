@@ -5,10 +5,6 @@ using System.Security.Cryptography;
 
 namespace Kodosi.TerminalConnections;
 
-/// <summary>
-/// Answers STUN, so devices learn their public addresses from the Kodosi server, and relays packets between the two devices of an
-/// allocation. QUIC encrypts the packets end to end; the relay forwards them unchanged.
-/// </summary>
 internal sealed partial class UdpRelay(RelaySettings settings, RelayAllocations allocations, ServerMetrics metrics, TimeProvider clock,
     ILogger<UdpRelay> logger) : BackgroundService
 {
@@ -25,7 +21,6 @@ internal sealed partial class UdpRelay(RelaySettings settings, RelayAllocations 
     private const int Readers = 4;
     private const int LargestPacket = 64 * 1024;
     private const int SocketBufferBytes = 8 * 1024 * 1024;
-    /// <summary>STUN answers for each source address; a device asks about twice a minute.</summary>
     private const double StunEachSecond = 2;
     private const double StunBurst = 10;
     private static readonly TimeSpan BindSkew = TimeSpan.FromMinutes(1);
@@ -103,7 +98,6 @@ internal sealed partial class UdpRelay(RelaySettings settings, RelayAllocations 
         metrics.Relayed(packet.Length - HeaderBytes);
     }
 
-    /// <summary>Binds a slot of an allocation to the address that a bind signed with its secret came from, and confirms it there.</summary>
     private void TakeBind(Socket socket, Span<byte> packet, SocketAddress from)
     {
         if (packet.Length != BindBytes || allocations.Find(Id(packet)) is not { } allocation || !allocation.MayBind()) return;
@@ -117,7 +111,6 @@ internal sealed partial class UdpRelay(RelaySettings settings, RelayAllocations 
         Send(socket, packet[..BoundBytes], from);
     }
 
-    /// <summary>Whether a bind carries the signature of the slot's secret.</summary>
     internal static bool Signed(ReadOnlySpan<byte> bind, byte[] secret)
     {
         Span<byte> mac = stackalloc byte[HMACSHA256.HashSizeInBytes];
@@ -125,7 +118,6 @@ internal sealed partial class UdpRelay(RelaySettings settings, RelayAllocations 
         return CryptographicOperations.FixedTimeEquals(mac[..MacBytes], bind[^MacBytes..]);
     }
 
-    /// <summary>Answers an RFC 8489 Binding request with the address it came from.</summary>
     private static void AnswerStun(Socket socket, ReadOnlySpan<byte> packet, SocketAddress from)
     {
         if (packet.Length < StunHeaderBytes || packet[1] != 0x01 || BinaryPrimitives.ReadUInt32BigEndian(packet[4..]) != StunCookie

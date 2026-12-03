@@ -11,6 +11,7 @@ struct TerminalSettingsView: View {
     @AppStorage(ThemePreference.storageKey) private var themePreference = ThemePreference.system.rawValue
     @AppStorage(MotionPreference.storageKey) private var reducesMotion = false
     @AppStorage(TextSize.storageKey) private var textSize = TextSize.normal.rawValue
+    @AppStorage(AppFont.storageKey) private var appFont = AppFont.system.rawValue
     @AppStorage(SummaryFirst.storageKey) private var summaryFirst = false
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
 
@@ -42,15 +43,21 @@ struct TerminalSettingsView: View {
                         SegmentOption(value: $0.rawValue, title: $0.label)
                     }, compact: true, identifier: "settings.textSize")
                 }
+                ListRow(String(localized: "App font"), symbol: .textFormat, tint: TileTint.graphite) {
+                    SegmentedPill(selection: $appFont, options: [
+                        SegmentOption(value: AppFont.system.rawValue, title: String(localized: "System")),
+                        SegmentOption(value: AppFont.kodosi.rawValue, title: "Kodosi"),
+                    ], compact: true, identifier: "settings.appFont")
+                }
                 Toggle(isOn: $settings.keepsTerminalsDark) {
                     HStack(spacing: 12) {
-                        IconTile(symbol: .terminal, tint: TileTint.graphite, size: 28)
+                        IconTile(symbol: .moon, tint: TileTint.graphite, size: 28)
                         Text("Keep terminals dark")
                     }
                 }
                 .padding(.horizontal, 14).frame(minHeight: 52)
                 .accessibilityIdentifier("settings.terminal.keepDark")
-                ListRow(String(localized: "Title"), symbol: .align, tint: TileTint.blue) {
+                ListRow(String(localized: "Title"), symbol: .title, tint: TileTint.blue) {
                     SegmentedPill(selection: $summaryFirst, options: [
                         SegmentOption(value: false, title: String(localized: "Name")),
                         SegmentOption(value: true, title: String(localized: "Summary")),
@@ -91,7 +98,7 @@ struct TerminalSettingsView: View {
                 }
                 Toggle(isOn: $draft.cursorBlink) {
                     HStack(spacing: 12) {
-                        IconTile(symbol: .agent, tint: TileTint.amber, size: 28)
+                        IconTile(symbol: .ibeam, tint: TileTint.amber, size: 28)
                         Text("Blink the cursor")
                     }
                 }
@@ -116,7 +123,7 @@ struct TerminalSettingsView: View {
                 }
                 .transition(.opacity)
             }
-            ListGroup(footer: "A session on a new branch gets its own folder. Kodosi removes a folder with no changes when its session ends.") {
+            ListGroup(footer: "A session on a new branch gets its own folder. When the session ends, Kodosi deletes it if nothing changed.") {
                 ListRow(String(localized: "Branch folders"), subtitle: deps.settings.branchFolder ?? String(localized: "Beside the repository"),
                         monoSubtitle: deps.settings.branchFolder != nil, symbol: .branch, tint: TileTint.pink)
                 {

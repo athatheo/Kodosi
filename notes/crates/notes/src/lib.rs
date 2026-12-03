@@ -1,8 +1,3 @@
-//! One person's notebook: the pages they keep, plus a page for each day. This crate defines what a
-//! page is, how two copies of it merge, and how one device stores the notebook and syncs it with
-//! the person's other devices. Its only I/O is one folder; it knows nothing about networking or
-//! the apps.
-
 mod body;
 mod book;
 mod contract;
@@ -15,6 +10,6 @@ mod store;
 
 pub use body::Body;
 pub use book::{Kind, PageEntry};
-pub use contract::{LeafState, MOST_FRAME_BYTES, ToNotes, ToView};
-pub use ink::{Ink, Stroke};
-pub use notes::{Notes, Push};
+pub use contract::{LeafState, MOST_FRAME_BYTES, Reach, ToNotes, ToView};
+pub use ink::{Color, Ink, Stroke, Tool};
+pub use notes::{Answer, Notes, Push};

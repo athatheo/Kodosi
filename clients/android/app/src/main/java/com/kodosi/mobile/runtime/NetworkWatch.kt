@@ -6,7 +6,6 @@ import android.net.Network
 import android.os.Handler
 import android.os.Looper
 
-// Android does not expose network transitions directly to the Rust runtime, so relay them here.
 class NetworkWatch(context: Context, private val onChange: () -> Unit) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val main = Handler(Looper.getMainLooper())

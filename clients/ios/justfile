@@ -22,14 +22,14 @@ xcode-gen: tools-install
     mkdir -p build
     KODOSI_VERSION="$(cat ../../VERSION)" KODOSI_BUILD="{{ build_number }}" KODOSI_IOS_DEPLOYMENT_TARGET="$(cat ../apple/Config/iOSDeploymentTarget)" "{{ xcodegen }}" generate --quiet --use-cache --cache-path build/xcodegen.cache
 
-# Lint Swift sources for the iOS app and notification extension.
+# Lint Swift sources for the iOS app and its extensions.
 lint: tools-install
-    "{{ swiftformat }}" Sources Tests Notifications --lint
-    "{{ swiftlint }}" lint --quiet Sources Tests Notifications
+    "{{ swiftformat }}" Sources Tests Notifications Talk --lint
+    "{{ swiftlint }}" lint --strict --quiet Sources Tests Notifications Talk
 
-# Format Swift sources for the iOS app and notification extension.
+# Format Swift sources for the iOS app and its extensions.
 format: tools-install
-    "{{ swiftformat }}" Sources Tests Notifications
+    "{{ swiftformat }}" Sources Tests Notifications Talk
 
 # Verify that Swift packages and Ghostty match the app deployment targets.
 deployment-targets-check:
@@ -66,8 +66,7 @@ device-build: xcode-gen
         {{ derived_data }} \
         build
 
-# Lint and test the iOS app, and check its icons and translations.
+# Lint and test the iOS app, and check its icons and string catalogs.
 check: lint deployment-targets-check test
     python3 ../apple/scripts/generate-icons.py --check
     python3 ../apple/scripts/sync-string-catalogs.py --check
-    python3 ../../scripts/check-translations.py

@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -45,52 +46,49 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.kodosi.mobile.R
 import com.kodosi.mobile.runtime.NativeRuntime
 import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
-import com.kodosi.mobile.ui.InlineMarkdown
 import com.kodosi.mobile.ui.KodosiColors
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.LinkOpener
 import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.Radius
-import com.kodosi.mobile.ui.appendRun
+import com.kodosi.mobile.ui.linkTo
 import java.net.URI
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromString
 
-/**
- * A block of an agent's words. The runtime reads the agent's Markdown into the same blocks for
- * every app, in the order that the app draws them. Only the fields of the block's [kind] are set.
- */
 @Immutable
 @Serializable
 internal data class ProseBlock(
     val kind: Kind,
-    /**
-     * The lists that the block is in, from the outer one: the length of the longest number of each,
-     * and 0 for a list of bullets.
-     */
     val lists: List<Int> = emptyList(),
     val quote: Int = 0,
-    /** The sign of an item of a list, on the first block of the item. */
     val mark: Mark? = null,
     val number: Long = 0,
     val level: Int = 0,
@@ -146,7 +144,6 @@ internal data class ProseBlock(
         END
     }
 
-    /** A list of numbers that follows a list of bullets is another list. */
     fun continues(before: ProseBlock): Boolean {
         val list = lists.firstOrNull() ?: return false
         val listBefore = before.lists.firstOrNull() ?: return false
@@ -154,10 +151,6 @@ internal data class ProseBlock(
     }
 
     companion object {
-        /**
-         * [folder] is the folder of the agent's terminal, from which a path in the words names a file. [shown] are
-         * the paths of the files that the terminal's canvas shows: the name of one of them in the words leads to it.
-         */
         fun of(text: String, folder: String?, shown: List<String> = emptyList()): List<ProseBlock> {
             val json = NativeRuntime.prose(
                 text.encodeToByteArray(),
@@ -181,23 +174,63 @@ internal data class ProseRun(
     val emphasis: Boolean = false,
     val code: Boolean = false,
     val struck: Boolean = false,
-    /** The web or mail address that the words lead to. */
     val link: String? = null,
-    /** The file that the words name, from the root or from the person's home (`~/`). */
-    val file: String? = null
-)
+    val file: String? = null,
+    val mention: Int? = null
+) {
+    companion object {
+        fun of(text: String, names: List<String> = emptyList()): List<ProseRun> {
+            val json = NativeRuntime.proseInline(
+                text.encodeToByteArray(),
+                RuntimeJson.encodeToString(names).encodeToByteArray()
+            )
+            return try {
+                json?.let { RuntimeJson.decodeFromString<List<ProseRun>>(it.decodeToString()) }
+            } catch (_: SerializationException) {
+                null
+            } ?: listOf(ProseRun(text))
+        }
+    }
+}
+
+internal object PersonRuns {
+    private const val ROOM = 1 shl 21
+    private const val RUN = 64
+
+    private class Kept(val runs: List<ProseRun>, val cost: Int)
+
+    private val read = LinkedHashMap<Pair<String, List<String>>, Kept>(16, 0.75f, true)
+    private var spent = 0
+
+    fun of(text: String, names: List<String> = emptyList()): List<ProseRun> {
+        val words = text to names
+        synchronized(read) { read[words] }?.let { return it.runs }
+        val runs = ProseRun.of(text, names)
+        val cost = text.length + names.sumOf { it.length } + RUN * runs.size
+        if (cost > ROOM) return runs
+        synchronized(read) {
+            read.put(words, Kept(runs, cost))?.let { spent -= it.cost }
+            spent += cost
+            val eldest = read.values.iterator()
+            while (spent > ROOM) {
+                spent -= eldest.next().cost
+                eldest.remove()
+            }
+        }
+        return runs
+    }
+}
 
 internal val List<ProseRun>.plain: String get() = joinToString("") { it.text }
 
-/** The folder of the terminal, from which a path in an agent's prose names a file. */
 internal val LocalProseFolder = staticCompositionLocalOf<String?> { null }
 
-/** The paths of the files that the terminal's canvas shows, whose names in an agent's prose lead to them. */
 internal val LocalProseShown = staticCompositionLocalOf<List<String>> { emptyList() }
 
 @Composable
 internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifier) {
-    val blocks = rememberBlocks(text, LocalProseFolder.current, LocalProseShown.current)
+    val shown = if (live && KodosiTheme.colors.paper) stepped(text) else text
+    val blocks = rememberBlocks(shown, LocalProseFolder.current, LocalProseShown.current)
     Column(modifier) {
         blocks.forEachIndexed { index, block ->
             ProseRow(block, blocks.getOrNull(index - 1), live && index == blocks.lastIndex)
@@ -208,10 +241,21 @@ internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifie
     }
 }
 
-/**
- * The blocks of an agent's words. The first words read at once, and words that change, as an answer that streams, read
- * again off the main thread while the blocks of their last reading stay.
- */
+@Composable
+private fun stepped(text: String): String {
+    var shown by remember { mutableStateOf(text) }
+    val latest by rememberUpdatedState(text)
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(STREAM_STEP_MILLIS)
+            shown = latest
+        }
+    }
+    return shown
+}
+
+private const val STREAM_STEP_MILLIS = 1000L
+
 @Composable
 private fun rememberBlocks(text: String, folder: String?, shown: List<String>): List<ProseBlock> {
     val words = Triple(text, folder, shown)
@@ -224,7 +268,6 @@ private fun rememberBlocks(text: String, folder: String?, shown: List<String>): 
     return read.second
 }
 
-/** A heading starts a part, the items of a list stay together, and other blocks stand apart. */
 private fun above(block: ProseBlock, before: ProseBlock?): Dp = when {
     before == null -> 0.dp
     block.kind == ProseBlock.Kind.HEADING -> if (block.level < 3) MajorHeadingSpace else MinorHeadingSpace
@@ -268,7 +311,6 @@ private fun ProseRow(block: ProseBlock, before: ProseBlock?, live: Boolean) {
     }
 }
 
-/** The bar of a quote goes on through the space above its block when the block before is in the quote too. */
 private fun Modifier.quoteBars(quote: Int, quoteBefore: Int, above: Dp, color: Color): Modifier = if (quote == 0) {
     this
 } else {
@@ -293,10 +335,6 @@ private fun headingType(level: Int): TextStyle = when (level) {
     else -> KodosiType.headline
 }
 
-/**
- * The sign of an item, in a column as wide as the longest number of its list, so that the words
- * of every item start at one line.
- */
 @Composable
 private fun ProseMark(mark: ProseBlock.Mark?, number: Long, digits: Int, level: Int, modifier: Modifier) {
     val colors = KodosiTheme.colors
@@ -378,10 +416,6 @@ private fun rememberRuns(runs: List<ProseRun>): AnnotatedString {
     return remember(runs, colors, links) { buildAnnotatedString { appendRuns(runs, colors, links) } }
 }
 
-/**
- * An agent's words in a few lines of small text, as the runtime reads them, such as what a helper said: the words of
- * each block on a line, and each item of a list with its sign.
- */
 @Composable
 internal fun rememberLines(text: String): AnnotatedString {
     val blocks = rememberBlocks(text, LocalProseFolder.current, LocalProseShown.current)
@@ -419,16 +453,29 @@ internal fun rememberLines(text: String): AnnotatedString {
 }
 
 private fun AnnotatedString.Builder.appendRuns(runs: List<ProseRun>, colors: KodosiColors, links: LinkOpener) {
-    for (run in runs) {
-        val target = run.link ?: run.file?.let(::fileLink)
-        appendRun(InlineMarkdown.Run(run.text, run.strong, run.emphasis, run.code, run.struck, target), colors, links)
-    }
+    for (run in runs) appendRun(run, colors, links)
 }
 
-/**
- * The link opener takes a file of the session's computer as a `file:` link, also from the drive of a Windows computer,
- * and a path from its home as written, as only the runtime knows the home of the session's computer.
- */
+internal fun AnnotatedString.Builder.appendRun(run: ProseRun, colors: KodosiColors, links: LinkOpener) {
+    val start = length
+    append(run.text)
+    if (run.strong || run.emphasis || run.code || run.struck) {
+        addStyle(
+            SpanStyle(
+                fontWeight = if (run.strong) FontWeight.SemiBold else null,
+                fontStyle = if (run.emphasis) FontStyle.Italic else null,
+                fontFamily = if (run.code) FontFamily.Monospace else null,
+                fontSize = if (run.code) 0.9.em else TextUnit.Unspecified,
+                background = if (run.code) colors.ink.copy(alpha = 0.07f) else Color.Unspecified,
+                textDecoration = if (run.struck) TextDecoration.LineThrough else null
+            ),
+            start,
+            length
+        )
+    }
+    (run.link ?: run.file?.let(::fileLink))?.let { addLink(linkTo(it, colors, links), start, length) }
+}
+
 internal fun fileLink(path: String): String? = when {
     path.startsWith("~/") -> path
 
@@ -472,14 +519,8 @@ private fun ProseCode(language: String, text: String, modifier: Modifier) {
     }
 }
 
-/** The theme has no colour for the title band of a table: this is the surface step nearest to the Apple apps' band. */
 private val KodosiColors.band: Color get() = if (isDark) raised else ground
 
-/**
- * Gives each column the width of its widest cell while the table fits in the message. A wider
- * table first wraps the words of its wide columns, and scrolls sideways only when its columns
- * would get too narrow to read.
- */
 @Composable
 private fun ProseTableView(block: ProseBlock, modifier: Modifier) {
     val colors = KodosiTheme.colors
@@ -532,7 +573,6 @@ private fun ProseTableView(block: ProseBlock, modifier: Modifier) {
     }
 }
 
-/** The narrow columns keep their width, and the wide ones share what is left of the message. */
 private fun columnWidths(ideal: List<Int>, room: Int, narrowest: Int, scrolled: Int): List<Int> {
     if (ideal.sum() <= room) return ideal
     val widths = ideal.toMutableList()

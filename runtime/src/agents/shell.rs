@@ -171,8 +171,6 @@ printf '\036end\n'"#,
     }
 }
 
-/// Interactive rc files that expect a TTY (for example, auto-starting tmux) can hang,
-/// so fall back to a non-interactive login shell if the interactive probe times out.
 #[cfg(unix)]
 async fn probe(shell: &Path) -> Facts {
     let Some(family) = family(shell) else {
@@ -290,7 +288,6 @@ pub(super) fn parse(output: &str) -> Option<Facts> {
     Some(facts)
 }
 
-/// Bash outputs `alias name='value'`, while zsh outputs the value alone.
 #[cfg(unix)]
 fn alias_value(name: &str, text: &str) -> String {
     text.strip_prefix("alias ")

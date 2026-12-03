@@ -5,7 +5,7 @@ import {
   MessageSquareText,
   RotateCcw,
   SquareTerminal,
-  Trash2,
+  Trash,
   UserRoundX,
 } from "lucide-react";
 import { useEffect } from "react";
@@ -30,7 +30,6 @@ function Connected({ kcContext, i18n }: Page<"info.ftl">) {
       title={msgStr("kdsDoneTitle")}
       lead={msgStr("kdsDoneLead")}
       sign="done"
-      rest
       banner
       quiet
       foot={
@@ -51,8 +50,6 @@ function Deleted({ kcContext, i18n }: Page<"info.ftl">) {
       i18n={i18n}
       title={msgStr("kdsDeletedTitle")}
       lead={msgStr("kdsDeletedLead")}
-      rest
-      ended
       quiet
     />
   );
@@ -67,7 +64,6 @@ function Denied({ kcContext, i18n }: Page<"info.ftl" | "error.ftl">) {
       i18n={i18n}
       title={msgStr("kdsDeniedTitle")}
       lead={msgStr("kdsDeniedLead")}
-      rest
       quiet
     />
   );
@@ -101,7 +97,6 @@ export function Info({ kcContext, i18n }: Page<"info.ftl">) {
   const short = said.length <= 34;
   const title = short ? said.replace(/\.$/, "") : msgStr(on ? "kdsOneMoreStep" : "kdsNoteTitle");
   const more = messageHeader ? plain(message.summary) : steps;
-  // Keycloak renders the post-logout info screen via info.ftl on the logout endpoint URL.
   const out = location.pathname.includes("/openid-connect/logout");
   return (
     <Stage
@@ -114,7 +109,6 @@ export function Info({ kcContext, i18n }: Page<"info.ftl">) {
         : message.type === "success" && !out
           ? { sign: "done" as const }
           : {})}
-      rest={out || failed}
       quiet
     >
       {on && (
@@ -141,7 +135,6 @@ export function Failure({ kcContext, i18n }: Page<"error.ftl">) {
       title={msgStr("kdsErrorTitle")}
       lead={plain(message.summary)}
       sign="failed"
-      rest
       quiet
     >
       {!skipLink && client?.baseUrl && (
@@ -230,7 +223,7 @@ export function RemoveWay({ kcContext, i18n }: Page<"delete-credential.ftl">) {
           name="accept"
           id="kc-accept"
           value="true"
-          tile={<IconTile tint="red" icon={<Trash2 />} />}
+          tile={<IconTile tint="red" icon={<Trash />} />}
           title={msgStr("kdsRemove")}
         />
       </form>
@@ -279,13 +272,13 @@ export function DeleteAccount({ kcContext, i18n }: Page<"delete-account-confirm.
         ))}
       </ul>
       <form id={form} action={url.loginAction} method="post" className={cn(rule, "p-3")}>
-        {/* Omit autoFocus so an accidental keypress cannot trigger account deletion. */}
+        {/* Without autofocus, a stray keypress cannot delete the account. */}
         <button
           type="submit"
           id="kc-delete"
           className={buttonClass({ variant: "danger", size: "lg", className: "w-full" })}
         >
-          <Trash2 aria-hidden />
+          <Trash aria-hidden />
           {msgStr("kdsDelete")}
         </button>
       </form>

@@ -3,21 +3,20 @@ pragma ComponentBehavior: Bound
 import Kodosi 1.0
 import QtQuick
 
-// The mentions in `parts`, as Mentions.segments splits the words, show as chips behind the text.
 TextEdit {
     id: root
 
     property var parts: []
     property string selfId: ""
     property Look look: KodosiTheme.look
-    readonly property var chips: root.length > 0 && root.parts.some(part => part.target)
-        ? Mentions.chips(root.parts, root.selfId, root.look, root.getText(0, root.length)) : []
+    readonly property var chips: root.parts.some(part => part.target) ? Mentions.chips(root.parts, root.selfId, root.look) : []
 
     textFormat: TextEdit.RichText
     readOnly: true
     selectByMouse: true
     wrapMode: TextEdit.Wrap
     color: root.look.ink
+    font.family: KodosiTheme.fontFamily
     font.pixelSize: KodosiTheme.fontBody
     selectionColor: root.look.accent
     selectedTextColor: root.look.accentInk

@@ -196,7 +196,6 @@ trap 'cleanup_vendor_stage; cleanup' EXIT
     "$VENDOR_STAGE/GhosttyVt/macos-arm64" \
     "$VENDOR_STAGE/symbols"
 
-# Preserve existing non-Apple VT artifacts since VENDOR_STAGE replaces Vendor atomically.
 for layout in linux-x86_64 windows-x86_64 windows-arm64 android-arm64; do
     artifact="$ROOT_DIR/Vendor/GhosttyVt/$layout"
     if [ -e "$artifact" ] || [ -e "$artifact.version" ]; then
@@ -286,6 +285,45 @@ if [ "$SKIP_TESTS" -eq 0 ]; then
         --working-tree --vendor "$VENDOR_STAGE" --platform macos --patched-source "$SOURCE_DIR"
     "$ROOT_DIR/scripts/verify-vendored-artifact.sh" --vendor "$VENDOR_STAGE"
     "$ROOT_DIR/scripts/sanitize-native-boundary.sh" --vendor "$VENDOR_STAGE"
+
+    PATCH_TESTS=()
+    PATCH_TEST_FILTERS=()
+    while IFS= read -r test_name; do
+        PATCH_TESTS+=("$test_name")
+        PATCH_TEST_FILTERS+=("-Dtest-filter=$test_name")
+    done < <(sed -n 's/^+test "\(.*\)" {$/\1/p' Patches/ghostty/*.patch)
+    if [ "${#PATCH_TESTS[@]}" -gt 0 ]; then
+        PATCH_TEST_DIR="$ROOT_DIR/build/patch-tests"
+        rm -rf "$PATCH_TEST_DIR"
+        (
+            cd "$SOURCE_DIR"
+            env \
+                CLANG_MODULE_CACHE_PATH="$ROOT_DIR/build/cache/clang-module-cache/patch-tests" \
+                ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-$ROOT_DIR/build/cache/zig-global}" \
+                ZIG_LOCAL_CACHE_DIR="$ROOT_DIR/build/cache/patch-tests/zig-local" \
+                zig build test test-lib-vt test-lib-vt-build \
+                --system "$SOURCE_DIR/zig-pkg" --prefix "$PATCH_TEST_DIR" \
+                -Demit-test-exe=true -Dtest-shards=1 "${PATCH_TEST_FILTERS[@]}"
+        )
+
+        # A filter matching no test still passes and Zig names no tests, so the binaries run again.
+        for test_binary in ghostty-test ghostty-vt-c-test; do
+            test_log="$PATCH_TEST_DIR/$test_binary.log"
+            if ! (cd "$SOURCE_DIR" && "$PATCH_TEST_DIR/bin/$test_binary") > "$test_log" 2>&1 ||
+                ! grep -Eq '^All [0-9]+ tests passed\.$' "$test_log"; then
+                cat "$test_log" >&2
+                echo "[!] $test_binary skipped or failed one of the Zig tests that the patches add" >&2
+                exit 1
+            fi
+        done
+        for test_name in "${PATCH_TESTS[@]}"; do
+            if ! grep -Fq -e ".test.$test_name..." "$PATCH_TEST_DIR"/*.log; then
+                echo "[!] no Zig test binary ran the test that a patch adds: $test_name" >&2
+                exit 1
+            fi
+        done
+        echo "[*] passed the ${#PATCH_TESTS[@]} Zig tests that the patches add"
+    fi
 fi
 
 if [ ! -e "$ROOT_DIR/Vendor" ]; then

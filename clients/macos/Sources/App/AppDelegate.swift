@@ -9,19 +9,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     private static let windowChromeSettle: TimeInterval = 0.3
     private static let shutdownDeadline: TimeInterval = 12
-    /// When Kodosi restarted by itself to update while nobody used it, so that it opens again without
-    /// coming forward. A later launch by hand comes forward as usual.
     private static let reopensQuietly = "reopensQuietly"
     private static let quietReopenWithin: TimeInterval = 120
 
     private var terminating = false
     private var terminationReplied = false
+    private var quitChosen = false
 
     let storageBootstrap: RuntimeStorageBootstrap
     let dependencies: AppDependencies
     private lazy var sharingQuestions = SharingQuestions(
         approvals: dependencies.approvals, defaults: storageBootstrap.defaults,
-    ) { [dependencies] shown in dependencies.workbench.questionShown = shown }
+    ) { [dependencies] window in dependencies.question = AppWindow(window) }
 
     override init() {
         TerminalFonts.load()
@@ -48,6 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         SystemPresenceSignals.observe(dependencies.presence)
         sharingQuestions.start()
         dependencies.watchAppearance()
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(keyWindowChanged), name: name, object: nil)
+        }
         dependencies.start()
         if !storageBootstrap.isIsolated {
             if dependencies.updater.configured {
@@ -86,18 +88,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     }
 
+    @objc private func keyWindowChanged(_ change: Notification) {
+        let window = AppWindow(change.object as? NSWindow)
+        if change.name == NSWindow.didBecomeKeyNotification {
+            dependencies.notesFront = window == .notes
+        } else if window == .notes {
+            dependencies.notesFront = false
+        }
+    }
+
     private func configureMainWindow() {
-        guard let window = NSApplication.shared.windows.first(where: { $0.isKeyWindow || $0.isMainWindow })
-            ?? NSApplication.shared.windows.first else { return }
+        guard let window = AppWindow.main.window else { return }
         window.backgroundColor = NSColor(red: 0.04, green: 0.035, blue: 0.025, alpha: 1)
-        window.minSize = Self.minimumWindowSize
         window.isOpaque = true
     }
 
     private func ensureWindowOnAvailableScreen() {
-        guard let mainScreen = NSScreen.main,
-              let window = NSApplication.shared.windows.first(where: { $0.isVisible })
-              ?? NSApplication.shared.windows.first else { return }
+        guard let mainScreen = NSScreen.main, let window = AppWindow.main.window else { return }
         let corrected = Self.correctedWindowFrame(
             window.frame,
             visibleFrames: NSScreen.screens.map(\.visibleFrame),
@@ -136,7 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             storageBootstrap.defaults.set(Date().timeIntervalSince1970, forKey: Self.reopensQuietly)
         }
         let guiding = PrivacyGuide.shared.isShowing && !restarting
-        if !storageBootstrap.isIsolated, stopsHost, restarting ? stops > 0 : local > 0,
+        if !quitChosen, !storageBootstrap.isIsolated, stopsHost, restarting ? stops > 0 : local > 0,
            !Self.systemQuits(NSAppleEventManager.shared().currentAppleEvent, guiding: guiding)
         {
             let alert = NSAlert()
@@ -169,8 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return .terminateLater
     }
 
-    /// Returns true for system-initiated quits (shutdown, restart, logout) or when the privacy
-    /// guide is open, since macOS quits and relaunches the app when permissions are toggled.
+    /// macOS quits and relaunches the app when a permission changes during the privacy guide.
     static func systemQuits(_ event: NSAppleEventDescriptor?, guiding: Bool) -> Bool {
         if guiding {
             return true
@@ -193,15 +199,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     }
 
-    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag {
-            MainWindowLocator.mainWindow()?.makeKeyAndOrderFront(nil)
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
+        if AppWindow.main.window?.isVisible != true {
+            dependencies.showWindow()
         }
         return true
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
-        !dependencies.settings.keepRunning
+        if asksToKeepRunning {
+            DispatchQueue.main.async { [weak self] in self?.askToKeepRunning() }
+            return false
+        }
+        return !dependencies.settings.keepRunning
+    }
+
+    private var asksToKeepRunning: Bool {
+        !dependencies.settings.keepRunningChosen && !dependencies.hostForeground
+            && dependencies.sessions.contains { $0.kind == .local }
+    }
+
+    private func askToKeepRunning() {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Keep Kodosi running when you close the window?")
+        alert.informativeText = [
+            String(localized: "Your sessions keep running, and Kodosi stays in the menu bar."),
+            String(localized: "If Kodosi quits, your sessions stop, and start again when it opens."),
+            String(localized: "You can change it later in Settings."),
+        ].joined(separator: " ")
+        alert.addButton(withTitle: String(localized: "Keep running"))
+        alert.addButton(withTitle: String(localized: "Quit Kodosi"))
+        NSApp.activate(ignoringOtherApps: true)
+        let keeps = alert.runModal() == .alertFirstButtonReturn
+        dependencies.settings.keepRunning = keeps
+        dependencies.settings.keepRunningChosen = true
+        if !keeps {
+            quitChosen = true
+            NSApp.terminate(nil)
+        }
     }
 
     func application(_: NSApplication, open urls: [URL]) {
@@ -215,8 +250,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     }
 
-    /// Always present delivered notifications: macOS hides them while the app is active (including
-    /// behind a locked screen), and the runtime already filters what should alert.
     func userNotificationCenter(
         _: UNUserNotificationCenter,
         willPresent notification: UNNotification,

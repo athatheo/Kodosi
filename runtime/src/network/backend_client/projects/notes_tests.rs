@@ -15,8 +15,6 @@ use crate::{
     projects::crypto_tests::person,
 };
 
-/// A fake server for one person's devices. It implements only as much of their notes project as
-/// the devices use.
 pub(crate) struct NotesServer {
     address: std::net::SocketAddr,
     kept: Arc<Kept>,
@@ -37,7 +35,6 @@ struct State {
     items: Vec<Value>,
     sequence: u64,
     conflicts: usize,
-    unanswered: usize,
     full: bool,
     refused_as_full: usize,
     unapproved: bool,
@@ -138,10 +135,6 @@ impl State {
         match place {
             Some(place) => self.items[place] = item.clone(),
             None => self.items.push(item.clone()),
-        }
-        if self.unanswered > 0 {
-            self.unanswered -= 1;
-            return (500, json!({"error": "The answer went nowhere."}));
         }
         (200, item)
     }
@@ -279,8 +272,6 @@ impl NotesServer {
         Self { address, kept }
     }
 
-    /// One of the person's devices, signed in to this server and approved. All devices share the
-    /// same keys, which the notes do not tell apart.
     pub(crate) async fn device(&self) -> (tempfile::TempDir, BackendClient) {
         let (root, network) = self.device_without_account();
         self.sign_in(&network).await;
@@ -335,7 +326,6 @@ impl NotesServer {
         Uuid::parse_str(&self.kept.identity.user_id).unwrap()
     }
 
-    /// The version of each item in the notes project.
     pub(crate) fn versions(&self) -> Vec<u64> {
         let state = self.kept.state();
         state
@@ -345,19 +335,12 @@ impl NotesServer {
             .collect()
     }
 
-    /// How many times the devices asked the server to create a notes project.
     pub(crate) fn made(&self) -> usize {
         self.kept.state().made.len()
     }
 
-    /// How many writes the server rejected because the item was at a different version.
     pub(crate) fn conflicts(&self) -> usize {
         self.kept.state().conflicts
-    }
-
-    /// The server applies the next write but does not acknowledge it.
-    pub(crate) fn lose_an_answer(&self) {
-        self.kept.state().unanswered = 1;
     }
 
     pub(crate) fn fill(&self, full: bool) {
@@ -368,12 +351,10 @@ impl NotesServer {
         self.kept.state().refused_as_full
     }
 
-    /// The server refuses the writes of the devices until they are approved again.
     fn unapprove(&self, unapproved: bool) {
         self.kept.state().unapproved = unapproved;
     }
 
-    /// Rolls the server back to a state before it had any notes.
     pub(crate) fn lose_the_notes(&self) {
         let mut state = self.kept.state();
         state.items.clear();
@@ -395,8 +376,8 @@ async fn the_notes_project_is_made_once_and_no_app_lists_it() {
     let (_first_root, first) = server.device().await;
     let (_second_root, second) = server.device().await;
 
-    let made = first.notes_read(None).await.unwrap();
-    let found = second.notes_read(None).await.unwrap();
+    let made = first.notes_read(server.user(), None).await.unwrap();
+    let found = second.notes_read(server.user(), None).await.unwrap();
     assert_eq!(found.project, made.project);
     assert_eq!(
         server.kept.state().made,
@@ -451,23 +432,46 @@ async fn the_notes_project_is_made_once_and_no_app_lists_it() {
 async fn a_write_is_full_only_when_the_server_says_that_the_notes_have_no_room() {
     let server = NotesServer::start().await;
     let (_root, device) = server.device().await;
-    let project = device.notes_read(None).await.unwrap().project;
+    let me = server.user();
+    let project = device.notes_read(me, None).await.unwrap().project;
 
     server.unapprove(true);
     assert!(matches!(
-        device.notes_write(project, "pages", 0, b"[]").await,
+        device.notes_write(me, project, "pages", 0, b"[]").await,
         Err(Error::Backend { status: 403, .. })
     ));
     server.unapprove(false);
     server.fill(true);
     assert!(matches!(
-        device.notes_write(project, "pages", 0, b"[]").await,
+        device.notes_write(me, project, "pages", 0, b"[]").await,
         Ok(NoteWrite::Full)
     ));
 }
 
-/// A person's devices can find a unit written by an earlier Kodosi release only as long as its
-/// item stays the same.
+#[tokio::test]
+async fn the_notebook_of_one_account_never_syncs_with_another_that_signed_in_since() {
+    let server = NotesServer::start().await;
+    let (_root, device) = server.device().await;
+    let project = device
+        .notes_read(server.user(), None)
+        .await
+        .unwrap()
+        .project;
+
+    let earlier = Uuid::now_v7();
+    assert!(matches!(
+        device.notes_read(earlier, None).await,
+        Err(Error::Stale)
+    ));
+    assert!(matches!(
+        device
+            .notes_write(earlier, project, "pages", 0, b"[]")
+            .await,
+        Err(Error::Stale)
+    ));
+    assert_eq!(server.versions(), Vec::<u64>::new());
+}
+
 #[test]
 fn a_unit_keeps_its_item() {
     let project = Uuid::parse_str("44444444-4444-4444-8444-444444444444").unwrap();

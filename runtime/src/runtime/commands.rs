@@ -32,9 +32,7 @@ use crate::{
 #[cfg(feature = "host")]
 use std::sync::Arc;
 
-/// How long a terminal's chat takes at most to give its conversation.
 const CONVERSATION_WAIT: Duration = Duration::from_secs(10);
-/// What an agent hears when someone lets it go on with the task that a restart cut off.
 pub(super) const GO_ON: &str = "Continue";
 
 fn run_on_host() -> crate::text::Text {
@@ -85,13 +83,17 @@ impl Runtime {
             Command::Visible {
                 session_ids,
                 watching,
+                on_screen,
                 ..
             } => {
                 self.see(
                     consumer,
-                    lifetime,
-                    session_ids.iter().cloned().collect(),
-                    *watching,
+                    super::Shown {
+                        lifetime,
+                        ids: session_ids.iter().cloned().collect(),
+                        watching: *watching,
+                        on_screen: *on_screen,
+                    },
                 );
                 self.result(command);
                 Ok(())
@@ -141,6 +143,7 @@ impl Runtime {
         match command {
             Command::ListSessions { .. } => {
                 self.publish_asked_catalog();
+                self.refresh_details();
                 if self.scope.user.is_some() {
                     self.job_capacity()?;
                     self.network_command(command.clone());
@@ -157,9 +160,14 @@ impl Runtime {
             }
             #[cfg(not(feature = "host"))]
             Command::RestoreSessions { .. } => self.result(command),
-            Command::ListSessionDetails { .. } => {
+            Command::ListSessionDetails { after, .. } => {
+                let details = self.session_details();
+                let version = self.note_details(&details);
                 let mut value = super::answer(command, Ok(()));
-                value["details"] = json!(self.session_details());
+                value["detailsVersion"] = json!(version);
+                if *after != Some(version) {
+                    value["details"] = json!(details);
+                }
                 self.emit(value);
             }
             Command::SuggestBranch { .. } => {
@@ -174,7 +182,7 @@ impl Runtime {
             Command::RenameSession { .. } => self.rename(command)?,
             Command::Input { .. } => self.send_input(command)?,
             Command::ChangeAgent { .. } => self.change_agent(command)?,
-            Command::Picture { .. } => self.paste_picture(command)?,
+            Command::Picture { .. } | Command::Files { .. } => self.paste(command)?,
             #[cfg(feature = "host")]
             Command::Message { .. } => self.send_message(command)?,
             #[cfg(not(feature = "host"))]
@@ -184,7 +192,7 @@ impl Runtime {
                 )));
             }
             Command::Read { .. } => self.read(command)?,
-            Command::CanvasAsk { .. } => self.ask_canvas(command)?,
+            Command::CanvasAsk { .. } | Command::CanvasAttach { .. } => self.ask_canvas(command)?,
             #[cfg(feature = "host")]
             Command::BrowserStatus { .. }
             | Command::BrowserCopy { .. }
@@ -216,7 +224,10 @@ impl Runtime {
             Command::DocumentSend { .. } => self.send_to_document(command)?,
             Command::DocumentClose { .. } => self.close_document(command)?,
             Command::ChatSend { .. } => self.send_to_chat(command)?,
-            Command::NotesSend { frame, .. } => self.notes_send(frame),
+            Command::ChatPicture { .. } => self.fetch_picture(command)?,
+            Command::NotesSend {
+                notebook, frame, ..
+            } => self.notes_send(*notebook, frame),
             #[cfg(feature = "host")]
             Command::CanvasShow { .. }
             | Command::CanvasBrowse { .. }
@@ -245,6 +256,7 @@ impl Runtime {
             Command::RetryConnection { .. } => {
                 self.network.retry_now();
                 self.retry_views_now();
+                self.dosi_retry_now();
                 self.result(command);
             }
             Command::Lifecycle {
@@ -260,11 +272,13 @@ impl Runtime {
                 }
                 self.network.resume();
                 self.retry_views_now();
+                self.dosi_retry_now();
                 self.result(command);
             }
             Command::NetworkChanged { .. } => {
                 self.network.network_changed();
                 self.retry_views_now();
+                self.dosi_retry_now();
                 self.result(command);
             }
             #[cfg(feature = "host")]
@@ -280,6 +294,12 @@ impl Runtime {
             #[cfg(not(feature = "host"))]
             Command::Look { .. } => self.result(command),
             command if command.is_dosi() => self.dosi_command(command)?,
+            #[cfg(feature = "talk")]
+            command if command.is_talk() => self.talk_command(command)?,
+            #[cfg(not(feature = "talk"))]
+            command if command.is_talk() => {
+                return Err(Error::Invalid("this build has no talk".to_owned()));
+            }
             Command::SeeProject {
                 project_id,
                 position,
@@ -507,8 +527,6 @@ impl Runtime {
         running.into_iter().map(|(_, folder)| folder).collect()
     }
 
-    /// A session for another computer gets its name here too, so that the command between
-    /// computers always carries one.
     pub(super) fn named<'a>(&self, command: &'a Command) -> Cow<'a, Command> {
         match command {
             Command::CreateSession { name, .. } if name.is_empty() => {
@@ -636,11 +654,14 @@ impl Runtime {
         let read: std::pin::Pin<Box<dyn Future<Output = Result<String>> + Send>> = if *conversation
         {
             #[cfg(feature = "host")]
-            let pictures = matches!(target, super::TerminalTarget::Local(_)).then(|| {
-                crate::terminal::pictures_root(&self.config.data_root).join(id.to_string())
+            let folders = self.local.get(&id).map_or_else(Vec::new, |local| {
+                vec![
+                    local.files.1.clone(),
+                    crate::terminal::pictures_root(&self.config.data_root).join(id.to_string()),
+                ]
             });
             #[cfg(not(feature = "host"))]
-            let pictures = None;
+            let folders = Vec::new();
             let chat = target.document(
                 Uuid::now_v7(),
                 crate::chat::CHAT_PIPE.to_owned(),
@@ -648,7 +669,7 @@ impl Runtime {
                 self.scope.user.clone(),
                 Uuid::now_v7(),
             );
-            Box::pin(read_conversation(chat, pictures))
+            Box::pin(read_conversation(chat, folders))
         } else {
             target.read(*history)
         };
@@ -663,18 +684,27 @@ impl Runtime {
     }
 
     fn ask_canvas(&mut self, command: &Command) -> Result<()> {
-        let Command::CanvasAsk {
-            session_id,
-            request,
-            ..
-        } = command
-        else {
-            return Err(Error::Invalid("expected a canvas request".to_owned()));
+        let id = match command {
+            Command::CanvasAsk { session_id, .. } | Command::CanvasAttach { session_id, .. } => {
+                parse_id(session_id)?
+            }
+            _ => return Err(Error::Invalid("expected a canvas request".to_owned())),
         };
-        let id = parse_id(session_id)?;
         self.reachable(id)?;
         self.job_capacity()?;
-        let answer = self.target(id)?.canvas(request.clone());
+        let target = self.target(id)?;
+        let answer = match command {
+            Command::CanvasAttach { path, page, .. } => {
+                let attached = target.attach(PathBuf::from(path), *page);
+                Box::pin(async move {
+                    attached
+                        .await
+                        .map(|key| crate::canvas::CanvasAnswer::Attached { key })
+                })
+            }
+            Command::CanvasAsk { request, .. } => target.canvas(request.clone()),
+            _ => return Err(Error::Invalid("expected a canvas request".to_owned())),
+        };
         let command = command.clone();
         self.spawn(async move {
             Completion::Canvas {
@@ -908,26 +938,38 @@ impl Runtime {
         Ok(())
     }
 
-    fn paste_picture(&mut self, command: &Command) -> Result<()> {
-        let Command::Picture {
+    fn paste(&mut self, command: &Command) -> Result<()> {
+        let (Command::Picture {
             session_id,
             expected_runtime_incarnation_id,
-            path,
             ..
-        } = command
+        }
+        | Command::Files {
+            session_id,
+            expected_runtime_incarnation_id,
+            ..
+        }) = command
         else {
-            return Err(Error::Invalid("expected a picture".to_owned()));
+            return Err(Error::Invalid("expected a paste".to_owned()));
         };
         let id = parse_id(session_id)?;
         self.check_incarnation(id, parse_id(expected_runtime_incarnation_id)?)?;
         self.reachable(id)?;
         self.job_capacity()?;
         let target = self.target(id)?;
-        let path = path.clone();
         let command = command.clone();
         self.spawn(async move {
-            let result = match crate::terminal::Picture::read(path).await {
-                Ok(picture) => target.paste_picture(picture).await,
+            let paste = match &command {
+                Command::Picture { path, .. } => crate::terminal::Picture::read(path.clone())
+                    .await
+                    .map(crate::terminal::Paste::Picture),
+                Command::Files { paths, .. } => Ok(crate::terminal::Paste::Files(
+                    paths.iter().map(PathBuf::from).collect(),
+                )),
+                _ => Err(Error::Invalid("expected a paste".to_owned())),
+            };
+            let result = match paste {
+                Ok(paste) => target.paste(paste).await,
                 Err(error) => Err(error),
             };
             Completion::Terminal { command, result }
@@ -1039,12 +1081,7 @@ impl Runtime {
             && !self.publishing.contains(&id)
         {
             if let Command::RenameSession { name, .. } = command {
-                self.local
-                    .get_mut(&id)
-                    .ok_or(Error::NotFound)?
-                    .entry
-                    .name
-                    .clone_from(name);
+                self.rename_here(id, name);
             }
             self.publish_catalog();
             self.result(command);
@@ -1065,13 +1102,14 @@ impl Runtime {
             return Err(Error::Invalid("expected a command to run".to_owned()));
         };
         self.job_capacity()?;
-        let (terminal, folder) = self
+        let (terminal, folder, name) = self
             .local
             .get(&id)
             .map(|local| {
                 (
                     local.terminal.clone(),
                     local.entry.working_dir.clone().map(PathBuf::from),
+                    local.entry.name.clone(),
                 )
             })
             .ok_or_else(|| Error::Text(run_on_host()))?;
@@ -1086,19 +1124,20 @@ impl Runtime {
         let command = command.clone();
         self.spawn(async move {
             let result = async {
-                let (line, quiet_settings) = match (line, agent) {
-                    (Some(line), None) => (line, None),
+                let (line, quiet_settings, opens) = match (line, agent) {
+                    (Some(line), None) => (line, None, None),
                     (None, Some(agent)) => {
                         if agent.agent == crate::agents::Agent::Antigravity
                             && let Some((home, notes)) = antigravity_mount
                         {
                             mount_antigravity_plugin(home, notes).await;
                         }
-                        let launch = launcher.line(&agent).await.map_err(Error::Invalid)?;
+                        let launch = launcher.line(&agent, &name).await.map_err(Error::Invalid)?;
                         if let (Some(home), Some(folder)) = (launch.copilot_home, folder) {
                             allow_copilot_link(home, folder).await;
                         }
-                        (launch.line, launch.quiet_settings)
+                        let opens = launch.opens_in.map(crate::agents::Agent::name);
+                        (launch.line, launch.quiet_settings, Some(opens))
                     }
                     _ => {
                         return Err(Error::Invalid(
@@ -1111,10 +1150,11 @@ impl Runtime {
                     None => false,
                 };
                 let ran = terminal.run(line).await;
-                if ran.is_err()
-                    && held
-                    && let Some(settings) = quiet_settings
-                {
+                if ran.is_ok() {
+                    if let Some(opens) = opens {
+                        terminal.chat.opens_in(opens).await;
+                    }
+                } else if held && let Some(settings) = quiet_settings {
                     launcher.release_quiet_hold(id, settings).await;
                 }
                 ran
@@ -1125,8 +1165,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// A close of a terminal on another computer did its work when the list no longer has the
-    /// terminal, even when the end of the terminal came before the host's answer.
     pub(super) fn closed_and_gone(&self, command: &Command) -> bool {
         matches!(command, Command::CloseSession { .. })
             && command
@@ -1192,9 +1230,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Marks a session unread, or read, for the person on all of their devices. Read also ends the
-    /// marks of attention that this device keeps, and tells the host of the person's other computer
-    /// while it is online, so that it ends the one that it keeps.
     fn mark_session(&mut self, command: &Command) -> Result<()> {
         let Command::MarkSession {
             session_id: key,
@@ -1273,8 +1308,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// The checks of a change to the people of a terminal that this computer makes before it asks
-    /// the owner, and again before it runs the change.
     #[cfg_attr(
         not(feature = "host"),
         expect(
@@ -1364,11 +1397,10 @@ impl Runtime {
             return Ok(());
         }
         let like = self.can_start(&command)?;
-        self.begin_creation(command, like, None, None).map(drop)
+        self.begin_creation(command, like, None, None, None, None)
+            .map(drop)
     }
 
-    /// The checks of a new terminal that this computer makes before it asks the owner, and
-    /// again before it starts the terminal.
     #[cfg(feature = "host")]
     pub(super) fn can_start(&self, command: &Command) -> Result<Option<RunningAgent>> {
         let Command::CreateSession { resume, like, .. } = command else {
@@ -1395,7 +1427,6 @@ impl Runtime {
         self.job_capacity()
     }
 
-    /// Whether a terminal of this computer started for this request already.
     #[cfg(feature = "host")]
     pub(super) fn started_by(&self, request: &str) -> bool {
         self.local
@@ -1438,14 +1469,18 @@ impl Runtime {
         like: Option<RunningAgent>,
         screen: Option<PathBuf>,
         quiet_settings: Option<PathBuf>,
+        files: Option<Uuid>,
+        chat: Option<crate::agents::Agent>,
     ) -> Result<Uuid> {
         self.room_for_terminal()?;
         let id = Uuid::now_v7();
+        let files = files.unwrap_or(id);
+        let folder = crate::terminal::files_root(&self.config.data_root).join(files.to_string());
         let config = self.config.clone();
         let changes = self.changes.clone();
         let launcher = Arc::clone(&self.launcher);
         let services = self.services.clone();
-        let chat = self.links.room(id);
+        let room = self.links.room(id, folder.clone());
         let look = self.look.watch();
         self.creating.insert(id, command.clone());
         self.spawn(async move {
@@ -1453,13 +1488,17 @@ impl Runtime {
                 id,
                 config,
                 services,
-                chat,
+                room,
                 look,
                 &launcher,
                 &command,
                 like,
-                screen,
-                quiet_settings,
+                Restored {
+                    screen,
+                    quiet_settings,
+                    chat,
+                },
+                folder,
                 changes,
             )
             .await;
@@ -1638,9 +1677,7 @@ impl Runtime {
         self.backend_command(command, false, None);
     }
 
-    /// A friend request goes to the account that this device found before it asked the owner, so
-    /// that the server does not look up its user name again.
-    pub(super) fn request_friend(&mut self, command: Command, account: String) -> Result<()> {
+    pub(super) fn befriend(&mut self, command: Command, account: String) -> Result<()> {
         self.job_capacity()?;
         self.backend_command(command, true, Some(account));
         Ok(())
@@ -1818,7 +1855,7 @@ impl Runtime {
                     if same_program {
                         local.account_folder = folder;
                     }
-                    let settings = settings.changed(&local.changed);
+                    let settings = local.ran(agent, settings.changed(&local.changed));
                     if !settings.is_empty() {
                         drop(local.terminal.set_settings(group, settings));
                     }
@@ -2036,6 +2073,8 @@ impl Runtime {
                 self.details_answered(&device, result);
             }
             Completion::SessionDetails { .. } => {}
+            Completion::DosiLive { turn, result } if current => self.dosi_watched(&turn, result),
+            Completion::DosiLive { .. } => {}
             Completion::Checkpoint { reply, result } => {
                 drop(reply.send(if current { result } else { Err(Error::Stale) }));
             }
@@ -2082,6 +2121,12 @@ impl Runtime {
                 Err(error) => self.error(&command, &error),
             },
             Completion::ChatMessage { command, .. } => self.error(&command, &Error::Stale),
+            Completion::ChatPicture { commands, file } if current => {
+                self.picture_answered(commands, &file);
+            }
+            Completion::ChatPicture { commands, .. } => {
+                self.picture_answered(commands, &Err(Error::Stale));
+            }
             Completion::Canvas { command, result } if current => match result {
                 Ok(answer) => {
                     #[cfg(feature = "host")]
@@ -2225,6 +2270,9 @@ impl Runtime {
                         saved.id,
                     );
                 }
+                let files = restored
+                    .as_ref()
+                    .map_or(id, |saved| saved.files.unwrap_or(saved.id));
                 let (kept, wanted) = restored.map_or((None, None), |saved| {
                     (
                         saved
@@ -2245,10 +2293,16 @@ impl Runtime {
                         wanted,
                         conversation: super::restore::Conversation::default(),
                         changed: crate::agents::AgentSettings::default(),
+                        runs: None,
                         account_folder: None,
                         marked: tokio::sync::watch::channel(None).0,
                         counted: None,
                         counting: false,
+                        files: (
+                            files,
+                            crate::terminal::files_root(&self.config.data_root)
+                                .join(files.to_string()),
+                        ),
                     },
                 );
                 match unfinished {
@@ -2510,7 +2564,7 @@ impl Runtime {
         #[cfg(feature = "host")]
         if let Some(local) = self.local.get_mut(&id) {
             match command {
-                Command::RenameSession { name, .. } => local.entry.name.clone_from(name),
+                Command::RenameSession { name, .. } => self.rename_here(id, name),
                 Command::ShareSession { user_ids, .. } => {
                     local.entry.shared_with.clone_from(user_ids);
                     local.wanted = None;
@@ -2585,6 +2639,7 @@ async fn start_line(
     command: Option<&String>,
     agent: Option<&AgentStart>,
     prompt: Option<&String>,
+    name: &str,
 ) -> Result<Option<Launch>> {
     let quoted = prompt.map(|prompt| crate::agents::quote(&shell(config), prompt.trim()));
     let Some(agent) = agent else {
@@ -2594,8 +2649,10 @@ async fn start_line(
                 .flatten()
                 .collect::<Vec<_>>()
                 .join(" "),
+            chat: false,
             quiet_settings: None,
             copilot_home: None,
+            opens_in: None,
         }));
     };
     if config.manages_home() && agent.agent == crate::agents::Agent::Antigravity {
@@ -2605,16 +2662,28 @@ async fn start_line(
         )
         .await;
     }
-    let launch = launcher.line(agent).await.map_err(Error::Invalid)?;
-    let flag = agent.agent.prompt_flag().map(str::to_owned);
+    let launch = launcher.line(agent, name).await.map_err(Error::Invalid)?;
+    let line = match &quoted {
+        Some(prompt) if launch.chat => {
+            launch
+                .line
+                .replacen("kodosi acp", &format!("kodosi acp --prompt {prompt}"), 1)
+        }
+        _ => {
+            let flag = agent.agent.prompt_flag().map(str::to_owned);
+            [Some(launch.line), quoted.as_ref().and(flag), quoted]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+    };
     Ok(Some(Launch {
-        line: [Some(launch.line), quoted.as_ref().and(flag), quoted]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" "),
+        line,
+        chat: launch.chat,
         quiet_settings: launch.quiet_settings,
         copilot_home: launch.copilot_home,
+        opens_in: launch.opens_in,
     }))
 }
 
@@ -2649,6 +2718,13 @@ async fn start_folder(
 }
 
 #[cfg(feature = "host")]
+struct Restored {
+    screen: Option<PathBuf>,
+    quiet_settings: Option<PathBuf>,
+    chat: Option<crate::agents::Agent>,
+}
+
+#[cfg(feature = "host")]
 #[expect(clippy::too_many_arguments, reason = "the parts of one new terminal")]
 async fn create_session(
     id: Uuid,
@@ -2659,11 +2735,17 @@ async fn create_session(
     launcher: &Arc<Launcher>,
     command: &Command,
     like: Option<RunningAgent>,
-    screen: Option<PathBuf>,
-    quiet_settings: Option<PathBuf>,
+    restored: Restored,
+    files: PathBuf,
     changes: mpsc::Sender<SessionChange>,
 ) -> Result<StartedSession> {
+    let Restored {
+        screen,
+        quiet_settings,
+        chat: restored_chat,
+    } = restored;
     let Command::CreateSession {
+        name,
         working_dir,
         resume,
         branch,
@@ -2716,6 +2798,7 @@ async fn create_session(
         start.as_ref(),
         agent.as_ref(),
         prompt.as_ref(),
+        name,
     )
     .await?;
     let (program, arguments) = session_program(&config, &directory, resume.as_ref()).await?;
@@ -2735,6 +2818,13 @@ async fn create_session(
             .unwrap_or_default(),
         None => Vec::new(),
     };
+    if let Some(agent) = start
+        .as_ref()
+        .and_then(|start| start.opens_in)
+        .or(restored_chat)
+    {
+        chat.handle.opens_in(Some(agent.name())).await;
+    }
     let terminal = match TerminalSession::spawn(
         id,
         Uuid::now_v7(),
@@ -2748,7 +2838,7 @@ async fn create_session(
         crate::canvas::CanvasHandle::spawn(id, &config.data_root, services),
         chat,
         look,
-        crate::terminal::pictures_root(&config.data_root).join(id.to_string()),
+        files,
         changes,
     )
     .await
@@ -2778,7 +2868,6 @@ async fn create_session(
     })
 }
 
-/// Without the answer in Copilot's file, Copilot asks the person once in the terminal.
 #[cfg(feature = "host")]
 pub(super) async fn allow_copilot_link(home: PathBuf, folder: PathBuf) {
     let allowed =
@@ -2898,12 +2987,9 @@ async fn provider_reply(
     Ok(result)
 }
 
-/// Reads the conversation of a terminal's chat from the first frame of its pipe, which closes
-/// again: the chat's agent gets nothing. `pictures` is the folder of the terminal's pictures when
-/// it runs on this computer.
 async fn read_conversation(
     chat: impl Future<Output = Result<crate::canvas::PipeEnds>>,
-    pictures: Option<PathBuf>,
+    folders: Vec<PathBuf>,
 ) -> Result<String> {
     let mut ends = chat.await?;
     let frame = tokio::time::timeout(CONVERSATION_WAIT, ends.receiver.recv())
@@ -2912,7 +2998,7 @@ async fn read_conversation(
         .ok_or(Error::Stopped)?;
     tokio::task::spawn_blocking(move || match serde_json::from_slice(&frame) {
         Ok(crate::chat::ChatFrame::Snapshot(chat)) => {
-            crate::chat::transcript(&chat, pictures.as_deref())
+            crate::chat::transcript(&chat, &folders)
         }
         _ => None,
     })

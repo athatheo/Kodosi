@@ -53,7 +53,7 @@ struct DeviceSettingsView: View {
                         ForEach(deps.account.orderedDevices) { device in
                             ListRow(device.title,
                                     subtitle: subtitle(device),
-                                    symbol: device.recoveryKey ? .key.fill : DeviceGlyph.symbol(for: device.label),
+                                    symbol: symbol(of: device),
                                     tint: device.deviceId == deps.account.selfDeviceId ? TileTint.orange : TileTint.graphite)
                             {
                                 if deps.account.canRemove(device) {
@@ -74,7 +74,7 @@ struct DeviceSettingsView: View {
                             ListGroup {
                                 ForEach(deps.account.deviceRequests) { request in
                                     ListRow(request.deviceLabel, subtitle: String(localized: "Waiting for approval"),
-                                            symbol: DeviceGlyph.symbol(for: request.deviceLabel), tint: TileTint.graphite)
+                                            symbol: .pair, tint: TileTint.graphite)
                                     {
                                         StatusSign(form: .hand)
                                     }
@@ -94,7 +94,7 @@ struct DeviceSettingsView: View {
                         .padding(.leading, 16).padding(.trailing, 6).frame(height: 46)
                         .raisedCapsule()
                         HStack(spacing: 8) {
-                            Image(icon: .install).font(scaled: 13, weight: .semibold)
+                            Image(icon: .pair).font(scaled: 13, weight: .semibold)
                                 .foregroundStyle(theme.colors.inkFaint)
                             TextField(
                                 "Code shown on the other device",
@@ -168,7 +168,7 @@ struct DeviceSettingsView: View {
             Button("Approve") { deps.account.confirmApproval() }
                 .accessibilityIdentifier("settings.devices.confirmApprove")
             Button("Cancel", role: .cancel) { deps.account.finishApproval() }
-        } message: { Text("It can then use all your sessions, projects and friends. Approve it only if you hold that device.") }
+        } message: { Text("It gets all your sessions, projects and friends. Approve it only if you have that device with you.") }
         .confirmationDialog("Make a new recovery key?", isPresented: $replacingRecoveryKey, titleVisibility: .visible) {
             Button("Make a new key") { deps.account.createRecoveryKey() }
         } message: { Text("The recovery key that you have now stops working.") }
@@ -200,6 +200,16 @@ struct DeviceSettingsView: View {
         case "privateFile": deps.account.credentialFolder.map { String(localized: "Kodosi keeps your sign-in in private files in \($0).") }
         default: nil
         }
+    }
+
+    private func symbol(of device: MyDeviceEntry) -> KodosiIcon {
+        if device.recoveryKey {
+            return .key
+        }
+        if device.deviceId == deps.account.selfDeviceId {
+            return .computerMac
+        }
+        return deps.power.computers[device.deviceId].map { .computer($0.system) } ?? .pair
     }
 
     private func subtitle(_ device: MyDeviceEntry) -> String? {

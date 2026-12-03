@@ -4,10 +4,9 @@ import KodosiTerminal
 import KodosiTerminalSessions
 
 extension AppDependencies {
-    /// Pre-computes the new tile's grid so the terminal program launches at its final dimensions.
     func startSize(computer: String?, projectId: String?) -> JSONValue? {
         guard computer == nil, projectId == nil, let room = workbench.tileRoom,
-              let scale = MainWindowLocator.mainWindow()?.backingScaleFactor,
+              let scale = AppWindow.main.window?.backingScaleFactor,
               let cell = terminalCell(scale: scale),
               let grid = Self.startGrid(
                   room: room, tiles: workbench.stageLayout == .grid && workbench.focusedSessionId == nil ? workbench.stagedSessionIds.count + 1 : 1,
@@ -31,8 +30,6 @@ extension AppDependencies {
         }
     }
 
-    /// Persists the most recent cell metrics so the first terminal opened after launch can
-    /// estimate its grid before any Ghostty viewport is on screen.
     private func terminalCell(scale: CGFloat) -> DesktopSettings.TerminalCell? {
         if let live = terminalManager.viewportOnScreen {
             let cell = DesktopSettings.TerminalCell(width: live.cellWidthPixels, height: live.cellHeightPixels, scale: scale)

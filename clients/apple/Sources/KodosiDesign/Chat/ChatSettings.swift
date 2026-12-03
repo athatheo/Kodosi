@@ -1,7 +1,6 @@
 import KodosiBridge
 import SwiftUI
 
-/// The key among the composer's facts that opens the agent's own settings, which `/config` also opens.
 struct ChatSettingsKey: View {
     let chat: SessionChat
     @Binding var open: Bool
@@ -26,13 +25,10 @@ struct ChatSettingsKey: View {
     }
 }
 
-/// The agent's own settings, as its settings view in the terminal lists them. The agent checks
-/// and saves each change, and says why when it does not take one.
 struct ChatSettings: View {
     @Environment(\.theme) private var theme
     let chat: SessionChat
     @State private var finding = ""
-    /// The key of the choice whose list of options is open; one list shows at a time.
     @State private var choosing: String?
 
     private var shown: [ChatSetting] {
@@ -102,8 +98,6 @@ struct ChatSettings: View {
     }
 }
 
-/// A setting as one row: its name with its control at the end, and what it does under them. A
-/// choice has a picker key, which opens the list of its options.
 private struct ChatSettingRow: View {
     @Environment(\.theme) private var theme
     let setting: ChatSetting
@@ -178,8 +172,6 @@ private struct ChatSettingRow: View {
         }
     }
 
-    /// The key of a choice, as the pickers of the app's own settings: the value in use, which opens
-    /// the list of the options.
     private var picker: some View {
         #if os(macOS)
             Button { choosing.toggle() } label: { pickerFace }
@@ -196,7 +188,7 @@ private struct ChatSettingRow: View {
                 }
         #else
             Menu {
-                Picker(selection: Binding(get: { setting.value }, set: set)) {
+                Picker(selection: Binding(get: { setting.value }, set: { set($0) })) {
                     ForEach(setting.options, id: \.self) { option in
                         Text(verbatim: option).tag(option)
                     }
@@ -223,8 +215,6 @@ private struct ChatSettingRow: View {
 }
 
 #if os(macOS)
-    /// The options of a choice, which the arrow keys go through and Return takes. Escape closes the
-    /// list alone and leaves the settings open.
     private struct ChatSettingOptions: View {
         let setting: ChatSetting
         let pick: (String) -> Void

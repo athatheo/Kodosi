@@ -38,7 +38,7 @@ Row {
         return section === "browser" ? qsTr("Browser") : section === "screen" ? qsTr("Screen") : qsTr("Files");
     }
     function icon(section: string): string {
-        return section === "browser" ? "browser-a" : section === "screen" ? "display" : "copy";
+        return section === "browser" ? "browser-a" : section === "screen" ? "display" : "stack";
     }
     function tell(section: string, words: string): void {
         toldSection = section;
@@ -244,8 +244,7 @@ Row {
 
             property var choices: []
 
-            // Snapshot closed sections when opening; removing a clicked menu item mid-trigger
-            // prevents QML Menu from closing cleanly.
+            // QML Menu does not close cleanly if a clicked item disappears mid-trigger, so the menu shows a snapshot.
             onAboutToShow: choices = root.closed
             Instantiator {
                 model: openMenu.choices

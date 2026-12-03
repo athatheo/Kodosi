@@ -5,12 +5,8 @@ use std::{
 
 use tokio::time::Instant;
 
-/// Lets a take-back that the server did not get go out again.
 const ASK_AGAIN: Duration = Duration::from_secs(10);
 
-/// The sessions or project chats that the person marked unread on any of their devices,
-/// as the server lists them. A look of this device takes a mark back, except a look that went on
-/// when the mark came, so that what the person marks while they look at it stays unread.
 #[derive(Default)]
 pub(super) struct UnreadMarks {
     marked: BTreeSet<String>,
@@ -35,8 +31,6 @@ impl UnreadMarks {
         self.asked.retain(|id, _| self.marked.contains(id));
     }
 
-    /// The person marks `id` again on this device: an earlier take-back no longer counts, and the
-    /// look that goes on holds the mark even when the next listing has it already.
     pub(super) fn marking(&mut self, id: &str, looked: bool) {
         self.asked.remove(id);
         if looked {
@@ -44,8 +38,6 @@ impl UnreadMarks {
         }
     }
 
-    /// The server took the mark back. A later listing that has it again brings a new mark, which
-    /// a look that goes on then holds.
     pub(super) fn taken_back(&mut self, id: &str) -> bool {
         self.asked.remove(id);
         self.held.remove(id);

@@ -1,15 +1,24 @@
+import CoreGraphics
 import Foundation
+import KodosiKit
 import Observation
 import os
 
 @MainActor
 @Observable
 public final class SessionChat {
+    public static let mostFiles = Int(KODOSI_MESSAGE_MAX_FILES)
+    public static let mostBytes = Int(KODOSI_MESSAGE_MAX_BYTES)
+
+    public enum Refusal: Equatable, Sendable {
+        case unreadable
+        case full
+        case said(String)
+    }
+
     public private(set) var chat: ChatSnapshot?
-    /// True once the pipe is open and the initial snapshot has been received.
     public private(set) var linked = false
     public private(set) var failure: String?
-    /// Locally submitted answers by ask ID, until their ask is gone or a fresh snapshot arrives.
     public private(set) var answers: [String: ChatAnswer] = [:]
     public var draft = "" {
         didSet {
@@ -19,34 +28,31 @@ public final class SessionChat {
         }
     }
 
-    /// Counts the words that came into the draft from outside its field, which then takes the focus.
     public var drafted = 0
-    /// The pictures that go with the next message.
     public private(set) var pictures: [ChatDraftPicture] = [] {
         didSet {
             draftMessage = nil
         }
     }
 
-    /// The pictures that get ready for the next message, which Send waits for.
+    public private(set) var files: [ChatDraftFile] = [] {
+        didSet {
+            draftMessage = nil
+        }
+    }
+
     public private(set) var preparing = 0
-    /// The runtime does not have the message that the person sent yet.
     public private(set) var sending = false
-    /// Why the last picture that the person added did not join them, or the message did not go.
-    public private(set) var refusal: ChatDraftPicture.Refusal?
+    public private(set) var refusal: Refusal?
 
     @ObservationIgnored private let store: CanvasStore
     @ObservationIgnored let session: String
     @ObservationIgnored private var link: DocumentLink?
     @ObservationIgnored private var watchers = 0
-    /// Ignores incremental updates until the host sends a full snapshot after each pipe open.
     @ObservationIgnored private var awaitsSnapshot = true
-    /// The picture that got ready last. One picture gets ready at a time, in the order that the
-    /// person gave them, so that a few large photos never take much memory at once.
     @ObservationIgnored private var readying: Task<Void, Never>?
-    /// The id of the message that the draft makes. It stays while the person sends the same draft
-    /// again, so that a chat that took the message already takes it once.
     @ObservationIgnored private var draftMessage: String?
+    @ObservationIgnored private let pictureLoads = ChatPictureLoads()
 
     init(store: CanvasStore, session: String) {
         self.store = store
@@ -81,12 +87,10 @@ public final class SessionChat {
         chat?.settings ?? []
     }
 
-    /// The agents of other terminals that this terminal's agent can reach, in the order to show.
     public var peers: [ChatPeer] {
         chat?.peers ?? []
     }
 
-    /// The control of the chat that a draft of only a command's name opens in place of sending it.
     public func control(of draft: String) -> ChatControl? {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.hasPrefix("/") else { return nil }
@@ -137,7 +141,6 @@ public final class SessionChat {
     private func connect() async {
         let link = store.chatLink(of: session)
         self.link = link
-        // Safe because `CanvasStore` delivers chat pipe events on the main actor.
         link.onFrame = { [weak self] frame in
             MainActor.assumeIsolated { self?.receive(frame) }
         }
@@ -170,9 +173,6 @@ public final class SessionChat {
         }
     }
 
-    /// Submitting text while a prompt is pending denies the prompt with that text as feedback so
-    /// the agent adjusts and continues; the pictures wait for the next message. A message waits for
-    /// its pictures to get ready, and keeps its words and pictures until the runtime has it.
     @discardableResult
     public func submit() -> Bool {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -183,9 +183,10 @@ public final class SessionChat {
             answer(question, .deny(text))
             return true
         }
-        guard !text.isEmpty || !pictures.isEmpty, preparing == 0, !sending, let link else { return false }
+        guard !text.isEmpty || !pictures.isEmpty || !files.isEmpty, preparing == 0, !sending, let link else { return false }
         let typed = draft
-        let sent = pictures
+        let sentPictures = pictures
+        let sentFiles = files
         let message = draftMessage ?? UUIDv7.generate()
         draftMessage = message
         sending = true
@@ -193,14 +194,16 @@ public final class SessionChat {
         Task {
             defer { sending = false }
             do {
-                try await link.sendMessage(message, text, pictures: sent.map(\.data))
+                try await link.sendMessage(message, text, pictures: sentPictures.map(\.data), files: sentFiles.map(\.url))
                 if draft.hasPrefix(typed) {
                     draft = String(draft.dropFirst(typed.count).drop(while: \.isWhitespace))
                 }
-                pictures.removeAll { picture in sent.contains(picture) }
+                pictures.removeAll { picture in sentPictures.contains(picture) }
+                files.removeAll { file in sentFiles.contains(file) }
+                ChatDraftFile.discard(sentFiles)
                 draftMessage = nil
             } catch {
-                refusal = .unsent(error.localizedDescription)
+                refusal = .said(error.localizedDescription)
             }
         }
         return true
@@ -213,10 +216,48 @@ public final class SessionChat {
         drafted += 1
     }
 
-    /// Adds the picture that `load` gives to the next message once it is ready for an agent, if the
-    /// message still takes it then. `load` gives `nil` for a picture that cannot be read.
-    public func attach(_ load: @escaping @Sendable @concurrent () async throws -> Data?) {
-        guard pictures.count + preparing < ChatDraftPicture.most else {
+    public func attach(_ load: @escaping () async throws -> Data?) {
+        prepare {
+            let data = try? await load()
+            return { await ChatDraftPicture.ready(data).map(Attached.picture) ?? .refused(.unreadable) }
+        }
+    }
+
+    public func attach(file load: @escaping () async throws -> URL, copied: Bool) {
+        prepare {
+            let file: URL
+            do {
+                file = try await load()
+            } catch {
+                let words = error.localizedDescription
+                return { .refused(.said(words)) }
+            }
+            return {
+                if let picture = await ChatDraftPicture.ready(file: file) {
+                    if copied {
+                        FileCopy.remove([file])
+                    }
+                    return .picture(picture)
+                }
+                if let ready = await ChatDraftFile.read(file, copied: copied) {
+                    return .file(ready)
+                }
+                if copied {
+                    FileCopy.remove([file])
+                }
+                return .refused(.said(String(localized: "Kodosi cannot read this file.", bundle: .module)))
+            }
+        }
+    }
+
+    private enum Attached {
+        case picture(ChatDraftPicture)
+        case file(ChatDraftFile)
+        case refused(Refusal)
+    }
+
+    private func prepare(_ load: @escaping () async -> () async -> Attached) {
+        guard pictures.count + files.count + preparing < Self.mostFiles else {
             refusal = .full
             return
         }
@@ -224,27 +265,73 @@ public final class SessionChat {
         refusal = nil
         let earlier = readying
         readying = Task {
-            let data = try? await load()
+            let ready = await load()
             await earlier?.value
-            let ready = await ChatDraftPicture.ready(data)
+            let attached = await ready()
             preparing -= 1
-            guard let ready else {
-                refusal = .unreadable
-                return
-            }
-            guard pictures.count < ChatDraftPicture.most,
-                  pictures.reduce(ready.data.count, { $0 + $1.data.count }) <= ChatDraftPicture.mostBytes
-            else {
+            let bytes = pictures.reduce(0) { $0 + $1.data.count } + files.reduce(0) { $0 + $1.bytes }
+            switch attached {
+            case let .picture(picture) where pictures.count + files.count < Self.mostFiles && bytes + picture.data.count <= Self.mostBytes:
+                pictures.append(picture)
+            case let .file(file) where pictures.count + files.count < Self.mostFiles && bytes + file.bytes <= Self.mostBytes:
+                files.append(file)
+            case let .file(file):
+                ChatDraftFile.discard([file])
                 refusal = .full
-                return
+            case .picture:
+                refusal = .full
+            case let .refused(why):
+                refusal = why
             }
-            pictures.append(ready)
         }
     }
 
     public func remove(_ picture: ChatDraftPicture) {
         pictures.removeAll { $0.id == picture.id }
         refusal = nil
+    }
+
+    public func remove(_ file: ChatDraftFile) {
+        files.removeAll { $0.id == file.id }
+        ChatDraftFile.discard([file])
+        refusal = nil
+    }
+
+    public func picture(_ picture: ChatPicture, small: Bool, filling pixels: CGSize? = nil) async -> CGImage? {
+        guard !picture.name.isEmpty else { return nil }
+        let key = ChatPictureLoads.Key(name: picture.name, small: small)
+        if let kept = ChatPictureLoads.kept(key), kept.fills(pixels) {
+            return kept.image
+        }
+        for _ in 0 ..< 2 {
+            guard let file = await pictureLoads.file(key, fetch: { [weak self] in await self?.fetchFile(key) }) else { return nil }
+            if let decoded = await ChatPictureLoads.decode(file, filling: pixels) {
+                ChatPictureLoads.keep(decoded, as: key)
+                return decoded.image
+            }
+        }
+        return nil
+    }
+
+    public func keptPicture(_ picture: ChatPicture, small: Bool) -> CGImage? {
+        ChatPictureLoads.kept(ChatPictureLoads.Key(name: picture.name, small: small))?.image
+    }
+
+    public func pictureFile(_ picture: ChatPicture) async throws -> URL {
+        guard let link else { throw RuntimeError.unavailable }
+        return try await link.picture(picture.name, small: false)
+    }
+
+    private func fetchFile(_ key: ChatPictureLoads.Key) async -> URL? {
+        guard let link else { return nil }
+        do {
+            return try await link.picture(key.name, small: key.small)
+        } catch is CancellationError {
+            return nil
+        } catch {
+            Logger.app.debug("A picture of a chat did not come: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
     }
 
     public func answer(_ ask: ChatAsk, _ answer: ChatAnswer) {
@@ -257,7 +344,6 @@ public final class SessionChat {
         request(.unqueue(queued.id))
     }
 
-    /// Asks the agent to go on with the work of `peer`'s agent, which gets no message.
     public func handOff(_ peer: ChatPeer) {
         guard canWrite else { return }
         request(.handOff(terminal: peer.terminal))
@@ -267,13 +353,10 @@ public final class SessionChat {
         request(.stop)
     }
 
-    /// Asks the agent for its own settings, which arrive in `settings`.
     public func askSettings() {
         request(.settings)
     }
 
-    /// Changes one of the agent's settings to `value`, in the words of `ChatSetting.value`. The
-    /// change shows at once; the host's next update keeps it or puts the setting back.
     public func set(_ setting: ChatSetting, to value: String) {
         if var chat, let index = chat.settings.firstIndex(where: { $0.key == setting.key }) {
             chat.settings[index].value = value
@@ -303,8 +386,6 @@ public final class SessionChat {
         case let .snapshot(snapshot):
             awaitsSnapshot = false
             chat = snapshot
-            // Clear pending answers: accepted answers already removed their ask on the host, while
-            // any ask still present in the snapshot was never answered (e.g. lost during a drop).
             answers = [:]
             linked = true
             failure = nil
@@ -325,7 +406,6 @@ public final class SessionChat {
         }
     }
 
-    /// Reopens the pipe to force a fresh snapshot after a decode error or revision gap.
     private func renew() {
         guard let link else { return }
         awaitsSnapshot = true

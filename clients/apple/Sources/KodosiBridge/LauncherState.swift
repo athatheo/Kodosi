@@ -79,8 +79,6 @@ public final class LauncherState {
         usage[AccountUsage.key(agent, account)]
     }
 
-    /// True only during the initial usage fetch, which can take several seconds while the host
-    /// queries each provider CLI.
     public var loadingUsage: Bool {
         readingUsage && !usageRead
     }
@@ -128,6 +126,15 @@ public final class LauncherState {
                 Logger.app.warning("Launch choice not kept: \(error.localizedDescription, privacy: .public)")
             }
         }
+    }
+
+    public func answerView(chat: Bool, always: Bool, for plan: LaunchPlan) -> AgentStart? {
+        if always {
+            choose(.view(chat: chat))
+        }
+        var start = plan.start
+        start?.chat = chat
+        return start
     }
 
     public func addAccount(_ agent: String, name: String) async throws -> AgentAccount {

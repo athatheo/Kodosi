@@ -33,8 +33,6 @@ install_tool() {
     if [[ -x $root/$program ]] && [[ $("$root/$program" "$asks") == *"$version" ]]; then
         return 0
     fi
-    # Linked worktrees share these tools, so installs take turns under a lock that ends with its
-    # process; the locked run checks every tool again.
     if [[ -z ${KODOSI_APPLE_TOOLS_LOCKED:-} ]]; then
         mkdir -p "$TOOLS"
         KODOSI_APPLE_TOOLS_LOCKED=1 exec python3 ../../scripts/worktree.py lock "$TOOLS/.install.lock" "$script"
@@ -60,6 +58,5 @@ install_tool() {
 
 install_tool swiftlint "$SWIFTLINT_VERSION" "$SWIFTLINT_URL" "$SWIFTLINT_SHA256" swiftlint version
 install_tool swiftformat "$SWIFTFORMAT_VERSION" "$SWIFTFORMAT_URL" "$SWIFTFORMAT_SHA256" swiftformat --version
-# Keep bin/xcodegen under its extracted root: XcodeGen loads setting presets from ../share and
-# silently omits base build settings if they are missing.
+# XcodeGen reads its setting presets from ../share and silently omits base settings without them.
 install_tool xcodegen "$XCODEGEN_VERSION" "$XCODEGEN_URL" "$XCODEGEN_SHA256" bin/xcodegen --version

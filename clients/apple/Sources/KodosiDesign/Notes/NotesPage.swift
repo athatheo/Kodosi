@@ -7,8 +7,6 @@ import KodosiBridge
 import SwiftUI
 import WebKit
 
-/// Hosts the bundled page of My notes in a sandboxed WebView that talks only with the person's
-/// notebook.
 @MainActor
 @Observable
 final class NotesPage {
@@ -23,12 +21,19 @@ final class NotesPage {
         case rescale(Double)
     }
 
+    // A page in a window of its own stays until the person closes the window.
+    #if os(macOS)
+        private static let lowers = false
+    #else
+        private static let lowers = true
+    #endif
+
     private static let boot = """
     window.notesHost = window.notesView.hosted(
       {
-        frame, theme, language, scale,
+        theme, language, scale,
         ready: () => webkit.messageHandlers.ready.postMessage(true),
-        close: () => webkit.messageHandlers.close.postMessage(true),
+        close: lowers ? () => webkit.messageHandlers.close.postMessage(true) : undefined,
         copy: (text) => webkit.messageHandlers.copy.postMessage(text),
       },
       (frame) => webkit.messageHandlers.notes.postMessage(frame),
@@ -36,7 +41,6 @@ final class NotesPage {
     """
 
     @ObservationIgnored let page: WebPage
-    @ObservationIgnored let frame: MyNotes.Frame
     @ObservationIgnored private let messages = NotesMessages()
     @ObservationIgnored private let scripts: WKUserContentController
     @ObservationIgnored private let pause = ReloadPause()
@@ -45,11 +49,9 @@ final class NotesPage {
     @ObservationIgnored private var calls: AsyncStream<Call>.Continuation?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var booted = false
-    /// The page takes keys and presses.
     private(set) var ready = false
 
-    init(frame: MyNotes.Frame, look: [String: String], scale: Double, post: @escaping (String) -> Void, close: @escaping () -> Void) {
-        self.frame = frame
+    init(look: [String: String], scale: Double, post: @escaping (String) -> Void, close: @escaping () -> Void) {
         self.look = look
         self.scale = scale
         var configuration = WebPage.Configuration()
@@ -76,8 +78,6 @@ final class NotesPage {
         ]
     }
 
-    /// WebKit retains `WKUserContentController` and its script message handlers past `WebPage`
-    /// teardown unless explicitly removed.
     isolated deinit {
         scripts.removeAllScriptMessageHandlers()
     }
@@ -98,7 +98,6 @@ final class NotesPage {
         ask(.hide)
     }
 
-    /// Answers of the notebook to this page may be lost, so the page asks for the notebook again.
     func reopen() {
         if pause.watched {
             ask(.reopen)
@@ -124,15 +123,12 @@ final class NotesPage {
         calls = nil
     }
 
-    /// A page that has not started yet has nothing to call. It starts with the look and the scale
-    /// of that moment, and comes into sight then.
     private func ask(_ call: Call) {
         if booted {
             calls?.yield(call)
         }
     }
 
-    /// Consumed sequentially from one `AsyncStream` so the calls reach JS in order.
     private func make(_ call: Call) async {
         switch call {
         case let .deliver(frame):
@@ -142,7 +138,7 @@ final class NotesPage {
         case .hide:
             _ = try? await page.callJavaScript("notesHost.hide()", contentWorld: .page)
         case .reopen:
-            _ = try? await page.callJavaScript("notesHost.hide(); notesHost.show()", contentWorld: .page)
+            _ = try? await page.callJavaScript("notesHost.reopen()", contentWorld: .page)
         case let .restyle(look):
             _ = try? await page.callJavaScript("notesHost.restyle(look)", arguments: ["look": look], contentWorld: .page)
         case let .rescale(scale):
@@ -150,7 +146,6 @@ final class NotesPage {
         }
     }
 
-    /// Reloads the page if the OS terminates the WebKit process (common on iOS).
     private func stayOpen() async {
         let start = URL(string: "\(Self.scheme)://view/index.html")!
         var failures = 0
@@ -159,7 +154,7 @@ final class NotesPage {
                 for try await _ in page.load(URLRequest(url: start)) {}
                 _ = try await page.callJavaScript(
                     Self.boot,
-                    arguments: ["frame": frame.rawValue, "theme": look, "language": AppLanguage.current, "scale": scale],
+                    arguments: ["theme": look, "language": AppLanguage.current, "scale": scale, "lowers": Self.lowers],
                     contentWorld: .page,
                 )
             } catch {
@@ -227,8 +222,6 @@ private struct NotesNavigation: WebPage.NavigationDeciding {
 
 #if os(macOS)
     extension NSView {
-        /// `WebPage` keeps its web view to itself, so the page of My notes is found in the window
-        /// by what it shows.
         var notesWebView: WKWebView? {
             if let view = self as? WKWebView, view.url?.scheme == NotesPage.scheme {
                 return view

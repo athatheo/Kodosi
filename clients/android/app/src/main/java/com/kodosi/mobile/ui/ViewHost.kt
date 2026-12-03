@@ -32,11 +32,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/**
- * Hosts the web page of a library's view, loaded from the app's assets. The page for `name` defines
- * `<name>View.hosted`, which returns the `<name>Host` that the app calls, and it sends messages to the app through
- * `<name>Native`.
- */
 @SuppressLint("SetJavaScriptEnabled")
 internal abstract class ViewHost(
     context: Context,
@@ -74,7 +69,6 @@ internal abstract class ViewHost(
         web.loadUrl(start)
     }
 
-    /** The members of this view's options other than the theme and the language, as JavaScript source. */
     protected abstract fun options(): String
 
     protected abstract fun receive(message: JsonObject)
@@ -205,7 +199,7 @@ internal abstract class ViewHost(
             "lifted" to colors.lifted.hex(), "well" to colors.well.hex(), "ink" to colors.ink.hex(),
             "ink-soft" to colors.inkMuted.hex(), "ink-faint" to colors.inkFaint.hex(), "line" to colors.hairline.hex(),
             "accent" to colors.accentStrong.hex(), "scheme" to if (colors.isDark) "dark" else "light",
-            "motion" to if (reducedMotion) "reduce" else "full"
+            "motion" to if (reducedMotion) "reduce" else "full", "paper" to if (colors.paper) "on" else "off"
         )
         if (next != theme) call("restyle($next)")
         theme = next

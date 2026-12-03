@@ -63,7 +63,6 @@ import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
 import kotlin.math.ceil
 
-/** The agent's slash commands that start as a person types after a slash, then the ones that hold the typed letters. */
 internal object ChatCommandMatch {
     fun commands(commands: List<ChatCommand>, draft: String): List<ChatCommand> {
         if (!draft.startsWith("/") || draft.any { it.isWhitespace() }) return emptyList()
@@ -76,7 +75,6 @@ internal object ChatCommandMatch {
 
 private val CommandRow = 40.dp
 
-/** The commands that fit the draft, above the composer, as the agent's own menu shows them in its terminal. */
 @Composable
 internal fun ChatCommandList(
     commands: List<ChatCommand>,
@@ -135,28 +133,18 @@ internal fun NeedsTerminalView(modifier: Modifier = Modifier) {
     }
 }
 
-/** How much of the facts shows in the room that they have. */
 internal enum class FactsForm {
-    /** Each fact with its words. */
     WHOLE,
 
-    /** The numbers without their words, and the mode as its sign. */
     SHORT,
 
-    /** As short, with a long name of the model cut. */
     TIGHT,
 
-    /** The meters without their numbers, and of the model's name what fits. */
     LEAST
 }
 
-/** The words of the facts in the composer. */
 internal val FactWords = KodosiType.footnote.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
 
-/**
- * The agent's model with its effort and its permission mode. Where the person may change them, it is
- * a key that opens the agent's part of the terminal's actions, which `/model` also opens.
- */
 @Composable
 internal fun ChatModelKey(
     name: String,
@@ -183,10 +171,6 @@ internal fun ChatModelKey(
     }
 }
 
-/**
- * A fact in the composer: quiet words on the composer's own face. With [onClick] it is a key, which
- * rises under a press and while what it opens shows.
- */
 @Composable
 internal fun FactKey(
     onClick: (() -> Unit)?,
@@ -258,7 +242,6 @@ private fun RowScope.ModelFace(name: String, effort: String?, levels: List<Strin
     }
 }
 
-/** The permission mode of the agent: its symbol and, where there is room, its word. */
 @Composable
 internal fun ChatModeLabel(mode: ChatMode, named: Boolean, style: TextStyle, modifier: Modifier = Modifier) {
     val words = ChatWords.mode(mode)
@@ -272,10 +255,6 @@ internal fun ChatModeLabel(mode: ChatMode, named: Boolean, style: TextStyle, mod
     }
 }
 
-/**
- * The context and the nearest limit of the agent's plan as two meters, which open all that the agent
- * reports of its use.
- */
 @Composable
 internal fun ChatUsageKey(facts: ChatFacts, form: FactsForm, open: Boolean, setOpen: (Boolean) -> Unit, menu: Boolean) {
     val words = stringResource(R.string.chat_usage)
@@ -313,14 +292,15 @@ internal fun ChatUsageKey(facts: ChatFacts, form: FactsForm, open: Boolean, setO
                 )
             }
             if (facts.context == null && facts.limits.isEmpty()) {
-                facts.cost?.let { Text(ChatWords.cost(it), style = FactWords, maxLines = 1) }
+                val shown = facts.cost?.takeIf { it > 0 }?.let { ChatWords.cost(it) }
+                    ?: facts.credits?.let { stringResource(R.string.chat_credits, ChatWords.credits(it.used)) }
+                shown?.let { Text(it, style = FactWords, maxLines = 1) }
             }
         }
         if (menu) KodosiMenu(open, { setOpen(false) }) { ChatUsage(facts) }
     }
 }
 
-/** A ring that fills with the use and, with [shown], its number, which takes the color of a level that is near or reached. */
 @Composable
 private fun UsageMark(used: Float, level: UsageLevel, shown: String?, spoken: String) {
     Row(
@@ -351,7 +331,6 @@ private fun KeyChevron(open: Boolean) {
     )
 }
 
-/** What the agent reports of its use: the limits of its plan with their resets, its context and the cost of the conversation. */
 @Composable
 private fun ChatUsage(facts: ChatFacts) {
     val colors = KodosiTheme.colors
@@ -378,21 +357,41 @@ private fun ChatUsage(facts: ChatFacts) {
                 ChatWords.resetIn(limit)?.let { stringResource(R.string.chat_resets_in, it) }
             )
         }
-        facts.cost?.takeIf { it > 0 }?.let { cost ->
+        facts.credits?.let { credits ->
+            val limit = credits.limit
             UsageLine(
                 {
-                    Box(
-                        Modifier.size(20.dp).border(1.5.dp, colors.inkMuted, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("$", style = KodosiType.caption, color = colors.inkMuted)
+                    val share = credits.share
+                    if (share != null) {
+                        UsageRing(share / 100f, credits.level, Modifier.size(20.dp), stroke = 2.5.dp)
+                    } else {
+                        CircledSign { AppIcon(AppSymbol.COST, Modifier.size(12.dp), tint = colors.inkMuted) }
                     }
                 },
+                stringResource(R.string.chat_credits, ChatWords.credits(credits.used)),
+                if (limit != null) {
+                    stringResource(R.string.chat_credits_limit, ChatWords.credits(limit))
+                } else {
+                    stringResource(R.string.chat_this_conversation)
+                }
+            )
+        }
+        facts.cost?.takeIf { it > 0 }?.let { cost ->
+            UsageLine(
+                { CircledSign { Text("$", style = KodosiType.caption, color = colors.inkMuted) } },
                 stringResource(R.string.chat_this_conversation),
                 ChatWords.cost(cost)
             )
         }
     }
+}
+
+@Composable
+private fun CircledSign(content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(20.dp).border(1.5.dp, KodosiTheme.colors.inkMuted, CircleShape),
+        contentAlignment = Alignment.Center
+    ) { content() }
 }
 
 @Composable
@@ -411,7 +410,6 @@ private fun UsageLine(sign: @Composable () -> Unit, title: String, detail: Strin
     }
 }
 
-/** How long until a limit of a plan starts again, in words, rounded up to its two largest units. */
 @Composable
 internal fun ChatWords.resetIn(limit: UsageLimit): String? {
     val resets = limit.resetsAtMs ?: return null
@@ -434,7 +432,6 @@ internal fun ChatWords.resetIn(limit: UsageLimit): String? {
     }
 }
 
-/** A count of tokens in its short form, such as 45K. */
 @Composable
 internal fun ChatWords.tokens(count: Long): String {
     val locale = LocalConfiguration.current.locales[0]

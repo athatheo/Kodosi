@@ -3,14 +3,10 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-/// This Mac's screen on the canvas of its terminals, for its owner's other devices. Kodosi Screen
-/// records and controls it with permissions of its own, which the programs in the terminals do
-/// not get.
 struct ScreenSharingGroup: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @State private var sharing: ScreenSharing?
-    /// Where the switch went, while this Mac answers, which waits for Kodosi Screen to start.
     @State private var turning: Bool?
     @State private var problem: String?
 
@@ -20,12 +16,9 @@ struct ScreenSharingGroup: View {
 
     private var footer: LocalizedStringKey {
         guard allowed else {
-            return "Your phone and your other computers can show this Mac's screen on the canvas of its sessions."
+            return "Your phone and other computers can show this Mac's screen on the canvas."
         }
-        return """
-        A separate part of Kodosi records and controls this Mac for them, so the programs in your terminals do not get these \
-        permissions. While someone watches, the menu bar says who, with a button to stop.
-        """
+        return "Programs in your terminals do not get these permissions. The menu bar shows who is watching, with a button to stop."
     }
 
     var body: some View {
@@ -37,11 +30,11 @@ struct ScreenSharingGroup: View {
                         .accessibilityIdentifier("settings.screen.share")
                     if allowed {
                         ScreenGrantRow(pane: .screenRecording, title: String(localized: "Screen & System Audio Recording"),
-                                       use: String(localized: "For Kodosi to see this Mac"), symbol: .recording,
+                                       use: String(localized: "Lets Kodosi see this Mac's screen"), symbol: .recording,
                                        tint: TileTint.purple, granted: sharing.access?.screen,
                                        identifier: "settings.screen.screenRecording")
                         ScreenGrantRow(pane: .accessibility, title: PermissionsGroup.deviceControl,
-                                       use: String(localized: "For Kodosi to control this Mac"), symbol: .accessibility,
+                                       use: String(localized: "Lets Kodosi control this Mac"), symbol: .accessibility,
                                        tint: TileTint.teal, granted: sharing.access?.input, identifier: "settings.screen.accessibility")
                     }
                 }
@@ -87,7 +80,6 @@ private struct ScreenGrantRow: View {
     let use: String
     let symbol: KodosiIcon
     let tint: Color
-    /// `nil` while Kodosi Screen has not said.
     let granted: Bool?
     let identifier: String
 

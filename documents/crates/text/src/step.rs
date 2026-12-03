@@ -29,7 +29,6 @@ pub enum Step {
         to: usize,
         mark: Mark,
     },
-    /// Batch restricted to `AddMark` and `RemoveMark` steps.
     MarkSet {
         steps: Vec<Self>,
     },

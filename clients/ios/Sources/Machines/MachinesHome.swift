@@ -2,7 +2,6 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-/// The person's computers. A person with one computer gets its page with no list.
 struct MachinesHome: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -35,7 +34,7 @@ struct MachinesHome: View {
         .overlay {
             if computers.isEmpty {
                 EmptyState(title: "No computer is online", message: "Open Kodosi on one of your computers.") {
-                    IconTile(symbol: .laptop, tint: TileTint.graphite, size: 56)
+                    IconTile(symbol: .machines, tint: TileTint.graphite, size: 56)
                 } actions: {
                     EmptyView()
                 }
@@ -55,9 +54,8 @@ private struct MachineRow: View {
 
     var body: some View {
         let power = model.power.computers[computer.deviceId]
-        let online = model.account.onlineHosts.contains(computer.deviceId)
         NavigationLink(value: ComputerRoute(deviceId: computer.deviceId)) {
-            ListRow(computer.title, subtitle: power?.kind(online: online), symbol: DeviceGlyph.symbol(for: computer.label), tint: TileTint.graphite) {
+            ListRow(computer.title, subtitle: power?.kind, symbol: .computer(power?.system), tint: TileTint.graphite) {
                 if let busy = power?.busy {
                     Text(verbatim: busy.label).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                 } else if power?.canWake == true {

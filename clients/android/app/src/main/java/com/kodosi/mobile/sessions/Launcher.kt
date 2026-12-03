@@ -21,7 +21,6 @@ data class AgentAccount(val name: String, val identity: String? = null)
 @Serializable
 data class AgentInfo(
     val agent: String,
-    val program: String,
     val installed: Boolean,
     val permissions: List<AgentPermissions>,
     val outputs: List<AgentOutput>,
@@ -30,11 +29,27 @@ data class AgentInfo(
     val accounts: List<AgentAccount> = emptyList(),
     val reportsUsage: Boolean = false,
     val fast: Boolean = false,
-    val chat: Boolean = false
+    val chat: Boolean = false,
+    val ownChat: Boolean = false
 )
 
 @Serializable
-data class AgentModel(val id: String, val label: String, val efforts: List<String> = emptyList())
+data class ModelContext(val id: String, val label: String, val costsMore: Boolean = false)
+
+@Serializable
+data class AgentModel(
+    val id: String,
+    val label: String,
+    val efforts: List<String> = emptyList(),
+    val contexts: List<ModelContext> = emptyList()
+)
+
+fun List<AgentModel>.levels(model: String?, efforts: List<String>): List<String> {
+    val chosen = firstOrNull { it.id == model } ?: return efforts
+    return efforts.filter(chosen.efforts::contains)
+}
+
+fun List<AgentModel>.contexts(model: String?): List<ModelContext> = firstOrNull { it.id == model }?.contexts.orEmpty()
 
 @Serializable
 data class AgentPick(
@@ -42,6 +57,7 @@ data class AgentPick(
     val account: String? = null,
     val model: String? = null,
     val effort: String? = null,
+    val context: String? = null,
     val permissions: AgentPermissions? = null,
     val output: AgentOutput? = null,
     val fast: Boolean = false,
@@ -52,6 +68,7 @@ data class AgentPick(
         "account" to account,
         "model" to model,
         "effort" to effort,
+        "context" to context,
         "permissions" to permissions?.let { RuntimeJson.encodeToJsonElement(AgentPermissions.serializer(), it) },
         "output" to output?.let { RuntimeJson.encodeToJsonElement(AgentOutput.serializer(), it) },
         "fast" to fast,
@@ -60,7 +77,7 @@ data class AgentPick(
 }
 
 @Serializable
-private data class AgentChoice(val agent: String?, val picks: List<AgentPick>)
+private data class AgentChoice(val agent: String?, val picks: List<AgentPick>, val viewChosen: Boolean = false)
 
 @Serializable
 data class FolderList(
@@ -88,7 +105,8 @@ data class LauncherState(
     val loaded: Boolean = false,
     val agents: List<AgentInfo> = emptyList(),
     val agent: String? = null,
-    val pick: AgentPick? = null,
+    val picks: List<AgentPick> = emptyList(),
+    val viewChosen: Boolean = false,
     val models: List<AgentModel> = emptyList(),
     val modelsLoaded: Boolean = false,
     val efforts: List<String> = emptyList(),
@@ -98,12 +116,29 @@ data class LauncherState(
     val readingUsage: Boolean = false
 ) {
     val loadingUsage: Boolean get() = readingUsage && !usageRead
+
+    val pick: AgentPick? get() = picks.firstOrNull { it.agent == agent }
+
+    /** The views that the agents with a chat open in, none until the person chose them, when a start still asks. */
+    val views: Set<Boolean>
+        get() = if (viewChosen) {
+            agents.filter { it.chat }.map { info -> picks.firstOrNull { it.agent == info.agent }?.chat == true }.toSet()
+        } else {
+            emptySet()
+        }
+
+    val levels: List<String> get() = models.levels(pick?.model, efforts)
+
+    val contexts: List<ModelContext> get() = models.contexts(pick?.model)
+
+    val contextId: String? get() = pick?.context?.takeIf { id -> contexts.any { it.id == id } }
+
+    val asksForView: Boolean get() = !viewChosen && agents.any { it.agent == agent && it.chat }
 }
 
 class Launcher(private val commands: CommandSink, val computer: String) {
     val state: StateFlow<LauncherState>
         field = MutableStateFlow(LauncherState())
-    private var picks: List<AgentPick> = emptyList()
     private var changes = 0
     private var listed: TimeMark? = null
 
@@ -157,7 +192,6 @@ class Launcher(private val commands: CommandSink, val computer: String) {
         state.update {
             it.copy(
                 agent = agent,
-                pick = picks.firstOrNull { pick -> pick.agent == agent },
                 models = emptyList(),
                 efforts = emptyList(),
                 modelsLoaded = agent == null
@@ -177,8 +211,13 @@ class Launcher(private val commands: CommandSink, val computer: String) {
 
     suspend fun choose(pick: AgentPick) {
         val asOf = ++changes
-        state.update { it.copy(pick = pick) }
-        picks = picks.filter { it.agent != pick.agent } + pick
+        state.update {
+            val saved = it.picks.firstOrNull { saved -> saved.agent == pick.agent }
+            it.copy(
+                picks = it.picks.filter { saved -> saved.agent != pick.agent } + pick,
+                viewChosen = it.viewChosen || pick.chat != (saved?.chat == true)
+            )
+        }
         val choice = commands.request(
             "provider.choose",
             fields(
@@ -189,10 +228,30 @@ class Launcher(private val commands: CommandSink, val computer: String) {
         adopt(choice, asOf)
     }
 
+    suspend fun chooseView(chat: Boolean) {
+        val asOf = ++changes
+        state.update {
+            val chats = it.agents.filter { info -> info.chat }.map { info -> info.agent }
+            it.copy(
+                picks = it.picks.filter { pick -> pick.agent !in chats } + chats.map { agent ->
+                    (it.picks.firstOrNull { pick -> pick.agent == agent } ?: AgentPick(agent)).copy(chat = chat)
+                },
+                viewChosen = true
+            )
+        }
+        val choice = commands.request(
+            "provider.choose",
+            fields(
+                "computer" to computer,
+                "change" to fields("type" to "view", "chat" to chat)
+            )
+        ).value<AgentChoice>("result")
+        adopt(choice, asOf)
+    }
+
     private fun adopt(choice: AgentChoice, asOf: Int) {
         if (asOf != changes) return
-        picks = choice.picks
-        state.update { it.copy(pick = picks.firstOrNull { pick -> pick.agent == it.agent }) }
+        state.update { it.copy(picks = choice.picks, viewChosen = choice.viewChosen) }
     }
 
     suspend fun folders(path: String? = null): FolderList {
@@ -211,25 +270,24 @@ class Launcher(private val commands: CommandSink, val computer: String) {
         }
     }
 
-    suspend fun start(directory: String?, prompt: String, project: String?): String? {
+    suspend fun start(directory: String?, prompt: String, project: String?, chat: Boolean? = null): String? {
         val current = state.value
         val agent = current.agents.firstOrNull { it.agent == current.agent }
         val pick = current.pick
         val account = agent?.accounts?.firstOrNull { it.name == pick?.account } ?: agent?.accounts?.firstOrNull()
         val model = pick?.model?.takeIf { value -> current.models.any { it.id == value } }
-        val allowed =
-            current.models.firstOrNull { it.id == model }?.efforts?.takeIf { it.isNotEmpty() } ?: current.efforts
-        val effort = pick?.effort?.takeIf(allowed::contains)
+        val effort = pick?.effort?.takeIf(current.levels::contains)
         val plan = agent?.let {
             AgentPick(
                 it.agent,
                 account?.name,
                 model ?: "",
                 effort ?: "",
+                current.contextId ?: "",
                 pick?.permissions?.takeIf(it.permissions::contains) ?: it.defaultPermissions,
                 if (it.outputs.isEmpty()) null else pick?.output?.takeIf(it.outputs::contains) ?: it.defaultOutput,
                 it.fast && pick?.fast == true,
-                it.chat && pick?.chat == true
+                it.chat && (chat ?: (pick?.chat == true))
             ).fields()
         }
         val words = prompt.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').trim()
@@ -246,5 +304,4 @@ class Launcher(private val commands: CommandSink, val computer: String) {
     }
 }
 
-// Each listing asks the computer over the network, so a page that opens again soon shows the agents it has.
 private val RELISTING = 8.seconds

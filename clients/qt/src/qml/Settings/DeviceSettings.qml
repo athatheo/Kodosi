@@ -31,7 +31,7 @@ ColumnLayout {
         Layout.topMargin: 30
         visible: !Models.Account.signedIn
         title: qsTr("Sign in to see your devices")
-        art: IconTile { iconName: "laptop"; tint: KodosiTheme.tileTeal; size: 48 }
+        art: IconTile { iconName: "pair"; tint: KodosiTheme.tileTeal; size: 48 }
 
         KButton {
             variant: KButton.Primary
@@ -49,7 +49,7 @@ ColumnLayout {
             Layout.alignment: Qt.AlignHCenter
             spacing: 14
 
-            IconTile { iconName: "laptop"; tint: "#54433a"; size: 44 }
+            IconTile { iconName: "pair"; tint: "#54433a"; size: 44 }
             Row {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 5
@@ -76,14 +76,14 @@ ColumnLayout {
                     }
                 }
             }
-            IconTile { iconName: "laptop"; tint: KodosiTheme.accent; size: 44 }
+            IconTile { iconName: Models.Devices.computerIcons[""]; tint: KodosiTheme.accent; size: 44 }
         }
         EmptyState {
             Layout.fillWidth: true
-            title: root.waiting ? qsTr("Scan or type this code on a device that you use") : qsTr("Approve this computer")
+            title: root.waiting ? qsTr("Scan or type this code on one of your devices") : qsTr("Approve this computer")
             message: root.waiting ? qsTr("On that device, open Settings and choose Add a device.")
                 : root.resetWaits ? qsTr("This computer can start fresh after %1. Until then, your other devices can stop it. If you still have one of them, approve this computer with it instead, and keep your friends and projects.").arg(root.readyAt())
-                : qsTr("A device that you use must approve this computer one time.")
+                : qsTr("One of your devices must approve this computer once.")
         }
         ScanCode {
             Layout.alignment: Qt.AlignHCenter
@@ -220,7 +220,7 @@ ColumnLayout {
                 readonly property bool self: modelData.deviceId === Models.Devices.selfDeviceId
                 readonly property bool recoveryKey: modelData.recoveryKey === true
 
-                iconName: recoveryKey ? "lock" : "laptop"
+                iconName: recoveryKey ? "key" : Models.Devices.computerIcons[modelData.deviceId] || "pair"
                 tint: self ? KodosiTheme.accent : KodosiTheme.tileTeal
                 title: recoveryKey ? qsTr("Recovery key") : deviceRow.modelData.label
                 subtitle: recoveryKey ? qsTr("Approves a new device when you have no other device") : ""
@@ -230,7 +230,7 @@ ColumnLayout {
                     Accessible.id: objectName
                     Accessible.name: qsTr("Remove…")
                     destructive: true
-                    glyph: "remove"
+                    glyph: "minus-circle"
                     objectName: "panel.settingsView.remove" + "." + deviceRow.modelData.deviceId
                     visible: Models.Devices.localDeviceEnrolled && !deviceRow.self
 
@@ -256,7 +256,7 @@ ColumnLayout {
             delegate: ListRow {
                 required property var modelData
 
-                iconName: "laptop"
+                iconName: "pair"
                 tint: KodosiTheme.tileTeal
                 title: modelData.deviceLabel
                 subtitle: qsTr("Waiting for approval")
@@ -265,7 +265,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "phone"
+            iconName: "qr"
             tint: KodosiTheme.accent
             title: qsTr("A new phone scans a code")
 
@@ -282,7 +282,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "lock"
+            iconName: "pair"
             tint: "#7dbb99"
             title: qsTr("Code")
 
@@ -321,7 +321,7 @@ ColumnLayout {
         footer: qsTr("A recovery key approves a new device when you have no other device.")
 
         ListRow {
-            iconName: "lock"
+            iconName: "key"
             tint: KodosiTheme.tileAmber
             title: qsTr("Recovery key")
 
@@ -472,7 +472,7 @@ ColumnLayout {
 
         PlainLabel {
             color: KodosiTheme.inkMuted
-            text: qsTr("It can then use all your sessions, projects and friends. Approve it only if you hold that device.")
+            text: qsTr("It gets all your sessions, projects and friends. Approve it only if you have that device with you.")
             width: 380
             wrapMode: Text.WordWrap
         }
@@ -576,8 +576,8 @@ ColumnLayout {
             width: 340
             color: KodosiTheme.inkMuted
             text: revoke.removesRecoveryKey ? qsTr("The recovery key stops working. You can make a new one.")
-                : Models.Devices.hasRecoveryKey ? qsTr("It loses your account and the sessions shared with you. If it was lost or stolen, also make a new recovery key.")
-                : qsTr("It loses your account and the sessions shared with you.")
+                : Models.Devices.hasRecoveryKey ? qsTr("It loses access until you approve it again. Kodosi does not undo what it already did. If it was lost or stolen, also make a new recovery key.")
+                : qsTr("It loses access until you approve it again. Kodosi does not undo what it already did.")
             wrapMode: Text.WordWrap
         }
     }

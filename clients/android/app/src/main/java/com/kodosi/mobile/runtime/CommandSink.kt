@@ -9,13 +9,10 @@ import kotlinx.serialization.json.buildJsonObject
 
 open class RuntimeFailure(message: String) : Exception(message)
 
-// Thrown when event overflow drops a pending command's reply.
 class LostAnswer(message: String) : RuntimeFailure(message)
 
-// Thrown when the owner refused the request in the app, or its question expired. It ends without a message.
 class Refused(message: String) : RuntimeFailure(message)
 
-// Called from both the main thread and the dedicated browser executor thread.
 class CommandSink(private val words: Words) {
     enum class Delivery { CALLER, APP }
 
@@ -36,7 +33,6 @@ class CommandSink(private val words: Words) {
         private set
     private val pending = HashMap<String, Pending>()
 
-    // Tracks abandoned request IDs so late replies are swallowed instead of surfacing to the app.
     private val abandoned = ArrayDeque<Abandoned>()
 
     fun setAccount(userId: String?, epoch: Long) {
@@ -73,8 +69,7 @@ class CommandSink(private val words: Words) {
         try {
             val result = send(type, fields + ("requestId" to JsonPrimitive(requestId)))
             if (result != Ffi.OK) throw failure(result)
-            // The runtime answers a chat message itself, as late as the message's pictures take to upload.
-            if (type == "chat.send") return answer.await()
+            if (type in UNTIMED) return answer.await()
             val limit = if (type in MAY_ASK_OWNER) OWNER_ANSWER_TIME + ANSWER_TIME else ANSWER_TIME
             return withTimeoutOrNull(limit) { answer.await() } ?: throw RuntimeFailure(words.unavailable)
         } finally {
@@ -121,16 +116,16 @@ class CommandSink(private val words: Words) {
         const val MAX_PENDING = 64
         const val ANSWER_TIME = 60_000L
 
-        // The runtime may hold these until the owner answers its question in the app. It ends an
-        // unanswered question after five minutes with its own error, which should arrive first.
+        val UNTIMED = setOf("chat.send", "canvas.attach", "chat.picture")
+
         const val OWNER_ANSWER_TIME = 5 * 60_000L
         val MAY_ASK_OWNER = setOf(
             "session.share",
             "session.attachProject",
             "session.create",
             "project.invite",
-            "friends.request.send",
             "friends.request.accept",
+            "friends.befriend",
             "friends.identity.trust",
             "friends.verify"
         )
