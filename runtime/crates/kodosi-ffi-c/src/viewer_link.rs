@@ -48,6 +48,16 @@ impl Link {
         Ok((link, Runner { initial, events }))
     }
 
+    #[cfg(feature = "talk")]
+    pub(super) const fn talk_line(&self) -> &Arc<kodosi_runtime::TalkLine> {
+        self.runtime.talk_line()
+    }
+
+    #[cfg(feature = "talk")]
+    pub(super) fn talk(&self, input: kodosi_runtime::TalkInput) -> Result<(), Error> {
+        self.runtime.talk(input)
+    }
+
     pub(super) fn command(&self, _value: Value, envelope: &CommandEnvelope) -> i32 {
         self.runtime
             .try_send(envelope.clone())

@@ -54,11 +54,21 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Kodosi connects straight to your computer on this network, so that its sessions and shared browser answer at once.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Kodosi listens when you talk in a chat, and turns your words into a message on this device.</string>
+	<string>Kodosi listens when you talk in a chat or with Dosi, and turns your words into text on this device.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>INAlternativeAppNames</key>
+	<array>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Dosi</string>
+		</dict>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>remote-notification</string>
 	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

@@ -48,10 +48,29 @@ interface VideoRuntime {
     fun unwatchVideo(pipe: String)
 }
 
+interface TalkSpeaker {
+    fun sound(wave: Long, sentence: Long, samples: FloatArray)
+
+    fun ended(wave: Long, sentence: Long)
+
+    fun hush(wave: Long)
+}
+
+interface TalkRuntime {
+    var talkSpeaker: TalkSpeaker?
+
+    fun talkHear(samples: FloatArray, count: Int)
+
+    fun talkWords(done: String, pending: String, from: Double, to: Double, settled: Boolean)
+
+    fun talkSounded(sentence: Long, ended: Boolean)
+}
+
 class RuntimeHandle(private val video: VideoSink) :
     RuntimeCallbacks,
     TerminalRuntime,
-    VideoRuntime {
+    VideoRuntime,
+    TalkRuntime {
     sealed interface Start {
         data object Started : Start
 
@@ -64,6 +83,9 @@ class RuntimeHandle(private val video: VideoSink) :
 
     @Volatile
     private var handle = 0L
+
+    @Volatile
+    override var talkSpeaker: TalkSpeaker? = null
     private val links = ConcurrentHashMap<String, TerminalLink>()
     private val faults = RuntimeEventFaults()
 
@@ -167,6 +189,29 @@ class RuntimeHandle(private val video: VideoSink) :
     override fun onVideoMessage(pipe: String, json: ByteArray) = video.message(pipe, json)
 
     override fun onVideoStale(pipe: String, stale: Boolean) = video.stale(pipe, stale)
+
+    override fun talkHear(samples: FloatArray, count: Int) {
+        handle.takeIf { it != 0L }?.let { NativeRuntime.talkHear(it, samples, count) }
+    }
+
+    override fun talkWords(done: String, pending: String, from: Double, to: Double, settled: Boolean) {
+        handle.takeIf { it != 0L }?.let {
+            NativeRuntime.talkWords(it, done.encodeToByteArray(), pending.encodeToByteArray(), from, to, settled)
+        }
+    }
+
+    override fun talkSounded(sentence: Long, ended: Boolean) {
+        handle.takeIf { it != 0L }?.let { NativeRuntime.talkSounded(it, sentence, ended) }
+    }
+
+    override fun onTalkSound(wave: Long, kind: Int, sentence: Long, samples: FloatArray) {
+        val speaker = talkSpeaker ?: return
+        when (kind) {
+            Ffi.TALK_SOUND -> speaker.sound(wave, sentence, samples)
+            Ffi.TALK_SENTENCE_END -> speaker.ended(wave, sentence)
+            Ffi.TALK_HUSH -> speaker.hush(wave)
+        }
+    }
 
     companion object {
         fun setLanguage(language: String) = NativeRuntime.setLanguage(language)

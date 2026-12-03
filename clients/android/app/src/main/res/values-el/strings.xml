@@ -694,12 +694,15 @@
     <string name="talk_type_instead">Πληκτρολόγηση</string>
     <string name="talk_stop">Τέλος ομιλίας</string>
     <string name="talk_listening">Ακούει</string>
+    <string name="talk_speaking">Μιλάει</string>
     <string name="talk_getting_ready">Προετοιμασία</string>
     <string name="talk_tap_send">Πατήστε Αποστολή για απάντηση</string>
     <string name="talk_unsent">Το μήνυμά σας, δεν έχει σταλεί ακόμη</string>
     <string name="talk_allow_microphone">Επιτρέψτε στο Kodosi το μικρόφωνο στις Ρυθμίσεις.</string>
     <string name="talk_unavailable">Αυτή η συσκευή δεν μπορεί να μετατρέψει την ομιλία σας σε κείμενο.</string>
     <string name="talk_failed">Το Kodosi δεν μπόρεσε να αρχίσει να ακούει.</string>
+    <string name="dosi_talk_notification">Συνομιλία με το Dosi</string>
+    <string name="dosi_talk_start">Ομιλία με το Dosi</string>
     <string name="local_network_title">Απευθείας στον υπολογιστή σας</string>
     <string name="local_network_reason">Στο ίδιο Wi-Fi, το τηλέφωνό σας συνδέεται απευθείας με τον δικό σας υπολογιστή, και είναι πιο γρήγορο. Το Android ονομάζει αυτή την άδεια «Συσκευές σε κοντινή απόσταση».</string>
     <string name="local_network_continue">Συνέχεια</string>

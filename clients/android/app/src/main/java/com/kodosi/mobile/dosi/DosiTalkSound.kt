@@ -1,0 +1,294 @@
+package com.kodosi.mobile.dosi
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.AudioTimestamp
+import android.media.AudioTrack
+import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
+import android.os.PowerManager
+import android.os.Process
+import android.util.Log
+import com.kodosi.mobile.runtime.Ffi
+import com.kodosi.mobile.runtime.TalkRuntime
+import com.kodosi.mobile.runtime.TalkSpeaker
+import kotlin.concurrent.thread
+import kotlin.math.log10
+import kotlin.math.sqrt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val TAG = "Kodosi"
+
+private const val HEARD_SAMPLES = Ffi.TALK_MICROPHONE_RATE / 50
+
+private const val PLAYING_MILLIS = 5L
+private const val LOW_VOLUME = 0.25f
+private const val NANOS_IN_SECOND = 1_000_000_000L
+
+private const val AWAKE_MILLIS = 4 * 60 * 60 * 1_000L
+
+private const val FRESH_NANOS = NANOS_IN_SECOND / 2
+
+private const val ROUTE_MILLIS = 3_000L
+private const val ROUTE_CHECK_MILLIS = 50L
+private const val JOIN_MILLIS = 500L
+
+internal class DosiTalkSound(
+    private val context: Context,
+    private val runtime: TalkRuntime,
+    private val heard: (sound: ShortArray, count: Int) -> Unit,
+    private val lost: () -> Unit
+) : TalkSpeaker {
+    @Volatile
+    var level = 0f
+        private set
+
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private val playback = TalkPlayback()
+    private val voice = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        .setAudioAttributes(voice)
+        .setOnAudioFocusChangeListener { change ->
+            if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) lost()
+        }
+        .build()
+
+    @Volatile
+    private var running = false
+    private var worn: AudioDeviceInfo? = null
+    private val awake = context.getSystemService(PowerManager::class.java)
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kodosi:talk")
+    private var microphone: AudioRecord? = null
+    private var loudspeaker: AudioTrack? = null
+    private var echo: AcousticEchoCanceler? = null
+    private var noise: NoiseSuppressor? = null
+    private var threads = emptyList<Thread>()
+
+    @SuppressLint("MissingPermission")
+    fun start(): Boolean {
+        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+        audio.mode = AudioManager.MODE_IN_COMMUNICATION
+        route()
+        val heardFormat = AudioFormat.Builder()
+            .setSampleRate(Ffi.TALK_MICROPHONE_RATE)
+            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .build()
+        val saidFormat = AudioFormat.Builder()
+            .setSampleRate(Ffi.TALK_VOICE_RATE)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+            .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+            .build()
+        val record = runCatching {
+            AudioRecord.Builder()
+                .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                .setAudioFormat(heardFormat)
+                .setBufferSizeInBytes(
+                    maxOf(
+                        AudioRecord.getMinBufferSize(
+                            Ffi.TALK_MICROPHONE_RATE,
+                            AudioFormat.CHANNEL_IN_MONO,
+                            AudioFormat.ENCODING_PCM_16BIT
+                        ),
+                        HEARD_SAMPLES * Short.SIZE_BYTES * 8
+                    )
+                )
+                .build()
+        }.getOrNull()?.takeIf { it.state == AudioRecord.STATE_INITIALIZED }
+        val track = runCatching {
+            AudioTrack.Builder()
+                .setAudioAttributes(voice)
+                .setAudioFormat(saidFormat)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .setBufferSizeInBytes(
+                    maxOf(
+                        AudioTrack.getMinBufferSize(
+                            Ffi.TALK_VOICE_RATE,
+                            AudioFormat.CHANNEL_OUT_MONO,
+                            AudioFormat.ENCODING_PCM_FLOAT
+                        ),
+                        Ffi.TALK_VOICE_RATE / 4 * Float.SIZE_BYTES
+                    )
+                )
+                .build()
+                // By itself the system waits for a full buffer before the first sound.
+                .also { it.startThresholdInFrames = Ffi.TALK_VOICE_RATE / 50 }
+        }.getOrNull()?.takeIf { it.state == AudioTrack.STATE_INITIALIZED }
+        microphone = record
+        loudspeaker = track
+        if (record == null || track == null) {
+            stop()
+            return false
+        }
+        if (AcousticEchoCanceler.isAvailable()) {
+            echo = AcousticEchoCanceler.create(record.audioSessionId)?.also { it.enabled = true }
+        }
+        if (NoiseSuppressor.isAvailable()) {
+            noise = NoiseSuppressor.create(record.audioSessionId)?.also { it.enabled = true }
+        }
+        running = true
+        audio.registerAudioDeviceCallback(devices, null)
+        awake.acquire(AWAKE_MILLIS)
+        record.startRecording()
+        track.play()
+        threads = listOf(
+            thread(name = "kodosi-talk-microphone") { hear(record) },
+            thread(name = "kodosi-talk-loudspeaker") { play(track) }
+        )
+        return true
+    }
+
+    // A Bluetooth headset takes a moment to carry the talk, and the first sound must not come before it.
+    suspend fun routed() {
+        val device = worn ?: return
+        withTimeoutOrNull(ROUTE_MILLIS) {
+            while (audio.communicationDevice?.id != device.id) delay(ROUTE_CHECK_MILLIS)
+        }
+    }
+
+    fun stop() {
+        running = false
+        playback.close()
+        // The thread of the microphone waits for sound until the microphone stops.
+        runCatching { microphone?.stop() }
+        threads.forEach { it.join(JOIN_MILLIS) }
+        threads = emptyList()
+        echo?.release()
+        noise?.release()
+        echo = null
+        noise = null
+        microphone?.release()
+        loudspeaker?.release()
+        microphone = null
+        loudspeaker = null
+        level = 0f
+        audio.unregisterAudioDeviceCallback(devices)
+        if (awake.isHeld) awake.release()
+        worn = null
+        audio.clearCommunicationDevice()
+        audio.mode = AudioManager.MODE_NORMAL
+        audio.abandonAudioFocusRequest(focus)
+    }
+
+    fun lower(low: Boolean) {
+        loudspeaker?.setVolume(if (low) LOW_VOLUME else 1f)
+    }
+
+    override fun sound(wave: Long, sentence: Long, samples: FloatArray) = playback.sound(wave, sentence, samples)
+
+    override fun ended(wave: Long, sentence: Long) = playback.ended(wave, sentence)
+
+    override fun hush(wave: Long) = playback.hush(wave)
+
+    private fun route() {
+        val devices = audio.availableCommunicationDevices
+        worn = devices.firstOrNull { it.type in WORN }
+        (worn ?: devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER })
+            ?.let(audio::setCommunicationDevice)
+    }
+
+    private val devices = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
+            if (running && worn == null && added.any { it.type in WORN }) route()
+        }
+
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
+            val device = worn ?: return
+            if (running && removed.any { it.id == device.id }) lost()
+        }
+    }
+
+    private fun hear(record: AudioRecord) {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        val sound = ShortArray(HEARD_SAMPLES)
+        val samples = FloatArray(HEARD_SAMPLES)
+        while (running) {
+            val count = record.read(sound, 0, sound.size)
+            if (count < 0) {
+                Log.w(TAG, "The microphone of a talk with Dosi stopped with $count.")
+                if (running) lost()
+                return
+            }
+            var power = 0f
+            for (index in 0 until count) {
+                samples[index] = sound[index] / FULL_SCALE
+                power += samples[index] * samples[index]
+            }
+            if (count == 0) continue
+            runtime.talkHear(samples, count)
+            heard(sound, count)
+            val decibels = 20 * log10(maxOf(sqrt(power / count), QUIETEST))
+            level = ((decibels + 50f) / 45f).coerceIn(0f, 1f)
+        }
+    }
+
+    private fun play(track: AudioTrack) {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        val stamp = AudioTimestamp()
+        var sound: FloatArray? = null
+        var written = 0
+        while (running) {
+            if (sound == null) playback.awaitWork()
+            if (playback.takeHush()) {
+                track.pause()
+                track.flush()
+                track.play()
+                sound = null
+            }
+            if (sound == null) {
+                sound = playback.next()
+                written = 0
+            }
+            var wrote = 0
+            sound?.let { samples ->
+                wrote = track.write(samples, written, samples.size - written, AudioTrack.WRITE_NON_BLOCKING)
+                if (wrote < 0) {
+                    Log.w(TAG, "The loudspeaker of a talk with Dosi stopped with $wrote.")
+                    if (running) lost()
+                    return
+                }
+                written += wrote
+                if (written == samples.size) sound = null
+            }
+            for (sounded in playback.played(played(track, stamp))) {
+                runtime.talkSounded(sounded.sentence, sounded.ended)
+            }
+            if (wrote == 0) Thread.sleep(PLAYING_MILLIS)
+        }
+    }
+
+    // The system's count of played samples is exact only while fresh, and its count of taken samples is
+    // ahead of the ear.
+    private fun played(track: AudioTrack, stamp: AudioTimestamp): Long {
+        val taken = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+        if (!track.getTimestamp(stamp)) return taken
+        val age = System.nanoTime() - stamp.nanoTime
+        if (age !in 0..FRESH_NANOS || stamp.framePosition > taken) return taken
+        return minOf(taken, stamp.framePosition + age * Ffi.TALK_VOICE_RATE / NANOS_IN_SECOND)
+    }
+
+    private companion object {
+        const val FULL_SCALE = 32_768f
+        const val QUIETEST = 0.000_01f
+        val WORN = setOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_HEARING_AID,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_USB_HEADSET
+        )
+    }
+}

@@ -123,7 +123,7 @@ impl Runtime {
             .flatten()
     }
 
-    fn on_screen(&self) -> bool {
+    pub(super) fn on_screen(&self) -> bool {
         !self.network.inner.link.in_background()
             && self
                 .visible

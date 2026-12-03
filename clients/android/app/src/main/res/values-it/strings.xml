@@ -721,12 +721,15 @@
     <string name="talk_type_instead">Scrivi</string>
     <string name="talk_stop">Smetti di parlare</string>
     <string name="talk_listening">In ascolto</string>
+    <string name="talk_speaking">Sta parlando</string>
     <string name="talk_getting_ready">Preparazione</string>
     <string name="talk_tap_send">Tocca Invia per rispondere</string>
     <string name="talk_unsent">Il tuo messaggio, non ancora inviato</string>
     <string name="talk_allow_microphone">Consenti il microfono a Kodosi in Impostazioni.</string>
     <string name="talk_unavailable">Questo dispositivo non può trasformare la tua voce in testo.</string>
     <string name="talk_failed">Kodosi non è riuscito a iniziare l\'ascolto.</string>
+    <string name="dosi_talk_notification">Conversazione con Dosi</string>
+    <string name="dosi_talk_start">Parla con Dosi</string>
     <string name="local_network_title">Raggiungi direttamente il tuo computer</string>
     <string name="local_network_reason">Sulla stessa rete Wi-Fi, il telefono si collega direttamente al tuo computer, ed è più veloce. Android chiama questa autorizzazione «Dispositivi nelle vicinanze».</string>
     <string name="local_network_continue">Continua</string>

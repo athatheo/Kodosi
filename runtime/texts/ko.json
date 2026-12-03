@@ -315,6 +315,7 @@
 "This computer's screen is not on the canvas.": "이 컴퓨터의 화면은 캔버스에 없어요.",
 "This connection to the session is no longer authorized.": "이 세션 연결은 더 이상 허용되지 않아요.",
 "This device cannot start sessions.": "이 기기는 세션을 시작할 수 없어요.",
+"This device cannot talk with Dosi.": "이 기기는 Dosi와 대화할 수 없습니다.",
 "This device is already approved.": "이 기기는 이미 승인됐어요.",
 "This device is already trusted. Remove other devices from Settings instead.": "이 기기는 이미 신뢰돼 있어요. 다른 기기는 설정에서 제거하세요.",
 "This device is not approved for your account. Approve it first.": "이 기기는 내 계정에서 승인되지 않았어요. 먼저 승인하세요.",

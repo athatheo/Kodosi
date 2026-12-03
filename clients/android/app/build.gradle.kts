@@ -129,6 +129,7 @@ android {
     }
 
     sourceSets {
+        getByName("main") { assets.directories += layout.buildDirectory.dir("talk-models").get().asFile.path }
         getByName("debug") { jniLibs.directories += runtimeLibraries.get().dir("dev").asFile.path }
         getByName("release") { jniLibs.directories += runtimeLibraries.get().dir("release").asFile.path }
         getByName("androidTest") { assets.directories += ghostty.resolve("Tests/GhosttyKitTest/Resources").path }
@@ -414,6 +415,7 @@ val collectNotices = tasks.register<CollectNotices>("collectNotices") {
     documentViews = layout.buildDirectory.dir("document-views")
     notesViews = layout.buildDirectory.dir("notes-views")
     notices.from(rootDir.resolve("../apple/Notices").listFiles { file -> file.extension == "txt" })
+    notices.from(rootDir.resolve("../talk").listFiles { file -> file.extension == "txt" })
     notices.from(ghostty.resolve("ThirdPartyNotices/licenses/jetbrains-mono-OFL-1.1.txt"))
     ghosttyNotices.from(ghostty.resolve("LICENSE-GHOSTTY"))
     ghosttyNotices.from(ghostty.resolve("THIRD_PARTY_NOTICES.md"))

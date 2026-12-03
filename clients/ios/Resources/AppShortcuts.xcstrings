@@ -1,0 +1,109 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Talk with ${applicationName}" : {
+      "localizations" : {
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Mit ${applicationName} sprechen",
+              "Mit Dosi in ${applicationName} sprechen",
+              "Sprich mit Dosi in ${applicationName}",
+              "Gespräch in ${applicationName} starten"
+            ]
+          }
+        },
+        "el" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Μίλα με το ${applicationName}",
+              "Μίλα με το Dosi στο ${applicationName}",
+              "Ομιλία με το Dosi στο ${applicationName}",
+              "Ξεκίνα ομιλία στο ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Talk with ${applicationName}",
+              "Talk with Dosi in ${applicationName}",
+              "Talk to Dosi in ${applicationName}",
+              "Start a talk in ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Hablar con ${applicationName}",
+              "Hablar con Dosi en ${applicationName}",
+              "Habla con Dosi en ${applicationName}",
+              "Empezar a hablar en ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Parler avec ${applicationName}",
+              "Parler avec Dosi dans ${applicationName}",
+              "Parle avec Dosi dans ${applicationName}",
+              "Démarrer une conversation dans ${applicationName}"
+            ]
+          }
+        },
+        "it" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Parla con ${applicationName}",
+              "Parla con Dosi in ${applicationName}",
+              "Parlare con Dosi in ${applicationName}",
+              "Avvia una conversazione in ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}と話す",
+              "${applicationName}でDosiと話す",
+              "${applicationName}のDosiと話す",
+              "${applicationName}で会話を始める"
+            ]
+          }
+        },
+        "ko" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}와 말하기",
+              "${applicationName}에서 Dosi와 말하기",
+              "${applicationName}에서 Dosi와 대화하기",
+              "${applicationName}에서 대화 시작"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "与${applicationName}说话",
+              "在${applicationName}中与 Dosi 说话",
+              "用${applicationName}与 Dosi 说话",
+              "在${applicationName}中开始说话"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

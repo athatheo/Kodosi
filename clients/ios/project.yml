@@ -88,6 +88,7 @@ targets:
       - path: Notifications/KeptSessions.swift
       - path: Notifications/SessionAlert.swift
       - path: Notifications/SessionNames.swift
+      - path: Talk/DosiTalkActivity.swift
     postBuildScripts:
       - name: Install Notices
         basedOnDependencyAnalysis: false
@@ -97,6 +98,10 @@ targets:
         basedOnDependencyAnalysis: false
         script: |
           "$PROJECT_DIR/../macos/scripts/build/install-views.sh" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+      - name: Install Talk Models
+        basedOnDependencyAnalysis: false
+        script: |
+          python3 "$PROJECT_DIR/../../scripts/fetch-talk-models.py" --output-dir "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Talk" >/dev/null
       - name: Verify Final Ghostty Image
         basedOnDependencyAnalysis: false
         script: |
@@ -104,6 +109,7 @@ targets:
           "$PROJECT_DIR/../apple/scripts/verify-final-ghostty-image.sh" "$PLATFORM_NAME" "$TARGET_BUILD_DIR/$EXECUTABLE_PATH" "$LD_MAP_FILE_PATH"
     dependencies:
       - target: KodosiNotifications
+      - target: KodosiTalk
       - target: RuntimeLibrary
         link: false
         embed: false
@@ -136,6 +142,22 @@ targets:
         excludes:
           - Info.plist
           - KodosiNotifications.entitlements
+
+  KodosiTalk:
+    type: app-extension
+    platform: iOS
+    settings:
+      groups:
+        - appBase
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kodosi.mobile.talk
+        PRODUCT_NAME: KodosiTalk
+        INFOPLIST_FILE: Talk/Info.plist
+        SKIP_INSTALL: YES
+    sources:
+      - path: Talk
+        excludes:
+          - Info.plist
 
   KodosiMobileTests:
     type: bundle.unit-test

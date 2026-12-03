@@ -62,7 +62,7 @@ private struct DosiScreen: View {
     @State private var width: CGFloat = 0
 
     var body: some View {
-        DosiThread(listening: composing)
+        DosiThread(listening: composing || model.dosiTalk.shown?.phase == .listening)
             .contentMargins(.horizontal, max(0, (width - 760) / 2), for: .scrollContent)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .scrollDismissesKeyboard(.interactively)
@@ -79,7 +79,10 @@ private struct DosiScreen: View {
                 shown = true
                 see()
             }
-            .onDisappear { shown = false }
+            .onDisappear {
+                shown = false
+                model.dosiTalk.end()
+            }
             .onChange(of: model.dosi.items.last?.id) { see() }
     }
 

@@ -386,6 +386,22 @@ derjenige, der zuletzt geantwortet hat). Nachrichten an einen Computer im Offlin
 in der Warteschlange, bis er wieder online ist; mit **Nicht senden** kannst du eine wartende
 Nachricht abbrechen.
 
+Auf iPhone, iPad und Android tippst du auf das Mikrofon neben Dosis Nachrichtenfeld, um mit Dosi zu
+sprechen: Du sprichst Englisch, und Dosi antwortet laut. Dosi antwortet, wenn du deinen Gedanken
+beendet hast, und du kannst über seine Stimme sprechen, um es zu stoppen. Das Gespräch läuft bei
+ausgeschaltetem Bildschirm und in anderen Apps weiter: Du kannst das Telefon in die Tasche stecken
+und über ein Headset sprechen. Um ein Gespräch zu starten, ohne Kodosi zu öffnen, sag auf iPhone
+oder iPad zu Siri „Mit Dosi in Kodosi sprechen“. Auf Android hältst du das Kodosi-Symbol gedrückt
+und tippst auf **Mit Dosi sprechen**, oder du fügst die Kachel **Mit Dosi sprechen** zu den
+Schnelleinstellungen hinzu. Während des Gesprächs zeigt der Sperrbildschirm Dosi mit einer Taste,
+die das Gespräch beendet. Kurze Töne sagen dir, wann Dosi zuhört, wann es deine Worte übernommen hat
+und wann das Gespräch endet. Während des Gesprächs sagt dir Dosi auch, wenn eine deiner Sessions auf
+dich wartet, fertig ist oder fehlgeschlagen ist. Sag „stop“, um Dosi zu stoppen, „say that again“,
+um die Antwort noch einmal zu hören, und „goodbye“, um das Gespräch zu beenden. Das Gespräch endet
+auch, wenn du auf die Stopptaste tippst, zu einer anderen Seite von Kodosi wechselst, dein Headset
+getrennt wird oder einige Minuten lang niemand spricht. Sprache wird auf deinem Gerät zu Text, und
+Dosis Stimme entsteht dort, sodass kein Audio das Gerät verlässt.
+
 Die Statuszeile neben Dosis Gesicht zeigt, ob Dosi arbeitet, geantwortet hat oder auf eine Antwort
 wartet. Ist auf dem Computer noch kein Agent installiert, steht dort **Dosi einrichten**, und ein
 Klick öffnet **Einstellungen › Dosi**. Um Dosi auf einem Computer zu deaktivieren, schalte **Dosi

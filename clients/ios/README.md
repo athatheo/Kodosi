@@ -28,10 +28,11 @@ physical device cannot.
 does.
 
 Device builds require the App IDs `com.kodosi.mobile` and `com.kodosi.mobile.notifications` with
-Push Notifications enabled and the App Group `group.com.kodosi.mobile` (Xcode registers these
-automatically when signed in to the team). App Store Connect accepts each build number for a
-version only once; set `KODOSI_BUILD` (defaults to `1`) and increment it when re-uploading the
-same version. Update [PrivacyInfo.xcprivacy](Resources/PrivacyInfo.xcprivacy) whenever the app
-starts using a new
+Push Notifications enabled and the App Group `group.com.kodosi.mobile`, and the App ID
+`com.kodosi.mobile.talk` of the extension that shows a talk with Dosi on the lock screen (Xcode
+registers these automatically when signed in to the team). App Store Connect accepts each build
+number for a version only once; set `KODOSI_BUILD` (defaults to `1`) and increment it when
+re-uploading the same version. Update [PrivacyInfo.xcprivacy](Resources/PrivacyInfo.xcprivacy)
+whenever the app starts using a new
 [required reason API](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api)
 or sending new categories of data to the server.

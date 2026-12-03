@@ -67,9 +67,10 @@ changing any client's UI, also read that client's `PRODUCT.md` and `DESIGN.md`.
   depend on. Don't test constants, defaults, generated code, mocks, language/framework behavior,
   or things the test itself set up.
 - Run each check where it catches bugs earliest: on the developer's machine. Pull requests only
-  repeat the fast checks and run the viewer build's tests, which repeat the full build's, while the
-  nightly run on `main` builds the Linux/Windows apps and Windows package. Don't add redundant
-  checks for things a build, test, or existing check already catches.
+  repeat the fast checks and run the viewer build's tests, which repeat the full build's and add
+  those of the talk with Dosi, while the nightly run on `main` builds the Linux/Windows apps and
+  Windows package. Don't add redundant checks for things a build, test, or existing check already
+  catches.
 - One job, one implementation. When a change makes code unused, delete it along with its settings,
   strings, assets, scripts, and tests.
 

@@ -73,6 +73,22 @@ from Settings as a page over the dimmed app, where an Apple Pencil draws whereve
 Dosi runs on your computers. You pick which of your computers to message, and that machine's Dosi
 handles the turn.
 
+### Talking with Dosi
+In Dosi, the mic key beside Send starts a talk: you speak in English, and Dosi answers aloud. A talk
+bar takes the composer's place. It shows your words while you say them and the sentence that Dosi
+says, and Dosi's face shows whose turn it is. Dosi answers when you finished your thought, and words
+that you say over its voice stop it. Dosi's page keeps the screen on during a talk, and the talk
+goes on behind another app and with the screen locked, so you can talk through a headset with the
+phone in a pocket. A talk also starts with Siri, by "Talk with Dosi in Kodosi": Kodosi opens on
+Dosi's page, so a locked iPhone asks for its unlock first, and after Kodosi's own lock the talk
+starts when Dosi's computer is connected. While a talk goes on, the Lock Screen and the Dynamic
+Island show Dosi, the time that the talk lasts, and a key that ends it. Short sounds tell you when
+Dosi listens, when it took your words, and when the talk ends. "Stop" stops Dosi, "say that again"
+makes it say its answer again, and "goodbye" ends the talk. The talk also ends with the stop key,
+when you go to another page of Kodosi, when a call comes, when your headset goes away, or when
+nobody speaks for some minutes. Speech turns into text on the device and Dosi's voice is made on it,
+so no audio leaves it. A device that can't turn English speech into text shows no mic key in Dosi.
+
 ### Waking a computer
 My machines lists your computers. Each has a page, which also opens from Settings and from its name
 in the Sessions list, to wake it, check its wake, put it to sleep and choose when it stays awake. The page also shows what the

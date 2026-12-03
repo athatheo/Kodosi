@@ -88,7 +88,7 @@ rust-format-check:
 [group('rust')]
 rust-lint:
     CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --all-targets -- -D warnings
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --lib -- -D warnings
+    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings
 
 # Check Rust dependency licenses and sources with cargo-deny.
 [group('rust')]
@@ -147,14 +147,14 @@ conpty-install:
 rust-test: conpty-install
     cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests
 
-# Lint and run the tests of the viewer build; pull requests run them and `just check` does not.
+# Lint and run the tests of the viewer build; pull requests run them, and `just check` only after a change to the talk with Dosi.
 [group('rust')]
 rust-viewer-test: (turn "rust-viewer-test-steps")
 
 [private]
 rust-viewer-test-steps:
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --tests -- -D warnings
-    cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --tests
+    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests -- -D warnings
+    cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests
 
 # Generate protocol/desktop-runtime.json from Rust definitions (verified by tests).
 [group('protocol')]
@@ -329,7 +329,7 @@ ios-rust-targets-install:
 # Lint the viewer runtime for iOS devices and the iOS simulator.
 [group('ios')]
 ios-rust-lint:
-    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path runtime/Cargo.toml --locked --target-dir runtime/target/ios-lint -p kodosi-runtime -p kodosi-ffi-c --no-default-features --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim -- -D warnings
+    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path runtime/Cargo.toml --locked --target-dir runtime/target/ios-lint -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim -- -D warnings
 
 # Install the Rust target for Android devices and cargo-ndk in .tools/rust.
 [group('android')]

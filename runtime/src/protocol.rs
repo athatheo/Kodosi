@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 132;
+pub const VERSION: u32 = 134;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -1042,6 +1042,34 @@ pub enum Command {
         request_id: String,
         before: String,
     },
+    #[serde(rename = "dosi.live")]
+    DosiLive {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(default)]
+        after: Option<u64>,
+    },
+    #[serde(rename = "dosi.warm")]
+    DosiWarm {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        conversation: String,
+    },
+    #[serde(rename = "talk.start")]
+    TalkStart {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(default)]
+        device: Option<String>,
+        models: String,
+    },
+    #[serde(rename = "talk.stop")]
+    TalkStop {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(default)]
+        cue: bool,
+    },
     #[serde(rename = "session.resize")]
     Resize {
         #[serde(rename = "sessionId")]
@@ -1274,6 +1302,24 @@ pub struct Event {
     pub event: EventBody,
     #[serde(skip)]
     pub recipient: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Talk {
+    pub phase: TalkPhase,
+    pub words: String,
+    pub heard: bool,
+    pub saying: String,
+    pub low: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum TalkPhase {
+    Listening,
+    Thinking,
+    Speaking,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -1740,9 +1786,32 @@ pub enum EventBody {
         instructions: Option<crate::dosi::DosiInstructions>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         page: Option<crate::dosi::DosiPage>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        live_version: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        live: Option<crate::dosi::DosiLive>,
     },
     #[serde(rename = "dosi.error")]
     DosiError {
+        request_id: String,
+        operation: String,
+        message: Text,
+    },
+    #[serde(rename = "talk.state")]
+    TalkState {
+        talk: Option<Talk>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        problem: Option<Text>,
+    },
+    #[serde(rename = "talk.finish")]
+    TalkFinish { last: bool },
+    #[serde(rename = "talk.result")]
+    TalkResult {
+        request_id: String,
+        operation: String,
+    },
+    #[serde(rename = "talk.error")]
+    TalkError {
         request_id: String,
         operation: String,
         message: Text,
@@ -2296,6 +2365,8 @@ impl EventBody {
             | Self::FoldersError { request_id, .. }
             | Self::DosiResult { request_id, .. }
             | Self::DosiError { request_id, .. }
+            | Self::TalkResult { request_id, .. }
+            | Self::TalkError { request_id, .. }
             | Self::CanvasResult { request_id, .. }
             | Self::CanvasError { request_id, .. }
             | Self::BrowserResult { request_id, .. }
@@ -2378,6 +2449,10 @@ impl EventBody {
             Self::DosiItem { .. } => "dosi.item",
             Self::DosiResult { .. } => "dosi.result",
             Self::DosiError { .. } => "dosi.error",
+            Self::TalkState { .. } => "talk.state",
+            Self::TalkFinish { .. } => "talk.finish",
+            Self::TalkResult { .. } => "talk.result",
+            Self::TalkError { .. } => "talk.error",
             Self::CanvasResult { .. } => "canvas.result",
             Self::CanvasError { .. } => "canvas.error",
             Self::BrowserResult { .. } => "browser.result",
@@ -2575,6 +2650,10 @@ impl Command {
             Self::DosiReadInstructions { .. } => "dosi.instructions.read",
             Self::DosiWriteInstructions { .. } => "dosi.instructions.write",
             Self::DosiHistory { .. } => "dosi.history",
+            Self::DosiLive { .. } => "dosi.live",
+            Self::DosiWarm { .. } => "dosi.warm",
+            Self::TalkStart { .. } => "talk.start",
+            Self::TalkStop { .. } => "talk.stop",
             Self::Resize { .. } => "session.resize",
             Self::Focus { .. } => "session.focus",
             Self::Blur { .. } => "session.blur",
@@ -2594,7 +2673,13 @@ impl Command {
                 | Self::DosiReadInstructions { .. }
                 | Self::DosiWriteInstructions { .. }
                 | Self::DosiHistory { .. }
+                | Self::DosiLive { .. }
+                | Self::DosiWarm { .. }
         )
+    }
+
+    pub const fn is_talk(&self) -> bool {
+        matches!(self, Self::TalkStart { .. } | Self::TalkStop { .. })
     }
 
     pub const fn runs_on_other_computers(&self) -> bool {
@@ -2607,6 +2692,8 @@ impl Command {
                 | Self::ChooseAgent { .. }
                 | Self::ListFolders { .. }
                 | Self::ListSessionDetails { .. }
+                | Self::DosiLive { .. }
+                | Self::DosiWarm { .. }
                 | Self::CreateSession { resume: None, .. }
                 | Self::ShareSession { .. }
                 | Self::Sleep { .. }
@@ -2749,6 +2836,10 @@ impl Command {
             | Self::DosiReadInstructions { request_id }
             | Self::DosiWriteInstructions { request_id, .. }
             | Self::DosiHistory { request_id, .. }
+            | Self::DosiLive { request_id, .. }
+            | Self::DosiWarm { request_id, .. }
+            | Self::TalkStart { request_id, .. }
+            | Self::TalkStop { request_id, .. }
             | Self::Focus { request_id, .. }
             | Self::Blur { request_id, .. } => request_id,
         }

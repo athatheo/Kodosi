@@ -14,7 +14,7 @@ struct ChatTalkArea<Composer: View>: View {
 
     var body: some View {
         if let trouble = talk.trouble {
-            ChatTalkTrouble(trouble: trouble) { talk.trouble = nil }
+            TalkTroubleNote(trouble: trouble, identifier: "chat.talk") { talk.trouble = nil }
                 .transition(AnyTransition.rise)
         }
         if talk.phase == .off {
@@ -69,12 +69,19 @@ private struct ChatTalkLife: ViewModifier {
     }
 }
 
-struct TalkKey: View {
+public struct TalkKey: View {
     @Environment(\.theme) private var theme
     let enabled: Bool
+    let identifier: String
     let action: () -> Void
 
-    var body: some View {
+    public init(enabled: Bool, identifier: String = "chat.talk", action: @escaping () -> Void) {
+        self.enabled = enabled
+        self.identifier = identifier
+        self.action = action
+    }
+
+    public var body: some View {
         Button(action: action) {
             Image(icon: .mic).font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(enabled ? theme.colors.ink : theme.colors.inkFaint)
@@ -87,7 +94,7 @@ struct TalkKey: View {
         .tip(Text("Talk", bundle: .module))
         .accessibilityLabel(Text("Talk", bundle: .module))
         .accessibilityAddTraits(.startsMediaSession)
-        .accessibilityIdentifier("chat.talk")
+        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -203,13 +210,18 @@ private struct HeightLimit: Layout {
     }
 }
 
-private struct TalkLevel: View {
+public struct TalkLevel: View {
     @Environment(\.theme) private var theme
     let level: Double
     let live: Bool
     private static let profile: [Double] = [0.55, 0.85, 1, 0.75, 0.5]
 
-    var body: some View {
+    public init(level: Double, live: Bool) {
+        self.level = level
+        self.live = live
+    }
+
+    public var body: some View {
         HStack(spacing: 2) {
             ForEach(Self.profile.indices, id: \.self) { index in
                 Capsule().fill(live ? theme.colors.ink : theme.colors.inkFaint)
@@ -270,13 +282,24 @@ private struct TalkSendKey: View {
     }
 }
 
-private struct ChatTalkTrouble: View {
+public enum TalkTrouble: Equatable, Sendable {
+    case microphone, unsupported, failed
+}
+
+public struct TalkTroubleNote: View {
     @Environment(\.openURL) private var openURL
-    let trouble: ChatTalk.Trouble
+    let trouble: TalkTrouble
+    let identifier: String
     let dismiss: () -> Void
 
-    var body: some View {
-        CautionNote(message: message, identifier: "chat.talk.trouble", dismiss: dismiss) {
+    public init(trouble: TalkTrouble, identifier: String, dismiss: @escaping () -> Void) {
+        self.trouble = trouble
+        self.identifier = identifier
+        self.dismiss = dismiss
+    }
+
+    public var body: some View {
+        CautionNote(message: message, identifier: "\(identifier).trouble", dismiss: dismiss) {
             if trouble == .microphone, let settings = URL(string: Self.microphoneSettings) {
                 Button {
                     openURL(settings)
@@ -285,7 +308,7 @@ private struct ChatTalkTrouble: View {
                     settingsLabel
                 }
                 .buttonStyle(.kodosi(.tinted, size: .small))
-                .accessibilityIdentifier("chat.talk.settings")
+                .accessibilityIdentifier("\(identifier).settings")
             }
         }
     }

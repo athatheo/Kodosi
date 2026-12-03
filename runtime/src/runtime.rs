@@ -62,6 +62,8 @@ mod restore;
 pub(crate) mod saver;
 mod session_details;
 mod sharing;
+#[cfg(feature = "talk")]
+mod talk;
 mod unread;
 mod wake;
 
@@ -94,7 +96,7 @@ const MAX_ANSWERS: usize = 256;
 #[cfg(feature = "host")]
 const CALL_ANSWER: Duration = Duration::from_secs(20);
 #[cfg(feature = "host")]
-const DETAILS_HOLD: Duration = Duration::from_secs(15);
+const HOLD: Duration = Duration::from_secs(15);
 #[cfg(feature = "host")]
 const AGENT_ANSWER: Duration = Duration::from_secs(2);
 const ENTER_PAUSE: Duration = Duration::from_millis(500);
@@ -116,7 +118,14 @@ pub struct RuntimeHandle {
     consumer: Arc<Consumer>,
     #[cfg(feature = "host")]
     details: watch::Receiver<u64>,
+    #[cfg(feature = "host")]
+    dosi_live: watch::Receiver<u64>,
+    #[cfg(feature = "talk")]
+    talk: Arc<TalkLine>,
 }
+
+#[cfg(feature = "talk")]
+pub use talk::{Input as TalkInput, Line as TalkLine};
 
 struct Consumer {
     id: Uuid,
@@ -198,9 +207,21 @@ enum Request {
     Shutdown {
         update: bool,
     },
+    #[cfg(feature = "talk")]
+    Talk(TalkInput),
 }
 
 impl RuntimeHandle {
+    #[cfg(feature = "talk")]
+    pub const fn talk_line(&self) -> &Arc<TalkLine> {
+        &self.talk
+    }
+
+    #[cfg(feature = "talk")]
+    pub fn talk(&self, input: TalkInput) -> Result<()> {
+        self.send(Request::Talk(input))
+    }
+
     pub fn try_send(&self, command: CommandEnvelope) -> Result<()> {
         command.command.validate()?;
         if matches!(
@@ -237,12 +258,16 @@ impl RuntimeHandle {
 
     #[cfg(feature = "host")]
     async fn answer_call(&self, mut request: Value) -> Value {
-        let mut details = self.details.clone();
-        if request["type"] == "session.details"
+        let held = match request["type"].as_str() {
+            Some("session.details") => Some(self.details.clone()),
+            Some("dosi.live") => Some(self.dosi_live.clone()),
+            _ => None,
+        };
+        if let Some(mut version) = held
             && let Some(after) = request["after"].as_u64()
-            && after == *details.borrow_and_update()
+            && after == *version.borrow_and_update()
         {
-            let _changed = tokio::time::timeout(DETAILS_HOLD, details.changed()).await;
+            let _changed = tokio::time::timeout(HOLD, version.changed()).await;
         }
         let asked = request["requestId"].take();
         let operation = request["type"].as_str().unwrap_or_default().to_owned();
@@ -673,6 +698,16 @@ struct Answer {
     lifetime: CancellationToken,
 }
 
+#[cfg(feature = "talk")]
+async fn talk_message(talks: &mut talk::Talks) -> crate::talk::Message {
+    talks.message().await
+}
+
+#[cfg(not(feature = "talk"))]
+async fn talk_message() {
+    std::future::pending::<()>().await;
+}
+
 fn answer(command: &Command, outcome: std::result::Result<(), &Error>) -> Value {
     let operation = command.operation();
     let area = operation.split('.').next().unwrap_or(operation);
@@ -918,6 +953,10 @@ enum Completion {
     },
     SessionDetails {
         device: String,
+        result: Result<Value>,
+    },
+    DosiLive {
+        turn: String,
         result: Result<Value>,
     },
     Checkpoint {
@@ -1471,6 +1510,11 @@ struct Runtime {
     inputs: u64,
     unsent: HashMap<Uuid, u64>,
     details: session_details::Details,
+    dosi_watch: dosi::Watch,
+    #[cfg(feature = "host")]
+    dosi_live: watch::Sender<u64>,
+    #[cfg(feature = "talk")]
+    talk: talk::Talks,
     link_connects: u64,
     next_reconnects: tokio::time::Instant,
     pausing: Option<CancellationToken>,
@@ -1545,6 +1589,10 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         expect(unused_variables, reason = "a viewer answers no calls")
     )]
     let (details_version, details_heard) = watch::channel(0);
+    #[cfg(feature = "host")]
+    let (dosi_live, dosi_live_heard) = watch::channel(0);
+    #[cfg(feature = "talk")]
+    let talk_line = Arc::new(TalkLine::default());
     let handle = RuntimeHandle {
         commands,
         events: events.clone(),
@@ -1554,6 +1602,10 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         consumer: Arc::new(Consumer::new(Origin::App)),
         #[cfg(feature = "host")]
         details: details_heard,
+        #[cfg(feature = "host")]
+        dosi_live: dosi_live_heard,
+        #[cfg(feature = "talk")]
+        talk: Arc::clone(&talk_line),
     };
     #[cfg(feature = "host")]
     let server = crate::local_host::serve(
@@ -1674,6 +1726,11 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         inputs: 0,
         unsent: HashMap::new(),
         details: session_details::Details::new(details_version),
+        dosi_watch: dosi::Watch::default(),
+        #[cfg(feature = "host")]
+        dosi_live,
+        #[cfg(feature = "talk")]
+        talk: talk::Talks::new(talk_line),
         link_connects: 0,
         next_reconnects: tokio::time::Instant::now(),
         pausing: None,
@@ -1963,6 +2020,8 @@ impl Runtime {
     fn call_started(&mut self) {
         let now = tokio::time::Instant::now();
         for (id, wait) in self.attention.take_started() {
+            #[cfg(feature = "talk")]
+            self.talk_news(&id, wait);
             if let Some(cue) = self.attention.call(&id, wait, now) {
                 self.emit(json!({"type":"term.attention", "sessionId":id, "cue":cue}));
             }
@@ -2330,6 +2389,9 @@ impl Runtime {
         self.publish_connection();
         self.attend();
         self.watch_details();
+        self.watch_dosi();
+        #[cfg(feature = "talk")]
+        self.talk_tick();
         self.send_list(catalog::Catalog::take_due);
     }
 
@@ -2358,6 +2420,9 @@ impl Runtime {
             self.catalog().due(),
             self.approvals_due(),
             self.details_due(),
+            self.dosi_due(),
+            #[cfg(feature = "talk")]
+            self.talk.due(),
         ]
         .into_iter()
         .flatten()
@@ -2430,6 +2495,15 @@ impl Runtime {
                     }
                 }
                 frames = self.notes.said() => self.notes_frames(frames),
+                message = talk_message(
+                    #[cfg(feature = "talk")]
+                    &mut self.talk,
+                ) => {
+                    #[cfg(feature = "talk")]
+                    self.talk_message(message);
+                    #[cfg(not(feature = "talk"))]
+                    let () = message;
+                }
                 event = network_events.recv() => {
                     match event {
                         Ok(event) => self.network_event(event),
@@ -3310,6 +3384,8 @@ impl Runtime {
 
     fn request(&mut self, request: Request) {
         match request {
+            #[cfg(feature = "talk")]
+            Request::Talk(input) => self.talk_input(input),
             Request::Snapshot(reply) => {
                 self.send_waiting_list();
                 drop(reply.send(self.snapshot_events()));
@@ -3524,6 +3600,9 @@ impl Runtime {
         self.views.clear();
         self.reconnect.clear();
         self.details.watches.clear();
+        self.dosi_watch = dosi::Watch::default();
+        #[cfg(feature = "talk")]
+        self.talk_end(None);
         self.wakes.forget_account();
         self.listed.clear();
         self.remotes.clear();

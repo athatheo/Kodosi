@@ -74,6 +74,18 @@ Dosi is your meta-agent for managing other agents. It sees all your sessions, ag
 projects, acts on them via the `kodosi` CLI, and asks you to pick from clear choices when a
 decision is needed.
 
+On a phone or tablet you can also talk with Dosi: you speak, and it answers aloud, in English. Dosi
+answers when you finished your thought, you can speak over it to stop it, and a short line tells you
+that it works when an answer takes time. A talk needs no look at the screen: it goes on with the
+screen off and behind other apps, so you can talk through a headset with the phone in a pocket. A
+talk also starts from outside the app, by a phrase to Siri on iPhone and from the home screen or the
+quick settings on Android, after the app's own lock, and the lock screen shows a talk while it goes
+on, with a key that ends it. Short sounds tell you when Dosi listens, when it took your words, and
+when the talk ends, and a few plain words end the talk, stop Dosi, or make it say its answer again.
+While you talk, Dosi also tells you when one of your sessions starts to wait for you, is done, or
+failed. Your speech turns into text on the device and Dosi's voice is made on it, so no audio leaves
+the device.
+
 ### Mobile access
 The iOS and Android apps let you watch, answer, and control sessions running on your computers,
 as well as participate in projects while away from your desk.

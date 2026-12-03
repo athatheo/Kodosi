@@ -3,15 +3,8 @@ package com.kodosi.mobile.chat
 import android.Manifest
 import android.app.LocaleManager
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Bundle
 import android.os.SystemClock
-import android.speech.ModelDownloadListener
-import android.speech.RecognitionListener
-import android.speech.RecognitionSupport
-import android.speech.RecognitionSupportCallback
-import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,17 +26,8 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 
 private const val TICK_MILLIS = 100L
-private const val MODEL_CHECK_MILLIS = 2_000L
-
-private const val SESSION_MILLIS = 300_000
-
-private const val RETRY_MILLIS = 250L
-private const val RETRIES = 3
 
 private const val TAG = "Kodosi"
-private const val UNSTABLE_TEXT = "android.speech.extra.UNSTABLE_TEXT"
-
-internal enum class TalkNote { MICROPHONE, UNAVAILABLE, FAILED }
 
 @Stable
 internal class ChatTalk(
@@ -72,7 +56,11 @@ internal class ChatTalk(
     var level by mutableFloatStateOf(0f)
         private set
 
-    var hints: List<String> = emptyList()
+    var hints: List<String>
+        get() = hearing.hints
+        set(value) {
+            hearing.hints = value
+        }
 
     val recognizes: Boolean = SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
 
@@ -80,47 +68,19 @@ internal class ChatTalk(
         get() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     private var turn = TalkTurn(0L)
-    private var recognizer: SpeechRecognizer? = null
-    private var language = ""
-    private var ready = false
-
-    private var heard = false
-
-    private var fetched = false
-
-    private var segmented = false
-
-    private var retryAt: Long? = null
-    private var retries = 0
-
-    private var modelCheckedAt: Long? = null
+    private val hearing = SpeechHearing(context, Heard())
 
     fun start() {
         if (on) return
-        val starting = newRecognizer()
         on = true
         listening = false
-        heard = false
-        fetched = false
         note = null
         turn = TalkTurn(SystemClock.uptimeMillis())
         publish()
         val locales = context.getSystemService(LocaleManager::class.java).systemLocales
-        val wanted = (0 until locales.size()).map { locales[it].stripExtensions() }
-            .ifEmpty { listOf(Locale.getDefault().stripExtensions()) }
-        language = wanted.first().toLanguageTag()
-        starting.checkRecognitionSupport(
-            intent(),
-            context.mainExecutor,
-            object : RecognitionSupportCallback {
-                override fun onSupportResult(support: RecognitionSupport) {
-                    if (recognizer === starting) prepare(wanted, support)
-                }
-
-                override fun onError(error: Int) {
-                    if (recognizer === starting) listen()
-                }
-            }
+        hearing.start(
+            (0 until locales.size()).map { locales[it].stripExtensions() }
+                .ifEmpty { listOf(Locale.getDefault().stripExtensions()) }
         )
     }
 
@@ -134,14 +94,7 @@ internal class ChatTalk(
 
     fun tick() {
         val now = SystemClock.uptimeMillis()
-        val checked = modelCheckedAt
-        if (checked != null && now - checked >= MODEL_CHECK_MILLIS) checkModel(now)
-        val retry = retryAt
-        if (retry != null && now >= retry) {
-            retryAt = null
-            newRecognizer()
-            listen()
-        }
+        hearing.tick(now)
         apply(turn.tick(now, asking()))
     }
 
@@ -167,149 +120,8 @@ internal class ChatTalk(
         sendAsked = turn.sendAsked
     }
 
-    private fun prepare(wanted: List<Locale>, support: RecognitionSupport) {
-        val downloadable = support.pendingOnDeviceLanguages + support.supportedOnDeviceLanguages
-        for (locale in wanted) {
-            closestLanguage(locale, support.installedOnDeviceLanguages)?.let {
-                language = it
-                listen()
-                return
-            }
-            closestLanguage(locale, downloadable)?.let {
-                language = it
-                download()
-                return
-            }
-        }
-        val told = support.installedOnDeviceLanguages.isNotEmpty() || downloadable.isNotEmpty()
-        if (told) stop(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) else listen()
-    }
-
-    private fun download() {
-        val downloading = recognizer ?: return
-        modelCheckedAt = SystemClock.uptimeMillis()
-        downloading.triggerModelDownload(
-            intent(),
-            context.mainExecutor,
-            object : ModelDownloadListener {
-                override fun onProgress(completedPercent: Int) = Unit
-
-                override fun onScheduled() = Unit
-
-                override fun onSuccess() {
-                    if (recognizer === downloading && modelCheckedAt != null) listen()
-                }
-
-                override fun onError(error: Int) {
-                    if (recognizer !== downloading || modelCheckedAt == null) return
-                    if (error == SpeechRecognizer.ERROR_CANNOT_LISTEN_TO_DOWNLOAD_EVENTS) {
-                        downloading.triggerModelDownload(intent())
-                    } else {
-                        stop(error)
-                    }
-                }
-            }
-        )
-    }
-
-    private fun checkModel(now: Long) {
-        val checking = recognizer ?: return
-        modelCheckedAt = now
-        checking.checkRecognitionSupport(
-            intent(),
-            context.mainExecutor,
-            object : RecognitionSupportCallback {
-                override fun onSupportResult(support: RecognitionSupport) {
-                    val installed = support.installedOnDeviceLanguages.any { it.equals(language, ignoreCase = true) }
-                    if (recognizer === checking && modelCheckedAt != null && installed) listen()
-                }
-
-                override fun onError(error: Int) = Unit
-            }
-        )
-    }
-
-    private fun listen() {
-        modelCheckedAt = null
-        ready = false
-        segmented = false
-        recognizer?.startListening(intent())
-    }
-
-    private fun intent(): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
-        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        .putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
-        .putExtra(RecognizerIntent.EXTRA_HIDE_PARTIAL_TRAILING_PUNCTUATION, true)
-        .putExtra(RecognizerIntent.EXTRA_MASK_OFFENSIVE_WORDS, false)
-        .putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(hints))
-        .putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS)
-        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, SESSION_MILLIS)
-
-    private fun newRecognizer(): SpeechRecognizer {
-        recognizer?.destroy()
-        return SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also {
-            it.setRecognitionListener(Hearing(it))
-            recognizer = it
-        }
-    }
-
-    private fun failed(error: Int) {
-        val now = SystemClock.uptimeMillis()
-        val silent = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-        val refused = error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT ||
-            error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED
-        when {
-            silent && ready -> {
-                apply(turn.stopping(now, asking()))
-                listen()
-            }
-
-            refused && listening && retries < RETRIES -> {
-                retries++
-                retryAt = now + RETRY_MILLIS
-                apply(turn.stopping(now, asking()))
-            }
-
-            error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE && !heard && !fetched -> {
-                fetched = true
-                listening = false
-                download()
-            }
-
-            else -> stop(error)
-        }
-    }
-
-    private fun stop(error: Int) {
-        Log.w(TAG, "Talk mode stopped on speech recognition error $error.")
-        finish(
-            when {
-                heard -> null
-
-                error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> TalkNote.MICROPHONE
-
-                error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
-                    error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> TalkNote.UNAVAILABLE
-
-                else -> TalkNote.FAILED
-            },
-            turn.takeUnsent()
-        )
-    }
-
-    private fun wordsCame() {
-        heard = true
-        retries = 0
-    }
-
     private fun finish(why: TalkNote?, unsent: String) {
-        recognizer?.destroy()
-        recognizer = null
-        modelCheckedAt = null
-        retryAt = null
-        retries = 0
+        hearing.stop()
         on = false
         listening = false
         level = 0f
@@ -318,90 +130,38 @@ internal class ChatTalk(
         if (unsent.isNotEmpty()) keep(unsent)
     }
 
-    private inner class Hearing(private val hearer: SpeechRecognizer) : RecognitionListener {
-        private val current: Boolean get() = hearer === recognizer
-
-        override fun onReadyForSpeech(params: Bundle?) {
-            if (!current) return
-            ready = true
-            if (listening) return
-            listening = true
+    private inner class Heard : SpeechHearing.Hears {
+        override fun listening(listens: Boolean) {
+            listening = listens
+            if (!listens) return
             turn = TalkTurn(SystemClock.uptimeMillis())
             publish()
         }
 
-        override fun onRmsChanged(rmsdB: Float) {
-            if (!current || !listening) return
+        override fun level(rmsdB: Float) {
             level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
             turn.sound(rmsdB.fullScaleDecibels(), SystemClock.uptimeMillis())
             quietSince = turn.quietSince
         }
 
-        override fun onPartialResults(partialResults: Bundle?) {
-            if (!current) return
-            val words = partialResults.partialWords()
-            if (words.isNotBlank()) wordsCame()
-            apply(turn.hearing(words, SystemClock.uptimeMillis(), asking()))
+        override fun quiet() {
+            level = 0f
         }
 
-        override fun onSegmentResults(segmentResults: Bundle) {
-            if (!current) return
-            segmented = true
-            val words = segmentResults.finalWords()
-            if (words.isNotBlank()) wordsCame()
-            apply(turn.settling(words, SystemClock.uptimeMillis(), asking()))
-        }
+        override fun partial(words: String) = apply(turn.hearing(words, SystemClock.uptimeMillis(), asking()))
 
-        override fun onResults(results: Bundle?) {
-            if (!current) return
+        override fun segment(words: String) = apply(turn.settling(words, SystemClock.uptimeMillis(), asking()))
+
+        override fun sessionEnded(words: String?) {
             val now = SystemClock.uptimeMillis()
-            val words = results.finalWords()
-            if (words.isNotBlank()) wordsCame()
-            // After segment results, the final results repeat the speech of the whole session.
-            apply(if (segmented) turn.stopping(now, asking()) else turn.settling(words, now, asking()))
-            listen()
+            apply(if (words == null) turn.stopping(now, asking()) else turn.settling(words, now, asking()))
         }
 
-        override fun onEndOfSegmentedSession() {
-            if (!current) return
-            apply(turn.stopping(SystemClock.uptimeMillis(), asking()))
-            listen()
-        }
-
-        override fun onError(error: Int) {
-            if (current) failed(error)
-        }
-
-        override fun onBeginningOfSpeech() = Unit
-
-        override fun onBufferReceived(buffer: ByteArray?) = Unit
-
-        override fun onEndOfSpeech() {
-            if (current) level = 0f
-        }
-
-        override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        override fun stopped(note: TalkNote?) = finish(note, turn.takeUnsent())
     }
 }
 
-private fun Bundle?.partialWords(): String = joinedWords(
-    this?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim(),
-    this?.getStringArrayList(UNSTABLE_TEXT)?.firstOrNull().orEmpty().trim()
-)
-
-private fun Bundle?.finalWords(): String =
-    this?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-
 private fun Float.fullScaleDecibels(): Double = -60.0 + (this + 2.0) * 40.0 / 12.0
-
-private fun closestLanguage(wanted: Locale, offered: List<String>): String? {
-    val spoken = offered.filter { Locale.forLanguageTag(it).spokenLanguage == wanted.spokenLanguage }
-    return spoken.firstOrNull { it.equals(wanted.toLanguageTag(), ignoreCase = true) }
-        ?: spoken.firstOrNull { Locale.forLanguageTag(it).country == wanted.country }
-        ?: spoken.firstOrNull()
-}
-
-private val Locale.spokenLanguage: String get() = if (language == "cmn") "zh" else language
 
 @Composable
 private fun talkHints(session: RuntimeSession, folder: String?): List<String> = listOfNotNull(
@@ -439,13 +199,13 @@ internal fun rememberChatTalk(
 }
 
 @Composable
-internal fun rememberTalkStart(talk: ChatTalk): () -> Unit {
+internal fun rememberTalkStart(permitted: () -> Boolean, denied: () -> Unit, start: () -> Unit): () -> Unit {
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) talk.start() else talk.note = TalkNote.MICROPHONE
+        if (granted) start() else denied()
     }
     return {
         when {
-            talk.permitted -> talk.start()
+            permitted() -> start()
             else -> microphone.launch(Manifest.permission.RECORD_AUDIO)
         }
     }

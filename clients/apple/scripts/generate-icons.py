@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Write the Apple apps' copy of the Kodosi icons and of Kodosi NF into KodosiDesign: one custom symbol
 in Icons.xcassets for each file of clients/icons/svg that the Apple apps draw, the Swift names of the
-icons, and the weights of Kodosi NF of clients/fonts.
+icons, and the weights of Kodosi NF of clients/fonts. The iPhone's lock screen draws a talk with Dosi
+outside the app, so it gets its own copy of the symbols that it shows.
 Run it after a change of an icon or of the fonts: python3 clients/apple/scripts/generate-icons.py"""
 
 import json
@@ -17,6 +18,8 @@ FONTS = sorted((APPLE.parent / "fonts").glob("KodosiNF-*.otf"))
 DESIGN = APPLE / "Sources/KodosiDesign"
 CATALOG = DESIGN / "Resources/Icons.xcassets"
 NAMES = DESIGN / "Components/KodosiIconNames.swift"
+TALK_CATALOG = APPLE.parent / "ios/Talk/Assets.xcassets"
+TALK_ICONS = ("dosi.fill",)
 
 GRID = 24
 SCALE = 5.5
@@ -25,6 +28,7 @@ BASELINE = 1126
 CAP_HEIGHT = 70.459
 MIDDLE = 1600
 SWIFT_KEYWORDS = {"return"}
+INFO = {"author": "xcode", "version": 1}
 UNUSED = {"maximize", "paste", "restore"}
 
 TOKEN = re.compile(r"[MLHVQCZ]|-?\d*\.?\d+")
@@ -158,22 +162,27 @@ def json_file(value: dict) -> bytes:
     return (json.dumps(value, indent=2) + "\n").encode()
 
 
+def symbol_files(catalog: Path, name: str) -> dict[Path, bytes]:
+    symbol = f"kodosi.{name}"
+    folder = catalog / f"{symbol}.symbolset"
+    try:
+        drawing = template(segments(icons.outline(name))).encode()
+    except ValueError as error:
+        raise SystemExit(f"{name}.svg: {error}") from error
+    contents = {"info": INFO, "symbols": [{"filename": f"{symbol}.svg", "idiom": "universal"}]}
+    return {folder / f"{symbol}.svg": drawing, folder / "Contents.json": json_file(contents)}
+
+
 def generated() -> dict[Path, bytes]:
-    info = {"author": "xcode", "version": 1}
-    files = {CATALOG / "Contents.json": json_file({"info": info})}
+    files = {CATALOG / "Contents.json": json_file({"info": INFO})}
+    files[TALK_CATALOG / "Contents.json"] = json_file({"info": INFO})
+    for name in TALK_ICONS:
+        files |= symbol_files(TALK_CATALOG, name)
     names: list[str] = []
     for name in icons.names():
         if name.removesuffix(icons.SOLID) in UNUSED:
             continue
-        symbol = f"kodosi.{name}"
-        folder = CATALOG / f"{symbol}.symbolset"
-        try:
-            files[folder / f"{symbol}.svg"] = template(segments(icons.outline(name))).encode()
-        except ValueError as error:
-            raise SystemExit(f"{name}.svg: {error}") from error
-        files[folder / "Contents.json"] = json_file(
-            {"info": info, "symbols": [{"filename": f"{symbol}.svg", "idiom": "universal"}]}
-        )
+        files |= symbol_files(CATALOG, name)
         if name.startswith(icons.PLACE):
             names.append(f'    static let {swift_name(name)} = KodosiIcon(place: "{name.removeprefix(icons.PLACE)}")')
         elif not name.endswith(icons.SOLID):

@@ -339,6 +339,20 @@ computer's Dosi to message right above the input box (defaulting to the one that
 Messages sent to an offline computer queue up until it comes back online, and you can cancel a
 queued message with **Do not send**.
 
+On iPhone, iPad and Android, tap the mic next to Dosi's message field to talk with Dosi: you speak
+in English, and Dosi answers aloud. It answers when you finished your thought, and you can speak
+over it to stop it. The talk goes on with the screen off and while you use another app, so you can
+keep the phone in a pocket and talk through a headset. To start a talk without opening Kodosi, say
+"Talk with Dosi in Kodosi" to Siri on iPhone or iPad. On Android, touch and hold the Kodosi icon and
+tap **Talk with Dosi**, or add the **Talk with Dosi** tile to Quick Settings. While you talk, the
+lock screen shows Dosi with a key that ends the talk. Short sounds tell you when Dosi listens, when
+it took your words, and when the talk ends. While you talk, Dosi also tells you when one of your
+sessions starts to wait for you, is done, or failed. Say "stop" to stop Dosi, "say that again" to
+hear its answer again, and "goodbye" to end the talk. The talk also ends when you tap the stop key,
+when you go to another page of Kodosi, when your headset disconnects, or when nobody speaks for a
+few minutes. Speech turns into text on your device and Dosi's voice is made there, so no audio
+leaves it.
+
 The status line next to Dosi's face shows when it's working, replied, or waiting on a question. If
 no agent is installed on that computer yet, it displays **Set up Dosi** and opens **Settings ›
 Dosi**. To disable Dosi on a computer, turn off **Use Dosi** in **Settings › Dosi**.

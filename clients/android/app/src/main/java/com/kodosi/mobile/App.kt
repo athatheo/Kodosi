@@ -345,6 +345,13 @@ private fun Home(model: AppModel) {
         shown?.let { openSession(it.id, Place.SESSIONS.ordinal) }
         if (model.sessionTarget.value == requested) model.sessionTarget.value = null
     }
+    val talkWanted by model.talkWanted.collectAsStateWithLifecycle()
+    LaunchedEffect(talkWanted) {
+        if (!talkWanted) return@LaunchedEffect
+        show(Place.DOSI)
+        val entries = stacks[Place.DOSI.ordinal]
+        while (entries.size > 1) entries.removeAt(entries.lastIndex)
+    }
     fun showFriends() {
         show(Place.SETTINGS)
         val settings = stacks[Place.SETTINGS.ordinal]

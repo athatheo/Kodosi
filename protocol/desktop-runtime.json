@@ -12352,6 +12352,206 @@
               }
             ]
           },
+          "after": {
+            "anyOf": [
+              {
+                "format": "u64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "dosi.live"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "conversation": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "dosi.warm"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "conversation"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "models": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "talk.start"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "models"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cue": {
+            "type": "boolean"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "talk.stop"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cellHeightPixels": {
             "format": "u32",
             "type": "integer"
@@ -20403,6 +20603,9 @@
                     "id": {
                       "type": "string"
                     },
+                    "spoken": {
+                      "type": "boolean"
+                    },
                     "text": {
                       "type": "string"
                     }
@@ -21091,6 +21294,422 @@
               }
             ]
           },
+          "live": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "items": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "anyOf": [
+                            {
+                              "format": "u32",
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "item": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "at": {
+                              "format": "i64",
+                              "type": "integer"
+                            },
+                            "body": {
+                              "oneOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "kind": {
+                                      "const": "person"
+                                    },
+                                    "text": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "text"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "kind": {
+                                      "const": "text"
+                                    },
+                                    "live": {
+                                      "type": "boolean"
+                                    },
+                                    "text": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "text",
+                                    "live"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "kind": {
+                                      "const": "reasoning"
+                                    },
+                                    "live": {
+                                      "type": "boolean"
+                                    },
+                                    "seconds": {
+                                      "anyOf": [
+                                        {
+                                          "format": "u32",
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "text": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "text",
+                                    "live",
+                                    "seconds"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "action": {
+                                      "oneOf": [
+                                        {
+                                          "const": "look"
+                                        },
+                                        {
+                                          "const": "read"
+                                        },
+                                        {
+                                          "const": "type"
+                                        },
+                                        {
+                                          "const": "press"
+                                        },
+                                        {
+                                          "const": "start"
+                                        },
+                                        {
+                                          "const": "interrupt"
+                                        },
+                                        {
+                                          "const": "close"
+                                        },
+                                        {
+                                          "const": "show"
+                                        },
+                                        {
+                                          "const": "wait"
+                                        },
+                                        {
+                                          "const": "post"
+                                        },
+                                        {
+                                          "const": "run"
+                                        },
+                                        {
+                                          "const": "write"
+                                        },
+                                        {
+                                          "const": "edit"
+                                        },
+                                        {
+                                          "const": "search"
+                                        },
+                                        {
+                                          "const": "fetch"
+                                        },
+                                        {
+                                          "const": "plan"
+                                        },
+                                        {
+                                          "const": "delegate"
+                                        },
+                                        {
+                                          "const": "other"
+                                        }
+                                      ]
+                                    },
+                                    "kind": {
+                                      "const": "tool"
+                                    },
+                                    "output": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "status": {
+                                      "oneOf": [
+                                        {
+                                          "const": "running"
+                                        },
+                                        {
+                                          "const": "done"
+                                        },
+                                        {
+                                          "const": "failed"
+                                        }
+                                      ]
+                                    },
+                                    "target": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "kind": {
+                                              "oneOf": [
+                                                {
+                                                  "const": "terminal"
+                                                },
+                                                {
+                                                  "const": "terminals"
+                                                },
+                                                {
+                                                  "const": "project"
+                                                },
+                                                {
+                                                  "const": "projects"
+                                                },
+                                                {
+                                                  "const": "agent"
+                                                },
+                                                {
+                                                  "const": "file"
+                                                },
+                                                {
+                                                  "const": "url"
+                                                },
+                                                {
+                                                  "const": "query"
+                                                },
+                                                {
+                                                  "const": "command"
+                                                },
+                                                {
+                                                  "const": "tool"
+                                                }
+                                              ]
+                                            },
+                                            "value": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "kind",
+                                            "value"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "text": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "action",
+                                    "target",
+                                    "text",
+                                    "status",
+                                    "output"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "answer": {
+                                      "anyOf": [
+                                        {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "keys": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "kind": {
+                                      "const": "question"
+                                    },
+                                    "multiple": {
+                                      "type": "boolean"
+                                    },
+                                    "options": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "question": {
+                                      "type": "string"
+                                    },
+                                    "terminal": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "question",
+                                    "options",
+                                    "keys",
+                                    "multiple",
+                                    "terminal",
+                                    "answer"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "kind": {
+                                      "const": "notice"
+                                    },
+                                    "text": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "tone": {
+                                      "oneOf": [
+                                        {
+                                          "const": "stopped"
+                                        },
+                                        {
+                                          "const": "failed"
+                                        },
+                                        {
+                                          "const": "signIn"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "tone",
+                                    "text"
+                                  ],
+                                  "type": "object"
+                                }
+                              ]
+                            },
+                            "computer": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "turn": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "turn",
+                            "at",
+                            "body"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "item"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "turn": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "turn",
+                  "items"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "liveVersion": {
+            "anyOf": [
+              {
+                "format": "u64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "operation": {
             "type": "string"
           },
@@ -21552,6 +22171,198 @@
               }
             ]
           },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "talk": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "heard": {
+                    "type": "boolean"
+                  },
+                  "low": {
+                    "type": "boolean"
+                  },
+                  "phase": {
+                    "oneOf": [
+                      {
+                        "const": "listening"
+                      },
+                      {
+                        "const": "thinking"
+                      },
+                      {
+                        "const": "speaking"
+                      }
+                    ]
+                  },
+                  "saying": {
+                    "type": "string"
+                  },
+                  "words": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "phase",
+                  "words",
+                  "heard",
+                  "saying",
+                  "low"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "talk.state"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "talk"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last": {
+            "type": "boolean"
+          },
+          "type": {
+            "const": "talk.finish"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "last"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operation": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "talk.result"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "operation"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "talk.error"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "operation",
+          "message"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sessionId": {
             "type": "string"
           },
@@ -21673,8 +22484,8 @@
       }
     ]
   },
-  "ffiAbiVersion": 14,
-  "protocolVersion": 132,
+  "ffiAbiVersion": 15,
+  "protocolVersion": 134,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

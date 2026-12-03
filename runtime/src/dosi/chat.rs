@@ -9,9 +9,10 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use super::{
-    DosiAsk, DosiBody, DosiComputer, DosiConversation, DosiEntry, DosiItem, DosiLog, DosiPage,
-    DosiRecord, DosiRemote, SharedInstructions,
+    DosiAsk, DosiBody, DosiComputer, DosiConversation, DosiEntry, DosiItem, DosiLive, DosiLog,
+    DosiPage, DosiRecord, DosiRemote, SharedInstructions,
     conversation::{self, Conversation},
+    live,
     shared::Shared,
     store::{Book, Marks, Store},
 };
@@ -57,6 +58,8 @@ pub(crate) enum Message {
 #[derive(Default)]
 pub(crate) struct Output {
     pub events: Vec<Value>,
+    #[cfg(feature = "talk")]
+    pub items: Vec<DosiItem>,
     pub snapshot: bool,
     pub write: Option<DosiRecord>,
     pub sync: Option<u64>,
@@ -69,6 +72,8 @@ pub(crate) struct Output {
 impl Output {
     pub(super) fn item(&mut self, item: &DosiItem) {
         self.events.push(json!({"type":"dosi.item","item":item}));
+        #[cfg(feature = "talk")]
+        self.items.push(item.clone());
     }
 }
 
@@ -104,8 +109,10 @@ enum Log {
 pub(super) struct Remote {
     turn: String,
     computer: String,
+    device: Option<String>,
     last: i64,
     stopping: Option<Instant>,
+    unfinished: Vec<DosiItem>,
 }
 
 impl Remote {
@@ -133,16 +140,17 @@ pub(super) struct Ask {
     pub item: String,
     pub computer: DosiComputer,
     from: String,
-    #[cfg_attr(
-        not(feature = "host"),
-        expect(dead_code, reason = "only a computer answers")
-    )]
     pub text: String,
     #[cfg_attr(
         not(feature = "host"),
         expect(dead_code, reason = "only a computer answers")
     )]
     pub context: Option<String>,
+    #[cfg_attr(
+        not(feature = "host"),
+        expect(dead_code, reason = "only a computer answers")
+    )]
+    pub spoken: bool,
     state: Asked,
 }
 
@@ -351,7 +359,7 @@ impl Chat {
         &self.device
     }
 
-    #[cfg(feature = "host")]
+    #[cfg(any(feature = "host", feature = "talk"))]
     pub(super) const fn conversation(&self) -> Option<&Conversation> {
         self.conversation.as_ref()
     }
@@ -383,6 +391,52 @@ impl Chat {
         self.remote.as_ref().filter(|remote| remote.live())
     }
 
+    #[cfg(feature = "talk")]
+    pub(super) fn works_on(&self, turn: &str) -> bool {
+        self.remote().is_some_and(|remote| remote.turn == turn)
+    }
+
+    #[cfg(feature = "talk")]
+    pub(super) fn awaits(&self, turn: &str) -> bool {
+        self.works_on(turn)
+            || self
+                .asks
+                .iter()
+                .any(|ask| ask.turn == turn && ask.state == Asked::Waiting)
+    }
+
+    pub(super) fn watched(&self) -> Option<(String, String)> {
+        let remote = self.remote()?;
+        let device = remote
+            .device
+            .as_ref()
+            .filter(|device| **device != self.device)?;
+        Some((device.clone(), remote.turn.clone()))
+    }
+
+    pub(super) fn live(&mut self, mut live: DosiLive, out: &mut Output) -> bool {
+        let Some(remote) = self
+            .remote
+            .as_mut()
+            .filter(|remote| remote.live() && remote.turn == live.turn)
+        else {
+            return true;
+        };
+        let records = self.conversation.as_ref();
+        live.items
+            .retain(|entry| records.is_none_or(|records| records.item(&entry.item.id).is_none()));
+        for entry in &mut live.items {
+            entry.item.computer = Some(remote.computer.clone());
+        }
+        let Some(changed) = live::take(&mut remote.unfinished, live) else {
+            return false;
+        };
+        for item in &changed {
+            out.item(item);
+        }
+        true
+    }
+
     pub(super) fn remote_snapshot(&self) -> Option<DosiRemote> {
         self.remote().map(|remote| DosiRemote {
             computer: remote.computer.clone(),
@@ -393,7 +447,14 @@ impl Chat {
         let Some(conversation) = &self.conversation else {
             return (None, Vec::new(), false);
         };
-        let (items, earlier) = conversation.window();
+        let (mut items, earlier) = conversation.window();
+        if let Some(remote) = self.remote() {
+            let unfinished = remote
+                .unfinished
+                .iter()
+                .filter(|item| conversation.item(&item.id).is_none());
+            items.extend(unfinished.cloned());
+        }
         let started = DosiConversation {
             id: conversation.id.clone(),
             started_at: conversation.started_at,
@@ -452,6 +513,7 @@ impl Chat {
         text: &str,
         context: Option<String>,
         computer: DosiComputer,
+        spoken: bool,
         out: &mut Output,
     ) -> Result<()> {
         if !self.shared() {
@@ -487,6 +549,7 @@ impl Chat {
             from: self.device.clone(),
             text: text.to_owned(),
             context: context.clone(),
+            spoken,
             state: Asked::Waiting,
         });
         self.bound_asks();
@@ -496,6 +559,7 @@ impl Chat {
                 conversation: id,
                 computer,
                 context,
+                spoken,
                 item,
             },
             out,
@@ -513,10 +577,25 @@ impl Chat {
         else {
             return false;
         };
-        self.withdrawn(&turn, out);
-        self.settle_turn(&turn);
-        self.append(DosiRecord::Stop { turn }, out);
-        true
+        self.take_back_turn(&turn, out).is_some()
+    }
+
+    pub(super) fn take_back_turn(&mut self, turn: &str, out: &mut Output) -> Option<String> {
+        let text = self
+            .asks
+            .iter()
+            .find(|ask| ask.turn == turn && ask.state == Asked::Waiting)?
+            .text
+            .clone();
+        self.withdrawn(turn, out);
+        self.settle_turn(turn);
+        self.append(
+            DosiRecord::Stop {
+                turn: turn.to_owned(),
+            },
+            out,
+        );
+        Some(text)
     }
 
     pub(super) fn answer(
@@ -671,6 +750,13 @@ impl Chat {
                 generation: self.generation,
             },
         );
+    }
+
+    pub(super) fn retry_now(&mut self, out: &mut Output) {
+        if let Log::Shared(shared) = &mut self.log {
+            shared.hurry();
+        }
+        self.retry(self.generation, out);
     }
 
     pub(super) fn retry(&mut self, generation: u64, out: &mut Output) {
@@ -955,11 +1041,12 @@ impl Chat {
                 conversation,
                 computer,
                 context,
+                spoken,
                 item,
             } => {
                 if self.belongs(&conversation, out, &mut heard) {
                     let from = entry.device;
-                    self.record_ask(computer, from, context, item, seen, out);
+                    self.record_ask((computer, from), (context, spoken), item, seen, out);
                 }
             }
         }
@@ -990,7 +1077,8 @@ impl Chat {
             conversation.taken_on(&turn, &writer.name);
         }
         if open {
-            self.remote_turn(turn, writer.name, at, out);
+            let device = Some(writer.device).filter(|device| self.current_device(device));
+            self.remote_turn(turn, writer.name, device, at, out);
         } else if self
             .remote
             .as_ref()
@@ -1034,6 +1122,9 @@ impl Chat {
         {
             remote.last = remote.last.max(item.at);
         }
+        if let Some(remote) = self.remote.as_mut() {
+            remote.unfinished.retain(|known| known.id != item.id);
+        }
         let trusted = self.current_device(writer) && !self.marks.answered(&item.id);
         let current = self.conversation.as_mut()?;
         if current.answered(&item.id) {
@@ -1069,9 +1160,8 @@ impl Chat {
 
     fn record_ask(
         &mut self,
-        computer: DosiComputer,
-        from: String,
-        context: Option<String>,
+        (computer, from): (DosiComputer, String),
+        (context, spoken): (Option<String>, bool),
         item: DosiItem,
         seen: Seen,
         out: &mut Output,
@@ -1097,6 +1187,7 @@ impl Chat {
                 from,
                 text: text.clone(),
                 context,
+                spoken,
                 state,
             });
             self.bound_asks();
@@ -1139,15 +1230,24 @@ impl Chat {
         out.snapshot = true;
     }
 
-    fn remote_turn(&mut self, turn: String, computer: String, at: i64, out: &mut Output) {
+    fn remote_turn(
+        &mut self,
+        turn: String,
+        computer: String,
+        device: Option<String>,
+        at: i64,
+        out: &mut Output,
+    ) {
         match self.remote.as_mut().filter(|remote| remote.turn == turn) {
             Some(remote) => remote.last = remote.last.max(at),
             None => {
                 self.remote = Some(Remote {
                     turn: turn.clone(),
                     computer,
+                    device,
                     last: at,
                     stopping: None,
+                    unfinished: Vec::new(),
                 });
             }
         }

@@ -46,6 +46,12 @@ enum TerminalAppearance {
 enum ScreenAwake {
     static let storageKey = "terminal.keepScreenOn"
     private static var sessions = 0
+    private static var talks = false
+
+    static func talk(on: Bool) {
+        talks = on
+        update()
+    }
 
     static func sessionShown() {
         sessions += 1
@@ -58,6 +64,6 @@ enum ScreenAwake {
     }
 
     static func update() {
-        UIApplication.shared.isIdleTimerDisabled = sessions > 0 && UserDefaults.standard.bool(forKey: storageKey)
+        UIApplication.shared.isIdleTimerDisabled = talks || (sessions > 0 && UserDefaults.standard.bool(forKey: storageKey))
     }
 }

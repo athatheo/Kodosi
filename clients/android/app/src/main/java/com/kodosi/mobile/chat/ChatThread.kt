@@ -2,11 +2,6 @@ package com.kodosi.mobile.chat
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -38,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,12 +45,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -82,19 +73,18 @@ import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
-import com.kodosi.mobile.ui.ButtonKind
-import com.kodosi.mobile.ui.ButtonSize
-import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiMenu
 import com.kodosi.mobile.ui.KodosiMenuItem
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
+import com.kodosi.mobile.ui.LatestKey
 import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.PersonAvatar
 import com.kodosi.mobile.ui.SelectableWords
 import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.paperEdge
+import com.kodosi.mobile.ui.rememberEndFollowing
 import com.kodosi.mobile.ui.snappy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -206,39 +196,21 @@ internal fun ChatThread(
     hideKeyboard: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = KodosiTheme.colors
-    val scope = rememberCoroutineScope()
     val rows = remember(view.items, view.working) { ChatRow.rows(view.items, view.working) }
     val working = view.state == ChatState.WORKING
     val now = showsNow(view, rows)
     val entries = remember(rows, me, working, now) { entries(rows, me, working, now) }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = entries.size)
-    var following by remember { mutableStateOf(true) }
+    val following = rememberEndFollowing(list, entries.size)
     var tail by remember { mutableIntStateOf(0) }
     val end by rememberUpdatedState(entries.size)
     val newest by rememberUpdatedState(entries.indexOfLast { it is ThreadEntry.Person })
     val arrived = remember { Arrived() }
     val loaded = view.chat != null
     SideEffect { if (loaded) arrived.settle(entries.map { it.key }) }
-    val byPerson = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y > 0f) following = false
-                return Offset.Zero
-            }
-        }
-    }
-    LaunchedEffect(list) {
-        snapshotFlow { list.canScrollForward }.collect { if (!it) following = true }
-    }
-    LaunchedEffect(list) {
-        snapshotFlow { following && list.canScrollForward && !list.isScrollInProgress }.collect {
-            if (it) list.scrollToItem(end)
-        }
-    }
     LaunchedEffect(sent) {
         if (sent == 0) return@LaunchedEffect
-        following = true
+        following.on = true
         list.animateScrollToItem(end)
     }
     LaunchedEffect(list) {
@@ -280,7 +252,7 @@ internal fun ChatThread(
             }
         }
     ) {
-        LazyColumn(Modifier.fillMaxSize().nestedScroll(byPerson), state = list) {
+        LazyColumn(Modifier.fillMaxSize().nestedScroll(following), state = list) {
             items(entries, key = { it.key }) { entry ->
                 val fresh = remember { arrived.fresh(entry.key) }
                 SideEffect { arrived.keys += entry.key }
@@ -292,7 +264,7 @@ internal fun ChatThread(
                         fadeOutSpec = fade()
                     )
                 ) {
-                    Entry(entry, view, agent, terminals) { following = false }
+                    Entry(entry, view, agent, terminals) { following.on = false }
                 }
             }
             item(key = "tail") {
@@ -302,28 +274,7 @@ internal fun ChatThread(
         if (loaded && rows.isEmpty() && view.state != ChatState.WORKING) {
             AgentMark(agent, 40.dp, Modifier.align(Alignment.Center))
         }
-        val latest by remember { computedStateOf { !following && list.canScrollForward } }
-        val sliding = snappy<IntOffset>()
-        val fading = fade<Float>()
-        AnimatedVisibility(
-            latest,
-            Modifier.align(Alignment.BottomCenter).padding(8.dp),
-            enter = fadeIn(fading) + slideInVertically(sliding) { it / 2 },
-            exit = fadeOut(fading) + slideOutVertically(sliding) { it / 2 }
-        ) {
-            KodosiButton(
-                onClick = {
-                    following = true
-                    scope.launch { list.animateScrollToItem(end) }
-                },
-                kind = ButtonKind.SECONDARY,
-                size = ButtonSize.SMALL
-            ) {
-                AppIcon(AppSymbol.ARROW_DOWN, Modifier.size(11.dp), tint = colors.ink)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.chat_latest))
-            }
-        }
+        LatestKey(following, list, end, Modifier.align(Alignment.BottomCenter))
     }
 }
 

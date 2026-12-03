@@ -18,6 +18,7 @@ static jmethodID on_terminal_checkpoint;
 static jmethodID on_video_frame;
 static jmethodID on_video_message;
 static jmethodID on_video_stale;
+static jmethodID on_talk_sound;
 static jobject receiver;
 static uint8_t empty_payload;
 
@@ -198,6 +199,24 @@ static void video_stale_callback(const char *pipe, bool stale, void *userdata) {
     (*env)->PopLocalFrame(env, NULL);
 }
 
+static void talk_sound_callback(uint64_t wave, int32_t kind, uint64_t sentence, const float *samples, uintptr_t count,
+                                void *userdata) {
+    JNIEnv *env = attach();
+    if (env == NULL || (*env)->PushLocalFrame(env, 2) != JNI_OK) {
+        return;
+    }
+    jsize length = kind == KODOSI_TALK_SOUND ? (jsize)count : 0;
+    jfloatArray sound = (*env)->NewFloatArray(env, length);
+    if (sound != NULL) {
+        if (length > 0) {
+            (*env)->SetFloatArrayRegion(env, sound, 0, length, samples);
+        }
+        (*env)->CallVoidMethod(env, (jobject)userdata, on_talk_sound, (jlong)wave, (jint)kind, (jlong)sentence, sound);
+    }
+    settle(env);
+    (*env)->PopLocalFrame(env, NULL);
+}
+
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
     (void)reserved;
     java = vm;
@@ -222,10 +241,11 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
         (*env)->GetMethodID(env, callbacks, "onVideoFrame", "(Ljava/lang/String;II[FLjava/nio/ByteBuffer;)I");
     on_video_message = (*env)->GetMethodID(env, callbacks, "onVideoMessage", "(Ljava/lang/String;[B)V");
     on_video_stale = (*env)->GetMethodID(env, callbacks, "onVideoStale", "(Ljava/lang/String;Z)V");
+    on_talk_sound = (*env)->GetMethodID(env, callbacks, "onTalkSound", "(JIJ[F)V");
     (*env)->DeleteLocalRef(env, callbacks);
     if (on_event == NULL || on_terminal_data == NULL || on_terminal_control == NULL ||
         on_terminal_connect_result == NULL || on_terminal_checkpoint == NULL || on_video_frame == NULL ||
-        on_video_message == NULL || on_video_stale == NULL) {
+        on_video_message == NULL || on_video_stale == NULL || on_talk_sound == NULL) {
         return JNI_ERR;
     }
     return JNI_VERSION_1_6;
@@ -305,6 +325,8 @@ JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_start(JNIEn
     if (handle == NULL) {
         (*env)->DeleteGlobalRef(env, receiver);
         receiver = NULL;
+    } else {
+        kodosi_talk_play(handle, talk_sound_callback, receiver);
     }
     return (jlong)(intptr_t)handle;
 }
@@ -613,4 +635,50 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_videoUnwatch
                                                                                  jlong handle, jstring pipe) {
     (void)type;
     return call_video(env, kodosi_video_unwatch, handle, pipe);
+}
+
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_talkHear(JNIEnv *env, jclass type, jlong handle,
+                                                                             jfloatArray samples, jint count) {
+    (void)type;
+    if (count < 0 || count > (*env)->GetArrayLength(env, samples)) {
+        return KODOSI_FFI_DESER_FAILED;
+    }
+    jfloat *sound = (*env)->GetFloatArrayElements(env, samples, NULL);
+    if (sound == NULL) {
+        return KODOSI_FFI_DESER_FAILED;
+    }
+    int32_t result = kodosi_talk_hear((void *)(intptr_t)handle, sound, (uintptr_t)count);
+    (*env)->ReleaseFloatArrayElements(env, samples, sound, JNI_ABORT);
+    return result;
+}
+
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_talkWords(JNIEnv *env, jclass type, jlong handle,
+                                                                              jbyteArray done, jbyteArray pending,
+                                                                              jdouble from, jdouble to,
+                                                                              jboolean settled) {
+    (void)type;
+    jsize done_length = (*env)->GetArrayLength(env, done);
+    jsize pending_length = (*env)->GetArrayLength(env, pending);
+    jbyte *done_bytes = (*env)->GetByteArrayElements(env, done, NULL);
+    jbyte *pending_bytes = (*env)->GetByteArrayElements(env, pending, NULL);
+    jint result = KODOSI_FFI_DESER_FAILED;
+    if (done_bytes != NULL && pending_bytes != NULL) {
+        result = kodosi_talk_words((void *)(intptr_t)handle, (const uint8_t *)done_bytes, (uintptr_t)done_length,
+                                   (const uint8_t *)pending_bytes, (uintptr_t)pending_length, from, to,
+                                   settled == JNI_TRUE ? 1 : 0);
+    }
+    if (pending_bytes != NULL) {
+        (*env)->ReleaseByteArrayElements(env, pending, pending_bytes, JNI_ABORT);
+    }
+    if (done_bytes != NULL) {
+        (*env)->ReleaseByteArrayElements(env, done, done_bytes, JNI_ABORT);
+    }
+    return result;
+}
+
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_talkSounded(JNIEnv *env, jclass type, jlong handle,
+                                                                                jlong sentence, jboolean ended) {
+    (void)env;
+    (void)type;
+    return kodosi_talk_sounded((void *)(intptr_t)handle, (uint64_t)sentence, ended == JNI_TRUE ? 1 : 0);
 }

@@ -101,6 +101,14 @@ struct MainTabView: View {
             guard opened else { return }
             show(.settings, pages: [PeopleRoute()])
         }
+        .onChange(of: model.talkWanted, initial: true) { _, wanted in
+            guard wanted else { return }
+            PresentedScreens.close()
+            show(.dosi)
+            if keyed(.dosi) {
+                dosi = NavigationPath()
+            }
+        }
     }
 
     private var chosen: Binding<BarKey> {
