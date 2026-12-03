@@ -4,12 +4,11 @@ import KodosiDesign
 import SwiftUI
 
 struct CanvasPlace: Equatable {
-    var flight: Namespace.ID?
     var open: String?
     var show: @MainActor (RuntimeSession, CanvasSection) -> Void = { _, _ in }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.flight == rhs.flight && lhs.open == rhs.open
+        lhs.open == rhs.open
     }
 }
 
@@ -40,11 +39,9 @@ struct CanvasStage<Terminal: View>: View {
         16
     }
 
-    @Environment(\.theme) private var theme
     @Environment(\.tileRadius) private var radius
     let canvas: RuntimeSession?
     let look: TerminalLook
-    let front: String?
     @Binding var wide: Bool
     @Binding var width: CGFloat?
     var tab: CGRect?
@@ -52,16 +49,13 @@ struct CanvasStage<Terminal: View>: View {
     var chat = false
     let hide: () -> Void
     let terminal: Terminal
-    @State private var shown: String?
-    @State private var shownFront: String?
 
-    init(canvas: RuntimeSession?, look: TerminalLook, front: String?, wide: Binding<Bool>, width: Binding<CGFloat?>,
+    init(canvas: RuntimeSession?, look: TerminalLook, wide: Binding<Bool>, width: Binding<CGFloat?>,
          tab: CGRect? = nil, always: Bool = false, chat: Bool = false, hide: @escaping () -> Void,
          @ContentBuilder terminal: () -> Terminal)
     {
         self.canvas = canvas
         self.look = look
-        self.front = front
         _wide = wide
         _width = width
         self.tab = tab
@@ -85,22 +79,19 @@ struct CanvasStage<Terminal: View>: View {
                 if open || always {
                     CanvasBody(look: look, seam: seam, depth: beside && !zoomed ? CanvasBody.waist : 0, radius: radius, tab: tab,
                                chatEnd: chat && !zoomed ? (beside ? seam : size.width) : nil)
-                        .transition(.modifier(active: Grow(part: tile.width / max(size.width, 1)), identity: Grow(part: 1)))
                 }
                 terminal
                     .environment(\.terminalJoined, open || always)
                     .transformEnvironment(\.terminalInteractionEnabled) { $0 = $0 && !zoomed }
-                    .modifier(ZoomedOut(part: zoomed ? 1 : 0, look: look, zoom: zoom, radius: radius,
+                    .modifier(ZoomedOut(away: zoomed, look: look, zoom: zoom, radius: radius,
                                         offset: CGSize(width: size.width - Self.corner - tile.width, height: -Self.corner),
                                         name: canvas?.name ?? "", chat: chat) { wide = false })
                     .padding(.trailing, beside ? pair.panel : 0)
-                    .transaction(value: canvas?.id) { $0.animation = nil }
                     .zIndex(open ? 2 : 0)
                 if let canvas {
                     CanvasPanel(session: canvas, wide: zoomed, widen: { wide = $0 }, hide: hide)
                         .frame(width: zoomed ? nil : pair.panel)
                         .id(canvas.id)
-                        .transition(.asymmetric(insertion: theme.motion.reduced ? .opacity : .unfold, removal: .identity))
                         .zIndex(1)
                 }
                 if beside, !zoomed {
@@ -113,20 +104,14 @@ struct CanvasStage<Terminal: View>: View {
                     .zIndex(3)
                 }
             }
+            .transaction(value: canvas?.id) { $0.animation = nil }
+            .transaction(value: wide) { $0.animation = nil }
         }
-        .animation(opens ? theme.motion.soft : nil, value: canvas?.id)
-        .animation(theme.motion.soft, value: wide)
-        .onChange(of: canvas?.id, initial: true) { _, id in shown = id }
-        .onChange(of: front, initial: true) { _, id in shownFront = id }
         .onChange(of: wide) { _, wide in
             if wide {
                 NSApp.keyWindow?.makeFirstResponder(nil)
             }
         }
-    }
-
-    private var opens: Bool {
-        canvas != nil && shown == nil && (shownFront == nil || shownFront == front)
     }
 }
 
@@ -204,9 +189,7 @@ struct CanvasPanel: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            CanvasDock(session: session, store: deps.canvas, chosen: deps.canvas.current(session)?.section, flight: place.flight,
-                       identifier: "canvas.key")
-            { section in
+            CanvasDock(session: session, store: deps.canvas, chosen: deps.canvas.current(session)?.section, identifier: "canvas.key") { section in
                 deps.canvas.show(section, in: session)
             } close: { section in
                 deps.canvas.close(section, in: session)
@@ -375,21 +358,9 @@ extension AppDependencies {
     }
 }
 
-@Animatable
-private struct Grow: ViewModifier {
-    var part: Double
-
-    func body(content: Content) -> some View {
-        GeometryReader { geometry in
-            content.frame(width: geometry.size.width * min(1, max(0, part)))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        }
-    }
-}
-
-private struct ZoomedOut: ViewModifier, Animatable {
+private struct ZoomedOut: ViewModifier {
     @Environment(\.theme) private var theme
-    var part: Double
+    let away: Bool
     let look: TerminalLook
     let zoom: CGFloat
     let radius: CGFloat
@@ -399,14 +370,8 @@ private struct ZoomedOut: ViewModifier, Animatable {
     let grow: () -> Void
     @State private var hovered = false
 
-    var animatableData: Double {
-        get { part }
-        set { part = newValue }
-    }
-
     func body(content: Content) -> some View {
-        let away = part > 0.001
-        let lift = hovered && part > 0.999 ? 1.035 : 1
+        let lift = hovered && away ? 1.035 : 1
         content
             .allowsHitTesting(!away)
             .accessibilityHidden(away)
@@ -427,29 +392,9 @@ private struct ZoomedOut: ViewModifier, Animatable {
                         .accessibilityIdentifier("canvas.terminal")
                 }
             }
-            .scaleEffect((1 - (1 - zoom) * part) * lift, anchor: .bottomTrailing)
-            .offset(x: offset.width * part, y: offset.height * part)
+            .scaleEffect((away ? zoom : 1) * lift, anchor: .bottomTrailing)
+            .offset(away ? offset : .zero)
             .animation(theme.motion.hover, value: hovered)
-    }
-}
-
-extension AnyTransition {
-    static var unfold: AnyTransition {
-        .modifier(active: Unfold(shown: 0), identity: Unfold(shown: 1))
-    }
-}
-
-@Animatable
-private struct Unfold: ViewModifier {
-    var shown: Double
-
-    func body(content: Content) -> some View {
-        content.mask(alignment: .leading) {
-            GeometryReader { geometry in
-                RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
-                    .frame(width: geometry.size.width * max(0, shown))
-            }
-        }
     }
 }
 

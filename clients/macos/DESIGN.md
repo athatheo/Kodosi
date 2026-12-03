@@ -72,8 +72,8 @@ components:
 The interface is a warm workbench lit from the top left. The sidebar sits on the base ground, a
 single inset frame holds the active workspace, raised controls sit above the surface, and text
 inputs sink into recessed wells. The copper cursor is the sole brand motif: it marks the
-placeholder slot for a new session and is the origin when a new session opens. Screens lead with
-the actual objects of work, keeping copy minimal.
+placeholder slot for a new session. Screens lead with the actual objects of work, keeping copy
+minimal.
 
 ## Colors
 
@@ -213,6 +213,15 @@ session icon or Dosi's face while working. Text and the wordmark stay static, an
 navigation through lists updates immediately without lag. When reduced motion is enabled (in macOS
 or Kodosi Settings) or when the window is hidden, transitions become instant and looping animations
 stop.
+
+- Terminals and what the canvas shows take their new size and place in the frame of a change. The
+  canvas opens, closes and widens in one frame, and so do the single and grid views, a dropped tile
+  and a note under a terminal.
+- A segmented control and a section's tabs move only their thumb. What the choice changes, such as
+  the layout of the stage, shows at once.
+- A page on the canvas keeps its placeholder until it is drawn, and the two change in one fade. A
+  picture or a document that the canvas read before shows in the first frame.
+- The sidebar and the rail show whole: their parts never fade in one after another.
 
 ## Guidelines
 

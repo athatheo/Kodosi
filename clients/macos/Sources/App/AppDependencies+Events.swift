@@ -34,7 +34,7 @@ extension AppDependencies {
             projects.reset(userId: event.accountUserId); projectWorkspaces.removeAll()
             approvals.reset()
             notes.release()
-            freshTerminals.removeAll(); reportedVisible = nil
+            reportedVisible = nil
             activationTasks.values.forEach { $0.cancel() }; activationTasks.removeAll()
             accountKnown = true
             accountEpoch = event.accountEpoch
@@ -270,7 +270,6 @@ extension AppDependencies {
         let previous = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
         sessions = received
         canvas.observe(received)
-        freshTerminals.formIntersection(received.map(\.id))
         sessionNotifications.reconcile(sessions: received, accountEpoch: accountEpoch)
         for value in received {
             if let old = previous[value.id], old.incarnationId != value.incarnationId {

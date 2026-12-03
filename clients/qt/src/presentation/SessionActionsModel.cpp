@@ -158,11 +158,6 @@ bool SessionActionsModel::activateInProject(const QString& id)
     return opened;
 }
 
-bool SessionActionsModel::takeCreated(const QString& id)
-{
-    return m_created.remove(id);
-}
-
 void SessionActionsModel::giveTypedKeys(const QString& id)
 {
     m_typeAhead.deliver(id);
@@ -190,9 +185,6 @@ void SessionActionsModel::markUnread(const QString& id, bool unread)
 
 void SessionActionsModel::completeCreation(const QString& id, const QString& projectId)
 {
-    if (m_created.size() > 64)
-        m_created.clear();
-    m_created.insert(id);
     m_typeAhead.expect(id);
     if (projectId.isEmpty()) {
         if (m_sessions.containsSession(id)) activate(id);
@@ -514,7 +506,6 @@ void SessionActionsModel::activatePendingLink()
 
 void SessionActionsModel::reset(bool clearLinks)
 {
-    m_created.clear();
     m_typeAhead.drop();
     if (clearLinks) {
         m_projectCreations.clear();
