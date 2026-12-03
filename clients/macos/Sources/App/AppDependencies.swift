@@ -37,7 +37,6 @@ final class AppDependencies {
     var hostForeground = false
     var isFront: () -> Bool = { NSApp?.isActive == true }
     var windowShown: () -> Bool = { MainWindowLocator.titledWindow()?.occlusionState.contains(.visible) == true }
-    var freshTerminals: Set<String> = []
     var dosiTouches: [String: DosiTouch] = [:]
     var dosiTouched: Set<String> = []
     var signInPresented = false
@@ -404,7 +403,6 @@ final class AppDependencies {
             settings.save()
         }
         guard let id = created.string("sessionId") else { return nil }
-        freshTerminals.insert(id)
         activateSession(id, inProject: projectId)
         return id
     }

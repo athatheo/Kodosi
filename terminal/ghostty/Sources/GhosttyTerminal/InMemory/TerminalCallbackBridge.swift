@@ -3,8 +3,6 @@ import GhosttyKit
 
 enum TerminalActionSnapshot: Sendable {
     case cellSize(width: UInt32, height: UInt32)
-    case render
-    case configChange
     case openURL(kind: TerminalOpenURLKind, url: String)
     case mouseOverLink(String?)
     case selectionChanged
@@ -20,12 +18,9 @@ final class TerminalCallbackBridge {
     nonisolated(unsafe) var hasFocus = false
     nonisolated(unsafe) weak var session: InMemoryTerminalSession?
     var onCellSizeChange: ((UInt32, UInt32) -> Void)?
-    var onRenderRequest: (() -> Void)?
     var onSelectionChanged: (() -> Void)?
     var onMouseShapeChange: ((ghostty_action_mouse_shape_e) -> Void)?
     var onMouseVisibilityChange: ((Bool) -> Void)?
-    var onAppWakeup: (() -> Void)?
-    var canProcessAppWakeup: (() -> Bool)?
     var surfaceConfig: ghostty_config_t?
     var hoverLink: String?
     var managedConfigURL: URL?
@@ -71,14 +66,6 @@ final class TerminalCallbackBridge {
                 "callback action=cell_size width=\(width) height=\(height)"
             )
             onCellSizeChange?(width, height)
-
-        case .render:
-            TerminalDebugLog.log(.render, "callback action=render")
-            onRenderRequest?()
-
-        case .configChange:
-            TerminalDebugLog.log(.actions, "callback action=config_change")
-            onRenderRequest?()
 
         case let .openURL(kind, url):
             TerminalDebugLog.log(

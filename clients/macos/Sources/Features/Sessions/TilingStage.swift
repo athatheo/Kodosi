@@ -9,7 +9,6 @@ struct TilingStage: View {
     @Environment(\.theme) private var theme
     @Bindable var workbench: WorkbenchState
     @State private var dropTarget: String?
-    @Namespace private var keys
 
     private var presentedSessionIds: [String] {
         workbench.stagedSessionIds.filter { deps.session($0).map { $0.status != .closing } == true }
@@ -33,7 +32,7 @@ struct TilingStage: View {
                 }
         } else {
             let alone = workbench.focusedSessionId != nil || presentedSessionIds.count == 1
-            CanvasStage(canvas: canvasSession, look: canvasLook, front: workbench.focusedSessionId, wide: $workbench.canvasWide,
+            CanvasStage(canvas: canvasSession, look: canvasLook, wide: $workbench.canvasWide,
                         width: $workbench.canvasWidth,
                         chat: canvasSession.map(workbench.showsChat) ?? false)
             {
@@ -43,7 +42,7 @@ struct TilingStage: View {
                 tiles(alone: alone).onGeometryChange(for: CGSize.self, of: \.size) { workbench.tileRoom = $0 }
             }
             .padding(Self.edge)
-            .environment(\.canvasPlace, CanvasPlace(flight: keys, open: canvasSession?.id) { session, section in
+            .environment(\.canvasPlace, CanvasPlace(open: canvasSession?.id) { session, section in
                 workbench.openCanvas(session.id, at: section)
             })
             .animation(theme.motion.snappy, value: dropTarget)
@@ -74,7 +73,7 @@ struct TilingStage: View {
                         }
                         .dropDestination(for: SessionDrag.self) { items, _ in
                             guard let dragged = items.first?.sessionId else { return false }
-                            return withAnimation(theme.motion.spring) { deps.place(dragged, at: id) }
+                            return deps.place(dragged, at: id)
                         } isTargeted: { targeted in
                             if targeted {
                                 dropTarget = id

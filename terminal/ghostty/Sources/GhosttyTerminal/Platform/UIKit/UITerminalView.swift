@@ -89,8 +89,7 @@ open class UITerminalView: UIView {
         core.onMetricsUpdate = { [weak self] in
             self?.updateSurfaceLayers()
         }
-        core.onPostRender = { [weak self] in
-            self?.updateSurfaceLayers()
+        core.onScreenChange = { [weak self] in
             self?.reportCursorRow()
         }
         core.onCellSizeDidChange = { [weak self] in

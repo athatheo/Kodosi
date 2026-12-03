@@ -164,10 +164,14 @@ private func awaitNotification(_ condition: () -> Bool) async {
     try app.receive(runtimeReady())
     try list("Backup", marked: true)
     try app.receive(runtimeEvent("term.notification", fields: [
-        "sessionId": .string(id), "runtimeIncarnationId": .string(incarnation), "body": .string("Finished"), "cue": .string("banner"),
+        "sessionId": .string(id), "runtimeIncarnationId": .string(incarnation), "title": .string("Copilot"), "body": .string("Finished"),
+        "cue": .string("banner"),
     ]))
     await awaitNotification { driver.posted.count == 1 }
     let posted = try #require(driver.posted.first)
+    #expect(posted.content.title == "Backup")
+    #expect(posted.content.subtitle == "Copilot")
+    #expect(posted.content.body == "Finished")
     try list("Nightly backup", marked: true)
     #expect(driver.withdrawn.isEmpty)
     try list("Nightly backup", marked: false)
@@ -179,7 +183,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
     let notifications = SessionNotifications(driver: driver)
     let session = try runtimeSession(kind: "local", connection: "local")
     notifications.reconcile(sessions: [session], accountEpoch: 1)
-    notifications.post(title: nil, body: "old", session: session, cue: .banner)
+    notifications.post(heading: nil, body: "old", session: session, cue: .banner)
     notifications.clear()
     notifications.reconcile(sessions: [session], accountEpoch: 1)
     driver.finishAuthorization()
@@ -187,7 +191,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
         await Task.yield()
     }
     #expect(driver.posted.isEmpty)
-    notifications.post(title: nil, body: "another account", session: session, cue: .banner)
+    notifications.post(heading: nil, body: "another account", session: session, cue: .banner)
     notifications.reconcile(sessions: [session], accountEpoch: 2)
     driver.finishAuthorization()
     for _ in 0 ..< 100 {
@@ -202,12 +206,12 @@ private func awaitNotification(_ condition: () -> Bool) async {
     let sessions = try (0 ..< 40).map { _ in try runtimeSession(UUIDv7.generate(), kind: "local", connection: "local") }
     notifications.reconcile(sessions: sessions, accountEpoch: 1)
     for session in sessions {
-        notifications.post(title: String(repeating: "x", count: 2000), body: "ready", session: session, cue: .banner)
-        notifications.post(title: nil, body: "duplicate", session: session, cue: .banner)
+        notifications.post(heading: String(repeating: "x", count: 2000), body: "ready", session: session, cue: .banner)
+        notifications.post(heading: nil, body: "duplicate", session: session, cue: .banner)
     }
     await awaitNotification { driver.posted.count == 32 }
     #expect(Set(driver.posted.map(\.identifier)).count == 32)
-    #expect(driver.posted.allSatisfy { $0.content.title.count == 1024 })
+    #expect(driver.posted.allSatisfy { $0.content.subtitle.count == 1024 })
     notifications.clear()
     driver.finishDelivery()
 }
@@ -217,7 +221,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
     let notifications = SessionNotifications(driver: driver)
     let session = try runtimeSession(kind: "local", connection: "local")
     notifications.reconcile(sessions: [session], accountEpoch: 1)
-    notifications.post(title: nil, body: "ready", session: session, cue: .banner)
+    notifications.post(heading: nil, body: "ready", session: session, cue: .banner)
     await awaitNotification { driver.posted.count == 1 }
     let old = try #require(driver.posted.first?.identifier)
     let replacement = try JSONDecoder().decode(RuntimeSession.self, from: JSONEncoder().encode([
@@ -228,7 +232,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
     ]))
     notifications.reconcile(sessions: [replacement], accountEpoch: 1)
     #expect(driver.withdrawn.contains(old))
-    notifications.post(title: nil, body: "new", session: replacement, cue: .banner)
+    notifications.post(heading: nil, body: "new", session: replacement, cue: .banner)
     await awaitNotification { driver.posted.count == 2 }
     let current = try #require(driver.posted.last?.identifier)
     notifications.reconcile(sessions: [replacement], accountEpoch: 2)

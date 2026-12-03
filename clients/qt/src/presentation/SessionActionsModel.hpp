@@ -8,7 +8,6 @@
 #include <QHash>
 #include <QList>
 #include <QObject>
-#include <QSet>
 #include <QStringList>
 #include <QVariantMap>
 
@@ -57,7 +56,6 @@ public:
     Q_INVOKABLE bool input(const QString& sessionId, const QString& text);
     Q_INVOKABLE bool pastePicture(const QString& sessionId, const QString& path);
     Q_INVOKABLE bool pasteFiles(const QString& sessionId, const QStringList& paths);
-    Q_INVOKABLE bool takeCreated(const QString& sessionId);
     Q_INVOKABLE void giveTypedKeys(const QString& sessionId);
     Q_INVOKABLE void pickFace(const QString& sessionId, const QString& face);
     Q_INVOKABLE void arrange(const QStringList& sessionIds);
@@ -89,7 +87,6 @@ private:
     std::optional<NotifiedSession> m_notified;
     QList<DeepLinkDestination> m_links;
     QHash<QString, QString> m_projectCreations;
-    QSet<QString> m_created;
     TerminalTypeAhead m_typeAhead;
     std::function<QJsonObject()> m_startSize;
     void completeCreation(const QString& sessionId, const QString& projectId);

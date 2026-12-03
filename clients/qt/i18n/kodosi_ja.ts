@@ -5830,13 +5830,6 @@
     </message>
 </context>
 <context>
-    <name>kodosi::SessionNotifications</name>
-    <message>
-        <source>Session</source>
-        <translation>セッション</translation>
-    </message>
-</context>
-<context>
     <name>kodosi::ShortcutsModel</name>
     <message>
         <source>New session</source>

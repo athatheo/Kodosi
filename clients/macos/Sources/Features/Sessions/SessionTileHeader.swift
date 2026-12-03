@@ -77,7 +77,7 @@ struct SessionTileHeader: View {
             AvatarStack(people: viewers, size: 20, limit: 3, ring: theme.colors.terminal)
                 .help(viewers.isEmpty ? "" : String(localized: "Here now: \(viewers.map(\.name).joined(separator: ", "))"))
             if session.canvas != nil, !canvasOpen {
-                CanvasDock(session: session, store: deps.canvas, chosen: nil, flight: canvasPlace.flight, identifier: "\(stageId).canvas") { section in
+                CanvasDock(session: session, store: deps.canvas, chosen: nil, identifier: "\(stageId).canvas") { section in
                     canvasPlace.show(session, section)
                 }
                 .transition(AnyTransition.pop)

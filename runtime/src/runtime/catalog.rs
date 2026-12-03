@@ -4,7 +4,7 @@ use tokio::time::Instant;
 
 use crate::{
     Event,
-    protocol::{EventBody, SessionEntry},
+    protocol::{EventBody, SessionEntry, SessionStatus},
 };
 
 pub(super) const PACE: Duration = Duration::from_millis(250);
@@ -30,7 +30,7 @@ impl Catalog {
     }
 
     pub(super) fn changed(&mut self, listing: Listing, now: Instant) -> Option<Event> {
-        if self.shows_new(&listing) {
+        if self.awaited(&listing) {
             self.waiting = None;
             return self.send(listing, now);
         }
@@ -61,17 +61,18 @@ impl Catalog {
         self.send(listing, now)
     }
 
-    fn shows_new(&self, listing: &Listing) -> bool {
+    fn awaited(&self, listing: &Listing) -> bool {
         let Some(sent) = &self.sent else {
             return false;
         };
-        listing.sessions.iter().any(|entry| {
-            let before = sent.sessions.iter().find(|before| before.id == entry.id);
-            !crate::canvas::shows_alike(
-                entry.canvas.as_ref(),
-                before.and_then(|before| before.canvas.as_ref()),
-            )
-        })
+        listing.sessions.len() != sent.sessions.len()
+            || listing.sessions.iter().any(|entry| {
+                let Some(before) = sent.sessions.iter().find(|before| before.id == entry.id) else {
+                    return true;
+                };
+                (entry.status == SessionStatus::Closing && before.status != SessionStatus::Closing)
+                    || !crate::canvas::shows_alike(entry.canvas.as_ref(), before.canvas.as_ref())
+            })
     }
 
     fn send(&mut self, listing: Listing, now: Instant) -> Option<Event> {
