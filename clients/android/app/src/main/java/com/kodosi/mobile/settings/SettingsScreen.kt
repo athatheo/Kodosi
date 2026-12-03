@@ -99,7 +99,6 @@ internal fun SettingsScreen(
     rest: List<Place>,
     count: (Place) -> Int,
     open: (Place) -> Unit,
-    notes: () -> Unit,
     friends: () -> Unit,
     licenses: () -> Unit,
     computer: (String) -> Unit
@@ -196,15 +195,6 @@ internal fun SettingsScreen(
             }
             item {
                 ListGroup {
-                    if (!narrow) {
-                        ListButton(notes) {
-                            ListLine(stringResource(R.string.my_notes), leading = {
-                                IconTile(Place.NOTES.symbol, Place.NOTES.tint)
-                            }) {
-                                AppIcon(AppSymbol.FORWARD, Modifier.size(10.dp), tint = colors.inkFaint)
-                            }
-                        }
-                    }
                     ListButton(friends) {
                         ListLine(stringResource(R.string.friends), leading = {
                             IconTile(AppSymbol.FRIENDS, TileTint.blue)

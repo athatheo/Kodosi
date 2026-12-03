@@ -8,9 +8,12 @@ import {
   type ToView,
 } from "@notes/contract";
 import { mondayOf } from "./dates";
+import { sameInks } from "./ink";
 
 const QUIET = 250;
 const PATIENCE = 4000;
+/** More than what an edit takes besides its text and its drawings. */
+const ENVELOPE = 512;
 
 type Edit = Extract<ToNotes, { type: "edit" }>;
 
@@ -36,13 +39,27 @@ interface Hooks {
 const BLANK: Body = { text: "", ink: {} };
 
 function same(one: Body | undefined, other: Body): boolean {
-  return one?.text === other.text && JSON.stringify(one.ink) === JSON.stringify(other.ink);
+  return one?.text === other.text && sameInks(one.ink, other.ink);
+}
+
+function samePages(one: readonly PageEntry[], other: readonly PageEntry[]): boolean {
+  return (
+    one.length === other.length &&
+    one.every((page, at) => {
+      const theirs = other[at];
+      return page.id === theirs?.id && page.name === theirs.name && page.kind === theirs.kind;
+    })
+  );
 }
 
 const utf8 = new TextEncoder();
 
-function fits(message: ToNotes): boolean {
-  const json = JSON.stringify(message);
+// A UTF-16 unit is at most three bytes of UTF-8, and JSON writes some as six, so an edit without drawings is
+// measured only when its words come near the limit.
+function fits(edit: Edit): boolean {
+  const words = edit.text.length + (edit.was?.length ?? 0);
+  if (!edit.ink && words * 6 + ENVELOPE <= MOST_FRAME_BYTES) return true;
+  const json = JSON.stringify(edit);
   return json.length * 3 <= MOST_FRAME_BYTES || utf8.encode(json).length <= MOST_FRAME_BYTES;
 }
 
@@ -59,6 +76,8 @@ export class Book {
   private readonly weeks = new Map<string, boolean>();
   private thisWeek = "";
   private asking: ReturnType<typeof setInterval> | undefined;
+  /** Set while a page list waits for the person to stop typing a name. */
+  private listing: ReturnType<typeof setTimeout> | undefined;
 
   private readonly post: (message: ToNotes) => void;
   private readonly hooks: Hooks;
@@ -68,14 +87,19 @@ export class Book {
     this.hooks = hooks;
   }
 
+  // What the view loaded before stays in use until the notebook answers: an edit names the revision that it
+  // changed, so the notebook merges it with what changed since.
   open(today: string): void {
-    this.ready = false;
     this.thisWeek = mondayOf(today);
-    this.weeks.clear();
-    this.weeks.set(this.thisWeek, false);
+    if (!this.weeks.get(this.thisWeek)) this.weeks.set(this.thisWeek, false);
     this.post({ type: "open", view: this.view, today });
     clearInterval(this.asking);
     this.asking = setInterval(() => this.askAgain(today), PATIENCE);
+  }
+
+  reopen(today: string): void {
+    this.open(today);
+    for (const leaf of this.drafts.keys()) this.again(leaf);
   }
 
   private askAgain(today: string): void {
@@ -90,13 +114,8 @@ export class Book {
 
   close(): void {
     clearInterval(this.asking);
-    for (const [leaf, draft] of this.drafts) {
-      this.flush(leaf, true);
-      clearTimeout(draft.timer);
-      clearTimeout(draft.patience);
-    }
-    this.drafts.clear();
-    this.ready = false;
+    this.sendList();
+    for (const leaf of this.drafts.keys()) this.flush(leaf, true);
     this.post({ type: "close", view: this.view });
   }
 
@@ -182,11 +201,21 @@ export class Book {
     if (edit) this.send(leaf, edit);
   }
 
-  list(pages: PageEntry[]): boolean {
+  list(pages: PageEntry[], quietly = false): boolean {
     if (!this.ready) return false;
     this.keepPages(pages);
-    this.post({ type: "pages", view: this.view, base: this.pagesRev, pages });
+    clearTimeout(this.listing);
+    this.listing = setTimeout(() => this.sendList(), QUIET);
+    if (!quietly) this.sendList();
     return true;
+  }
+
+  // The list goes before the view takes a newer one, so that it names the list that it changed.
+  private sendList(): void {
+    if (this.listing === undefined) return;
+    clearTimeout(this.listing);
+    this.listing = undefined;
+    this.post({ type: "pages", view: this.view, base: this.pagesRev, pages: this.pages });
   }
 
   private keepPages(pages: PageEntry[]): void {
@@ -209,18 +238,18 @@ export class Book {
   take(message: ToView): void {
     if ("to" in message && message.to !== this.view) return;
     switch (message.type) {
-      case "book":
+      case "book": {
+        this.sendList();
         this.pages = message.pages;
         this.pagesRev = message.rev;
         this.suggestions = message.suggestions;
+        const loaded = new Set(message.leaves.map((state) => state.leaf));
         for (const leaf of [...this.leaves.keys()]) {
-          if (!this.drafts.has(leaf) && !message.leaves.some((state) => state.leaf === leaf))
-            this.leaves.delete(leaf);
+          if (!this.drafts.has(leaf) && !loaded.has(leaf)) this.leaves.delete(leaf);
         }
-        for (const monday of this.weeks.keys()) {
-          if (monday === this.thisWeek) continue;
-          this.weeks.set(monday, false);
-          this.post({ type: "week", view: this.view, monday });
+        // The answer has this week only, so the other weeks are requested again when they are shown.
+        for (const monday of [...this.weeks.keys()]) {
+          if (monday !== this.thisWeek) this.weeks.delete(monday);
         }
         this.weeks.set(this.thisWeek, true);
         this.ready = true;
@@ -228,7 +257,9 @@ export class Book {
         this.keep(message.leaves);
         this.hooks.listed();
         break;
+      }
       case "week":
+        // The answer to `open` drops the weeks requested before, so only an answer that the view waits for counts.
         if (!this.ready || this.weeks.get(message.monday) !== false) break;
         this.weeks.set(message.monday, true);
         this.keep(message.leaves);
@@ -266,12 +297,18 @@ export class Book {
         this.hooks.changed(message.leaf);
         this.hooks.full(message.leaf);
         break;
-      case "pages":
+      case "pages": {
         if (message.rev <= this.pagesRev) break;
-        this.keepPages(message.pages);
+        // A list of this view that still waits is the newer one, and the answer to it brings both together.
+        const waits = this.listing !== undefined;
+        this.sendList();
         this.pagesRev = message.rev;
+        // The notebook tells this view of its own change too, which it shows already.
+        if (waits || samePages(message.pages, this.pages)) break;
+        this.keepPages(message.pages);
         this.hooks.listed();
         break;
+      }
       case "suggestions":
         this.suggestions = message.names;
         this.hooks.listed();

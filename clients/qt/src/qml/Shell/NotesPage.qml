@@ -11,21 +11,19 @@ WebEngineView {
     property bool attached: false
     final property bool ready: false
 
-    signal lowerRequested
-
     readonly property string host: `
         new QWebChannel(qt.webChannelTransport, ({ objects: { page } }) => {
           const host = window.notesView.hosted(
             {
-              frame: "desk", theme: page.look, language: page.language, scale: page.scale,
-              ready: () => page.ready(), close: () => page.close(), copy: (text) => page.copy(text),
+              theme: page.look, language: page.language, scale: page.scale,
+              ready: () => page.ready(), copy: (text) => page.copy(text),
             },
             (frame) => page.sent(frame),
           );
           page.received.connect(host.deliver);
           page.raised.connect(host.show);
           page.lowered.connect(host.hide);
-          page.reopened.connect(() => { host.hide(); host.show(); });
+          page.reopened.connect(host.reopen);
           page.lookChanged.connect(() => host.restyle(page.look));
           page.scaleChanged.connect(() => host.rescale(page.scale));
           page.started();
@@ -33,7 +31,6 @@ WebEngineView {
 
     url: "kodosi-notes://view/index.html"
     profile: Models.CanvasWeb.viewProfile
-    backgroundColor: "transparent"
     webChannel: channel
     userScripts.collection: [{
         name: "channel",
@@ -109,9 +106,6 @@ WebEngineView {
         }
         function ready(): void {
             root.ready = true;
-        }
-        function close(): void {
-            root.lowerRequested();
         }
         function copy(text: string): void {
             Models.DesktopFiles.copyText(text);

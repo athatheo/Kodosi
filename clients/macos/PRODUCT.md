@@ -6,7 +6,7 @@ matches its behavior.
 
 ## Window and navigation
 
-The app lives in a single window. A sidebar lists your sessions grouped by computer and folder,
+The app lives in one window, and My notes has a second one. A sidebar lists your sessions grouped by computer and folder,
 followed by shared sessions from friends, and then projects. Dragging a session up or down in its
 folder, or among the pinned sessions, gives it another place, and the sidebar keeps that order on
 this Mac. A right click on a session or a project in the sidebar marks it unread or read. The main
@@ -17,9 +17,13 @@ in its window and bounces its Dock icon instead of taking the focus. Closing the
 Kodosi in the menu bar with its sessions running; the first close while sessions run asks whether it
 keeps running or quits.
 
-**My notes** is the first entry of the sidebar's menu, and a shortcut of its own raises the page
-over the window and lowers it again. When the page goes down, the keyboard is back where it was, so
-a prompt that you copied from the page pastes into your session with the next key.
+**My notes** has a window of its own, so it stays open beside your sessions while you write, look
+at your week or copy a prompt. The sidebar's menu, **Go to**, the menu bar and a shortcut open it,
+and the same shortcut hides it. Only you close it: a copied prompt and Escape leave it where it is.
+The pin at its top keeps it above your other windows. While you are in it, you are away from your
+sessions: Kodosi's keys that open something, such as a new session, **Go to** or Settings, take you
+back to the main window, its keys that act on a session do nothing, and a session or a project that
+an agent shows waits in the main window, as it does while you work in another app.
 
 **My machines**, in the sidebar's menu and behind a right click on one of your computers in the
 sidebar, is the one place for a computer of yours: what it is, when it stays awake, if it wakes from

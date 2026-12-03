@@ -12,4 +12,4 @@ pub use body::Body;
 pub use book::{Kind, PageEntry};
 pub use contract::{LeafState, MOST_FRAME_BYTES, ToNotes, ToView};
 pub use ink::{Color, Ink, Stroke, Tool};
-pub use notes::{Notes, Push};
+pub use notes::{Answer, Notes, Push};

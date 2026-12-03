@@ -60,8 +60,10 @@ device says so beside the picture, with where the person at the computer allows 
 
 ### My notes
 Everyone has a notebook of their own: a page for each day with what the day is for and its tasks,
-pages they name themselves, and pages of prompts ready to copy into a session. It opens as a
-single page over the app, syncs across the person's devices, and is never shared with anyone.
+pages they name themselves, and pages of prompts ready to copy into a session. On a computer it has
+a window of its own, which stays open beside the work until the person closes it, and on a phone or
+a tablet it is a page of the app. It syncs across the person's devices and is never shared with
+anyone.
 
 A pen writes and draws on any page, while fingers keep scrolling it. Once a pen comes near, the
 page offers its toolbox: a pen and a marker in a few colors and widths, an eraser, a lasso, and

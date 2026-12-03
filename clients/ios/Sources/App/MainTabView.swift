@@ -62,7 +62,7 @@ struct MainTabView: View {
 
     private var keys: [BarKey] {
         guard narrow else {
-            return [.sessions, .projects, .dosi, .machines, .settings].map(BarKey.place)
+            return [.place(.sessions), .place(.projects), .place(.dosi), .notes, .place(.machines), .place(.settings)]
         }
         return [.place(.sessions)] + layout.keyed.map { $0.place.map(BarKey.place) ?? .notes } + [last]
     }
@@ -80,7 +80,7 @@ struct MainTabView: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
         .tint(theme.colors.accentStrong)
-        .myNotes(sheet: !narrow || !layout.keyed.contains(.notes))
+        .myNotes(sheet: narrow && !layout.keyed.contains(.notes))
         .onChange(of: model.notes.raised) { _, raised in
             if !raised, key == .notes {
                 show(.sessions)

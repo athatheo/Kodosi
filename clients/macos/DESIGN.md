@@ -117,8 +117,10 @@ two subtle downward-right shadows; recessed wells carry an inner shadow.
 Sheets rise centered over a dimmed window and popovers anchor to their trigger. Clicking outside
 or pressing Escape dismisses either, unless the sheet requires an explicit decision.
 
-My notes rises and leaves as a sheet does, but it is a page: paper in `lifted`, with index tabs
-that hang on its edge, and the tab of the open page joined to the paper.
+The window of My notes has one quiet row at its top, with the window's buttons and the pin and no
+title. Its page is paper in `lifted`. A wide window lays the paper on a desk in `surface`, with
+index tabs that hang on the paper's edge and the tab of the open page joined to the paper. A narrow
+window is all paper, with the tabs along its top.
 
 ## Shapes
 

@@ -6,7 +6,6 @@
 #include <QEvent>
 #include <QGuiApplication>
 #include <QJsonDocument>
-#include <QScreen>
 #include <QWindow>
 #include <algorithm>
 #include <kodosi_runtime.h>
@@ -69,6 +68,8 @@ QStringList named(const QJsonArray& effects, QLatin1StringView type)
 DesktopStateModel::DesktopStateModel(std::unique_ptr<QSettings> settings, QObject* parent)
     : QObject(parent)
     , m_settings(std::move(settings))
+    , m_place(*m_settings, QStringLiteral("window"))
+    , m_notesPlace(*m_settings, QStringLiteral("notesWindow"))
 {
     m_sidebarOpen = m_settings->value(QStringLiteral("window/sidebar"), true).toBool();
     m_projectsCollapsed = m_settings->value(QStringLiteral("window/projectsCollapsed"), false).toBool();
@@ -78,13 +79,18 @@ DesktopStateModel::DesktopStateModel(std::unique_ptr<QSettings> settings, QObjec
     const auto layout = m_settings->value(QStringLiteral("window/stageLayout"), QStringLiteral("focus")).toString();
     m_mode = layout == QStringLiteral("grid") ? Grid : Focus;
     m_stage.insert(QStringLiteral("layout"), m_mode == Grid ? QStringLiteral("grid") : QStringLiteral("single"));
-    m_windowSave.setSingleShot(true);
-    m_windowSave.setInterval(500);
-    connect(&m_windowSave, &QTimer::timeout, this, &DesktopStateModel::saveWindow);
+    m_notesOnTop = m_settings->value(QStringLiteral("notesWindow/onTop"), false).toBool();
+    for (const auto* place : { &m_place, &m_notesPlace }) {
+        connect(place, &WindowPlace::notSaved, this, [this] {
+            m_error = tr("Kodosi could not save the window preferences.");
+            emit lastErrorChanged();
+        });
+    }
 }
 DesktopStateModel::~DesktopStateModel()
 {
-    saveWindow();
+    m_place.save();
+    m_notesPlace.save();
 }
 void DesktopStateModel::setActiveView(ActiveView value)
 {
@@ -502,27 +508,25 @@ void DesktopStateModel::attachWindow(QWindow* window, std::optional<QSize> overr
     m_window = window;
     emit watchingChanged();
     emit onScreenChanged();
+    m_place.attach(window, { .size = QSize(1280, 820), .smallest = QSize(820, 560), .inset = 40 }, overrideSize);
     if (!window)
         return;
     connect(window, &QWindow::activeChanged, this, &DesktopStateModel::watchingChanged);
     connect(window, &QWindow::visibilityChanged, this, &DesktopStateModel::onScreenChanged);
-    const auto* screen = window->screen() ? window->screen() : QGuiApplication::primaryScreen();
-    const QRect available = screen ? screen->availableGeometry() : QRect(0, 0, 1280, 820);
-    window->setMinimumSize(QSize(std::min(820, available.width()), std::min(560, available.height())));
-    QRect geometry = m_settings
-                         ->value(QStringLiteral("window/geometry"),
-                             QRect(available.topLeft() + QPoint(40, 40), QSize(1280, 820)))
-                         .toRect();
-    if (overrideSize)
-        geometry.setSize(*overrideSize);
-    geometry.setSize(geometry.size().boundedTo(available.size()).expandedTo(window->minimumSize()));
-    geometry.moveLeft(
-        std::clamp(geometry.left(), available.left(), available.right() - geometry.width() + 1));
-    geometry.moveTop(std::clamp(geometry.top(), available.top(), available.bottom() - geometry.height() + 1));
-    window->setGeometry(geometry);
     window->installEventFilter(this);
-    if (!overrideSize && m_settings->value(QStringLiteral("window/maximized"), false).toBool())
-        window->setWindowState(Qt::WindowMaximized);
+}
+void DesktopStateModel::attachNotesWindow(QWindow* window)
+{
+    m_notesWindow = window;
+    m_notesPlace.attach(window, { .size = QSize(780, 720), .smallest = QSize(360, 420), .inset = 80 });
+}
+void DesktopStateModel::setNotesOnTop(bool value)
+{
+    if (m_notesOnTop == value)
+        return;
+    m_notesOnTop = value;
+    m_settings->setValue(QStringLiteral("notesWindow/onTop"), value);
+    emit notesOnTopChanged();
 }
 bool DesktopStateModel::watching() const
 {
@@ -553,24 +557,11 @@ void DesktopStateModel::askForAttention()
 }
 void DesktopStateModel::answerShowRequest()
 {
-    if (QGuiApplication::applicationState() == Qt::ApplicationActive)
+    const bool inNotes = m_notesWindow && m_notesWindow->isActive();
+    if (QGuiApplication::applicationState() == Qt::ApplicationActive && !inNotes)
         bringToFront();
     else
         askForAttention();
-}
-void DesktopStateModel::saveWindow()
-{
-    m_windowSave.stop();
-    if (!std::exchange(m_windowUnsaved, false))
-        return;
-    m_settings->setValue(QStringLiteral("window/maximized"), m_windowMaximized);
-    if (m_windowGeometry.isValid())
-        m_settings->setValue(QStringLiteral("window/geometry"), m_windowGeometry);
-    m_settings->sync();
-    if (m_settings->status() != QSettings::NoError) {
-        m_error = tr("Kodosi could not save the window preferences.");
-        emit lastErrorChanged();
-    }
 }
 void DesktopStateModel::keepShown()
 {
@@ -579,21 +570,8 @@ void DesktopStateModel::keepShown()
 }
 bool DesktopStateModel::eventFilter(QObject* object, QEvent* event)
 {
-    const auto type = event->type();
-    if (object == m_window && type == QEvent::KeyPress)
+    if (object == m_window && event->type() == QEvent::KeyPress)
         keepShown();
-    if (object == m_window
-        && (type == QEvent::Move || type == QEvent::Resize || type == QEvent::WindowStateChange
-            || type == QEvent::Close)) {
-        m_windowMaximized = m_window->windowState() == Qt::WindowMaximized;
-        if (m_window->windowState() == Qt::WindowNoState)
-            m_windowGeometry = m_window->geometry();
-        m_windowUnsaved = true;
-        if (type == QEvent::Close)
-            saveWindow();
-        else
-            m_windowSave.start();
-    }
     return QObject::eventFilter(object, event);
 }
 }

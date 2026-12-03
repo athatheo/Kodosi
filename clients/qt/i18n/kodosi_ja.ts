@@ -1400,6 +1400,10 @@
         <source>Nothing matches.</source>
         <translation>一致するものがありません。</translation>
     </message>
+    <message>
+        <source>My notes</source>
+        <translation>マイノート</translation>
+    </message>
 </context>
 <context>
     <name>ContextMeter</name>
@@ -3138,10 +3142,14 @@
     </message>
 </context>
 <context>
-    <name>NotesSheet</name>
+    <name>NotesWindow</name>
     <message>
         <source>My notes</source>
         <translation>マイノート</translation>
+    </message>
+    <message>
+        <source>Keep on top</source>
+        <translation>常に手前に表示</translation>
     </message>
 </context>
 <context>
@@ -5526,6 +5534,10 @@
     <message>
         <source>Quit Kodosi</source>
         <translation>Kodosi を終了</translation>
+    </message>
+    <message>
+        <source>My notes</source>
+        <translation>マイノート</translation>
     </message>
 </context>
 <context>

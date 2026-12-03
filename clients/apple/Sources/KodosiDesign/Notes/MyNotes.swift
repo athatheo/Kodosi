@@ -1,49 +1,39 @@
-#if os(macOS)
-    import AppKit
-#endif
+import Dispatch
 import KodosiBridge
 import SwiftUI
 
 @MainActor
 @Observable
 public final class MyNotes {
-    public enum Frame: String, Sendable {
-        case desk
-        case fill
-    }
-
-    private static let kept = Duration.seconds(300)
-    private static let fall = Duration.milliseconds(200)
-
     public private(set) var raised = false
-    public private(set) var falling = false
-    public private(set) var frame = Frame.desk
     @ObservationIgnored private let link: NotesLink
     @ObservationIgnored private var page: NotesPage?
+    // A `WebPage` attaches to one view at a time.
     @ObservationIgnored private var held = false
-    @ObservationIgnored private var leaving: Task<Void, Never>?
+    @ObservationIgnored private var lowered: ContinuousClock.Instant?
+    @ObservationIgnored private let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
 
     public init(commands: CommandSink) {
         link = NotesLink(commands: commands)
         link.onFrame = { [weak self] frame in self?.page?.deliver(frame) }
+        pressure.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.yieldMemory() }
+        }
+        pressure.resume()
     }
 
-    public var inSight: Bool {
-        raised || falling
+    isolated deinit {
+        pressure.cancel()
     }
 
     public func receive(_ event: RuntimeEvent) {
         link.receive(event)
     }
 
-    public func raise(_ frame: Frame) {
+    public func raise() {
         guard !raised else { return }
-        leaving?.cancel()
-        leaving = nil
-        self.frame = frame
         raised = true
-        falling = false
-        if held, page?.frame == frame {
+        if held {
             page?.show()
         }
     }
@@ -51,23 +41,12 @@ public final class MyNotes {
     public func lower() {
         guard raised else { return }
         raised = false
-        falling = true
+        lowered = .now
         page?.hide()
-        leaving = Task { [weak self] in
-            try? await Task.sleep(for: Self.fall)
-            guard !Task.isCancelled else { return }
-            self?.falling = false
-            try? await Task.sleep(for: Self.kept)
-            guard !Task.isCancelled else { return }
-            self?.release()
-        }
     }
 
     public func release() {
-        leaving?.cancel()
-        leaving = nil
         raised = false
-        falling = false
         held = false
         page?.close()
         page = nil
@@ -77,15 +56,22 @@ public final class MyNotes {
         page?.reopen()
     }
 
+    /// The page owns a WebKit process. One that just went down still sends what it holds.
+    private func yieldMemory() {
+        guard !raised, !held, let lowered, lowered.duration(to: .now) > .seconds(2) else { return }
+        page?.close()
+        page = nil
+    }
+
     func enter(look: [String: String], scale: Double) -> NotesPage {
         let entered: NotesPage
-        if let page, !held, page.frame == frame {
+        if let page, !held {
             page.restyle(look)
             page.rescale(scale)
             entered = page
         } else {
             page?.close()
-            entered = NotesPage(frame: frame, look: look, scale: scale, post: { [link] in link.send($0) }, close: { [weak self] in self?.lower() })
+            entered = NotesPage(look: look, scale: scale, post: { [link] in link.send($0) }, close: { [weak self] in self?.lower() })
             page = entered
         }
         held = true
@@ -101,14 +87,3 @@ public final class MyNotes {
         }
     }
 }
-
-#if os(macOS)
-    public extension MyNotes {
-        func hears(_ event: NSEvent) -> Bool {
-            guard raised, page?.ready == true, let window = event.window, let view = window.contentView?.notesWebView,
-                  let holder = window.firstResponder as? NSView
-            else { return false }
-            return holder.isDescendant(of: view)
-        }
-    }
-#endif

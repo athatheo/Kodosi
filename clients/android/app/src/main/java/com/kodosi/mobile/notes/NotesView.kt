@@ -8,6 +8,7 @@ import android.view.InputDevice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -16,13 +17,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,8 +29,6 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
@@ -49,7 +45,6 @@ import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.Radius
-import com.kodosi.mobile.ui.UndimmedOnPaper
 import com.kodosi.mobile.ui.ViewHost
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.reducedMotion
@@ -67,55 +62,32 @@ import kotlinx.serialization.json.floatOrNull
 @Composable
 fun NotesScreen(model: AppModel, lower: () -> Unit) {
     val title = stringResource(R.string.my_notes)
-    Box(
-        Modifier.fillMaxSize().background(KodosiTheme.colors.lifted).safeDrawingPadding()
-            .semantics { paneTitle = title }
-    ) {
-        NotesView(model, frame = "fill", shown = true, lower = lower)
-    }
-}
-
-@Composable
-fun NotesDesk(model: AppModel, lowered: () -> Unit) {
-    var lowering by remember { mutableStateOf(false) }
-    val done by rememberUpdatedState(lowered)
-    val title = stringResource(R.string.my_notes)
-    LaunchedEffect(lowering) {
-        if (lowering) {
-            delay(FALL_MILLIS)
-            done()
-        }
-    }
-    Dialog(
-        onDismissRequest = { lowering = true },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        UndimmedOnPaper()
-        Box(Modifier.fillMaxSize().safeDrawingPadding().semantics { paneTitle = title }) {
-            NotesView(model, frame = "desk", shown = !lowering) { lowering = true }
+    val colors = KodosiTheme.colors
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val ground = if (maxWidth >= DESK_FROM) colors.surface else colors.lifted
+        Box(Modifier.fillMaxSize().background(ground).safeDrawingPadding().semantics { paneTitle = title }) {
+            NotesView(model, lower)
         }
     }
 }
 
 @Composable
-private fun NotesView(model: AppModel, frame: String, shown: Boolean, lower: () -> Unit) {
+private fun NotesView(model: AppModel, lower: () -> Unit) {
     val context = LocalContext.current
     val colors = KodosiTheme.colors
     val still = reducedMotion()
     val paper = colors.paper
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val lowering by rememberUpdatedState(lower)
-    val page = remember(frame) { model.notes.open(frame) }
+    val page = remember { model.notes.open() }
     DisposableEffect(page) {
         page.bind(context)
         page.lower = { lowering() }
         onDispose { page.leave() }
     }
-    if (shown) {
-        LifecycleStartEffect(page) {
-            page.show()
-            onStopOrDispose { page.hide() }
-        }
+    LifecycleStartEffect(page) {
+        page.show()
+        onStopOrDispose { page.hide() }
     }
     if (page.stopped || page.problem != null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -151,8 +123,7 @@ internal class NotesPages(
 ) {
     private val pages = mutableSetOf<NotesPage>()
 
-    fun open(frame: String): NotesPage =
-        NotesPage(context, scope, frame, ::send) { pages.remove(it) }.also { pages.add(it) }
+    fun open(): NotesPage = NotesPage(context, scope, ::send) { pages.remove(it) }.also { pages.add(it) }
 
     fun receive(event: RuntimeEvent) {
         if (event.type != "notes.frame") return
@@ -170,7 +141,6 @@ internal class NotesPages(
 internal class NotesPage(
     context: Context,
     scope: CoroutineScope,
-    private val frame: String,
     private val send: (String) -> Unit,
     private val gone: (NotesPage) -> Unit
 ) : ViewHost(context, scope, name = "notes", bundle = "notes", zoom = 100) {
@@ -190,7 +160,6 @@ internal class NotesPage(
     var layer: InkLayer? = null
 
     override fun options() = listOfNotNull(
-        "frame: ${JsonPrimitive(frame)}",
         "scale: ${context.resources.configuration.fontScale}",
         """close: () => tell("close")""",
         """copy: text => tell("copy", text)""",
@@ -255,9 +224,7 @@ internal class NotesPage(
     }
 
     fun renew() {
-        if (!shown) return
-        call("hide()")
-        call("show()")
+        if (shown) call("reopen()")
     }
 
     fun leave() {
@@ -325,5 +292,6 @@ internal class InkState(
     }
 }
 
-private const val FALL_MILLIS = 200L
+// The width from which the page of `notes/views/kit` lays its paper on a desk.
+private val DESK_FROM = 672.dp
 private const val LEAVE_MILLIS = 2_000L

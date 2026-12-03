@@ -6,7 +6,7 @@ import KodosiTerminalSessions
 extension AppDependencies {
     func startSize(computer: String?, projectId: String?) -> JSONValue? {
         guard computer == nil, projectId == nil, let room = workbench.tileRoom,
-              let scale = MainWindowLocator.mainWindow()?.backingScaleFactor,
+              let scale = AppWindow.main.window?.backingScaleFactor,
               let cell = terminalCell(scale: scale),
               let grid = Self.startGrid(
                   room: room, tiles: workbench.stageLayout == .grid && workbench.focusedSessionId == nil ? workbench.stagedSessionIds.count + 1 : 1,
