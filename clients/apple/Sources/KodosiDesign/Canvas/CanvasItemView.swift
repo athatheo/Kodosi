@@ -57,7 +57,7 @@ public struct CanvasItemView: View {
 
     @ContentBuilder
     private func file(_ item: CanvasItem) -> some View {
-        if let content, content.key == item.key {
+        if let content = held(item) {
             switch item.kind {
             case .page:
                 CanvasPageView(key: item.key, frames: frames, content: content.data, otherComputer: session.otherComputer, ask: ask)
@@ -77,16 +77,26 @@ public struct CanvasItemView: View {
         }
     }
 
+    private func held(_ item: CanvasItem) -> Content? {
+        if let content, content.key == item.key {
+            return content
+        }
+        return store.stored(item, in: session.id).map { Content(key: item.key, revision: item.revision, data: $0) }
+    }
+
     private func load(_ item: CanvasItem) async {
         guard !item.missing else { return }
         if content?.key != item.key {
             content = nil
         }
         failure = nil
+        let waited = held(item) == nil && item.kind != .page
         do {
             let (revision, data) = try await store.content(of: item, in: session.id)
             guard !Task.isCancelled else { return }
-            withAnimation(theme.motion.fade) { content = Content(key: item.key, revision: revision, data: data) }
+            let loaded = Content(key: item.key, revision: revision, data: data)
+            guard loaded != content else { return }
+            withAnimation(waited ? theme.motion.fade : nil) { content = loaded }
         } catch is CancellationError {
             return
         } catch {

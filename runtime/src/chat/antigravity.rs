@@ -147,15 +147,10 @@ impl Antigravity {
             starting: true,
             ..Self::default()
         };
-        let version = started
-            .pointer("/agentInfo/version")
-            .and_then(Value::as_str)
-            .map(|version| start_of(version, 32).to_owned());
         let folder = Some(self.folder.clone()).filter(|folder| !folder.is_empty());
         chat.change_facts(|facts| {
             *facts = super::ChatFacts {
                 agent: Some(Self::NAME.to_owned()),
-                version,
                 folder,
                 ..super::ChatFacts::default()
             };
@@ -650,7 +645,6 @@ impl Antigravity {
                             state: ToolState::Asking,
                             target: String::new(),
                             detail: None,
-                            ms: None,
                             pictures: Vec::new(),
                         }),
                     },
@@ -1281,7 +1275,6 @@ fn described(update: &Value) -> ChatTool {
             }),
             _ => None,
         },
-        ms: None,
         pictures: Vec::new(),
     }
 }

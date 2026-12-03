@@ -10,11 +10,21 @@
   <line id="Capline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
   <line id="Baseline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
   <line id="Capline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+  <line id="left-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1561.19" x2="1561.19" y1="600.79" y2="720.12"/>
+  <line id="right-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1638.81" x2="1638.81" y1="600.79" y2="720.12"/>
   <line id="left-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1550.87" x2="1550.87" y1="1030.79" y2="1150.12"/>
   <line id="right-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1649.13" x2="1649.13" y1="1030.79" y2="1150.12"/>
+  <line id="left-margin-Regular-L" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1550.87" x2="1550.87" y1="1460.79" y2="1580.12"/>
+  <line id="right-margin-Regular-L" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1649.13" x2="1649.13" y1="1460.79" y2="1580.12"/>
  </g>
  <g id="Symbols">
+  <g id="Regular-S" transform="matrix(1 0 0 1 1561.19 696)">
+   <path d="M52.22 -50C49.95 -50 48.51 -48.56 48.51 -46.29L48.51 -14.61C48.51 -12.34 49.95 -10.9 52.22 -10.9L65.21 -10.9C67.49 -10.9 68.93 -12.34 68.93 -14.61L68.93 -46.29C68.93 -48.56 67.49 -50 65.21 -50ZM14.83 -62.88L8.69 -56.74L30.2 -35.23L8.69 -13.72L14.83 -7.58L39.41 -32.16C41.46 -34.21 41.46 -36.25 39.41 -38.3Z"/>
+  </g>
   <g id="Regular-M" transform="matrix(1 0 0 1 1550.87 1126)">
+   <path d="M66.1 -53.93C63.23 -53.93 61.4 -52.1 61.4 -49.23L61.4 -9.13C61.4 -6.26 63.23 -4.43 66.1 -4.43L82.55 -4.43C85.43 -4.43 87.25 -6.26 87.25 -9.13L87.25 -49.23C87.25 -52.1 85.43 -53.93 82.55 -53.93ZM18.78 -70.23L11 -62.45L38.22 -35.23L11 -8L18.78 -0.23L49.89 -31.34C52.48 -33.93 52.48 -36.53 49.89 -39.12Z"/>
+  </g>
+  <g id="Regular-L" transform="matrix(1 0 0 1 1550.87 1556)">
    <path d="M66.1 -53.93C63.23 -53.93 61.4 -52.1 61.4 -49.23L61.4 -9.13C61.4 -6.26 63.23 -4.43 66.1 -4.43L82.55 -4.43C85.43 -4.43 87.25 -6.26 87.25 -9.13L87.25 -49.23C87.25 -52.1 85.43 -53.93 82.55 -53.93ZM18.78 -70.23L11 -62.45L38.22 -35.23L11 -8L18.78 -0.23L49.89 -31.34C52.48 -33.93 52.48 -36.53 49.89 -39.12Z"/>
   </g>
  </g>

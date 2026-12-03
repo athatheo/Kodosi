@@ -15,7 +15,6 @@ public struct TerminalDebugCategory: OptionSet, Sendable {
     public static let output = Self(rawValue: 1 << 3)
     public static let ime = Self(rawValue: 1 << 4)
     public static let actions = Self(rawValue: 1 << 5)
-    public static let render = Self(rawValue: 1 << 6)
 
     public static let standard: Self = [
         .lifecycle,
@@ -79,10 +78,6 @@ public enum TerminalDebugLog {
         let hex = preview.map { String(format: "%02X", $0) }.joined(separator: " ")
         let suffix = data.count > limit ? "..." : ""
         return "bytes=\(data.count) utf8=\"\(escaped(text, limit: limit))\(suffix)\" hex=\(hex)\(suffix)"
-    }
-
-    static func describe(_ range: NSRange) -> String {
-        "{location=\(range.location), length=\(range.length)}"
     }
 
     static func describe(_ action: ghostty_input_action_e) -> String {
@@ -162,8 +157,6 @@ public enum TerminalDebugLog {
             "ime"
         case .actions:
             "actions"
-        case .render:
-            "render"
         default:
             "debug"
         }

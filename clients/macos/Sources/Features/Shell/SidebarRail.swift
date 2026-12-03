@@ -76,7 +76,6 @@ struct SidebarRail: View {
                 SidebarMenu(selected: selection == .people || selection == .settings, size: 34, alignment: .leading)
             }
             .padding(.bottom, 12)
-            .arrive(delay: 0.25, rise: 0)
         }
         .frame(maxWidth: .infinity)
     }

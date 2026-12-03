@@ -271,7 +271,6 @@ impl Claude {
         self.switched(chat, event);
         chat.change_facts(|facts| {
             facts.agent = Some(Self::NAME.to_owned());
-            facts.version = words(event, "version").or_else(|| facts.version.take());
             facts.folder = words(event, "cwd").or_else(|| facts.folder.take());
         });
         if let Some(usage) = event.get("usage") {
@@ -347,7 +346,6 @@ impl Claude {
                 } else {
                     ToolState::Done
                 };
-                tool.ms = used.get("durationMs").and_then(Value::as_u64);
                 finish(&mut tool, text(used, "text"));
                 tool.pictures = list(used, "pictures")
                     .map(|part| pictures::of(part).unwrap_or_default())
@@ -863,7 +861,6 @@ impl Claude {
         let result = event.get("result").unwrap_or(&Value::Null);
         let works = self.works(id);
         chat.change_tool(&item, |tool| {
-            tool.ms = event.get("ms").and_then(Value::as_u64).or(tool.ms);
             if tool.state.is_open() && !works {
                 tool.state = ToolState::Done;
             }
@@ -1702,7 +1699,6 @@ fn described(name: &str, input: &Value, places: &Places) -> ChatTool {
         state: ToolState::Preparing,
         target: start_of(target, MOST_TARGET).to_owned(),
         detail,
-        ms: None,
         pictures: Vec::new(),
     }
 }

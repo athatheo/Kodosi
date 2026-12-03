@@ -34,7 +34,7 @@ extension AppDependencies {
             projects.reset(userId: event.accountUserId); projectWorkspaces.removeAll()
             approvals.reset()
             releaseNotes()
-            freshTerminals.removeAll(); reportedVisible = nil
+            reportedVisible = nil
             activationTasks.values.forEach { $0.cancel() }; activationTasks.removeAll()
             accountKnown = true
             accountEpoch = event.accountEpoch
@@ -138,7 +138,7 @@ extension AppDependencies {
               let incarnation = event.string("runtimeIncarnationId"),
               let current = session(id), current.kind == .local, current.incarnationId == incarnation
         else { return }
-        sessionNotifications.post(title: event.string("title"), body: event.string("body"), session: current, cue: cue)
+        sessionNotifications.post(heading: event.string("title"), body: event.string("body"), session: current, cue: cue)
     }
 
     func showWindow() {
@@ -273,7 +273,6 @@ extension AppDependencies {
         let previous = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
         sessions = received
         canvas.observe(received)
-        freshTerminals.formIntersection(received.map(\.id))
         sessionNotifications.reconcile(sessions: received, accountEpoch: accountEpoch)
         for value in received {
             if let old = previous[value.id], old.incarnationId != value.incarnationId {

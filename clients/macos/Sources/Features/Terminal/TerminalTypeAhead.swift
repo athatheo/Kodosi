@@ -6,7 +6,7 @@ final class TerminalTypeAhead {
 
     private var monitor: Any?
     private var keys: [NSEvent] = []
-    private var terminal: String?
+    private(set) var terminal: String?
     private var expiry: Task<Void, Never>?
 
     var isHolding: Bool {

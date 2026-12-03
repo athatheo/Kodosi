@@ -144,15 +144,10 @@ private struct TerminalAsk: View {
         return HStack(spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 StatusSign(form: sign, size: 13)
-                ZStack(alignment: .leading) {
-                    Text(session.programStatus?.caption ?? sign.label)
-                        .appTextStyle(.footnote)
-                        .foregroundStyle(theme.colors.ink)
-                        .lineLimit(2)
-                        .id(session.programStatus?.caption)
-                        .transition(AnyTransition.roll)
-                }
-                .clipped()
+                Text(session.programStatus?.caption ?? sign.label)
+                    .appTextStyle(.footnote)
+                    .foregroundStyle(theme.colors.ink)
+                    .lineLimit(2)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)

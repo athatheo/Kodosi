@@ -101,22 +101,16 @@ impl Codex {
             .push_back(json!({"do": "call", "tag": tag, "m": method, "p": params}));
     }
 
-    fn hello(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
+    fn hello(&mut self, chat: &mut Chat) -> Vec<String> {
         let closed = chat.close_asks(|_| true);
         chat.reset();
         *self = Self {
             linked: true,
             ..Self::default()
         };
-        let version = text(event, "server")
-            .split_once('/')
-            .map(|(_, rest)| rest.split(' ').next().unwrap_or_default())
-            .filter(|version| !version.is_empty())
-            .map(|version| start_of(version, 32).to_owned());
         chat.change_facts(|facts| {
             *facts = ChatFacts {
                 agent: Some(Self::NAME.to_owned()),
-                version,
                 ..ChatFacts::default()
             };
         });
@@ -877,7 +871,6 @@ impl Codex {
                         questions: questions.clone(),
                         answers: Vec::new(),
                     }),
-                    ms: None,
                     pictures: Vec::new(),
                 }),
             },
@@ -1010,7 +1003,7 @@ impl Agent for Codex {
     fn apply(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
         let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
         let closed = match text(event, "k") {
-            "hello" => self.hello(chat, event),
+            "hello" => self.hello(chat),
             "note" => self.note(chat, event, at),
             "request" => {
                 self.request(chat, event);
@@ -1357,7 +1350,6 @@ fn limits(chat: &mut Chat, result: &Value) {
 
 fn end(tool: &mut ChatTool, item: &Value) {
     tool.state = state_of(item);
-    tool.ms = item.get("durationMs").and_then(Value::as_u64).or(tool.ms);
     if let Some(ToolDetail::Command {
         output, background, ..
     }) = &mut tool.detail
@@ -1435,7 +1427,6 @@ fn command(item: &Value, places: &Places) -> ChatTool {
             output: String::new(),
             background: false,
         }),
-        ms: None,
         pictures: Vec::new(),
     }
 }
@@ -1469,7 +1460,6 @@ fn change(item: &Value, places: &Places) -> Option<ChatTool> {
         state: ToolState::Running,
         target: start_of(&names, MOST_TARGET).to_owned(),
         detail: Some(lines.detail(text(first, "path").to_owned())),
-        ms: None,
         pictures: Vec::new(),
     })
 }
@@ -1487,7 +1477,6 @@ fn plan(item: &Value, done: bool) -> ChatTool {
         detail: Some(ToolDetail::Plan {
             text: start_of(text(item, "text"), MOST_TEXT).to_owned(),
         }),
-        ms: None,
         pictures: Vec::new(),
     }
 }
@@ -1523,7 +1512,6 @@ fn other(kind: &str, item: &Value, places: &Places) -> Option<ChatTool> {
         state: state_of(item),
         target: start_of(&subject.unwrap_or_default(), MOST_TARGET).to_owned(),
         detail: None,
-        ms: None,
         pictures: Vec::new(),
     })
 }

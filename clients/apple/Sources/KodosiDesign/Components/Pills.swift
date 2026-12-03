@@ -67,19 +67,22 @@ public struct SegmentedPill<Value: Hashable>: View {
     }
 
     public var body: some View {
-        if stacked {
-            VStack(spacing: 2) { segments }
-                .padding(3)
-                .well(Radius.xl)
-        } else if let radius {
-            HStack(spacing: 2) { segments }
-                .padding(3)
-                .well(radius)
-        } else {
-            HStack(spacing: 2) { segments }
-                .padding(3)
-                .wellCapsule()
+        Group {
+            if stacked {
+                VStack(spacing: 2) { segments }
+                    .padding(3)
+                    .well(Radius.xl)
+            } else if let radius {
+                HStack(spacing: 2) { segments }
+                    .padding(3)
+                    .well(radius)
+            } else {
+                HStack(spacing: 2) { segments }
+                    .padding(3)
+                    .wellCapsule()
+            }
         }
+        .animation(theme.motion.snappy, value: selection)
     }
 
     private var segments: some View {
@@ -87,7 +90,7 @@ public struct SegmentedPill<Value: Hashable>: View {
             let selected = option.value == selection
             let horizontalPadding = segmentPadding ?? (compact ? Segment.compactPadding : Segment.padding)
             Button {
-                withAnimation(theme.motion.snappy) { selection = option.value }
+                selection = option.value
             } label: {
                 HStack(spacing: 6) {
                     if let symbol = option.symbol {
@@ -214,7 +217,7 @@ public struct SectionDock: View {
             ForEach(items) { item in
                 let selected = item.id == selection
                 Button {
-                    withAnimation(theme.motion.snappy) { select(item.id) }
+                    select(item.id)
                 } label: {
                     HStack(spacing: 6) {
                         glyph(item, selected: selected).hop(when: item.fresh)
@@ -256,6 +259,7 @@ public struct SectionDock: View {
         }
         .padding(3)
         .wellCapsule()
+        .animation(theme.motion.snappy, value: selection)
         .animation(theme.motion.snappy, value: items.map(\.count))
     }
 

@@ -1,4 +1,4 @@
-{"k":"hello","t":1795226734711,"agent":"claude","session":"11111111-1111-4111-8111-111111111111","version":"2.1.330","model":"claude-sonnet-5-5","cwd":"/home/sam/shop","usage":{"startedAt":1795226734173,"context":{"window":1000000},"rateLimits":[],"cost":{"usd":0}}}
+{"k":"hello","t":1795226734711,"agent":"claude","session":"11111111-1111-4111-8111-111111111111","model":"claude-sonnet-5-5","cwd":"/home/sam/shop","usage":{"startedAt":1795226734173,"context":{"window":1000000},"rateLimits":[],"cost":{"usd":0}}}
 {"k":"measure","t":1795226735022,"context":{"window":1000000},"limits":[{"kind":"seven_day","percentUsed":18,"resetsAt":"2026-01-08T12:00:00.000Z"}],"cost":{"usd":0}}
 {"k":"mode","t":1795226745854,"mode":"default"}
 {"k":"row","t":1795226745858,"door":"prompt","origin":{"kind":"plugin","name":"kodosi","asUser":true},"uuid":"a3be3801-42e8-49a8-9a0a-bcc19da3d48d","content":[{"type":"text","text":"Say hello in five words."}]}

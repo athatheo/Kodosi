@@ -133,7 +133,7 @@ private func answer(
         "requestId": .string(#require(fields["requestId"]?.stringValue)), "sessionId": .string(created),
         "operation": .string("session.create"),
     ]))
-    for _ in 0 ..< 200 where !app.freshTerminals.contains(created) {
+    for _ in 0 ..< 200 where app.typeAhead.terminal != created {
         await Task.yield()
     }
     app.typeAhead.deliver(to: UUIDv7.generate())

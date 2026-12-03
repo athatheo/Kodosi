@@ -7,7 +7,6 @@ public struct CanvasDock: View {
     let session: RuntimeSession
     let store: CanvasStore
     let chosen: CanvasSection?
-    let flight: Namespace.ID?
     let identifier: String
     let press: (CanvasSection) -> Void
     let close: ((CanvasSection) -> Void)?
@@ -18,14 +17,13 @@ public struct CanvasDock: View {
     @State private var pointed: CanvasSection?
     @State private var adding = false
 
-    public init(session: RuntimeSession, store: CanvasStore, chosen: CanvasSection?, flight: Namespace.ID? = nil, identifier: String,
+    public init(session: RuntimeSession, store: CanvasStore, chosen: CanvasSection?, identifier: String,
                 press: @escaping (CanvasSection) -> Void, close: ((CanvasSection) -> Void)? = nil,
                 open: ((CanvasSection) -> Void)? = nil, add: (() -> Void)? = nil)
     {
         self.session = session
         self.store = store
         self.chosen = chosen
-        self.flight = flight
         self.identifier = identifier
         self.press = press
         self.close = close
@@ -63,7 +61,6 @@ public struct CanvasDock: View {
             .padding(2)
             .wellCapsule()
             .fixedSize()
-            .modifier(Flight(id: session.id, space: flight))
             if let open, !closed.isEmpty || add != nil {
                 adder(closed, open: open)
                     .transition(.opacity)
@@ -246,19 +243,6 @@ private struct CloseMenu: ViewModifier {
                     Label { Text("Close", bundle: .module) } icon: { Image(icon: .close) }
                 }
             }
-        } else {
-            content
-        }
-    }
-}
-
-private struct Flight: ViewModifier {
-    let id: String
-    let space: Namespace.ID?
-
-    func body(content: Content) -> some View {
-        if let space {
-            content.matchedGeometryEffect(id: id, in: space)
         } else {
             content
         }

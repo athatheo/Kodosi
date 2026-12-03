@@ -48,29 +48,15 @@ data class ProjectTask(
     val closed: Boolean = false,
     val assignedTo: String? = null,
     val assignedName: String? = null,
-    val terminalId: String? = null,
     val note: String? = null,
     val issue: ProjectIssue? = null
 )
 
 @Serializable
-data class ProjectRepository(
-    val id: String,
-    val name: String,
-    val url: String,
-    val host: String,
-    val owner: String,
-    val repository: String
-)
+data class ProjectRepository(val id: String, val name: String, val url: String)
 
 @Serializable
-data class ProjectIssue(
-    val repositoryId: String,
-    val number: Long,
-    val title: String,
-    val url: String,
-    val closed: Boolean = false
-)
+data class ProjectIssue(val repositoryId: String, val number: Long, val title: String, val url: String)
 
 @Serializable
 data class ProjectSnapshot(

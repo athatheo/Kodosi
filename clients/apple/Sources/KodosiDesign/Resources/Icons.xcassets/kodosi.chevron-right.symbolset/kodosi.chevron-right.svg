@@ -10,11 +10,21 @@
   <line id="Capline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
   <line id="Baseline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
   <line id="Capline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+  <line id="left-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1575.18" x2="1575.18" y1="600.79" y2="720.12"/>
+  <line id="right-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1624.82" x2="1624.82" y1="600.79" y2="720.12"/>
   <line id="left-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1568.58" x2="1568.58" y1="1030.79" y2="1150.12"/>
   <line id="right-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1631.42" x2="1631.42" y1="1030.79" y2="1150.12"/>
+  <line id="left-margin-Regular-L" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1568.58" x2="1568.58" y1="1460.79" y2="1580.12"/>
+  <line id="right-margin-Regular-L" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1631.42" x2="1631.42" y1="1460.79" y2="1580.12"/>
  </g>
  <g id="Symbols">
+  <g id="Regular-S" transform="matrix(1 0 0 1 1575.18 696)">
+   <path d="M14.83 -62.88L8.69 -56.74L30.2 -35.23L8.69 -13.72L14.83 -7.58L39.41 -32.16C41.46 -34.21 41.46 -36.25 39.41 -38.3Z"/>
+  </g>
   <g id="Regular-M" transform="matrix(1 0 0 1 1568.58 1126)">
+   <path d="M18.78 -70.23L11 -62.45L38.23 -35.23L11 -8L18.78 -0.23L49.89 -31.34C52.48 -33.93 52.48 -36.53 49.89 -39.12Z"/>
+  </g>
+  <g id="Regular-L" transform="matrix(1 0 0 1 1568.58 1556)">
    <path d="M18.78 -70.23L11 -62.45L38.23 -35.23L11 -8L18.78 -0.23L49.89 -31.34C52.48 -33.93 52.48 -36.53 49.89 -39.12Z"/>
   </g>
  </g>

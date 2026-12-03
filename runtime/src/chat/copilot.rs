@@ -115,7 +115,6 @@ impl Copilot {
         chat.change_facts(|facts| {
             *facts = ChatFacts {
                 agent: Some(Self::NAME.to_owned()),
-                version: words(event, "version").map(|version| start_of(&version, 32).to_owned()),
                 model: words(event, "model"),
                 effort: words(event, "effort"),
                 mode: self.mode(),
@@ -435,11 +434,6 @@ impl Copilot {
         let shown = Some(text(result, "detailedContent"))
             .filter(|shown| !shown.is_empty())
             .unwrap_or_else(|| text(result, "content"));
-        let began = chat
-            .items()
-            .iter()
-            .find(|each| each.id == item)
-            .map(|each| each.at);
         let drew = chat.tool(&item).is_some_and(|tool| tool.name == DRAWS);
         let (for_person, looked_at): (Vec<_>, Vec<_>) = list(data, "pictures")
             .map(|got| {
@@ -455,7 +449,6 @@ impl Copilot {
             .filter(|_| drew)
             .map_or_else(String::new, |tool| tool.target.clone());
         chat.change_tool(&item, |tool| {
-            tool.ms = began.map(|began| at.saturating_sub(began)).or(tool.ms);
             if tool.state != ToolState::Denied {
                 tool.state = if data.get("success").and_then(Value::as_bool) == Some(true) {
                     ToolState::Done
@@ -1265,7 +1258,6 @@ fn described(data: &Value, places: &Places) -> ChatTool {
         state: ToolState::Running,
         target: start_of(&target, MOST_TARGET).to_owned(),
         detail,
-        ms: None,
         pictures: Vec::new(),
     }
 }

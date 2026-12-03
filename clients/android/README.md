@@ -46,7 +46,7 @@ Run checks from the repository root:
 
 | Command | Purpose |
 | --- | --- |
-| `just android-check` | Build, lint Android Rust and Kotlin, run Android Lint and JVM tests, and verify translations |
+| `just android-check` | Build, lint Android Rust and Kotlin, run Android Lint and JVM tests, and check the icons |
 | `just android-format` | Format Kotlin and Gradle Kotlin scripts |
 | `just android-test` | Run JVM unit tests |
 | `just android-device-test` | Run terminal, MediaCodec, and Keystore tests on an attached ARM64 device |
