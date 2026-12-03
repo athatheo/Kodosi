@@ -26,7 +26,13 @@ SCALE = 5.5
 SIDE_SPACE = 2 * SCALE
 BASELINE = 1126
 CAP_HEIGHT = 70.459
+MARGIN_ABOVE = 95.21
+MARGIN_BELOW = 24.12
 MIDDLE = 1600
+# iOS and macOS draw nothing for a size form that the file lacks. `.imageScale(.small)` asks for the
+# small form, and a bar asks for the large one. A view sets the size of its icon with the font, in
+# a bar too, so the large form repeats the medium one.
+FORMS = (("S", 0.79, BASELINE - 430), ("M", 1, BASELINE), ("L", 1, BASELINE + 430))
 SWIFT_KEYWORDS = {"return"}
 INFO = {"author": "xcode", "version": 1}
 UNUSED = {"maximize", "paste", "restore"}
@@ -114,23 +120,32 @@ def number(value: float) -> str:
 
 def template(parts: list[Segment]) -> str:
     left, right = width_of_ink(parts)
-    width = (right - left) * SCALE + 2 * SIDE_SPACE
-    origin = MIDDLE - width / 2
-    drawing = "".join(
-        kind + " ".join(
-            f"{number((x - left) * SCALE + SIDE_SPACE)} {number((y - GRID / 2) * SCALE - CAP_HEIGHT / 2)}" for x, y in points
-        )
-        for kind, points in parts
-    )
     guides = "\n".join(
-        f'  <line id="{name}-{scale}" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="{number(y)}" y2="{number(y)}"/>'
-        for scale, line in (("S", BASELINE - 430), ("M", BASELINE), ("L", BASELINE + 430))
+        f'  <line id="{name}-{form}" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="{number(y)}" y2="{number(y)}"/>'
+        for form, _, line in FORMS
         for name, y in (("Baseline", line), ("Capline", line - CAP_HEIGHT))
     )
-    margins = "\n".join(
-        f'  <line id="{side}-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="{number(x)}" x2="{number(x)}" y1="1030.79" y2="1150.12"/>'
-        for side, x in (("left", origin), ("right", origin + width))
-    )
+    margins: list[str] = []
+    symbols: list[str] = []
+    for form, size, line in FORMS:
+        width = ((right - left) * SCALE + 2 * SIDE_SPACE) * size
+        origin = MIDDLE - width / 2
+        margins += [
+            f'  <line id="{side}-margin-Regular-{form}" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="{number(x)}" x2="{number(x)}" y1="{number(line - MARGIN_ABOVE)}" y2="{number(line + MARGIN_BELOW)}"/>'
+            for side, x in (("left", origin), ("right", origin + width))
+        ]
+        drawing = "".join(
+            kind + " ".join(
+                f"{number(((x - left) * SCALE + SIDE_SPACE) * size)} {number((y - GRID / 2) * SCALE * size - CAP_HEIGHT / 2)}"
+                for x, y in points
+            )
+            for kind, points in parts
+        )
+        symbols.append(
+            f'  <g id="Regular-{form}" transform="matrix(1 0 0 1 {number(origin)} {number(line)})">\n   <path d="{drawing}"/>\n  </g>'
+        )
+    margin_lines = "\n".join(margins)
+    symbol_groups = "\n".join(symbols)
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
  <g id="Notes">
@@ -138,12 +153,10 @@ def template(parts: list[Segment]) -> str:
  </g>
  <g id="Guides">
 {guides}
-{margins}
+{margin_lines}
  </g>
  <g id="Symbols">
-  <g id="Regular-M" transform="matrix(1 0 0 1 {number(origin)} {BASELINE})">
-   <path d="{drawing}"/>
-  </g>
+{symbol_groups}
  </g>
 </svg>
 """
