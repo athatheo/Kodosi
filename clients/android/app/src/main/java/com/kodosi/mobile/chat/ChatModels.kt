@@ -195,7 +195,6 @@ data class ChatTool(
     val state: ChatToolState,
     val target: String = "",
     val detail: ChatToolDetail? = null,
-    val ms: Long? = null,
     val pictures: List<ChatPicture> = emptyList()
 )
 
@@ -315,11 +314,9 @@ enum class ChangeSign {
 data class ChatQueued(
     val id: String,
     val text: String,
-    val mentions: List<ChatMention> = emptyList(),
     val handoff: ChatMention? = null,
     val pictures: List<ChatPicture> = emptyList(),
     val files: List<ChatFile> = emptyList(),
-    val by: ChatPerson? = null,
     val refused: String? = null,
     val terminal: Boolean = false,
     val given: ChatGiven? = null
@@ -414,7 +411,6 @@ enum class TaskState {
 @Serializable
 data class ChatFacts(
     val agent: String? = null,
-    val version: String? = null,
     val model: String? = null,
     val effort: String? = null,
     val mode: ChatMode? = null,
@@ -475,7 +471,7 @@ data class ChatQuestion(
 data class ChatOption(val label: String, val description: String = "")
 
 @Serializable
-data class ChatAsk(val id: String, val item: String? = null, val body: AskBody)
+data class ChatAsk(val id: String, val body: AskBody)
 
 @Serializable
 @JsonClassDiscriminator("kind")
@@ -522,7 +518,7 @@ enum class PlanChoice {
 sealed interface AskAlways {
     @Serializable
     @SerialName("rule")
-    data class Rule(val tool: String, val text: String) : AskAlways
+    data class Rule(val text: String) : AskAlways
 
     @Serializable
     @SerialName("mode")

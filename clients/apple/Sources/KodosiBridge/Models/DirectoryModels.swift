@@ -99,14 +99,6 @@ public struct FolderList: Decodable, Equatable, Sendable {
     public let folders: [String]
     public let recent: [String]
 
-    public init(path: String, parent: String?, home: String, folders: [String], recent: [String]) {
-        self.path = path
-        self.parent = parent
-        self.home = home
-        self.folders = folders
-        self.recent = recent
-    }
-
     public var separator: String {
         home.contains("\\") ? "\\" : "/"
     }

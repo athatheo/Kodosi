@@ -205,7 +205,6 @@ function earlier(rows) {
         input: brief(use.input, 0),
         text: brief(use.text, 0),
         isError: use.isError === true,
-        durationMs: use.durationMs,
         pictures: resultPictures(use.result, left),
       })),
     })
@@ -226,7 +225,6 @@ async function hello($, rewound) {
   let read = true
   try {
     facts.session = await $.session.id()
-    facts.version = (await $.session.version()).version
     facts.model = await $.session.model()
     facts.cwd = await $.session.cwd()
     facts.usage = await $.session.usage()
@@ -528,7 +526,7 @@ export function register(on) {
   })
 
   on('classic.PostToolUse', async ($, e, next) => {
-    tell($, 'done', { id: e.tool_use_id, ms: e.duration_ms, result: brief(unpictured(e.tool_response), 0) })
+    tell($, 'done', { id: e.tool_use_id, result: brief(unpictured(e.tool_response), 0) })
     const record = e.tool_response
     if (stopping && record && record.backgroundedByTurnAbort && typeof record.backgroundTaskId === 'string') {
       moved.push({ call: e.tool_use_id, task: record.backgroundTaskId })

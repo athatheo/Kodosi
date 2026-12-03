@@ -38,7 +38,6 @@ public sealed partial class DeviceService
             reset.DeviceId = deviceId;
             reset.DeviceLabel = label;
             reset.SigningPublicKey = signing;
-            reset.RequestedAt = now;
             reset.ReadyAt = now + ResetWait;
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
@@ -98,7 +97,6 @@ public sealed partial class DeviceService
         requestId = reset.Id,
         reset.DeviceId,
         reset.DeviceLabel,
-        requestedAtMs = reset.RequestedAt.ToUnixTimeMilliseconds(),
         readyAtMs = reset.ReadyAt.ToUnixTimeMilliseconds(),
         ready = reset.ReadyAt <= now,
     };

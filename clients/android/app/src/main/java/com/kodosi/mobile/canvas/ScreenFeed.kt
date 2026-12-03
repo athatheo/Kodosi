@@ -54,7 +54,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     VideoFeed(pipes, session, "screen", scope, decoders) {
     data class Source(val kind: String, val id: Long)
 
-    data class Display(val id: Long, val width: Float, val height: Float)
+    data class Display(val id: Long)
 
     data class Window(val id: Long, val app: String, val title: String)
 
@@ -212,10 +212,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
 
     override fun take(message: JsonObject) {
         (message["sources"] as? JsonObject)?.let { sources ->
-            displays.value = sources.objects("displays").mapNotNull { display ->
-                val id = display.number("id") ?: return@mapNotNull null
-                Display(id, display.decimal("width")?.toFloat() ?: 0f, display.decimal("height")?.toFloat() ?: 0f)
-            }
+            displays.value = sources.objects("displays").mapNotNull { display -> display.number("id")?.let(::Display) }
             windows.value = sources.objects("windows").mapNotNull { window ->
                 val id = window.number("id") ?: return@mapNotNull null
                 Window(id, window.string("app").orEmpty(), window.string("title").orEmpty())

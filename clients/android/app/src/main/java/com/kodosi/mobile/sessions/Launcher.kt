@@ -21,7 +21,6 @@ data class AgentAccount(val name: String, val identity: String? = null)
 @Serializable
 data class AgentInfo(
     val agent: String,
-    val program: String,
     val installed: Boolean,
     val permissions: List<AgentPermissions>,
     val outputs: List<AgentOutput>,

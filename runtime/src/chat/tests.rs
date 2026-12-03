@@ -1495,7 +1495,6 @@ fn codex_shows_its_first_turn_from_the_moment_its_server_lets_the_chat_follow() 
     assert_eq!(play.view.state, ChatState::Idle);
     let facts = &play.view.facts;
     assert_eq!(facts.agent.as_deref(), Some("codex"));
-    assert_eq!(facts.version.as_deref(), Some("0.171.0"));
     assert_eq!(facts.model.as_deref(), Some("gpt-6-luna"));
     assert_eq!(facts.effort.as_deref(), Some("low"));
     assert_eq!(facts.mode, Some(ChatMode::Ask));
@@ -1841,7 +1840,7 @@ fn the_context_of_a_conversation_nears_its_end_from_65_percent_and_reaches_it_pa
 fn copilot_shows_its_effort_mode_context_and_plan_from_its_link_and_follows_their_changes() {
     let mut play = Play::new(Box::new(Copilot::default()));
     play.take(&json!({
-        "k": "hello", "agent": "copilot", "version": "1.0.117", "cwd": "/home/sam/shop",
+        "k": "hello", "agent": "copilot", "cwd": "/home/sam/shop",
         "model": "claude-opus-5.5", "effort": "max", "mode": "interactive",
         "permissions": "allow-all", "context": {"currentTokens": 52_000, "tokenLimit": 100_000},
     }));
@@ -1921,7 +1920,7 @@ fn copilot_s_link_changes_its_effort_window_and_name_and_shows_its_ai_credits() 
         None,
         "a Copilot without its link takes no change from the chat"
     );
-    play.take(&json!({"k": "hello", "agent": "copilot", "version": "1.0.118"}));
+    play.take(&json!({"k": "hello", "agent": "copilot"}));
     for typed in ["/model gpt-6", "/permissions allow-all"] {
         assert_eq!(
             play.agent.change(typed),

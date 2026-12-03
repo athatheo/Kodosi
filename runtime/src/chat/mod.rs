@@ -285,8 +285,6 @@ pub struct ChatTool {
     pub target: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<ToolDetail>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<ChatPicture>,
 }
@@ -619,8 +617,6 @@ pub struct ChatPerson {
 pub struct ChatFacts {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

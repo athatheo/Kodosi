@@ -247,7 +247,6 @@ struct DosiTurnRow<Content: View>: View {
 }
 
 struct DosiItemContent: View {
-    @Environment(\.theme) private var theme
     let item: DosiItem
 
     var body: some View {

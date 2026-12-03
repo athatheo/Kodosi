@@ -395,7 +395,7 @@ where
         },
     });
     say(&mut server, &hello).await.ok()?;
-    let started = answer_to(&mut server, 0).await?;
+    answer_to(&mut server, 0).await?;
     say(&mut server, &json!({"method": "initialized"}))
         .await
         .ok()?;
@@ -405,11 +405,7 @@ where
         batch: 0,
         pictures: None,
     };
-    let greeting = json!({
-        "k": "hello",
-        "agent": Codex::NAME,
-        "server": started.pointer("/result/userAgent").cloned().unwrap_or_default(),
-    });
+    let greeting = json!({"k": "hello", "agent": Codex::NAME});
     reports.tell(greeting).await.then_some((server, reports))
 }
 

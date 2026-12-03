@@ -3,7 +3,6 @@ import Observation
 
 public struct SharingApproval: Decodable, Equatable, Identifiable, Sendable {
     public let approvalId: String
-    public let operation: String
     public let title: String
     public let message: String
     public let consent: String
