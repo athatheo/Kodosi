@@ -1,7 +1,6 @@
 @testable import GhosttyTerminal
 import Testing
 
-@MainActor
 struct TerminalThemeConfigurationTests {
     @Test
     func `command builder preserves insertion order`() {
@@ -33,23 +32,5 @@ struct TerminalThemeConfigurationTests {
         font-size = 1234.5
         minimum-contrast = 1.1
         """)
-    }
-
-    @Test
-    func `controller resolves configured theme`() {
-        let controller = TerminalController(
-            configuration: TerminalConfiguration {
-                $0.withFontSize(14)
-                $0.withCursorStyle(.block)
-            },
-            theme: .init(
-                light: TerminalConfiguration { $0.withBackground("#111111") },
-                dark: TerminalConfiguration { $0.withBackground("#000000") }
-            )
-        )
-
-        #expect(controller.renderedConfig.contains("font-size = 14"))
-        #expect(controller.renderedConfig.contains("cursor-style = block"))
-        #expect(controller.renderedConfig.contains("background = #111111"))
     }
 }

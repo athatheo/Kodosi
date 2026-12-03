@@ -264,10 +264,6 @@ public final class InMemoryTerminalSession: @unchecked Sendable {
         )
     }
 
-    func restoreFromOutputQueueForTesting(_ data: Data) -> Bool {
-        surfaceAccess.attemptRestoreFromOutputQueueForTesting(data)
-    }
-
     func waitForPendingOutput() {
         surfaceAccess.waitForPendingOutput()
     }

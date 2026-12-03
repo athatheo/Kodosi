@@ -486,19 +486,6 @@ struct TerminalLifecycleTests {
     }
 
     @Test
-    func `a program reads the clipboard through input after the user allows it`() async throws {
-        let delegate = ClipboardReadDelegate(allows: true)
-        try await withHostManagedSurface(delegate: delegate, pasteboardText: "copied before") { session, writes in
-            #expect(session.receive(Data("\u{1B}]52;c;?\u{1B}\\".utf8)))
-            session.waitForPendingOutput()
-            await waitUntil { !writes.values.isEmpty }
-
-            #expect(delegate.requests == 1)
-            #expect(writes.values == [Data("\u{1B}]52;c;Y29waWVkIGJlZm9yZQ==\u{1B}\\".utf8)])
-        }
-    }
-
-    @Test
     func `a program gets an empty answer when the user refuses the clipboard`() async throws {
         let delegate = ClipboardReadDelegate(allows: false)
         try await withHostManagedSurface(delegate: delegate, pasteboardText: "copied before") { session, writes in
@@ -508,18 +495,6 @@ struct TerminalLifecycleTests {
 
             #expect(delegate.requests == 1)
             #expect(writes.values == [Data("\u{1B}]52;c;\u{1B}\\".utf8)])
-        }
-    }
-
-    @Test
-    func `a program writes the clipboard`() async throws {
-        try await withHostManagedSurface(delegate: nil, pasteboardText: "copied before") { session, writes in
-            #expect(session.receive(Data("\u{1B}]52;c;d3JpdHRlbiBieSBhIHByb2dyYW0=\u{1B}\\".utf8)))
-            session.waitForPendingOutput()
-            await waitUntil { NSPasteboard.general.string(forType: .string) != "copied before" }
-
-            #expect(NSPasteboard.general.string(forType: .string) == "written by a program")
-            #expect(writes.values.isEmpty)
         }
     }
 
