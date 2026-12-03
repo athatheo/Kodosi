@@ -58,7 +58,6 @@ Run from the repository root (`just --list` shows every available recipe):
 | `just rust-check` | Run the Rust formatting, Clippy, dependency, Ghostty, and test checks |
 | `just rust-viewer-test` | Lint and test the viewer build; pull requests run it for you |
 | `just backend-check` | Verify the .NET SDK pin, build, and run backend tests (DB tests require Docker) |
-| `just check-all` | Run Rust, documents, notes, browser, stream, screen, backend, and translation checks |
 | `just mac-build`, `just mac-check` | Build or check the macOS app |
 | `just mac-release-build`, `just ios-device-build` | Build the Release macOS app or the Release iOS app for devices, as a release does |
 | `just linux-build`, `just linux-check` | Build or fully check the Linux app |
