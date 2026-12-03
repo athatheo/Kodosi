@@ -138,7 +138,7 @@ extension AppDependencies {
               let incarnation = event.string("runtimeIncarnationId"),
               let current = session(id), current.kind == .local, current.incarnationId == incarnation
         else { return }
-        sessionNotifications.post(title: event.string("title"), body: event.string("body"), session: current, cue: cue)
+        sessionNotifications.post(heading: event.string("title"), body: event.string("body"), session: current, cue: cue)
     }
 
     func showWindow() {
