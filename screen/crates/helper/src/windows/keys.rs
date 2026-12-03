@@ -1,6 +1,3 @@
-//! DOM `KeyboardEvent.code` names with the scan codes of the same physical keys on a PC keyboard;
-//! `0xe0` in the high byte marks an extended key.
-
 pub(super) fn scan_code(code: &str) -> Option<u16> {
     KEYS.iter()
         .find(|(name, _)| *name == code)

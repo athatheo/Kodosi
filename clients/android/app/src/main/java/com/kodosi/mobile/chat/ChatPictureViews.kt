@@ -55,15 +55,12 @@ import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.snappy
 import kotlin.math.ceil
 
-/** The chat whose pictures the views show, and what opens one of them large. */
 internal class ChatPictureSource(val chat: SessionChat, val open: (ChatPicture) -> Unit)
 
 internal val LocalChatPictures = staticCompositionLocalOf<ChatPictureSource?> { null }
 
-/** A picture of the chat as the viewer shows it, with [words], what the agent said that it shows. */
 internal data class ViewedPicture(val picture: ChatPicture, val words: String = "")
 
-/** The chat's pictures that open large, each once, in the order that its thread and then its queue show them. */
 internal fun viewedPictures(items: List<ChatItem>, queued: List<ChatQueued>): List<ViewedPicture> {
     val viewed = LinkedHashMap<String, ViewedPicture>()
     fun add(pictures: List<ChatPicture>, words: String = "") {
@@ -83,10 +80,8 @@ internal fun viewedPictures(items: List<ChatItem>, queued: List<ChatQueued>): Li
     return viewed.values.toList()
 }
 
-/** What a view shows of a picture of the chat: its [image] once it came, or that it was [lost]. */
 internal data class PictureShown(val image: ImageBitmap? = null, val lost: Boolean = false)
 
-/** The chat's picture of [key] for a view, which comes while the view stays in the composition. */
 @Composable
 internal fun shownPicture(chat: SessionChat, key: PictureKey): PictureShown {
     val shown = remember(chat, key) { mutableStateOf(PictureShown(chat.keptPicture(key))) }
@@ -102,10 +97,8 @@ private val QueuedTile = 24.dp
 private val StepBox = DpSize(180.dp, 60.dp)
 private val ShownBox = DpSize(320.dp, 240.dp)
 
-/** No side of a picture is thinner, so that a long picture stays a mark that opens it. */
 private val Thinnest = 24.dp
 
-/** The pictures of a person's message in its bubble of [fill]: one in its own shape, several as square tiles. */
 @Composable
 internal fun MessagePictures(pictures: List<ChatPicture>, fill: Color) {
     val shape = RoundedCornerShape(Radius.sm)
@@ -119,7 +112,6 @@ internal fun MessagePictures(pictures: List<ChatPicture>, fill: Color) {
     }
 }
 
-/** A small square of each picture of a waiting message, in its bubble of [fill]. */
 @Composable
 internal fun QueuedPictures(pictures: List<ChatPicture>, fill: Color) {
     val shape = RoundedCornerShape(Radius.xs)
@@ -128,7 +120,6 @@ internal fun QueuedPictures(pictures: List<ChatPicture>, fill: Color) {
     }
 }
 
-/** The pictures that a tool call gave the agent, small in its opened step. */
 @Composable
 internal fun StepPictures(pictures: List<ChatPicture>) {
     val shape = RoundedCornerShape(Radius.xs)
@@ -138,7 +129,6 @@ internal fun StepPictures(pictures: List<ChatPicture>) {
     }
 }
 
-/** Pictures that the agent shows, in a row of their own: larger, with what it said that they show under them. */
 @Composable
 internal fun ShownPictures(pictures: List<ChatPicture>, text: String) {
     val colors = KodosiTheme.colors
@@ -148,7 +138,6 @@ internal fun ShownPictures(pictures: List<ChatPicture>, text: String) {
             pictures.forEach { PictureThumbnail(it, it.frame(ShownBox, MessageTile), shape, colors.surface, text) }
         }
         if (text.isNotEmpty()) {
-            // Each picture says these words already.
             Text(
                 text,
                 Modifier.clearAndSetSemantics {},
@@ -161,11 +150,6 @@ internal fun ShownPictures(pictures: List<ChatPicture>, text: String) {
     }
 }
 
-/**
- * [picture] cropped to a frame of [frame], in its small copy once it comes. Until then the frame keeps its room in a
- * quiet fill over [fill], and a picture that the chat does not have, or that does not come, shows the picture glyph
- * there. A tap opens the picture large. [words] say what it shows.
- */
 @Composable
 private fun PictureThumbnail(picture: ChatPicture, frame: DpSize, shape: Shape, fill: Color, words: String = "") {
     val colors = KodosiTheme.colors
@@ -215,13 +199,8 @@ private fun PictureThumbnail(picture: ChatPicture, frame: DpSize, shape: Shape, 
     }
 }
 
-/** The picture glyph in a frame of [frame], larger in a larger frame. */
 private fun glyph(frame: DpSize): Dp = (minOf(frame.width, frame.height) * 0.5f).coerceIn(13.dp, 24.dp)
 
-/**
- * The frame of the picture within [box]: of its shape, at most at its own size and no side thinner than [Thinnest],
- * a square while its size is unknown, and a [tile] when the chat does not have it.
- */
 @Composable
 @ReadOnlyComposable
 private fun ChatPicture.frame(box: DpSize, tile: Dp): DpSize {

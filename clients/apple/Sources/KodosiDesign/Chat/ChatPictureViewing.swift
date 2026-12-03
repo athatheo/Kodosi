@@ -1,7 +1,6 @@
 import KodosiBridge
 import SwiftUI
 
-/// A picture of the chat that the viewer goes through, with what the agent said that it shows.
 struct ViewerPicture: Identifiable, Equatable {
     let picture: ChatPicture
     let caption: String
@@ -12,8 +11,6 @@ struct ViewerPicture: Identifiable, Equatable {
 }
 
 extension SessionChat {
-    /// The pictures of the chat that open large, each once, in the order of the conversation and
-    /// then of the messages that wait.
     var viewerPictures: [ViewerPicture] {
         var seen: Set<String> = []
         var all: [ViewerPicture] = []
@@ -37,15 +34,12 @@ extension SessionChat {
     }
 }
 
-/// The picture that a person opened large in a chat.
 struct ChatPictureOpening: Identifiable, Equatable {
     let id = UUID()
     let name: String
 }
 
 extension View {
-    /// Shows the picture that a person opened large in `chat`: over the window on a Mac, which hears
-    /// it as a preference, and over the whole screen on an iPhone or iPad.
     func showsPictures(of chat: SessionChat, opened: Binding<ChatPictureOpening?>, close: @escaping () -> Void) -> some View {
         modifier(ChatPictureViewerHost(chat: chat, opened: opened, close: close))
     }
@@ -71,8 +65,6 @@ private struct ChatPictureViewerHost: ViewModifier {
 }
 
 #if os(macOS)
-    /// The viewer of a chat's pictures that is open in the window, which the window shows over all of
-    /// its sessions.
     public struct ChatPictureViewing: Equatable {
         let id: UUID
         let viewer: AnyView
@@ -93,13 +85,11 @@ private struct ChatPictureViewerHost: ViewModifier {
     }
 
     public extension View {
-        /// Hears the viewer of pictures that a chat inside opens, and `nil` once it closed.
         func onChatPictureViewing(_ action: @escaping (ChatPictureViewing?) -> Void) -> some View {
             onPreferenceChange(ChatPictureViewingKey.self) { action($0.last) }
         }
     }
 
-    /// Where the window shows the viewer of a chat's pictures.
     public struct ChatPictureLayer: View {
         let viewing: ChatPictureViewing?
 

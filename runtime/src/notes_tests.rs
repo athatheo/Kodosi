@@ -8,7 +8,6 @@ const TODAY: &str = "2026-11-28";
 const DAY: &str = "day:2026-11-28";
 const PATIENCE: Duration = Duration::from_secs(20);
 
-/// How long the person pauses in the tests, so that what they write goes out at once.
 const PAUSE: Duration = Duration::from_millis(10);
 
 struct Device {
@@ -36,7 +35,6 @@ impl Device {
         device
     }
 
-    /// Waits for the next message for the views that matches.
     async fn hear(&mut self, wanted: impl Fn(&Value) -> bool + Send + Sync) -> Value {
         let heard = timeout(PATIENCE, async {
             loop {
@@ -51,7 +49,6 @@ impl Device {
         heard.await.expect("the views never heard")
     }
 
-    /// The day's revision and text as a view receives them when it opens.
     async fn day(&mut self) -> (u64, String) {
         let open = json!({"type": "open", "view": "view", "today": TODAY});
         self.notebook.frame(&open.to_string());
@@ -73,7 +70,6 @@ impl Device {
         self.day().await.1
     }
 
-    /// Writes the day and waits until the notebook keeps it. It goes out once the person pauses.
     async fn write(&mut self, text: &str) {
         let base = self.day().await.0;
         let edit = json!({"type": "edit", "view": "view", "leaf": DAY, "seq": 1, "base": base, "text": text});
@@ -81,7 +77,6 @@ impl Device {
         self.hear(|frame| frame["type"] == "saved").await;
     }
 
-    /// Waits until the views hear whether the other devices have room for more notes.
     async fn full(&mut self) -> bool {
         let room = self.hear(|frame| frame["type"] == "room").await;
         room["full"].as_bool().unwrap()
@@ -99,7 +94,6 @@ impl Device {
             .any(|file| file.path().extension().is_some_and(|kind| kind == "json"))
     }
 
-    /// Simulates the app quitting, the device losing the notebook's files, and the app restarting.
     async fn start_again_without_the_notebook(&mut self, server: &NotesServer) {
         self.notebook.account(None, &self.network);
         let folder = self.root.path().join(FOLDER);
@@ -109,7 +103,6 @@ impl Device {
     }
 }
 
-/// Waits until `done` holds, which checks the server or the files of a device.
 async fn until(what: &str, mut done: impl FnMut() -> bool) {
     let waited = timeout(PATIENCE, async {
         while !done() {
@@ -119,7 +112,6 @@ async fn until(what: &str, mut done: impl FnMut() -> bool) {
     assert!(waited.await.is_ok(), "never happened: {what}");
 }
 
-/// Waits until a device's text of the day is `text`.
 async fn until_text(what: &str, device: &mut Device, text: &str) {
     let waited = timeout(PATIENCE, async {
         while device.text().await != text {
@@ -259,8 +251,6 @@ async fn a_note_that_a_device_heard_of_and_has_no_longer_merges_with_what_the_pe
     );
 }
 
-/// The server drops the notes project of a person who starts fresh, and each device that the
-/// person approves again brings what it kept to the new one.
 #[tokio::test]
 async fn the_devices_of_a_person_who_started_fresh_bring_all_their_notes_to_a_new_project() {
     let server = NotesServer::start().await;

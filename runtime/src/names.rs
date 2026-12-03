@@ -22,7 +22,6 @@ pub(crate) fn new_session(taken: &HashSet<&str>) -> String {
     pair(taken, |adjective, animal| format!("{adjective} {animal}"))
 }
 
-/// Branch sessions reuse the branch name, so callers pass existing session names in `taken`.
 pub(crate) fn new_branch(taken: &HashSet<&str>) -> String {
     pair(taken, |adjective, animal| {
         format!("{}-{}", adjective.to_lowercase(), animal.to_lowercase())
@@ -39,7 +38,6 @@ pub(crate) fn unused(name: String, taken: &HashSet<&str>) -> String {
         .unwrap_or(name)
 }
 
-/// The name is one that Kodosi made up for a session or a branch, not one that a person chose.
 #[cfg(feature = "host")]
 pub(crate) fn is_generated(name: &str) -> bool {
     let known = |adjective: &str, animal: &str| {
@@ -82,8 +80,6 @@ fn random_below(count: usize) -> usize {
     usize::from_le_bytes(random) % count
 }
 
-/// The sessions that `text` mentions, by the rule of `mentions`. Of two sessions whose names are as
-/// long, the host has always given the mention to the later one, so it reads them from the last.
 #[cfg(feature = "host")]
 pub(crate) fn named<T: Copy>(text: &str, sessions: &[(T, &str)]) -> Vec<T> {
     let names: Vec<&str> = sessions.iter().rev().map(|(_, name)| *name).collect();
@@ -93,11 +89,6 @@ pub(crate) fn named<T: Copy>(text: &str, sessions: &[(T, &str)]) -> Vec<T> {
         .collect()
 }
 
-/// Where `text` mentions one of `names`: each `@` that starts a word, then the name in any case up to
-/// the end of a word, the longest name in bytes where several fit, and the first of names that are as
-/// long. Each mention is the bytes of its `@` and its name, with the place of the name in `names`,
-/// and a name can hold the `@` of another mention. The host delivers a project's message to the
-/// sessions that it mentions, and every app draws the mentions that the runtime reads by this rule.
 pub(crate) fn mentions(text: &str, names: &[&str]) -> Vec<(Range<usize>, usize)> {
     let mut found = Vec::new();
     if !text.contains('@') {
@@ -121,8 +112,6 @@ pub(crate) fn mentions(text: &str, names: &[&str]) -> Vec<(Range<usize>, usize)>
         if !starts_mention(at) {
             continue;
         }
-        // The names that the words start with here, from the longest, while one further on could
-        // still beat the best of them that ends at the end of a word.
         let mut best: Option<(Named, usize)> = None;
         let mut here = ends.nodes[node]
             .name
@@ -152,7 +141,6 @@ pub(crate) fn mentions(text: &str, names: &[&str]) -> Vec<(Range<usize>, usize)>
 
 const ROOT: usize = 0;
 
-/// A name that the words can mention: its length in bytes and its place among the names.
 #[derive(Clone, Copy, Default)]
 struct Named {
     bytes: usize,
@@ -165,27 +153,17 @@ impl Named {
     }
 }
 
-/// The names in lower case from their last sign, with the links of Aho and Corasick, so that one
-/// pass over the words from their end finds at each sign every name that the words start with
-/// there. Each sign of the words is read once, however many names fit at once.
 struct Ends {
     nodes: Vec<End>,
 }
 
 #[derive(Default)]
 struct End {
-    /// The signs before these, in order, with their nodes.
     next: Vec<([char; 3], usize)>,
-    /// The node of the longest start of these signs, shorter than them, that the tree also holds.
     fail: usize,
-    /// The next node, on the way of `fail`, at which a name starts.
     shorter: Option<usize>,
-    /// The number of signs from the root.
     signs: usize,
-    /// The name of these signs: of the names that are the same in lower case, the one that beats
-    /// the others.
     name: Option<Named>,
-    /// The name, here or on the way of `shorter`, that the others there do not beat.
     best: Option<Named>,
 }
 
@@ -249,7 +227,6 @@ impl Ends {
         Self { nodes }
     }
 
-    /// The node of the longest start of `sign` and then the signs of `at` that the tree holds.
     fn after(&self, mut at: usize, sign: [char; 3]) -> usize {
         loop {
             if let Some(next) = step(&self.nodes, at, sign) {
@@ -270,7 +247,6 @@ fn step(nodes: &[End], at: usize, sign: [char; 3]) -> Option<usize> {
         .map(|found| next[found].1)
 }
 
-/// A sign in lower case, which is at most three signs.
 fn lower(sign: char) -> [char; 3] {
     let mut lower = ['\0'; 3];
     for (slot, sign) in lower.iter_mut().zip(sign.to_lowercase()) {
@@ -288,7 +264,6 @@ mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
-    /// The rule of `mentions` as it reads: each name tried after each `@` that starts a word.
     fn by_rule(text: &str, names: &[&str]) -> Vec<(Range<usize>, usize)> {
         let mut found = Vec::new();
         for (index, _) in text.match_indices('@') {
@@ -337,7 +312,6 @@ mod tests {
         };
         for _ in 0..20_000 {
             let text: Vec<&str> = (0..next(16)).map(|_| signs[next(signs.len())]).collect();
-            // Names from the words, in any case, mention them, also several at once.
             let names: Vec<String> = (0..next(8))
                 .map(|_| {
                     let from = next(text.len() + 1);

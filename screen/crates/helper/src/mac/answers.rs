@@ -1,7 +1,3 @@
-//! The accounts that the person at the Mac allowed, one item each in the data protection keychain
-//! under Kodosi Screen's own access group. macOS lets only a program that Kodosi's team signed
-//! with a profile for that group read, add, change or delete them, also before the first answer.
-
 use std::ptr;
 
 use objc2_core_foundation::{CFBoolean, CFData, CFDictionary, CFRetained, CFString, CFType};
@@ -30,7 +26,7 @@ impl Answers {
 
     pub(super) fn known(&self, key: &str) -> bool {
         let account = CFString::from_str(key);
-        // SAFETY: keys and values of the Security framework, which live as long as the program.
+        // SAFETY: the Security framework's key and value constants live for the whole program.
         let limit: [(&CFString, &CFType); 2] = unsafe {
             [
                 (kSecAttrAccount, &account),
@@ -38,15 +34,14 @@ impl Answers {
             ]
         };
         let query = self.query(&limit);
-        // SAFETY: the query maps keychain keys to values of their types, and no result is asked.
+        // SAFETY: each keychain key maps to a value of its type, and the result pointer is null.
         unsafe { SecItemCopyMatching(query.as_opaque(), ptr::null_mut()) == errSecSuccess }
     }
 
-    /// Keeps that the person allowed the account that `key` names, on this Mac only.
     pub(super) fn keep(&self, key: &str) -> Result<(), String> {
         let account = CFString::from_str(key);
         let nothing = CFData::from_bytes(&[]);
-        // SAFETY: keys and values of the Security framework, which live as long as the program.
+        // SAFETY: the Security framework's key and value constants live for the whole program.
         let item: [(&CFString, &CFType); 4] = unsafe {
             [
                 (kSecAttrAccount, &account),
@@ -59,25 +54,22 @@ impl Answers {
             ]
         };
         let item = self.query(&item);
-        // SAFETY: the item maps keychain keys to values of their types, and no result is asked.
+        // SAFETY: each keychain key maps to a value of its type, and the result pointer is null.
         let status = unsafe { SecItemAdd(item.as_opaque(), ptr::null_mut()) };
         (status == errSecSuccess || status == errSecDuplicateItem)
             .ok_or_else(|| refused("kept no answer", status))
     }
 
-    /// Forgets every account that the person allowed.
     pub(super) fn forget(&self) -> Result<(), String> {
         let query = self.query(&[]);
-        // SAFETY: the query maps keychain keys to values of their types.
+        // SAFETY: each keychain key maps to a value of its type.
         let status = unsafe { SecItemDelete(query.as_opaque()) };
         (status == errSecSuccess || status == errSecItemNotFound)
             .ok_or_else(|| refused("forgot no answer", status))
     }
 
-    /// Every call names the data protection keychain and the group, so that it never reaches
-    /// the login keychain or another group of the team.
     fn query(&self, more: &[(&CFString, &CFType)]) -> CFRetained<CFDictionary<CFString, CFType>> {
-        // SAFETY: keys and values of the Security framework, which live as long as the program.
+        // SAFETY: the Security framework's key and value constants live for the whole program.
         let mut pairs: Vec<(&CFString, &CFType)> = unsafe {
             vec![
                 (kSecClass, kSecClassGenericPassword),

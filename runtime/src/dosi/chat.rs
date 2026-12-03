@@ -81,8 +81,6 @@ pub(crate) struct Account {
 
 pub(super) enum Heard {
     RecordsLost,
-    /// The conversation has no instructions since it lost its records, as after the person
-    /// started fresh.
     #[cfg(feature = "host")]
     Uninstructed,
     ConversationReplaced,
@@ -314,7 +312,6 @@ impl Chat {
             .is_some_and(|devices| devices.contains(device))
     }
 
-    /// Generates a conversation ID that sorts after all known ones, even when the local clock lags.
     fn fresh_id(&self) -> String {
         let id = Uuid::now_v7().to_string();
         let Some(floor) = self.marks.floor().filter(|floor| *floor >= id.as_str()) else {

@@ -1,5 +1,3 @@
-//! Viewers' mouse and keys, posted as this computer's own input.
-
 use std::{collections::HashMap, ffi::c_ulong};
 
 use objc2_core_foundation::{CFRetained, CGPoint, CGRect};
@@ -12,7 +10,7 @@ use stream::viewer::{Input, KeyAction, MouseAction, MouseButton};
 use super::{hand, keys, layout};
 use crate::common::{is_modifier, single};
 
-/// `CGEventKeyboardSetUnicodeString` takes this many UTF-16 units per event at most.
+/// `CGEventKeyboardSetUnicodeString` takes at most this many UTF-16 units per event.
 const TEXT_CHUNK: usize = 20;
 const ALT: u8 = 1;
 const CONTROL: u8 = 2;
@@ -21,9 +19,7 @@ const SHIFT: u8 = 8;
 
 pub(super) struct Hands {
     source: Option<CFRetained<CGEventSource>>,
-    /// The button held down, which turns moves into drags.
     held: MouseButton,
-    /// The Mac's key for each viewer key held down, which lets go of the same key.
     keys: HashMap<String, u16>,
 }
 
@@ -36,7 +32,6 @@ impl Hands {
         }
     }
 
-    /// Plays input whose pointer is in the points of a source at `bounds`.
     pub(super) fn play(&mut self, input: &Input, bounds: CGRect) {
         match input {
             Input::Mouse {
@@ -108,7 +103,6 @@ impl Hands {
         post(&event);
     }
 
-    /// DOM wheel deltas grow as the page moves up, Core Graphics ones as it moves down.
     fn scroll(&self, at: CGPoint, delta_x: f64, delta_y: f64, flags: CGEventFlags) {
         let Some(event) = CGEvent::new_scroll_wheel_event2(
             self.source.as_deref(),
@@ -130,9 +124,6 @@ impl Hands {
         post(&event);
     }
 
-    /// A shortcut goes by the character that its key types on the viewer's keyboard, so that it
-    /// means the same with the Mac's own layout, and by the key's place when the Mac's layout
-    /// has no such character. Other keys carry the text that they typed on the viewer's keyboard.
     fn key(&mut self, down: bool, character: &str, code: &str, text: Option<&str>, modifiers: u8) {
         let shortcut = modifiers & (CONTROL | META) != 0 && !is_modifier(code);
         let key = if down {
@@ -166,8 +157,6 @@ impl Hands {
         post(&event);
     }
 
-    /// Lets go of the keys and the button that viewers hold, which would stay down once the
-    /// capture stops and their own release no longer comes through.
     pub(super) fn let_go(&mut self) {
         let button = std::mem::replace(&mut self.held, MouseButton::None);
         if button != MouseButton::None

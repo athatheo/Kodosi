@@ -13,7 +13,6 @@ Column {
 
     signal linkActivated(string link)
 
-    // A heading starts a part, the items of a list stay together, and other blocks stand apart.
     function space(block: var, before: var): real {
         if (!before)
             return 0
@@ -23,11 +22,8 @@ Column {
             return 6
         const lists = block.lists || []
         const earlier = before.lists || []
-        // A list of numbers that follows a list of bullets is another list.
         return lists.length > 0 && earlier.length > 0 && (lists[0] > 0) === (earlier[0] > 0) ? 5 : 10
     }
-    // A table keeps the widths of its widest cells while they fit. A wider table first wraps its
-    // wide columns, and scrolls sideways only when its columns would get too narrow to read.
     function columnWidths(ideal: var, room: real): var {
         if (room <= 0 || ideal.reduce((sum, each) => sum + each, 0) <= room)
             return ideal
@@ -73,7 +69,6 @@ Column {
             readonly property string mark: modelData.mark || ""
             readonly property bool textual: modelData.kind !== "code" && modelData.kind !== "table" && modelData.kind !== "rule"
             readonly property real above: root.space(modelData, before)
-            // The marks of a list stand on the first line of the words.
             readonly property real firstBaseline: textual ? ((content.item as Item)?.baselineOffset ?? body.ascent) : body.ascent
 
             width: root.width
@@ -82,7 +77,6 @@ Column {
             Repeater {
                 model: block.quote
 
-                // The bar of a quote goes on through the space between its blocks.
                 Rectangle {
                     required property int index
 
@@ -104,7 +98,6 @@ Column {
                 Repeater {
                     model: block.lists
 
-                    // As wide as the longest number of its list, so the words of every item start at one line.
                     Item {
                         id: listColumn
 
@@ -394,7 +387,6 @@ Column {
                                 height: grid.heights[0] ?? 0
                                 topLeftRadius: KodosiTheme.radiusMd
                                 topRightRadius: KodosiTheme.radiusMd
-                                // The step of the band that stands out from the table's surface in each look.
                                 color: root.look.dark ? root.look.bandSelected : root.look.band
                             }
                             Repeater {
@@ -483,7 +475,6 @@ Column {
 
         HoverHandler { cursorShape: cell.hoveredLink.length > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
-        // Measures the cell with no wrapping, so that its column can take that width.
         Text {
             id: unwrapped
 

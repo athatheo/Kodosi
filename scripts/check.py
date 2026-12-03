@@ -22,15 +22,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github/workflows"
 SYSTEM = platform.system()
-# Each check uses these, so a workflow that starts on them says nothing about what a change of them needs.
 EVERY_CHECK = ("justfile", "scripts/worktree.py", ".github/workflows/")
-# The viewer build repeats the tests of the full build without the host, so only pull requests run them.
 PULL_REQUEST_ONLY = ("rust-viewer-test",)
 
-# Every app draws these icons and sets initials in this font.
 SHARED_CLIENT_FILES = ("clients/icons/**", "clients/fonts/**")
-# The Mac and the iPhone app draw terminals with this Swift package and its Ghostty library, and lint
-# their Swift with these settings. The Mac check also runs the package's tests.
 APPLE_FILES = (
     "terminal/ghostty/Package.swift",
     "terminal/ghostty/Sources/**",
@@ -38,13 +33,10 @@ APPLE_FILES = (
     "clients/.swiftlint.yml",
     "clients/.swiftformat",
 )
-# The builds of the apps run these scripts.
 RUNTIME_LIBRARY = "scripts/build-runtime-library.py"
 VIEWS = "scripts/build-views.py"
-# Each desktop app bundles these programs next to the kodosi program.
 DESKTOP_PROGRAMS = ("AgentBrowser.lock", "scripts/build-agent-browser.py", "screen/build/**")
 
-# Recipe, the files it covers, and the system that can run it (None: each system).
 APP_CHECKS: list[tuple[str, list[str], str | None]] = [
     (
         "mac-check",
@@ -110,8 +102,6 @@ APP_CHECKS: list[tuple[str, list[str], str | None]] = [
     ),
 ]
 
-# The Apple apps' build phases take other paths in a release, which also packs the notices and checks
-# that the app links the one Ghostty image that its symbols and digest name.
 APPLE_RELEASE = (
     "clients/apple/scripts/apple-platform.sh",
     "clients/apple/scripts/build-runtime-library.sh",
@@ -124,8 +114,6 @@ APPLE_RELEASE = (
     "terminal/ghostty/Vendor/symbols/**",
     RUNTIME_LIBRARY,
 )
-# Each release build and the files whose change can break it where no check looks. The checks build
-# for debugging, so this only names these builds.
 RELEASE_BUILDS: list[tuple[str, list[str]]] = [
     (
         "mac-release-build",
@@ -138,8 +126,6 @@ RELEASE_BUILDS: list[tuple[str, list[str]]] = [
         ],
     ),
     ("ios-device-build", ["clients/ios/project.yml", "clients/ios/Config/**", *APPLE_RELEASE]),
-    # R8 shrinks the release app and keeps only what its rules name, such as the Kotlin that the JNI
-    # bridge and the runtime find by name.
     (
         "android-release-build",
         [
@@ -156,7 +142,6 @@ RELEASE_BUILDS: list[tuple[str, list[str]]] = [
     ),
 ]
 
-# What a `cfg` can ask about the system of a build.
 SYSTEMS = {
     "Darwin": {"target_os": "macos", "target_family": "unix", "target_vendor": "apple"},
     "Linux": {"target_os": "linux", "target_family": "unix", "target_vendor": "unknown"},
@@ -165,12 +150,6 @@ SYSTEMS = {
     "Android": {"target_os": "android", "target_family": "unix", "target_vendor": "unknown"},
 }
 Build = tuple[str, dict[str, str], dict[str, bool], str | None, str]
-# Each check that compiles Rust code for another system: that system, what its build fixes where the
-# checks on this computer build both cases, the system that can run the check, and the crates that it
-# compiles (see `compiled`). The lints of the runtime give the phones the library without the host,
-# and Windows the runtime with it. The app of each desktop builds the runtime with the host, and Kodosi
-# Screen, whose `screen` crate goes without it. Windows has a lint of the runtime, which is the
-# quicker check of the crates that Kodosi Screen shares with the runtime there.
 PLATFORM_BUILDS: list[Build] = [
     ("windows-rust-lint", SYSTEMS["Windows"], {'feature = "host"': True}, None, "runtime"),
     ("ios-rust-lint", SYSTEMS["iOS"], {"test": False, 'feature = "host"': False}, "Darwin", "viewer"),
@@ -210,12 +189,10 @@ def untracked(*paths: str) -> list[str]:
 
 
 def changed_files() -> list[str]:
-    # A file that moved also changes the place that it left.
     return sorted({*git("diff", "--name-only", "--no-renames", base()).splitlines(), *untracked()})
 
 
 def gates(text: str) -> Iterator[tuple[tuple, int]]:
-    """Each `cfg` of a text as (name, parts), (name, value) or (name, None), and the place after it."""
     for found in GATE.finditer(text):
         tokens = [(token.group(), token.end()) for token in TOKEN.finditer(text, found.end(), found.end() + 600)]
 
@@ -249,7 +226,6 @@ def questions(gate: tuple) -> set[str]:
 
 
 def has(gate: tuple, system: dict[str, str], answers: dict[str, bool]) -> bool:
-    """If a build has the code that a `cfg` gates. The answers are for what no system decides."""
     name, rest = gate
     if isinstance(rest, list):
         values = [has(part, system, answers) for part in rest]
@@ -260,11 +236,6 @@ def has(gate: tuple, system: dict[str, str], answers: dict[str, bool]) -> bool:
 
 
 def needed(gate: tuple, builds: Iterable[Build], whole_module: bool = False) -> set[str]:
-    """The checks of these builds that a change behind a `cfg` needs.
-
-    A whole module needs each build that has it when the build on this computer does not. Code next to
-    a `cfg` can have a twin for the other case, so it needs each build that takes another case than the
-    build on this computer."""
     asked = sorted(questions(gate))
     checks = set()
     for check, system, fixed, _, _ in builds:
@@ -291,8 +262,6 @@ def workspace_of(folder: str) -> str:
 
 
 def local_crates(roots: Iterable[str], *, optional: bool, tests: bool) -> set[str]:
-    """The folders of the crates of this repository that a build of these crates compiles, with their
-    optional dependencies, which the host feature turns on, and with those of their tests if asked."""
     kinds = ("dependencies", "build-dependencies", *(("dev-dependencies",) if tests else ()))
     found: set[str] = set()
     waiting = list(roots)
@@ -318,7 +287,6 @@ def local_crates(roots: Iterable[str], *, optional: bool, tests: bool) -> set[st
 
 @functools.cache
 def compiled() -> dict[str, set[str]]:
-    """The crates that each kind of build in PLATFORM_BUILDS compiles."""
     members = [f"runtime/{member}" for member in manifest("runtime")["workspace"]["members"]]
     library = ["runtime", "runtime/crates/kodosi-ffi-c"]
     runtime = local_crates(["runtime", *members], optional=True, tests=True)
@@ -333,7 +301,6 @@ def compiled() -> dict[str, set[str]]:
 
 
 def crate_of(name: str) -> str | None:
-    """The innermost crate that holds a file, of those that the builds in PLATFORM_BUILDS compile."""
     crates = [crate for crate in set().union(*compiled().values()) if name.startswith(f"{crate}/")]
     return max(crates, key=len, default=None)
 
@@ -344,7 +311,6 @@ def builds_of(name: str) -> list[Build]:
 
 
 def gated_modules() -> list[tuple[str, tuple]]:
-    """Each file or folder that a `cfg` on its `mod` line gates as a whole, with that `cfg`."""
     gated = []
     for name in git("ls-files", "--", *set().union(*compiled().values())).splitlines():
         source = ROOT / name
@@ -361,8 +327,6 @@ def gated_modules() -> list[tuple[str, tuple]]:
 
 
 def platform_checks(names: list[str]) -> list[tuple[str, str | None]]:
-    """The checks, each with its system, that compile changed Rust code that this computer's build
-    leaves out."""
     code = {name: builds for name in names if name.endswith((".rs", "Cargo.toml")) if (builds := builds_of(name))}
     if not code:
         return []
@@ -376,7 +340,6 @@ def platform_checks(names: list[str]) -> list[tuple[str, str | None]]:
     for name in code:
         crates.setdefault(crate_of(name), []).append(name)
     for files in crates.values():
-        # A manifest gates whole tables, which a change can be far below; other code has its `cfg` near it.
         whole = [name for name in files if name in new or name.endswith("Cargo.toml")]
         texts = [git("diff", "--no-renames", "--function-context", base(), "--", *files)]
         texts += [(ROOT / name).read_text(encoding="utf-8") for name in whole if (ROOT / name).is_file()]
@@ -387,7 +350,6 @@ def platform_checks(names: list[str]) -> list[tuple[str, str | None]]:
 
 
 def has_computer(recipe: str) -> bool:
-    """A check for another system runs from here when the checkout names a computer of that system for it."""
     named = subprocess.run(["git", "config", "--get", f"kodosi.{recipe}"], cwd=ROOT, check=False, capture_output=True)
     return bool(named.stdout.strip())
 
@@ -430,7 +392,6 @@ def workflow_checks() -> list[tuple[str, list[str], str | None]]:
 
 
 def chosen(names: list[str]) -> tuple[list[str], list[str]]:
-    """The recipes to run here, and those that cover the change but need another system."""
     here: list[str] = []
     elsewhere: list[str] = []
 
@@ -444,7 +405,6 @@ def chosen(names: list[str]) -> tuple[list[str], list[str]]:
             add(recipe, system)
     here.sort(key=lambda recipe: recipe != "translations-check")
     for check, system in platform_checks(names):
-        # The checks of the iPhone and the Android app run their lint themselves.
         if check.replace("rust-lint", "check") not in here:
             add(check, system)
     return here, elsewhere
@@ -479,7 +439,6 @@ def main() -> None:
         return
     for recipe in here:
         print(f"\n== just {recipe}", flush=True)
-        # A lint that this adds is no check recipe, so it takes its turn here.
         result = subprocess.run([sys.executable, "scripts/worktree.py", "turn", "just", recipe], cwd=ROOT, check=False)
         if result.returncode != 0:
             sys.exit(result.returncode)

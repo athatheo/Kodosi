@@ -78,7 +78,6 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** Draws [symbol] in its line form, or in its solid form when [solid] is set. */
 @Composable
 fun AppIcon(
     symbol: AppSymbol,
@@ -332,13 +331,10 @@ fun PersonAvatar(name: String, id: String = name, size: Dp = 28.dp, own: Boolean
     }
 }
 
-// Kodosi NF has capitals only. Android draws a letter that it does not have in the system font.
 private val KodosiLetters = FontFamily(Font(R.font.kodosi_nf_heavy))
 
-// The height of a Kodosi NF capital, as a share of the font size.
 private const val KODOSI_CAP_HEIGHT = 0.7f
 
-// The height of an initial and the most width that the initials take, as shares of the circle.
 private const val INITIAL_HEIGHT = 0.31f
 private const val INITIALS_WIDTH = 0.7f
 
@@ -454,7 +450,6 @@ fun TextEntryDialog(
     )
 }
 
-/** Words as they are written, with links to the web addresses in them. */
 @Composable
 fun SelectableWords(text: String, modifier: Modifier = Modifier) {
     val links = LocalLinkOpener.current
@@ -503,7 +498,6 @@ fun ListLine(
             }
         }
     ) { items, constraints ->
-        // Menus measure rows with unbounded width; avoid arithmetic on Constraints.Infinity.
         val bounded = constraints.hasBoundedWidth
         val loose = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
         val mark = items[0].measure(loose)

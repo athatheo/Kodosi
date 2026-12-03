@@ -1,7 +1,3 @@
-//! One person's notebook on one device. Views read and edit it through [`Notes::frame`]. Whatever
-//! syncs units between the person's devices takes the next unit to send from [`Notes::push`] and
-//! passes each unit that arrives to [`Notes::fetched`].
-
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     io,
@@ -17,16 +13,11 @@ use crate::{
     store::{Replica, Store},
 };
 
-/// Maximum size of one encoded unit, so that it fits in what the devices exchange.
 const MOST_UNIT_BYTES: usize = 30 * 1024;
 const MOST_SUGGESTIONS: usize = 32;
-/// How many past leaf revisions a notebook keeps, of all leaves and of one leaf, for edits made
-/// against an older revision.
 const MOST_PAST: usize = 96;
 const MOST_PAST_OF_LEAF: usize = 12;
 const MOST_PAST_LISTS: usize = 16;
-/// How many pushes of one unit a notebook remembers while it does not know whether the others
-/// accepted them.
 const MOST_UNANSWERED: usize = 4;
 
 struct Edit {
@@ -37,7 +28,6 @@ struct Edit {
     ink: Option<BTreeMap<String, crate::Ink>>,
 }
 
-/// A unit to send to the other devices, as the replacement for version `expected`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Push {
     pub unit: String,
@@ -79,7 +69,6 @@ impl Notes {
         })
     }
 
-    /// Handles a message from a view and returns the resulting messages for the views.
     pub fn frame(&mut self, frame: &str) -> io::Result<Vec<String>> {
         let Ok(message) = serde_json::from_str::<ToNotes>(frame) else {
             return Ok(Vec::new());
@@ -149,7 +138,6 @@ impl Notes {
             .collect())
     }
 
-    /// Sets the names that the views suggest for a new page.
     pub fn suggest(&mut self, mut names: Vec<String>) -> Vec<String> {
         names.truncate(MOST_SUGGESTIONS);
         if names == self.suggestions {
@@ -159,8 +147,6 @@ impl Notes {
         self.said(&[ToView::Suggestions { names }])
     }
 
-    /// Sets whether the other devices have room for more of the notebook, which the views tell the
-    /// person.
     pub fn full(&mut self, full: bool) -> Vec<String> {
         if full == self.full {
             return Vec::new();
@@ -169,10 +155,6 @@ impl Notes {
         self.said(&[ToView::Room { full }])
     }
 
-    /// Returns the next unit that the other devices do not have yet. Only one push is in flight
-    /// at a time, and it ends with [`Self::pushed`], [`Self::dropped`], or [`Self::fetched`] of
-    /// the same unit. Units are picked round-robin, so one that the others keep rejecting does
-    /// not block the rest.
     pub fn push(&mut self) -> io::Result<Option<Push>> {
         if self.sending.is_some() {
             return Ok(None);
@@ -192,8 +174,6 @@ impl Notes {
         let Some(replica) = self.units.get_mut(&name) else {
             return Ok(None);
         };
-        // The reply may never arrive, even across a restart, so the push is persisted before it is
-        // sent.
         if !replica.unanswered.contains(&replica.local) {
             let mut next = replica.clone();
             if next.unanswered.len() == MOST_UNANSWERED {
@@ -212,7 +192,6 @@ impl Notes {
         }))
     }
 
-    /// The others accepted the push in flight as version `version`.
     pub fn pushed(&mut self, version: u64) -> io::Result<()> {
         let Some((name, sent)) = self.sending.take() else {
             return Ok(());
@@ -230,9 +209,6 @@ impl Notes {
         Ok(())
     }
 
-    /// The push in flight got no reply, or the others rejected it. With `again`, the unit is
-    /// retried later; without it, only after it changes here or on another device. A push that
-    /// got no reply may still have arrived, so [`Self::fetched`] recognizes it when it comes back.
     pub fn dropped(&mut self, again: bool) -> io::Result<()> {
         let Some((name, sent)) = self.sending.take() else {
             return Ok(());
@@ -253,9 +229,6 @@ impl Notes {
         Ok(())
     }
 
-    /// Applies a unit as the other devices have it. A version no newer than the one this device
-    /// knows is ignored, so a duplicate or late delivery is harmless. A version that is one of
-    /// this device's own pushes counts as accepted: what the person wrote after it stays as it is.
     pub fn fetched(&mut self, unit: &str, version: u64, bytes: &[u8]) -> io::Result<Vec<String>> {
         let Some(blank) = Unit::blank(unit) else {
             return Ok(Vec::new());
@@ -298,8 +271,6 @@ impl Notes {
         Ok(self.said(&out))
     }
 
-    /// The other side lost its copy, or was replaced by a different one, so every unit with
-    /// content is pushed again.
     pub fn start_over(&mut self) -> io::Result<()> {
         self.sending = None;
         self.refused.clear();
@@ -377,8 +348,6 @@ impl Notes {
         }
     }
 
-    /// Writes a body into its unit and persists the unit. `Ok(false)` means nothing changed: the
-    /// unit would exceed its size limit, or the leaf does not name a unit of the right kind.
     fn put(&mut self, leaf: &str, body: Body) -> io::Result<bool> {
         let Some((name, day)) = book::unit_of(leaf) else {
             return Ok(false);
@@ -420,8 +389,6 @@ impl Notes {
         Ok(true)
     }
 
-    /// Gives a leaf its next revision. The state it leaves is remembered as well, unless it
-    /// already is, because a view may still send an edit made on it.
     fn turn(&mut self, leaf: &str, before: Body, after: Body) -> u32 {
         let rev = self.rev(leaf);
         if !self.past.iter().any(|(of, at, _)| of == leaf && *at == rev) {
@@ -478,7 +445,6 @@ impl Notes {
             .map(|(_, pages)| pages.clone())
     }
 
-    /// A page removed from the list does not keep its content.
     fn forget(&mut self, before: &[PageEntry], after: &[PageEntry]) -> io::Result<()> {
         for gone in before
             .iter()
@@ -505,7 +471,6 @@ impl Notes {
             ink: edit.ink.unwrap_or_else(|| now.ink.clone()),
         };
         mine.tidy();
-        // A view that never opened this notebook cannot have seen the revision it names.
         let seen = self
             .views
             .contains(&view)
@@ -566,7 +531,6 @@ impl Notes {
                 .collect();
         }
         let now = self.pages();
-        // Without the list that the view changed, no page counts as removed.
         let was = self
             .views
             .contains(view)
@@ -574,8 +538,6 @@ impl Notes {
             .flatten()
             .unwrap_or_default();
         let mut merged = merge::pages(&was, &pages, &now);
-        // Cutting a list to its limit would remove pages with what is written on them, so a list
-        // that is too long changes nothing.
         if merged.len() > MOST_PAGES {
             merged.clone_from(&now);
         }
@@ -606,8 +568,6 @@ impl Notes {
         Ok(())
     }
 
-    /// Moves the open tasks of earlier days to today, so that unfinished work never stays behind
-    /// on a past day.
     fn carry(&mut self, today: &str, out: &mut Vec<ToView>) -> io::Result<()> {
         let mut carried: Vec<String> = Vec::new();
         let mut cleared: Vec<(String, Body)> = Vec::new();
@@ -637,9 +597,6 @@ impl Notes {
         let leaf = format!("day:{today}");
         let mut body = self.body(&leaf);
         let mut lines: Vec<String> = body.lines().into_iter().map(str::to_owned).collect();
-        // A task that today has already, open or done, is the same task. Two devices that bring
-        // their copies together can each hold it, one ticked on today and one open on the day
-        // before.
         let mut kept: BTreeSet<String> = lines
             .iter()
             .filter_map(|line| task(line))
@@ -651,8 +608,6 @@ impl Notes {
         }
         lines.splice(1..1, carried);
         body.text = lines.join("\n");
-        // Today is written before the earlier days are cleared, so that a week with no room left
-        // loses no tasks.
         if !self.put(&leaf, body.clone())? {
             return Ok(());
         }
@@ -673,7 +628,6 @@ impl Notes {
         Ok(())
     }
 
-    /// Tells the views what a unit received from the other devices changed.
     fn changed(
         &mut self,
         unit: &str,
@@ -776,8 +730,6 @@ mod tests {
         notes.body(leaf).text
     }
 
-    /// Syncs every pending unit from one device to the other, as the runtime does through the
-    /// backend: the version store rejects a push that does not replace the newest version.
     fn trade(from: &mut Notes, to: &mut Notes, kept: &mut BTreeMap<String, (u64, Vec<u8>)>) {
         while let Some(push) = from.push().unwrap() {
             let newest = kept.get(&push.unit).map_or(0, |(version, _)| *version);
@@ -972,7 +924,6 @@ mod tests {
         open(&mut notes, "a", "2026-11-28");
         edit(&mut notes, "a", "page:ideas", 1, "One");
         edit(&mut notes, "b", "page:ideas", 2, "One\nfrom b");
-        // View `a` sent "One coupon" against revision 2, the edit was merged, and `a` kept writing.
         edit(&mut notes, "a", "page:ideas", 2, "One coupon");
         let went_on = ToNotes::Edit {
             view: "a".to_owned(),
@@ -1229,7 +1180,6 @@ mod tests {
         );
         edit(&mut mac, "m", "day:2026-11-27", 1, "[ ] Thank Leo");
         trade(&mut mac, &mut phone, &mut kept);
-        // Neither device hears what the other writes next before the person starts fresh.
         edit(
             &mut mac,
             "m",

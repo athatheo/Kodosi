@@ -194,8 +194,6 @@ struct AgentActions: View {
         }
     }
 
-    /// Includes launch-only permission modes so they appear disabled with an explanation rather
-    /// than disappearing from the menu.
     private var permissionOptions: [AgentPermissions] {
         let known = launcher?.agent(agent.rawValue)?.permissions ?? []
         return AgentPermissions.allCases.filter { known.contains($0) || live.permissions.contains($0) || $0 == permissions }
@@ -225,7 +223,6 @@ struct AgentActions: View {
         .frame(width: 300)
     }
 
-    /// Read-only display: no agent supports changing output verbosity mid-session.
     private func outputFlyout(_ output: AgentOutput) -> some View {
         let known = launcher?.agent(agent.rawValue)?.outputs ?? []
         return ModeRow(

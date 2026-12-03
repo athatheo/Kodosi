@@ -14,8 +14,6 @@ mod windows;
 use windows as imp;
 
 pub fn home_dir() -> io::Result<PathBuf> {
-    // `std::env::home_dir` skips an empty `HOME` env var, but returns an empty
-    // passwd entry verbatim, which would resolve relative to the working dir.
     std::env::home_dir()
         .filter(|home| !home.is_empty())
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "cannot find the home folder"))
@@ -38,8 +36,6 @@ pub fn create_private_dir(path: &Path) -> io::Result<()> {
     imp::create_private_dir(path)
 }
 
-/// Creates a directory accessible only to the current user (excluding SYSTEM),
-/// as required by Codex's server for socket directories.
 #[cfg(windows)]
 pub(crate) fn create_user_only_dir(path: &Path) -> io::Result<()> {
     imp::create_user_only_dir(path)
@@ -49,7 +45,6 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_private_file(path, bytes, true)
 }
 
-/// Writes as `write_private` does, but fails with `AlreadyExists` when a file is at `path`.
 pub fn write_private_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_private_file(path, bytes, false)
 }
@@ -125,7 +120,7 @@ pub fn move_to_trash(path: &Path) -> io::Result<()> {
     #[cfg(target_os = "macos")]
     let trash = {
         let mut trash = trash::TrashContext::default();
-        // Avoid Finder AppleScript, which triggers a macOS Automation permission prompt.
+        // The default Finder delete method runs AppleScript, which triggers an Automation prompt.
         trash::macos::TrashContextExtMacos::set_delete_method(
             &mut trash,
             trash::macos::DeleteMethod::NsFileManager,

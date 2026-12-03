@@ -45,7 +45,6 @@ data class AgentModel(
     val contexts: List<ModelContext> = emptyList()
 )
 
-/** The efforts of the agent that [model] takes, or all of them when no model of the list is chosen. */
 fun List<AgentModel>.levels(model: String?, efforts: List<String>): List<String> {
     val chosen = firstOrNull { it.id == model } ?: return efforts
     return efforts.filter(chosen.efforts::contains)
@@ -306,5 +305,4 @@ class Launcher(private val commands: CommandSink, val computer: String) {
     }
 }
 
-// Each listing asks the computer over the network, so a page that opens again soon shows the agents it has.
 private val RELISTING = 8.seconds

@@ -82,9 +82,7 @@ from rustls's Maven repository). Keep the version in [libs.versions.toml](gradle
 [verification-metadata.xml](gradle/verification-metadata.xml) updated together.
 
 The app targets 64-bit ARM (`arm64-v8a`) only, requires Android 15 (API 35), and targets Android
-17 (API 37); the runtime's NDK platform matches the SDK floor. Per-app language, notification
-permissions, device authentication, app-switcher privacy, and edge-to-edge layout use native
-Android 15+ APIs directly without legacy compatibility paths.
+17 (API 37); the runtime's NDK platform matches the SDK floor.
 
 ## Push notifications
 
@@ -93,26 +91,5 @@ containing a client matching the build's package name (`com.kodosi.mobile` for R
 `com.kodosi.mobile.debug` for Debug). Builds without it run cleanly with push disabled. The build
 supplies `FirebaseOptions` directly and doesn't need the Google Services Gradle plugin.
 
-The backend must have FCM HTTP v1 configured. After device approval, the app requests notification
-permission, registers with FCM by its Firebase installation ID, and passes that ID to the backend
-through the runtime. When FCM reports a new installation ID, WorkManager sends it to the backend
-once the phone is online. Push payloads only carry session IDs, agents, and states;
-human-readable names come from a bounded local cache. Never ship server service-account credentials
-in the app.
-
-## Architecture overview
-
-Compose screens observe dedicated stores for account, sessions, projects, friends, Dosi, and
-canvas. `AppModel` owns the native runtime and dispatches ordered events; `CommandSink` correlates
-commands with replies and discards replies from another account. Application-scoped state survives
-Activity recreation, while Navigation3 persists lightweight navigation state only (not terminal or
-document payloads).
-
-JNI bridges the Rust viewer runtime and Ghostty. Credential storage encrypts keys and auth tokens
-with AES-GCM using an Android Keystore key. Document editors and My notes load the shared web views
-of `documents/` and `notes/`, the shared browser decodes H.264 video frames via `MediaCodec`, and
-file import/export uses the Storage Access Framework rather than broad storage permissions.
-
-The build bundles third-party notices for Rust crates, JVM dependencies, Ghostty, JetBrains Mono,
-provider icons, and document views (displayed under **Settings › Licenses**). The runtime and the
-Android app each link their own Ghostty VT library.
+The backend must have FCM HTTP v1 configured. Push payloads only carry session IDs, agents, and
+states, never names. Never ship server service-account credentials in the app.

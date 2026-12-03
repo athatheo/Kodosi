@@ -3,7 +3,6 @@ import Foundation
 import KodosiKit
 import os
 
-/// The runtime's calls for the video pipes that the app watches, on each pipe's own thread.
 extension RuntimeHandle {
     static let onVideoFrame: kodosi_video_frame_cb_t = { pipe, frame, ud in
         autoreleasepool {

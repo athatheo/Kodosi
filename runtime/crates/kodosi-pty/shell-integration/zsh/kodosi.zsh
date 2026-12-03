@@ -7,12 +7,12 @@ _kodosi_precmd() {
         builtin unset _kodosi_running
     fi
     if [[ "${precmd_functions[-1]}" != _kodosi_precmd ]]; then
-        # A later hook can still replace PS1, so this prompt gets its mark here.
+        # A precmd hook that runs later can replace PS1, so this prompt's mark is printed directly.
         add-zsh-hook -d precmd _kodosi_precmd
         add-zsh-hook precmd _kodosi_precmd
         builtin print -n "\e]133;A;redraw=1;cl=line\a"
     elif [[ "$PS1" != *$'\e]133;A'* ]]; then
-        # zsh counts a zero width space as a column, and then it redraws a full line too high.
+        # zsh counts a zero-width space as a column and then redraws the prompt a line too high.
         builtin local space=$'\xe2\x80\x8b' counted=$'%{\xe2\x80\x8b%}'
         PS1=$'%{\e]133;A;redraw=1;cl=line\a%}'"${PS1//$space/$counted}"$'%{\e]133;B\a%}'
     fi
@@ -23,14 +23,13 @@ _kodosi_preexec() {
     builtin typeset -g _kodosi_running=1
 }
 
-# The hooks start at the first prompt, so the marks wrap the prompt of the user's startup files.
 _kodosi_start() {
     add-zsh-hook -d precmd _kodosi_start
     add-zsh-hook precmd _kodosi_precmd
     add-zsh-hook preexec _kodosi_preexec
 }
 
-# A precmd hook of those files can still set the first prompt, and periodic hooks run after them.
+# Periodic hooks run after precmd hooks, which can still set the first prompt.
 _kodosi_first_prompt() {
     add-zsh-hook -d periodic _kodosi_first_prompt
     [[ "$PERIOD" != 1 ]] || builtin unset PERIOD

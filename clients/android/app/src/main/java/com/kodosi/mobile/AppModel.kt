@@ -285,7 +285,6 @@ class AppModel(
         canvas.renewPipes()
         video.renewPipes()
         notes.renewAfterLoss()
-        // The runtime asks its open questions again after the resync, without those that ended meanwhile.
         sharing.reset()
         commands.send("app.resync")
     }

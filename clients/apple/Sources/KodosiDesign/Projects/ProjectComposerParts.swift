@@ -110,8 +110,6 @@ public struct ProjectMentionSuggestions: View {
     let pick: (ProjectMention) -> Void
     let handOff: ((ProjectMention) -> Void)?
 
-    /// With `handOff`, a long press on a row, or the row's accessibility action, offers to hand that
-    /// agent's work over in place of the mention.
     public init(
         suggestions: [ProjectMention], highlighted: ProjectMention?, identifier: String, pick: @escaping (ProjectMention) -> Void,
         handOff: ((ProjectMention) -> Void)? = nil,

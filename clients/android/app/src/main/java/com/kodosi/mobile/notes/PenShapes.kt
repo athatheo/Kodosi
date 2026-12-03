@@ -20,12 +20,6 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/**
- * What a stroke is drawn with here: its [color], its [width] and the size of a drawing's [unit] in pixels of the
- * view, and the [scale] from CSS pixels of the page. [number] matches the page's word that it shows the stroke.
- * [completed] gets the stroke on the ink library's render thread as soon as it is complete, which is long before the
- * library hands it back.
- */
 internal class PenSpec(
     val number: Int,
     val color: Int,
@@ -35,7 +29,6 @@ internal class PenSpec(
     val completed: (PenStroke) -> Unit
 )
 
-/** A finished stroke, in pixels of the view, drawn here until the page shows it. */
 internal class PenStroke(val spec: PenSpec, val points: List<PenPoint>, val straight: Boolean, private val path: Path) {
     fun draw(canvas: Canvas, transform: Matrix, paint: Paint) = drawPath(canvas, transform, paint, path, spec.color)
 }
@@ -47,18 +40,11 @@ private fun drawPath(canvas: Canvas, transform: Matrix, paint: Paint, path: Path
 
 private fun inkPaint() = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
-/** How long the pencil rests at the end of a line before the line straightens, and how far it may wander meanwhile. */
 private const val HOLD_MILLIS = 550L
 private const val HOLD_STRAY = 3.0
 
-/** The most that a stroke reaches beyond its points, as a share of its width: the page's widest pressure. */
 private const val WIDEST = 0.5 * 1.55
 
-/**
- * A stroke while the pencil draws it, shaped by the page's own outline. It runs on the ink library's render thread,
- * which redraws only the region that changed: the end of the stroke, which the next points reshape, and the
- * predicted points ahead of the pencil.
- */
 @OptIn(ExperimentalCustomShapeWorkflowApi::class)
 internal class PenShape : InProgressShape<PenSpec, PenStroke> {
     private var spec: PenSpec? = null
@@ -97,7 +83,6 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
         return PenPoint(input.x.toDouble(), input.y.toDouble(), pressure)
     }
 
-    // While the pencil rests, time alone can straighten the line.
     override fun changesWithTime() = !done && !canceled && line == null
 
     override fun update(shapeDurationMillis: Long) {
@@ -123,7 +108,6 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
         if (!grew && predicted == null && !whole) return
         val next = line?.let { listOf(it[0], it[1].copy(x = real.last().x, y = real.last().y)) } ?: (real + ahead)
         val reach = spec.width * WIDEST + 2
-        // A straightened line has two points, whatever the count of the points that the pencil drew.
         val start = if (whole || line != null) 0 else max(0, from - 4)
         include(shown, start, reach)
         include(next, start, reach)
@@ -226,7 +210,6 @@ internal class PenWorkflow : ShapeWorkflow<PenSpec, PenShape, PenStroke> {
     }
 }
 
-/** Writes an outline into a [Path], turning SVG's arcs into the arcs of a circle's bounds that a path takes. */
 private class PathOutline(private val path: Path) : OutlineSink {
     private var x = 0.0
     private var y = 0.0
@@ -247,8 +230,6 @@ private class PathOutline(private val path: Path) : OutlineSink {
         at(x, y)
     }
 
-    // SVG's arc from its two ends (https://www.w3.org/TR/SVG11/implnote.html#ArcConversionEndpointToCenter), for a
-    // circle, without rotation, with large-arc 0 and sweep 1.
     override fun arcTo(radius: Double, x: Double, y: Double) {
         val hx = (this.x - x) / 2
         val hy = (this.y - y) / 2

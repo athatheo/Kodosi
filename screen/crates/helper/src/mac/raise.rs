@@ -1,6 +1,3 @@
-//! Brings a watched window to the front before a viewer clicks into it, so that the click lands
-//! on it rather than on a window above it.
-
 use std::ptr::{self, NonNull};
 
 use objc2_application_services::{AXError, AXUIElement, AXValue, AXValueType};
@@ -10,10 +7,8 @@ use objc2_core_foundation::{
 
 use super::{item, sources};
 
-/// A window's accessibility frame lies within this many points of where the window server has it.
 const NEAR: f64 = 1.0;
 
-/// Raises the window when another one is in front at `at`; returns whether it did.
 pub(super) fn raise(window: u32, at: CGPoint) -> bool {
     if sources::front_window_at(at) == Some(window) {
         return false;
@@ -21,7 +16,7 @@ pub(super) fn raise(window: u32, at: CGPoint) -> bool {
     let Some(placed) = sources::placed_window(window) else {
         return false;
     };
-    // SAFETY: the accessibility object of the window's app.
+    // SAFETY: `new_application` accepts any process ID and returns a new element.
     let app = unsafe { AXUIElement::new_application(placed.owner) };
     let Some(windows) = attribute::<CFArray>(&app, "AXWindows") else {
         return false;
@@ -36,7 +31,7 @@ pub(super) fn raise(window: u32, at: CGPoint) -> bool {
         return false;
     };
     let front: &CFType = CFBoolean::new(true);
-    // SAFETY: an action that windows take and an attribute that apps take, with its type.
+    // SAFETY: windows support `AXRaise`, and apps take a `CFBoolean` for `AXFrontmost`.
     unsafe {
         found.perform_action(&CFString::from_static_str("AXRaise"));
         app.set_attribute_value(&CFString::from_static_str("AXFrontmost"), front);
@@ -46,7 +41,7 @@ pub(super) fn raise(window: u32, at: CGPoint) -> bool {
 
 fn attribute<T: ConcreteType>(element: &AXUIElement, name: &'static str) -> Option<CFRetained<T>> {
     let mut value: *const CFType = ptr::null();
-    // SAFETY: `value` is valid to write, and a copied value comes retained.
+    // SAFETY: `value` is valid to write, and the copied value is returned retained.
     let value = unsafe {
         let error = element
             .copy_attribute_value(&CFString::from_static_str(name), NonNull::from(&mut value));

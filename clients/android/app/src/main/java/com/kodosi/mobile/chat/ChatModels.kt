@@ -55,17 +55,14 @@ sealed interface ChatChange {
     @SerialName("tasks")
     data class Tasks(val tasks: List<ChatTask>) : ChatChange
 
-    /** The agent's slash commands, whole. */
     @Serializable
     @SerialName("commands")
     data class Commands(val commands: List<ChatCommand>) : ChatChange
 
-    /** The agent's own settings, whole. */
     @Serializable
     @SerialName("settings")
     data class Settings(val settings: List<ChatSetting>) : ChatChange
 
-    /** The agents that this terminal's agent can reach, whole. */
     @Serializable
     @SerialName("peers")
     data class Peers(val peers: List<ChatPeer>) : ChatChange
@@ -85,7 +82,6 @@ sealed interface ChatChange {
 
 @Serializable
 enum class ChatState {
-    // No agent is attached to this session's chat.
     @SerialName("away")
     AWAY,
 
@@ -119,18 +115,12 @@ sealed interface ChatNow {
     data object Compacting : ChatNow
 }
 
-// at is a Unix epoch timestamp in milliseconds from the host computer's clock (0 if unknown).
 @Serializable
 data class ChatItem(val id: String, val at: Long, val body: ChatBody)
 
 @Serializable
 @JsonClassDiscriminator("kind")
 sealed interface ChatBody {
-    /**
-     * [text] holds only the person's own words, [handoff] the agent whose work the message handed to
-     * this one, and [pictures] and [files] the pictures and the other files that came with the words.
-     * A null sender means the message was typed directly in the terminal.
-     */
     @Serializable
     @SerialName("person")
     data class Person(
@@ -150,10 +140,6 @@ sealed interface ChatBody {
     @SerialName("tool")
     data class Tool(val tool: ChatTool) : ChatBody
 
-    /**
-     * Pictures that the agent made or showed for the people of the chat, apart from those that it only looked at, and
-     * [text], what it said that they show, such as the prompt that it drew them from.
-     */
     @Serializable
     @SerialName("pictures")
     data class Pictures(val pictures: List<ChatPicture>, val text: String = "") : ChatBody
@@ -193,7 +179,6 @@ sealed interface ChatNote {
     @SerialName("signedOut")
     data object SignedOut : ChatNote
 
-    /** The agent's summary of what happened while the person was away. */
     @Serializable
     @SerialName("recap")
     data class Recap(val text: String) : ChatNote
@@ -203,7 +188,6 @@ sealed interface ChatNote {
     data class Failed(val error: String, val text: String = "") : ChatNote
 }
 
-/** [pictures] are those that the call gave the agent, such as a screenshot that it looked at. */
 @Serializable
 data class ChatTool(
     val name: String,
@@ -327,7 +311,6 @@ enum class ChangeSign {
     REMOVED
 }
 
-// If refused is non-null, the message stays queued until removed or superseded by new input.
 @Serializable
 data class ChatQueued(
     val id: String,
@@ -338,80 +321,54 @@ data class ChatQueued(
     val files: List<ChatFile> = emptyList(),
     val by: ChatPerson? = null,
     val refused: String? = null,
-    /**
-     * The command needs the agent's terminal: the agent shows it there, where a person finishes it,
-     * or only the terminal has it.
-     */
     val terminal: Boolean = false,
-    /** The agent has this message, so it can no longer be removed, and when it reads it. */
     val given: ChatGiven? = null
 )
 
 @Serializable
 enum class ChatGiven {
-    /** The turn that runs reads it before its next step. */
     @SerialName("step")
     STEP,
 
-    /**
-     * The agent keeps it for its next turn, which starts when the one that runs ends, or its terminal
-     * shows the command.
-     */
     @SerialName("turn")
     TURN
 }
 
-/**
- * A picture of the chat, which the session's computer keeps under a name from its content. [name] is empty for a
- * picture whose bytes the chat never got, and [width] and [height] are its upright size in pixels, 0 when unknown.
- */
 @Serializable
 data class ChatPicture(val name: String = "", val width: Int = 0, val height: Int = 0)
 
-/** A file other than a picture that came with a person's message, by the name of its file on the terminal's computer. */
 @Serializable
 data class ChatFile(val name: String)
 
-/** A slash command of the agent, as its own menu lists it. */
 @Serializable
 data class ChatCommand(
     val name: String,
     val description: String = "",
-    /** The control of the chat that does what the command does, in place of the agent's own view in its terminal. */
     val opens: ChatControl? = null,
-    /** The command shows its own view in the agent's terminal, where a person uses it. */
     val terminal: Boolean = false
 )
 
 @Serializable
 enum class ChatControl {
-    /** The agent's model, effort and fast mode. */
     @SerialName("model")
     MODEL,
 
-    /** The limits of the agent's plan, its context and the cost of the conversation. */
     @SerialName("usage")
     USAGE,
 
-    /** The agent's own settings. */
     @SerialName("settings")
     SETTINGS
 }
 
-/** A setting of the agent, as its own settings view lists it. */
 @Serializable
 data class ChatSetting(
     val key: String,
     val label: String,
     val description: String = "",
     val kind: ChatSettingKind,
-    /** The value as words: `true` or `false` for a toggle, the digits of a number. */
     val value: String,
-    /** The values that a choice takes. */
     val options: List<String> = emptyList(),
-    /** Only the agent's own view or the policy of an organization changes the setting. */
     val locked: Boolean = false,
-    /** Why the agent did not take the last change, in its words. */
     val refusal: String? = null
 )
 
@@ -433,14 +390,9 @@ enum class ChatSettingKind {
 @Serializable
 data class ChatPerson(val id: String, val name: String)
 
-/**
- * The agent of another terminal that this terminal's agent can reach. [place] is the agent's computer
- * when that is another one, else the name of its folder.
- */
 @Serializable
 data class ChatPeer(val terminal: String, val name: String, val agent: String, val place: String = "")
 
-/** An agent of another terminal, as a message names it, by its terminal's name; [agent] is empty when unknown. */
 @Serializable
 data class ChatMention(val name: String, val agent: String = "")
 
@@ -459,11 +411,6 @@ enum class TaskState {
     DONE
 }
 
-/**
- * [agent] is the agent's name in the same form as the terminal's program, [cost] the agent's estimate
- * of what the conversation has cost in US dollars, [credits] the AI credits that it used with an agent
- * that bills by them, and [background] the number of commands still running after their calls ended.
- */
 @Serializable
 data class ChatFacts(
     val agent: String? = null,
@@ -479,15 +426,9 @@ data class ChatFacts(
     val background: Int = 0
 )
 
-/** [used] is the share of the window that the tokens fill, in percent. */
 @Serializable
 data class ChatContext(val tokens: Long, val window: Long, val used: Int, val level: UsageLevel)
 
-/**
- * [limit] is the person's own limit for the conversation. The agent checks it after each model call,
- * so [used] can pass it. [share] is the part of the limit that the conversation used, in percent, at
- * most all of it.
- */
 @Serializable
 data class ChatCredits(
     val used: Double,
@@ -547,7 +488,6 @@ sealed interface AskBody {
     @SerialName("question")
     data class Question(val questions: List<ChatQuestion>) : AskBody
 
-    // choices is ordered with the agent's recommended option first.
     @Serializable
     @SerialName("plan")
     data class Plan(val text: String, val choices: List<PlanChoice>) : AskBody

@@ -149,8 +149,6 @@ struct SessionTileHeader: View {
     }
 }
 
-/// Text squeezed below the width of its ellipsis shows a clipped first letter, so the activity line
-/// shortens down to a few letters and then gives way.
 private struct HeaderActivity: View {
     @Environment(\.theme) private var theme
     let session: RuntimeSession

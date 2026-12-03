@@ -296,7 +296,6 @@ class SessionChatTest {
         runCurrent()
     }
 
-    /** The id of the message that went last, which did not go out. */
     private fun TestScope.failed(): String {
         runCurrent()
         val message = sent.last("chat.send")

@@ -1,7 +1,6 @@
 import Foundation
 import Observation
 
-/// The newest request wins.
 @MainActor
 @Observable
 public final class FolderBrowser {

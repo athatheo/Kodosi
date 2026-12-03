@@ -27,14 +27,11 @@ namespace {
 static_assert(static_cast<int>(VideoCodec::H264) == KODOSI_VIDEO_H264
     && static_cast<int>(VideoCodec::Hevc) == KODOSI_VIDEO_HEVC);
 constexpr char messageTag = 0;
-// Finding the GPU opens its driver. The first stream waits this long for it, and one that opens
-// before the search ends offers software decoding, so a driver that hangs costs one wait in all.
 constexpr std::chrono::milliseconds gpuWait { 500 };
 constexpr int settleWait = 250;
 constexpr qsizetype mostTyped = 16 * 1024;
 constexpr int mostWaitingStates = 64;
 constexpr qsizetype mostWaitingStateBytes = 8 * 1024 * 1024;
-// What the last pictures of feeds that no view shows may take together.
 constexpr qsizetype mostKeptBytes = 64 * 1024 * 1024;
 
 int viewerModifiers(int modifiers)
@@ -43,9 +40,6 @@ int viewerModifiers(int modifiers)
         | (modifiers & Qt::MetaModifier ? 4 : 0) | (modifiers & Qt::ShiftModifier ? 8 : 0);
 }
 
-// A picture that the GPU decoded holds its decoder's surfaces, so a copy in memory takes its place
-// where it stays. The copy takes a moment, which the window does not wait for: `done` gets the
-// picture and its copy on the window's thread, while `owner` lives.
 template <typename Done>
 void copyIntoMemory(std::shared_ptr<const VideoFrame> frame, QObject& owner, Done done)
 {
@@ -58,7 +52,6 @@ void copyIntoMemory(std::shared_ptr<const VideoFrame> frame, QObject& owner, Don
     });
 }
 
-// Hovering, letting go and lifting a key follow what the viewer did before, so they do not act.
 bool acts(const QJsonObject& event)
 {
     const auto kind = event.value(QStringLiteral("kind")).toString();
@@ -69,21 +62,16 @@ bool acts(const QJsonObject& event)
 }
 }
 
-// A decoded picture, and the part of the source that it shows when it shows only a part.
 struct Picture {
     std::shared_ptr<const VideoFrame> frame;
     std::optional<QRectF> region;
 };
 
-// What a stream showed since the view looked last.
 struct Shown {
     Picture picture;
-    // Whether the newest picture is not the stream's newest any more, as the stream said after it.
     std::optional<bool> stale;
 };
 
-// Decodes a watched video pipe on the runtime's thread of the pipe, which hands over only the frames
-// that the decoder can take. The GUI thread lets the decoder go only while the pipe is not watched.
 class VideoStream final : public QObject, public VideoSink {
     Q_OBJECT
 
@@ -94,7 +82,6 @@ public:
         auto decoded = decoder != nullptr ? decoder->decode(frame.data)
                                           : std::expected<std::shared_ptr<VideoFrame>, int>(std::unexpect, 0);
         if (!decoded) {
-            // A keyframe needs no earlier frame, so a GPU that cannot decode one cannot decode the stream.
             if (frame.key && decoder != nullptr && decoder->onGpu()) {
                 if (const auto gpu = videoGpu(); gpu && !gpu->failed.exchange(true))
                     qCWarning(kodosiVideo) << "This GPU cannot decode the stream, so video decodes in software";
@@ -107,8 +94,6 @@ public:
         return true;
     }
 
-    // Bound the states that wait for a busy GUI thread. Past that, drop them until the view opens the
-    // pipe again, which brings the whole state.
     void hand(QByteArrayView message) noexcept override
     {
         if (m_behind.load())
@@ -130,8 +115,6 @@ public:
         bool waking = false;
         {
             std::lock_guard lock(m_showing);
-            // A decoder may take frames before it shows a picture, and until then the view shows an
-            // earlier one.
             if (!stale && !m_pictured)
                 return;
             waking = !m_shown.picture.frame && !m_shown.stale;
@@ -141,14 +124,12 @@ public:
             emit pictureReady();
     }
 
-    // Coalesce decoded frames so a busy GUI thread always picks up only the latest picture.
     Shown takeShown()
     {
         std::lock_guard lock(m_showing);
         return std::exchange(m_shown, {});
     }
 
-    // Nothing of the pipe that went is shown, and a new pipe starts a decoder of its own.
     void forget()
     {
         m_decoder.reset();
@@ -159,7 +140,6 @@ public:
         m_pictured = false;
     }
 
-    // The pipe opens again, with the whole state.
     void caughtUp() { m_behind = false; }
 
     bool tookState(quint64 generation, qsizetype bytes)
@@ -175,7 +155,6 @@ signals:
     void fellBehind();
 
 private:
-    // A keyframe starts a decoder for its codec, on the GPU once the search found one that has not failed.
     VideoDecoder* decoderFor(quint8 wire, bool key)
     {
         if (wire > static_cast<quint8>(VideoCodec::Hevc))
@@ -207,7 +186,6 @@ private:
     std::unique_ptr<VideoDecoder> m_decoder;
     std::mutex m_showing;
     Shown m_shown;
-    // The decoder showed a picture of this pipe.
     bool m_pictured = false;
     std::atomic<bool> m_behind { false };
     std::atomic<int> m_waitingStates { 0 };
@@ -215,8 +193,6 @@ private:
     std::atomic<quint64> m_stateGeneration { 0 };
 };
 
-// The last picture of each feed, in this process's memory, and what its view left, from when a view of
-// the feed goes until the next one comes or the feed leaves the canvas.
 class KeptFeeds final : public QObject {
     Q_OBJECT
 
@@ -285,7 +261,6 @@ private:
         }
     }
 
-    // Keeps the pictures of the feeds left last, as many as fit together.
     void fit()
     {
         qsizetype bytes = 0;
@@ -302,7 +277,6 @@ private:
 
     CanvasModel& m_canvas;
     QHash<QString, Feed> m_feeds;
-    // The feeds that views left, the one left last at the end.
     QStringList m_order;
 };
 
@@ -325,7 +299,6 @@ StreamVideo::StreamVideo(const QString& key, QQuickItem* parent)
     });
 }
 
-// Closes the pipe without a signal, since what listens may be going too.
 StreamVideo::~StreamVideo()
 {
     keep();
@@ -409,7 +382,6 @@ void StreamVideo::keep()
     KeptFeeds::of(*m_canvas).keep(m_sessionId, m_key, { .still = m_frame, .region = m_region, .view = kept() });
 }
 
-// The view shows what the last view of its feed left, resting, until the stream is live.
 void StreamVideo::takeUp()
 {
     if (m_tookUp || !m_canvas || m_sessionId.isEmpty() || !isComponentComplete())
@@ -438,8 +410,6 @@ void StreamVideo::setActive(bool active)
         pause();
 }
 
-// The runtime keeps the pipe waiting while the computer is offline, and one that failed meanwhile
-// opens again once the computer is back.
 void StreamVideo::setOffline(bool offline)
 {
     if (offline == m_offline)
@@ -525,7 +495,6 @@ void StreamVideo::received(quint64 generation, const QByteArray& message)
         take(QJsonDocument::fromJson(message).object());
 }
 
-// What the stream said after its newest picture rests that picture or makes it live again.
 void StreamVideo::showPicture()
 {
     auto [picture, stale] = m_stream->takeShown();
@@ -543,7 +512,6 @@ void StreamVideo::showPicture()
     restate();
 }
 
-// Without a reason, the runtime opens the pipe again by itself.
 void StreamVideo::lost(const QString& pipe, const QString& reason)
 {
     if (pipe != m_pipe)
@@ -573,7 +541,6 @@ void StreamVideo::retry()
     join();
 }
 
-// The view dropped states of the stream, so the pipe opens again with the whole state.
 void StreamVideo::fellBehind()
 {
     if (m_documents && !m_pipe.isEmpty()) {
@@ -665,9 +632,6 @@ void StreamVideo::input(const QJsonObject& event)
     sendSize();
 }
 
-// The stream adopts the size of whoever interacted last. Send resizes only after the view settles
-// and no button is held, and flush any pending resize right after input so the input targets the
-// layout the user saw.
 void StreamVideo::sendSize()
 {
     const auto size = sizeMessage();
@@ -682,8 +646,6 @@ void StreamVideo::step(const QVariantMap& input)
     this->input(QJsonObject::fromVariantMap(input));
 }
 
-// Clamp pointer coordinates to the stream's edge while a button is held so drags and releases
-// outside the bounds still reach the stream.
 void StreamVideo::pointer(const QString& action, qreal x, qreal y, int button, int clicks, int modifiers)
 {
     const auto at = streamPoint(QPointF(x, y), m_holding);
@@ -700,9 +662,6 @@ void StreamVideo::pointer(const QString& action, qreal x, qreal y, int button, i
         { QStringLiteral("modifiers"), viewerModifiers(modifiers) } });
 }
 
-// A mouse wheel's notch comes with an angle and without a phase, as Qt's own views tell it from a
-// touchpad's scroll, and scrolls by its angle: on Wayland it also carries a few pixels, far less than
-// a notch scrolls a page. A touchpad's scroll comes in phases and moves by its pixels.
 void StreamVideo::wheel(qreal x, qreal y, QPoint pixels, QPoint angle, int phase, int modifiers)
 {
     const auto at = streamPoint(QPointF(x, y), false);

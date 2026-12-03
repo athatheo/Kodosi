@@ -7,8 +7,6 @@ use super::{
 
 const PINS_LIMIT: usize = 64 * 1024;
 
-/// A project that belongs to one person alone and that no app lists. A part of Kodosi uses it to
-/// store what the person's devices share.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Hidden {
     Dosi,
@@ -18,8 +16,6 @@ pub(super) enum Hidden {
 impl Hidden {
     const ALL: [Self; 2] = [Self::Dosi, Self::Notes];
 
-    /// The field that marks this kind of project for the server, both in the request that creates
-    /// the project and in the project list.
     const fn field(self) -> &'static str {
         match self {
             Self::Dosi => "dosi",
@@ -168,7 +164,6 @@ impl BackendClient {
             .map(|()| project)
     }
 
-    /// Reads a file of this device that names a project for each person.
     fn projects_kept(&self, file: &str) -> Result<(PathBuf, BTreeMap<String, Uuid>)> {
         let path = self.inner.config.data_root.join(file);
         let kept = match std::fs::read(&path) {
@@ -246,8 +241,6 @@ impl BackendClient {
         }
     }
 
-    /// Forgets a hidden project that the server no longer has for this person, so that the next
-    /// use finds or creates one.
     pub(super) async fn hidden_kept<T>(
         &self,
         credentials: &Credentials,
@@ -280,7 +273,6 @@ impl BackendClient {
         result
     }
 
-    /// Removes the hidden projects from the project list, so that no app shows them.
     pub(in super::super) async fn learn_hidden(
         &self,
         credentials: &Credentials,

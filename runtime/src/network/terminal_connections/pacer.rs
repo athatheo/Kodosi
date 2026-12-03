@@ -72,9 +72,6 @@ impl Pacer {
         false
     }
 
-    /// Caps in-flight document frames to a small burst while typing so keystroke echo stays
-    /// responsive. Skips `blocked()` because an intentionally throttled link would skew rate
-    /// sampling.
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,

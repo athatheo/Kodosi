@@ -36,8 +36,6 @@ public struct DebugBackendConfiguration: Equatable, Sendable {
         return issuer.absoluteString
     }
 
-    /// Preserves an existing `KODOSI__AUTH__ISSUER` from the launch environment so a single build
-    /// can target a different local auth service.
     public func install() throws {
         try set("KODOSI__BACKEND__API", api, replacing: true)
         if let issuer {

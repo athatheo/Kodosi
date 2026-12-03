@@ -1,7 +1,5 @@
 import Network
 
-/// Monitors iOS network path changes via `NWPathMonitor` and notifies the runtime, which cannot
-/// observe interface transitions directly on iOS.
 @MainActor
 final class NetworkWatch {
     private var paths: Task<Void, Never>?

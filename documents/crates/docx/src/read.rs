@@ -19,7 +19,6 @@ const STRICT_MAIN: &str = "http://purl.oclc.org/ooxml/wordprocessingml/main";
 const DRAWING_MAIN: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const WORD_DRAWING: &str = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
 const EMU_PER_PIXEL: f64 = 9525.0;
-/// Sentinel appended to an opaque run's text when it contains a page break so views paginate.
 const PAGE_BREAK: char = '\u{c}';
 
 fn broken(error: impl std::fmt::Display) -> Unreadable {
@@ -90,7 +89,6 @@ pub(crate) fn run_look(properties: Xml<'_, '_>) -> RunLook {
     }
 }
 
-/// `line` is in 240ths of a line; `indent` is in twips (1/20 pt).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ParagraphLook {
     pub style: Option<String>,
@@ -103,7 +101,6 @@ pub(crate) struct ParagraphLook {
     pub deleted: Value,
 }
 
-/// Returns `w:line` only when `w:lineRule` is omitted or `"auto"` (proportional line spacing).
 pub(crate) fn line_of<'a>(spacing: Xml<'a, '_>) -> Option<&'a str> {
     word_attribute(spacing, "line")
         .filter(|_| matches!(word_attribute(spacing, "lineRule"), None | Some("auto")))
@@ -285,7 +282,6 @@ impl<'input> Reader<'_, 'input> {
         word_child(parent, name).map(|child| self.keep(self.xml_of(child)))
     }
 
-    /// Assigns a deterministic, unique block ID from the XML hash and occurrence count.
     fn next_id(&mut self, xml: &str) -> String {
         let hash = short_hash(xml);
         let count = self.seen.entry(hash.clone()).or_insert(0);
@@ -583,8 +579,6 @@ fn is_page_break(node: Xml<'_, '_>) -> bool {
     is_word(node, "br") && word_attribute(node, "type") == Some("page")
 }
 
-/// `lastRenderedPageBreak` is a layout hint and safely ignored; runs containing any other
-/// unsupported child are preserved verbatim as `inlineOpaque`.
 fn held_in_tree(child: Xml<'_, '_>) -> bool {
     [
         "rPr",

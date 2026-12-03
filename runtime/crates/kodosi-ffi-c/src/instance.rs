@@ -197,8 +197,6 @@ fn executor() -> std::io::Result<Executor> {
     Executor::new()
 }
 
-// Cap mobile viewer builds to two Tokio workers, enough for their few terminal
-// views, to avoid per-core wakeup overhead on battery-powered devices.
 #[cfg(not(feature = "host"))]
 fn executor() -> std::io::Result<Executor> {
     tokio::runtime::Builder::new_multi_thread()

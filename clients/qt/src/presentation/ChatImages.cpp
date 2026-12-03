@@ -21,8 +21,6 @@
 
 namespace kodosi {
 
-// The small copies that the chats showed last, as they showed them, so that a picture that scrolls
-// back into view shows at once.
 class DecodedPictures {
 public:
     [[nodiscard]] std::optional<QImage> find(const QString& key)
@@ -80,8 +78,6 @@ std::optional<AskedPicture> askedPicture(const QString& id, const QSize& size)
     return asked;
 }
 
-// Clears the corners of `picture` outside a rounded rectangle of `radius`, in its own pixels, since
-// a whole picture can be large.
 void roundCorners(QImage& picture, qreal radius)
 {
     picture.convertTo(QImage::Format_ARGB32_Premultiplied);
@@ -96,15 +92,11 @@ void roundCorners(QImage& picture, qreal radius)
     painter.fillPath(corners, Qt::black);
 }
 
-// The picture of `file` for a frame of `size` pixels, read no larger than the frame needs and never
-// larger than the picture is: all of it within the frame, or, with a corner, its middle filling the
-// frame.
 QImage readPicture(const QString& file, const QSize& size, std::optional<qreal> corner)
 {
     QImageReader reader(file);
     reader.setAutoTransform(true);
     const auto stored = reader.size();
-    // The reader scales the picture as its file keeps it, before it turns it upright.
     const bool turned = reader.transformation().testFlag(QImageIOHandler::TransformationRotate90);
     const auto upright = turned ? stored.transposed() : stored;
     const bool framed = !size.isEmpty();
@@ -128,14 +120,11 @@ QImage readPicture(const QString& file, const QSize& size, std::optional<qreal> 
 
 class ChatImageResponse final : public QQuickImageResponse {
 public:
-    // The last act of the response, which the engine deletes after it, also once it cancelled it.
     void give(QImage picture)
     {
         m_picture = std::move(picture);
         emit finished();
     }
-    // The engine cancels on its own thread when no view waits for the picture anymore, as when a
-    // picture scrolls away or the viewer closes, so that the picture is neither asked for nor read.
     void cancel() override { m_cancelled = true; }
     [[nodiscard]] bool cancelled() const { return m_cancelled; }
     [[nodiscard]] QQuickTextureFactory* textureFactory() const override
@@ -174,7 +163,6 @@ QQuickImageResponse* ChatImages::requestImageResponse(const QString& id, const Q
         response->give(*std::move(kept));
         return response;
     }
-    // The engine asks on its own thread, and the chats answer on the GUI thread.
     QMetaObject::invokeMethod(&m_chats, [chats = &m_chats, asked = *asked, response, decoded = m_decoded] {
         if (response->cancelled()) {
             response->give({});

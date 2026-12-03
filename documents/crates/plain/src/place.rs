@@ -31,7 +31,6 @@ pub(crate) fn describe(doc: &Node, place: &Value) -> Value {
     Value::Object(described)
 }
 
-/// Returns 1-based `(line, column)` with `column` counted in Unicode scalar values.
 fn line_and_column(doc: &Node, position: usize) -> (usize, usize) {
     let Ok(at) = doc.resolve(position) else {
         return (1, 1);

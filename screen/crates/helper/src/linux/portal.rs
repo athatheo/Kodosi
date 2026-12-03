@@ -1,8 +1,3 @@
-//! The desktop's portal, `xdg-desktop-portal`: a remote desktop session that shares every display
-//! and takes the pointer and the keyboard, with the clipboard where the desktop offers it. The
-//! desktop asks the person at the computer once; after that, the token that it gives back with
-//! each session, or KDE's pre-authorization, starts the next session without asking.
-
 use std::{
     collections::HashMap,
     num::NonZeroUsize,
@@ -33,26 +28,20 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const PERMISSION_STORE: &str = "org.freedesktop.impl.portal.PermissionStore";
 const PERMISSION_STORE_PATH: &str = "/org/freedesktop/impl/portal/PermissionStore";
 const KDE_BACKEND: &str = "org.freedesktop.impl.portal.desktop.kde";
-/// The id of Kodosi's desktop entry, by which the portal names Kodosi and keeps its grant.
 const APP_ID: &str = "com.kodosi.Kodosi";
 const KEYBOARD: u32 = 1;
 const POINTER: u32 = 2;
 const MONITOR: u32 = 1;
 const CURSOR_EMBEDDED: u32 = 2;
-/// The pointer's position and picture come apart from the frames, so viewers draw it.
 const CURSOR_METADATA: u32 = 4;
-/// The grant lasts until the person at the computer revokes it.
 const PERSIST: u32 = 2;
-/// The inhibit portal's flag that keeps the screen from blanking and locking.
 const IDLE: u32 = 8;
-/// How long any one call over D-Bus may take.
 pub(super) const CALL_LIMIT: Duration = Duration::from_secs(10);
 
 static HANDLES: AtomicU32 = AtomicU32::new(1);
 
 #[derive(Debug)]
 pub(super) enum Problem {
-    /// The person at the computer did not allow the sharing, or did not answer in time.
     Declined,
     Failed(String),
 }
@@ -66,15 +55,11 @@ impl From<zbus::Error> for Problem {
 #[derive(Clone)]
 pub(super) struct Portal {
     bus: Connection,
-    /// The app id that the portal knows the helper by, once it registered as Kodosi.
     app: Option<&'static str>,
-    /// KDE's portal serves the desktop, which can take the word of the person at the computer.
     kde: bool,
 }
 
 impl Portal {
-    /// Registers with the portal as Kodosi, whose name the desktop shows when it asks, before
-    /// any other call to it. `None` without a session bus.
     pub(super) async fn connect() -> Option<Self> {
         let bus = zbus::connection::Builder::session()
             .method_timeout(CALL_LIMIT)
@@ -99,8 +84,6 @@ impl Portal {
         })
     }
 
-    /// Whether KDE lets Kodosi share the screen without asking, as the person at the computer
-    /// allowed in Kodosi's settings or in KDE's.
     pub(super) async fn preauthorized(&self) -> bool {
         let Some(app) = self.app.filter(|_| self.kde) else {
             return false;
@@ -127,8 +110,6 @@ impl Portal {
             })
     }
 
-    /// Pre-authorizes Kodosi on KDE, as KDE's own remote desktop settings do, so that the
-    /// desktop asks nobody again. Other desktops have to ask the person at the computer.
     pub(super) async fn preauthorize(&self) -> bool {
         let Some(app) = self.app.filter(|_| self.kde) else {
             return false;
@@ -145,9 +126,6 @@ impl Portal {
             .is_ok()
     }
 
-    /// Starts a session that shares every display and takes input. With `restore`, the desktop
-    /// starts it as it granted before; otherwise, or when that grant no longer holds, it asks
-    /// the person at the computer, who has `limit` to answer.
     pub(super) async fn start(
         &self,
         restore: Option<String>,
@@ -188,7 +166,6 @@ impl Portal {
         restore: Option<String>,
         deadline: Instant,
     ) -> Result<Started, Problem> {
-        // The clipboard comes with the session where the desktop offers it.
         drop(
             self.bus
                 .call_method(
@@ -260,8 +237,6 @@ impl Portal {
             .unwrap_or_default()
     }
 
-    /// Keeps the screen from blanking and locking while someone watches it, until the returned
-    /// request closes.
     pub(super) async fn inhibit(&self) -> Option<OwnedObjectPath> {
         let reply = self
             .bus
@@ -285,8 +260,6 @@ impl Portal {
         );
     }
 
-    /// Calls a method that answers through a request object, and waits for the answer until the
-    /// deadline, when the desktop's question to the person at the computer goes away unanswered.
     async fn request<B, T>(
         &self,
         interface: &'static str,
@@ -341,25 +314,18 @@ impl Portal {
     }
 }
 
-/// A started portal session.
 pub(super) struct Desktop {
     bus: Connection,
     session: OwnedObjectPath,
-    /// The shared displays, in the portal's order, which puts the main display first.
     pub(super) displays: Vec<Shared>,
-    /// The token that starts the next session without asking, once.
     pub(super) token: Option<String>,
-    /// Whether the desktop lets the helper play input.
     pub(super) input: bool,
     pub(super) clipboard: bool,
 }
 
-/// A display that the session shares.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Shared {
-    /// The `PipeWire` node of the display's stream.
     pub(super) node: u32,
-    /// Where the display is on the desktop and its size, in logical pixels.
     pub(super) x: f64,
     pub(super) y: f64,
     pub(super) width: f64,
@@ -375,7 +341,6 @@ impl Desktop {
         &self.bus
     }
 
-    /// The connection to `PipeWire` that carries the displays' streams.
     pub(super) async fn pipewire(&self) -> Result<OwnedFd, Problem> {
         let reply = self
             .bus
@@ -390,7 +355,6 @@ impl Desktop {
         Ok(reply.body().deserialize::<zbus::OwnedFd>()?.into())
     }
 
-    /// The connection to the desktop's libei server, which takes the input.
     pub(super) async fn eis(&self) -> Result<OwnedFd, Problem> {
         let reply = self
             .bus
@@ -405,7 +369,6 @@ impl Desktop {
         Ok(reply.body().deserialize::<zbus::OwnedFd>()?.into())
     }
 
-    /// Resolves once the desktop closes the session, as when the person at the computer ends it.
     pub(super) async fn closing(&self) -> Result<MessageStream, Problem> {
         let rule = MatchRule::builder()
             .msg_type(MessageType::Signal)
@@ -516,8 +479,6 @@ fn with_handle<'v>(
     options
 }
 
-/// What the desktop granted, kept in a private file: the token that starts the next session
-/// without asking, which the desktop replaces with each session it starts.
 pub(super) struct Grant {
     path: PathBuf,
     kept: Option<Kept>,
@@ -541,7 +502,6 @@ impl Grant {
         self.kept.as_ref().map(|kept| kept.token.clone())
     }
 
-    /// Whether the kept grant lets the helper play input.
     pub(super) fn input(&self) -> bool {
         self.kept.as_ref().is_some_and(|kept| kept.input)
     }

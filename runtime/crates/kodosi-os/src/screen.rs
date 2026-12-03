@@ -10,8 +10,6 @@ const REMOTE_DESKTOP: &str = "org.freedesktop.portal.RemoteDesktop";
 const MONITOR: u32 = 1;
 const KEYBOARD_AND_POINTER: u32 = 1 | 2;
 
-/// Whether the desktop's portal shares the displays and plays the keyboard and the pointer, as
-/// Kodosi Screen needs on Wayland.
 pub fn portal_shares() -> bool {
     bus::ask_session(async |bus| {
         let sources = offered(bus, SCREEN_CAST, "AvailableSourceTypes").await?;
@@ -21,7 +19,6 @@ pub fn portal_shares() -> bool {
     .unwrap_or(false)
 }
 
-/// What the portal's `interface` says it offers, as the bits of `property`.
 async fn offered(bus: &Connection, interface: &str, property: &str) -> Option<u32> {
     let reply = bus
         .call_method(

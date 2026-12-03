@@ -38,7 +38,6 @@ public struct ProjectMention: Identifiable, Equatable, Sendable {
 }
 
 public extension ProjectMention {
-    /// The agent of another terminal, as a chat's `@` list shows it.
     init(peer: ChatPeer) {
         self.init(
             id: peer.terminal, name: peer.name, detail: peer.place.isEmpty ? nil : peer.place,
@@ -80,8 +79,6 @@ public enum ProjectMentions {
         return people + terminals
     }
 
-    /// The names that a person mentions each target by with `@`, its name and its handle, and the
-    /// target of each name.
     struct Named {
         let names: [String]
         private let targets: [ProjectMention]
@@ -147,8 +144,6 @@ public enum ProjectMentions {
 }
 
 public extension SessionChat {
-    /// Names `peer` at the end of the draft, whose field then takes the focus for the rest of the
-    /// message.
     func mention(_ peer: ChatPeer) {
         draft = ProjectMentions.complete(ProjectMentions.start(draft), with: ProjectMention(peer: peer))
         drafted += 1

@@ -3,12 +3,9 @@ import KodosiDesign
 import SwiftUI
 import UIKit
 
-/// Most questions come while a sheet is open, so the questions get a window of their own above the
-/// sheets and below the lock.
 struct SharingQuestionWindow: UIViewRepresentable {
     let approvals: SharingApprovals
     let lock: AppLock
-    /// The question to ask now and the lock, so that SwiftUI updates the window when they change.
     let asking: String?
     let locked: Bool
 
@@ -30,7 +27,6 @@ final class SharingQuestionAnchor: UIView {
     private let approvals: SharingApprovals
     private let lock: AppLock
     private var host: UIWindow?
-    /// The window stays while the last question leaves.
     private var hiding: Task<Void, Never>?
     var locked = false
 
@@ -55,7 +51,6 @@ final class SharingQuestionAnchor: UIView {
     func settle() {
         guard approvals.current != nil else {
             if let host, hiding == nil {
-                // The window stays for the fade, but taps and keys go back to the app at once.
                 host.isUserInteractionEnabled = false
                 if host.isKeyWindow {
                     window?.makeKey()

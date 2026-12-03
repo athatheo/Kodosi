@@ -25,7 +25,6 @@ type KcContextExtensionPerPage = {
   };
 };
 
-// kodosiEmail is omitted in the "reset" flow to avoid confirming whether an account exists.
 type CodeFlow = "sign-up" | "reset" | "account";
 
 export type KcContext = ExtendKcContext<KcContextExtension, KcContextExtensionPerPage>;

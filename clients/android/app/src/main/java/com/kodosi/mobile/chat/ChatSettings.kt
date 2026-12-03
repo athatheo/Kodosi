@@ -51,10 +51,6 @@ import com.kodosi.mobile.ui.KodosiSwitch
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 
-/**
- * The agent's own settings, as its settings view in the terminal lists them. The agent checks and
- * saves each change, and says why when it does not take one.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChatSettingsSheet(chat: SessionChat, settings: List<ChatSetting>, dismiss: () -> Unit) {

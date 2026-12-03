@@ -36,7 +36,6 @@ public sealed class AccountDeletionSettings
         return new(issuer, new Uri(admin.GetLeftPart(UriPartial.Path).TrimEnd('/') + "/"), realm, clientId, secret);
     }
 
-    // Starts Keycloak's delete_account action via account-console; the auth code is never redeemed.
     public string? ConfirmationUri()
     {
         if (!ReadsSignInService) return null;

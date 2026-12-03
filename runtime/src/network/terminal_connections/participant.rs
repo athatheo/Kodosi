@@ -23,9 +23,6 @@ fn file_not_confirmed() -> Text {
     text!("The other computer did not confirm the file. Send it again.")
 }
 
-/// Paces file uploads at 2x BDP (capped at `FILE_TRANSIT_SECONDS`) so the link stays full
-/// without queuing more than ~1 RTT ahead of keystrokes. Delivery rate is computed from the
-/// host's arrival timestamps so ack jitter or coalescing does not distort it.
 struct Upload {
     id: Uuid,
     file: crate::terminal::SentFile,
@@ -33,9 +30,7 @@ struct Upload {
     asked: bool,
     sent: u64,
     received: u64,
-    /// In-flight parts as `(end_offset, sent_at)`.
     parts: VecDeque<(u64, tokio::time::Instant)>,
-    /// Recent host acks as `(host_elapsed_us, total_received_bytes)`.
     arrivals: VecDeque<(u64, u64)>,
     round_trip: Duration,
     speed: f64,
@@ -364,9 +359,7 @@ struct Viewer<T> {
     told_path: Path,
     link: Option<watch::Receiver<Option<Media>>>,
     pipes: BTreeMap<Uuid, PipeOut>,
-    /// The tasks that take the video datagrams of pipes while the route is direct.
     views: HashMap<Uuid, AbortHandle>,
-    /// Flows that the host offered before this side's route went direct too.
     offered: HashMap<Uuid, u16>,
     finder: Finder,
     upload: Option<Upload>,
@@ -424,8 +417,7 @@ impl<T: Transport> Viewer<T> {
         }
     }
 
-    /// Resolves pending close requests as succeeded when the session has ended or the service
-    /// answers 404, since session teardown can race ahead of the close reply.
+    /// A 404 counts as closed because session teardown can race ahead of the close reply.
     fn settle(&mut self, error: &Error) {
         if !self.ended && !matches!(error, Error::Backend { status: 404, .. }) {
             return;
@@ -466,8 +458,6 @@ impl<T: Transport> Viewer<T> {
         }
     }
 
-    /// Only resets `timer` when `due` moves earlier; because every host frame pushes the silence
-    /// deadline forward, an earlier timer firing early is a cheap no-op in `expire()`.
     async fn step(
         &mut self,
         mut timer: std::pin::Pin<&mut tokio::time::Sleep>,
@@ -496,7 +486,6 @@ impl<T: Transport> Viewer<T> {
                 if !alive {
                     self.link = None;
                 }
-                // The host offers each flow again on a later lane.
                 self.stop_views();
                 for (pipe, flow) in std::mem::take(&mut self.offered) {
                     self.view(pipe, flow);
@@ -719,8 +708,6 @@ impl<T: Transport> Viewer<T> {
         }
     }
 
-    /// Drops the pipe instead of blocking if the viewer's consumer queue is full, so slow document
-    /// views cannot stall terminal output.
     async fn pipe_part(&mut self, pipe: Uuid, more: bool, part: &[u8]) -> Result<()> {
         let Some(open) = self.pipes.get_mut(&pipe) else {
             return Ok(());
@@ -959,7 +946,6 @@ impl<T: Transport> Viewer<T> {
     }
 
     async fn tell_stalled(&mut self) -> Result<()> {
-        // Pending controls also stall typing because `RemoteTerminal` queues input behind them.
         let waits = self.input_sent > self.input_confirmed || !self.pending.is_empty();
         let stalled = waits && self.late.as_ref().is_some_and(|late| *late.borrow());
         if stalled == self.stalled {

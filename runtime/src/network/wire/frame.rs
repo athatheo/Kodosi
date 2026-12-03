@@ -20,8 +20,6 @@ pub(crate) const PIPE_PART: usize = 32 * 1024;
 pub(crate) const MOST_DIRECT_ADDRESSES: usize = 16;
 #[cfg(feature = "host")]
 pub(crate) const OUTPUT_FRAME: usize = 32 * 1024;
-/// Sized so header + 16-byte UUID + 8-byte offset + payload fills a 32 KiB frame exactly, as
-/// output does, so it needs no padding.
 pub(crate) const FILE_PART: usize = 32 * 1024 - HEADER - 24;
 const CALL_REQUEST: usize = 64 * 1024;
 const CALL_ANSWER: usize = 512 * 1024;
@@ -71,20 +69,15 @@ pub(crate) struct FileOffer {
     pub name: String,
     #[serde(rename = "use")]
     pub to: FileUse,
-    /// The file follows another of the same paste, so a space goes before its path.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub following: bool,
 }
 
-/// What the session's computer does with a file that arrived.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum FileUse {
-    /// Keeps it in a private folder of the session and pastes its path into the terminal.
     Paste,
-    /// Adds it to the session's folder and shows it on the canvas.
     Canvas,
-    /// Adds it to the session's folder for a page of the browser that asked for a file.
     Page,
 }
 
@@ -101,12 +94,10 @@ pub(crate) enum FileStep {
 pub(crate) struct FileArrival {
     pub id: Uuid,
     pub received: u64,
-    /// Host timestamp in microseconds since the host requested the file's parts.
     pub at: u64,
     pub step: FileStep,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<Text>,
-    /// The path of the file that the canvas took, with done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
 }
@@ -185,8 +176,6 @@ pub(crate) enum Frame {
     PathAnswer {
         addresses: Vec<SocketAddr>,
     },
-    /// The host sends the pipe's video frames as datagrams of `flow` on the QUIC connection under
-    /// the channel, once the viewer's first report for the flow arrives.
     MediaOffer {
         pipe: Uuid,
         flow: u16,

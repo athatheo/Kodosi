@@ -85,8 +85,6 @@ public extension View {
                 }
         }
 
-        /// A click or a key also mutes a tip that still waits for its pause, so the tip never comes
-        /// on top of what the click opened.
         private func muteOnPress() {
             guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { event in

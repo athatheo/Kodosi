@@ -21,13 +21,8 @@ import java.lang.reflect.Method
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * Cleans the ghosts that an e-paper display's quick updates leave behind, or null when the app does not draw for
- * e-paper.
- */
 val LocalScreenRefresh = staticCompositionLocalOf<(() -> Unit)?> { null }
 
-/** Gives [content] a [LocalScreenRefresh] that redraws the whole screen. */
 @Composable
 fun ScreenRefresh(content: @Composable () -> Unit) {
     val view = LocalView.current
@@ -36,7 +31,6 @@ fun ScreenRefresh(content: @Composable () -> Unit) {
     val refresh: () -> Unit = remember(view, scope) {
         {
             scope.launch {
-                // Lets the menu that asked for it close first, so that no ghost of it stays.
                 delay(SETTLE_MILLIS)
                 if (!OnyxScreen.refresh(view.rootView)) {
                     flash = Color.Black
@@ -56,10 +50,7 @@ fun ScreenRefresh(content: @Composable () -> Unit) {
     }
 }
 
-// BOOX firmware adds View.refreshScreen(left, top, right, bottom, mode) for its own apps, which KOReader and Readest
-// call as well. Without it, a black and then a white screen drives every pixel through both ends, as Mihon does.
 private object OnyxScreen {
-    /** The full update of all 16 grays as KOReader and Readest ask for it, where the firmware does not name it. */
     private const val FULL_GRAYS = 34
 
     private val refreshScreen: Method? by lazy {
@@ -70,8 +61,6 @@ private object OnyxScreen {
 
     private val fullGrays: Int by lazy { namedMode("UI_GC_MODE") ?: FULL_GRAYS }
 
-    // BOOX's framework names the number of each update mode, which can differ between firmware, and its own SDK
-    // reads them from there.
     @SuppressLint("PrivateApi")
     private fun namedMode(name: String): Int? =
         runCatching { Class.forName("android.onyx.ViewUpdateHelper").getField(name).getInt(null) }.getOrNull()

@@ -4,8 +4,6 @@ import ImageIO
 import Observation
 import os
 
-/// The shared browser of a terminal's canvas: its video on the `VideoChannel`, and its tabs,
-/// pointers, menus and dialogs in pipe order on the main actor.
 @MainActor
 @Observable
 public final class BrowserFeed {
@@ -19,18 +17,12 @@ public final class BrowserFeed {
     public private(set) var window = BrowserWindow()
     public private(set) var icons: [String: CGImage] = [:]
     public private(set) var picture = VideoPicture.waiting
-    /// What broke unexpectedly, which the view does not say but lets the person try again.
     public private(set) var failure: String?
-    /// Why the browser did not start, as the canvas says.
     public private(set) var problem: String?
     public private(set) var offline = false
     public var still: VideoStill?
-    /// Incremented for each local user input event (excluding plain pointer moves).
     public private(set) var touches = 0
     @ObservationIgnored public var copied: (String) -> Void = { _ in }
-    /// The host resizes the page to match whichever viewer interacted last. Size updates are
-    /// debounced, deferred while a mouse button is held, and flushed after local input so the
-    /// interaction lands on the layout the user saw.
     @ObservationIgnored public var viewSize = CGSize.zero {
         didSet {
             if viewSize != oldValue {
@@ -56,12 +48,8 @@ public final class BrowserFeed {
     @ObservationIgnored private var settling: Task<Void, Never>?
     @ObservationIgnored private var holding = false
     @ObservationIgnored private var joined = false
-    /// Set when the user explicitly opens the browser here; cleared once sent in `watch`.
-    /// Returning to screen or reconnecting leaves `opened` false so another active device keeps
-    /// control of the page size.
     @ObservationIgnored private var opened = false
     @ObservationIgnored private var asleep = false
-    /// Set once the browser was woken since it last fell asleep.
     @ObservationIgnored private var woken = false
 
     init(store: CanvasStore, session: String) {
@@ -97,7 +85,6 @@ public final class BrowserFeed {
         do {
             try await link.open()
         } catch {
-            // Leaving the screen cancels the view's task, which is not a browser failure.
             if !Task.isCancelled {
                 failure = error.localizedDescription
             }
@@ -122,8 +109,6 @@ public final class BrowserFeed {
         }
     }
 
-    /// Attaches a video surface. A new surface triggers an immediate keyframe request (leaving
-    /// `picture` intact when `window.layer` renders locally).
     public func show(on surface: AnyObject, _ display: any VideoDisplay) {
         let fresh = surface !== self.surface
         if fresh {
@@ -139,8 +124,6 @@ public final class BrowserFeed {
         }
     }
 
-    /// Detaches a surface that goes away, so that its display goes with it. Returns whether the
-    /// surface was the one that showed the feed.
     @discardableResult
     public func hide(from surface: AnyObject) -> Bool {
         guard surface === self.surface else { return false }
@@ -154,14 +137,12 @@ public final class BrowserFeed {
         await run(.wake)
     }
 
-    /// Wakes the browser while someone looks at it, once for each time that it fell asleep.
     public func wakeIfAsleep() async {
         guard asleep, problem == nil, !woken else { return }
         woken = true
         await run(.wake)
     }
 
-    /// What the canvas says about the browser and its computer.
     func see(_ session: RuntimeSession) {
         let browser = session.canvas?.browser
         asleep = browser?.state == .asleep
@@ -181,7 +162,6 @@ public final class BrowserFeed {
             try await store.act(act, in: session)
             failure = nil
         } catch is CancellationError {
-            // The view that asked went away, which is not a failure of the browser.
         } catch {
             failure = error.localizedDescription
         }
@@ -207,7 +187,6 @@ public final class BrowserFeed {
         sendSize()
     }
 
-    /// Uploads selected files to the terminal's host first because the browser runs there.
     public func give(_ files: [URL]) async {
         var paths: [String] = []
         do {
@@ -222,8 +201,6 @@ public final class BrowserFeed {
         send(.files(paths))
     }
 
-    /// Clamps out-of-bounds coordinates to the page edge while a button is held so drags and
-    /// releases outside the viewport still reach the page.
     public func browserPoint(_ point: CGPoint, in size: CGSize) -> ViewerInput.Point? {
         Self.point(point, in: size, browser: window.size, clamped: holding)
     }
@@ -308,7 +285,6 @@ public final class BrowserFeed {
                 still = nil
             }
         case let .stale(stale):
-            // A browser that renders as a layer here is live without frames.
             if window.layer == nil {
                 picture = picture.stale(stale)
             }

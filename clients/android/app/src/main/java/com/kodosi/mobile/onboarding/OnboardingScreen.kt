@@ -85,8 +85,6 @@ fun OnboardingScreen(account: AccountStore, openSignIn: (String) -> Unit) {
     val haptics = LocalHapticFeedback.current
     var lastStage by remember { mutableStateOf<SignInStage>(SignInStage.Idle) }
     SideEffect(state.stage) { if (state.stage != SignInStage.SignedIn) lastStage = state.stage }
-    // Keep showing the previous stage while onboarding fades out after sign-in, instead of
-    // flashing back to the initial Welcome card.
     val shownStage = if (state.stage == SignInStage.SignedIn) lastStage else state.stage
     SideEffect(state.signInPage) { state.signInPage?.let(openSignIn) }
     SideEffect(state.stage is SignInStage.Failed) {

@@ -97,7 +97,6 @@ export function Info({ kcContext, i18n }: Page<"info.ftl">) {
   const short = said.length <= 34;
   const title = short ? said.replace(/\.$/, "") : msgStr(on ? "kdsOneMoreStep" : "kdsNoteTitle");
   const more = messageHeader ? plain(message.summary) : steps;
-  // Keycloak renders the post-logout info screen via info.ftl on the logout endpoint URL.
   const out = location.pathname.includes("/openid-connect/logout");
   return (
     <Stage
@@ -273,7 +272,7 @@ export function DeleteAccount({ kcContext, i18n }: Page<"delete-account-confirm.
         ))}
       </ul>
       <form id={form} action={url.loginAction} method="post" className={cn(rule, "p-3")}>
-        {/* Omit autoFocus so an accidental keypress cannot trigger account deletion. */}
+        {/* Without autofocus, a stray keypress cannot delete the account. */}
         <button
           type="submit"
           id="kc-delete"

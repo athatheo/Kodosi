@@ -1,7 +1,3 @@
-//! Encoders that take BGRA pixels on a worker thread, so encoding never blocks the source. New
-//! pictures replace a picture still waiting for the worker; two buffers are reused between the
-//! threads. On Linux, the newest picture may instead be one that the GPU converted already.
-
 use std::{
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     thread::JoinHandle,
@@ -22,19 +18,15 @@ pub(crate) struct Pixels {
 #[derive(Default)]
 pub(crate) struct Slot {
     pub(crate) picture: Option<Pixels>,
-    /// The newest picture in place of `picture`, when the GPU converted it.
     #[cfg(target_os = "linux")]
     pub(crate) converted: Option<crate::vaapi::Converted>,
-    /// The share of the source that changed since the worker last took a picture.
     pub(crate) changed: f64,
     pub(crate) spare: Vec<u8>,
     #[cfg(target_os = "linux")]
     pub(crate) spare_surface: Option<crate::vaapi::Surface>,
-    /// The worker no longer encodes on the GPU, so pictures must come as pixels.
     #[cfg(target_os = "linux")]
     pub(crate) gpu_stopped: bool,
     pub(crate) key: bool,
-    /// A new format for the stream, which `OpenH264` encodes as H.264 all the same.
     pub(crate) format: Option<Format>,
     pub(crate) bitrate: Option<u32>,
     pub(crate) pace: Option<Pace>,
@@ -47,7 +39,6 @@ pub(crate) fn lock(shared: &Shared) -> MutexGuard<'_, Slot> {
     shared.0.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Waits until the caller changes the slot, or until `until`.
 pub(crate) fn wait<'a>(
     shared: &'a Shared,
     slot: MutexGuard<'a, Slot>,
@@ -96,7 +87,6 @@ impl Encoder {
         self.change(|slot| slot.key = true);
     }
 
-    /// Restarts the stream in the new format; the next frame is a keyframe.
     pub(crate) fn set_format(&self, format: Format) {
         self.change(|slot| {
             slot.format = Some(format);
@@ -112,7 +102,6 @@ impl Encoder {
         self.change(|slot| slot.pace = Some(pace));
     }
 
-    /// Copies outside the lock so the worker is not blocked while the rows are cloned.
     pub(crate) fn encode(&self, picture: Picture<'_>, region: Option<Region>, changed: f64) {
         let Picture::Pixels {
             bgra,

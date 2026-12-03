@@ -32,9 +32,7 @@ use crate::{
 #[cfg(feature = "host")]
 use std::sync::Arc;
 
-/// How long a terminal's chat takes at most to give its conversation.
 const CONVERSATION_WAIT: Duration = Duration::from_secs(10);
-/// What an agent hears when someone lets it go on with the task that a restart cut off.
 pub(super) const GO_ON: &str = "Continue";
 
 fn run_on_host() -> crate::text::Text {
@@ -518,8 +516,6 @@ impl Runtime {
         running.into_iter().map(|(_, folder)| folder).collect()
     }
 
-    /// A session for another computer gets its name here too, so that the command between
-    /// computers always carries one.
     pub(super) fn named<'a>(&self, command: &'a Command) -> Cow<'a, Command> {
         match command {
             Command::CreateSession { name, .. } if name.is_empty() => {
@@ -1143,7 +1139,6 @@ impl Runtime {
                     None => false,
                 };
                 let ran = terminal.run(line).await;
-                // A session that refuses the start keeps the view of the agent that runs in it.
                 if ran.is_ok() {
                     if let Some(opens) = opens {
                         terminal.chat.opens_in(opens).await;
@@ -1159,8 +1154,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// A close of a terminal on another computer did its work when the list no longer has the
-    /// terminal, even when the end of the terminal came before the host's answer.
     pub(super) fn closed_and_gone(&self, command: &Command) -> bool {
         matches!(command, Command::CloseSession { .. })
             && command
@@ -1226,9 +1219,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Marks a session unread, or read, for the person on all of their devices. Read also ends the
-    /// marks of attention that this device keeps, and tells the host of the person's other computer
-    /// while it is online, so that it ends the one that it keeps.
     fn mark_session(&mut self, command: &Command) -> Result<()> {
         let Command::MarkSession {
             session_id: key,
@@ -1307,8 +1297,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// The checks of a change to the people of a terminal that this computer makes before it asks
-    /// the owner, and again before it runs the change.
     #[cfg_attr(
         not(feature = "host"),
         expect(
@@ -1402,8 +1390,6 @@ impl Runtime {
             .map(drop)
     }
 
-    /// The checks of a new terminal that this computer makes before it asks the owner, and
-    /// again before it starts the terminal.
     #[cfg(feature = "host")]
     pub(super) fn can_start(&self, command: &Command) -> Result<Option<RunningAgent>> {
         let Command::CreateSession { resume, like, .. } = command else {
@@ -1430,7 +1416,6 @@ impl Runtime {
         self.job_capacity()
     }
 
-    /// Whether a terminal of this computer started for this request already.
     #[cfg(feature = "host")]
     pub(super) fn started_by(&self, request: &str) -> bool {
         self.local
@@ -1467,8 +1452,6 @@ impl Runtime {
     }
 
     #[cfg(feature = "host")]
-    /// Starts a session, which keeps the files that people send it in the folder of the session
-    /// `files`, or in its own.
     pub(super) fn begin_creation(
         &mut self,
         command: Command,
@@ -1683,8 +1666,6 @@ impl Runtime {
         self.backend_command(command, false, None);
     }
 
-    /// Befriending goes to the account that this device found before it asked the owner, so that
-    /// the server does not look up its user name again.
     pub(super) fn befriend(&mut self, command: Command, account: String) -> Result<()> {
         self.job_capacity()?;
         self.backend_command(command, true, Some(account));
@@ -2670,7 +2651,6 @@ async fn start_line(
     }
     let launch = launcher.line(agent, name).await.map_err(Error::Invalid)?;
     let line = match &quoted {
-        // The chat's own `kodosi acp` takes the first prompt, which its agent's server does not.
         Some(prompt) if launch.chat => {
             launch
                 .line
@@ -2724,12 +2704,10 @@ async fn start_folder(
     Ok(directory)
 }
 
-/// What a session that comes back after a restart brings with it.
 #[cfg(feature = "host")]
 struct Restored {
     screen: Option<PathBuf>,
     quiet_settings: Option<PathBuf>,
-    /// The agent whose chat the session showed first.
     chat: Option<crate::agents::Agent>,
 }
 
@@ -2877,7 +2855,6 @@ async fn create_session(
     })
 }
 
-/// Without the answer in Copilot's file, Copilot asks the person once in the terminal.
 #[cfg(feature = "host")]
 pub(super) async fn allow_copilot_link(home: PathBuf, folder: PathBuf) {
     let allowed =
@@ -2997,9 +2974,6 @@ async fn provider_reply(
     Ok(result)
 }
 
-/// Reads the conversation of a terminal's chat from the first frame of its pipe, which closes
-/// again: the chat's agent gets nothing. `folders` hold the session's pictures and files when it
-/// runs on this computer.
 async fn read_conversation(
     chat: impl Future<Output = Result<crate::canvas::PipeEnds>>,
     folders: Vec<PathBuf>,

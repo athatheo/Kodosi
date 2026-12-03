@@ -1,4 +1,3 @@
-<#-- Keycloak's own e-mails without a file here call emailLayout too. -->
 <#macro emailLayout>
 <!doctype html>
 <html lang="${locale.language}" dir="${(ltr)?then('ltr','rtl')}">

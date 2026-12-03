@@ -1,5 +1,3 @@
-//! DOM `KeyboardEvent.code` names with the Linux kernel's key codes for the same physical keys.
-
 pub(super) fn key(code: &str) -> Option<u32> {
     KEYS.iter()
         .find(|(name, _)| *name == code)

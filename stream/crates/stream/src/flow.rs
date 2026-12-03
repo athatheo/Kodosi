@@ -5,48 +5,31 @@ use std::{
 
 use crate::FrameKind;
 
-/// Max unacked bytes in flight per viewer before dropping frames.
 const WAITING_MOST: usize = 2 * 1024 * 1024;
-/// In-flight byte watermark below which a behind viewer may resume.
 const WAITING_DRAINED: usize = 256 * 1024;
-/// Excess ack delay (beyond RTT and bitrate serialization) that counts as late.
 const LATE: Duration = Duration::from_millis(250);
-/// Sustained lateness required before dropping frames, ignoring brief network hiccups.
 const LATE_FOR: Duration = Duration::from_millis(500);
-/// Max frames buffered in a viewer's outgoing channel before marking it behind.
 const QUEUED_MOST: usize = 3;
 const KEYFRAME_FLOOR: Duration = Duration::from_secs(1);
 const ANCHOR_FLOOR: Duration = Duration::from_millis(250);
-/// Minimum steady streaming duration before resetting a viewer's keyframe backoff.
 const STEADY: Duration = Duration::from_secs(10);
 const MOST_FALLS: u32 = 3;
-/// Inactivity timeout before evicting a viewer that stops acking frames.
 pub const HOPELESS: Duration = Duration::from_secs(15);
-/// How often a viewer with the newest picture hears that nothing changed. A viewer rests its
-/// picture after several periods without a frame or this word, so one lost word does not dim it.
 const UNCHANGED_EVERY: Duration = Duration::from_millis(250);
-/// A pause between calls of `unchanged` that means the host stood still: longer than the hosts'
-/// tick, and shorter than the silence after which a viewer rests its picture.
 const STOOD_STILL: Duration = Duration::from_millis(500);
-/// Queuing delay threshold indicating the link is slower than the current bitrate.
 const QUEUE_LIMIT: Duration = Duration::from_millis(40);
 const STEER_EVERY: Duration = Duration::from_millis(250);
 const RISE_AFTER: Duration = Duration::from_secs(2);
 const ROUND_WINDOW: Duration = Duration::from_secs(10);
-/// Window over which saturated-link throughput samples are kept.
 const CARRIED_FOR: Duration = Duration::from_secs(1);
 const FIRST_BITRATE: u32 = 8_000_000;
 const LOWEST_BITRATE: u32 = 250_000;
 const HIGHEST_BITRATE: u32 = 40_000_000;
 
-/// Decoder reference state for a viewer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Holds {
-    /// No valid reference frames (new or reset decoder); requires a keyframe.
     Nothing,
-    /// Continuous stream since the last keyframe or anchor; can decode deltas.
     Stream,
-    /// Missed recent frames, but still holds earlier reference marks for anchor recovery.
     Gap,
 }
 
@@ -61,9 +44,7 @@ struct Sent {
     bytes: usize,
     at: Instant,
     kind: FrameKind,
-    /// Expected delivery time at the stream bitrate, accounting for prior in-flight frames.
     due: Instant,
-    /// Cumulative acked bytes and `heard_at` snapshot when this frame was sent.
     taken: u64,
     heard_at: Instant,
 }
@@ -71,32 +52,22 @@ struct Sent {
 struct Seat {
     holds: Holds,
     anchors: bool,
-    /// Local viewers are only delayed by app work, not bandwidth, so they never lower bitrate.
     local: bool,
-    /// When the viewer last entered `Holds::Stream`.
     going_since: Option<Instant>,
-    /// Consecutive rapid drops and the earliest time to request another keyframe.
     falls: u32,
     key_after: Option<Instant>,
     sent: VecDeque<Sent>,
     waiting: usize,
-    /// Expected arrival time of the most recently sent frame at the stream bitrate.
     due_at: Instant,
     taken: u64,
-    /// Measured throughput samples (bps) collected while the link was saturated.
     carried: VecDeque<(Instant, u64)>,
     late_since: Option<Instant>,
-    /// Last ack timestamp, or the send timestamp when the in-flight queue went non-empty.
     heard_at: Instant,
-    /// Latest queuing delay sample from frames sent after the last bitrate cut.
     queue: Option<Duration>,
     least_round: Option<Duration>,
     window_least: Option<Duration>,
     window_at: Instant,
-    /// The bitrate that the transport's congestion control finds for this viewer, when its frames
-    /// go as datagrams.
     transported: Option<u32>,
-    /// When the viewer was last sent a frame or told that nothing changed.
     said_at: Instant,
 }
 
@@ -150,8 +121,6 @@ impl Seat {
         self.waiting <= WAITING_DRAINED && queued < QUEUED_MOST && !self.late(now)
     }
 
-    /// Exponentially backs off keyframe requests so a slow viewer cannot trigger a keyframe
-    /// every second for all other viewers.
     fn fall(&mut self, now: Instant) {
         self.holds = Holds::after_a_miss(self.anchors);
         self.key_after = Some(now + KEYFRAME_FLOOR * (2_u32.pow(self.falls) - 1));
@@ -190,9 +159,6 @@ impl Seat {
         });
     }
 
-    /// Takes the acknowledgement of `frame`. A viewer acknowledges each frame that it gets, in
-    /// order, so the frames sent before it and still unacknowledged did not arrive. Returns the
-    /// acknowledged frame when it was in flight, and those that did not arrive.
     fn take(&mut self, frame: u32, now: Instant) -> (Option<Sent>, Vec<Sent>) {
         let mut missed = Vec::new();
         while let Some(sent) = self
@@ -213,8 +179,6 @@ impl Seat {
         (acked, missed)
     }
 
-    /// The viewer did not get some frames. Unless a later one puts it in step again, its picture
-    /// falls, and a missed keyframe leaves it with nothing to decode from.
     fn missed(&mut self, key: bool, in_step: bool, now: Instant) {
         if in_step {
             return;
@@ -228,7 +192,6 @@ impl Seat {
     }
 
     fn measure(&mut self, sent: &Sent, steers: bool, now: Instant) {
-        // Exclude keyframes and anchors from RTT tracking; their size inflates transit time.
         if sent.kind == FrameKind::Delta {
             let round = now.duration_since(sent.at);
             self.window_least = Some(self.window_least.map_or(round, |least| least.min(round)));
@@ -242,7 +205,6 @@ impl Seat {
         if steers {
             self.queue = Some(lateness);
         }
-        // Only sample link throughput when queuing indicates the link is saturated.
         if lateness > QUEUE_LIMIT {
             let micros = now.duration_since(sent.heard_at).as_micros();
             let bits = u128::from(self.taken - sent.taken) * 8;
@@ -271,9 +233,6 @@ impl Seat {
 }
 
 impl Sent {
-    /// Whether the frame puts a viewer in step again after it missed frames: a keyframe always,
-    /// an anchor only when no keyframe was missed, since anchors refer to marks on frames after
-    /// the last keyframe.
     fn puts_in_step(&self, key_missed: bool) -> bool {
         match self.kind {
             FrameKind::Key => true,
@@ -283,18 +242,15 @@ impl Sent {
     }
 }
 
-/// Whether frame `earlier` comes before or is `later`, past the 32-bit wrap.
 fn precedes(earlier: u32, later: u32) -> bool {
     later.wrapping_sub(earlier) < u32::MAX / 2
 }
 
-/// Serialization time for `bytes` at `bitrate` bits per second.
 fn crossing(bytes: usize, bitrate: u32) -> Duration {
     let bits = u64::try_from(bytes).unwrap_or(u64::MAX).saturating_mul(8);
     Duration::from_micros(bits.saturating_mul(1_000_000) / u64::from(bitrate.max(1)))
 }
 
-/// Tracks which viewers have not yet acknowledged a marked reference frame.
 struct MarkedFrame {
     id: u32,
     mark: u64,
@@ -314,16 +270,10 @@ pub struct Delivery {
     pub ask: Option<Ask>,
 }
 
-/// Per-window congestion control and frame gating for a shared encoder.
-///
-/// Viewers ack received frames; a viewer that falls behind skips frames until the next keyframe
-/// or recovery anchor to avoid latency buildup. Bitrate tracks the viewer in control so passive
-/// viewers do not degrade quality for the active user.
 pub struct Flow {
     seats: HashMap<String, Seat>,
     marks: VecDeque<MarkedFrame>,
     held: Vec<u64>,
-    /// True once the encoder marks frames after the last keyframe, so that anchors can repair.
     anchors: bool,
     bitrate: u32,
     steered_at: Option<Instant>,
@@ -433,8 +383,6 @@ impl Flow {
         delivery
     }
 
-    /// Records a frame sent to `viewer` that will not arrive: dropped before delivery, or given up
-    /// by the transport. It may be any frame in flight.
     pub fn lost(&mut self, viewer: &str, id: u32, now: Instant) {
         let Some(seat) = self.seats.get_mut(viewer) else {
             return;
@@ -449,9 +397,6 @@ impl Flow {
         self.miss(viewer, &[missed], None, at, now);
     }
 
-    /// Acts on frames that `viewer` did not get, oldest first: its picture falls unless `acked`
-    /// or a frame in flight from position `later` on puts it in step again, and marks on frames
-    /// that it cannot decode go, since anchors may refer only to marks that every viewer holds.
     fn miss(
         &mut self,
         viewer: &str,
@@ -490,8 +435,6 @@ impl Flow {
         self.ask(now, queued)
     }
 
-    /// Takes the bitrate that the transport carries to a viewer, which then steers the bitrate
-    /// instead of the delay of its acknowledgements; 0 returns the viewer to those.
     pub fn rate(&mut self, viewer: &str, bitrate: u64) {
         if let Some(seat) = self.seats.get_mut(viewer) {
             seat.transported = (bitrate > 0).then(|| u32::try_from(bitrate).unwrap_or(u32::MAX));
@@ -502,9 +445,6 @@ impl Flow {
         self.keyframe_at = Some(now);
     }
 
-    /// Decides whether to request a keyframe or recovery anchor for caught-up viewers.
-    ///
-    /// Also called on timer ticks so recovery proceeds on static pages with no incoming frames.
     pub fn ask(&mut self, now: Instant, queued: impl Fn(&str) -> usize) -> Option<Ask> {
         let anchors = self.anchors;
         let costs_others = self.seats.values().any(|seat| seat.holds == Holds::Stream);
@@ -553,7 +493,6 @@ impl Flow {
         self.settle();
     }
 
-    /// Drains reference marks acknowledged by all viewers since the last call.
     pub fn held(&mut self) -> Vec<u64> {
         std::mem::take(&mut self.held)
     }
@@ -573,11 +512,6 @@ impl Flow {
         gone
     }
 
-    /// Names each viewer to tell now that nothing changed: one that holds the stream, has
-    /// acknowledged each frame that it was sent, got neither a frame nor this word for
-    /// `UNCHANGED_EVERY`, and has nothing waiting on its way. A viewer with a frame in flight or a
-    /// gap hears nothing, since its picture is not the newest. A host that stood still names
-    /// nobody at first, since frames may wait for it to handle them.
     pub fn unchanged(&mut self, now: Instant, queued: impl Fn(&str) -> usize) -> Vec<String> {
         let stood_still = self
             .unchanged_at
@@ -621,9 +555,6 @@ impl Flow {
         });
     }
 
-    /// Adjusts bitrate toward the controlling viewer's link (or all remote viewers if none has
-    /// control), capping it below measured saturated throughput. Only frames sent after the last
-    /// cut count toward the queuing delay, since a cut shows only in those frames.
     pub fn steer(&mut self, control: Option<&str>, now: Instant) -> Option<u32> {
         if self
             .steered_at
@@ -1073,8 +1004,6 @@ mod tests {
         assert_eq!(flow.ask(after(now, 1000), none), Some(Ask::Keyframe));
     }
 
-    /// A viewer whose device is slow to acknowledge frames that arrived stays late, so it skips
-    /// frames as before, and gets no repair while it is late.
     #[test]
     fn a_viewer_slow_to_acknowledge_frames_that_arrived_is_skipped_and_gets_no_repair_meanwhile() {
         let now = Instant::now();

@@ -23,7 +23,6 @@ export interface Sheet {
   links: { ranges: string; to: LinkTarget }[];
 }
 
-/** Frozen pane bounds: `rows` rows starting at `top` and `columns` columns starting at `left`. */
 export interface Frozen {
   top: number;
   left: number;
@@ -136,7 +135,6 @@ export type Change =
       kind: "size";
       sheet: string;
       widths?: Record<string, number>;
-      /** null resets the row to auto-fit its content. */
       heights?: Record<string, number | null>;
     }
   | { kind: "merges"; sheet: string; add?: Merge[]; remove?: Merge[] }
@@ -166,10 +164,6 @@ export function moveLine(line: number, at: number, count: number): number | null
   return line < at - count ? null : line + count;
 }
 
-/**
- * Shifts frozen pane counts when rows or columns are inserted or removed before the split point,
- * clamping to at least 1 frozen line on deletion to match Univer and the document server.
- */
 export function moveFrozen(frozen: Frozen, kind: Line, at: number, count: number): Frozen {
   const [start, lines] =
     kind === "rows" ? (["top", "rows"] as const) : (["left", "columns"] as const);
@@ -232,13 +226,8 @@ export function moveChange(
   return change;
 }
 
-/**
- * Filters queued changes in order against a reloaded workbook's sheets (tracking sheets added or
- * removed by the queue itself) and rejects removing the last remaining sheet.
- */
 export class SheetFitting {
   private readonly held: Set<string>;
-  /** True if any edit was dropped because its sheet is gone or was the last remaining sheet. */
   lost = false;
 
   constructor(sheets: Iterable<string>) {

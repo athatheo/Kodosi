@@ -10,10 +10,8 @@ import kotlinx.coroutines.flow.StateFlow
 
 data class Preferences(
     val appearance: String = "system",
-    /** The font of the app's own text: "system", or "kodosi" for Kodosi NF. */
     val appFont: String = "system",
     val epaper: String = "automatic",
-    /** On a BOOX, its screen draws the pencil's strokes in My notes itself. */
     val booxFastPen: Boolean = false,
     val textSize: Int = 0,
     val keepScreenOn: Boolean = false,
@@ -24,7 +22,6 @@ data class Preferences(
     val closedCanvas: Set<String> = emptySet(),
     val notifications: Boolean = true,
     val summaryFirst: Boolean = false,
-    /** The keys of a narrow window's bar after Sessions, as [BarLayout] reads them. */
     val barLayout: String = BarLayout().saved
 ) {
     fun closedCanvasParts(session: String, canvas: Canvas?): Set<String> =

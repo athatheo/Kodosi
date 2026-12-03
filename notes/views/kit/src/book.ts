@@ -1,5 +1,3 @@
-// This view's copy of the notebook, and the exchange of edits with the device's notebook.
-
 import {
   type Body,
   type Ink,
@@ -12,7 +10,6 @@ import {
 import { mondayOf } from "./dates";
 
 const QUIET = 250;
-/** How long a message may go unanswered before it is sent again. The notebook is on this device, so answers are quick. */
 const PATIENCE = 4000;
 
 type Edit = Extract<ToNotes, { type: "edit" }>;
@@ -22,23 +19,17 @@ interface Draft {
   ink: Readonly<Record<string, Ink>>;
   drew: boolean;
   dirty: boolean;
-  /** The edit in flight, which has no answer yet. */
   flown: Edit | undefined;
-  /** The text the last edit sent, set when the notebook merged that edit and the person kept typing. */
   was: string | undefined;
   timer: ReturnType<typeof setTimeout> | undefined;
   patience: ReturnType<typeof setTimeout> | undefined;
 }
 
 interface Hooks {
-  /** The notebook arrived, or its page list or suggestions changed. */
   listed(): void;
-  /** A leaf's content differs from what this view last showed. */
   changed(leaf: string): void;
-  /** A requested week's days arrived. */
   arrived(monday: string): void;
   full(leaf: string): void;
-  /** The person's other devices became full, or have room again. */
   room(): void;
 }
 
@@ -50,7 +41,6 @@ function same(one: Body | undefined, other: Body): boolean {
 
 const utf8 = new TextEncoder();
 
-/** Whether the notebook takes a message this long. A UTF-16 unit is at most three bytes of UTF-8. */
 function fits(message: ToNotes): boolean {
   const json = JSON.stringify(message);
   return json.length * 3 <= MOST_FRAME_BYTES || utf8.encode(json).length <= MOST_FRAME_BYTES;
@@ -61,13 +51,11 @@ export class Book {
   pages: PageEntry[] = [];
   suggestions: string[] = [];
   ready = false;
-  /** The person's other devices have no room for more of the notebook. */
   full = false;
   private pagesRev = 1;
   private seq = 0;
   private readonly leaves = new Map<string, { rev: number; body: Body }>();
   private readonly drafts = new Map<string, Draft>();
-  /** Requested weeks, and whether their days have arrived. */
   private readonly weeks = new Map<string, boolean>();
   private thisWeek = "";
   private asking: ReturnType<typeof setInterval> | undefined;
@@ -80,7 +68,6 @@ export class Book {
     this.hooks = hooks;
   }
 
-  /** Requests the current notebook. Until it arrives, no leaf counts as loaded. */
   open(today: string): void {
     this.ready = false;
     this.thisWeek = mondayOf(today);
@@ -91,7 +78,6 @@ export class Book {
     this.asking = setInterval(() => this.askAgain(today), PATIENCE);
   }
 
-  /** Repeats what the notebook has not answered: it answers nothing until the account is ready. */
   private askAgain(today: string): void {
     if (!this.ready) {
       this.post({ type: "open", view: this.view, today });
@@ -102,7 +88,6 @@ export class Book {
     }
   }
 
-  /** Sends everything unsent and forgets what was loaded; the next `open` fetches it again. */
   close(): void {
     clearInterval(this.asking);
     for (const [leaf, draft] of this.drafts) {
@@ -121,27 +106,20 @@ export class Book {
     return this.leaves.get(leaf)?.body ?? BLANK;
   }
 
-  /** Whether the leaf is loaded. Editing an unloaded leaf would overwrite what the notebook holds. */
   has(leaf: string): boolean {
     if (!this.ready) return false;
     return leaf.startsWith("day:") ? this.weeks.get(mondayOf(leaf.slice(4))) === true : true;
   }
 
-  /** Requests a week's days, once per `open`. */
   week(monday: string): void {
     if (this.weeks.has(monday)) return;
     this.weeks.set(monday, false);
     this.post({ type: "week", view: this.view, monday });
   }
 
-  /**
-   * Takes what the person wrote on a leaf, and says whether it did. A leaf that would no longer go to the notebook in
-   * one message keeps what it had.
-   */
   edited(leaf: string, text: string, ink: Readonly<Record<string, Ink>>, drew: boolean): boolean {
     const known = this.drafts.get(leaf);
     const drawn = (known?.drew ?? false) || drew;
-    // The edit may go out with the text of the edit before it, and with numbers that grow meanwhile.
     const was = known?.flown?.text ?? known?.was;
     const longest: Edit = {
       type: "edit",
@@ -171,10 +149,6 @@ export class Book {
     return true;
   }
 
-  /**
-   * Sends a leaf's pending edit. Only one edit per leaf is in flight, so each builds on the reply to the last.
-   * `now` sends without waiting for that reply, for a view that is about to go away.
-   */
   flush(leaf: string, now = false): void {
     const draft = this.drafts.get(leaf);
     if (!draft?.dirty || (draft.flown && !now)) return;
@@ -187,7 +161,6 @@ export class Book {
       leaf,
       seq: this.seq,
       base: this.leaves.get(leaf)?.rev ?? 1,
-      // The notebook cannot read half of a character pair, which a deletion can leave behind.
       text: draft.text.toWellFormed(),
       ...(was === undefined ? {} : { was }),
       ...(draft.drew ? { ink: { ...draft.ink } } : {}),
@@ -204,16 +177,11 @@ export class Book {
     this.post(edit);
   }
 
-  /**
-   * Sends a leaf's edit again when its answer never came, so one lost message cannot stop the leaf from saving.
-   * The edit goes unchanged: the notebook may have applied it already, and then it answers the same again.
-   */
   private again(leaf: string): void {
     const edit = this.drafts.get(leaf)?.flown;
     if (edit) this.send(leaf, edit);
   }
 
-  /** Replaces the page list, and says whether it did: before the notebook has arrived there is no list to change. */
   list(pages: PageEntry[]): boolean {
     if (!this.ready) return false;
     this.keepPages(pages);
@@ -221,7 +189,6 @@ export class Book {
     return true;
   }
 
-  /** Takes a new page list and drops what was loaded or unsent for pages that left it. */
   private keepPages(pages: PageEntry[]): void {
     this.pages = pages;
     const kept = new Set(pages.map((page) => `page:${page.id}`));
@@ -250,7 +217,6 @@ export class Book {
           if (!this.drafts.has(leaf) && !message.leaves.some((state) => state.leaf === leaf))
             this.leaves.delete(leaf);
         }
-        // This answer replaced everything that was loaded, so the other weeks are requested again.
         for (const monday of this.weeks.keys()) {
           if (monday === this.thisWeek) continue;
           this.weeks.set(monday, false);
@@ -263,7 +229,6 @@ export class Book {
         this.hooks.listed();
         break;
       case "week":
-        // An answer to a request from before the last `open` may be older than what the notebook holds now.
         if (!this.ready || this.weeks.get(message.monday) !== false) break;
         this.weeks.set(message.monday, true);
         this.keep(message.leaves);
@@ -272,7 +237,6 @@ export class Book {
       case "leaf": {
         const draft = this.drafts.get(message.leaf);
         if ((this.leaves.get(message.leaf)?.rev ?? 0) >= message.rev) break;
-        // While the person is typing, the next edit merges with this change and its reply carries the result.
         if (draft?.dirty || draft?.flown) break;
         this.leaves.set(message.leaf, { rev: message.rev, body: message.body });
         this.hooks.changed(message.leaf);

@@ -15,7 +15,6 @@ from pathlib import Path
 from worktree import shared_root
 
 ROOT = Path(__file__).resolve().parents[1]
-# What an interrupted install or build leaves behind. None of them runs for a day.
 LEFTOVER = re.compile(r"\.stage[.-]|^\.fetch-|\.tmp\.\d+$")
 LEFTOVER_AGE = 24 * 60 * 60
 
@@ -28,7 +27,6 @@ def directory_bytes(path: Path) -> int:
                 status = entry.stat()
             except OSError:
                 continue
-            # Xcode's compilation cache keeps sparse files, so count the blocks that a file holds.
             blocks = getattr(status, "st_blocks", None)
             total += status.st_size if blocks is None else blocks * 512
     return total
@@ -44,7 +42,6 @@ def format_size(size: int) -> str:
 
 
 def checkouts(root: Path) -> list[Path]:
-    """The main checkout and its linked worktrees: each can pin other versions."""
     listed = subprocess.run(
         ["git", "-C", str(root), "worktree", "list", "--porcelain"], check=False, capture_output=True, text=True
     ).stdout
@@ -89,7 +86,6 @@ def pinned_cargo_tools(root: Path) -> set[str]:
             for line in justfile.read_text(encoding="utf-8").splitlines():
                 if pin := re.fullmatch(r'(cargo_\w+)_version := "(.+)"', line):
                     tools.add(f"{pin[1].replace('_', '-')}-{pin[2]}")
-                # A checkout from before the version folders runs its tools from one shared bin.
                 elif line.startswith("cargo_tools_bin := "):
                     tools.add("bin")
     return tools
@@ -155,7 +151,6 @@ def main() -> None:
                     workspace = plistlib.loads(plist.read_bytes()).get("WorkspacePath")
                 except (OSError, plistlib.InvalidFileException):
                     continue
-                # The project file is generated, so the folder that holds it tells if the checkout exists.
                 if isinstance(workspace, str) and not Path(workspace).parent.exists():
                     reclaimed += prune_path(entry, f"workspace gone ({workspace})", arguments.dry_run)
             for shared_name in ("ModuleCache.noindex", "CompilationCache.noindex"):

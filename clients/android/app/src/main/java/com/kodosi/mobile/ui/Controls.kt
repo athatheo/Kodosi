@@ -89,7 +89,6 @@ fun KodosiButton(
     }
 }
 
-// When down is true, the button stays visually pressed and non-clickable while pending.
 @Composable
 fun KodosiButton(
     onClick: () -> Unit,

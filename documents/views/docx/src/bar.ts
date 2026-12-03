@@ -151,7 +151,6 @@ const EFFECTS: readonly MarkKey[] = [
   { name: "superscript", label: say("Superscript"), icon: Superscript },
   { name: "subscript", label: say("Subscript"), icon: Subscript },
 ];
-// OOXML line spacing units (240ths of a single line).
 const LINES = [240, 276, 360, 480];
 const SPACINGS: readonly Choice<string>[] = LINES.map((line) => ({
   value: String(line),
@@ -178,7 +177,6 @@ function marksWell(editor: Editor, legend: string, marks: readonly MarkKey[]) {
   return { element: well.element, refresh };
 }
 
-// OOXML stores built-in style names in lowercase; display them capitalized.
 function nameOf(name: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }

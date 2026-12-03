@@ -1,8 +1,3 @@
-//! Video encoders, chosen at run time from what the computer has: `VideoToolbox` on the Mac,
-//! VA-API on Linux graphics that encode H.264, `OpenH264` elsewhere. Each encoder codes new
-//! pictures at the stream's pace and sharpens a still picture on its own with passes that encode
-//! it again. On Linux, VA-API also takes the compositor's frames where they are, on the GPU.
-
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -23,24 +18,13 @@ mod vaapi;
 #[cfg(target_os = "macos")]
 mod videotoolbox;
 
-/// The highest pace, which the capture keeps and which decoders are told to expect.
 const FRAME_RATE: u32 = Pace::Acting.frame_rate();
-/// Delay before the last picture is encoded again after the encoder or its consumer dropped one,
-/// so viewers still get the latest state when the source goes idle.
 const RETRY: Duration = Duration::from_millis(100);
 
-/// Delay before the next try after the consumer refused `refusals` frames in a row. A consumer
-/// that stays full, as on a busy computer, gets fewer of the keyframes it cannot take.
 fn retry_after(refusals: u32) -> Duration {
     RETRY * 2_u32.pow(refusals.clamp(1, 4) - 1)
 }
 
-/// Whether a new picture may be coded now, `last` being when the last new one was, or else when
-/// the one that waits is due. A capture keeps the highest pace, and its pictures come up to half
-/// of its frame time early or late: one that little early passes at once, and one that came
-/// sooner waits until that little after its frame time, so that a newer picture replaces it
-/// first. At a lower pace, every second picture of the capture passes as it comes, never every
-/// third.
 fn due(pace: Pace, last: Option<Instant>, now: Instant) -> Result<(), Instant> {
     let Some(last) = last else {
         return Ok(());
@@ -50,54 +34,40 @@ fn due(pace: Pace, last: Option<Instant>, now: Instant) -> Result<(), Instant> {
     (now + slack >= frame).ok_or(frame + slack)
 }
 
-/// Where an encoder sends its frames.
 pub trait Output: Send + Sync + 'static {
-    /// Returns false when the frame could not be queued, so the encoder sends a keyframe next.
     fn frame(&self, frame: Encoded) -> bool;
     fn failed(&self, problem: String);
-    /// The encoder lost the newest picture, which only the GPU held, and needs it again as
-    /// pixels: encoding moved from the GPU to software.
     fn redraw(&self) {}
 }
 
 #[derive(Clone, Copy)]
 pub enum Picture<'a> {
-    /// BGRA rows without padding.
     Pixels {
         bgra: &'a [u8],
         width: usize,
         height: usize,
     },
-    /// A BGRA `IOSurfaceRef` that stays valid only during the call.
     #[cfg(target_os = "macos")]
     Surface(*mut std::ffi::c_void),
-    /// A `CVPixelBufferRef` in BT.709 video-range NV12 (`420v`), which the encoder takes as it is
-    /// and holds until it has encoded it.
     #[cfg(target_os = "macos")]
     Nv12(*mut std::ffi::c_void),
 }
 
-/// A frame of four bytes a pixel in one plane of a GPU's memory, as a compositor lends it.
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy)]
 pub struct Dmabuf<'a> {
     pub fd: std::os::fd::BorrowedFd<'a>,
     pub width: u32,
     pub height: u32,
-    /// Where the frame starts in the buffer and the length of its rows, in bytes.
     pub offset: u32,
     pub pitch: u32,
-    /// How the pixels lie in memory, as DRM names it.
     pub modifier: u64,
-    /// Red comes before blue.
     pub red_first: bool,
 }
 
-/// What the GPU's encoder made of a `Dmabuf`, for as long as the buffer lives.
 #[cfg(target_os = "linux")]
 pub struct Imported(vaapi::Surface);
 
-/// A part of a frame, in its pixels.
 #[cfg(target_os = "linux")]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Crop {
@@ -119,27 +89,20 @@ pub struct Encoder(Backend);
 enum Backend {
     #[cfg(target_os = "macos")]
     VideoToolbox(videotoolbox::Encoder),
-    /// VA-API or `OpenH264`, both of which repair only with keyframes. `OpenH264` encodes only
-    /// H.264, and its long-term references need camera mode, which halves the quality of
-    /// scrolled text.
     #[cfg(not(target_os = "macos"))]
     Pixels {
         encoder: pixels::Encoder,
-        /// The GPU's way in for frames that stay on it, when VA-API encodes.
         #[cfg(target_os = "linux")]
         importer: Option<vaapi::Importer>,
     },
 }
 
-/// The largest picture, long side by short side, that graphics encode in real time.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 const LARGEST_ON_GRAPHICS: (u32, u32) = (4096, 2304);
-/// The largest picture that the processor encodes in real time without taking over the computer.
 #[cfg(not(target_os = "macos"))]
 const LARGEST_ON_PROCESSOR: (u32, u32) = (1920, 1080);
 
 impl Encoder {
-    /// The largest picture, long side by short side, that this computer encodes in real time.
     pub fn largest() -> (u32, u32) {
         #[cfg(target_os = "macos")]
         return LARGEST_ON_GRAPHICS;
@@ -153,7 +116,6 @@ impl Encoder {
         return LARGEST_ON_PROCESSOR;
     }
 
-    /// Codecs this computer encodes in real time.
     pub fn encodable() -> Vec<Codec> {
         #[cfg(target_os = "macos")]
         return videotoolbox::encodable();
@@ -188,7 +150,6 @@ impl Encoder {
         });
     }
 
-    /// An encoder that makes each picture a sharp keyframe, for stills that stand alone.
     #[cfg(target_os = "macos")]
     pub fn stills(format: Format, output: Arc<dyn Output>) -> Self {
         Self(Backend::VideoToolbox(videotoolbox::Encoder::stills(
@@ -196,8 +157,6 @@ impl Encoder {
         )))
     }
 
-    /// Encodes a picture of `region` of the source, or of all of it, of which `changed` is the
-    /// share that differs from the last picture.
     pub fn encode(&mut self, picture: Picture<'_>, region: Option<Region>, changed: f64) {
         match &mut self.0 {
             #[cfg(target_os = "macos")]
@@ -207,7 +166,6 @@ impl Encoder {
         }
     }
 
-    /// Whether the encoder takes frames that stay on the GPU.
     #[cfg(target_os = "linux")]
     pub fn imports(&self) -> bool {
         match &self.0 {
@@ -219,7 +177,6 @@ impl Encoder {
         }
     }
 
-    /// The GPU's surface of a buffer, or `None` when the GPU cannot read it.
     #[cfg(target_os = "linux")]
     pub fn import(&self, buffer: &Dmabuf<'_>) -> Option<Imported> {
         let Backend::Pixels {
@@ -232,9 +189,6 @@ impl Encoder {
         importer.import(buffer).map(Imported)
     }
 
-    /// Encodes `crop` of an imported frame, scaled to `size`, as a picture of `region` of the
-    /// source, or of all of it. The GPU has read the frame when this returns, so its buffer may
-    /// change then. False when the GPU could not, and the frames should come as pixels.
     #[cfg(target_os = "linux")]
     pub fn encode_imported(
         &mut self,
@@ -263,8 +217,6 @@ impl Encoder {
         }
     }
 
-    /// Asks for an anchor that references only marks every viewer holds, or a keyframe when
-    /// the stream has no anchors.
     pub fn recover(&mut self) {
         match &mut self.0 {
             #[cfg(target_os = "macos")]
@@ -274,7 +226,6 @@ impl Encoder {
         }
     }
 
-    /// Marks every viewer acknowledged, which the next anchor may reference.
     pub fn held(&mut self, marks: &[u64]) {
         match &mut self.0 {
             #[cfg(target_os = "macos")]
@@ -304,7 +255,6 @@ impl Encoder {
         }
     }
 
-    /// Restarts the encoder with the new format; the next frame is a keyframe.
     pub fn set_format(&mut self, format: Format) {
         match &mut self.0 {
             #[cfg(target_os = "macos")]

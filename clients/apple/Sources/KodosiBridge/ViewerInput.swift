@@ -1,6 +1,3 @@
-/// What a viewer does with its pointer and keys on a stream that it watches: the shared browser,
-/// whose coordinates are page CSS pixels, or a computer's screen, whose coordinates are the points
-/// of the shown display or window.
 public enum ViewerInput: Encodable, Equatable, Sendable {
     public enum MouseEvent: String, Encodable, Sendable {
         case mousePressed = "press", mouseReleased = "release", mouseMoved = "move", mouseWheel = "wheel"
@@ -43,8 +40,6 @@ public enum ViewerInput: Encodable, Equatable, Sendable {
         return false
     }
 
-    /// Hovering, letting go and lifting a key follow what the viewer did before, so only the rest
-    /// acts, which takes a screen's capture over.
     var acts: Bool {
         switch self {
         case .mouse(.mouseMoved, _, _, _, _, _, _, _), .mouse(.mouseReleased, _, _, _, _, _, _, _), .key(.keyUp, _, _, _, _, _): false

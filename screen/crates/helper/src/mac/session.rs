@@ -1,6 +1,3 @@
-//! The link to the host: what it asks of the capture, the input that it passes on, and what the
-//! helper tells it back.
-
 use std::{sync::Arc, time::Duration};
 
 use bytes::Bytes;
@@ -40,40 +37,25 @@ use super::{
 };
 use crate::common::lets_go;
 
-/// Messages on their way to the host: frames, the pointer and what the helper says.
 pub(super) const MESSAGES: usize = 64;
-/// How often the helper looks again at the screens, the windows and its permissions.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
-/// How long a raised window takes to come to the front, before the click that follows.
 const RAISING: Duration = Duration::from_millis(50);
-/// How often the helper looks whether something was copied, while the screen is captured.
 const COPIES_EVERY: Duration = Duration::from_millis(500);
-/// The host hands over the link once Launch Services says that the helper opened.
 const HANDOVER_LIMIT: Duration = Duration::from_secs(15);
-/// Kodosi Screen's bundle, which after the team names the keychain group of its signature.
 const BUNDLE: &str = "com.kodosi.screen";
-/// Kodosi's app offers its vouch before it sends the click on to the host, so it answers at once.
 const VOUCH_LIMIT: Duration = Duration::from_secs(5);
 
 pub(super) enum Event {
-    /// The person at the computer stopped the sharing.
     Stopped,
-    /// The capture or its encoder failed.
     Failed(String),
-    /// Text that someone copied on the computer.
     Copied(String),
-    /// The screen locked or unlocked, the displays slept or woke, or the account on the display
-    /// changed.
     Changed,
-    /// The person at the computer answered alert `alert`, or it could not show.
     Answered {
         alert: u64,
         answer: Result<bool, String>,
     },
 }
 
-/// Takes the link from the host and serves it until the link closes, or quits before it says
-/// anything when another program handed the link over.
 pub(super) fn serve(
     link: &str,
     token: String,
@@ -132,20 +114,16 @@ struct Session {
     say: mpsc::Sender<Bytes>,
     events: mpsc::UnboundedSender<Event>,
     gate: Gate,
-    /// The team that signed this program, whose app vouches for the person's clicks.
     signer: Signer,
-    /// Where a Kodosi Screen of a team keeps the accounts that the person allowed.
     answers: Option<Answers>,
     access: Access,
     away: Option<Away>,
-    /// The display slept at the last look, which woke it while someone watched.
     slept: bool,
     watched: bool,
     power: Power,
     content: Option<Content>,
     sources: Sources,
     capture: Option<Capture>,
-    /// The encoder, from the first capture until the host stops it.
     frames: Option<Arc<Frames>>,
     hands: Hands,
     clipboard: Clipboard,
@@ -217,7 +195,6 @@ impl Session {
         self.stop().await;
     }
 
-    /// Returns false when the host wants the helper to quit.
     async fn hear(&mut self, said: ToHelper) -> bool {
         if !self.gate.admits(&said) {
             return true;
@@ -259,7 +236,6 @@ impl Session {
                 let first = notice.is_some() && !self.watched;
                 self.watched = notice.is_some();
                 app::notice(notice);
-                // Opening the screen wakes its display.
                 if first {
                     self.slept = false;
                     self.look().await;
@@ -326,8 +302,6 @@ impl Session {
         }
     }
 
-    /// Keeps the account right after the person allowed it in this program's alert, and answers
-    /// each ask that waited for it. Without a keeping the answer is no, as the host learns why.
     async fn answer(&mut self, shown: u64, answer: Result<bool, String>) {
         let Some(key) = self.gate.standing(shown) else {
             return;
@@ -352,9 +326,7 @@ impl Session {
         }
     }
 
-    /// Off means nobody: every account that the person allowed needs their answer again.
     async fn forget(&mut self) {
-        // The keychain refuses only a helper that cannot read the answers either.
         if let Some(answers) = &self.answers {
             drop(answers.forget());
         }
@@ -413,7 +385,6 @@ impl Session {
         self.frames = None;
     }
 
-    /// Stops the capture after it failed; the host asks again, maybe for another source.
     async fn fail(&mut self, problem: String) {
         self.stop().await;
         self.tell(FromHelper::Failed { problem }).await;
@@ -447,8 +418,6 @@ impl Session {
         }
     }
 
-    /// Reads what was copied on the computer, which may wait for the person at the computer to
-    /// allow it.
     fn copies(&mut self) {
         if !self.clipboard.changed() {
             return;
@@ -487,8 +456,6 @@ impl Session {
         self.hands.play(input, bounds);
     }
 
-    /// Tells the host what changed, the sources before the screen comes back, so that it
-    /// captures what is there now.
     async fn look(&mut self) {
         self.check_access().await;
         let away = self.away_now();
@@ -510,7 +477,6 @@ impl Session {
         }
     }
 
-    /// A display that sleeps while someone watches wakes, and is away only when it sleeps on.
     fn away_now(&mut self) -> Option<Away> {
         if let Some(away) = power::session_away() {
             self.slept = false;
@@ -537,7 +503,6 @@ impl Session {
     }
 }
 
-/// Windows come front to back, so bringing one forward changes their order but not the sources.
 fn same(sources: &Sources, known: &Sources) -> bool {
     let by_id = |sources: &Sources| {
         let mut windows = sources.windows.clone();

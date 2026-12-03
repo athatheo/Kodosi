@@ -14,10 +14,7 @@ namespace {
 using namespace std::chrono_literals;
 
 constexpr wchar_t windowClass[] = L"KodosiPresence";
-// GUID_SESSION_DISPLAY_STATUS (session display on, off, or dimmed).
 constexpr GUID sessionDisplayStatus { 0x2b84c20e, 0xad23, 0x4ddf, { 0x93, 0xdb, 0x05, 0xff, 0xbd, 0x7e, 0xfc, 0xa5 } };
-// Windows exposes last-input time via polling rather than events. Poll every 10s while idle so
-// new input is detected well within the server's 30s push-notification delay.
 constexpr std::chrono::milliseconds readWhileQuiet = 10s;
 
 LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM parameter, LPARAM detail)

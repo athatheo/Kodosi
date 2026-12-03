@@ -6,7 +6,6 @@ struct ComputerRoute: Hashable {
     let deviceId: String
 }
 
-/// One computer of the person: how it wakes, when it stays awake, and what to do with it.
 struct ComputerDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme

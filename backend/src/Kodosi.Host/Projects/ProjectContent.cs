@@ -272,7 +272,7 @@ public sealed partial class ProjectService
     private sealed record PreparedKeys(byte[] Body, byte[] Signature, KeyStateBody State);
     private sealed record SealedBody(string Nonce, string Ciphertext);
     private sealed record RecipientBody(Guid UserId, string DeviceId, string KemCiphertext, SealedBody Sealed);
-    // Wire format keeps "roomId" because clients sign these JSON bodies and hash prior key states.
+    // Clients sign these JSON bodies and hash prior key states, so renaming "roomId" breaks both.
     private sealed record KeyStateBody([property: JsonPropertyName("roomId")] Guid ProjectId, Guid OwnerUserId, Guid AuthorId, string DeviceId,
         long Version, long Epoch, long CreatedAtMs, string PreviousHash, Dictionary<Guid, JsonElement> Members,
         RecipientBody[] Recipients, SealedBody? PreviousKey);

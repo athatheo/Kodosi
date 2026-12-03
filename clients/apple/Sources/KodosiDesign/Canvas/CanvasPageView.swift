@@ -20,9 +20,6 @@ public struct CanvasAsk {
     }
 }
 
-/// Displays an HTML canvas page in a sandboxed WebView with no network, file, or persistent
-/// storage access. Each view owns its own `CanvasFrame` because a `WebPage` cannot be shown in
-/// two views simultaneously.
 public struct CanvasPageView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.theme) private var theme
@@ -85,8 +82,6 @@ public struct CanvasPageView: View {
         .animation(theme.motion.snappy, value: frame.selection)
     }
 
-    /// Places the action pill above the selection on macOS and below it on iOS to avoid the
-    /// system edit menu.
     private static func place(of words: CGRect) -> CGFloat {
         #if os(iOS)
             words.maxY + 26
@@ -148,7 +143,6 @@ final class CanvasFrame {
     nonisolated static let scheme = "kodosi-canvas"
     nonisolated static let policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; "
         + "font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'"
-    /// Isolated `WKContentWorld` for Kodosi's injected scripts, unreachable from page JavaScript.
     nonisolated static let world = "kodosi"
     nonisolated static let watch = """
     (() => {
@@ -199,8 +193,6 @@ final class CanvasFrame {
         }
     }
 
-    /// WebKit retains `WKUserContentController` and its script message handlers past `WebPage`
-    /// teardown unless explicitly removed.
     isolated deinit {
         scripts.removeAllScriptMessageHandlers()
     }
@@ -246,10 +238,7 @@ private final class SelectionWatcher: NSObject, WKScriptMessageHandler {
     }
 }
 
-/// Prevents untrusted page scripts from programmatically opening external links. WebKit does not
-/// distinguish script-triggered clicks in navigation delegates, so we record `event.isTrusted`
-/// user gestures (excluding Escape) in an isolated content world and allow at most one link
-/// navigation per gesture within `gestureLasts`.
+/// Navigation delegates see script clicks as user clicks, so links need a trusted gesture.
 @MainActor
 final class CanvasLinks: NSObject, WKScriptMessageHandler {
     private static let gestures = """

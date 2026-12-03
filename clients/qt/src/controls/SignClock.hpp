@@ -9,8 +9,6 @@
 
 namespace kodosi {
 
-// Shared tick clock for looping indicators so they repaint together on a single frame with no
-// intermediate draws. Software-rendered windows tick less often to reduce full-frame CPU cost.
 class SignClock final {
 public:
     static constexpr std::chrono::milliseconds step { 75 };
@@ -22,7 +20,6 @@ public:
     [[nodiscard]] static std::int64_t now();
 };
 
-// Normalized [0, 1) loop progress driven by SignClock since running started.
 class SignPhase : public QObject {
     Q_OBJECT
     QML_ELEMENT

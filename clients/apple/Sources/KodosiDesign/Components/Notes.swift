@@ -17,7 +17,6 @@ public struct ProgressCaption: View {
     }
 }
 
-/// A file on its way to `computer`: a pasted picture without a `name`, or a file with one.
 public struct FileNotice: View {
     @Environment(\.theme) private var theme
     #if os(iOS)
@@ -126,7 +125,6 @@ public struct ErrorNote: View {
     }
 }
 
-/// Names a project member whose terminals wait for a friendship, with the step that gets them.
 public struct FriendOnlyNote: View {
     @Environment(\.theme) private var theme
     public let name: String
@@ -243,7 +241,6 @@ public struct EmptyState<Art: View, Actions: View>: View {
         self.actions = actions
     }
 
-    /// An empty state whose message comes in words that are already translated.
     public init(
         title: LocalizedStringKey,
         note: String,

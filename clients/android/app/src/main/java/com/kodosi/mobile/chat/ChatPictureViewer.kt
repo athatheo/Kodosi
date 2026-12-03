@@ -109,30 +109,20 @@ import kotlinx.coroutines.withContext
 private const val TAP_ZOOM = 2.5f
 private const val MOST_ZOOM = 4f
 
-/** A picture shows at most this many times its own size before a person zooms it. */
 private const val MOST_GROWTH = 2f
 
-/** The share of the viewer's height that a picture goes down by before letting it go closes the viewer. */
 private const val FALL_CLOSES = 0.15f
 private val FLING_CLOSES = 900.dp
 
-/** How much of an upward drag the picture follows. */
 private const val RESISTED = 0.25f
 
-/** The room that the keys take above the picture, and the words that the agent said that it shows under it. */
 private val KEYS_ROOM = 56.dp
 private val CAPTION_ROOM = 76.dp
 private val SIDE_ROOM = 8.dp
 private val BOTTOM_ROOM = 16.dp
 
-/** The folder of the app's cache that the app's file provider serves the picture that a person shares from. */
 private const val SHARED_PICTURES = "shared-pictures"
 
-/**
- * The chat's [pictures] large over the chat, from the one named [start]. Pinch and a double tap zoom, a swipe goes to
- * the next or the previous picture, and Back, the close key or a swipe down close it. Each picture shows its small
- * copy until the picture itself comes.
- */
 @Composable
 internal fun PictureViewer(chat: SessionChat, pictures: List<ViewedPicture>, start: String, close: () -> Unit) {
     val closing by rememberUpdatedState(close)
@@ -239,7 +229,6 @@ private fun Viewer(chat: SessionChat, pictures: List<ViewedPicture>, first: Int,
             val words = current?.words.orEmpty()
             if (words.isNotEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(bottom = BOTTOM_ROOM), contentAlignment = Alignment.Center) {
-                    // The picture says these words already.
                     Text(
                         words,
                         Modifier.widthIn(max = 560.dp).padding(horizontal = 24.dp)
@@ -258,10 +247,6 @@ private fun Viewer(chat: SessionChat, pictures: List<ViewedPicture>, first: Int,
     }
 }
 
-/**
- * One picture of the viewer, on a raised card between the keys and its words: its small copy, then, while it is the
- * [current] page, the picture itself once it comes, which [arrived] hears. Only the current page keeps its zoom.
- */
 @Composable
 private fun PicturePage(
     chat: SessionChat,
@@ -294,8 +279,6 @@ private fun PicturePage(
             )
         }
         val small = shownPicture(chat, PictureKey(name, small = true, Int.MAX_VALUE, Int.MAX_VALUE, fills = false))
-        // Sharp up to a double tap's zoom of the whole page, whose size, unlike the room between the keys and the
-        // system bars, holds while the viewer opens.
         val full = if (current) {
             val box = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()) * TAP_ZOOM
             val key = PictureKey(name, small = false, box.width.roundToInt(), box.height.roundToInt(), fills = false)
@@ -341,7 +324,6 @@ private fun PicturePage(
     }
 }
 
-/** Where a picture fits on its page: between the keys above it and its words under it, within the system bars. */
 @Composable
 private fun pictureRoom(captioned: Boolean): PaddingValues {
     val bars = WindowInsets.safeDrawing.asPaddingValues()
@@ -354,10 +336,6 @@ private fun pictureRoom(captioned: Boolean): PaddingValues {
     )
 }
 
-/**
- * The picture's size unzoomed: whole within [room], at most [MOST_GROWTH] times its own size, and a square of half the
- * room while neither the chat nor a copy of it says its shape.
- */
 private fun fitted(picture: ChatPicture, shown: ImageBitmap?, room: Size): Size {
     val known = picture.width > 0 && picture.height > 0
     val shape = when {
@@ -371,10 +349,6 @@ private fun fitted(picture: ChatPicture, shown: ImageBitmap?, room: Size): Size 
 
 private enum class Hold { UNDECIDED, ZOOM, FALL, ELSEWHERE }
 
-/**
- * Pinching zooms and moves the picture, and so does a drag once it is zoomed in. A drag down of a picture that is not
- * zoomed in takes it along to close the viewer, and a drag to the side goes to the pager.
- */
 private suspend fun PointerInputScope.pictureGestures(zoom: PageZoom, motion: ViewerMotion) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
@@ -423,10 +397,6 @@ private suspend fun PointerInputScope.pictureGestures(zoom: PageZoom, motion: Vi
     }
 }
 
-/**
- * How a page shows its picture: zoomed by [scale] and moved by [offset] from where it fits as [fit] in the middle of
- * [area], whose edges a zoomed picture's edges stop at.
- */
 private class PageZoom {
     var scale by mutableFloatStateOf(1f)
         private set
@@ -437,7 +407,6 @@ private class PageZoom {
     var spec: AnimationSpec<Float> = snap()
     private var moving: Job? = null
 
-    /** Zooms by [pinch] around [centroid] on the page, and moves by [pan]. */
     fun transform(centroid: Offset, pan: Offset, pinch: Float) {
         moving?.cancel()
         val next = (scale * pinch).coerceIn(1f, MOST_ZOOM)
@@ -446,7 +415,6 @@ private class PageZoom {
         scale = next
     }
 
-    /** Zooms in on [at] on the page, or back out when zoomed in. */
     fun toggle(at: Offset, scope: CoroutineScope) {
         val target = if (scale > 1f) 1f else TAP_ZOOM
         val goal = if (target == 1f) Offset.Zero else held((at - area.center) * (1 - target), target)
@@ -467,7 +435,6 @@ private class PageZoom {
         offset = Offset.Zero
     }
 
-    /** [offset] as far as it keeps the edges of the picture, zoomed by [scale], at or past those of the area. */
     private fun held(offset: Offset, scale: Float): Offset {
         val x = max(0f, (fit.width * scale - area.width) / 2)
         val y = max(0f, (fit.height * scale - area.height) / 2)
@@ -475,10 +442,6 @@ private class PageZoom {
     }
 }
 
-/**
- * How far the viewer [shown] shows as it opens and closes, from 0 to 1, and how far a drag took its picture down to
- * close it, or up, which the picture resists.
- */
 private class ViewerMotion(private val scope: CoroutineScope, private val close: () -> Unit) {
     val shown = Animatable(0f)
     var fall by mutableFloatStateOf(0f)
@@ -491,14 +454,12 @@ private class ViewerMotion(private val scope: CoroutineScope, private val close:
     private var leaving = false
     private var settle: Job? = null
 
-    /** How much of the chat a fall let through the backdrop, from 0 to 1. */
     val fallen: Float get() = if (height > 0f) (max(fall, 0f) * 2 / height).coerceAtMost(1f) else 0f
 
     suspend fun enter() {
         shown.animateTo(1f, fading)
     }
 
-    /** Takes the picture up where it is, as a drag starts. */
     fun hold() {
         settle?.cancel()
         pulled = if (fall >= 0f) fall else fall / RESISTED
@@ -509,7 +470,6 @@ private class ViewerMotion(private val scope: CoroutineScope, private val close:
         fall = if (pulled >= 0f) pulled else pulled * RESISTED
     }
 
-    /** Closes the viewer when the picture went down far or fast enough, and else puts it back from its [velocity]. */
     fun release(velocity: Float) {
         if (fall > height * FALL_CLOSES || (fall > 0f && velocity > flingCloses)) {
             leave(height)
@@ -519,7 +479,6 @@ private class ViewerMotion(private val scope: CoroutineScope, private val close:
         }
     }
 
-    /** Fades the viewer out and closes it, its picture going on down to [toward] when a drag let it go. */
     fun leave(toward: Float = 0f) {
         if (leaving) return
         leaving = true
@@ -532,7 +491,6 @@ private class ViewerMotion(private val scope: CoroutineScope, private val close:
     }
 }
 
-/** Gives the viewer's window the system bar icons that the app's theme has. */
 @Composable
 private fun BarIcons(dark: Boolean) {
     val view = LocalView.current
@@ -545,11 +503,6 @@ private fun BarIcons(dark: Boolean) {
     }
 }
 
-/**
- * Offers the chat's picture [name] to the system's share sheet, which also saves it. It goes as a copy that the app's
- * file provider serves, since the runtime may let its own file go while another app reads it. The copy replaces the
- * one before it, and goes as the viewer closes.
- */
 private suspend fun sharePicture(context: Context, chat: SessionChat, name: String) {
     val copy = try {
         val file = chat.pictureFile(name, small = false)
@@ -557,7 +510,6 @@ private suspend fun sharePicture(context: Context, chat: SessionChat, name: Stri
             val folder = File(context.cacheDir, SHARED_PICTURES)
             folder.deleteRecursively()
             folder.mkdirs()
-            // A viewer that closed meanwhile has emptied the folder already.
             file.copyTo(File(folder, file.name)).also { if (!isActive) it.delete() }
         }
     } catch (_: RuntimeFailure) {

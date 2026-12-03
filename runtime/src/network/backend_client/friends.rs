@@ -242,8 +242,6 @@ impl BackendClient {
         }
     }
 
-    /// A pending relist is only valid while this is the sole non-recovery device on the account,
-    /// guaranteeing no other device has verified friends in the meantime.
     async fn relist_pending(&self, credentials: &Credentials) -> Result<bool> {
         if std::fs::read(self.relist_marker()).ok() != Some(relist_mark(credentials)) {
             return Ok(false);
@@ -434,10 +432,6 @@ impl BackendClient {
         shareable(&list, &changed, users)
     }
 
-    /// Whether this account's devices signed a person as a friend. A list that cannot be read has
-    /// nobody in it. A change of friends that the server reports syncs the kept list, so a person
-    /// whom it does not have fetches the list only once in a while: anybody in a project of the
-    /// owner can try to enter its sessions again and again.
     #[cfg(feature = "host")]
     pub(crate) async fn signed_friend(&self, credentials: &Credentials, user: &str) -> bool {
         if self
@@ -499,8 +493,6 @@ impl BackendClient {
             .unwrap();
     }
 
-    /// The friend list that this account's devices signed, and the friends whose identity
-    /// changed since.
     pub(crate) async fn signed_friends(&self) -> Result<(FriendList, BTreeSet<String>)> {
         let credentials = self.credentials()?;
         let (list, _) = self.sync_friends(&credentials).await?;
@@ -679,8 +671,6 @@ impl BackendClient {
         Ok(())
     }
 
-    /// The account of a user name, when the server would take a friend request to it. The server
-    /// counts the check as it counts a request, so the request that follows goes to the account.
     pub(crate) async fn check_friend_request(&self, handle: &str) -> Result<String> {
         let credentials = self.credentials()?;
         let person: Value = self
@@ -849,9 +839,6 @@ impl BackendClient {
         Ok(events)
     }
 
-    /// Makes the person of an account a friend: accepts the request that they sent this account,
-    /// or else sends them one. `typed` is their user name or the text of their invite, which must
-    /// name the identity that this account keeps for them, if it keeps one.
     async fn befriend(
         &self,
         credentials: &Credentials,
@@ -862,8 +849,6 @@ impl BackendClient {
             Some((handle, root)) => (handle, Some(root)),
             None => (typed.trim().to_owned(), None),
         };
-        // Nothing goes to the server while this device cannot read the friend list that it must
-        // record the person in, or a friend could reach no session that is shared with them.
         let (list, _) = self.sync_friends(credentials).await?;
         if let Some(root) = root
             && list
@@ -902,8 +887,6 @@ impl BackendClient {
         Ok(Befriended::Requested)
     }
 
-    /// Keeps a person in the signed friend list, verified with the identity of their invite when
-    /// one came with them.
     async fn keep_friend(
         &self,
         credentials: &Credentials,
@@ -928,7 +911,6 @@ impl BackendClient {
     }
 }
 
-/// A session is shared only with friends of the signed list whose identity did not change.
 pub(crate) fn shareable(
     list: &FriendList,
     changed: &BTreeSet<String>,

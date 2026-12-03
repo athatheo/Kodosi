@@ -5,12 +5,6 @@ import { defineConfig, type Plugin } from "vite";
 
 const LICENSES = "licenses.md";
 
-// pdf.js loads these by name at run time, so they keep their names under pdfjs/: the CMaps of
-// Chinese, Japanese and Korean text, the Symbol and Dingbats fonts that it never takes from the
-// system, the WebAssembly decoders of JBIG2, CCITT and JPEG 2000 images, qcms for ICC colour
-// profiles, and the profile of untagged CMYK colours. Lockdown Mode on Apple's systems turns
-// WebAssembly off, so the decoders' JavaScript versions come along for pdf.js to fall back to.
-// Their licenses go into the licenses that the apps show.
 const PDFJS_DATA = [
   { name: "CMaps", identifier: "BSD-3-Clause", files: ["cmaps"], licenses: ["cmaps/LICENSE"] },
   {
@@ -45,9 +39,6 @@ const PDFJS_DATA = [
   },
 ];
 
-// Bun leaves out a patch whose version no longer matches, so an update of pdf.js would quietly drop
-// the PDF view's patch of it. The build stops instead, until `bun patch pdfjs-dist` makes the patch
-// again for the new version, or the patch goes once pdf.js does the same itself.
 function pdfjsPatch(): Plugin {
   const pdfjs = createRequire(new URL("pdf/package.json", import.meta.url));
   const { version } = pdfjs("pdfjs-dist/package.json") as { version: string };
@@ -72,7 +63,6 @@ function pdfjsData(): Plugin {
   return {
     name: "pdfjs-data",
     generateBundle: {
-      // Runs after Vite has written the licenses of the bundled packages.
       order: "post",
       handler(_, bundle) {
         const notices = bundle[LICENSES];

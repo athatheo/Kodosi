@@ -324,7 +324,6 @@ QClipboard::Mode selectionOrClipboard()
     return clipboard != nullptr && clipboard->supportsSelection() ? QClipboard::Selection : QClipboard::Clipboard;
 }
 
-// The files of this computer that a copy or a drag holds, as a file manager gives them.
 QStringList localFiles(const QMimeData& mime)
 {
     QStringList files;
@@ -368,8 +367,6 @@ void TerminalView::keyPressEvent(QKeyEvent* event)
         QQuickItem::keyPressEvent(event);
         return;
     }
-    // Programs that select text themselves, such as agent CLIs that take the mouse, copy on this
-    // key. With nothing selected in the terminal, the key goes on to the program, as in Ghostty.
     if (event->key() == Qt::Key_C
         && event->modifiers().testFlags(Qt::ControlModifier | Qt::ShiftModifier)
         && copySelection()) {
@@ -415,7 +412,6 @@ void TerminalView::keyPressEvent(QKeyEvent* event)
         return;
     }
     auto text = event->text();
-    // Windows WM_CHAR delivers non-BMP characters (> U+FFFF) as separate UTF-16 surrogate events.
     if (text.size() == 1 && text.front().isHighSurrogate()) {
         m_highSurrogate = text.front();
         event->accept();
@@ -434,7 +430,6 @@ void TerminalView::keyPressEvent(QKeyEvent* event)
         event->accept();
         return;
     }
-    // Some backends (such as VNC) send NUL text on modifier key events.
     const auto typed = std::ranges::none_of(text, [](const QChar character) {
         return character.category() == QChar::Other_Control;
     });
@@ -1086,7 +1081,6 @@ std::optional<QString> TerminalView::linkAtCell(const QPoint& cell, const bool r
     return terminalTextLinkAt(*m_frame, column, row);
 }
 
-// Match Ghostty link activation: Ctrl normally, or Ctrl+Shift while mouse tracking is active.
 bool TerminalView::opensLinks(Qt::KeyboardModifiers modifiers) const
 {
     if (!m_canSendInput) {
@@ -1165,7 +1159,6 @@ void TerminalView::showTerminalPointer()
     } else if (m_frame->programPointer) {
         setCursor(*m_frame->programPointer);
     } else {
-        // Show an arrow cursor only when mouse events are forwarded (writable + mouse tracking).
         setCursor(m_frame->mouseTracking && m_canSendInput ? Qt::ArrowCursor : Qt::IBeamCursor);
     }
 }

@@ -64,7 +64,6 @@ export function colorIn(
   return cssColor(own(theme, own(SCHEME_NAMES, name) ?? name));
 }
 
-/** Resolves OOXML theme font tokens (e.g. +mj-lt, +mn-lt) and builds a CSS font-family list. */
 export function familyIn(theme: Theme | null | undefined, font: string): string {
   return `${cssString(own(theme, font) ?? font)}, Carlito, sans-serif`;
 }
@@ -119,7 +118,6 @@ const MARK_DOM: Record<string, MarkSpec["toDOM"]> = {
     const parts = [
       color ? `color:${color}` : "",
       `font-size:${look.points * PIXELS_PER_POINT}px`,
-      // Theme font tokens (+mj-lt/+mn-lt) require the slide theme, so let levelRules supply them.
       look.font.startsWith("+") ? "" : `font-family:${familyIn(null, look.font)}`,
     ];
     return ["span", { style: parts.filter(Boolean).join(";") }, 0];
@@ -183,10 +181,6 @@ const NEVER_STARTS =
   "、。，．・：；？！ー々〻ゝゞヽヾぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ」』）〕】〉》〟’”…‥";
 const NEVER_ENDS = "「『（〔【〈《〝‘“";
 
-/**
- * Splits text into line-break opportunities (spaces plus CJK character boundaries with kinsoku
- * rules) so canvas wrapping matches browser line breaking for Chinese and Japanese.
- */
 function breakable(text: string): string[] {
   const pieces: string[] = [];
   for (const word of text.match(/\S+\s*|\s+/g) ?? []) {
@@ -335,10 +329,6 @@ export function layOut(
   return out.map((line) => ({ ...line, baseline: line.baseline + shift }));
 }
 
-/**
- * Collects visible text from shape editors with unacknowledged steps that differ from the reloaded
- * snapshot, so the user can recover edits that are about to be replaced.
- */
 export function unsentText(
   texts: ReadonlyMap<string, EditorState>,
   shown: (key: string) => unknown,

@@ -25,7 +25,6 @@ const IMAGE_KIND: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
 const FIRST_CHANGE_ID: u32 = 90_000;
 const EMU_PER_PIXEL: f64 = 9525.0;
-/// Default text width for an A4 page with 1-inch margins, in twips (1/20 pt).
 const TEXT_WIDTH: u64 = 9026;
 const NEW_TABLE: &str = concat!(
     r#"<w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>"#,
@@ -38,7 +37,6 @@ const NEW_TABLE: &str = concat!(
     r#"</w:tblBorders></w:tblPr>"#,
 );
 
-/// Required OOXML schema child order for `w:rPr`, which readers enforce.
 const RUN_ORDER: &[&str] = &[
     "rStyle",
     "rFonts",
@@ -157,7 +155,6 @@ struct Out<'m> {
     relations: HashMap<String, Relation>,
     links: Vec<(String, String)>,
     images: Vec<(String, Hash, String)>,
-    /// In twips (1/20 pt).
     text_width: u64,
     next_relation: u32,
     next_change: u32,
@@ -513,7 +510,6 @@ impl Out<'_> {
         attributes
     }
 
-    /// Reuses an existing relationship ID only if it still points to the same external href.
     fn link_open(&mut self, link: &Mark) -> String {
         let href = link.text_attr("href").unwrap_or_default().to_owned();
         let id = match link.text_attr("relation") {
@@ -1050,7 +1046,6 @@ fn wrapped(name: &str, mut children: Vec<(usize, String)>) -> String {
     format!("<w:{name}>{inner}</w:{name}>")
 }
 
-/// `width` is in twips (1/20 pt).
 fn grid_of(columns: u64, width: u64) -> String {
     let columns = columns.max(1);
     let mut xml = "<w:tblGrid>".to_owned();

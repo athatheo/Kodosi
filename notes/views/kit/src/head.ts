@@ -1,12 +1,9 @@
-// The page header: a day's date, or a page's editable name beside the button that removes the page.
-
 import { language, say } from "@notes/words";
 import { dateOf } from "./dates";
 import { iconButton, make } from "./dom";
 
 interface Hooks {
   renamed(name: string): void;
-  /** The person pressed Return in the name. */
   named(): void;
   removed(): void;
 }
@@ -46,7 +43,6 @@ export class Head {
     this.root.replaceChildren(make("span", "number", String(date.getDate())), words);
   }
 
-  /** Shows a page's name, leaving the field alone while the person is typing in it. */
   page(id: string, name: string): void {
     if (this.shows !== id) {
       this.shows = id;
@@ -57,7 +53,6 @@ export class Head {
     }
   }
 
-  /** Puts the caret in a page's name while it is still empty, and says whether it did. */
   focusEmptyName(): boolean {
     if (!this.name.isConnected || this.name.textContent) return false;
     this.name.focus();

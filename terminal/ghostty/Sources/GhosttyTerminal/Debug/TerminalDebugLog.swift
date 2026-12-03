@@ -25,11 +25,6 @@ public struct TerminalDebugCategory: OptionSet, Sendable {
         .ime,
         .actions,
     ]
-
-    public static let all: Self = [
-        .standard,
-        .render,
-    ]
 }
 
 public enum TerminalDebugLog {
@@ -45,24 +40,6 @@ public enum TerminalDebugLog {
 
     private static let settings = Mutex(Settings())
 
-    public static var isEnabled: Bool {
-        get {
-            withSnapshot { $0.isEnabled }
-        }
-        set {
-            updateSettings { $0.isEnabled = newValue }
-        }
-    }
-
-    public static var categories: TerminalDebugCategory {
-        get {
-            withSnapshot { $0.categories }
-        }
-        set {
-            updateSettings { $0.categories = newValue }
-        }
-    }
-
     public static var sink: Sink {
         get {
             withSnapshot { $0.sink }
@@ -77,10 +54,6 @@ public enum TerminalDebugLog {
             $0.isEnabled = true
             $0.categories = categories
         }
-    }
-
-    public static func disable() {
-        updateSettings { $0.isEnabled = false }
     }
 
     static func log(

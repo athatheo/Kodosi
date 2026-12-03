@@ -59,7 +59,6 @@ public struct RuntimeStartFailure: Equatable, Sendable {
 public enum HostStopResult: Equatable, Sendable {
     case accepted, refused, unreachable, failed
 
-    /// `update` tells the host that it stops to install an update and comes right back.
     @concurrent
     public static func stopHost(force: Bool, update: Bool = false) async -> HostStopResult {
         switch kodosi_host_stop(force ? 1 : 0, update ? 1 : 0) {

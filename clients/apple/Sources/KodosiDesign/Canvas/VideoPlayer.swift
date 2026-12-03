@@ -6,15 +6,8 @@ import QuartzCore
 import Synchronization
 import VideoToolbox
 
-/// Decodes a feed's samples with VideoToolbox and draws each picture with Metal as soon as it
-/// arrives, a frame sooner than `AVSampleBufferDisplayLayer` shows it. Samples come on the
-/// runtime's thread of the video pipe and layout on the main thread, so drawing runs on its own
-/// queue and always takes the newest picture.
 final class VideoPlayer: VideoDisplay, @unchecked Sendable {
-    /// CAMetalLayer hands out drawables on any thread; the views change its other properties on the
-    /// main thread only.
     let layer: CAMetalLayer
-    /// The feed decodes and stops it one call at a time.
     private var decoder = VideoDecoder()
     private let pictures = Mutex(Pictures())
     private let drawing = DispatchQueue(label: "com.kodosi.video", qos: .userInteractive)
@@ -31,7 +24,6 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
         #endif
     }
 
-    /// Returns `false` when the picture did not decode, so the feed asks for a keyframe.
     func enqueue(_ sample: VideoSample) -> Bool {
         guard let decoded = decoder.decode(sample.buffer) else { return false }
         pictures.withLock { $0.newest = Picture(buffer: decoded.buffer, region: sample.region) }
@@ -39,13 +31,11 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
         return true
     }
 
-    /// Keeps the picture on screen, which a resize draws again.
     func stop() {
         decoder.stop()
         pictures.withLock { $0.newest = nil }
     }
 
-    /// Shows a feed's still picture until the feed's own frames come.
     func seed(_ still: VideoStill?) {
         guard let still else { return }
         let seeded = pictures.withLock { pictures in
@@ -58,14 +48,11 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
         }
     }
 
-    /// The picture on screen, copied out of its decoder's pool so that keeping it keeps nothing
-    /// else of the decoder.
     func still() -> VideoStill? {
         guard let picture = pictures.withLock({ $0.newest ?? $0.shown }), let copy = Self.copy(picture.buffer) else { return nil }
         return VideoStill(picture: copy, region: picture.region)
     }
 
-    /// Dims the picture while the video rests.
     func rest(_ resting: Bool) {
         let changed = pictures.withLock { pictures in
             defer { pictures.resting = resting }
@@ -76,8 +63,6 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
         }
     }
 
-    /// Places each picture where its part of the source shows; `nil` fits each picture whole into
-    /// the layer.
     func place(_ placement: VideoPlacement?) {
         let moved = pictures.withLock { pictures in
             defer { pictures.placement = placement }
@@ -88,7 +73,6 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
         }
     }
 
-    /// Sizes the drawable to the layer's pixels and draws the last picture again.
     func resize(to size: CGSize, scale: CGFloat) {
         let pixels = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
         guard pixels.width > 0, pixels.height > 0, pixels != layer.drawableSize else { return }
@@ -97,7 +81,6 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
         redraw()
     }
 
-    /// Draws the newest picture on the drawing queue, unless a draw already waits there.
     private func redraw() {
         let waiting = pictures.withLock { pictures in
             defer { pictures.drawing = true }
@@ -147,7 +130,6 @@ private struct Pictures {
     var resting = false
     var drawing = false
 
-    /// The newest picture, or the one on screen again when nothing newer came.
     mutating func take() -> Picture? {
         drawing = false
         if let newest {
@@ -158,15 +140,11 @@ private struct Pictures {
     }
 }
 
-/// A decoded 420v picture, which nothing writes to once VideoToolbox filled it, and the part of
-/// the source that it shows when only a part.
 private struct Picture: @unchecked Sendable {
     let buffer: CVPixelBuffer
     let region: CGRect?
 }
 
-/// One VideoToolbox session for the stream's current format, which the keyframe of a new codec
-/// or size replaces.
 private struct VideoDecoder: ~Copyable {
     private var session: VTDecompressionSession?
     private var format: CMFormatDescription?
@@ -186,7 +164,6 @@ private struct VideoDecoder: ~Copyable {
             }
         }
         guard status == noErr else {
-            // An iPhone app that went to the background loses its session.
             stop()
             return nil
         }
@@ -231,10 +208,8 @@ private final class Decoded: Sendable {
     let picture = Mutex<Picture?>(nil)
 }
 
-/// The Metal device, queue and pipeline that every video view shares. Ghostty keeps its own.
 private final class VideoGPU: @unchecked Sendable {
     static let device = MTLCreateSystemDefaultDevice()
-    /// Compiles the shader on first use, on the drawing queue rather than the main thread.
     static let shared = device.flatMap(VideoGPU.init)
 
     private static let shader = """
@@ -291,8 +266,6 @@ private final class VideoGPU: @unchecked Sendable {
 
     private static let resting = SIMD2<Float>(0.5, 0.55)
 
-    /// Draws the picture where `placement` puts its part of the source, or aspect-fits it into the
-    /// layer's drawable without one, and presents it at once.
     func draw(_ picture: Picture, _ placement: VideoPlacement?, resting: Bool, on layer: CAMetalLayer) {
         guard let luma = texture(picture.buffer, plane: 0, format: .r8Unorm),
               let chroma = texture(picture.buffer, plane: 1, format: .rg8Unorm),
@@ -317,7 +290,7 @@ private final class VideoGPU: @unchecked Sendable {
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         encoder.endEncoding()
         commands.present(drawable)
-        // The textures must outlive the GPU's reads of the picture.
+        // The GPU reads `luma` and `chroma` until the command buffer completes.
         commands.addCompletedHandler { _ in withExtendedLifetime((luma, chroma)) {} }
         commands.commit()
     }
@@ -342,7 +315,6 @@ private final class VideoGPU: @unchecked Sendable {
     }
 }
 
-/// A plane of a picture that Metal reads, held until the GPU is done with it.
 private struct PlaneTexture: @unchecked Sendable {
     let texture: CVMetalTexture
 }

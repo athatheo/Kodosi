@@ -1,8 +1,6 @@
 import KodosiBridge
 import SwiftUI
 
-/// Renders headless-browser dialogs (and menus on iOS) inside SwiftUI; macOS presents menus
-/// natively via `NSMenu` in `BrowserInputArea`.
 struct BrowserPartsLayer: View {
     @Environment(\.theme) private var theme
     let feed: BrowserFeed

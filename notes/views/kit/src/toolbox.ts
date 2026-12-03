@@ -1,6 +1,3 @@
-// The pencil's toolbox: the pen, the marker, the eraser and the lasso, the color and width of the pen in hand, and
-// undo and redo. It shows once a pencil has come near the page.
-
 import type { Color } from "@notes/contract";
 import { say } from "@notes/words";
 import { button, iconButton, label, make } from "./dom";
@@ -8,9 +5,7 @@ import type { Nib } from "./ink";
 import { type Choice, COLORS, type Drawing, FIRST, type Mode, nibOf, WIDTHS } from "./pens";
 
 interface Hooks {
-  /** The pencil does something else now. */
   changed(): void;
-  /** A color was picked. Returns whether it went to strokes that the lasso chose rather than to the pen. */
   painted(color: Color | undefined): boolean;
   undo(): void;
   redo(): void;
@@ -62,7 +57,6 @@ function paint(element: HTMLElement, drawing: Drawing, color: Color | undefined)
 
 export class Toolbox {
   readonly root = make("div", "tools");
-  /** The colors and widths of the pen in hand, which opens above the toolbox. */
   readonly choices = make("div", "choices");
   private mode: Mode = "pen";
   private readonly picks: Record<Drawing, Choice> = { ...FIRST };
@@ -72,7 +66,6 @@ export class Toolbox {
   private readonly undoKey = iconButton("tool", "undo", say("Undo"));
   private readonly redoKey = iconButton("tool", "redo", say("Redo"));
   private readonly hooks: Hooks;
-  /** Whether the colors and widths were open when a key was pressed, as the press itself closes them. */
   private wereOpen = false;
 
   constructor(hooks: Hooks) {
@@ -96,7 +89,6 @@ export class Toolbox {
     this.choices.popover = "auto";
     this.choices.setAttribute("role", "dialog");
     this.choices.setAttribute("aria-label", say("Color and width"));
-    // Drawn only as they open, since drawing them as they close would take the focus from the key that opened them.
     this.choices.addEventListener("beforetoggle", (event) => {
       if (event.newState === "open") this.drawChoices();
     });
@@ -115,17 +107,14 @@ export class Toolbox {
     this.draw();
   }
 
-  /** What the pencil does now. */
   get doing(): Mode {
     return this.mode;
   }
 
-  /** What the pencil draws with next: the marker while it is in hand, else the pen. */
   get pen(): Nib {
     return nibOf(this.drawing(), this.picks[this.drawing()]);
   }
 
-  /** Shows the toolbox, from the first time a pencil comes near the page. */
   show(): void {
     this.root.hidden = false;
   }
@@ -135,7 +124,6 @@ export class Toolbox {
     this.redoKey.disabled = !redo;
   }
 
-  /** Picks a mode. Picking the pen or the marker that is already in hand opens or closes its colors and widths. */
   private pick(mode: Mode): void {
     if (mode === this.mode && mode !== "eraser" && mode !== "lasso") {
       if (this.choices.matches(":popover-open")) this.choices.hidePopover();

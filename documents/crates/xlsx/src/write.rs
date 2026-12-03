@@ -26,7 +26,6 @@ const SHEET_KIND: &str =
 const SHEET_TYPE: &str =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
 const SHEET_MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-/// OOXML `<worksheet>` elements valid after `<mergeCells>`, for inserting in schema order.
 const AFTER_MERGES: [&str; 22] = [
     "phoneticPr",
     "conditionalFormatting",
@@ -52,10 +51,8 @@ const AFTER_MERGES: [&str; 22] = [
     "extLst",
 ];
 
-/// OOXML `<worksheet>` elements valid after `<sheetViews>`, for inserting in schema order.
 const AFTER_VIEWS: [&str; 3] = ["sheetFormatPr", "cols", "sheetData"];
 
-/// OOXML `<workbook>` elements valid after `<calcPr>`, for inserting in schema order.
 const AFTER_CALCULATION: [&str; 9] = [
     "oleSize",
     "customWorkbookViews",
@@ -121,7 +118,6 @@ fn cell_xml(row: u32, column: u32, cell: &Cell) -> String {
     xml
 }
 
-/// Preserves the original `<f>` element verbatim so shared and array formula metadata stay intact.
 fn kept_formula_cell(xml: &str, element: Xml<'_, '_>, formula: Xml<'_, '_>, cell: &Cell) -> String {
     let (kind, inner) = value_xml(cell.value.as_ref(), &xml[formula.range()]);
     let mut text = String::from("<c");
@@ -280,7 +276,6 @@ fn patch_sheet(xml: &str, sheet: &Sheet, strings: &[String]) -> Result<Option<St
     Ok(Some(spliced(xml, edits)))
 }
 
-/// Expands `<dimension ref="...">` if edits wrote cells outside the declared sheet bounds.
 fn dimension_edit(
     xml: &str,
     root: Xml<'_, '_>,
@@ -508,8 +503,6 @@ fn pane_xml(frozen: Frozen, prefix: &str) -> String {
     text
 }
 
-/// Drops existing `<selection>` elements when rewriting panes because selections reference
-/// specific pane names that may no longer exist.
 fn sheet_view_xml(xml: &str, view: Xml<'_, '_>, frozen: Frozen) -> String {
     let name = tag_name(xml, view);
     let prefix = name
@@ -877,7 +870,6 @@ fn names_edit(model: &Model, package: &mut Package<'_>, parts: &mut Parts) -> Re
     Ok(())
 }
 
-/// Controls the `<calcPr fullCalcOnLoad="1"/>` flag in `xl/workbook.xml`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Recalculation {
     Asked,
@@ -1035,7 +1027,6 @@ fn cell_format_xml(look: &Look, font: usize, fill: usize, format: u32) -> String
     xml
 }
 
-/// Appends new styles after existing `<cellXfs>` entries so existing style indices stay valid.
 fn add_looks(model: &Model, package: &mut Package<'_>, parts: &mut Parts) -> Result<(), String> {
     let Some(xml) = package.text(STYLES_PART) else {
         return model
@@ -1110,8 +1101,6 @@ fn add_looks(model: &Model, package: &mut Package<'_>, parts: &mut Parts) -> Res
     Ok(())
 }
 
-/// Removes optional `count` attributes on style lists after appending entries rather than
-/// recomputing them.
 fn strip_counts(xml: &str) -> Result<String, String> {
     let parsed = Document::parse(xml).map_err(|error| error.to_string())?;
     let mut edits = Vec::new();
@@ -1164,10 +1153,7 @@ fn write_parts(
         .map_err(|error| error.to_string())
 }
 
-/// Preserves existing cached formula values when edits did not change their evaluated result,
-/// minimizing diffs. If evaluation times out, strips cached values (so `LibreOffice`, which
-/// ignores `fullCalcOnLoad`, still recalculates) and sets `fullCalcOnLoad="1"` for Excel. Clears
-/// `fullCalcOnLoad` once all formulas evaluate cleanly.
+/// `LibreOffice` ignores `fullCalcOnLoad`, so a timed-out evaluation also strips cached results.
 pub(crate) fn write(model: &Model, file: &[u8], time: Duration) -> Result<Vec<u8>, Unwritable> {
     let started = Instant::now();
     let (current, recalculation) = match calculated(model, time) {

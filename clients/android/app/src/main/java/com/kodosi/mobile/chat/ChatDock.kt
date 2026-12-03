@@ -104,12 +104,6 @@ import kotlinx.coroutines.delay
 
 internal class KnownModels(val label: (String) -> String, val levels: (String?) -> List<String>)
 
-/**
- * Everything below the conversation: the agent's task list, the helpers working for it, queued
- * messages, the agent's open question, the commands or the peers that the draft names, the composer
- * or the talk bar, and the session facts. [handOff] hands this agent a peer's work and says if the
- * chat took it.
- */
 @Composable
 internal fun ChatDock(
     chat: SessionChat,
@@ -160,7 +154,6 @@ internal fun ChatDock(
     val suggestions = ChatCommandMatch.commands(view.commands, typed)
     val shownSuggestions = remember { mutableStateOf(suggestions) }
     SideEffect { if (suggestions.isNotEmpty()) shownSuggestions.value = suggestions }
-    // The peers stay hidden after a hand-off until the person changes the draft.
     var handedOff by remember { mutableStateOf<String?>(null) }
     val query = ChatMentionMatch.query(typed)?.takeIf { suggestions.isEmpty() && typed != handedOff }
     val namedPeers = query?.let { ChatMentionMatch.peers(view.peers, it) }.orEmpty()
@@ -510,10 +503,6 @@ private fun TaskLine(task: ChatTask) {
     }
 }
 
-/**
- * A helper that the agent started for a part of its work and that works now. [kind] is its kind as
- * the agent names it.
- */
 internal data class ChatHelper(
     val id: String,
     val kind: String,
@@ -523,10 +512,6 @@ internal data class ChatHelper(
     val said: String
 )
 
-/**
- * The helpers that work now, in the order that the agent started them. A helper that goes on after
- * its turn is here until it ends.
- */
 internal val List<ChatItem>.workingHelpers: List<ChatHelper>
     get() = mapNotNull { item ->
         val tool = (item.body as? ChatBody.Tool)?.tool ?: return@mapNotNull null
@@ -535,10 +520,6 @@ internal val List<ChatItem>.workingHelpers: List<ChatHelper>
         ChatHelper(item.id, detail.name, tool.target, detail.steps, detail.doing, detail.said)
     }
 
-/**
- * The helpers that work for the agent: each one's task, the step that it takes and how many it
- * took. A helper's row shows what it said last at a tap.
- */
 @Composable
 private fun ChatHelpers(helpers: List<ChatHelper>, agent: AgentKind, modifier: Modifier = Modifier) {
     val colors = KodosiTheme.colors
@@ -656,7 +637,6 @@ private fun HelperLine(helper: ChatHelper, agent: AgentKind, says: Boolean, pres
     }
 }
 
-/** Whether the menus of the facts are open, and the agent's part of the terminal's actions. */
 private class FactsMenus(
     val model: Boolean,
     val setModel: (Boolean) -> Unit,
@@ -665,12 +645,6 @@ private class FactsMenus(
     val agent: @Composable () -> Unit
 )
 
-/**
- * The facts of the session at the start of the composer's keys: the model, the use of the agent, the
- * agent's own settings and its background commands, as quiet words on the composer's face. They
- * show whole while there is room, then without their words, then with a long name of the model cut,
- * and at last the meters without their numbers. The keys open the rest.
- */
 @Composable
 private fun ChatFactKeys(
     facts: ChatFacts,
@@ -693,7 +667,6 @@ private fun ChatFactKeys(
     }
 }
 
-/** The facts in one line in a [form]; without [menus] they only take their room. */
 @Composable
 private fun FactsLine(
     facts: ChatFacts,

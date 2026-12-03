@@ -1,8 +1,6 @@
 import Foundation
 import Observation
 
-/// A change that lets someone new into the owner's terminals or projects, waiting for the owner's
-/// answer. The runtime words the question; the apps ask it as it is.
 public struct SharingApproval: Decodable, Equatable, Identifiable, Sendable {
     public let approvalId: String
     public let operation: String
@@ -10,9 +8,7 @@ public struct SharingApproval: Decodable, Equatable, Identifiable, Sendable {
     public let message: String
     public let consent: String
     public let confirm: String
-    /// Who asked, when the question did not come from a person in the app.
     public let asker: String?
-    /// How long the question shows while Kodosi is in front before its confirm button works.
     public let readSeconds: Int
 
     public var id: String {
@@ -20,19 +16,14 @@ public struct SharingApproval: Decodable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// The open questions in the order they came. The apps ask one at a time, oldest first.
 @MainActor
 @Observable
 public final class SharingApprovals {
-    /// How long a command can take to answer when it waits for the owner: five minutes for the
-    /// owner's answer, and then the time that the command itself takes.
     public static let longestWait = Duration.seconds(5 * 60 + 30)
 
     public private(set) var waiting: [SharingApproval] = []
     @ObservationIgnored public var notify: (String) -> Void = { _ in }
     @ObservationIgnored private let commands: CommandSink
-    /// The runtime sends its open questions again when an app joins or resyncs, so a question
-    /// whose answer is on its way must not be asked again.
     @ObservationIgnored private var answering: Set<String> = []
 
     public init(commands: CommandSink) {

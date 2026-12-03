@@ -1,8 +1,5 @@
-//! A line diff: the lines two texts have in common, in order, and the changed ranges between them.
-
 use std::ops::Range;
 
-/// Above this table size, everything between the common prefix and suffix counts as one change.
 const MOST_CELLS: usize = 4_000_000;
 
 pub(crate) fn kept<T: PartialEq>(old: &[T], new: &[T]) -> Vec<(usize, usize)> {
@@ -48,9 +45,6 @@ pub(crate) fn kept<T: PartialEq>(old: &[T], new: &[T]) -> Vec<(usize, usize)> {
     pairs
 }
 
-/// The changes from `old` to `new`, each as the range of lines replaced in `old` and the range of
-/// lines that replace them in `new`. Either range may be empty, and two changes are never
-/// adjacent.
 pub(crate) fn changed<T: PartialEq>(old: &[T], new: &[T]) -> Vec<(Range<usize>, Range<usize>)> {
     let mut stretches = Vec::new();
     let (mut from, mut to) = (0, 0);

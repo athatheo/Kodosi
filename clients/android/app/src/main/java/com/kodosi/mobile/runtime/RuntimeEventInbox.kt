@@ -2,8 +2,6 @@ package com.kodosi.mobile.runtime
 
 import kotlinx.coroutines.channels.Channel
 
-// Bounded event queue: on overflow, drops buffered events and yields Arrival.Behind before newer
-// events so the consumer resyncs. MAX_BYTES fits a full max-size canvas transfer/frame in flight.
 class RuntimeEventInbox(private val maxBytes: Long = MAX_BYTES, private val maxCount: Int = MAX_COUNT) {
     sealed interface Arrival {
         class Event(val event: RuntimeEvent) : Arrival
@@ -19,7 +17,6 @@ class RuntimeEventInbox(private val maxBytes: Long = MAX_BYTES, private val maxC
     private var closed = false
     private val arrived = Channel<Unit>(Channel.CONFLATED)
 
-    // Called on runtime callback threads; never blocks on the consumer.
     fun push(json: ByteArray) {
         synchronized(queue) {
             if (closed) return

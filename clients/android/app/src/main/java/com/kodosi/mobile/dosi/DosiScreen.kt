@@ -253,7 +253,6 @@ fun DosiScreen(model: AppModel, back: (() -> Unit)?, target: (String, String) ->
     }
 }
 
-/** A link in an item leads to a file of the computer whose Dosi took the item's turn. */
 @Composable
 private fun LinksOf(computer: String?, content: @Composable () -> Unit) {
     val links = LocalLinkOpener.current

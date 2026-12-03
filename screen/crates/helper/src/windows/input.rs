@@ -1,6 +1,3 @@
-//! Viewers' mouse and keys, sent as this computer's own input. Windows keeps such input from the
-//! windows of programs that run as administrator, so viewers cannot use those.
-
 use std::collections::HashMap;
 
 use stream::viewer::{Input, KeyAction, MouseAction, MouseButton};
@@ -24,42 +21,33 @@ use windows::Win32::UI::{
 use super::{keys, sources::Screen};
 use crate::common::{is_modifier, single, typed};
 
-/// A notch of Windows' wheel is 120, which browsers there scroll by 100 pixels.
+/// One wheel notch is 120 units on Windows, and browsers there scroll 100 pixels per notch.
 const WHEEL_PER_PIXEL: f64 = 1.2;
 const ALT: u8 = 1;
 const CONTROL: u8 = 2;
 const META: u8 = 4;
 const SHIFT: u8 = 8;
-/// Asks `ToUnicodeEx` to leave the keyboard's state, such as a waiting dead key, as it is.
 const KEEP_STATE: u32 = 4;
-/// The far corner of the desktop in the coordinates of absolute mouse input.
 const FAR: f64 = 65535.0;
 const ENTER: u16 = 0x001c;
 const TAB: u16 = 0x000f;
 const LEFT_SHIFT: u16 = 0x002a;
 const ALT_GR: u16 = 0xe038;
-/// The modifiers of viewer input, with the keys of the viewer's that hold each one and the key
-/// that the helper presses for it.
 const MODIFIERS: [(u8, [&str; 2], u16); 3] = [
     (SHIFT, ["ShiftLeft", "ShiftRight"], LEFT_SHIFT),
     (CONTROL, ["ControlLeft", "ControlRight"], 0x001d),
     (META, ["MetaLeft", "MetaRight"], 0xe05b),
 ];
 const LEFT_ALT: u16 = 0x0038;
-/// `VkKeyScanExW`'s states of Shift, and of Control with Alt, which is Alt Gr.
 const SHIFT_STATE: u8 = 1;
 const ALT_GR_STATE: u8 = 6;
 
-/// What went down on the computer for a viewer's key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pressed {
-    /// A key of the computer's keyboard by its place.
     Scan(u16),
-    /// A key that the computer's keyboard has by its meaning only.
     Virtual(u16),
 }
 
-/// A character as a key of the computer's layout, with the Shift and Alt Gr that it needs.
 #[derive(Debug, Clone, Copy)]
 struct Stroke {
     scan: u16,
@@ -67,24 +55,17 @@ struct Stroke {
     alt_gr: bool,
 }
 
-/// A viewer's Alt key while they hold it. It goes down on the computer only once a key or a
-/// button needs it: a Mac's Option, which viewers send as Alt, chooses the character that the
-/// next key types, and Windows opens a window's menu when Alt comes up after nothing else.
+/// A lone Alt opens the menu bar on Windows, so Alt waits until a key or button uses it.
 struct Alt {
     code: String,
-    /// Down on the computer.
     down: bool,
-    /// Another key or a button went down while the viewer held Alt, so letting go is no tap.
     used: bool,
 }
 
 pub(super) struct Hands {
-    /// What went down for each viewer key that is down, which lets go of the same key.
     keys: HashMap<String, Pressed>,
     alt: Option<Alt>,
-    /// The mouse button that a viewer holds down.
     button: Option<MouseButton>,
-    /// Turns of the wheel smaller than Windows takes, until they add up.
     wheel: (f64, f64),
 }
 
@@ -98,8 +79,6 @@ impl Hands {
         }
     }
 
-    /// Lets go of every key and button that viewers hold down, which Windows would otherwise
-    /// keep down for the person at the computer once the screen is no longer shared.
     pub(super) fn let_go(&mut self) {
         let mut inputs: Vec<INPUT> = self
             .button
@@ -125,7 +104,6 @@ impl Hands {
         send(&inputs);
     }
 
-    /// Plays input whose pointer is in the points of `screen`.
     pub(super) fn play(&mut self, input: &Input, screen: &Screen) {
         match input {
             Input::Mouse {
@@ -189,7 +167,6 @@ impl Hands {
         }
     }
 
-    /// DOM wheel deltas grow as the page moves up, and Windows' wheel turns as it moves down.
     fn scroll(&mut self, at: (f64, f64), delta_x: f64, delta_y: f64) -> Vec<INPUT> {
         self.wheel.0 = delta_x.mul_add(WHEEL_PER_PIXEL, self.wheel.0);
         self.wheel.1 = delta_y.mul_add(-WHEEL_PER_PIXEL, self.wheel.1);
@@ -204,11 +181,6 @@ impl Hands {
         inputs
     }
 
-    /// A shortcut, which is a key with Control or Meta, or with Alt and no text, goes by the
-    /// character that its key types on the viewer's keyboard, so that it means the same with the
-    /// computer's own layout, and by the key's place when that layout has no such character. Other
-    /// keys go by their place when it types the same text on the computer, and as their text
-    /// otherwise.
     fn key(
         &mut self,
         down: bool,
@@ -239,7 +211,6 @@ impl Hands {
         }
         let text = text.filter(|text| typed(text));
         if text.is_none() && matches!(character, "" | "Dead") {
-            // The viewer's keyboard composes a character, which the key after this one types.
             return;
         }
         let layout = layout();
@@ -276,8 +247,6 @@ impl Hands {
         }
     }
 
-    /// Types text with the keys of the computer's layout, so that it arrives whole however slowly
-    /// a program reads its keys, and as characters where the layout has no key for them.
     fn type_text(&self, text: &str, layout: HKL) {
         let shifts = self.shifts();
         let mut inputs = Vec::new();
@@ -309,8 +278,6 @@ impl Hands {
         send(&inputs);
     }
 
-    /// Presses a key with `added` modifiers around it, and lets go of what the same viewer key
-    /// pressed before when that was another key.
     fn press(&mut self, code: &str, pressed: Pressed, added: &[Pressed]) {
         let mut inputs = Vec::new();
         if let Some(earlier) = self.keys.insert(code.to_owned(), pressed)
@@ -322,7 +289,6 @@ impl Hands {
         send(&inputs);
     }
 
-    /// The Shift keys that the viewer holds down on the computer.
     fn shifts(&self) -> Vec<Pressed> {
         ["ShiftLeft", "ShiftRight"]
             .into_iter()
@@ -330,8 +296,6 @@ impl Hands {
             .collect()
     }
 
-    /// The modifiers that an input's bitmask holds and the computer does not hold for the viewer,
-    /// as when the viewer's own modifier key went down elsewhere or its message was lost.
     fn missing(&self, modifiers: u8) -> Vec<Pressed> {
         let mut missing: Vec<Pressed> = MODIFIERS
             .into_iter()
@@ -346,8 +310,6 @@ impl Hands {
         missing
     }
 
-    /// Alt that comes up before anything needed it was a tap, which Windows takes as asking for
-    /// the menu of the window in front.
     fn alt_key(&mut self, down: bool, code: &str) {
         if down {
             if self.alt.is_none() {
@@ -372,7 +334,6 @@ impl Hands {
         }
     }
 
-    /// Puts the viewer's Alt down on the computer for a key or a button that it changes.
     fn hold_alt(&mut self) {
         let Some(alt) = &mut self.alt else {
             return;
@@ -386,7 +347,6 @@ impl Hands {
         }
     }
 
-    /// Lets go of Alt on the computer before text, which Alt would turn into a shortcut.
     fn lift_alt(&mut self) {
         let Some(alt) = &mut self.alt else {
             return;
@@ -401,7 +361,6 @@ impl Hands {
     }
 }
 
-/// The key at the viewer key's place, or the key that the viewer named.
 fn placed(code: &str, key_code: u32) -> Option<Pressed> {
     keys::scan_code(code).map(Pressed::Scan).or_else(|| {
         u16::try_from(key_code)
@@ -411,32 +370,29 @@ fn placed(code: &str, key_code: u32) -> Option<Pressed> {
     })
 }
 
-/// The keyboard layout of the window in front, which types what the viewer's keys send.
 fn layout() -> HKL {
-    // SAFETY: getters; without a window in front, the thread is 0 and the layout the helper's.
+    // SAFETY: no out pointer is passed, and thread 0 selects this thread's layout.
     unsafe { GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None)) }
 }
 
-/// The key that types `character` on the computer's layout with its Caps Lock, when it has one.
 fn stroke(character: char, layout: HKL) -> Option<Stroke> {
     let mut units = [0; 2];
     let [unit] = character.encode_utf16(&mut units) else {
         return None;
     };
-    // SAFETY: a lookup in the layout.
+    // SAFETY: `VkKeyScanExW` only reads the layout that `layout` names.
     let found = unsafe { VkKeyScanExW(*unit, layout) };
     if found == -1 {
         return None;
     }
     let [virtual_key, state] = found.to_le_bytes();
-    // SAFETY: as above.
+    // SAFETY: `MapVirtualKeyExW` only reads the layout that `layout` names.
     let scan =
         unsafe { MapVirtualKeyExW(u32::from(virtual_key), MAPVK_VK_TO_VSC_EX, Some(layout)) };
     let scan = u16::try_from(scan).ok().filter(|scan| *scan != 0)?;
     let alt_gr = state & ALT_GR_STATE == ALT_GR_STATE;
     let shift = state & SHIFT_STATE != 0;
     let text = character.to_string();
-    // Caps Lock turns Shift around for letters.
     [shift, !shift]
         .into_iter()
         .map(|shift| Stroke {
@@ -447,8 +403,6 @@ fn stroke(character: char, layout: HKL) -> Option<Stroke> {
         .find(|stroke| types(*stroke, &text, layout))
 }
 
-/// A stroke's key with the Shift and Alt Gr that its character needs, and without the Shift that
-/// the viewer holds when the character does not need it.
 fn strike(inputs: &mut Vec<INPUT>, stroke: Stroke, shifts: &[Pressed]) {
     let lifted = if stroke.shift { &[][..] } else { shifts };
     let added: Vec<Pressed> = [
@@ -468,9 +422,8 @@ fn strike(inputs: &mut Vec<INPUT>, stroke: Stroke, shifts: &[Pressed]) {
     inputs.extend(lifted.iter().map(|shift| key(*shift, true)));
 }
 
-/// True when the stroke types `text` on the computer's layout with its Caps Lock.
 fn types(stroke: Stroke, text: &str, layout: HKL) -> bool {
-    // SAFETY: a lookup in the layout.
+    // SAFETY: `MapVirtualKeyExW` only reads the layout that `layout` names.
     let virtual_key =
         unsafe { MapVirtualKeyExW(u32::from(stroke.scan), MAPVK_VSC_TO_VK_EX, Some(layout)) };
     if virtual_key == 0 {
@@ -484,12 +437,12 @@ fn types(stroke: Stroke, text: &str, layout: HKL) -> bool {
         state[usize::from(VK_CONTROL.0)] = 0x80;
         state[usize::from(VK_MENU.0)] = 0x80;
     }
-    // SAFETY: a getter.
+    // SAFETY: `GetKeyState` takes a key code and no pointers.
     if unsafe { GetKeyState(i32::from(VK_CAPITAL.0)) } & 1 != 0 {
         state[usize::from(VK_CAPITAL.0)] = 1;
     }
     let mut units = [0_u16; 8];
-    // SAFETY: the buffers are as long as their slices say, and the call keeps the keyboard's state.
+    // SAFETY: `state` is the 256-byte key state, and `units` passes its own length.
     let written = unsafe {
         ToUnicodeEx(
             virtual_key,
@@ -506,7 +459,6 @@ fn types(stroke: Stroke, text: &str, layout: HKL) -> bool {
         .is_some_and(|units| String::from_utf16(units).is_ok_and(|typed| typed == text))
 }
 
-/// Input with modifiers that go down before it and come up after it.
 fn around(added: &[Pressed], inputs: Vec<INPUT>) -> Vec<INPUT> {
     added
         .iter()
@@ -516,8 +468,6 @@ fn around(added: &[Pressed], inputs: Vec<INPUT>) -> Vec<INPUT> {
         .collect()
 }
 
-/// A character that the layout has no key for, which Windows hands to the program in front as
-/// it reads its next key.
 fn packet(unit: u16, down: bool) -> INPUT {
     keyboard(KEYBDINPUT {
         wScan: unit,
@@ -550,7 +500,7 @@ fn key(pressed: Pressed, down: bool) -> INPUT {
         },
         Pressed::Virtual(virtual_key) => KEYBDINPUT {
             wVk: VIRTUAL_KEY(virtual_key),
-            // SAFETY: a lookup in the helper's layout.
+            // SAFETY: `MapVirtualKeyExW` only reads the helper's own layout.
             wScan: u16::try_from(unsafe {
                 MapVirtualKeyExW(u32::from(virtual_key), MAPVK_VK_TO_VSC, None)
             })
@@ -568,9 +518,8 @@ fn keyboard(ki: KEYBDINPUT) -> INPUT {
     }
 }
 
-/// The pointer at a pixel of the desktop, with `flags` and the wheel's `turn`.
 fn mouse(at: (f64, f64), flags: MOUSE_EVENT_FLAGS, turn: i32) -> INPUT {
-    // SAFETY: getters.
+    // SAFETY: `GetSystemMetrics` takes no pointers.
     let (left, top, width, height) = unsafe {
         (
             GetSystemMetrics(SM_XVIRTUALSCREEN),
@@ -593,7 +542,6 @@ fn mouse(at: (f64, f64), flags: MOUSE_EVENT_FLAGS, turn: i32) -> INPUT {
     }
 }
 
-/// A desktop pixel in absolute mouse input, which spans the desktop from 0 to `FAR`.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "the value is rounded and clamped to the range of absolute input"
@@ -604,7 +552,6 @@ fn normalized(at: f64, start: i32, extent: i32) -> i32 {
         .clamp(0.0, FAR) as i32
 }
 
-/// Takes the whole part of the wheel's turn, and leaves the rest for later.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "the turn is truncated to whole units in the range of an i32"
@@ -619,7 +566,7 @@ fn send(inputs: &[INPUT]) {
     if inputs.is_empty() {
         return;
     }
-    // SAFETY: the inputs are complete and the size is theirs.
+    // SAFETY: every `INPUT` is fully initialized, and the size is `size_of::<INPUT>()`.
     unsafe {
         SendInput(
             inputs,

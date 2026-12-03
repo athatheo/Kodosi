@@ -1,4 +1,3 @@
-/** Bounding box in CSS pixels relative to the document top-left. */
 export interface Area {
   x: number;
   y: number;
@@ -6,7 +5,6 @@ export interface Area {
   height: number;
 }
 
-/** Calling picture(index) may switch the active page (e.g. a slide or sheet) to capture it. */
 export interface Pictures {
   pictures(): Promise<number>;
   picture(index: number): Promise<Area>;

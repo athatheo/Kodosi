@@ -85,10 +85,6 @@ internal fun BrowserPointers(latest: JsonObject, browser: CanvasBrowser, feed: B
     }
 }
 
-/**
- * On e-paper, [value] as it was at most [every] milliseconds ago, so that what moves all the time, like another
- * person's pointer, redraws the slow panel a few times a second.
- */
 @Composable
 private fun <T> sampled(value: T, every: Long): T {
     if (!KodosiTheme.colors.paper) return value

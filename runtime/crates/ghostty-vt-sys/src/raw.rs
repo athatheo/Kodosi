@@ -144,8 +144,7 @@ pub enum CompressionProgress {
     Complete,
 }
 
-/// Header fields from a snapshot's first record, read up front because the
-/// decoder allocates from them before validating the rest of the snapshot.
+// Ghostty's decoder allocates from these fields before it validates the rest of the snapshot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SnapshotHeader {
     pub cols: u16,
@@ -157,7 +156,6 @@ pub struct SnapshotHeader {
 }
 
 impl SnapshotHeader {
-    /// Parses the TERMINAL record layout defined by Ghostty snapshot format v1.
     pub fn read(snapshot: &[u8]) -> Result<Self, Error> {
         let record = snapshot
             .strip_prefix(SNAPSHOT_ENVELOPE)
@@ -269,10 +267,6 @@ impl Terminal {
         Ok(terminal)
     }
 
-    /// Snapshots ending after READY and screen image payloads restore without
-    /// history. Because the decoder adopts the scrollback limits declared in
-    /// the snapshot header, snapshots that declare more than `limits` are
-    /// rejected before decoding. Images beyond the storage limit evict older ones.
     pub fn from_snapshot(snapshot: &[u8], limits: Limits) -> Result<Self, Error> {
         let Limits {
             continuation_max_bytes,
@@ -491,8 +485,6 @@ impl Terminal {
         self.drain_effects()
     }
 
-    /// Matches `ConPTY`: enables grapheme cluster widths (mode 2027) and keeps
-    /// taller resizes from pulling scrollback rows into the viewport.
     pub fn use_console_profile(&mut self) -> Result<(), Error> {
         self.ensure_healthy()?;
         let graphemes = GhosttyTerminalModeConfig {
@@ -788,10 +780,6 @@ impl Terminal {
         Ok(config.value)
     }
 
-    /// When `history` is false, stops after READY and any screen image pixel
-    /// payloads, omitting scrollback history. Image pixel payloads exceeding
-    /// `limits.image_data_bytes` are omitted so the snapshot stays within budget;
-    /// their images wait for a later snapshot.
     pub fn encode_snapshot(
         &mut self,
         history: bool,
@@ -904,8 +892,6 @@ impl DecoderGuard {
         self.get(GhosttySnapshotDecoderData_GHOSTTY_SNAPSHOT_DECODER_DATA_SOURCE_OFFSET)
     }
 
-    /// Once any history page is decoded, require the snapshot to reach FINISH
-    /// rather than stopping at EOF.
     fn restore_history(&self, snapshot_len: usize) -> Result<(), Error> {
         let mut history = false;
         while history || self.source_offset()? < snapshot_len {
@@ -935,7 +921,6 @@ struct SnapshotRecord {
     kept: bool,
 }
 
-/// Frames encoded records according to Ghostty snapshot format v1.
 struct SnapshotSink {
     bytes: Vec<u8>,
     limits: SnapshotLimits,

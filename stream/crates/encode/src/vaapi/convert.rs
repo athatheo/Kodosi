@@ -1,7 +1,3 @@
-//! The GPU's video processing, which turns BGRX pictures into the NV12 pictures that sessions
-//! encode: pixels that a session copied onto the GPU, and the compositor's own buffers, which the
-//! capture's thread converts, crops and scales before it gives them back.
-
 use std::sync::Arc;
 
 use stream::Region;
@@ -21,8 +17,6 @@ use crate::{
 
 const BT709: u8 = 1;
 
-/// Converts a part of a BGRX surface into a picture at the top left of an NV12 surface, scaled to
-/// the picture's size, in BT.709 limited range.
 pub(super) struct Converter {
     display: Arc<Display>,
     config: Id,
@@ -48,8 +42,7 @@ impl Converter {
         size: (usize, usize),
     ) -> Result<(), Status> {
         let to = whole(size)?;
-        // The same standard on both sides converts only the colour matrix, as viewers undo it:
-        // Mesa would otherwise also convert sRGB's transfer curve.
+        // An sRGB source standard makes Mesa convert the transfer curve too, which no viewer undoes.
         let pipeline = Pipeline {
             surface: source,
             surface_region: &raw const from,
@@ -87,7 +80,6 @@ impl Drop for Converter {
     }
 }
 
-/// All of a picture of `size`.
 pub(super) fn whole((width, height): (usize, usize)) -> Result<Rectangle, Status> {
     Ok(Rectangle {
         x: 0,
@@ -97,22 +89,15 @@ pub(super) fn whole((width, height): (usize, usize)) -> Result<Rectangle, Status
     })
 }
 
-/// A picture that the GPU converted for the worker, on a surface of the size that encoders code.
 pub(crate) struct Converted {
     pub(crate) surface: Surface,
     pub(crate) size: (usize, usize),
     pub(crate) region: Option<Region>,
 }
 
-/// Brings the compositor's frames to the worker without their pixels passing through the
-/// processor. A frame stays valid only until the capture gives its buffer back, so the GPU
-/// converts it at once into a picture that the worker owns.
 pub(crate) struct Importer {
     display: Arc<Display>,
-    /// What the surfaces' sizes are multiples of: those of every codec's coded size, as for the
-    /// sessions' own pictures, so that no encoder reads past the end of a surface.
     block: (usize, usize),
-    /// The converter for surfaces of its size.
     converter: Option<((usize, usize), Converter)>,
 }
 
@@ -129,8 +114,6 @@ impl Importer {
         Surface::import(&self.display, buffer).ok()
     }
 
-    /// Converts `crop` of `frame` into a picture of `size` for the worker, as the newest. False
-    /// when the GPU could not, or when the worker no longer encodes on the GPU.
     pub(crate) fn encode(
         &mut self,
         shared: &Shared,
@@ -187,8 +170,6 @@ impl Importer {
         true
     }
 
-    /// Converts `crop` of `frame` into a picture of `size` at the top left of `target`, and waits
-    /// until the GPU has read `frame`.
     fn convert(
         &mut self,
         frame: &Surface,
@@ -218,7 +199,6 @@ impl Importer {
     }
 }
 
-/// The whole pixels of `crop`, within a frame of `size`.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,

@@ -54,11 +54,9 @@ public:
     QString branchFolder() const { return m_branchFolder; }
     QString lastComputer() const { return m_computer; }
     bool keepRunning() const { return m_keepRunning.value_or(m_keepRunningByDefault); }
-    // The person chose whether Kodosi keeps running when its window closes, so a close no longer asks.
     bool keepRunningChosen() const { return m_keepRunning.has_value(); }
     bool opensCanvas() const { return m_opensCanvas; }
     bool notifies() const { return m_notifies; }
-    // Kodosi restarts by itself to install an update while nobody uses it.
     bool updatesAutomatically() const { return m_updatesAutomatically; }
     QVariantMap viewers() const;
     QVariantMap shownViews() const;

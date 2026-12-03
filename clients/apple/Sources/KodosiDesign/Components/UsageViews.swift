@@ -13,7 +13,6 @@ public extension UsageLevel {
 
 public struct UsageRing: View {
     @Environment(\.theme) private var theme
-    /// Percent used, or `nil` while there is no reading.
     let used: Int?
     let level: UsageLevel
     var lineWidth: CGFloat = 2
@@ -129,7 +128,6 @@ public struct UsagePercent: View {
     }
 }
 
-/// How long until a limit of a plan starts again, in words.
 public enum ResetTime {
     public static func left(_ limit: UsageLimit, now: Date = .now) -> TimeInterval? {
         guard let resets = limit.resetsAt, resets > now else { return nil }

@@ -1,7 +1,3 @@
-//! PDF format support. Annotations and form values are saved via incremental updates to preserve
-//! existing bytes, while page operations run on the host; redactions perform a full rewrite so
-//! removed content cannot survive in prior revisions.
-
 mod model;
 mod ops;
 mod read;

@@ -8,7 +8,6 @@ import Kodosi.Models 1.0 as Models
 KPopover {
     id: root
 
-    // The computer that the sheet shows. An empty id is this computer.
     property string shown: ""
     readonly property var machines: Models.Devices.machines
     readonly property bool listed: machines.length > 1
@@ -72,7 +71,6 @@ KPopover {
         RowLayout {
             Layout.fillWidth: true
             Layout.bottomMargin: 22
-            // The pages of the computers differ in height; the sheet keeps one height for most of them.
             Layout.minimumHeight: root.listed ? 210 : 0
             spacing: 0
 
@@ -343,8 +341,6 @@ KPopover {
             }
         }
     }
-    // A question about one computer keeps that computer, as the list can lose it while the question
-    // is open and the sheet then shows this computer.
     component MachineQuestion: KDialog {
         property string deviceId: ""
         property string label: ""

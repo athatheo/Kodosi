@@ -1,6 +1,3 @@
-// Margin controls beside the lines: a checkbox per task, a copy button per block on a copy page, and a faint
-// checkbox that turns the hovered or focused plain line into a task.
-
 import { say } from "@notes/words";
 import { button, icon, label, make } from "./dom";
 import type { Editor } from "./editor";
@@ -38,14 +35,12 @@ export class Margin {
         this.hooks.copied(this.texts[this.keys.indexOf(key)] ?? "", key);
       else this.hooks.toggled(at);
     });
-    // Keeps the caret, and a phone's on-screen keyboard, where they are when a checkbox is pressed.
     this.root.addEventListener("pointerdown", (event) => {
       if (event.target instanceof Element && event.target.closest("[data-sort='box']"))
         event.preventDefault();
     });
   }
 
-  /** Lays out one control beside each task line, or beside each block when `copy` is set. */
   draw(copy: boolean): void {
     const { lines } = this.editor;
     const sort: Sort = copy ? "copy" : "box";
@@ -70,7 +65,6 @@ export class Margin {
     const count = this.keys.length;
     while (this.keys.length < wanted.length) this.keys.push(this.key(sort));
     this.keys.length = wanted.length;
-    // Writes, then reads, then writes again, so the whole margin costs a single layout pass.
     lines.forEach((_, at) => this.editor.lineAt(at)?.classList.toggle("named", named.has(at)));
     const tops = wanted.map((want) => this.top(want.line));
     wanted.forEach((want, at) => {
@@ -90,7 +84,6 @@ export class Margin {
     }
   }
 
-  /** Shows the faint checkbox beside `line`, or hides it. */
   offer(line: number | undefined): void {
     this.offered.hidden = line === undefined;
     if (line === undefined) return;

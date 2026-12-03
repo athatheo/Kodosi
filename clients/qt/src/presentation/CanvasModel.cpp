@@ -49,7 +49,6 @@ std::optional<QByteArray> decoded(const QJsonValue& value)
     return std::move(*result);
 }
 
-// A name of a file can hold a line break, which would end the line that the agent reads.
 QString writtenOut(const QString& text)
 {
     QString shown;
@@ -104,8 +103,6 @@ QList<CanvasModel::Shown> CanvasModel::shown(const QString& sessionId) const
     const auto browser = session->canvas.value(QStringLiteral("browser")).toMap();
     if (!browser.isEmpty())
         result.append({ browserItem, number(browser.value(QStringLiteral("changed"))) });
-    // The screen does not change as a file or the browser does: it shows itself when an agent or a
-    // person shows it.
     if (session->canvas.value(screenItem).typeId() == QMetaType::QVariantMap)
         result.append({ screenItem, 0 });
     return result;
@@ -179,7 +176,6 @@ void CanvasModel::observe()
     const auto gone = [&ids](const QString& id) { return !ids.contains(id); };
     m_firstSeen.removeIf([&](const auto& entry) { return gone(entry.key()); });
     m_marks.removeIf([&](const auto& entry) { return gone(entry.key()); });
-    // A terminal that went took its canvas along.
     if (m_sequences.removeIf([&](const auto& entry) { return gone(entry.key()); }) > 0)
         moved = true;
     m_picks.removeIf([&](const auto& entry) { return gone(entry.key()); });
@@ -311,9 +307,6 @@ void CanvasModel::show(const QString& sessionId, const QString& section)
     display(sessionId, section);
 }
 
-// The browser or screen view may attach after the user selects it (e.g. while the browser is
-// starting or before the canvas opens), so record the selection until that view sends its next
-// watch.
 void CanvasModel::choose(const QString& sessionId, const QString& section)
 {
     m_chosen.insert(sessionId, section);
@@ -538,7 +531,6 @@ void CanvasModel::remove(const QString& sessionId, const QString& key)
         emit problem(error);
 }
 
-// In the canvas protocol, an empty keys array removes all files.
 void CanvasModel::removeAll(const QString& sessionId)
 {
     if (const auto error = ask(Asked::Remove, sessionId,
@@ -777,7 +769,6 @@ bool CanvasModel::attach(const QString& sessionId, const QUrl& file)
     return attach(sessionId, file, Asked::Attach);
 }
 
-// The files for a page go to the session's computer first, since the shared browser runs there.
 void CanvasModel::giveFiles(const QString& sessionId, const QList<QUrl>& files)
 {
     auto& giving = m_giving[sessionId];
@@ -799,8 +790,6 @@ void CanvasModel::gave(const QString& sessionId, const QString& path)
         emit filesGiven(sessionId, m_giving.take(sessionId).paths);
 }
 
-// The runtime reads the file at its path on this computer, and sends it when the session runs on
-// another computer.
 bool CanvasModel::attach(const QString& sessionId, const QUrl& file, const Asked asked)
 {
     if (!file.isLocalFile()) {
@@ -977,7 +966,6 @@ void CanvasModel::applyScreen(const QJsonObject& event)
     if (event.value(QStringLiteral("type")).toString() == QStringLiteral("screen.error")) {
         m_screenProblem = event.value(QStringLiteral("message")).toString();
         emit screenSharingChanged();
-        // The switch went over before the answer, so it goes back to what the computer does.
         if (asked == QStringLiteral("screen.allow"))
             refreshScreenSharing();
         return;
@@ -1134,7 +1122,6 @@ void CanvasModel::apply(const QJsonObject& event)
             emit problem(message);
         }
         return;
-    // The browser says itself when it does not wake.
     case Asked::Wake:
         return;
     case Asked::Remove:

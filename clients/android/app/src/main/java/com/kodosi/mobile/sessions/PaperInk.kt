@@ -5,20 +5,10 @@ import kotlin.math.cbrt
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/**
- * A light terminal's colors for an e-paper display. Grays sit on the panel's 16 levels, text stays between #111 and
- * #555 so it holds in the fast black-and-white refresh modes, and no background is darker than a light shade, so
- * no slab of dark ghosts. Reverse video stays a solid ink fill with paper text. Colors are 0xAARRGGBB.
- */
 internal class PaperInk {
     private val texts = HashMap<Int, Int>()
     private val backgrounds = HashMap<Int, Int>()
 
-    /**
-     * Text by its distance from mid-gray, since agents draw for their computer's theme: a dark design's white text
-     * and a light design's black text both turn to ink, and mid-tones to a lighter gray. Faint text, which arrives
-     * translucent, turns to the lightest gray that text takes.
-     */
     fun text(color: Int, reversed: Boolean): Int = when {
         reversed -> PAPER
 
@@ -30,7 +20,6 @@ internal class PaperInk {
         }
     }
 
-    /** A cell's own background, where 0 leaves the terminal's paper. */
     fun background(color: Int, reversed: Boolean): Int = when {
         reversed -> INK
 
@@ -60,13 +49,11 @@ internal class PaperInk {
         private const val LEVEL = 0x11
         private const val LIGHTEST_TEXT = 0x55
 
-        // Text this far from mid-gray or farther turns to full ink.
         private const val INK_POLARITY = 0.75f
         private const val REMEMBERED = 4096
 
         private fun gray(level: Int): Int = (0xFF shl 24) or (level shl 16) or (level shl 8) or level
 
-        // CIE L*, from 0 for black to 100 for white.
         private fun lightness(color: Int): Float {
             fun linear(channel: Int): Double {
                 val value = channel / 255.0

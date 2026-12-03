@@ -16,27 +16,17 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/**
- * Files on their way to a session's computer, from a paste or a drop into a terminal, a chat message, or the canvas.
- * A file there keeps the name of the file that the runtime reads, so each one goes as a copy in a folder of its own,
- * under the name that the person knows it by.
- */
 internal object SentFiles {
-    /** The bytes of one file at most. */
     val MOST_BYTES: Long by lazy { NativeRuntime.fileMaxBytes() }
 
-    /** The files of one paste into a terminal. */
     val MOST_PASTED: Int by lazy { NativeRuntime.pasteFiles() }
 
-    /** The bytes of a name that the file systems of Android take. */
     private const val MOST_NAME_BYTES = 255
 
     private val SHOWN = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
 
-    /** The folder of the files on their way, which [keep] makes. */
     fun folder(context: Context) = File(context.cacheDir, "sent-files")
 
-    /** Makes [folder], empty at its first use in each run of the app, as no file waits from one run to the next. */
     fun keep(context: Context): File = synchronized(this) {
         val folder = folder(context)
         if (!cleared) {
@@ -49,10 +39,6 @@ internal object SentFiles {
 
     private var cleared = false
 
-    /**
-     * Copies the file at [uri] under its own name into a folder of its own, which [discard] deletes. A file of more
-     * than [most] bytes does not go, and [refusal] says why.
-     */
     suspend fun copy(
         context: Context,
         uri: Uri,
@@ -89,13 +75,11 @@ internal object SentFiles {
             file
         } catch (failure: Exception) {
             folder.deleteRecursively()
-            // Any app provides the file, and its failures say nothing to the person.
             if (failure is RuntimeFailure || failure is CancellationException) throw failure
             throw RuntimeFailure(context.getString(R.string.file_unreadable))
         }
     }
 
-    /** Gives [use] a copy of the file at [uri], as [copy] makes it, and deletes the copy once [use] returns. */
     suspend fun <T> withCopy(context: Context, uri: Uri, use: suspend (File) -> T): T {
         val file = copy(context, uri)
         try {
@@ -105,15 +89,10 @@ internal object SentFiles {
         }
     }
 
-    /** Deletes a copy that [copy] made, with its folder. */
     suspend fun discard(file: File) {
         withContext(NonCancellable + Dispatchers.IO) { file.parentFile?.deleteRecursively() }
     }
 
-    /**
-     * The name that a file of the [shown] name takes on this device, or one of the [type] of its content when it shows
-     * none.
-     */
     private fun fileName(shown: String?, type: () -> String?): String {
         val name = shown.orEmpty().replace('/', '_').replace('\u0000', '_').clippedUtf8(MOST_NAME_BYTES)
         if (name.isNotEmpty() && name != "." && name != "..") return name

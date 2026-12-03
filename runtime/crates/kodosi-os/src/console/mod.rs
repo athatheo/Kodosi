@@ -30,7 +30,6 @@ impl Resizes {
         imp::Resizes::new().map(Self)
     }
 
-    /// Cancel-safe.
     pub async fn changed(&mut self) -> io::Result<(u16, u16)> {
         self.0.changed().await
     }

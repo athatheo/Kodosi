@@ -10,8 +10,6 @@ use crate::{
     writable::{Held, writable_change},
 };
 
-/// Maximum DP table size (`rows * columns`) for LCS block diffing before falling back to a full
-/// middle replacement.
 const MOST_COMPARED: usize = 2_000_000;
 
 fn invalid(error: impl std::fmt::Display) -> Refused {
@@ -168,7 +166,6 @@ fn add_sources(model: &mut Model, sources: &BTreeMap<String, String>) {
     model.sources.extend(added);
 }
 
-/// Serializes a block without its `id` so identical blocks with different IDs still match.
 fn content_key(node: &Node) -> String {
     let mut json = node.to_json(schema());
     if let Some(attrs) = json.get_mut("attrs").and_then(Value::as_object_mut) {

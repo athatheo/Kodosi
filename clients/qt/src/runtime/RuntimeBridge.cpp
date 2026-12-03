@@ -15,7 +15,6 @@ static_assert(KODOSI_FFI_ABI_VERSION == 14, "KodosiQT requires FFI ABI 14");
 namespace kodosi {
 namespace {
     constexpr qsizetype maximumEventBytes = 8 * 1024 * 1024;
-    // Sized to hold a max-size (32 MiB) base64-encoded canvas transfer plus concurrent events.
     constexpr qsizetype maximumQueuedEventBytes = 64 * 1024 * 1024;
     constexpr int maximumQueuedEvents = 4096;
     QByteArray copyBytes(const std::uint8_t* bytes, std::uintptr_t length, std::uintptr_t maximum)
@@ -503,8 +502,6 @@ std::int32_t RuntimeBridge::terminalCheckpoint(const char* session, const char* 
         ? KODOSI_FFI_OK
         : KODOSI_FFI_TERMINAL_CHECKPOINT_REJECTED;
 }
-// The sink decodes after the callback mutex is let go, so a slow decoder holds neither the other
-// pipe nor the terminals.
 std::shared_ptr<VideoSink> RuntimeBridge::videoSink(const char* pipe, void* userdata) noexcept
 {
     std::lock_guard lock(static_cast<CallbackContext*>(userdata)->mutex);

@@ -31,8 +31,7 @@
 namespace kodosi {
 namespace {
 #ifdef Q_OS_LINUX
-// Mirror Chromium's user-namespace sandbox probe: map uid/gid in a new user namespace and
-// verify a nested user namespace can be created.
+// Chromium aborts the process when its sandbox cannot start, so this mirrors its user-namespace probe.
 bool sandboxed()
 {
     if (geteuid() == 0)
@@ -75,7 +74,6 @@ struct Bundle {
     QString folder;
     QByteArray policy;
 };
-// Only the document views compile WebAssembly: pdf.js decodes scanned images and converts ICC colours with it.
 const std::array bundles {
     Bundle { QByteArrayLiteral("kodosi-document"), QStringLiteral("DocumentViews"),
         QByteArrayLiteral("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; "

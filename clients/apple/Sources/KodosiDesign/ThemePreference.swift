@@ -24,7 +24,6 @@ public enum ThemePreference: String, Sendable {
     }
 }
 
-/// The font of the app's own text. Terminals keep the font of their settings.
 public enum AppFont: String, CaseIterable, Sendable {
     case system
     case kodosi

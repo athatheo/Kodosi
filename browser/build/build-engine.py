@@ -28,7 +28,6 @@ ROOT = HERE.parents[1]
 ENGINE = ROOT / "browser/engine"
 TOOLS = ROOT / ".tools/browser-engine"
 CEF_CACHE = ROOT / ".tools/cef"
-# The CEF wrapper builds with Ninja and CMake, from these releases on the Python package index.
 BUILD_TOOLS = ("ninja==1.13.2", "cmake==4.4.5")
 APP_ID = "com.kodosi.browser"
 PRODUCT = "Kodosi Browser"
@@ -50,8 +49,6 @@ ENTITLEMENTS = {
     },
 }
 MINIMUM_MAC = "13.0"
-# The parts of a CEF download that a package leaves out or places itself. The SUID sandbox
-# helper works only when root owns it, which a download never is.
 CEF_LEFT_OUT = {
     "include",
     "cmake",
@@ -65,9 +62,7 @@ CEF_LEFT_OUT = {
 }
 CEF_SYSTEMS = {"apple-darwin": "macos", "pc-windows-msvc": "windows", "unknown-linux-gnu": "linux"}
 LICENSE_TEXT = re.compile(r"^(?:licen[cs]e|copying|notice)", re.I)
-# The texts of crates whose packages carry none, from their source at the commit of the package.
 CRATE_LICENSES = HERE / "licenses"
-# The lists of the ad blocker, from their makers, as they are on the day of the build.
 FILTER_LISTS = {
     "easylist.txt": "https://easylist.to/easylist/easylist.txt",
     "easyprivacy.txt": "https://easylist.to/easylist/easyprivacy.txt",
@@ -85,8 +80,6 @@ def run(*command: str, folder: Path = ROOT, env: dict[str, str] | None = None) -
 
 
 def build_tools() -> Path:
-    """A private Python environment with the pinned Ninja and CMake, made by uv as for the Qt
-    tools."""
     venv = TOOLS / "venv"
     windows = platform.system() == "Windows"
     binaries = venv / ("Scripts" if windows else "bin")
@@ -112,8 +105,6 @@ def environment() -> dict[str, str]:
 
 
 def check() -> None:
-    """Formats, lints and tests the engine, with warnings as errors, and finds the license of
-    each part."""
     manifest = ["--manifest-path", str(ENGINE / "Cargo.toml")]
     env = environment()
     run("cargo", "fmt", *manifest, "--", "--check", env=env)
@@ -124,7 +115,6 @@ def check() -> None:
 
 
 def build(debug: bool) -> tuple[Path, Path]:
-    """Builds the engine and returns its target folder and the CEF that it uses."""
     environment_of_build = environment()
     profile = [] if debug else ["--release"]
     if not debug:
@@ -138,7 +128,6 @@ def build(debug: bool) -> tuple[Path, Path]:
 
 
 def cef_folder() -> Path:
-    """The CEF of the locked `cef-dll-sys`, where its build put it."""
     lock = tomllib.loads((ENGINE / "Cargo.lock").read_text("utf-8"))
     version = next(package["version"] for package in lock["package"] if package["name"] == "cef-dll-sys")
     machine, system = host_target().split("-", 1)
@@ -154,7 +143,6 @@ def host_target() -> str:
 
 
 def crates() -> list[dict]:
-    """The crates that the engine links on this computer."""
     metadata = json.loads(
         subprocess.run(
             ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", host_target(), "--manifest-path", str(ENGINE / "Cargo.toml")],
@@ -189,7 +177,6 @@ def cef_license(cef: Path) -> bytes:
 
 
 def notices(cef: Path, folder: Path) -> None:
-    """Chromium's credits, the licenses of CEF and Kodosi, and the license of each crate."""
     folder.mkdir(parents=True)
     shutil.copy2(cef / "CREDITS.html", folder / "CREDITS.html")
     (folder / "CEF-LICENSE.txt").write_bytes(cef_license(cef))
@@ -211,7 +198,6 @@ def notices(cef: Path, folder: Path) -> None:
 
 
 def version_of(cef: Path) -> str:
-    """The Chromium version and the engine's version, as the feed names a release."""
     name = json.loads((cef / "archive.json").read_text("utf-8"))["name"]
     chromium = name.split("+chromium-", 1)[1].split("_", 1)[0]
     engine = tomllib.loads((ENGINE / "Cargo.toml").read_text("utf-8"))["package"]["version"]
@@ -238,7 +224,6 @@ def info(path: Path, executable: str, bundle_id: str, version: str) -> None:
 
 
 def filter_lists(folder: Path) -> None:
-    """Fetches the ad blocker's lists, and refuses anything that is not a filter list."""
     folder.mkdir(parents=True)
     for name, url in FILTER_LISTS.items():
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "kodosi-build"}), timeout=60) as answer:
@@ -272,8 +257,6 @@ def mac_app(target: Path, cef: Path, stage: Path, version: str) -> Path:
 
 
 def sign_mac(app: Path, stage: Path) -> None:
-    """Signs from the inside out: libraries, the framework, each helper with its entitlements,
-    then the app."""
     identity = os.environ.get("KODOSI_SIGNING_IDENTITY")
     if not identity:
         return
@@ -310,7 +293,6 @@ def notarize_mac(app: Path, stage: Path) -> None:
 
 
 def plain_parts(target: Path, cef: Path, stage: Path, program: str) -> Path:
-    """The program beside CEF's libraries and resources, which CEF finds next to it."""
     folder = stage / "kodosi-browser"
     folder.mkdir()
     for part in cef.iterdir():
@@ -323,7 +305,6 @@ def plain_parts(target: Path, cef: Path, stage: Path, program: str) -> Path:
     notices(cef, folder / "licenses")
     filter_lists(folder / "filters")
     if platform.system() == "Windows":
-        # CEF's bootstrap program starts the sandbox, then runs the library of its own name.
         shutil.copy2(cef / "bootstrap.exe", folder / program)
         shutil.copy2(target / "kodosi_browser.dll", folder / Path(program).with_suffix(".dll"))
     else:
@@ -333,7 +314,6 @@ def plain_parts(target: Path, cef: Path, stage: Path, program: str) -> Path:
 
 
 def link_version() -> int:
-    """The version of the link between a host and the engine. A host takes only an engine of its own version."""
     found = re.search(r"^pub const VERSION: u32 = (\d+);$", (ROOT / "browser/crate/src/link.rs").read_text("utf-8"), re.M)
     if not found:
         raise SystemExit("browser/crate/src/link.rs does not give the version of the link")

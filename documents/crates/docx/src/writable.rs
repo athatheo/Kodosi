@@ -6,12 +6,10 @@ use text::{Mark, Node};
 
 use crate::{apply::block_id, model::schema, write::new_picture};
 
-/// Maximum table cell column span, matching the HTML `colspan` limit.
 pub(crate) const MOST_SPAN: u64 = 1000;
 
 pub(crate) struct Held<'a> {
     pub(crate) raws: &'a HashMap<String, String>,
-    /// Raw XML fragments introduced by an external-write merge.
     pub(crate) keep: &'a BTreeMap<String, String>,
     pub(crate) assets: &'a Assets,
 }
@@ -44,7 +42,6 @@ impl Held<'_> {
     }
 }
 
-/// Rejects changes that would leave the document unserializable.
 pub(crate) fn writable_change(before: &Node, after: &Node, held: &Held<'_>) -> Result<(), String> {
     let kept: HashMap<&str, &Node> = before
         .content()

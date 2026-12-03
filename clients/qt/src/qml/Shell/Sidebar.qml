@@ -1160,15 +1160,12 @@ Item {
                         DropArea {
                             id: rows
 
-                            // A session of this list that the person drags over it, and the place where it would land.
                             property var moving: null
                             property bool settling: false
-                            // The rows take other sessions while one is dragged and as it lands, which changes no session.
                             readonly property bool shuffling: moving !== null || settling
                             readonly property var sessions: folder.group.sessions || []
                             readonly property var shown: moving ? root.landed(sessions, moving) : sessions
 
-                            // The rows share the list's height evenly, so the pointer's height in the list names the place.
                             function place(y: real): int {
                                 return Math.max(0, Math.min(Math.floor(y / (rows.height + rowColumn.spacing) * rows.sessions.length), rows.sessions.length - 1))
                             }
@@ -1209,7 +1206,6 @@ Item {
                                 if (ids.length > 0)
                                     drop.accept(Qt.MoveAction)
                                 if (ids.length > 0 && ids.join() !== rows.sessions.map(session => session.id).join()) {
-                                    // The rows keep their places and show other sessions now, so the focus goes with its session.
                                     const focused = Array.from({ length: rowRepeater.count }, (_, at) => rowRepeater.itemAt(at)).find(row => row && row.activeFocus)?.sessionId
                                     if (folder.group.pinned)
                                         Models.DesktopState.arrangePins(ids)
@@ -1247,7 +1243,6 @@ Item {
                                         readonly property bool renaming: root.renamingId === sessionId && sessionId.length > 0
                                         readonly property var viewers: (session.connectedUsers || []).filter(user => user !== Models.Account.userId)
                                         readonly property bool unreachable: session.kind === "remote" && !Models.Account.online && session.connectionState !== "blocked"
-                                        // This device is offline, so what it learned of the session's agent may be old.
                                         readonly property bool stale: unreachable && session.connectionState !== "connected"
                                         readonly property string detail: session.kind === "remote" && session.status === "offline"
                                             ? (unreachable ? qsTr("Offline") : qsTr("%1 is offline").arg(session.hostLabel || qsTr("Remote computer")))

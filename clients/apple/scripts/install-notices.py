@@ -2,7 +2,7 @@
 """Install third-party license notices into the macOS or iOS app resources directory.
 Non-Debug builds also bundle Rust runtime crate licenses (one file per crate on iOS)."""
 
-# Xcode runs this with its own Python 3.9.
+# Xcode runs this script with its own Python 3.9.
 from __future__ import annotations
 
 import argparse
@@ -89,7 +89,6 @@ def rust_notices(platform: str, output: Path) -> dict[str, Path]:
         "--output-dir",
         str(output),
     ]
-    # Xcode build phases run with a minimal PATH that excludes ~/.cargo/bin.
     path = f"{Path.home() / '.cargo/bin'}{os.pathsep}{os.environ.get('PATH', '')}"
     if subprocess.run(inventory, stdout=subprocess.DEVNULL, env={**os.environ, "PATH": path}).returncode != 0:
         raise SystemExit("[!] notices: the licenses of the Rust crates could not be collected")

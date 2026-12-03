@@ -36,7 +36,6 @@ public:
         return found;
     }
     QString lastPipe() const { return m_sent.last().value(QStringLiteral("pipe")).toString(); }
-    // The newest open of the pipe.
     QJsonObject opening(const QString& pipe) const
     {
         for (auto command = m_sent.crbegin(); command != m_sent.crend(); ++command) {
@@ -115,7 +114,6 @@ public:
         });
         return types;
     }
-    // Answers the pipe's open and opens it, as the runtime does.
     QList<QJsonObject> watchesAfterOpening(const QString& pipe)
     {
         documents.apply({ { QStringLiteral("type"), QStringLiteral("document.result") },

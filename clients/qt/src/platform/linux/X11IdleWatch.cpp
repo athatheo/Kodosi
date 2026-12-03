@@ -57,8 +57,6 @@ private:
     XSyncAlarm m_alarm = None;
     std::chrono::milliseconds m_quietTime {};
 
-    // IDLETIME tracks milliseconds since the last input. Arm a positive alarm to detect reaching
-    // quietTime, and once idle, arm a negative alarm to fire when new input resets the counter.
     void arm()
     {
         XSyncValue idle;

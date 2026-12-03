@@ -32,8 +32,6 @@ class CanvasModel final : public QObject {
     Q_PROPERTY(QString browserWork READ browserWork NOTIFY browserChanged FINAL)
     Q_PROPERTY(QVariantMap browserDone READ browserDone NOTIFY browserChanged FINAL)
     Q_PROPERTY(QString browserProblem READ browserProblem NOTIFY browserChanged FINAL)
-    // Whether this computer shares its screen with its owner's other devices: `allowed`, `available`
-    // where this computer can share it, and `access` while it shares, as the runtime last told.
     Q_PROPERTY(QVariantMap screenSharing READ screenSharing NOTIFY screenSharingChanged FINAL)
     Q_PROPERTY(QString screenProblem READ screenProblem NOTIFY screenSharingChanged FINAL)
     Q_PROPERTY(bool browserFormPredictions READ browserFormPredictions NOTIFY browserChanged FINAL)
@@ -50,14 +48,10 @@ public:
         QString key;
     };
 
-    // Launch timestamp (epoch ms); canvas updates older than this do not auto-open.
     CanvasModel(CommandDispatcher& commands, SessionCatalogModel& sessions,
         quint64 started = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch()), QObject* parent = nullptr);
 
     [[nodiscard]] int revision() const { return m_revision; }
-    // Browser settings state: browserGetting is download progress (0 to 100, or -1 when idle);
-    // browserWork holds the active operation key (a source name, "engine", "forget", "clear", or
-    // "privacy").
     [[nodiscard]] bool browserKnown() const { return m_browserKnown; }
     [[nodiscard]] QStringList browserSources() const { return m_browserSources; }
     [[nodiscard]] int browserSites() const { return m_browserSites; }
@@ -79,7 +73,6 @@ public:
     [[nodiscard]] QVariantMap screenSharing() const { return m_screenSharing; }
     [[nodiscard]] QString screenProblem() const { return m_screenProblem; }
     Q_INVOKABLE void refreshScreenSharing();
-    // Turning the sharing on also asks this computer for what it does not allow yet.
     Q_INVOKABLE void shareScreen(bool allowed);
     void applyScreen(const QJsonObject& event);
     Q_INVOKABLE [[nodiscard]] QString current(const QString& sessionId) const;
@@ -93,18 +86,10 @@ public:
     Q_INVOKABLE [[nodiscard]] bool showsShelf(const QString& sessionId) const;
     Q_INVOKABLE void showShelf(const QString& sessionId, bool shown);
     Q_INVOKABLE void openBrowser(const QString& sessionId);
-    // Puts the computer's screen on the canvas, which only its owner's devices do.
     Q_INVOKABLE void openScreen(const QString& sessionId);
-    // The browser or the screen that this device asked for is on its way to the canvas.
     Q_INVOKABLE [[nodiscard]] bool opens(const QString& sessionId) const;
-    // Whether the person picked this session's browser or screen, as `section` names it, since its
-    // view last watched.
     [[nodiscard]] bool takeChoice(const QString& sessionId, const QString& section);
-    // Whether the session's canvas has the item `key`: a file, the browser or the screen.
     [[nodiscard]] bool holds(const QString& sessionId, const QString& key) const;
-    // The key of what the session's canvas shows of a link in its chat, by the runtime's rule: the
-    // file at the link's path, or the browser while one of its tabs is at the link's address. Empty
-    // when it shows neither.
     Q_INVOKABLE [[nodiscard]] QString shownAt(const QString& sessionId, const QString& link) const;
     Q_INVOKABLE [[nodiscard]] bool isNew(const QString& sessionId, const QString& key) const;
     Q_INVOKABLE void saw(const QString& sessionId, const QString& key);
@@ -129,8 +114,6 @@ public:
     [[nodiscard]] std::optional<QByteArray> stored(const QString& sessionId, const QString& key) const;
 
     Q_INVOKABLE void wake(const QString& sessionId);
-    // Wakes the session's browser while its view shows, once each time it falls asleep, unless it
-    // fell asleep over a problem, which waits for the person to try again.
     Q_INVOKABLE void wakeAsleep(const QString& sessionId);
 
     void apply(const QJsonObject& event);
@@ -189,7 +172,6 @@ private:
         qsizetype waiting = 0;
         QStringList paths;
     };
-    // `Give` attaches a file for a page of the browser, which the canvas does not show.
     enum class Asked { Read, Act, Wake, Remove, Attach, Give };
     struct Request {
         Asked asked;
@@ -207,18 +189,13 @@ private:
     QHash<QString, QString> m_picks;
     QHash<QString, QString> m_lastFiles;
     QHash<QString, QHash<QString, quint64>> m_closed;
-    // High-water timestamps (epoch ms) of handled agent-open and canvas-change marks per session.
     QHash<QString, quint64> m_opened;
     QHash<QString, quint64> m_noticed;
-    // Sessions whose canvas the user explicitly closed, cleared on reopen or a new agent show.
     QSet<QString> m_shut;
     quint64 m_started = 0;
-    // Sessions awaiting a browser or a screen that this device asked for, so it is picked on arrival.
     QHash<QString, QString> m_opening;
-    // The browser or screen that the person picked in each session, which its view claims.
     QHash<QString, QString> m_chosen;
     QSet<QString> m_shelves;
-    // Sessions whose browser this device woke since it last fell asleep.
     QSet<QString> m_woken;
     QHash<QString, Stored> m_stored;
     QStringList m_storedOrder;
@@ -232,7 +209,6 @@ private:
     int m_browserGetting = -1;
     bool m_browserFormPredictions = false;
     bool m_browserCrossSiteCookies = false;
-    // Previous browser engine version saved during an update check to detect "Up to date".
     std::optional<QString> m_browserChecked;
     QString m_browserStatusRequest;
     QString m_browserStepRequest;
@@ -243,7 +219,6 @@ private:
     int m_publishedCount = 0;
     QVariantMap m_screenSharing;
     QString m_screenProblem;
-    // Screen requests that wait for their answer, with what each asked.
     QHash<QString, QString> m_screenRequests;
 
     [[nodiscard]] QList<Shown> shown(const QString& sessionId) const;

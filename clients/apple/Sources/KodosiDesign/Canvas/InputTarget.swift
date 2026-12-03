@@ -6,13 +6,9 @@ import SwiftUI
     import UIKit
 #endif
 
-/// A stream that a view sends its pointer, keys and text to: the shared browser, or the screen of
-/// a computer.
 @MainActor
 protocol InputTarget: AnyObject {
-    /// The stream's point under a view point, or `nil` outside the stream.
     func streamPoint(_ point: CGPoint, in size: CGSize) -> ViewerInput.Point?
-    /// View points per stream point, so that a scroll follows the finger.
     func fit(in size: CGSize) -> CGFloat?
     func send(_ input: ViewerInput)
 }
@@ -57,8 +53,6 @@ extension InputTarget {
 }
 
 extension ViewerKeys {
-    /// Maps ASCII characters to US-layout key codes for software keyboards, which only provide
-    /// text and no physical key codes.
     static func key(character: Character) -> Key? {
         guard let ascii = character.asciiValue else { return nil }
         switch character {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Add the texts of the last Mac and iPhone builds to the string catalogs. A text that a build no
-longer has stays: only a sync from the builds of both apps may remove it, with --remove-gone.
-With --check, change nothing and fail when a catalog misses texts of the last builds."""
+"""Add the texts of the last Mac and iPhone builds to the string catalogs.
+--remove-gone also removes texts that the builds no longer have; run it after building both apps.
+--check changes nothing and fails when a catalog lacks texts of the last builds."""
 
 import json
 import shutil
@@ -35,8 +35,6 @@ def intermediates(folder: str, project: str, scheme: str) -> list[Path]:
 
 
 def newest_texts(roots: list[Path], project: str, target: str) -> list[Path]:
-    """The extracted texts of the newest build of a target, so that an old configuration does not
-    bring back texts that the code no longer has."""
     builds = [
         build
         for root in roots

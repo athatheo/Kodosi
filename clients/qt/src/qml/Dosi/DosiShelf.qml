@@ -47,8 +47,7 @@ Item {
         return 28 + textWidth(String(hidden))
     }
     function textWidth(text: string): real {
-        // Bindings don't track the font that advanceWidth() uses, so read it here to remeasure
-        // when the text size changes.
+        // Bindings do not track advanceWidth()'s font, so reading its pixelSize remeasures on text size changes.
         return metrics.font.pixelSize > 0 ? Math.ceil(metrics.advanceWidth(text)) : 0
     }
     function shown(widths: var, room: real): int {

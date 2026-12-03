@@ -1,5 +1,3 @@
-// The week row under a day: seven day buttons, with steps to the previous and next week.
-
 import { language, say } from "@notes/words";
 import { dateOf, later, mondayOf } from "./dates";
 import { button, iconButton, make } from "./dom";
@@ -24,7 +22,6 @@ export class Week {
     });
   }
 
-  /** `about` returns the first line of a day that has content, or `undefined` for an empty day. */
   draw(picked: string, today: string, about: (day: string) => string | undefined): void {
     const monday = mondayOf(picked);
     const step = (days: number, name: "before" | "after", text: string) => {

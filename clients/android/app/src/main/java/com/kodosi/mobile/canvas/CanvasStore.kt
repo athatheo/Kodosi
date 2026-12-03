@@ -30,7 +30,6 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
     internal val pictures = ChatPictureCache()
     private val pictureRequests = Semaphore(PICTURE_REQUESTS)
 
-    // The terminals whose browser this device woke since it fell asleep.
     private val woken = mutableSetOf<String>()
     private val started = System.currentTimeMillis()
     private var observed: List<RuntimeSession>? = null
@@ -88,17 +87,12 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
     }
         .also { links.add(it) }
 
-    // Keep each session's chat (and draft input) alive in the store for the life of the session.
     fun chat(session: String): SessionChat =
         chats.getOrPut(session) { SessionChat(this, session) { unreadableChatFrame(it) } }
 
     suspend fun ask(session: String, request: JsonObject): JsonObject =
         commands.request("canvas.request", fields("sessionId" to session, "request" to request)).value("answer")
 
-    /**
-     * Sends a message on the chat [pipe], and returns once the runtime has it on its way. The runtime reads the
-     * [pictures] and the other [files] from their files off the main thread.
-     */
     suspend fun sendMessage(pipe: String, id: String, text: String, pictures: List<File>, files: List<File>) {
         commands.request(
             "chat.send",
@@ -112,11 +106,6 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         )
     }
 
-    /**
-     * The file on this device of the picture [name] of the chat on [pipe], or of its small copy, which the runtime
-     * fetches from the session's computer once and keeps for a while. A few go at a time, which leaves room for the
-     * app's other requests.
-     */
     suspend fun picture(pipe: String, name: String, small: Boolean): File = pictureRequests.withPermit {
         val answer = commands.request("chat.picture", fields("pipe" to pipe, "name" to name, "small" to small))
         File(answer.string("file") ?: throw RuntimeFailure(words.didNotWork))
@@ -173,10 +162,6 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         throw RuntimeFailure(words.didNotWork)
     }
 
-    /**
-     * Adds the file at [path] of this device to the session's folder on its computer, and gives the key of the file
-     * there. The canvas shows it, unless it is for a [page] of the browser.
-     */
     suspend fun attach(session: String, path: String, page: Boolean = false): String? = commands.request(
         "canvas.attach",
         fields("sessionId" to session, "path" to path, "page" to page)
@@ -187,7 +172,6 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         cache.keys.removeAll { it.session == session && it.key == key }
     }
 
-    // An empty keys list tells the canvas protocol to remove all files.
     suspend fun removeAll(session: String) {
         ask(session, fields("type" to "remove", "keys" to emptyList<String>()))
         cache.keys.removeAll { it.session == session }
@@ -202,7 +186,6 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         ask(session, fields("type" to "act", "action" to fields("do" to "wake")))
     }
 
-    // Wakes a terminal's asleep browser when someone opens it here, once while it sleeps.
     suspend fun wakeOnce(session: String) {
         if (!woken.add(session)) return
         try {
@@ -213,7 +196,6 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         }
     }
 
-    // Puts the computer's screen on the canvas, which only its owner's devices do.
     suspend fun showScreen(session: String) {
         ask(session, fields("type" to "showScreen"))
     }

@@ -14,16 +14,12 @@ import android.view.ScaleGestureDetector
 import android.view.TextureView
 import androidx.compose.ui.unit.IntSize
 
-// A picture that is not the computer's own any more: darker and with less colour.
 internal val RESTING = ColorMatrix().apply {
     setSaturation(0.55f)
     postConcat(ColorMatrix().apply { setScale(0.5f, 0.5f, 0.5f, 1f) })
 }
 
 @SuppressLint("ViewConstructor")
-// A TextureView takes a transform and keeps to the view's bounds, so a zoomed view moves and scales
-// the newest picture at once, before the screen sends the part that the view shows. Its texture
-// belongs to the feed and outlives the view, so a view that comes back shows the last picture at once.
 internal class ScreenSurface(context: Context, private val feed: ScreenFeed) :
     StreamInput(context, feed),
     TextureView.SurfaceTextureListener {
@@ -48,8 +44,6 @@ internal class ScreenSurface(context: Context, private val feed: ScreenFeed) :
     private var region: FrameRegion? = null
     private var pictureSize: IntSize? = null
 
-    // Moves and scales the picture to where `region` of the source shows, all of it when null; before
-    // the screen said its size, the picture fits the view whole.
     fun place(placement: Placement?, region: FrameRegion?, pictureSize: IntSize?) {
         this.placement = placement
         this.region = region
@@ -86,7 +80,6 @@ internal class ScreenSurface(context: Context, private val feed: ScreenFeed) :
         )
     }
 
-    // Dims the picture while it is not the computer's own.
     fun rest(on: Boolean) {
         if (resting == on) return
         resting = on
@@ -108,7 +101,6 @@ internal class ScreenSurface(context: Context, private val feed: ScreenFeed) :
             ?.sourcePoint(x, y, width.toFloat(), height.toFloat(), clamped)
             ?.let { PointF(it.x, it.y) }
 
-    // One finger scrolls the computer; two fingers zoom and move the view.
     override fun scrolls(event: MotionEvent) = event.pointerCount == 1 && !pinch.isInProgress
 
     @SuppressLint("ClickableViewAccessibility")
@@ -143,7 +135,6 @@ internal class ScreenSurface(context: Context, private val feed: ScreenFeed) :
 
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
 
-    // The feed keeps the texture and releases it once it has no use for it.
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
         feed.textureLeft(texture)
         return false

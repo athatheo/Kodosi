@@ -1,5 +1,3 @@
-"""The icons of svg/ as the apps' generators read them, and the writing of each app's generated copy."""
-
 from __future__ import annotations
 
 import argparse
@@ -20,8 +18,6 @@ FILE = re.compile(
 
 
 def names() -> list[str]:
-    """Each file's name without .svg, in the order of the files. Every icon has its line form and its
-    solid form, and a place's key has one form."""
     stems = [path.stem for path in sorted(SVG.glob("*.svg"))]
     lines = {stem for stem in stems if not stem.startswith(PLACE) and not stem.endswith(SOLID)}
     solids = {stem.removesuffix(SOLID) for stem in stems if stem.endswith(SOLID)}
@@ -31,7 +27,6 @@ def names() -> list[str]:
 
 
 def outline(name: str) -> str:
-    """The path data of an icon, which is one filled outline on the 24-point grid."""
     path = SVG / f"{name}.svg"
     found = FILE.fullmatch(path.read_text(encoding="utf-8"))
     if not found:
@@ -40,8 +35,6 @@ def outline(name: str) -> str:
 
 
 def publish(about: str, files: dict[Path, bytes], owned: Iterable[Path] = ()) -> None:
-    """Write an app's copy of the icons, or with --check, fail while the files differ from it. An owned
-    folder holds only this copy."""
     parser = argparse.ArgumentParser(description=about)
     parser.add_argument("--check", action="store_true", help="write nothing, and fail if a file differs")
     owned = list(owned)
@@ -52,7 +45,6 @@ def publish(about: str, files: dict[Path, bytes], owned: Iterable[Path] = ()) ->
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
         return
-    # Finder's hidden files are no part of the copy.
     present = {path for folder in owned for path in folder.rglob("[!.]*") if path.is_file()}
     differ = {path for path, data in files.items() if not path.is_file() or path.read_bytes() != data}
     if stale := sorted(differ | (present - files.keys())):

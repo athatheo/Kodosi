@@ -1,6 +1,3 @@
-//! The person at the computer comes first: while they use its own mouse or keyboard, viewers'
-//! input waits a moment, so that two hands never fight over the pointer.
-
 use std::{
     sync::{
         OnceLock,
@@ -21,14 +18,11 @@ use windows::Win32::{
     },
 };
 
-/// How long the person's own input keeps viewers' input away.
 const FIRST: Duration = Duration::from_secs(1);
 
 static STARTED: OnceLock<Instant> = OnceLock::new();
-/// When the person last used the computer, in milliseconds after `STARTED`, or 0 for never.
 static LOCAL: AtomicU64 = AtomicU64::new(0);
 
-/// True while the person at the computer uses it or just did.
 pub(super) fn busy() -> bool {
     let at = LOCAL.load(Ordering::Relaxed);
     at != 0 && Duration::from_millis(now().saturating_sub(at)) < FIRST
@@ -38,9 +32,7 @@ fn now() -> u64 {
     u64::try_from(STARTED.get_or_init(Instant::now).elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-/// Hears the computer's own mouse and keyboard on a thread of its own, while the screen is
-/// captured. Windows waits for these hooks before it moves the pointer or types, so they only
-/// note the time and return.
+/// Windows delays all input until these hooks return, so they only record the time.
 pub(super) struct Listening {
     thread: u32,
     listener: Option<JoinHandle<()>>,
@@ -64,7 +56,7 @@ impl Listening {
 
 impl Drop for Listening {
     fn drop(&mut self) {
-        // SAFETY: a message to the listening thread's queue.
+        // SAFETY: `WM_QUIT` carries no pointers, and `self.thread` has a message queue.
         drop(unsafe { PostThreadMessageW(self.thread, WM_QUIT, WPARAM(0), LPARAM(0)) });
         if let Some(listener) = self.listener.take() {
             drop(listener.join());
@@ -74,11 +66,9 @@ impl Drop for Listening {
 
 fn listen(ready: &mpsc::Sender<Option<u32>>) {
     let mut message = MSG::default();
-    // SAFETY: `message` is valid to write; peeking makes the thread's queue, which the stop
-    // message needs.
+    // SAFETY: `message` is valid to write, and peeking creates this thread's message queue.
     let _ = unsafe { PeekMessageW(&raw mut message, None, 0, 0, PM_NOREMOVE) };
-    // SAFETY: the helper's own module, whose procedures only read what they are given; the hooks
-    // end with the thread.
+    // SAFETY: `mouse` and `keyboard` live in the helper's module and only read their input.
     let hooks = unsafe {
         let module = GetModuleHandleW(None).ok().map(HINSTANCE::from);
         (
@@ -90,38 +80,37 @@ fn listen(ready: &mpsc::Sender<Option<u32>>) {
         let _ = ready.send(None);
         return;
     };
-    // SAFETY: a getter.
+    // SAFETY: `GetCurrentThreadId` takes no arguments.
     let _ = ready.send(Some(unsafe { GetCurrentThreadId() }));
-    // SAFETY: `message` is valid to write; the hooks' procedures run inside.
+    // SAFETY: `message` is valid to write, and the hook procedures run inside this loop.
     while unsafe { GetMessageW(&raw mut message, None, 0, 0) }.0 > 0 {}
-    // SAFETY: the hooks above.
+    // SAFETY: `mouse` and `keyboard` are the hooks installed above, each removed once.
     unsafe {
         drop(UnhookWindowsHookEx(mouse));
         drop(UnhookWindowsHookEx(keyboard));
     }
 }
 
-/// Input that a program sent, such as the helper itself, is not the person's.
 unsafe extern "system" fn mouse(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == i32::try_from(HC_ACTION).unwrap_or_default() {
-        // SAFETY: a mouse hook's action comes with the mouse's input.
+        // SAFETY: for `HC_ACTION`, `lparam` points to an `MSLLHOOKSTRUCT`.
         let input = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
         if input.flags & LLMHF_INJECTED == 0 {
             LOCAL.store(now().max(1), Ordering::Relaxed);
         }
     }
-    // SAFETY: passes on what the hook was given.
+    // SAFETY: the arguments pass on unchanged from the hook's caller.
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
 unsafe extern "system" fn keyboard(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == i32::try_from(HC_ACTION).unwrap_or_default() {
-        // SAFETY: a keyboard hook's action comes with the key's input.
+        // SAFETY: for `HC_ACTION`, `lparam` points to a `KBDLLHOOKSTRUCT`.
         let input = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
         if input.flags.0 & LLKHF_INJECTED.0 == 0 {
             LOCAL.store(now().max(1), Ordering::Relaxed);
         }
     }
-    // SAFETY: passes on what the hook was given.
+    // SAFETY: the arguments pass on unchanged from the hook's caller.
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }

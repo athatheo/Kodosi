@@ -29,16 +29,12 @@ pub(super) const fn sleeps_with_its_screen() -> bool {
 }
 
 pub(super) fn on_battery() -> bool {
-    // SAFETY: the call takes no arguments and returns a new snapshot, or null.
     let snapshot = unsafe { IOPSCopyPowerSourcesInfo() };
     if snapshot.is_null() {
         return false;
     }
-    // SAFETY: the snapshot came from a Copy call, so this wrapper owns it and releases it.
     let snapshot = unsafe { CFType::wrap_under_create_rule(snapshot) };
-    // SAFETY: the snapshot is alive, and the answer is a constant string that it does not own.
     let source = unsafe { IOPSGetProvidingPowerSourceType(snapshot.as_CFTypeRef()) };
-    // SAFETY: a non-null answer is a valid string, retained here for as long as it is read.
     !source.is_null() && unsafe { CFString::wrap_under_get_rule(source) } == BATTERY_POWER
 }
 
@@ -49,8 +45,6 @@ impl Awake {
         let kind = CFString::from_static_string("PreventUserIdleSystemSleep");
         let name = CFString::new(reason);
         let mut assertion = 0;
-        // SAFETY: both strings live through the call, and `assertion` is a valid place for the
-        // result.
         let status = unsafe {
             IOPMAssertionCreateWithName(
                 kind.as_concrete_TypeRef(),
@@ -71,7 +65,6 @@ impl Awake {
 
 impl Drop for Awake {
     fn drop(&mut self) {
-        // SAFETY: the assertion is the one that `hold` made, and it is released once.
         unsafe { IOPMAssertionRelease(self.0) };
     }
 }

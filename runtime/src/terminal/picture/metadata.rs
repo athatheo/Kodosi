@@ -1,14 +1,8 @@
-//! What cameras and apps keep in a picture beside its pixels: where a photo was taken, the device,
-//! names and dates. A picture that goes to an agent keeps none of it, only the EXIF orientation that
-//! turns it upright.
-
 use super::PictureFormat;
 
 const JPEG_START_OF_SCAN: u8 = 0xda;
 const JPEG_END: u8 = 0xd9;
-/// EXIF and XMP.
 const JPEG_APP1: u8 = 0xe1;
-/// IPTC, in Photoshop's resources.
 const JPEG_APP13: u8 = 0xed;
 const JPEG_COMMENT: u8 = 0xfe;
 const PNG_METADATA: [&[u8; 4]; 4] = [b"eXIf", b"tEXt", b"iTXt", b"zTXt"];
@@ -17,15 +11,12 @@ const GIF_IMAGE: u8 = 0x2c;
 const GIF_END: u8 = 0x3b;
 const GIF_COMMENT: u8 = 0xfe;
 const GIF_APPLICATION: u8 = 0xff;
-/// The applications whose blocks in a GIF only make it loop.
 const GIF_LOOPS: [&[u8]; 2] = [b"NETSCAPE2.0", b"ANIMEXTS1.0"];
 const EXIF_ORIENTATION: u16 = 0x0112;
 const TIFF_SHORT: u16 = 3;
 const WEBP_EXIF: u8 = 0x08;
 const WEBP_XMP: u8 = 0x04;
 
-/// Whether the first bytes of a picture hold EXIF that turns the picture to show it upright, or end
-/// before its pixels, so that they cannot tell.
 pub(super) fn may_turn(head: &[u8], format: PictureFormat) -> bool {
     match format {
         PictureFormat::Jpeg => jpeg_may_turn(head),
@@ -39,8 +30,6 @@ pub(super) fn may_turn(head: &[u8], format: PictureFormat) -> bool {
     }
 }
 
-/// The picture without its metadata, but for an orientation that turns it, and without anything
-/// after its end, or `None` when its structure is broken.
 pub(super) fn without_metadata(bytes: &[u8], format: PictureFormat) -> Option<Vec<u8>> {
     match format {
         PictureFormat::Jpeg => bare_jpeg(bytes),
@@ -124,7 +113,6 @@ fn bare_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-/// The marker at `at`, after the fill bytes before it, and moves `at` past it.
 fn jpeg_marker(bytes: &[u8], at: &mut usize) -> Option<u8> {
     if *bytes.get(*at)? != 0xff {
         return None;
@@ -137,19 +125,15 @@ fn jpeg_marker(bytes: &[u8], at: &mut usize) -> Option<u8> {
     Some(marker)
 }
 
-/// The length of the segment at `at`, which counts its own two bytes.
 fn jpeg_length(bytes: &[u8], at: usize) -> Option<usize> {
     let length = usize::from(u16::from_be_bytes(bytes.get(at..at + 2)?.try_into().ok()?));
     (length >= 2).then_some(length)
 }
 
-/// The restarts and the temporary marker have no length.
 const fn stands_alone(marker: u8) -> bool {
     matches!(marker, 0x01 | 0xd0..=0xd7)
 }
 
-/// Where the coded pixels that start at `at` end: at the first marker in them that is no escaped
-/// 0xFF and no restart.
 fn scan_end(bytes: &[u8], mut at: usize) -> usize {
     while let Some(found) = bytes[at..].iter().position(|&byte| byte == 0xff) {
         let mark = at + found;
@@ -180,12 +164,10 @@ fn png_may_turn(head: &[u8]) -> bool {
     true
 }
 
-/// Whether the orientation of EXIF turns its picture, or the EXIF cannot say that it does not.
 fn turns(tiff: &[u8]) -> bool {
     orientation(tiff) != Some(1)
 }
 
-/// The orientation of the picture of EXIF, 1 when it is upright.
 fn orientation(tiff: &[u8]) -> Option<u16> {
     let big = match tiff.get(..4)? {
         [b'M', b'M', 0, 42] => true,
@@ -218,7 +200,6 @@ fn orientation(tiff: &[u8]) -> Option<u16> {
     Some(1)
 }
 
-/// EXIF with only the orientation of `tiff`, when that turns its picture.
 fn turning_exif(tiff: &[u8]) -> Option<[u8; 26]> {
     let turn = orientation(tiff).filter(|turn| (2..=8).contains(turn))?;
     let mut exif = [0; 26];
@@ -255,7 +236,6 @@ fn bare_png(bytes: &[u8]) -> Option<Vec<u8>> {
     Some(bare)
 }
 
-/// The CRC-32 that ends a PNG chunk, of its kind and data.
 pub(super) fn crc32(bytes: &[u8]) -> u32 {
     !bytes.iter().fold(u32::MAX, |crc, &byte| {
         (0..8).fold(crc ^ u32::from(byte), |crc, _| {
@@ -264,7 +244,6 @@ pub(super) fn crc32(bytes: &[u8]) -> u32 {
     })
 }
 
-/// The kind of the chunk at `at`, and where it ends.
 fn png_chunk(bytes: &[u8], at: usize) -> Option<(&[u8; 4], usize)> {
     let header = bytes.get(at..at.checked_add(8)?)?;
     let length = usize::try_from(u32::from_be_bytes(header[..4].try_into().ok()?)).ok()?;
@@ -344,7 +323,6 @@ fn bare_gif(bytes: &[u8]) -> Option<Vec<u8>> {
     Some(bare)
 }
 
-/// The bytes of the color table that the flags of a GIF or of its image announce.
 const fn gif_colors(flags: u8) -> usize {
     if flags & 0x80 == 0 {
         0
@@ -353,7 +331,6 @@ const fn gif_colors(flags: u8) -> usize {
     }
 }
 
-/// Where the data blocks that start at `at` end, past the empty block that ends them.
 fn gif_blocks_end(bytes: &[u8], mut at: usize) -> Option<usize> {
     loop {
         let size = usize::from(*bytes.get(at)?);

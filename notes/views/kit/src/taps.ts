@@ -1,10 +1,6 @@
-// Taps of several fingers at once. Apps made for a pencil undo with a tap of two fingers and redo with three.
-
-/** How soon the fingers lift, and how far they may slide, for a touch to count as a tap. */
 const TAP_MILLIS = 400;
 const TAP_STRAY = 12;
 
-/** Calls `tapped` with the number of fingers of each tap of two fingers or more. */
 export function listenForTaps(tapped: (fingers: number) => void): void {
   const down = new Map<number, { readonly x: number; readonly y: number }>();
   let fingers = 0;
@@ -30,7 +26,6 @@ export function listenForTaps(tapped: (fingers: number) => void): void {
     },
     options,
   );
-  // A finger that scrolls or rests on the page ends with `pointercancel` instead of `pointerup`.
   const lift = (event: PointerEvent) => {
     if (!down.delete(event.pointerId)) return;
     if (event.type !== "pointerup") spoiled = true;

@@ -140,9 +140,6 @@ enum Action {
     },
 }
 
-/// Commands that only Kodosi's own programs give: a client starts the host, and Antigravity CLI's
-/// hooks ask for a title and for Kodosi's note. They stay out of the parser, which would otherwise
-/// offer them to a person who mistyped a command.
 #[derive(Clone, Copy)]
 enum Internal {
     Host,
@@ -621,9 +618,6 @@ pub async fn run_with(invocation: Vec<OsString>) -> u8 {
     }
 }
 
-/// A package update on Linux replaces this program while the host of the earlier version runs, and
-/// that host's own program, which Linux keeps for the process, still serves the command until
-/// Kodosi restarts.
 #[cfg(target_os = "linux")]
 fn run_in_host_program(pid: u32, invocation: &[OsString]) -> io::Error {
     use std::os::unix::process::CommandExt as _;
@@ -691,10 +685,7 @@ fn run_acp(
     ))))
 }
 
-/// Antigravity CLI runs its title command with its state at each change of the state. The title
-/// is the person's own title command's, when they have one, and the session hears which
-/// conversation the agent shows, which it resumes after a restart. Antigravity CLI skips OSC 2 on
-/// empty stdout, so a space clears an earlier title, and nothing keeps it.
+/// Antigravity CLI ignores an empty title, so a space clears an earlier one.
 async fn internal_title() -> Result<()> {
     use io::Read as _;
     const MOST_BYTES: u64 = 64 * 1024;
@@ -729,8 +720,6 @@ fn print_title(title: &str) -> io::Result<()> {
     out.flush()
 }
 
-/// The person's title command as Antigravity CLI runs it: with `sh -c`, which reads a leading `~`
-/// itself.
 #[cfg(not(windows))]
 fn title_shell(command: &str) -> tokio::process::Command {
     let mut shell = tokio::process::Command::new("sh");
@@ -738,8 +727,6 @@ fn title_shell(command: &str) -> tokio::process::Command {
     shell
 }
 
-/// The person's title command as Antigravity CLI runs it: with `cmd /c`, after the home folder
-/// takes the place of a leading `~`.
 #[cfg(windows)]
 fn title_shell(command: &str) -> tokio::process::Command {
     let command = match (command.strip_prefix('~'), kodosi_os::fs::home_dir()) {
@@ -747,7 +734,7 @@ fn title_shell(command: &str) -> tokio::process::Command {
         _ => command.to_owned(),
     };
     let mut shell = tokio::process::Command::new("cmd");
-    // cmd reads its command line as written, which the quoting of an argument would change.
+    // cmd parses its raw command line, which argument quoting would change.
     shell.arg("/c").raw_arg(command);
     shell
 }
@@ -766,7 +753,6 @@ fn antigravity_title(state: &Value) -> String {
         .unwrap_or_else(|| " ".to_owned())
 }
 
-/// The output of the person's own title command, which gets the same state on its input.
 async fn own_title(command: &str, input: &[u8]) -> String {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     const OWN_TIME: Duration = Duration::from_secs(4);
@@ -1452,8 +1438,6 @@ async fn link_device(
     }
 }
 
-/// The longest wait of the host for a computer that wakes, and for one that a test puts to sleep
-/// first, each with a margin.
 const WAKE_LIMIT: Duration = Duration::from_mins(2);
 const CHECK_WAKE_LIMIT: Duration = Duration::from_mins(4);
 
@@ -1927,7 +1911,6 @@ struct Context {
     friends: Vec<Value>,
     latest: BTreeMap<String, Value>,
     contents: BTreeMap<String, Value>,
-    /// The requests that waited for the owner's OK, which must never ask the owner again.
     waited: HashSet<String>,
 }
 impl Context {
@@ -2263,8 +2246,6 @@ async fn paste_files(
             "Kodosi pasted the paths of the files.",
         );
     }
-    // The files of other pastes into the session arrive among these, and a file that goes already
-    // for another paste goes once, so each of these waits for a file of its own name.
     let mut waiting = paths
         .iter()
         .map(|path| crate::terminal::name_of(path))

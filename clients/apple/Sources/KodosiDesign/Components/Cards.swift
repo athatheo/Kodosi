@@ -2,7 +2,6 @@ import KodosiBridge
 import SwiftUI
 
 public extension EnvironmentValues {
-    /// Enclosing card background fill, used by overlaid badge and avatar rings to match it.
     @Entry var cardFill: Color?
 }
 

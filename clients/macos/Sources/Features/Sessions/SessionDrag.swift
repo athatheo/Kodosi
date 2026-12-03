@@ -11,11 +11,7 @@ extension UTType {
 struct SessionDrag: Codable, Transferable {
     let sessionId: String
 
-    /// The session of the drag under way in this app. A drop target reads a drag's session only
-    /// at the drop, so a drag notes it when it starts.
     @MainActor static var current: String?
-    /// The drag under way started on a row of the sidebar, so it can also give the session another
-    /// place in its list there.
     @MainActor static var fromSidebar = false
 
     static var transferRepresentation: some TransferRepresentation {

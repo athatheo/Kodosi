@@ -78,7 +78,6 @@ done
 [[ $(extract "$signed" keychain-access-groups json) == "[\"$application_id\"]" ]] ||
     fail "the signature must hold exactly the Keychain access group $application_id."
 if [[ -n $container ]]; then
-    # The profile names the app that contains this one, so it grants this one no identifier.
     [[ -z $(entry "$signed" com.apple.application-identifier) ]] ||
         fail "the signature names an application identifier, which its profile does not grant."
 else

@@ -17,18 +17,15 @@
 namespace kodosi {
 namespace {
 
-// Refuse local files that the OS could execute rather than open as data.
 bool runsCode(const QFileInfo& target)
 {
     static const QSet<QString> suffixes {
-        // Linux
         QStringLiteral("appimage"), QStringLiteral("bash"), QStringLiteral("csh"),
         QStringLiteral("deb"), QStringLiteral("desktop"), QStringLiteral("fish"),
         QStringLiteral("flatpakref"), QStringLiteral("jar"), QStringLiteral("ksh"),
         QStringLiteral("pl"), QStringLiteral("py"), QStringLiteral("rb"),
         QStringLiteral("rpm"), QStringLiteral("run"), QStringLiteral("sh"),
         QStringLiteral("snap"), QStringLiteral("zsh"),
-        // Windows
         QStringLiteral("application"), QStringLiteral("appref-ms"), QStringLiteral("bat"),
         QStringLiteral("chm"), QStringLiteral("cmd"), QStringLiteral("com"),
         QStringLiteral("cpl"), QStringLiteral("exe"), QStringLiteral("hta"),

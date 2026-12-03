@@ -58,7 +58,6 @@ Run from the repository root (`just --list` shows every available recipe):
 | `just rust-check` | Run the Rust formatting, Clippy, dependency, Ghostty, and test checks |
 | `just rust-viewer-test` | Lint and test the viewer build; pull requests run it for you |
 | `just backend-check` | Verify the .NET SDK pin, build, and run backend tests (DB tests require Docker) |
-| `just check-all` | Run Rust, documents, notes, browser, stream, screen, backend, and translation checks |
 | `just mac-build`, `just mac-check` | Build or check the macOS app |
 | `just mac-release-build`, `just ios-device-build` | Build the Release macOS app or the Release iOS app for devices, as a release does |
 | `just linux-build`, `just linux-check` | Build or fully check the Linux app |
@@ -186,21 +185,17 @@ time, so Chromium is never compiled from source):
 
 ### Kodosi Screen
 
-Kodosi Screen, the helper that captures a computer's screen and plays viewers' input there, ships
-with each desktop app, which builds it with `screen/build/build-helper.py`:
+Each desktop app builds Kodosi Screen, the helper that captures the screen and plays viewers'
+input, with `screen/build/build-helper.py`:
 
-- On a Mac it is an app of its own inside the Mac app's `Contents/Helpers`, where the Mac build
-  puts it and signs it, so that macOS grants Screen Recording and Accessibility to it alone. The
-  host starts it through Launch Services, so it needs its own permissions in System Settings even
-  when the terminal that starts the host has them.
-- On Linux and Windows it is the `kodosi-screen` program next to the `kodosi` program, where the
-  app's build puts it, optimized even in a development build because it may encode video in
-  software. The host runs it as its child. On Linux it shares the screen through the desktop's
-  portal (remote desktop and screen cast, with the clipboard where the desktop offers it), PipeWire
-  and libei, so it needs a desktop whose portal offers remote desktop with libei input, such as KDE
-  Plasma 6. On X11 it uses the X server's shared memory, DAMAGE, XFIXES, XTEST and RandR instead.
-  Building it needs PipeWire's headers and libclang (`libpipewire-0.3-dev` and `libclang-dev` on
-  Ubuntu), also for `just screen-check`.
+- On a Mac it is an app of its own in the Mac app's `Contents/Helpers`, so it needs its own Screen
+  Recording and Accessibility permissions in System Settings, even when the terminal that starts the
+  host has them.
+- On Linux and Windows it is the `kodosi-screen` program next to the `kodosi` program, optimized
+  even in a development build because it may encode video in software. On Linux it needs a desktop
+  whose portal offers remote desktop with libei input, such as KDE Plasma 6, or an X server with the
+  shared memory, DAMAGE, XFIXES, XTEST and RandR extensions. Building it needs PipeWire's headers
+  and libclang (`libpipewire-0.3-dev` and `libclang-dev` on Ubuntu), also for `just screen-check`.
 
 A host that does not run from an app, such as `just rust-cli-build`, finds the helper through
 `KODOSI_SCREEN_HELPER`: the helper's `Kodosi.app` folder on a Mac, the program elsewhere.

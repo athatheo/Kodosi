@@ -131,7 +131,7 @@ export function Grant({ kcContext, i18n }: Page<"login-oauth-grant.ftl">) {
         >
           {msgStr(code ? "kdsNotSame" : "kdsCancel")}
         </button>{" "}
-        {/* No autofocus: a stray key must not connect a computer. */}
+        {/* Without autofocus, a stray keypress cannot connect a computer. */}
         <button
           type="submit"
           name="accept"

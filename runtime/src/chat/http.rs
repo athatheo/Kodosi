@@ -15,8 +15,6 @@ fn invalid(reason: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, reason)
 }
 
-/// Reads the next HTTP/1.1 request, returning `Ok(None)` on a clean EOF between requests.
-/// Reuse `kept` across calls on the same connection to preserve trailing buffered bytes.
 pub(super) async fn read<S: AsyncRead + Unpin>(
     stream: &mut S,
     kept: &mut Vec<u8>,

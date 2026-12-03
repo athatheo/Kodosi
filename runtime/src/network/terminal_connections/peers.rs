@@ -60,31 +60,20 @@ const SERVER_NAME: &str = "kodosi.invalid";
 const PORTS: std::ops::RangeInclusive<u16> = 47360..=47379;
 const TAKEN: u8 = 1;
 const MOST_RESETS: u32 = 64;
-/// A few packets: shards wait in the video sender, where their time and drop rules apply, and
-/// the connection's queue only keeps the pacer fed.
 const DATAGRAMS_WAITING: usize = 8 * 1024;
 const DATAGRAMS_ARRIVING: usize = 4 * 1024 * 1024;
-/// The viewer acknowledges every ninth packet, or after `ACK_DELAY`, which is often enough for
-/// `SCReAMv2` and spares slow uplinks.
 const ACK_AFTER: u32 = 8;
 const ACK_DELAY: Duration = Duration::from_millis(5);
 #[cfg(feature = "host")]
 const FLOW_REPORTS: usize = 64;
-/// A 4K keyframe comes in several hundred shards at once.
 const FLOW_SHARDS: usize = 4096;
 const LEAST_DATAGRAM: usize = 1162;
 const FIRST_RTT: Duration = Duration::from_millis(50);
 
-/// Manages peer-to-peer QUIC connections between the user's own devices using one UDP socket and
-/// endpoint per runtime, bound only while a session uses or looks for a direct path.
 pub(crate) struct Peers {
     keys: Arc<ChannelKeys>,
     networks: fn() -> Vec<Network>,
-    /// The Kodosi server's UDP relay, `host:port`, which also answers STUN; the server names it
-    /// when the device connects.
     relay: Locked<Option<String>>,
-    /// The relay's allocations that the server gave for the devices of each pipe that a route
-    /// meets the other device on, or none yet.
     grants: Locked<HashMap<Uuid, Option<Grant>>>,
     bound: Mutex<Option<Arc<Bound>>>,
     dialed: Locked<HashMap<Vec<u8>, Arc<Joined>>>,
@@ -111,13 +100,10 @@ impl Drop for Bound {
 
 struct Joined {
     connection: noq::Connection,
-    /// The server's UDP relay forwards the connection, which reaches the other device here.
     stand_in: Option<SocketAddr>,
     uses: AtomicUsize,
     unused_since: Locked<tokio::time::Instant>,
-    /// Where each video datagram goes, by its kind and flow.
     flows: Locked<HashMap<(u8, u16), mpsc::Sender<Bytes>>>,
-    /// The task that reads the datagrams, which holds the connection open while it runs.
     sorting: Locked<Option<tokio::task::AbortHandle>>,
     #[cfg(feature = "host")]
     next_flow: AtomicU16,
@@ -183,13 +169,10 @@ async fn sort_datagrams(joined: Weak<Joined>, connection: noq::Connection) {
     }
 }
 
-/// A device pair's QUIC connection as video uses it: datagrams sorted by kind and flow, the
-/// bitrate that its congestion controller finds, and its round trip.
 #[derive(Clone)]
 pub(super) struct Media(Arc<Joined>);
 
 impl Media {
-    /// Starts a flow that this device sends, and returns its number with the viewer's reports.
     #[cfg(feature = "host")]
     pub(super) fn host(&self) -> Option<(u16, mpsc::Receiver<Bytes>)> {
         let (sender, reports) = mpsc::channel(FLOW_REPORTS);
@@ -205,7 +188,6 @@ impl Media {
         Some((flow, reports))
     }
 
-    /// Takes the shards of a flow that the other device sends.
     pub(super) fn view(&self, flow: u16) -> Option<mpsc::Receiver<Bytes>> {
         let (sender, shards) = mpsc::channel(FLOW_SHARDS);
         self.0
@@ -216,7 +198,6 @@ impl Media {
         Some(shards)
     }
 
-    /// Flows that this device sends on the connection, which share its bitrate.
     #[cfg(feature = "host")]
     pub(super) fn hosted(&self) -> usize {
         self.0.flows.lock().map_or(1, |flows| {
@@ -227,20 +208,14 @@ impl Media {
         })
     }
 
-    /// Sends a datagram once the connection has room for it without pushing out earlier ones
-    /// that wait, and returns false when the connection takes no datagrams any more. Dropped
-    /// before then, it sent nothing.
     #[cfg(feature = "host")]
     pub(super) async fn send_when_room(&self, datagram: Bytes) -> bool {
         match self.0.connection.send_datagram_wait(datagram).await {
-            // A shard larger than the path now takes is lost like any other.
             Ok(()) | Err(noq::SendDatagramError::TooLarge) => true,
             Err(_) => false,
         }
     }
 
-    /// Sends a viewer's report, before shards that wait when the queue is full: the other side
-    /// repairs by it, and a pushed-out shard is a loss that it repairs.
     pub(super) fn report(&self, report: Bytes) {
         drop(self.0.connection.send_datagram(report));
     }
@@ -259,14 +234,11 @@ impl Media {
             .unwrap_or(FIRST_RTT)
     }
 
-    /// The bitrate that the path carries, in bits per second.
     #[cfg(feature = "host")]
     pub(super) fn carried(&self) -> Option<u64> {
         self.rates().map(|rates| rates.carried())
     }
 
-    /// The path as one of this device's flows sees it: its share of the pacing, and the bytes
-    /// that the connection holds to send.
     #[cfg(feature = "host")]
     pub(super) fn link(&self) -> media::Link {
         let hosted = u64::try_from(self.hosted().max(1)).unwrap_or(1);
@@ -341,7 +313,6 @@ impl Lane {
         }
     }
 
-    /// The connection under the lane, for video.
     pub(super) fn media(&self) -> Option<Media> {
         self.used.as_ref().map(|used| Media(Arc::clone(&used.0)))
     }
@@ -366,8 +337,6 @@ impl Lane {
         }
     }
 
-    /// Closes the underlying QUIC connection so subsequent retries do not open new streams on a
-    /// blackholed path before QUIC's idle timeout expires.
     pub(super) fn abandon(self) {
         match &self.writer {
             Writer::Quic(_) => {
@@ -485,7 +454,6 @@ impl Peers {
         Arc::ptr_eq(&self.keys, keys)
     }
 
-    /// Takes the relay that the Kodosi server named when the device connected, or none.
     pub(crate) fn relay_at(&self, relay: Option<String>) {
         if let Ok(mut kept) = self.relay.lock() {
             *kept = relay;
@@ -526,7 +494,6 @@ impl Peers {
         addresses
     }
 
-    /// Connects straight to the host, or through the relay when no straight path comes.
     pub(super) async fn reach(
         self: &Arc<Self>,
         host_key: &[u8],
@@ -561,7 +528,6 @@ impl Peers {
             .get(host_key)
             .filter(|joined| joined.open())
             .map(Arc::clone);
-        // A relayed connection whose route ended sends nowhere until QUIC gives up on it.
         if let Some(stand_in) = kept.as_ref().and_then(|joined| joined.stand_in)
             && !self.routed(stand_in).await
             && let Some(stale) = kept.take()
@@ -572,7 +538,6 @@ impl Peers {
             if let Some(lane) = open_lane(&joined, pipe).await {
                 return Some(lane);
             }
-            // Close the dead connection immediately rather than waiting for QUIC's idle timeout.
             joined.connection.close(VarInt::from_u32(0), b"");
         }
         let joined = self.dial(host_key, candidates).await?;
@@ -626,8 +591,6 @@ impl Peers {
         Some(joined)
     }
 
-    /// Registers an expected direct stream from `viewer_key`; `Expected::meet` sends UDP
-    /// hole-punch packets to the viewer's addresses until a QUIC connection is established.
     #[cfg(feature = "host")]
     pub(super) fn expect(self: &Arc<Self>, viewer_key: &[u8], pipe: Uuid) -> Expected {
         let (sender, lane) = oneshot::channel();
@@ -893,17 +856,11 @@ impl Expected {
     }
 }
 
-/// The addresses of the device that asks which this computer sends to before it hears from them.
 #[cfg(feature = "host")]
 fn punched(usable: &[(SocketAddr, bool)], system: ComputerSystem) -> Vec<SocketAddr> {
     usable
         .iter()
-        // When the person did not allow Kodosi on the local network (or macOS lost the answer), a
-        // Mac that sends first to a device on its own network loses that device's packets on the
-        // same pair of ports, whether macOS refuses the send or lets it out. A Mac's firewall
-        // decides by program, so a first send opens nothing there. So the device that asks sends
-        // first to a Mac's own network, and the Mac answers its packet. Linux and Windows
-        // firewalls let a device in only after the computer sent to it.
+        // Without local network access, a Mac loses a local device's packets if it sends first.
         .filter(|(_, own_network)| !own_network || system != ComputerSystem::Mac)
         .map(|(address, _)| *address)
         .collect()
@@ -939,8 +896,6 @@ async fn accept(peers: Weak<Peers>, endpoint: noq::Endpoint) {
     }
 }
 
-/// Accepts a connection only from a device that one of this host's routes expects, and hands each
-/// of its streams to the route waiting for it.
 #[cfg(feature = "host")]
 async fn welcome(peers: Weak<Peers>, incoming: noq::Incoming) {
     let from = incoming.remote_address();
@@ -1032,20 +987,17 @@ fn transport() -> Arc<noq::TransportConfig> {
     transport.max_concurrent_bidi_streams(VarInt::from_u32(MOST_STREAMS));
     transport.max_concurrent_uni_streams(VarInt::from_u32(0));
     transport.congestion_controller_factory(Arc::new(scream::Scream));
-    // Video waits in its sender, which drops what comes too late, not in noq's queue.
     transport.datagram_send_buffer_size(DATAGRAMS_WAITING);
     transport.datagram_receive_buffer_size(Some(DATAGRAMS_ARRIVING));
     let mut acks = noq::AckFrequencyConfig::default();
     acks.ack_eliciting_threshold(VarInt::from_u32(ACK_AFTER))
         .max_ack_delay(Some(ACK_DELAY));
     transport.ack_frequency_config(Some(acks));
-    // A batch of segments leaves at once, and policed mobile links drop the tail of such bursts.
+    // Offloaded segments leave as one burst, and policed mobile links drop the tail of a burst.
     transport.enable_segmentation_offload(false);
     Arc::new(transport)
 }
 
-/// Prefers ports in `PORTS` (opened on private networks by the Windows package), falling back
-/// to an ephemeral port if all are in use.
 fn udp_socket() -> io::Result<std::net::UdpSocket> {
     let ports = || PORTS.chain([0]);
     let socket = ports()
@@ -1121,8 +1073,6 @@ fn is_lan(ip: IpAddr, networks: &[Network]) -> bool {
     networks.iter().any(|network| same_network(network, ip))
 }
 
-/// Filters and orders dialable peer addresses with an `is_lan` flag. Skips private/loopback
-/// addresses outside our local subnets so we do not trigger pointless OS local-network prompts.
 fn usable(theirs: &[SocketAddr], networks: &[Network], dual: bool) -> Vec<(SocketAddr, bool)> {
     let mut usable = theirs
         .iter()
@@ -1151,8 +1101,7 @@ fn usable(theirs: &[SocketAddr], networks: &[Network], dual: bool) -> Vec<(Socke
     usable
 }
 
-/// The runtime's one UDP socket, shared by the QUIC endpoint and by STUN and hole punching. STUN
-/// answers never reach QUIC: their first byte lacks the QUIC fixed bit, which Kodosi never greases.
+/// STUN answers lack the QUIC fixed bit, and QUIC bit greasing is off, so QUIC does not see them.
 #[derive(Clone, Debug)]
 struct Demux(Arc<Shared>);
 
@@ -1220,7 +1169,6 @@ impl Demux {
         None
     }
 
-    /// Hands relayed segments on as from the stand-in of the device that sent them.
     fn relayed(&self, buffer: &mut [u8], details: &mut RecvMeta) -> bool {
         let Ok(mut routes) = self.0.relays.lock() else {
             return false;
@@ -1362,8 +1310,7 @@ impl AsyncUdpSocket for Demux {
                     }
                     return Poll::Ready(Ok(1));
                 }
-                // noq retries at once on ConnectionReset and closes the endpoint on other errors,
-                // so cap consecutive resets and report them as NotConnected to avoid spinning.
+                // noq retries at once on ConnectionReset and closes the endpoint on other errors.
                 Err(error) if error.kind() == io::ErrorKind::ConnectionReset => {
                     if shared.resets.fetch_add(1, Ordering::Relaxed) < MOST_RESETS {
                         return Poll::Ready(Err(error));
@@ -1392,8 +1339,7 @@ impl AsyncUdpSocket for Demux {
     }
 }
 
-/// Gives each of noq's tasks its own `writable()` future because Tokio only wakes the last task
-/// that polled a socket's readiness directly.
+/// Tokio wakes only the last task that polled a socket's readiness directly.
 struct Sender {
     shared: Arc<Shared>,
     writable: Option<Pin<Box<dyn Future<Output = io::Result<()>> + Send + Sync>>>,
@@ -1422,7 +1368,6 @@ impl UdpSender for Sender {
             ready?;
             match this.shared.try_send(transmit) {
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
-                // UDP may lose any datagram, and QUIC recovers, as from a loss on the path.
                 Err(_) | Ok(()) => return Poll::Ready(Ok(())),
             }
         }
@@ -1441,7 +1386,6 @@ fn stun_request(id: [u8; 12]) -> [u8; 20] {
     request
 }
 
-/// Parses the XOR-MAPPED-ADDRESS attribute from an RFC 8489 STUN Binding Response.
 fn stun_answer(datagram: &[u8]) -> Option<([u8; 12], SocketAddr)> {
     if datagram.get(..2)? != [0x01, 0x01] || datagram.get(4..8)? != STUN_COOKIE {
         return None;

@@ -1,32 +1,23 @@
 import Foundation
 import Synchronization
 
-/// The calls of the runtime for a watched video pipe, on the pipe's own thread.
 struct VideoCalls {
     var frame: @Sendable (VideoFrame) -> Bool = { _ in true }
     var message: @Sendable (Data) -> Void = { _ in }
     var stale: @Sendable (Bool) -> Void = { _ in }
 }
 
-/// Manages a runtime document pipe, which the runtime reopens after each drop until the view
-/// closes it. A video pipe's messages and frames come through `VideoPipes` once it is open; it may
-/// send from that pipe's thread and from the main actor, each frame in one piece.
 public final class DocumentLink: Sendable {
     public enum News: Equatable, Sendable {
-        /// Pipe opened (including after reconnect); callers should send their initial handshake.
         case open
-        /// Pipe stayed down for a while; associated value is the runtime's error message, if any.
         case lost(String?)
-        /// Terminal closed permanently; the pipe will not reconnect.
         case closed
     }
 
     private struct State {
         var pipe: String?
         var filling = Data()
-        /// Next expected chunk sequence number, or `nil` before `document.opened`.
         var next: UInt64?
-        /// Pipe ID awaiting its `document.open` response.
         var registering: String?
         var onFrame: @Sendable (Data) -> Void = { _ in }
         var onNews: @Sendable (News) -> Void = { _ in }
@@ -86,7 +77,6 @@ public final class DocumentLink: Sendable {
         video.stale(stale)
     }
 
-    /// The decoder started over, so it waits for a keyframe that the runtime asks for.
     func restartVideo() {
         if let pipe {
             videoPipes?.restart(pipe)
@@ -130,8 +120,6 @@ public final class DocumentLink: Sendable {
         }
     }
 
-    /// Sends the message `id` on a chat's pipe, and returns once the chat took it. The pictures go
-    /// to the runtime as files, which it reads off the app's main thread, as it reads `files`.
     @MainActor
     public func sendMessage(_ id: String, _ text: String, pictures: [Data], files: [URL]) async throws {
         guard let pipe else { throw RuntimeError.unavailable }
@@ -143,8 +131,6 @@ public final class DocumentLink: Sendable {
         ])
     }
 
-    /// The file on this device of the chat's picture `name`, or of its small copy. The runtime
-    /// fetches it over the chat's pipe once and keeps it a while.
     @MainActor
     func picture(_ name: String, small: Bool) async throws -> URL {
         guard let pipe else { throw RuntimeError.unavailable }
@@ -167,8 +153,6 @@ public final class DocumentLink: Sendable {
         _ = commands.post("document.close", ["pipe": .string(pipe)])
     }
 
-    /// Restarts the pipe after dropped events may have lost chunks. Pipes still awaiting
-    /// registration retry on their own in `register(_:)`.
     func renewAfterLoss() {
         let pipe = state.withLock { $0.registering == $0.pipe ? nil : $0.pipe }
         if let pipe {
@@ -228,8 +212,6 @@ public final class DocumentLink: Sendable {
         }
     }
 
-    /// Retries registration after a timeout, closing first in case the runtime opened the pipe
-    /// before the reply was dropped.
     @MainActor
     private func register(_ pipe: String) async throws {
         state.withLock { $0.registering = pipe }
@@ -255,8 +237,6 @@ public final class DocumentLink: Sendable {
         }
     }
 
-    /// Resets framing and re-registers the pipe after a missing chunk; clearing `next` drops any
-    /// remaining in-flight chunks from the broken stream.
     private func renew(_ pipe: String) {
         let renews = state.withLock { state in
             guard state.pipe == pipe else { return false }

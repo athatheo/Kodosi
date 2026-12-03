@@ -1,6 +1,3 @@
-// Windows App Installer fetches .appinstaller files with HEAD and byte-range GET requests and
-// fails without Last-Modified or HTTP 206 responses. Cloudflare Pages provides neither for static
-// assets, so this worker serves the file instead.
 const MODIFIED = "__MODIFIED__";
 
 export default {

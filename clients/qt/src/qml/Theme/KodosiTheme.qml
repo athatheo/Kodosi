@@ -8,7 +8,6 @@ QtObject {
     readonly property bool isDark: Models.Appearance.dark
     readonly property bool reduceMotion: Models.Appearance.reduceMotion
     readonly property real textScale: Models.Appearance.textScale
-    // The family of the app's own text. A text keeps the family that it starts with, so each one takes it from here.
     readonly property string fontFamily: Models.Appearance.fontFamily
 
     function scaled(size: real): real {
@@ -50,7 +49,6 @@ QtObject {
     readonly property color dim: alpha(shadow, isDark ? 0.55 : 0.22)
     readonly property color highlight: look.highlight
     readonly property color lowlight: look.lowlight
-    // Icon tiles keep their colour in light and dark.
     readonly property color tileOrange: "#d98a5f"
     readonly property color tileAmber: "#d9a441"
     readonly property color tileGreen: "#5fa57e"
@@ -126,8 +124,6 @@ QtObject {
         return name === "light" ? lightLook : darkLook
     }
 
-    // SVG path for an Apple-style continuous-corner rounded rectangle (each corner spans ~1.53r
-    // along each adjacent edge).
     function squircle(x: real, y: real, width: real, height: real, radius: real): string {
         const r = Math.max(0, Math.min(radius, Math.min(width, height) / 3.05732966))
         const curve = [[1.52866483, 0], [1.08849323, 0], [0.86840689, 0.02189748], [0.66993427, 0.065496],

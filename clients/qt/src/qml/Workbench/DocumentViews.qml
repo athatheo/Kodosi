@@ -3,9 +3,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// Pools live CanvasDocument WebEngine views by reparenting hidden ones to an off-screen parking
-// item so scroll position and undo history survive canvas switches. Caps the pool at four views,
-// evicting the least-recently parked view first.
 QtObject {
     id: root
 

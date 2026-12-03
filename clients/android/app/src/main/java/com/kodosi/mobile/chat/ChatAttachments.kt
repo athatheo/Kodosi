@@ -86,34 +86,24 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** A file of the next message as it goes with the message, and its bytes. */
 sealed class DraftAttachment(val file: File, val bytes: Long) {
     abstract suspend fun discard()
 }
 
-/** A picture of the next message: the file of its bytes as the agent gets them, their size, and a small view of it. */
 class DraftPicture(file: File, bytes: Long, val thumbnail: Painter) : DraftAttachment(file, bytes) {
     override suspend fun discard() {
         withContext(NonCancellable + Dispatchers.IO) { file.delete() }
     }
 }
 
-/** Any other file of the next message, which goes as it is under its own name. */
 class DraftFile(file: File, bytes: Long) : DraftAttachment(file, bytes) {
     override suspend fun discard() = SentFiles.discard(file)
 }
 
-/** The files of a chat message, with its pictures made ready for an agent by the runtime's rule for every app. */
 internal object ChatAttachments {
-    /** The files of one message, pictures among them, and their bytes together. */
     val MOST: Int by lazy { NativeRuntime.messageFiles() }
     val MOST_BYTES: Long by lazy { NativeRuntime.messageBytes() }
 
-    /**
-     * The item at [uri] as it goes with a message that holds [attached]: a picture that the app decodes as the agent
-     * gets it, with a thumbnail of [side] pixels on its shorter side, and anything else as a copy of its file, which
-     * does not go when the message has no room for it, as [tooMany] says.
-     */
     suspend fun ready(
         context: Context,
         uri: Uri,
@@ -127,7 +117,6 @@ internal object ChatAttachments {
         return DraftFile(file, withContext(Dispatchers.IO) { file.length() })
     }
 
-    /** Whether the message takes [added] as well as the files that it holds. */
     fun fits(attached: List<DraftAttachment>, added: DraftAttachment): Boolean =
         attached.size < MOST && attached.sumOf { it.bytes } + added.bytes <= MOST_BYTES
 
@@ -154,10 +143,6 @@ internal object ChatAttachments {
         }
 }
 
-/**
- * The files of the chat's next message in the dock, how many still get ready, and why the last files that the person
- * gave did not all join the message.
- */
 internal class DockAttachments(
     val attached: List<DraftAttachment>,
     val preparing: Int,
@@ -180,7 +165,6 @@ internal class DockAttachments(
     )
 }
 
-/** The files of the dock, which the attach key takes from the system's photo picker or its file picker. */
 @Composable
 internal fun rememberDockAttachments(chat: SessionChat): DockAttachments {
     val context = LocalContext.current
@@ -231,7 +215,6 @@ internal fun rememberDockAttachments(chat: SessionChat): DockAttachments {
     }
 }
 
-/** The key that adds pictures from the system's photo picker or any files from its file picker. */
 @Composable
 private fun AttachKey(enabled: Boolean, pickPhotos: () -> Unit, pickFiles: () -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -260,10 +243,6 @@ internal val DraftThumbnailSide = 56.dp
 private val RemoveReach = 10.dp
 private val DraftFileWidth = 176.dp
 
-/**
- * The files of the next message above the composer's words, each with its remove key: a picture as a small view of it
- * and any other file as its icon and name, then a quiet mark for each of the [preparing] files that still get ready.
- */
 @Composable
 internal fun DraftRow(attached: List<DraftAttachment>, preparing: Int, remove: (DraftAttachment) -> Unit) {
     Row(
@@ -334,7 +313,6 @@ private fun DraftFileChip(file: DraftFile) {
     }
 }
 
-/** [content] with a small raised key at its corner that removes it from the next message. */
 @Composable
 private fun Removable(index: Int, remove: () -> Unit, content: @Composable () -> Unit) {
     val colors = KodosiTheme.colors
@@ -344,7 +322,6 @@ private fun Removable(index: Int, remove: () -> Unit, content: @Composable () ->
     val scale by animateFloatAsState(if (pressed) 0.9f else 1f, snappy(), label = "remove press")
     Box(Modifier.testTag("chat.draft.$index")) {
         content()
-        // The key's touch reaches past the corner of the file to take 48 dp.
         Box(
             Modifier.align(Alignment.TopEnd).offset(x = RemoveReach, y = -RemoveReach).size(48.dp)
                 .testTag("chat.draft.remove.$index")
@@ -368,7 +345,6 @@ private fun Removable(index: Int, remove: () -> Unit, content: @Composable () ->
 private val Tile = 24.dp
 private val FileTileWidth = 180.dp
 
-/** A small tile with the icon and the name of each other file of a message, in a bubble of [fill]. */
 @Composable
 internal fun FileTiles(files: List<ChatFile>, fill: Color) {
     val colors = KodosiTheme.colors

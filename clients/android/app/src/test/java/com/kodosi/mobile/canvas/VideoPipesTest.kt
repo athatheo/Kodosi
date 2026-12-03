@@ -72,7 +72,6 @@ class VideoPipesTest {
             feed.show(false)
             assertEquals(0, wifi.activeLockCount)
 
-            // Shown again, the feed decodes on the surface that stayed.
             pipe = open(pipes, feed, sent)
             picture(pipes, pipe)
             assertEquals(1, wifi.activeLockCount)
@@ -166,7 +165,6 @@ class VideoPipesTest {
         pipes.frame(pipe, VideoCodec.H264.wire, key = false, region = null, ByteBuffer.wrap(byteArrayOf(0, 0, 1, 0x21)))
     }
 
-    // The scale of the size that the feed last asked for.
     private fun scale(sent: SentCommands): Float? = sent.commands.mapNotNull(::message)
         .last { it.string("type") == "watch" || it.string("type") == "size" }["size"]
         ?.jsonObject?.get("scale")?.jsonPrimitive?.float

@@ -180,7 +180,6 @@ import Testing
     #expect(copied.words == ["ls -la"])
 }
 
-/// What the screen tells a viewer that controls it, which shows a display of `width` points.
 private func screenState(width: Double = 1600, recording: Bool = true, away: String? = nil, copied: String? = nil) -> [String: Any] {
     var state: [String: Any] = [
         "source": ["kind": "display", "id": 1], "width": width, "height": 1000, "access": ["screen": recording, "input": true],

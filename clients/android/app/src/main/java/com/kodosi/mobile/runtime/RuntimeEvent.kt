@@ -15,7 +15,7 @@ import kotlinx.serialization.json.longOrNull
 @OptIn(ExperimentalSerializationApi::class)
 val RuntimeJson = Json {
     ignoreUnknownKeys = true
-    // Its faults go to the logs, which must not carry what people write in chats and terminals.
+    // Decoding errors go to the logs, and debug info would add chat and terminal text to them.
     exceptionsWithDebugInfo = false
 }
 
@@ -28,8 +28,6 @@ class RuntimeEvent(val type: String, val accountUserId: String?, val accountEpoc
 
     operator fun get(key: String): JsonElement? = payload[key]
 
-    // Suppress user-facing errors for background refreshes, which the runtime retries on reconnect, and for a chat's
-    // pictures, which show a placeholder where they did not come, also after their view stopped waiting.
     val failedQuietly: Boolean
         get() = type.endsWith(".error") && string("operation") in QUIET
 

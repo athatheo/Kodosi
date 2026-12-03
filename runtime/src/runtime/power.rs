@@ -10,21 +10,15 @@ use crate::{
     protocol::{KeepAwake, SessionEntry, SessionKind, WakeTest},
 };
 
-/// An agent that stops often asks its person a question, or gets its next task at once. The
-/// computer stays awake for this time, so that the answer from another device still arrives.
 const AFTER_WORK: Duration = Duration::from_mins(5);
 const REASON: &str = "Kodosi keeps this computer awake";
-/// The answer to the device that asked must leave before the connection closes.
 const ANSWER_LEAVES: Duration = Duration::from_secs(1);
-/// A computer that is still awake after this time did not go to sleep.
 const SLEEP_STARTS: Duration = Duration::from_mins(1);
-/// How often a computer set to stay awake always reads whether it is plugged in.
 const POWER_CHECK: Duration = Duration::from_mins(1);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Wanted {
     Awake,
-    /// Awake while the computer is plugged in. On its battery, as `Idle`.
     Plugged,
     Idle,
     Off,
@@ -43,9 +37,7 @@ struct Saved {
 
 pub(super) struct Power {
     keep_awake: KeepAwake,
-    /// Whether a test from another device woke this computer through one of its cards.
     tested: Option<WakeTest>,
-    /// Whether the last sleep that another device asked for was a real sleep.
     slept: bool,
     agents_work: bool,
     wanted: watch::Sender<Wanted>,
@@ -114,7 +106,6 @@ impl Power {
         self.tested.as_ref()
     }
 
-    /// A computer that did not sleep also comes back, so a wake counts only after a real sleep.
     pub(super) fn record_test(&mut self, test: WakeTest) -> bool {
         if test.woke && !self.slept {
             return false;
@@ -187,8 +178,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// The connection to the server closes before the sleep, so that the person's other devices
-    /// see at once that this computer is gone, and opens again when the computer is awake.
     pub(super) fn sleep_checked(&mut self, command: &Command, result: io::Result<()>) {
         if let Err(error) = result {
             tracing::warn!(%error, "this computer cannot be put to sleep");
@@ -245,7 +234,6 @@ async fn keep<Held: Send + 'static>(
     on_battery: OnBattery,
 ) {
     let mut awake = None;
-    // When the hold ends, once agents stopped or the computer was unplugged.
     let mut until = None;
     loop {
         let now = *wanted.borrow_and_update();
@@ -301,7 +289,6 @@ async fn wait_until(at: Option<Instant>) {
     }
 }
 
-/// Linux releases with calls on the message bus, which can block.
 async fn release<Held: Send + 'static>(awake: &mut Option<Held>) {
     if let Some(awake) = awake.take() {
         drop(tokio::task::spawn_blocking(move || drop(awake)).await);

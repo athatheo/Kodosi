@@ -602,7 +602,6 @@ function DetailRow({
           spellCheck={false}
           onChange={(event) => onChange(event.target.value)}
           onBlur={() => {
-            // Ignore blur caused by switching windows or tabs rather than leaving the field.
             if (document.hasFocus()) onLeave();
           }}
           onKeyDown={(event) => {
@@ -669,7 +668,6 @@ export function Details({
       return;
     }
     try {
-      // Keycloak validates the entire profile on every save, so submit all edited fields together.
       await service.save(waiting);
     } catch (error) {
       const refused = error instanceof Refused ? error : null;

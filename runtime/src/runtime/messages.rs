@@ -185,7 +185,6 @@ pub(super) fn message_line(from: &Sender, text: &str) -> String {
     )
 }
 
-/// The agent of another terminal as a chat names it to its own agent.
 pub(super) fn peer(shown: crate::chat::ChatPeer, agent: crate::agents::Agent) -> crate::chat::Peer {
     crate::chat::Peer {
         name: plain(&shown.name, MOST_NAME),

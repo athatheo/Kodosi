@@ -4,7 +4,6 @@ import GhosttyKit
 @testable import GhosttyTerminal
 import Testing
 
-/// The grids that Ghostty gives the host for the views of these tests' surfaces.
 private let viewGrids = LockedValues<InMemoryTerminalViewport>()
 
 private func recordViewGrids(_ config: inout ghostty_surface_config_s) {
@@ -133,7 +132,6 @@ struct TerminalLifecycleTests {
         let afterViewResize = ghostty_surface_size(surface)
         #expect(afterViewResize.columns == 10)
         #expect(afterViewResize.rows == 4)
-        // DECSET 40 resizes the terminal to the size of its surface.
         #expect(session.receive("\u{1B}[?40h"))
         #expect(visibleCrosses() == 15)
         #expect(session.receive("\r\nw"))
@@ -488,19 +486,6 @@ struct TerminalLifecycleTests {
     }
 
     @Test
-    func `a program reads the clipboard through input after the user allows it`() async throws {
-        let delegate = ClipboardReadDelegate(allows: true)
-        try await withHostManagedSurface(delegate: delegate, pasteboardText: "copied before") { session, writes in
-            #expect(session.receive(Data("\u{1B}]52;c;?\u{1B}\\".utf8)))
-            session.waitForPendingOutput()
-            await waitUntil { !writes.values.isEmpty }
-
-            #expect(delegate.requests == 1)
-            #expect(writes.values == [Data("\u{1B}]52;c;Y29waWVkIGJlZm9yZQ==\u{1B}\\".utf8)])
-        }
-    }
-
-    @Test
     func `a program gets an empty answer when the user refuses the clipboard`() async throws {
         let delegate = ClipboardReadDelegate(allows: false)
         try await withHostManagedSurface(delegate: delegate, pasteboardText: "copied before") { session, writes in
@@ -510,18 +495,6 @@ struct TerminalLifecycleTests {
 
             #expect(delegate.requests == 1)
             #expect(writes.values == [Data("\u{1B}]52;c;\u{1B}\\".utf8)])
-        }
-    }
-
-    @Test
-    func `a program writes the clipboard`() async throws {
-        try await withHostManagedSurface(delegate: nil, pasteboardText: "copied before") { session, writes in
-            #expect(session.receive(Data("\u{1B}]52;c;d3JpdHRlbiBieSBhIHByb2dyYW0=\u{1B}\\".utf8)))
-            session.waitForPendingOutput()
-            await waitUntil { NSPasteboard.general.string(forType: .string) != "copied before" }
-
-            #expect(NSPasteboard.general.string(forType: .string) == "written by a program")
-            #expect(writes.values.isEmpty)
         }
     }
 

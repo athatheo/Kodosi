@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import kotlin.math.floor
 
-// Always use light mode so QR codes stay dark-on-light for reliable camera scanning.
 @Composable
 fun ScanCodeCard(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     KodosiTheme(dark = false) {

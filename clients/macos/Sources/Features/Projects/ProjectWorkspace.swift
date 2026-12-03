@@ -34,6 +34,5 @@ final class ProjectWorkspace {
     var expandedTask: String?
     var showsRepositoryPicker = false
     var showsIssuePicker = false
-    /// True while a task or issue request is in flight.
     var busy = false
 }

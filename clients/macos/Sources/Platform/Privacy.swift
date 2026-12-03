@@ -8,7 +8,6 @@ import SwiftUI
 enum Privacy {
     enum Pane {
         case fullDiskAccess
-        /// Required to modify other apps, as a browser launched from a terminal does.
         case appManagement
         case accessibility
         case screenRecording
@@ -23,9 +22,6 @@ enum Privacy {
         }
     }
 
-    /// macOS has no API to check Full Disk Access, so probe readability of the first existing
-    /// TCC-protected user directory with `access()` (which does not trigger a prompt). Changes
-    /// take effect after the app restarts.
     static var fullDiskAccess: Bool {
         let home = URL(filePath: NSHomeDirectory())
         let protected = ["Library/Safari", "Library/Containers/com.apple.Safari", "Library/Mail", "Library/Messages"]
@@ -42,7 +38,6 @@ enum Privacy {
         CGPreflightScreenCaptureAccess()
     }
 
-    /// Triggers the system permission prompt so macOS registers Kodosi in the Settings list.
     static func ask(for pane: Pane) {
         switch pane {
         case .accessibility:
@@ -69,8 +64,6 @@ enum Privacy {
     }
 }
 
-/// An app that macOS gives its own permissions: Kodosi, or Kodosi Screen inside it, which records
-/// and controls this Mac for its owner's other devices.
 enum PrivacyApp {
     case kodosi
     case screen
@@ -90,9 +83,6 @@ enum PrivacyApp {
     }
 }
 
-/// Floating helper offering a draggable app icon because macOS does not pre-populate Full Disk
-/// Access (and only adds App Management after blocking an attempt). Kodosi Screen asks for its
-/// own permissions when the sharing of the screen starts.
 final class PrivacyGuide {
     static let shared = PrivacyGuide()
 

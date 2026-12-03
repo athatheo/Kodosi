@@ -36,8 +36,6 @@ import com.kodosi.mobile.ui.well
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 
-// What the screen view shows, from the first that applies. Away states end by themselves, so they
-// offer nothing to do; only a failure that nothing mends by itself offers to try again.
 internal enum class ScreenShows {
     OFFLINE,
     SHARING_OFF,
@@ -72,7 +70,6 @@ internal fun screenShows(
     else -> ScreenShows.OPENING
 }
 
-// What the browser view shows, from the first that applies.
 internal enum class BrowserShows { OFFLINE, CANT, GETTING, LIVE, RESTING, OPENING }
 
 internal fun browserShows(offline: Boolean, failed: Boolean, getting: Boolean, live: Boolean, kept: Boolean) = when {
@@ -84,10 +81,8 @@ internal fun browserShows(offline: Boolean, failed: Boolean, getting: Boolean, l
     else -> BrowserShows.OPENING
 }
 
-// How long a picture rests before the word says that it reconnects.
 internal val RECONNECTING_PATIENCE = 6.seconds
 
-// One line on the canvas, over no picture, when someone has to do something or wait for something.
 @Composable
 internal fun VideoNote(symbol: AppSymbol, line: String, retry: (() -> Unit)? = null) {
     val colors = KodosiTheme.colors
@@ -111,7 +106,6 @@ internal fun VideoNote(symbol: AppSymbol, line: String, retry: (() -> Unit)? = n
     }
 }
 
-// The first picture takes a moment, so the spinner comes only if it takes longer.
 @Composable
 internal fun FirstWait() {
     var long by remember { mutableStateOf(false) }
@@ -122,7 +116,6 @@ internal fun FirstWait() {
     if (long) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { KodosiSpinner(Modifier.size(18.dp)) }
 }
 
-// Text copied on the other side lands on this device's clipboard, which Android confirms by itself.
 @Composable
 internal fun CopiesToClipboard(feed: VideoFeed) {
     val context = LocalContext.current

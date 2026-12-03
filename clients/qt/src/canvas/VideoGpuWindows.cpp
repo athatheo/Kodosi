@@ -21,7 +21,6 @@ using Microsoft::WRL::ComPtr;
 
 namespace kodosi {
 namespace {
-// Long enough for the GPU to finish a copy, short enough that a lost device cannot freeze the window.
 constexpr DWORD handoverWait = 100;
 constexpr UINT64 decoderKey = 0;
 constexpr UINT64 qtKey = 1;
@@ -39,14 +38,11 @@ bool sharesNv12(ID3D11Device* device)
         && options.ExtendedNV12SharedTextureSupported == TRUE;
 }
 
-// NV12 copies with whole chroma samples only.
 UINT even(int length)
 {
     return static_cast<UINT>(length + 1) & ~1U;
 }
 
-// FFmpeg decodes on its own device, which Qt's device can't sample. Each picture goes to Qt's device in two
-// copies on the GPU, through a texture that both devices open and hand over with a keyed mutex.
 class D3D11Planes final : public VideoPlanes {
 public:
     D3D11Planes(ID3D11Device* device, ID3D11DeviceContext* context)
@@ -125,7 +121,6 @@ private:
         }
         const std::array<QSize, 2> sizes { size, QSize((size.width() + 1) / 2, (size.height() + 1) / 2) };
         for (size_t plane = 0; plane < m_planes.size(); ++plane) {
-            // A view of an NV12 texture as R8 sees its luma, and as RG8 its chroma.
             m_planes.at(plane).reset(rhi.newTexture(plane == 0 ? QRhiTexture::R8 : QRhiTexture::RG8, sizes.at(plane)));
             if (!m_planes.at(plane)->createFrom({ reinterpret_cast<quint64>(m_local.Get()), 0 })) {
                 m_planes = {};

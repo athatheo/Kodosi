@@ -20,12 +20,10 @@ public sealed class PostgresFixture : IAsyncLifetime
         await container.StartAsync(ct);
         await FirstConnectionAsync(ct);
         await ExecuteAsync($"CREATE DATABASE {Migrated}", ct);
-        // PostgreSQL copies a database only while no session is connected to it, so this connection is not pooled.
         await using var db = Context(new NpgsqlConnectionStringBuilder(ConnectionTo(Migrated)) { Pooling = false }.ConnectionString);
         await DatabaseSetup.MigrateAsync(db, ct);
     }
 
-    // PostgreSQL can cut a connection that comes right after the container reports ready.
     private async Task FirstConnectionAsync(CancellationToken ct)
     {
         for (var attempt = 0; ; attempt++)

@@ -62,7 +62,6 @@ final class DesktopSettings {
         didSet { defaults.set(keepRunning, forKey: Self.keepRunningKey) }
     }
 
-    /// The person chose whether Kodosi keeps running when its window closes, so a close no longer asks.
     var keepRunningChosen = false {
         didSet { defaults.set(keepRunningChosen, forKey: Self.keepRunningChosenKey) }
     }

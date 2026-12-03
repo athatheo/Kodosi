@@ -1,6 +1,3 @@
-// What a pencil gesture can mean besides a stroke: a scribble over strokes erases them, a line held still at its end
-// straightens, and a lasso chooses the strokes it surrounds.
-
 import type { Color, Stroke } from "@notes/contract";
 import { type Point, touches, unpack } from "./ink";
 
@@ -11,24 +8,17 @@ export interface Box {
   readonly bottom: number;
 }
 
-/** Back-and-forth passes along its longer side that a scribble makes at least. */
 const SCRIBBLE_TURNS = 4;
-/** How much longer than its box's edges a scribble's path is at least, which a looped or written stroke is not. */
 const SCRIBBLE_DENSITY = 1.5;
-/** The share of a stroke's length that lies under a scribble for the scribble to erase it. */
 const SCRIBBLED_SHARE = 0.5;
-/** How often a scribble crosses a stroke to erase it. A loop around a word touches it once at most. */
 const SCRIBBLE_CROSSINGS = 2;
 const SCRIBBLE_REACH = 4;
 
-/** The shortest line that straightens, and how far it may stray from straight, as a share of its length. */
 const SHORTEST_LINE = 24;
 const LINE_STRAY = 0.08;
 const LEAST_STRAY = 6;
 
-/** The share of a stroke's length that a lasso must surround to choose it. */
 const LASSOED_SHARE = 0.5;
-/** The longest piece of a stroke that is taken to lie wholly where its middle lies. */
 const PIECE = 8;
 
 export function boxOf(points: readonly Point[]): Box | undefined {
@@ -46,7 +36,6 @@ export function boxOf(points: readonly Point[]): Box | undefined {
 
 const boxes = new WeakMap<Stroke, Box>();
 
-/** The box around a stroke's points. A stroke never changes, so each box is found once. */
 export function strokeBox(stroke: Stroke): Box | undefined {
   const known = boxes.get(stroke);
   if (known) return known;
@@ -55,7 +44,6 @@ export function strokeBox(stroke: Stroke): Box | undefined {
   return box;
 }
 
-/** Whether `box` comes within `reach` of the box `other`, which tells quickly that two shapes cannot meet. */
 export function meets(box: Box, other: Box, reach: number): boolean {
   return (
     box.left - reach <= other.right &&
@@ -65,7 +53,6 @@ export function meets(box: Box, other: Box, reach: number): boolean {
   );
 }
 
-/** The box around several strokes, widened by half of each stroke's width. */
 export function boundsOf(strokes: readonly Stroke[]): Box | undefined {
   let bounds: Box | undefined;
   for (const stroke of strokes) {
@@ -82,7 +69,6 @@ export function boundsOf(strokes: readonly Stroke[]): Box | undefined {
   return bounds;
 }
 
-/** How many times a sequence of values turns back by at least `threshold`. */
 function turns(values: readonly number[], threshold: number): number {
   let count = 0;
   let direction = 0;
@@ -110,10 +96,6 @@ function length(points: readonly Point[]): number {
   return total;
 }
 
-/**
- * The share of the length of the path through `points` that lies where `within` holds. It goes by length rather than
- * by points, as a straightened line keeps only its two ends and a thinned stroke few points along its straight runs.
- */
 function shareWithin(points: readonly Point[], within: (x: number, y: number) => boolean): number {
   let [total, kept] = [0, 0];
   for (let at = 1; at < points.length; at++) {
@@ -133,11 +115,6 @@ function shareWithin(points: readonly Point[], within: (x: number, y: number) =>
   return first && within(first.x, first.y) ? 1 : 0;
 }
 
-/**
- * The strokes that `points` scribbles out: a quick back-and-forth along the longer side of its box, over strokes
- * that lie mostly under it. Writing moves on along its line and a loop around a word is short for its box, so
- * neither erases.
- */
 export function scribbledOut(points: readonly Point[], strokes: readonly Stroke[]): Stroke[] {
   const box = boxOf(points);
   if (!box) return [];
@@ -168,10 +145,6 @@ export function scribbledOut(points: readonly Point[], strokes: readonly Stroke[
   });
 }
 
-/**
- * The stroke as a straight line from its first point to its last, when it already runs nearly straight, or
- * `undefined`. The line keeps the stroke's average pressure.
- */
 export function straightened(points: readonly Point[]): Point[] | undefined {
   const [first, last] = [points[0], points.at(-1)];
   if (!first || !last) return undefined;
@@ -189,7 +162,6 @@ export function straightened(points: readonly Point[]): Point[] | undefined {
   ];
 }
 
-/** Whether a point lies inside a closed path, by the even-odd rule. */
 export function inside(polygon: readonly Point[], x: number, y: number): boolean {
   let within = false;
   for (let at = 0, before = polygon.length - 1; at < polygon.length; before = at++) {
@@ -200,7 +172,6 @@ export function inside(polygon: readonly Point[], x: number, y: number): boolean
   return within;
 }
 
-/** The strokes that a lasso drawn along `polygon` surrounds. */
 export function lassoed(strokes: readonly Stroke[], polygon: readonly Point[]): Stroke[] {
   const around = boxOf(polygon);
   if (polygon.length < 3 || !around) return [];
@@ -211,7 +182,6 @@ export function lassoed(strokes: readonly Stroke[], polygon: readonly Point[]): 
   });
 }
 
-/** The stroke moved by `dx`, `dy`, under a new ID so that it merges as a new stroke. Only its first point is absolute. */
 export function shifted(stroke: Stroke, dx: number, dy: number, id: number): Stroke {
   const points = [...stroke.points];
   points[0] = (points[0] ?? 0) + Math.round(dx);
@@ -219,7 +189,6 @@ export function shifted(stroke: Stroke, dx: number, dy: number, id: number): Str
   return { ...stroke, id, points };
 }
 
-/** The stroke in another color, under a new ID. */
 export function recolored(stroke: Stroke, color: Color | undefined, id: number): Stroke {
   const { color: _old, ...rest } = stroke;
   return color ? { ...rest, id, color } : { ...rest, id };

@@ -3,9 +3,6 @@ import KodosiDesign
 import SwiftUI
 
 extension View {
-    /// A terminal dropped on the chat names its agent in the message, or hands that agent's work
-    /// to the chat's agent. Only the agents that the chat reaches can drop, while the chat takes
-    /// messages.
     func chatDrop(_ chat: SessionChat) -> some View {
         modifier(ChatDrop(chat: chat))
     }

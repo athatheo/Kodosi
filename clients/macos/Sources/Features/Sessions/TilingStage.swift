@@ -21,7 +21,6 @@ struct TilingStage: View {
         }
     }
 
-    /// Falls back to the selected terminal's look while the canvas closes so colors do not flash.
     private var canvasLook: TerminalLook {
         (canvasSession ?? workbench.selectedSessionId.flatMap(deps.session))?.terminalLook ?? .dark
     }
@@ -60,8 +59,6 @@ struct TilingStage: View {
                         .disabled(!visible)
                         .layoutValue(key: SessionTileVisibility.self, value: visible)
                         .opacity(visible ? 1 : 0).allowsHitTesting(visible).accessibilityHidden(!visible)
-                        // Showing a hidden tile also enables its keys, whose enable animation would
-                        // then move them in from the corner of the window.
                         .transaction(value: visible) { transaction in
                             transaction.animation = nil
                             transaction.disablesAnimations = true

@@ -1,6 +1,3 @@
-//! The pictures that a session keeps in its folder: their sizes, their small copies, and the room
-//! that they take together.
-
 use std::{
     io::{Cursor, Read as _},
     path::{Path, PathBuf},
@@ -15,19 +12,12 @@ use image::{
 use super::{MOST_FILE_BYTES, PICTURE_QUALITY};
 use crate::{Error, Result};
 
-/// The bytes of the pictures that one session keeps, with their small copies, before it lets go
-/// of those that it used least lately.
 const MOST_SESSION_BYTES: u64 = 128 * 1024 * 1024;
-/// The pixels of one picture that Kodosi decodes, so that a picture that claims a huge size never
-/// takes the computer's memory.
 const MOST_DECODED_BYTES: u64 = 192 * 1024 * 1024;
 const SMALL: &str = "small";
 
-/// One small copy at a time, so that making them never takes more than one core of the computer
-/// that runs the session.
 static MAKING: Mutex<()> = Mutex::new(());
 
-/// The upright size in pixels of the picture in `bytes`, from its header alone.
 pub(crate) fn size_of(bytes: &[u8]) -> Option<(u32, u32)> {
     let mut decoder = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
@@ -49,8 +39,6 @@ pub(crate) fn size_of(bytes: &[u8]) -> Option<(u32, u32)> {
     })
 }
 
-/// A copy of the picture in `bytes` at most `side` pixels on its longer side, upright and without
-/// metadata: a JPEG, or a PNG when some of its pixels show through.
 pub(crate) fn small_copy(bytes: &[u8], side: u32) -> Result<Vec<u8>> {
     let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     let mut limits = Limits::default();
@@ -87,16 +75,13 @@ fn unreadable(error: &image::ImageError) -> Error {
     Error::Other(format!("The picture could not be decoded: {error}"))
 }
 
-/// The file of the small copy in `folder` of the picture `name` in `original`, at most `side`
-/// pixels on its longer side, which it makes once: the picture's own file when it is that small
-/// already.
 fn small_file(folder: &Path, original: PathBuf, name: &str, side: u32) -> Result<PathBuf> {
     let small = folder.join(SMALL).join(name);
     if used(&small) {
         return Ok(small);
     }
     let bytes = read(&original)?;
-    // Some views decode no WebP, so even a small one gets a copy that every view decodes.
+    // Some clients cannot decode WebP, so even a small WebP picture gets a copy in another format.
     let everywhere = super::PictureFormat::of(&bytes) != Some(super::PictureFormat::Webp);
     if everywhere && size_of(&bytes).is_some_and(|(width, height)| width.max(height) <= side) {
         return Ok(original);
@@ -112,11 +97,6 @@ fn small_file(folder: &Path, original: PathBuf, name: &str, side: u32) -> Result
     Ok(small)
 }
 
-/// The bytes of the picture `name` from `offset`, at most `most` of them, and how many it has in
-/// all; with `small`, of its copy at most that many pixels on its longer side. `folder` keeps the
-/// chat's pictures and their copies, and `sent`, the files that people sent the session, keeps a
-/// picture that a person pasted or sent, which `folder` has no copy of. The first part marks the
-/// picture as used now, so that the session keeps it longer.
 pub(crate) fn part(
     folder: &Path,
     sent: Option<&Path>,
@@ -149,7 +129,6 @@ pub(crate) fn part(
     Ok((bytes, total))
 }
 
-/// The bytes of the picture in `file`, up to the most that a picture has.
 pub(crate) fn read(file: &Path) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     std::fs::File::open(file)
@@ -166,14 +145,10 @@ fn missing(error: std::io::Error) -> Error {
     }
 }
 
-/// Whether the kept `file` is there, which it marks as used now, so that the session keeps it
-/// longer.
 fn used(file: &Path) -> bool {
     super::mark_used(file)
 }
 
-/// Lets go of the pictures and copies in `folder` that were used least lately until they take at
-/// most `MOST_SESSION_BYTES`, but never of `kept`.
 pub(crate) fn keep_within(folder: &Path, kept: &Path) {
     super::keep_within(
         &[folder.to_path_buf(), folder.join(SMALL)],

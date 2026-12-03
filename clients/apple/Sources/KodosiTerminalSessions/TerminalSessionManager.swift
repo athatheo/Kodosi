@@ -305,7 +305,6 @@ public final class TerminalSessionManager {
         resizeViewport(viewport, sessionId: sessionId, surfaceGeneration: managed.renderer.nativeSurfaceGeneration)
     }
 
-    /// Clears the "resized by another view" notice once the host size matches this viewport.
     func noteHostSize(_ host: TerminalViewport, sessionId: String, token: TerminalConnectionToken) {
         guard resizeNotesBySession[sessionId] != nil,
               let managed = sessions[sessionId], managed.token === token,
@@ -383,15 +382,10 @@ public final class TerminalSessionManager {
     }
 
     #if os(macOS)
-        /// Sends the files of this computer that a person pastes or drops into the terminal: the
-        /// runtime types their paths, or sends them to the session's computer.
         public func pasteFiles(_ files: [URL], sessionId: String) {
             Task { await paste(files.map(\.path), sessionId: sessionId) }
         }
     #else
-        /// Sends what other apps give the terminal: pictures as pasted pictures and copies of the
-        /// other files, which keep their names, as many as a paste takes to the session's computer,
-        /// and words or a link as a paste of their text.
         public func pasteFiles(_ items: [NSItemProvider], sessionId: String) {
             let files = items.filter { $0.pictureType != nil || $0.fileType != nil }
             let most = Int(KODOSI_PASTE_MAX_FILES)

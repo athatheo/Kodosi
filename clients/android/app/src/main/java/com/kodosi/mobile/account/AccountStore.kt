@@ -25,9 +25,7 @@ data class DeviceRequest(val deviceLabel: String)
 data class ComputerPower(
     val deviceId: String,
     val system: String? = null,
-    /** `asleep` or `offline`, and null while the computer is online. */
     val away: String? = null,
-    /** The sign of a wake that the page shows: a result, or the key of a test that this device can start now. */
     val wakes: String? = null,
     val note: String? = null,
     val problem: String? = null,
@@ -68,7 +66,6 @@ data class AccountState(
             !it.recoveryKey
     }.sortedWith(byName(Device::label, Device::deviceId))
 
-    /** Each computer of the person that is online or that said how it wakes. */
     val machines: List<Device> get() = devices.filter {
         it.deviceId != selfDeviceId && !it.recoveryKey && (it.deviceId in onlineHosts || it.deviceId in power)
     }.sortedWith(byName(Device::label, Device::deviceId))

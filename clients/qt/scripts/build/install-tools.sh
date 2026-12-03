@@ -30,7 +30,6 @@ import json
 
 print(" ".join(json.load(open("dependencies.lock.json", encoding="utf-8"))["frameworks"]["qt"]["modules"]))
 ')"
-# The released version of aqtinstall cannot install Qt WebEngine, which has a version of its own since Qt 6.12.
 AQTINSTALL_COMMIT=$(lock_value tools aqtinstall commit)
 
 case "$(uname -s)-$(uname -m)" in

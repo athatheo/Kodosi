@@ -83,7 +83,6 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
     }
     var part by rememberSaveable(sessionId) { mutableStateOf(canvasPart(selected)) }
 
-    // Remembered across config changes so rotation does not re-claim the shared browser viewport.
     var opening by rememberSaveable(sessionId) { mutableStateOf(true) }
     var shelf by rememberSaveable(sessionId) { mutableStateOf(false) }
     var followedShow by rememberSaveable(sessionId) { mutableLongStateOf(canvas?.open?.at ?: 0L) }
@@ -199,7 +198,6 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
             model.canvas.saw(terminal)
         }
     }
-    // Pin the fallback file in selected so edits to other files do not switch the active view.
     SideEffect(item?.key) { item?.let { selected = it.key } }
     val parts = listOfNotNull(
         if (!canvas?.items.isNullOrEmpty() && "files" !in closed) {
@@ -405,7 +403,6 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
     }
 }
 
-// Keep showing the previous revision until the new bytes load so live edits do not reset scroll.
 @Composable
 private fun CanvasFile(
     model: AppModel,
@@ -492,7 +489,6 @@ private fun Picture(bytes: ByteArray, name: String, modifier: Modifier) {
     }
 }
 
-/** A name of a file can hold a line break, which would end the line that the agent reads. */
 private fun writtenOut(text: String): String = buildString {
     text.codePoints().forEach { point ->
         val breaks = Character.isISOControl(point) || Character.getType(point) == Character.FORMAT.toInt() ||

@@ -108,8 +108,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
-// The shared browser of the terminal's canvas, which rests on its last picture while its own
-// pictures come back, and wakes by itself when someone opens it asleep.
 @Composable
 fun BrowserScreen(
     model: AppModel,
@@ -197,7 +195,6 @@ fun BrowserScreen(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // The browser says why it did not wake through its problem.
         }
     }
     val shows = browserShows(
@@ -552,8 +549,6 @@ fun BrowserScreen(
 }
 
 @SuppressLint("ViewConstructor")
-// A SurfaceView hands the decoder's pictures straight to the display, a frame sooner than a
-// TextureView, which the app draws first.
 internal class BrowserSurface(context: Context, private val feed: BrowserFeed) :
     StreamInput(context, feed),
     SurfaceHolder.Callback {
@@ -610,9 +605,6 @@ internal class BrowserSurface(context: Context, private val feed: BrowserFeed) :
         super.onSizeChanged(w, h, oldw, oldh)
     }
 
-    // The browser's surface goes with its view, so the feed keeps a copy of the last picture as the
-    // still for the next view, at half size since it shows dimmed and only until the browser's own
-    // pictures come.
     fun keepStill() {
         val surface = video.holder.surface
         if (!surface.isValid || !feed.picture.value || video.width < 2 || video.height < 2) return

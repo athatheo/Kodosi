@@ -1,10 +1,3 @@
-//! Proxy and sidecar link for Codex's `app-server`.
-//!
-//! Each session exposes a local socket address to Codex. When Codex connects, Kodosi spawns a
-//! matching `codex app-server` with the client process's config/environment, transparently proxies
-//! bytes between Codex and the server, and opens a second WebSocket connection to observe events
-//! and drive chat actions. The server shuts down when the last Codex client disconnects.
-
 use std::{
     collections::HashMap,
     fmt::Write as _,
@@ -29,26 +22,20 @@ use super::{
     room::{Asked, Job},
 };
 
-/// Delay before Kodosi connects so the terminal's Codex initializes first (the app-server records
-/// the first client's identity as its primary user agent).
+/// The app-server records its first client as its primary user agent, so Codex connects first.
 const AFTER_CODEX: Duration = Duration::from_millis(600);
 const START: Duration = Duration::from_secs(15);
 const START_STEP: Duration = Duration::from_millis(50);
 const END: Duration = Duration::from_secs(2);
-/// Re-poll interval for `Job::Next`; the chat room treats a link as disconnected if it stops
-/// polling within its heartbeat timeout.
 const ASK_AGAIN: Duration = Duration::from_secs(20);
 const MOST_WAITING: usize = 64;
 
-/// Filename prefix for Codex app-server sockets in the host IPC directory.
 pub(super) const NAME: &str = "codex-";
 
 pub(super) fn address(socket: &Path) -> Option<String> {
     socket.to_str().map(|path| format!("unix://{path}"))
 }
 
-/// Terminates orphaned Codex app-servers left behind if a previous host crashed on Unix (where
-/// process groups are not automatically killed on parent exit).
 #[cfg(unix)]
 pub(super) async fn end_left_servers(folder: &Path) {
     let Ok(entries) = std::fs::read_dir(folder) else {
@@ -124,9 +111,6 @@ pub(super) async fn serve(
     }
 }
 
-/// Runs one app-server lifetime from the first Codex connection until all Codex clients
-/// disconnect. Proxying stays up even if the chat link stops following, so terminal Codex keeps
-/// working.
 async fn session(
     first: kodosi_os::ipc::Stream,
     listener: &mut kodosi_os::ipc::Listener,
@@ -195,7 +179,6 @@ impl Server {
                 "developer_instructions={}",
                 toml_string(crate::agents::CONTEXT.trim())
             ))
-            // Enable `update_plan` so Codex emits task-list updates for the chat UI.
             .args(["-c", "tools.update_plan.enabled=true"])
             .env_clear()
             .envs(start.variables.iter().map(|(name, value)| (name, value)))
@@ -247,8 +230,6 @@ impl Drop for Server {
     }
 }
 
-/// Extracts config flags from the connecting Codex process's argv so the spawned app-server runs
-/// with the same settings (in app-server mode, Codex reads these on the server side).
 fn settings(arguments: &[String]) -> Vec<&str> {
     let mut settings = Vec::new();
     let mut rest = arguments.iter().skip(1).map(String::as_str);
@@ -308,7 +289,6 @@ struct Reports {
     room: mpsc::Sender<Job>,
     link: String,
     batch: u64,
-    /// The session's folder, where the chat keeps the pictures that Codex reports.
     pictures: Option<PathBuf>,
 }
 
@@ -371,7 +351,6 @@ pub(super) async fn report<S>(
                 if !reports.tell(event).await {
                     break;
                 }
-                // Wait for a decision only after `tell()` registers the request in the chat room.
                 if let Some(id) = request {
                     tokio::spawn(wait_for_decision(
                         room.clone(),

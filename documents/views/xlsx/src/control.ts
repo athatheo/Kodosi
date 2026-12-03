@@ -135,7 +135,6 @@ export class SheetControl {
     this.setStyle("ff", font);
   }
 
-  /** Accepts `#RRGGBB`, or null to reset to the automatic color. */
   setColor(color: string | null): void {
     this.setStyle("cl", { rgb: color });
   }
@@ -185,11 +184,6 @@ export class SheetControl {
     void this.commands.executeCommand(COPY_LOOK);
   }
 
-  /**
-   * Computes AutoSum-style target cells and source ranges: below each column for multi-row
-   * selections, to the right for single-row ranges, or in the active cell over contiguous numbers
-   * immediately above (or to the left).
-   */
   private functionPlaces(): { row: number; column: number; source: string }[] {
     const sheet = this.sheet();
     const range = this.api.getActiveWorkbook()?.getActiveRange();

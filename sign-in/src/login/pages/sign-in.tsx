@@ -118,8 +118,6 @@ function Frame({
 }) {
   const { msgStr } = i18n;
   const client = kcContext.client as typeof kcContext.client | undefined;
-  // Only show a stored device code for device-grant clients, not when the same tab later signs
-  // into the account console.
   const app = client?.attributes["oauth2.device.authorization.grant.enabled"] === "true";
   const code = app ? heldCode() : null;
   return (

@@ -6,7 +6,6 @@ public struct FillsRow: LayoutValueKey {
 
 public struct FlowLayout: Layout {
     let spacing: CGFloat
-    /// An item shorter than its row sits at the row's top, rather than in its middle.
     let alignsTops: Bool
 
     public init(spacing: CGFloat = 6, alignsTops: Bool = false) {

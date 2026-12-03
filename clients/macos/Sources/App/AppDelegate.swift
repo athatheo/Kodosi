@@ -9,14 +9,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     private static let windowChromeSettle: TimeInterval = 0.3
     private static let shutdownDeadline: TimeInterval = 12
-    /// When Kodosi restarted by itself to update while nobody used it, so that it opens again without
-    /// coming forward. A later launch by hand comes forward as usual.
     private static let reopensQuietly = "reopensQuietly"
     private static let quietReopenWithin: TimeInterval = 120
 
     private var terminating = false
     private var terminationReplied = false
-    /// The person chose to quit in the question of a closing window, which says that the sessions stop.
     private var quitChosen = false
 
     let storageBootstrap: RuntimeStorageBootstrap
@@ -171,8 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return .terminateLater
     }
 
-    /// Returns true for system-initiated quits (shutdown, restart, logout) or when the privacy
-    /// guide is open, since macOS quits and relaunches the app when permissions are toggled.
+    /// macOS quits and relaunches the app when a permission changes during the privacy guide.
     static func systemQuits(_ event: NSAppleEventDescriptor?, guiding: Bool) -> Bool {
         if guiding {
             return true
@@ -210,8 +206,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return !dependencies.settings.keepRunning
     }
 
-    /// People expect different things of a closed window, so the first close while this Mac's
-    /// sessions run asks whether Kodosi keeps running.
     private var asksToKeepRunning: Bool {
         !dependencies.settings.keepRunningChosen && !dependencies.hostForeground
             && dependencies.sessions.contains { $0.kind == .local }
@@ -248,8 +242,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     }
 
-    /// Always present delivered notifications: macOS hides them while the app is active (including
-    /// behind a locked screen), and the runtime already filters what should alert.
     func userNotificationCenter(
         _: UNUserNotificationCenter,
         willPresent notification: UNNotification,

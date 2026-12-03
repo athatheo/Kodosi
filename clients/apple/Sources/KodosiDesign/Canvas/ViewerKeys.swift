@@ -1,8 +1,5 @@
 import KodosiBridge
 
-/// The physical keys of a keyboard by their DOM `code`, which the shared browser and the screen of
-/// a computer read. Character-producing keys leave `named` nil so callers use the actual typed
-/// character as the DOM `key` value.
 enum ViewerKeys {
     struct Key {
         let code: String
@@ -80,7 +77,6 @@ enum ViewerKeys {
 }
 
 extension ViewerInput {
-    /// A key that goes down or up, with the text that it types going down.
     static func key(_ key: ViewerKeys.Key, typed: String?, down: Bool, modifiers: Modifiers) -> ViewerInput {
         let name = key.named ?? typed ?? ""
         let text = down ? (key.code == "Space" ? " " : key.named == "Enter" ? "\r" : key.named == nil ? typed : nil) : nil

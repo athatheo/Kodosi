@@ -122,7 +122,7 @@ fun PreviewPage(content: ByteArray, modifier: Modifier, selection: (suspend () -
                 return true
             }
         }
-        // Use reload() on updates to preserve scroll position; loadUrl() resets it.
+        // reload() keeps the scroll position, while loadUrl() resets it.
         if (web.url?.substringBefore('#') == PREVIEW) web.reload() else web.loadUrl(PREVIEW)
     }
     if (failed === web) {

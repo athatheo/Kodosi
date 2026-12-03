@@ -9,19 +9,7 @@ import com.kodosi.mobile.reachOnyx
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 
-/**
- * How a BOOX puts the pencil's ink on its panel. The app's own wet ink shows in BOOX's quick black-and-white update.
- * In BOOX's handwriting mode, the panel draws the pencil's strokes itself as the pencil moves, long before any app's
- * drawing could reach the panel, while the app's own updates wait. The app keeps getting the pencil as usual and
- * shows the real strokes once it hands the screen back.
- *
- * The calls are undocumented members of BOOX's framework, taken one for one from what BOOX's pen SDK does when the
- * firmware draws the ink: regions, then the pen states start and draw, and to hand back, posting on and the pause
- * state. Each call is guarded: the first failure hands the screen back to the app and turns the mode off until the
- * app restarts.
- */
 internal object BooxPen {
-    // The pen states, region modes, and pencil style of BOOX's pen SDK.
     private const val STOP = 0
     private const val START = 1
     private const val DRAWING = 2
@@ -30,10 +18,8 @@ internal object BooxPen {
     private const val SINGLE_REGION = 1
     private const val PENCIL = 0
 
-    /** How long the panel takes to show what the app posted, before the pencil may draw again (measured by Notable). */
     private const val SETTLE_MILLIS = 500L
 
-    /** How long the app's next post keeps BOOX's update for repainting handwriting. */
     private const val REPAINT_MILLIS = 150L
     private const val TAG = "Kodosi"
 
@@ -49,13 +35,11 @@ internal object BooxPen {
         val currentPenState: Method?
     )
 
-    /** BOOX's update modes of a view, by the numbers that the firmware names. */
     private class Updates(val set: Method, val reset: Method, val quick: Int?, val repaint: Int?)
 
     private val calls: Calls? by lazy { bind() }
     private val updates: Updates? by lazy { bindUpdates() }
 
-    // BOOX's own framework class, which only its devices have.
     @SuppressLint("PrivateApi")
     private fun helper(): Class<*> = Class.forName("android.onyx.ViewUpdateHelper")
 
@@ -105,13 +89,11 @@ internal object BooxPen {
     private var color = 0
     private var handedBackAt = 0L
 
-    /** Whether the panel draws the pencil's strokes now. */
     var drawing = false
         private set
 
     val available: Boolean get() = calls != null && !broken
 
-    /** Shows the wet ink that the app draws on [surface] in BOOX's quick black-and-white update, which is sooner. */
     fun quickInk(surface: View) {
         val updates = updates ?: return
         val mode = updates.quick ?: return
@@ -119,10 +101,6 @@ internal object BooxPen {
             .onFailure { Log.w(TAG, "BOOX could not change how the wet ink shows.", it) }
     }
 
-    /**
-     * Lets the panel draw strokes [width] pixels wide in [color] within [regions] of [view], except for [holes]. The
-     * rectangles are in the view's pixels. Returns whether the panel draws, which it does not while it settles.
-     */
     fun draw(view: View, regions: List<Rect>, holes: List<Rect>, width: Float, color: Int): Boolean {
         val calls = calls?.takeUnless { broken } ?: return false
         if (!drawing && SystemClock.uptimeMillis() - handedBackAt < SETTLE_MILLIS) return false
@@ -150,8 +128,7 @@ internal object BooxPen {
             if (!drawing) {
                 calls.penState.invoke(null, DRAWING)
                 drawing = true
-                // A firmware that reads back another state may mean something else by it and leave the screen
-                // frozen, so anything but the state asked for turns the mode off.
+                // Reading back another state suggests this firmware uses other values, which can freeze the screen.
                 val now = calls.currentPenState?.invoke(null) as? Int
                 check(now == null || now == DRAWING)
             }
@@ -159,7 +136,6 @@ internal object BooxPen {
         return drawing
     }
 
-    /** Hands the screen back to the app, which shows [content] again with the update for repainting handwriting. */
     fun pause(view: View, content: View) {
         val calls = calls ?: return
         if (!drawing) return
@@ -176,7 +152,6 @@ internal object BooxPen {
         }
     }
 
-    /** Ends the mode for [view], which is leaving the screen. */
     fun stop(view: View, content: View) {
         if (host.get() !== view) return
         pause(view, content)
@@ -197,7 +172,6 @@ internal object BooxPen {
         }
     }
 
-    // Whatever state the failed call left the panel in, it posts the app's updates again and leaves the mode.
     private inline fun guard(view: View, call: () -> Unit) {
         runCatching(call).onFailure {
             Log.w(TAG, "BOOX handwriting mode stopped after a call that failed.", it)

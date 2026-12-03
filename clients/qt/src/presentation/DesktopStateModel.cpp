@@ -22,7 +22,6 @@ QJsonObject act(QLatin1StringView type, const QString& id = {})
     return action;
 }
 
-// One step of the stage by the rules that every desktop app follows.
 QJsonObject stepped(const QJsonObject& stage, const QJsonObject& action)
 {
     const auto before = QJsonDocument(stage).toJson(QJsonDocument::Compact);
@@ -545,9 +544,6 @@ void DesktopStateModel::bringToFront(const QString& activationToken)
         m_window->requestActivate();
     });
 }
-// Unlike bringToFront, this neither takes the keyboard nor covers the window where the person works:
-// a window closed to the tray shows again, a minimized one stays minimized, and the desktop marks the
-// window, for example with a taskbar entry that flashes until the person turns to it.
 void DesktopStateModel::askForAttention()
 {
     if (!m_window)
@@ -555,8 +551,6 @@ void DesktopStateModel::askForAttention()
     m_window->setVisible(true);
     m_window->alert(0);
 }
-// The kodosi command asks to show a session or a project, often for an agent, so the window takes the
-// keyboard only while the person uses Kodosi.
 void DesktopStateModel::answerShowRequest()
 {
     if (QGuiApplication::applicationState() == Qt::ApplicationActive)

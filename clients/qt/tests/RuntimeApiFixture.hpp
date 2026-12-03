@@ -12,7 +12,6 @@ inline QByteArray lastCommand;
 inline bool allowStart = false;
 inline std::optional<kodosi_start_failure_t> startFailure;
 inline int hostStops = 0;
-// "watch <pipe>" and "unwatch <pipe>", in the order that the app called them.
 inline QStringList videoCalls;
 inline void sendEvent(const QByteArray& event)
 {

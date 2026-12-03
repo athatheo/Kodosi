@@ -16,7 +16,6 @@ pub(crate) fn ask_system<T: Send + 'static>(
     ask(Builder::system, question)
 }
 
-/// Asks again on the connection of an earlier question.
 pub(crate) fn ask_on<T: Send + 'static>(
     connection: Connection,
     question: impl AsyncFnOnce(&Connection) -> Option<T> + Send + 'static,

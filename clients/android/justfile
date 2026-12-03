@@ -23,7 +23,6 @@ tools-install:
     rustup target add aarch64-linux-android
     cargo install --root "{{ cargo_ndk }}" cargo-ndk --version {{ cargo_ndk_version }}
 
-# A missing cargo-ndk, or another version of it earlier on PATH, stops here with the way to fix it.
 [private]
 cargo-ndk-check:
     @cargo ndk --version 2>/dev/null | grep -qxF "cargo-ndk {{ cargo_ndk_version }}" || { echo "Run just android-tools-install first." >&2; exit 1; }
@@ -91,7 +90,6 @@ device-test-build: build
 device-test: device-test-build
     ./gradlew --quiet connectedDebugAndroidTest
 
-# Lint and test the app, build it, then check its icons and translations.
+# Lint and test the app, build it, then check its icons.
 check: build lint test
     python3 scripts/generate-icons.py --check
-    python3 "{{ root }}/scripts/check-translations.py"

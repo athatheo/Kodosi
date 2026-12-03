@@ -24,7 +24,6 @@ final class AppDependencies {
     let documentPages = CanvasDocumentPages()
     let notes: MyNotes
     var sessions: [RuntimeSession] = []
-    /// The order of the person's last drop in the sidebar, until the runtime answers it.
     @ObservationIgnored var arrangement: [String]?
     var inviteRequested: ContinuousClock.Instant?
     var inviteCopies = 0
@@ -54,7 +53,6 @@ final class AppDependencies {
     var errorMessage: String?
     var doneMessage: String?
     let updater = AppUpdater()
-    /// How many terminals would lose a running program if Kodosi restarted now.
     var restartStops = 0
     var updateRequired = false
     var updateNoticeDismissed = false
@@ -265,7 +263,6 @@ final class AppDependencies {
         runtimeHandle.stop(completion: completion)
     }
 
-    /// Inbox overflow may have dropped replies or document frames, so reset waiters and resync.
     private func catchUp() {
         commandSink.abandonPending()
         canvas.renewPipes()
@@ -338,7 +335,6 @@ final class AppDependencies {
         release(id)
     }
 
-    /// Lets go of what the app holds for a terminal that left the stage.
     func release(_ id: String) {
         activationTasks.removeValue(forKey: id)?.cancel()
         terminalFocus.releaseSession(sessionId: id)
@@ -421,9 +417,6 @@ final class AppDependencies {
         commandSink.perform("session.face", ["sessionId": .string(id), "face": .string(face.rawValue)])
     }
 
-    /// The person put these sessions, which share a list in the sidebar, in this order. The rows
-    /// keep it until the runtime answers, also through a list that it sent before it took the order,
-    /// and go back to the order before when the runtime refuses it.
     func arrange(_ ids: [String]) {
         let before = sessions.map(\.id).filter(Set(ids).contains)
         arrangement = ids
@@ -443,7 +436,6 @@ final class AppDependencies {
         }
     }
 
-    /// Marks the session unread, or read, on all of the person's devices.
     func markUnread(_ session: RuntimeSession, _ unread: Bool) {
         Task {
             do {
@@ -452,14 +444,12 @@ final class AppDependencies {
         }
     }
 
-    /// Lets the terminal's agent go on with the task that a restart cut off.
     func continueTask(_ session: RuntimeSession) {
         Task {
             do { try await mutateSession("session.continue", session: session) } catch { errorMessage = error.localizedDescription }
         }
     }
 
-    /// Shows what the terminal's branch folder changed on its canvas.
     func showChanges(_ session: RuntimeSession) {
         Task {
             do { try await mutateSession("session.changes", session: session) } catch { errorMessage = error.localizedDescription }
@@ -481,8 +471,6 @@ final class AppDependencies {
 }
 
 extension AppDependencies {
-    /// The system of the computer that a session or a group of sessions runs on: this Mac, another computer of the person
-    /// as it said, or `nil` for a computer of a friend.
     func hostSystem(_ deviceId: String?) -> ComputerPower.System? {
         guard let deviceId, deviceId != account.selfDeviceId else { return .mac }
         return power.system(of: deviceId)

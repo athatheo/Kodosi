@@ -66,7 +66,6 @@ QJsonArray runtimeBlocks(const QString& text, const QString& folder, const QStri
     return QJsonDocument::fromJson(blocks.first(static_cast<qsizetype>(length))).array();
 }
 
-// The runs of a person's words, or the words as one run when the runtime cannot read them.
 QJsonArray runtimeRuns(const QString& text, const QStringList& names)
 {
     const auto words = text.toUtf8();
@@ -90,7 +89,6 @@ QJsonArray runtimeRuns(const QString& text, const QStringList& names)
     return QJsonDocument::fromJson(runs.first(static_cast<qsizetype>(length))).array();
 }
 
-// The link opener takes a path in the home folder as it is, and any other path as a file URL.
 QString fileAddress(const QString& path)
 {
     if (path.startsWith(u"~/"))

@@ -81,14 +81,11 @@ enum Request {
     },
 }
 
-/// A file on its way to the session's computer.
 struct Outgoing {
     file: SentFile,
     to: FileUse,
     following: bool,
-    /// The name that the apps show while it goes, or `None` for a pasted picture.
     shown: Option<String>,
-    /// Hears the path of a file that the canvas took.
     done: Option<oneshot::Sender<Result<String>>>,
 }
 
@@ -103,7 +100,6 @@ struct QueuedControl {
     control: TerminalControl,
     reply: Option<oneshot::Sender<Result<Value>>>,
     budget: Option<OwnedSemaphorePermit>,
-    /// True when restoring prior focus after a reconnect; does not claim resize ownership.
     returning: bool,
 }
 
@@ -354,7 +350,6 @@ impl RemoteTerminal {
         )
     }
 
-    /// Sends a pasted picture to the session's computer, which pastes the path of its file.
     pub(crate) fn paste_picture(
         &self,
         picture: Picture,
@@ -368,7 +363,6 @@ impl RemoteTerminal {
         }])
     }
 
-    /// Sends the files of one paste to the session's computer, which pastes their paths.
     pub(crate) fn paste_files(
         &self,
         files: Vec<SentFile>,
@@ -388,8 +382,6 @@ impl RemoteTerminal {
         )
     }
 
-    /// Adds `file` to the session's folder on its computer and gives its path there; the canvas
-    /// shows it, unless it is for a `page` of the browser.
     pub(crate) fn attach(
         &self,
         file: SentFile,
@@ -573,8 +565,6 @@ fn wakes(request: &Request) -> bool {
     }
 }
 
-/// The latest output, for a view that joins with a screen from before it. It keeps no more than a
-/// view can have waiting, so that all of it can follow the screen.
 #[derive(Default)]
 struct Recent {
     frames: VecDeque<DataFrame>,
@@ -656,8 +646,6 @@ struct RemoteActor {
     resize_owner: Option<(Uuid, CancellationToken)>,
     requested: HashMap<Uuid, RequestedResize>,
     claiming: Option<Uuid>,
-    /// Views that blurred on disconnect and will re-focus automatically on reconnect without user
-    /// action.
     returning: HashSet<Uuid>,
     typed_at: Option<tokio::time::Instant>,
     lost_at: Option<tokio::time::Instant>,
@@ -1117,8 +1105,6 @@ impl RemoteActor {
         self.tell_route();
     }
 
-    /// Only advances `told_route` if `try_send` succeeds; otherwise `unsent()` retries once the
-    /// runtime channel has capacity so stall/path changes are never lost.
     fn tell_route(&mut self) {
         let route = self.route();
         if route != self.told_route && self.changes.try_send(self.route_change()).is_ok() {
@@ -1440,8 +1426,6 @@ impl RemoteActor {
         });
     }
 
-    /// Waits for host delivery confirmation before replying to one-shot commands (whose connection
-    /// closes as soon as they get a reply); interactive views stay open and continue immediately.
     fn deliver(&self, replies: Vec<oneshot::Sender<Result<Value>>>) {
         let delivered = self.controls.delivered();
         self.carrying.push(tokio::spawn(async move {
@@ -1552,8 +1536,6 @@ impl RemoteActor {
         {
             self.capture_requested = false;
         }
-        // Rate-limit capture retries so a heavily producing terminal does not loop on stale
-        // snapshots.
         if now < self.capture_asked + LOOK_AGAIN {
             return Ok(());
         }
@@ -1639,7 +1621,6 @@ impl RemoteActor {
         }
     }
 
-    /// Best-effort progress update; drops if the channel is full since newer progress will follow.
     fn file_progress(&self, sent: u64, total: u64) {
         if let Some(sending) = self
             .sending
@@ -1659,8 +1640,6 @@ impl RemoteActor {
         }
     }
 
-    /// Queues the files of one paste or the file of one canvas upload, or none of them. A file that
-    /// goes already for a paste does not go again for another.
     fn wait_files(&mut self, files: Vec<Outgoing>) -> Result<()> {
         let files = files
             .into_iter()
@@ -1704,7 +1683,6 @@ impl RemoteActor {
         });
     }
 
-    /// Tells the apps how `sending` ended, and its caller the path of a file that the canvas took.
     async fn sent(&mut self, sending: Sending, result: std::result::Result<Option<String>, Text>) {
         let Sending { file, total, .. } = sending;
         let (state, sent, message) = match &result {
@@ -1763,8 +1741,6 @@ impl RemoteActor {
             self.next_control();
             self.next_file().await;
         }
-        // Subscribers drain their queues concurrently; if one catches up after `awaits_reading()`,
-        // either `due()` wakes us or `subscribers.read_up()` resolves immediately.
         let (reading, unsent) = (self.awaits_reading(), self.unsent());
         let due = self.due();
         if let Some(at) = due

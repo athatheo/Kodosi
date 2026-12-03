@@ -22,18 +22,14 @@ class PresenceSource : public QObject {
 
 public:
     struct Input {
-        // True when no local user input occurred within the away timeout.
         bool quiet = false;
-        // Next poll delay for sources that cannot push idle-state changes.
         std::optional<std::chrono::milliseconds> readAgainIn;
     };
 
     using QObject::QObject;
 
-    // Whether this source reports system-wide input outside Kodosi windows.
     [[nodiscard]] virtual bool reportsInput() const = 0;
     [[nodiscard]] virtual Input input() = 0;
-    // True when the screen is locked or off, or the system is suspending.
     [[nodiscard]] virtual bool away() const = 0;
     virtual void setAwayTime(std::chrono::milliseconds time) = 0;
 

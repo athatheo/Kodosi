@@ -7,7 +7,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.ceil
 
-// Thread-safe; calls after close() are safe no-ops.
 class TerminalKernel : AutoCloseable {
     enum class Key {
         ENTER,
@@ -63,7 +62,6 @@ class TerminalKernel : AutoCloseable {
         if (handle == 0L) CLOSED else nativeResize(handle, atSequence, rows, cols, cellWidth, cellHeight)
     }
 
-    // Persists across subsequent checkpoints; returns true if the theme changed.
     fun look(next: TerminalLook): Boolean = synchronized(this) {
         if (handle == 0L || look == next) return false
         look = next
@@ -72,8 +70,6 @@ class TerminalKernel : AutoCloseable {
         true
     }
 
-    // Returns null until the first checkpoint is installed. While [holding], synchronized output keeps the last frame
-    // in place for up to HOLD_LIMIT_MILLIS, as in Ghostty, so a program's update shows whole.
     fun frame(holding: Boolean = false): TerminalFrame? = synchronized(this) {
         if (handle == 0L) return null
         if (holding && heldFor() in 0 until HOLD_LIMIT_MILLIS) return shown
@@ -97,7 +93,6 @@ class TerminalKernel : AutoCloseable {
         shown
     }
 
-    /** How long synchronized output has held back the screen, or -1 when it does not. */
     fun heldFor(): Long = synchronized(this) { if (handle == 0L) -1 else nativeHeldFor(handle) }
 
     fun images(): List<TerminalImage> = synchronized(this) {
@@ -190,7 +185,6 @@ class TerminalKernel : AutoCloseable {
         }
     }
 
-    // Passing 0 jumps to the bottom; returns true if the viewport offset changed.
     fun scroll(rows: Int): Boolean = synchronized(this) {
         val moved = handle != 0L && nativeScroll(handle, rows)
         if (moved) changed = true

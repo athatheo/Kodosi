@@ -35,17 +35,10 @@ const ICONS = {
 
 type IconName = keyof typeof ICONS;
 
-/** How often an e-paper screen takes an update of what moves under the pencil. */
 const PAPER_FRAME_MILLIS = 100;
 
-/** A browser can take the pointer away without a `pointerup` or a `pointercancel`; then only the capture ends. */
 export const ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
 
-/**
- * Calls `draw` before the next frame, and returns how to call it off. An e-paper screen shows a few updates a second
- * at most, so there what moves under the pencil is drawn that often instead of at every frame, where the updates
- * would pile up.
- */
 export function soon(draw: () => void): () => void {
   if (document.documentElement.dataset.paper === "on") {
     const timer = setTimeout(draw, PAPER_FRAME_MILLIS);
@@ -74,7 +67,6 @@ export function icon(name: IconName): SVGSVGElement {
   for (const d of ICONS[name]) {
     const path = document.createElementNS(SVG, "path");
     path.setAttribute("d", d);
-    // Normalizes the path length so CSS can animate the stroke drawing in.
     path.setAttribute("pathLength", "1");
     svg.append(path);
   }
@@ -94,7 +86,6 @@ export function iconButton(className: string, name: IconName, text: string): HTM
   return element;
 }
 
-/** Names an icon-only control for both the hover tooltip and screen readers. */
 export function label(element: HTMLElement, text: string): void {
   if (element.title !== text) element.title = text;
   if (element.getAttribute("aria-label") !== text) element.setAttribute("aria-label", text);

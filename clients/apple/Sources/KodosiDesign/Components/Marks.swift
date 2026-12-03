@@ -31,7 +31,6 @@ public struct PersonAvatar: View {
         return letters.isEmpty ? "·" : letters
     }
 
-    /// Overlapping avatars adapt to narrow and wide initials.
     static func initialsReachRightOfMiddle(of name: String, size: CGFloat) -> CGFloat {
         AvatarLetters.Setting(initials(of: name), in: size).inkWidth / 2
     }
@@ -207,8 +206,6 @@ public struct AgentMark: View {
     }
 }
 
-/// The helpers that an agent started and that work now: a small squircle in the agent's color for
-/// each, up to three. It stays still, because the agent's own mark carries the light of work.
 public struct HelperMarks: View {
     @Environment(\.theme) private var theme
     public let kind: AgentKind
@@ -271,8 +268,6 @@ public struct StatusSign: View {
             glyph.id(form).transition(.asymmetric(insertion: .scale(scale: 0.6).combined(with: .opacity), removal: .opacity))
         }
         .frame(width: size + 5, height: size + 5)
-        // A drawn check and a dot have no baseline, so a line of words would carry them on their
-        // bottom edge; each form sits where a symbol of its size sits.
         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + size * 0.36 }
         .alignmentGuide(.lastTextBaseline) { $0[VerticalAlignment.center] + size * 0.36 }
         .animation(theme.motion.snappy, value: form)
@@ -454,8 +449,6 @@ public struct PlaceGlyph: View {
 }
 
 public extension KodosiIcon {
-    /// A computer by the system that it runs. A computer whose system Kodosi does not know, such as a friend's, has the
-    /// icon of My machines.
     static func computer(_ system: ComputerPower.System?) -> KodosiIcon {
         switch system {
         case .mac: .computerMac

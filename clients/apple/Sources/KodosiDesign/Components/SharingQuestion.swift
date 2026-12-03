@@ -6,13 +6,9 @@ import SwiftUI
     import AppKit
 #endif
 
-/// A change that lets someone new in, asked as the runtime words it. The owner accepts twice: the
-/// consent, then the confirm button, which works only once the question showed for its read time
-/// while Kodosi was in front.
 public struct SharingQuestionPanel: View {
     @Environment(\.theme) private var theme
     let approval: SharingApproval
-    /// Something above the question hides it, as the app lock does.
     let covered: Bool
     let answer: (Bool) -> Void
     @State private var consented = false
@@ -20,7 +16,6 @@ public struct SharingQuestionPanel: View {
     @State private var read = false
     @State private var arrived = false
     @State private var heard = false
-    /// A click or a key meant for what was there a moment ago does not answer a new question.
     @State private var settled = false
     @State private var inFront = Self.appInFront
 
@@ -166,7 +161,6 @@ private struct CautionMark: View {
     }
 }
 
-/// The tick that comes before the confirm button: the whole row ticks it.
 private struct ConsentStyle: ToggleStyle {
     @Environment(\.theme) private var theme
 
@@ -191,7 +185,6 @@ private struct ConsentStyle: ToggleStyle {
     }
 }
 
-/// The time left before the confirm button works, as a ring that empties and the seconds in it.
 private struct ReadRing: View {
     @Environment(\.theme) private var theme
     let since: Date?

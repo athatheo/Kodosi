@@ -1,8 +1,5 @@
-//! Myers shortest-edit-script line diff.
-
 use std::{collections::HashMap, hash::Hash, ops::Range};
 
-/// Cap on edit distance searched before treating the differing middle as a single replacement.
 const MOST_EDITS: usize = 1000;
 
 pub(crate) fn kept<T: Eq + Hash>(old: &[T], new: &[T]) -> Vec<(usize, usize)> {
@@ -45,7 +42,6 @@ pub(crate) fn changed<T: Eq + Hash>(old: &[T], new: &[T]) -> Vec<(Range<usize>, 
     stretches
 }
 
-/// Diagonal `k = x - y` is stored at `k + offset` to keep indices non-negative.
 fn shortest(old: &[u32], new: &[u32]) -> Option<Vec<(usize, usize)>> {
     let (n, m) = (old.len(), new.len());
     let limit = MOST_EDITS.min(n + m);

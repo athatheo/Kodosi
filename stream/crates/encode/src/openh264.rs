@@ -1,7 +1,3 @@
-//! `OpenH264` in software, for computers whose GPU does not encode. Its worker sharpens a
-//! picture that stays with passes that encode it again. Its own rate control gives each frame
-//! the bitrate's share for the frame rate that it is told, so it is told the stream's pace.
-
 use std::{mem::MaybeUninit, os::raw::c_int, time::Instant};
 
 use bytes::Bytes;
@@ -27,12 +23,10 @@ use crate::{
     retry_after,
 };
 
-/// H.264 colour description codes for BT.709, and "unspecified" for the video format.
 const BT709: u8 = 1;
 const UNSPECIFIED_FORMAT: u8 = 5;
 const HALF: i32 = 1 << 15;
 
-/// Planes of a BT.709 limited-range I420 picture.
 struct Planes {
     luma: Vec<u8>,
     blue: Vec<u8>,
@@ -53,8 +47,6 @@ impl Planes {
         }
     }
 
-    /// BT.709 limited range in 16-bit fixed point: `Y` in 16..=235, `Cb` and `Cr` in 16..=240,
-    /// chroma averaged over each 2x2 block.
     fn read(&mut self, bgra: &[u8]) {
         let width = self.width;
         for row in (0..self.height).step_by(2) {
@@ -97,7 +89,6 @@ fn clamp(value: i32) -> u8 {
 struct Running {
     encoder: H264,
     planes: Planes,
-    /// The pace whose frame rate the encoder was told.
     pace: Pace,
 }
 
@@ -105,15 +96,13 @@ fn hertz(frame_rate: u32) -> f32 {
     f32::from(u16::try_from(frame_rate).unwrap_or(u16::MAX))
 }
 
-/// Starts at the highest frame rate, which sets the stream's level, and is told the pace later.
 fn start(width: usize, height: usize, bitrate: u32) -> Option<Running> {
     let config = EncoderConfig::new()
         .bitrate(BitRate::from_bps(bitrate))
         .max_frame_rate(FrameRate::from_hz(hertz(FRAME_RATE)))
         .usage_type(UsageType::ScreenContentRealTime)
         .rate_control_mode(RateControlMode::Bitrate)
-        // In screen-content mode, OpenH264 overrides min QP 0 to 26..35 (capping static text
-        // around 43 dB). 12..40 lets refinements sharpen further while bounding keyframe QP.
+        // OpenH264's screen-content mode turns a min QP of 0 into 26..35, capping text near 43 dB.
         .qp(QpRange::new(12, 40))
         .skip_frames(true);
     let mut encoder = H264::with_api_config(OpenH264API::from_source(), config).ok()?;
@@ -125,8 +114,6 @@ fn start(width: usize, height: usize, bitrate: u32) -> Option<Running> {
     })
 }
 
-/// Writes BT.709 limited range into the stream, so decoders convert the colours back the way
-/// `Planes::read` made them.
 fn describe_colours(encoder: &mut H264) -> bool {
     // SAFETY: `SEncParamExt` is a plain C struct for which all zeroes is a valid value.
     let mut params: SEncParamExt = unsafe { MaybeUninit::zeroed().assume_init() };
@@ -155,8 +142,6 @@ fn describe_colours(encoder: &mut H264) -> bool {
     }
 }
 
-/// `OpenH264` rejects a target bitrate above the layer's max bitrate (initialized to the starting
-/// bitrate), so raise the max before the target and lower the target before the max.
 fn set_bitrate(encoder: &mut H264, from: u32, to: u32) -> bool {
     let highest = (ENCODER_OPTION_MAX_BITRATE, SPATIAL_LAYER_0);
     let target = (ENCODER_OPTION_BITRATE, SPATIAL_LAYER_ALL);
@@ -219,7 +204,6 @@ struct Work {
     changed: f64,
     asked: bool,
     bitrate: Option<u32>,
-    /// Encodes the last picture again: to retry it, or as a pass.
     again: bool,
     pass: bool,
 }
@@ -229,13 +213,10 @@ struct Worker<'a> {
     shared: &'a Shared,
     bitrate: u32,
     pace: Pace,
-    /// When the encoder last took a new picture.
     pictured_at: Option<Instant>,
     running: Option<Running>,
-    /// What the picture in the encoder shows of the source.
     region: Option<Region>,
     lost: bool,
-    /// Set until the latest picture has been sent and taken.
     missing: bool,
     again: Option<Instant>,
     refusals: u32,
@@ -245,8 +226,6 @@ struct Worker<'a> {
 }
 
 impl Worker<'_> {
-    /// Waits for a new picture at its frame time, or at once when a keyframe was asked for; or
-    /// while none waits, for a keyframe asked for while the picture is still, a retry or a pass.
     fn next(&mut self) -> Option<Work> {
         let shared = self.shared;
         let mut slot = pixels::lock(shared);
@@ -317,8 +296,6 @@ impl Worker<'_> {
         let Some(running) = self.running.as_mut() else {
             return true;
         };
-        // The encoder starts with its first picture and takes options only after it, so a new
-        // one codes that picture at the highest frame rate.
         if running.pace != self.pace && set_frame_rate(&mut running.encoder, self.pace) {
             running.pace = self.pace;
         }
@@ -372,8 +349,6 @@ impl Worker<'_> {
         }
     }
 
-    /// Retries skipped or dropped frames here rather than asking the source for a new picture,
-    /// which would look like a change and start needless passes.
     fn send(&mut self, data: Vec<u8>, key_frame: bool, key: bool, pass: bool) {
         let retry = Instant::now() + RETRY;
         if data.is_empty() {

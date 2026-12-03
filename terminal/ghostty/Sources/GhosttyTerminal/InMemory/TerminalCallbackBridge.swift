@@ -27,7 +27,6 @@ final class TerminalCallbackBridge {
     var onAppWakeup: (() -> Void)?
     var canProcessAppWakeup: (() -> Bool)?
     var surfaceConfig: ghostty_config_t?
-    /// URL under the pointer, updated synchronously on the main thread by Ghostty's callback.
     var hoverLink: String?
     var managedConfigURL: URL?
 
@@ -57,7 +56,7 @@ final class TerminalCallbackBridge {
     func askToShareClipboard() {
         guard let delegate = delegate as? any TerminalSurfaceClipboardReadDelegate else { return }
         delegate.terminalDidRequestClipboardRead { [weak self] allowed in
-            // Send an empty OSC 52 reply when denied so the querying program does not block.
+            // OSC 52 queries wait for a reply, so a denial sends an empty one.
             self?.session?.sendInput(
                 terminalClipboardReport(allowed ? TerminalPasteboardContent.plainText() ?? "" : "")
             )

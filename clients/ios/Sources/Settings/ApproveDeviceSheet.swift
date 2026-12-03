@@ -129,8 +129,7 @@ struct ApproveDeviceSheet: View {
         }
     }
 
-    /// Rendered inline rather than in a nested sheet, because dismissing a child sheet right when
-    /// a scan finishes can suppress the approval confirmation dialog.
+    /// Closing a nested sheet just as a scan finishes can suppress the approval dialog.
     private var scanner: some View {
         VStack(spacing: 16) {
             CodeScanView(scan: CodeScan(

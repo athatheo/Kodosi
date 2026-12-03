@@ -3,8 +3,6 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-/// Holds the last pre-sign-in stage while transitioning to `.signedIn` so the welcome card
-/// does not flash back in as onboarding fades out.
 struct OnboardingStage {
     private var last = SignInStage.idle
 

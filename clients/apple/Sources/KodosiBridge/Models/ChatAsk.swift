@@ -34,17 +34,14 @@ public struct ChatOption: Decodable, Equatable, Sendable {
     }
 }
 
-/// A pending agent prompt, mirrored in both chat and the terminal; the first answer wins.
 public struct ChatAsk: Decodable, Equatable, Identifiable, Sendable {
     public let id: String
     public let body: AskBody
 }
 
 public enum AskBody: Decodable, Equatable, Sendable {
-    /// `always` is the standing permission on offer; `helper` is the requesting subagent's task.
     case permission(ChatTool, always: AskAlways?, helper: String)
     case question([ChatQuestion])
-    /// `choices` lists the offered next steps with the recommended option first.
     case plan(String, choices: [PlanChoice])
 
     private enum Key: String, CodingKey {
@@ -67,25 +64,17 @@ public enum AskBody: Decodable, Equatable, Sendable {
 }
 
 public enum PlanChoice: String, Decodable, Sendable {
-    /// Execute the plan using the current permission mode.
     case go
-    /// Execute the plan, prompting before each change.
     case ask
-    /// Execute the plan, allowing file edits without prompting.
     case edits
-    /// Execute the plan using the agent's automated safety check.
     case auto
-    /// Execute the plan without prompting for permissions.
     case alone
-    /// Execute parts of the plan in parallel with autonomous subagents.
     case helpers
-    /// Exit plan mode without executing the plan.
     case leave
 }
 
 public enum AskAlways: Decodable, Equatable, Sendable {
     case rule(tool: String, text: String)
-    /// Switches to this permission mode for the rest of the session.
     case mode(ChatMode)
     case folder(String)
 
@@ -106,22 +95,15 @@ public enum AskAlways: Decodable, Equatable, Sendable {
 }
 
 public enum ChatMode: String, Decodable, Sendable {
-    /// Prompts before file changes and commands.
     case ask
-    /// Allows file edits automatically; prompts before commands.
     case edits
-    /// Plans without modifying files.
     case plan
-    /// Uses the agent's safety check to approve or deny calls.
     case auto
-    /// Allows calls matching configured rules and denies everything else without prompting.
     case rules
     case unrestricted
 }
 
-/// What a person asks of the chat, other than a message, which goes with `chat.send`.
 public enum ChatRequest: Equatable, Sendable {
-    /// Hands the agent the work of the agent of a peer's terminal, which gets no message.
     case handOff(terminal: String)
     case unqueue(String)
     case answer(ask: String, ChatAnswer)
@@ -144,9 +126,7 @@ public enum ChatRequest: Equatable, Sendable {
 public enum ChatAnswer: Equatable, Sendable {
     case allow
     case always
-    /// With text, passes the feedback to the agent so it continues; with `nil`, stops the turn.
     case deny(String?)
-    /// One entry per question in order: selected option labels or a single free-text answer.
     case answers([[String]])
     case plan(PlanChoice)
 

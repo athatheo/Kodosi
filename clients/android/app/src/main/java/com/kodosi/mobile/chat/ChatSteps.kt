@@ -54,10 +54,6 @@ import com.kodosi.mobile.ui.snappy
 
 private const val SHOWN_CHANGE_LINES = 40
 
-/**
- * A turn's steps as one quiet line: what they did, and the steps that did not go as the agent
- * intended. The line appears with the first step so a person can open a step while it runs.
- */
 @Composable
 internal fun ChatWork(items: List<ChatItem>, hold: () -> Unit) {
     val colors = KodosiTheme.colors
@@ -321,7 +317,6 @@ private fun StepDetail(tool: ChatTool, modifier: Modifier = Modifier) {
     }
 }
 
-// Start scrolled to the bottom when output is present so the final result or error is visible.
 @Composable
 private fun Printed(text: String, output: String) {
     val colors = KodosiTheme.colors

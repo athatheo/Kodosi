@@ -12,9 +12,7 @@ mod windows;
 #[cfg(windows)]
 use windows as imp;
 
-// On Linux, executing a file fails with ETXTBSY if any process still holds a
-// writable fd to it, including a child forked concurrently by another test
-// thread before exec. Writing via a short-lived shell isolates the write fd.
+// Linux fails an exec with ETXTBSY while a child that another test forked holds a writable fd.
 #[cfg(all(unix, feature = "test-programs"))]
 pub fn write_program(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     use std::io::Write as _;
@@ -86,7 +84,6 @@ pub fn end_group(leader: u32, force: bool) {
     imp::end_group(leader, force);
 }
 
-/// A non-terminal process and its descendants, terminated together.
 pub struct Group(imp::Group);
 
 impl Group {
@@ -99,7 +96,6 @@ impl Group {
     }
 }
 
-/// Creates a Windows job object that terminates its processes on last close.
 #[cfg(windows)]
 pub fn closing_job() -> std::io::Result<std::os::windows::io::OwnedHandle> {
     imp::closing_job()

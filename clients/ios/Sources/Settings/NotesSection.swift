@@ -1,7 +1,6 @@
 import KodosiDesign
 import SwiftUI
 
-/// The way to My notes on a wide screen. A narrow bar lists My notes with its places.
 struct NotesSection: View {
     @Environment(AppModel.self) private var model
 
@@ -18,7 +17,6 @@ struct NotesSection: View {
     }
 }
 
-/// My notes as a place of the bar. The page comes up when the person enters the place and goes down when they leave.
 struct NotesPlace: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -40,8 +38,6 @@ struct NotesPlace: View {
 }
 
 extension View {
-    /// Shows My notes over the app when the person raises them: a page on its desk, or a sheet where `sheet` is true.
-    /// The notes that are a place of the bar need no sheet.
     func myNotes(sheet: Bool) -> some View {
         modifier(NotesPresentation(sheet: sheet))
     }
@@ -79,7 +75,6 @@ private struct NotesPresentation: ViewModifier {
             .fullScreenCover(isPresented: $onDesk, onDismiss: notes.lower) {
                 NotesDesk(notes: notes).presentationBackground(.clear)
             }
-            // The page rises and falls by itself, so the cover comes and goes without its own motion.
             .onChange(of: notes.inSight && notes.frame == .desk, initial: true) { _, shown in
                 withTransaction(\.disablesAnimations, true) { onDesk = shown }
             }

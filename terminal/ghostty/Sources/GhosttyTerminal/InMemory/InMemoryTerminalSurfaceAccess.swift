@@ -124,10 +124,6 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
         return operation(surface)
     }
 
-    func attemptRestoreFromOutputQueueForTesting(_ data: Data) -> Bool {
-        outputQueue.sync { restoreCheckpointSynchronously(data, console: false) }
-    }
-
     func waitForPendingOutput() {
         outputQueue.sync {}
     }

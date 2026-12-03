@@ -1,9 +1,3 @@
-//! Chat adapter for Codex via its `app-server` protocol.
-//!
-//! `codex_link` spawns and proxies the app-server and forwards raw JSON-RPC messages here; this
-//! adapter tracks the terminal's active thread and translates updates, approvals, and plan flows.
-//! Field parsing is lenient so schema changes across Codex updates degrade gracefully.
-
 use std::{
     collections::{HashMap, VecDeque},
     path::Path,
@@ -24,7 +18,6 @@ use super::{
 };
 
 const HISTORY: u64 = 20;
-/// Prompt Codex's terminal sends when the user chooses to implement a plan.
 const IMPLEMENT: &str = "Implement the plan.";
 const MOST_PASSED: usize = 64;
 
@@ -33,7 +26,6 @@ pub(super) struct Codex {
     linked: bool,
     thread: Option<String>,
     follows: Follows,
-    /// Thread IDs already inspected and ignored (ephemeral, subagent, or already probed).
     passed: VecDeque<String>,
     turn: Option<Turn>,
     items: HashMap<String, String>,
@@ -41,23 +33,16 @@ pub(super) struct Codex {
     calls: VecDeque<Value>,
     handed: VecDeque<Handed>,
     sent: u64,
-    /// Follow-up prompt queued from a plan decision or denial reason, sent on the next turn.
     said: Option<(String, Option<ChatPerson>)>,
-    /// When true, the next prompt switches back to default mode to execute the plan.
     implement: bool,
-    /// Cached `(model, effort)` from default mode, restored when leaving plan mode to implement.
     default_mode: Option<(String, Option<String>)>,
     plan_mode: Option<Value>,
     plan: Option<String>,
-    /// Item IDs of commands interrupted by a chat stop; Codex leaves them running as background
-    /// terminals unless terminated explicitly.
     stopped: Vec<String>,
     now: Option<ChatNow>,
     held: bool,
 }
 
-/// Subscription state for `thread/resume`. Codex only streams thread events to subscribed
-/// clients and rejects `thread/resume` until the thread's first turn has started.
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Follows {
     #[default]
@@ -70,7 +55,6 @@ enum Follows {
 struct Turn {
     id: Option<String>,
     stopped: bool,
-    /// Codex did not take a message into this turn, so the next ones wait for its end.
     refuses_messages: bool,
 }
 
@@ -78,7 +62,6 @@ struct Asked {
     kind: AskKind,
     item: String,
     offered: Vec<Value>,
-    /// Codex question IDs in display order, used to key `requestUserInput` responses.
     questions: Vec<String>,
 }
 
@@ -95,7 +78,6 @@ struct Handed {
     queued: Option<String>,
     text: String,
     by: Option<ChatPerson>,
-    /// Given to the running turn, and Codex has not yet answered whether the turn took it.
     steering: bool,
 }
 
@@ -126,7 +108,6 @@ impl Codex {
             linked: true,
             ..Self::default()
         };
-        // `server` is a user-agent string such as "codex-tui/0.171.0 (Mac OS 27.2.1; arm64)".
         let version = text(event, "server")
             .split_once('/')
             .map(|(_, rest)| rest.split(' ').next().unwrap_or_default())
@@ -237,8 +218,6 @@ impl Codex {
         }
     }
 
-    /// Codex started to compact the thread for a command of the chat, which shows as its person's
-    /// message.
     fn compacts(&mut self, chat: &mut Chat, n: &str, event: &Value) {
         let n = n.parse::<u64>().ok();
         if let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n)
@@ -273,8 +252,6 @@ impl Codex {
         }
     }
 
-    /// Codex took a message into its turn. When the turn ended before that answer, Codex shows
-    /// nothing more of the message, so it leaves the queue now.
     fn steered(&mut self, chat: &mut Chat, n: &str) {
         let n = n.parse::<u64>().ok();
         let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) else {
@@ -294,8 +271,6 @@ impl Codex {
         }
     }
 
-    /// Codex did not take a message into its turn, as when the turn ended meanwhile; the message
-    /// stays in the queue for the next turn.
     fn not_steered(&mut self, n: &str) {
         let n = n.parse::<u64>().ok();
         if let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) {
@@ -306,8 +281,6 @@ impl Codex {
         }
     }
 
-    /// The first queued message for the turn that runs, as Enter gives it in Codex's terminal. A
-    /// command, and the follow-up of a plan decision, wait for the turn to end.
     fn steer(&mut self, chat: &Chat) -> Option<Value> {
         let turn = self
             .turn
@@ -344,8 +317,6 @@ impl Codex {
         }))
     }
 
-    /// Adopts the terminal's main user thread, skipping internal threads Codex creates for title
-    /// generation (`ephemeral`) and subagents or reviews (`parentThreadId` / `source.subAgent`).
     fn consider(&mut self, chat: &mut Chat, thread: &Value) {
         let id = text(thread, "id");
         if id.is_empty() {
@@ -382,8 +353,6 @@ impl Codex {
         self.passed.push_back(thread.to_owned());
     }
 
-    /// Probes an unknown thread ID via `thread/read` to check whether the user switched to it in
-    /// the terminal.
     fn look(&mut self, thread: &str) {
         if thread.is_empty() || self.passed.iter().any(|passed| passed == thread) {
             return;
@@ -469,8 +438,7 @@ impl Codex {
                     self.look(text(params, "threadId"));
                 }
             }
-            // When the terminal resumes an existing thread, `thread/goal/cleared` is the only
-            // notification other clients receive.
+            // When the terminal resumes a thread, other clients only get `thread/goal/cleared`.
             "thread/goal/cleared" if !self.is_ours(params) => self.look(text(params, "threadId")),
             _ if !self.is_ours(params) => {}
             "thread/status/changed" => match text(&params["status"], "type") {
@@ -478,8 +446,7 @@ impl Codex {
                     self.turn.get_or_insert_default();
                     self.follow();
                 }
-                // Before `thread/resume` succeeds we do not receive `turn/completed`, so status
-                // transitions are the only turn-end signal.
+                // Before `thread/resume` succeeds, no `turn/completed` arrives to end the turn.
                 _ if self.follows != Follows::Yes => self.turn = None,
                 _ => {}
             },
@@ -491,15 +458,10 @@ impl Codex {
                 self.now = None;
                 self.held = false;
                 self.plan = None;
-                // Starting a turn dismisses any pending chat plan prompt (e.g., answered in the
-                // terminal).
                 return self.close_plan(chat);
             }
             "turn/completed" => {
                 let closed = self.end_turn(chat, &params["turn"], at);
-                // Unqueue any handed prompts whose echoed text did not match verbatim in
-                // `said_by_person`. A message given to the turn waits for Codex's answer, which
-                // says whether the turn took it before it ended.
                 let (steering, handed) = std::mem::take(&mut self.handed)
                     .into_iter()
                     .partition(|handed| handed.steering);
@@ -529,8 +491,6 @@ impl Codex {
                 let Some(ask) = Self::ask_name(&params["requestId"]) else {
                     return Vec::new();
                 };
-                // Resolved outside chat (answered in the terminal or interrupted); the final
-                // outcome arrives with the completed item.
                 if let Some(asked) = self.asked.remove(&ask) {
                     let answered = match asked.kind {
                         AskKind::Question
@@ -636,8 +596,6 @@ impl Codex {
                     tool: Box::new(plan(item, done)),
                 },
             )),
-            // Plan deltas do not always concatenate to the final text, so replace with the full
-            // completed plan.
             ("plan", Some(shown)) if done => {
                 chat.put(
                     &shown,
@@ -658,7 +616,6 @@ impl Codex {
             }),
             ("commandExecution" | "fileChange", Some(shown)) if done => {
                 chat.change_tool(&shown, |tool| {
-                    // Commands terminated after a chat stop report as failed; preserve `Stopped`.
                     let stopped = tool.state == ToolState::Stopped;
                     end(tool, item);
                     if stopped {
@@ -708,7 +665,6 @@ impl Codex {
         }
     }
 
-    /// `/compact` runs Codex's own compaction of the thread, as in its terminal.
     fn compact(
         &mut self,
         thread: &str,
@@ -743,9 +699,6 @@ impl Codex {
         }
     }
 
-    /// Synthesizes a plan-approval ask after a plan-mode turn, matching Codex's terminal prompt
-    /// (the app-server does not emit a server request for this). Whichever side answers first
-    /// wins: a terminal response starts a new turn, which dismisses this ask in `close_plan`.
     fn offer_plan(&mut self, chat: &mut Chat, turn: &Value) {
         let Some(item) = self.plan.take() else {
             return;
@@ -891,9 +844,6 @@ impl Codex {
         );
     }
 
-    /// Handles `item/tool/requestUserInput`. Synthesizes a chat tool item because Codex creates
-    /// none for user-input requests. Secret prompts (`isSecret`) are skipped so sensitive input
-    /// stays in the terminal.
     fn question(&mut self, chat: &mut Chat, event: &Value) {
         let params = event.get("p").unwrap_or(&Value::Null);
         let Some(ask) = event.get("id").and_then(Self::ask_name) else {
@@ -963,8 +913,6 @@ impl Codex {
         for item in &open {
             match chat.body(item).cloned() {
                 Some(ChatBody::Text { text, .. }) => chat.put(item, answer(&text, false)),
-                // Terminal interrupts leave running commands alive in the background (whereas a
-                // chat stop terminates them below).
                 _ => chat.change_tool(item, |tool| match &mut tool.detail {
                     Some(ToolDetail::Command { background, .. })
                         if !stopped
@@ -1139,7 +1087,6 @@ impl Agent for Codex {
                 self.implement = true;
                 return Some(json!({"implement": true}));
             }
-            // "No, stay in Plan mode": follow-up text becomes the next prompt.
             (AskKind::Plan, ChatAnswer::Deny { text }) => {
                 self.said = text
                     .as_deref()
@@ -1160,8 +1107,6 @@ impl Agent for Codex {
                 .clone(),
             (AskKind::Change, ChatAnswer::Always) => json!("acceptForSession"),
             (_, ChatAnswer::Deny { text }) => {
-                // Codex's "cancel" carries no reason field, so send refusal text as the next
-                // prompt (matching its terminal "No, and tell Codex what to do differently" flow).
                 self.said = text
                     .as_deref()
                     .map(str::trim)
@@ -1179,7 +1124,6 @@ impl Agent for Codex {
             return true;
         };
         chat.close_asks(|open| open.id == ask);
-        // Plan approval is synthesized locally; return false so no server reply is sent.
         if asked.kind == AskKind::Plan {
             chat.change_tool(&asked.item, |tool| tool.state = ToolState::Done);
             self.show(chat);
@@ -1278,7 +1222,6 @@ impl Agent for Codex {
             if let Some(mode) = plan_mode {
                 start["collaborationMode"] = mode;
             }
-            // Restore default mode's model, effort, and built-in instructions when implementing.
             let default_mode = self.default_mode.clone().or_else(|| {
                 let facts = chat.facts();
                 facts
@@ -1342,8 +1285,6 @@ impl Agent for Codex {
     }
 }
 
-/// A message as Codex takes it into a turn: its words, then each of `pictures` as a file of this
-/// computer, which Codex shows its model itself.
 fn input(text: &str, pictures: &[String]) -> Value {
     let words = (!text.is_empty() || pictures.is_empty())
         .then(|| json!({"type": "text", "text": text, "text_elements": []}));
@@ -1357,7 +1298,6 @@ fn input(text: &str, pictures: &[String]) -> Value {
         .collect()
 }
 
-/// The command that a message names, as Codex's composer reads a word after a slash.
 fn command_of(text: &str) -> Option<&str> {
     let name = text
         .trim_start()
@@ -1379,8 +1319,6 @@ fn describe(chat: &mut Chat, thread: &Value) {
     });
 }
 
-/// Extracts thread settings from either `thread/settings/updated` or `thread/resume`, which use
-/// different field names for sandbox policy and reasoning effort.
 fn settings(chat: &mut Chat, settings: &Value) {
     let sandbox = settings
         .get("sandboxPolicy")
@@ -1449,8 +1387,6 @@ fn described(item: &Value, places: &Places) -> Option<ChatTool> {
     }
 }
 
-/// Maps a Codex `commandExecution` item, preferring parsed `commandActions` over the raw shell
-/// wrapper to classify pure reads and searches.
 fn command(item: &Value, places: &Places) -> ChatTool {
     let actions = list(item, "commandActions").collect::<Vec<_>>();
     let asked = actions
@@ -1556,7 +1492,6 @@ fn plan(item: &Value, done: bool) -> ChatTool {
     }
 }
 
-/// Shows the pictures that an item made or addresses to the person as an item of their own.
 fn show(chat: &mut Chat, at: u64, pictures: Vec<ChatPicture>, item: &Value) {
     if pictures.is_empty() {
         return;
@@ -1593,8 +1528,6 @@ fn other(kind: &str, item: &Value, places: &Places) -> Option<ChatTool> {
     })
 }
 
-/// The pictures of an item: those that it gave Codex, and those that it made or addresses to the
-/// person, which the chat shows without opening the call.
 fn pictures_of(kind: &str, item: &Value) -> (Vec<ChatPicture>, Vec<ChatPicture>) {
     match kind {
         "imageView" => (pictures::of(item).into_iter().collect(), Vec::new()),
@@ -1613,7 +1546,6 @@ fn pictures_of(kind: &str, item: &Value) -> (Vec<ChatPicture>, Vec<ChatPicture>)
     }
 }
 
-/// An MCP block that its tool addresses to the person alone.
 fn for_person(block: &Value) -> bool {
     let audience = list(&block["annotations"], "audience")
         .filter_map(Value::as_str)
@@ -1621,8 +1553,6 @@ fn for_person(block: &Value) -> bool {
     audience.contains(&"user") && !audience.contains(&"assistant")
 }
 
-/// Keeps the pictures of the items that `event` carries in `folder`, and puts the name and size of
-/// each under `pictures::KEY` in place of its bytes: the files that Codex names stay as they are.
 pub(super) fn take_pictures(event: &mut Value, folder: &Path) {
     match event {
         Value::Object(fields) => {
@@ -1673,7 +1603,6 @@ pub(super) fn take_pictures(event: &mut Value, folder: &Path) {
     }
 }
 
-/// Whether `event` names a picture of Codex that the host has not kept yet.
 pub(super) fn has_pictures(event: &Value) -> bool {
     match event {
         Value::Object(fields) => {
@@ -1689,8 +1618,6 @@ pub(super) fn has_pictures(event: &Value) -> bool {
     }
 }
 
-/// Formats answers for `requestUserInput`. Free-text `Deny` input fills the first question,
-/// matching Codex's "Other" option.
 fn answers_for(questions: &[String], answer: &ChatAnswer) -> Option<Value> {
     let given = match answer {
         ChatAnswer::Answers { answers } if answers.len() == questions.len() => answers.clone(),

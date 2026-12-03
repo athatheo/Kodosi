@@ -1,5 +1,4 @@
-//! `ProseMirror`-compatible document tree and step engine so the host tree stays identical to
-//! frontend views. Positions are UTF-16 code unit offsets matching JavaScript strings.
+//! Positions are UTF-16 code unit offsets, as in JavaScript strings.
 
 mod map;
 mod node;

@@ -61,7 +61,6 @@ def main() -> None:
     files["ConPTY-LICENSE.txt"] = (ROOT / "LICENSE").read_bytes()
     for name, content in files.items():
         target = arguments.output / name
-        # Windows cannot replace a DLL that a running host has loaded.
         if not target.is_file() or target.read_bytes() != content:
             target.write_bytes(content)
     print(f"ConPTY {lock['version']} ({arguments.arch}) -> {arguments.output}")

@@ -1,7 +1,3 @@
-//! The pictures of chats that this device shows. The runtime fetches each through its chat's pipe
-//! from the session's computer once, part by part, and keeps its file in a folder of its own that
-//! keeps within its room and empties when the runtime starts.
-
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -22,15 +18,9 @@ use crate::{
 };
 
 const FOLDER: &str = "chat-pictures";
-/// The bytes of the pictures that this device keeps for its chats, before it lets go of those that
-/// it showed least lately.
 const MOST_KEPT_BYTES: u64 = 256 * 1024 * 1024;
-/// The pictures that come at once, fewer than a chat serves one viewer at once; others wait for
-/// their turn.
 const MOST_COMING: usize = 6;
-/// How long a picture may wait for its next part before it fails.
 const PATIENCE: Duration = Duration::from_secs(30);
-/// The file name of a small copy starts with this, apart from the picture itself.
 const SMALL: &str = "small-";
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -40,9 +30,7 @@ struct Wanted {
     small: bool,
 }
 
-/// Pictures on their way to this device, with the commands that wait for them.
 pub(super) struct Coming {
-    /// Where this device keeps the pictures that came.
     folder: PathBuf,
     pictures: HashMap<Wanted, Fetch>,
     asked: u64,
@@ -61,16 +49,12 @@ impl Coming {
 struct Fetch {
     waiting: Vec<Command>,
     bytes: Vec<u8>,
-    /// The attempt of the pipe that carries the request, once it went.
     attempt: Option<Uuid>,
-    /// The order in which the pictures were wanted.
     order: u64,
     until: Instant,
 }
 
 impl Runtime {
-    /// Answers `command` with the file of a picture of a chat on this device, which comes from the
-    /// session's computer when this device does not keep it yet.
     pub(super) fn fetch_picture(&mut self, command: &Command) -> Result<()> {
         let Command::ChatPicture {
             pipe, name, small, ..
@@ -109,7 +93,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Asks the chats for the first parts of the pictures that wait for their turn.
     fn ask_for_pictures(&mut self) {
         let mut coming = self
             .coming
@@ -148,7 +131,6 @@ impl Runtime {
         self.tell_chat(wanted.pipe, serde_json::to_vec(&request).ok()?)
     }
 
-    /// Takes the `part` of a picture that the chat of `pipe` gave through `attempt`.
     pub(super) fn picture_arrived(&mut self, pipe: Uuid, attempt: Option<Uuid>, part: PicturePart) {
         let wanted = Wanted {
             pipe,
@@ -210,7 +192,6 @@ impl Runtime {
         self.ask_for_pictures();
     }
 
-    /// Answers each of `commands` with the file of their picture, or with why there is none.
     pub(super) fn picture_answered(&self, commands: Vec<Command>, file: &Result<PathBuf>) {
         for command in commands {
             match file {
@@ -224,8 +205,6 @@ impl Runtime {
         }
     }
 
-    /// Fails the pictures whose pipe broke or that waited too long for their next part, and asks
-    /// for those whose turn came.
     pub(super) fn expire_pictures(&mut self) {
         if self.coming.pictures.is_empty() {
             return;
@@ -259,7 +238,6 @@ fn folder(data_root: &Path) -> PathBuf {
     data_root.join(FOLDER)
 }
 
-/// Empties the folder of the pictures that this device kept for its chats.
 pub(super) async fn forget_all(data_root: &Path) {
     let folder = folder(data_root);
     drop(tokio::task::spawn_blocking(move || std::fs::remove_dir_all(folder)).await);
@@ -274,8 +252,6 @@ fn file_name(name: &str, small: bool, format: PictureFormat) -> Option<String> {
     ))
 }
 
-/// The file of the picture `name`, or of its small copy, that this device keeps, which it marks as
-/// shown now.
 fn kept(folder: &Path, name: &str, small: bool) -> Option<PathBuf> {
     [
         PictureFormat::Jpeg,
@@ -289,8 +265,6 @@ fn kept(folder: &Path, name: &str, small: bool) -> Option<PathBuf> {
     .find(|file| crate::terminal::mark_used(file))
 }
 
-/// Keeps the `bytes` of the picture `name`, or of its small copy, in `folder`. A whole picture's
-/// bytes must have the content that its name tells.
 fn keep(folder: &Path, name: &str, small: bool, bytes: &[u8]) -> Result<PathBuf> {
     let format = PictureFormat::of(bytes).ok_or_else(gone)?;
     if !small && !names(name, bytes) {
@@ -303,7 +277,6 @@ fn keep(folder: &Path, name: &str, small: bool, bytes: &[u8]) -> Result<PathBuf>
     Ok(file)
 }
 
-/// Whether `name` is the name that the session's computer gives to a picture of `bytes`.
 fn names(name: &str, bytes: &[u8]) -> bool {
     let digest = crate::hex::sha256_hex(bytes);
     name.strip_prefix("picture-")

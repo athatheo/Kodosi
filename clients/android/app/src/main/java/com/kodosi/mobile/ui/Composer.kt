@@ -42,11 +42,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kodosi.mobile.R
 
-/**
- * The files of a composer's next message: [key] adds them, [attached] shows them above the words, and
- * [paste] takes the files that the person pastes or drops into the field or that the keyboard gives it.
- * With [sendable] files, Send sends the message without words, and Send waits until the message is [ready].
- */
 class ComposerAttachments(
     val sendable: Boolean,
     val ready: Boolean,
@@ -55,10 +50,6 @@ class ComposerAttachments(
     val attached: @Composable () -> Unit
 )
 
-/**
- * With [facts], the composer has two rows: the words, and under them a row of keys that starts
- * with the facts and ends with what sends the message.
- */
 @Composable
 fun MessageComposer(
     draft: TextFieldState,
@@ -153,7 +144,6 @@ fun MessageComposer(
     }
 }
 
-/** The key after the talk key: the stop key while the agent works and the message is empty, else Send. */
 private enum class TrailingKey { SEND, STOP }
 
 @OptIn(ExperimentalFoundationApi::class)

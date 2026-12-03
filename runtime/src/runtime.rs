@@ -93,21 +93,15 @@ const MAX_QUEUED_INPUT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ANSWERS: usize = 256;
 #[cfg(feature = "host")]
 const CALL_ANSWER: Duration = Duration::from_secs(20);
-/// A request for the details of this computer's sessions that names the version that the device has
-/// waits this long for a change, which ends before the device stops waiting for the answer.
 #[cfg(feature = "host")]
 const DETAILS_HOLD: Duration = Duration::from_secs(15);
 #[cfg(feature = "host")]
 const AGENT_ANSWER: Duration = Duration::from_secs(2);
 const ENTER_PAUSE: Duration = Duration::from_millis(500);
 const STARTING: Duration = Duration::from_secs(20);
-/// Views connect again a few at a time, so a link that comes back does not open them all at once.
 const RECONNECT_PACE: Duration = Duration::from_millis(100);
-/// Android takes the network away from an app five seconds after it leaves the screen, so the
-/// runtime closes its connections while it can still say so.
+// Android cuts an app's network access five seconds after the app moves to the background.
 const BACKGROUND_GRACE: Duration = Duration::from_secs(3);
-/// The frames of documents and of the browser go to their client alone, so a busy picture never
-/// pushes the other events of each client out.
 const DIRECT_QUEUE: usize = 256;
 
 type Observation = (Vec<Event>, broadcast::Receiver<Event>);
@@ -120,7 +114,6 @@ pub struct RuntimeHandle {
     clients: watch::Receiver<usize>,
     input_budget: Arc<Semaphore>,
     consumer: Arc<Consumer>,
-    /// The version of what this computer's sessions show, for the other devices that wait for it.
     #[cfg(feature = "host")]
     details: watch::Receiver<u64>,
 }
@@ -203,7 +196,6 @@ enum Request {
         reply: oneshot::Sender<Result<()>>,
     },
     Shutdown {
-        /// The host stops to install an update and comes right back.
         update: bool,
     },
 }
@@ -354,7 +346,6 @@ impl RuntimeHandle {
         response.await.map_err(|_| Error::Stopped)?
     }
 
-    /// Reading these events lets the runtime send the next ones.
     pub async fn direct(&self) -> Result<mpsc::Receiver<Event>> {
         let (reply, response) = oneshot::channel();
         self.send(Request::Direct {
@@ -381,7 +372,6 @@ impl RuntimeHandle {
         response.await.map_err(|_| Error::Stopped)?
     }
 
-    /// The frames and messages of a video pipe that the app opened, for its decoder.
     pub async fn watch_video(&self, pipe: Uuid) -> Result<crate::video::VideoWatch> {
         let (reply, response) = oneshot::channel();
         self.send(Request::WatchVideo { pipe, reply })?;
@@ -489,7 +479,6 @@ impl RuntimeHandle {
         self.stop(false).await;
     }
 
-    /// Stops the host to install an update. Agents that work now go on after the update.
     pub async fn shutdown_for_update(&self) {
         self.stop(true).await;
     }
@@ -544,16 +533,11 @@ struct Local {
     wanted: Option<restore::Sharing>,
     conversation: restore::Conversation,
     changed: crate::agents::AgentSettings,
-    /// What the agent told its chat that it runs.
     runs: Option<crate::terminal::AgentRuns>,
     account_folder: Option<PathBuf>,
     marked: watch::Sender<Option<crate::terminal::Waiting>>,
-    /// When the terminal's branch folder was counted last.
     counted: Option<tokio::time::Instant>,
     counting: bool,
-    /// The folder of the files that people sent to the session, and the session that it is named
-    /// after: the first one, which this one came back as after restarts of the host, so that its
-    /// agent finds the files where it read them before.
     files: (Uuid, PathBuf),
 }
 
@@ -581,7 +565,6 @@ impl Local {
         !self.terminal.is_closed() && self.entry.status != SessionStatus::Closing
     }
 
-    /// The agent's settings with the model and the context window that it told its chat it runs.
     fn ran(
         &self,
         agent: crate::agents::Agent,
@@ -593,7 +576,6 @@ impl Local {
         }
     }
 
-    /// Takes what the agent of the session told its chat that it runs. False when nothing changed.
     fn take_runs(&mut self) -> bool {
         let Some(agent) = self
             .entry
@@ -828,7 +810,6 @@ enum Completion {
         marked: crate::network::Marked,
         result: Result<()>,
     },
-    /// The host of the person's other computer heard that they read its session.
     Seen {
         id: Uuid,
         result: Result<()>,
@@ -848,13 +829,11 @@ enum Completion {
         command: Command,
         result: Result<String>,
     },
-    /// The frame of a message for the chat of `pipe`, or why the message cannot go.
     ChatMessage {
         command: Command,
         pipe: Uuid,
         frame: Result<Vec<u8>>,
     },
-    /// The file of the picture of a chat that `commands` wait for, or why there is none.
     ChatPicture {
         commands: Vec<Command>,
         file: Result<PathBuf>,
@@ -863,7 +842,6 @@ enum Completion {
         command: Command,
         result: std::result::Result<crate::canvas::CanvasAnswer, crate::text::Text>,
     },
-    /// The fields of an answer about this computer's browsers or its screen.
     #[cfg(feature = "host")]
     Settings {
         command: Command,
@@ -1016,8 +994,6 @@ impl TerminalTarget {
         }
     }
 
-    /// Pastes `paste` as a person does. Files go to a session of another computer, and their
-    /// paths, of this computer, go to one of this computer as they are.
     fn paste(
         &self,
         paste: crate::terminal::Paste,
@@ -1059,8 +1035,6 @@ impl TerminalTarget {
         }
     }
 
-    /// Adds the file at `path` to the session's folder and gives its path there; the canvas shows
-    /// it, unless it is for a `page` of the browser.
     fn attach(
         &self,
         path: PathBuf,
@@ -1153,10 +1127,7 @@ impl TerminalTarget {
         }
     }
 
-    /// Enter is a key of its own, as a person presses it: agents keep text and Enter that arrive
-    /// together as a paste. When a person types in the pause, the text stays in the terminal for
-    /// them. The terminal checks both writes of a message against its agent's state, so Enter
-    /// never answers a question that the agent asked in the pause.
+    // Agent CLIs treat text and Enter that arrive together as a paste.
     fn type_line(
         &self,
         text: String,
@@ -1223,7 +1194,6 @@ impl TerminalTarget {
         }
     }
 
-    /// Asks the computer of a terminal on another computer to show its diff on the canvas.
     fn ask_changes(&self) -> Pin<Box<dyn Future<Output = Result<()>> + Send>> {
         match self {
             #[cfg(feature = "host")]
@@ -1301,12 +1271,10 @@ fn reads_title(entry: &SessionEntry) -> bool {
     connected(entry) && entry.status == SessionStatus::Running
 }
 
-/// A friend's terminal calls its viewer only while this device has it open.
 fn calls(entry: &SessionEntry) -> bool {
     entry.is_owner || connected(entry)
 }
 
-/// The name of a folder as a list shows it: `~` for the home folder.
 #[cfg(feature = "host")]
 fn folder_word(folder: &Path, home: Option<&Path>) -> String {
     if home == Some(folder) {
@@ -1318,13 +1286,10 @@ fn folder_word(folder: &Path, home: Option<&Path>) -> String {
     )
 }
 
-/// The host of one of the person's terminals on another computer keeps its mark.
 fn reported_by_host(entry: &SessionEntry) -> bool {
     entry.kind == SessionKind::Remote && entry.is_owner
 }
 
-/// The terminal refuses the Enter of a line on purpose while a person types there or while its
-/// agent waits for a person's answer: the line then waits for that person.
 fn waits_for_a_person(error: &Error) -> bool {
     let words = error.text();
     [
@@ -1342,7 +1307,6 @@ fn reachable(entry: &SessionEntry) -> bool {
     )
 }
 
-/// While the host is offline its program is unknown, so the title stays until the host says.
 fn forget_stale_title(entry: &mut SessionEntry, shared: Option<&TerminalStatus>) {
     if shared.is_some_and(|status| status.program != entry.title_program) {
         entry.title = None;
@@ -1350,7 +1314,6 @@ fn forget_stale_title(entry: &mut SessionEntry, shared: Option<&TerminalStatus>)
     }
 }
 
-/// The program works by its own reports, or by a spinner in its title when it reports nothing.
 fn works(entry: &SessionEntry) -> bool {
     entry.status != SessionStatus::Closing
         && entry.program_status.as_ref().map_or_else(
@@ -1373,22 +1336,17 @@ fn waits(entry: &SessionEntry) -> Option<crate::terminal::Waiting> {
         .and_then(|status| status.state.waiting(closing))
 }
 
-/// Whether `entry` continues the session `id` after a restart. This device knows the sessions that
-/// it restored itself. For another computer's session, the owner and the computer must be those of
-/// the session before, so nobody else's session takes its place.
+// Without matching owner and computer, a session from anyone else could take this one's place.
 fn continues(entry: &SessionEntry, id: &str, owner: Option<&str>, host: Option<&str>) -> bool {
     entry.restored_from.as_deref() == Some(id)
         && (entry.kind == SessionKind::Local
             || entry.owner_user_id.as_deref() == owner && entry.host_device_id.as_deref() == host)
 }
 
-/// A computer keeps what a person did with its sessions also while nobody is signed in.
 fn account(user: Option<&str>) -> &str {
     user.unwrap_or_default()
 }
 
-/// Keeps the newest of the items of one session, so one that moved to a session with a newer item
-/// of its own gives way to that one.
 fn keep_newest<T>(items: &mut Vec<T>, id: impl Fn(&T) -> &str) {
     let mut newest = BTreeSet::new();
     items.reverse();
@@ -1490,9 +1448,7 @@ struct Runtime {
     creating: HashMap<Uuid, Command>,
     listed: HashMap<Uuid, RemoteSession>,
     pipes: HashMap<Uuid, pipes::Kept>,
-    /// The messages on their way to the chats of the pipes, by their ids.
     messages: HashMap<String, pipes::Unanswered>,
-    /// The pictures of chats on their way to this device.
     coming: pictures::Coming,
     direct: HashMap<Uuid, mpsc::Sender<Event>>,
     remotes: HashMap<Uuid, SessionEntry>,
@@ -1506,8 +1462,6 @@ struct Runtime {
     project_latest: HashMap<String, u64>,
     project_seen: project_seen::ProjectSeen,
     project_unread: unread::UnreadMarks,
-    /// The marked projects whose chat a look of this device started at, until the server takes
-    /// their marks back.
     project_looked: BTreeSet<String>,
     faces: faces::Faces,
     order: order::Order,
@@ -1525,7 +1479,6 @@ struct Runtime {
     leaving: FuturesUnordered<WaitForCancellationFutureOwned>,
     approvals: BTreeMap<Uuid, sharing::Approval>,
     lane: sharing::Lane,
-    /// The account whose terminals run on this computer, also while nobody is signed in.
     #[cfg(feature = "host")]
     terminals_owner: Option<String>,
     #[cfg(feature = "host")]
@@ -1598,7 +1551,6 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         stopped: stopped_rx,
         clients,
         input_budget: Arc::new(Semaphore::new(MAX_QUEUED_INPUT_BYTES)),
-        // An app that starts the runtime in its own process sends its commands with this handle.
         consumer: Arc::new(Consumer::new(Origin::App)),
         #[cfg(feature = "host")]
         details: details_heard,
@@ -1789,8 +1741,6 @@ impl Runtime {
         }
     }
 
-    /// A list of terminals that waits for its moment goes out before any later event, so that an
-    /// app has the terminals that the event is about.
     fn send_event(&self, event: Event) {
         self.send_waiting_list();
         drop(self.events.send(event));
@@ -2010,7 +1960,6 @@ impl Runtime {
         }
     }
 
-    /// The terminal list goes first, so that an app has the state that the call is about.
     fn call_started(&mut self) {
         let now = tokio::time::Instant::now();
         for (id, wait) in self.attention.take_started() {
@@ -2908,9 +2857,6 @@ impl Runtime {
         self.tell_mentions();
     }
 
-    /// The mention of another person reaches an agent only when the signed project and friend
-    /// records admit that person, as they admit a viewer of the terminal. A mention whose check
-    /// gets no answer waits for a later check.
     #[cfg(feature = "host")]
     fn check_mentions(&mut self) {
         if self.mentions.unchecked.is_empty() || self.job_capacity().is_err() {
@@ -2965,8 +2911,6 @@ impl Runtime {
         })
     }
 
-    /// Each chat lists the agents that its agent can reach: those of the other terminals that run
-    /// here or that this computer can open, this computer's first.
     #[cfg(feature = "host")]
     fn tell_peers(&self, entries: &[SessionEntry]) {
         let home = kodosi_os::fs::home_dir().ok();
@@ -3105,8 +3049,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Renames the session here. A person chose the new name, so it names the conversation of the
-    /// session's agent too.
     #[cfg(feature = "host")]
     fn rename_here(&mut self, id: Uuid, name: &str) {
         let Some(local) = self
@@ -3290,8 +3232,6 @@ impl Runtime {
         }
     }
 
-    /// Typing into a terminal of another computer keeps at most `MAX_TYPING` inputs waiting for
-    /// their answers, so that it cannot take the jobs that reconnecting needs.
     fn admit_input(&self, session: Uuid, target: TerminalTarget) -> Result<TerminalTarget> {
         let remote = matches!(target, TerminalTarget::Remote(_));
         let admitted = self.job_capacity().and_then(|()| {
@@ -3470,8 +3410,6 @@ impl Runtime {
         }
     }
 
-    /// The whole state for a client that starts or falls behind: an app also gets the questions
-    /// that wait for it, after the ready event that makes it forget the earlier ones.
     fn observation(&self, consumer: Uuid) -> Result<Observation> {
         self.send_waiting_list();
         let receiver = self.events.subscribe();
@@ -3629,7 +3567,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// The signed-in account and its device ID here, once the account has approved this device.
     fn approved_account(&self) -> Option<(Uuid, String)> {
         let identity = self
             .network
@@ -3766,8 +3703,6 @@ impl Runtime {
         snapshot
     }
 
-    /// The server lists with each project whether the person marked it unread; the apps get that
-    /// in `unread`.
     fn take_project_marks(&mut self, mut snapshot: Value) -> Value {
         let mut marked = BTreeSet::new();
         for project in snapshot
@@ -4194,7 +4129,6 @@ impl Runtime {
             .is_some_and(|connection| connection.is_interrupted() && !connection.is_closed())
     }
 
-    /// This device has a view of the session, streaming or kept while it is hidden or away.
     fn holds_view(&self, id: Uuid) -> bool {
         self.connections
             .get(&id)
@@ -4637,8 +4571,6 @@ impl Runtime {
                 incarnation,
                 instance_id,
             } => self.remote_paused(id, incarnation, instance_id),
-            // The loop catches up after each change, and a terminal that streams again can then
-            // hear what its person saw.
             SessionChange::RemoteResumed => {}
             SessionChange::PipeEnded {
                 pipe,
@@ -4912,8 +4844,6 @@ impl Runtime {
     }
 }
 
-/// Removes the folders of the files that people sent to sessions, but those of the sessions that
-/// come back.
 #[cfg(feature = "host")]
 async fn keep_files(data_root: &Path, returning: HashSet<Uuid>) {
     let root = crate::terminal::files_root(data_root);

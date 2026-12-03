@@ -1,6 +1,3 @@
-//! Imports sign-in cookies from installed browsers into a Kodosi profile.
-//! Must only be invoked in response to an explicit user action.
-
 mod chromium;
 mod firefox;
 mod safari;
@@ -21,7 +18,6 @@ use crate::{Error, devtools::Devtools};
 
 const COPIED_FILE: &str = "copied-sign-ins.json";
 const COOKIES_PER_CALL: usize = 500;
-/// Past Unix timestamp passed to `Storage.setCookies` to expire and delete a cookie.
 const GONE: f64 = 1.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,7 +31,6 @@ enum Kind {
 pub struct SignInSource {
     pub name: String,
     pub browser: &'static str,
-    /// True when macOS blocks access to this browser's data until Full Disk Access is granted.
     pub protected: bool,
     kind: Kind,
     folder: PathBuf,
@@ -66,7 +61,6 @@ impl From<rusqlite::Error> for CopyError {
     }
 }
 
-/// macOS returns `EPERM` when reading another app's protected data without Full Disk Access.
 impl From<io::Error> for CopyError {
     fn from(error: io::Error) -> Self {
         #[cfg(target_os = "macos")]
@@ -119,8 +113,6 @@ impl SignInSource {
         }
     }
 
-    /// Reads cookies using `working` as a private temporary directory for DB copies, deleting it
-    /// on return.
     pub async fn read(&self, working: &Path) -> Result<SignIns, CopyError> {
         let reader = {
             let source = self.clone();
@@ -147,7 +139,6 @@ pub fn copied_sites(profiles: &Path, profile: &str) -> usize {
     sites(keys.iter().map(|key| key.domain.as_str()))
 }
 
-/// Lists available browser sources without reading protected app data, avoiding macOS TCC prompts.
 pub fn sign_in_sources() -> Vec<SignInSource> {
     let Some(home) = std::env::home_dir().filter(|home| !home.is_empty()) else {
         return Vec::new();
@@ -158,8 +149,6 @@ pub fn sign_in_sources() -> Vec<SignInSource> {
     sources
 }
 
-/// Checks file readability via `access(R_OK)`, which queries macOS TCC without triggering a
-/// permission prompt or logging a denied read.
 #[cfg(target_os = "macos")]
 fn readable(path: &Path) -> bool {
     rustix::fs::access(path, rustix::fs::Access::READ_OK).is_ok()
@@ -170,7 +159,6 @@ fn readable(_path: &Path) -> bool {
     true
 }
 
-/// Copies the SQLite DB and its WAL/journal sidecars so we can read stores held open by a browser.
 fn store_copy(store: &Path, working: &Path) -> Result<PathBuf, CopyError> {
     std::fs::create_dir_all(working)?;
     let copy = working.join("store");
@@ -188,8 +176,6 @@ fn store_copy(store: &Path, working: &Path) -> Result<PathBuf, CopyError> {
     Ok(copy)
 }
 
-/// Opens an external browser's SQLite DB read-only with `TRUSTED_SCHEMA` disabled, since another
-/// local process could have modified the schema.
 fn open_store(store: &Path) -> rusqlite::Result<Connection> {
     let connection = Connection::open_with_flags(
         store,
@@ -199,8 +185,7 @@ fn open_store(store: &Path) -> rusqlite::Result<Connection> {
     Ok(connection)
 }
 
-/// Copies file contents without extended attributes; `std::fs::copy` fails on macOS when copying
-/// xattrs from another app's files even if the file itself is readable.
+/// `std::fs::copy` fails on macOS when it copies another app's extended attributes.
 fn copy_data(from: &Path, to: &Path) -> io::Result<()> {
     let mut source = std::fs::File::open(from)?;
     let mut target = std::fs::File::create(to)?;

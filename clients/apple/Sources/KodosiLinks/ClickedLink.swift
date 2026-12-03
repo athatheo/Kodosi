@@ -2,11 +2,6 @@ import Foundation
 import KodosiKit
 import UniformTypeIdentifiers
 
-/// The runtime decides what a click on a link does, with the same rules in every app: web and
-/// mail links open in this device's browser, files and folders open, links to other apps prompt
-/// first, and malformed or disguised links don't open. A file or local address from a terminal on
-/// another computer lives on that computer, so it does not open here. Whether opening a file runs
-/// a program is left to this app, because Launch Services decides that.
 public struct ClickedLink: Equatable, Sendable {
     public enum Decision: Equatable, Sendable {
         case open(URL)
@@ -40,7 +35,6 @@ public struct ClickedLink: Equatable, Sendable {
         }
     }
 
-    /// Sanitized display string with resolved local paths and hidden/control characters escaped.
     public let shown: String
     public let decision: Decision
 
@@ -123,7 +117,7 @@ extension ClickedLink {
         return values.isDirectory != true && values.isExecutable == true
     }
 
-    /// Launch Services hands these to an app that runs them, whatever their content type.
+    /// Launch Services opens these in an app that runs them, whatever their content type.
     static let programExtensions: Set<String> = [
         "action", "app", "applescript", "class", "command", "desktop", "inetloc", "jar",
         "mobileconfig", "mpkg", "pkg", "scpt", "terminal", "tool", "url", "webloc", "workflow",
@@ -131,16 +125,12 @@ extension ClickedLink {
 }
 
 public extension URL {
-    /// A link to a path from the home of a session's computer, which keeps the path as written: only
-    /// the runtime knows the home of the session's computer.
     init?(fromHome path: String) {
         guard path.hasPrefix("~"), let address = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
         else { return nil }
         self.init(string: address)
     }
 
-    /// The link as the words wrote it, which the runtime decides: a path from a home as written, and
-    /// any other link as its address.
     var written: String {
         scheme == nil ? path(percentEncoded: false) : absoluteString
     }

@@ -32,10 +32,9 @@ viewer=
 if [[ $1 != macosx ]]; then
     viewer=--no-default-features
     export CARGO_INCREMENTAL=0
-    # Clear Xcode's iOS SDKROOT so Cargo host build scripts compile against the macOS SDK.
+    # With Xcode's iOS SDKROOT set, Cargo builds the host build scripts against the iOS SDK.
     unset SDKROOT
 fi
-# Xcode build phases run with a minimal PATH that excludes ~/.cargo/bin.
 export PATH="$HOME/.cargo/bin:$PATH"
 folder=$(python3 "$repository/scripts/build-runtime-library.py" \
     --manifest "$repository/runtime/Cargo.toml" \

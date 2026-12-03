@@ -1,6 +1,3 @@
-//! The pictures that agents report beside their events. The session's computer keeps each once it
-//! arrives, and the events then carry its name and size in place of its bytes.
-
 use std::path::Path;
 
 use base64::Engine as _;
@@ -10,12 +7,8 @@ use serde_json::{Map, Value, json};
 use super::ChatPicture;
 use crate::terminal::{Picture, read_picture, save_picture};
 
-/// The key under which an event carries a picture: its bytes in base64, or in a `data:` address,
-/// as an agent's link reports it, and its name and size once the host keeps it.
 pub(super) const KEY: &str = "picture";
 
-/// Keeps each picture that `events` carry under `KEY` in `folder`, and puts its name and size in
-/// place of its bytes: nothing but an empty object for a picture that Kodosi cannot read.
 pub(super) fn take(events: &mut [Value], folder: &Path) {
     for event in events {
         take_in(event, folder);
@@ -44,7 +37,6 @@ fn take_in(value: &mut Value, folder: &Path) {
     }
 }
 
-/// Whether some object in `value` carries a picture that the host has not kept yet.
 pub(super) fn carries(value: &Value) -> bool {
     match value {
         Value::Object(fields) => {
@@ -55,7 +47,6 @@ pub(super) fn carries(value: &Value) -> bool {
     }
 }
 
-/// Keeps the picture whose bytes `data` holds in base64, or in a `data:` address, in `folder`.
 pub(super) fn keep_bytes(data: &str, folder: &Path) -> ChatPicture {
     let data = data.split_once(";base64,").map_or(data, |(_, data)| data);
     base64::engine::general_purpose::STANDARD
@@ -66,7 +57,6 @@ pub(super) fn keep_bytes(data: &str, folder: &Path) -> ChatPicture {
         })
 }
 
-/// Keeps the picture in `file` on this computer in `folder`, without changing `file`.
 pub(super) fn keep_file(file: &Path, folder: &Path) -> ChatPicture {
     read_picture(file).map_or_else(
         |_| ChatPicture::default(),
@@ -74,8 +64,6 @@ pub(super) fn keep_file(file: &Path, folder: &Path) -> ChatPicture {
     )
 }
 
-/// Keeps the picture in `bytes`; a picture whose bytes break a parser shows as one without bytes,
-/// and the event that carries it still reaches the chat.
 fn keep(bytes: Bytes, folder: &Path) -> ChatPicture {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| kept(bytes, folder)))
         .unwrap_or_default()
@@ -97,7 +85,6 @@ fn kept(bytes: Bytes, folder: &Path) -> ChatPicture {
     }
 }
 
-/// The name and size of `picture` as an event carries them under `KEY`.
 pub(super) fn shown(picture: &ChatPicture) -> Value {
     if picture.name.is_empty() {
         return Value::Object(Map::new());
@@ -105,8 +92,6 @@ pub(super) fn shown(picture: &ChatPicture) -> Value {
     json!({"name": picture.name, "width": picture.width, "height": picture.height})
 }
 
-/// The picture that Kodosi keeps in `file`, by its name, whose size the chat knows; nothing but a
-/// picture without bytes for any other file.
 pub(super) fn named(file: &str) -> ChatPicture {
     let picture = super::mention::picture(file);
     if crate::terminal::is_picture_name(&picture.name) {
@@ -116,7 +101,6 @@ pub(super) fn named(file: &str) -> ChatPicture {
     }
 }
 
-/// The picture that `value` carries under `KEY`, once the host kept it.
 pub(super) fn of(value: &Value) -> Option<ChatPicture> {
     let kept = value.get(KEY)?;
     let name = kept

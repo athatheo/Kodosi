@@ -5,18 +5,12 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Kodosi.Models 1.0 as Models
 
-// The chat's pictures large over the dimmed window, from the one that a person opened through all of
-// them. A picture rises as a sheet does, shows its small copy until the whole picture comes, fits the
-// window, zooms with a pinch, Ctrl and the wheel, a double click or the keys, and moves while zoomed.
 KPopover {
     id: root
 
     required property Models.SessionChat chat
     required property Look look
-    // The name of the picture shown.
     property string shown: ""
-    // The picture shown, which stays while the chat no longer lists it, as while its waiting message
-    // goes into the thread.
     property var held: null
     readonly property int index: shown.length > 0 ? chat.album.findIndex(picture => picture.name === shown) : -1
     readonly property var picture: index >= 0 ? chat.album[index] : held
@@ -25,15 +19,11 @@ KPopover {
     property real zoom: 1
     property real panX: 0
     property real panY: 0
-    // The shape of a picture whose size the chat does not know, once its small copy shows.
     property size loaded: Qt.size(0, 0)
-    // The whole picture shows, which Copy and Save take.
     property bool whole: false
     property bool copied: false
     readonly property bool sized: picture !== null && picture.width > 0 && picture.height > 0
     readonly property size natural: sized ? Qt.size(picture.width / stage.pixelRatio, picture.height / stage.pixelRatio) : loaded
-    // Until it zooms, a picture shows at most at twice its own pixels on this screen, unless the chat
-    // does not know its size.
     readonly property real fitScale: natural.width > 0 && natural.height > 0
         ? Math.min(box.width / natural.width, box.height / natural.height, sized ? 2 : Infinity) : 0
     readonly property real fitWidth: fitScale > 0 ? natural.width * fitScale : Math.min(box.width, box.height) / 2
@@ -60,8 +50,6 @@ KPopover {
     function clamp(value: real, reach: real): real {
         return Math.max(-reach, Math.min(reach, value))
     }
-    // Zooms by `factor` about a point of the viewer, which stays where it is: gliding there for a
-    // double click and the keys, and at once for a pinch and the wheel.
     function zoomAt(factor: real, x: real, y: real, glides: bool): void {
         glide.stop()
         const next = Math.max(1, Math.min(root.mostZoom, root.zoom * factor))
@@ -178,7 +166,6 @@ KPopover {
 
             anchors.fill: parent
 
-            // Only a tap on the dimmed window around the picture and its keys closes it.
             TapHandler {
                 onTapped: point => {
                     if (stage.childAt(point.position.x, point.position.y) === surface)
@@ -203,7 +190,6 @@ KPopover {
             WheelHandler {
                 id: scrolling
 
-                // Ctrl with the wheel zooms about the pointer, and the wheel alone moves a zoomed picture.
                 onWheel: event => {
                     if (event.modifiers & Qt.ControlModifier)
                         root.zoomAt(Math.pow(1.25, (event.angleDelta.y || event.pixelDelta.y) / 120), scrolling.point.position.x,
@@ -222,11 +208,8 @@ KPopover {
                 id: view
 
                 required property string modelData
-                // The whole picture is read again larger as the picture zooms past each double.
                 readonly property real detail: root.zoom <= 1 ? 1 : Math.pow(2, Math.ceil(Math.log2(root.zoom)))
                 readonly property size fit: Qt.size(Math.round(root.fitWidth), Math.round(root.fitHeight))
-                // What the pictures are read for: the frame and the zoom once they keep still for a
-                // moment, so that a window that resizes or a pinch reads them once.
                 property var reading: null
                 property bool fullShown: false
 
@@ -293,7 +276,6 @@ KPopover {
                     sourceSize: view.reading
                         ? Qt.size(view.reading.width * view.reading.detail, view.reading.height * view.reading.detail) : Qt.size(0, 0)
                     asynchronous: true
-                    // The whole picture keeps showing while it is read again at another size.
                     retainWhileLoading: true
                     Accessible.ignored: true
                     onStatusChanged: {
@@ -442,11 +424,9 @@ KPopover {
             id: captionPill
 
             x: (parent.width - width) / 2
-            // Under the picture as it fits, where the room under the pictures keeps a place for it.
             y: box.y + (box.height + root.fitHeight) / 2 + 12
             width: Math.min(captionWords.implicitWidth + 24, 560, parent.width - 32)
             height: captionWords.height + 16
-            // A zoomed picture covers the place of its caption.
             opacity: root.zoom > 1 ? 0 : 1
             visible: root.caption.length > 0 && opacity > 0
             radius: KodosiTheme.radiusMd

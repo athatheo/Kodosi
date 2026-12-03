@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Runs Maven in a container on the current folder, with its downloads in .tools/maven of the main
-# checkout, which every worktree shares.
 set -euo pipefail
 tools=$(cd "$(dirname "$0")" && pwd)
 repository="$(python3 "$tools/../../../scripts/worktree.py" root)/.tools/maven"

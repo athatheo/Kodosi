@@ -9,7 +9,6 @@ public extension TerminalLook {
         }
     }
 
-    /// Higher contrast in light mode keeps colors chosen for dark terminals legible.
     var minimumContrast: Double {
         switch self {
         case .dark: 1.1

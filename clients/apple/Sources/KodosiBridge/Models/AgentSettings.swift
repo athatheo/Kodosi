@@ -17,8 +17,6 @@ public struct AgentSettings: Decodable, Equatable, Sendable {
         self.fast = fast
     }
 
-    /// The settings once `pending`, the change that waits for the end of the agent's turn,
-    /// applies. A new model starts with its own effort and context window.
     public func applying(_ pending: AgentSettings) -> AgentSettings {
         let sameModel = pending.model == nil
         return AgentSettings(
@@ -49,6 +47,5 @@ public struct AgentLive: Decodable, Equatable, Sendable {
     public let context: Bool
     public let fast: Bool
     public let permissions: [AgentPermissions]
-    /// Whether the agent keeps its live changes for its future sessions.
     public let keeps: Bool
 }

@@ -37,12 +37,9 @@ pub struct Launcher {
 
 pub(crate) struct Launch {
     pub(crate) line: String,
-    /// The agent runs in the session's chat, which takes its first prompt.
     pub(crate) chat: bool,
     pub(crate) quiet_settings: Option<PathBuf>,
-    /// The account folder of a Copilot that Kodosi starts, where Kodosi allows its extension.
     pub(crate) copilot_home: Option<PathBuf>,
-    /// The agent whose chat the session opens in.
     pub(crate) opens_in: Option<Agent>,
 }
 
@@ -54,7 +51,6 @@ pub(crate) struct RunningAgent {
 }
 
 impl RunningAgent {
-    /// What Kodosi does not know of the running agent stays the launcher's last choice.
     pub(super) fn start(self, accounts: &[AgentAccount], home: &Path) -> AgentStart {
         let pending = self.pending.unwrap_or_default();
         let known = self.settings.is_some();
@@ -138,7 +134,6 @@ impl Launcher {
         }
     }
 
-    /// From now on Codex starts through the server of its terminal.
     pub(crate) fn serve_codex(&self, servers: String) {
         drop(self.codex_servers.set(servers));
     }
@@ -226,8 +221,6 @@ impl Launcher {
         }
     }
 
-    /// A model or effort that Kodosi cannot start, such as one that a person typed, stays the
-    /// launcher's last choice.
     pub(crate) async fn start_like(&self, running: RunningAgent) -> AgentStart {
         let catalog = self.known_catalog(false).await.ok();
         let accounts = catalog
@@ -270,8 +263,6 @@ impl Launcher {
         start
     }
 
-    /// The start line of the agent in a session named `name`, which names the agent's
-    /// conversation too when a person chose it.
     pub(crate) async fn line(
         self: &Arc<Self>,
         start: &AgentStart,
@@ -327,7 +318,6 @@ impl Launcher {
         let opens_in = (info.chat && in_chat).then_some(start.agent);
         {
             let mut state = self.state();
-            // The view that the person chose while the line was planned stays their choice.
             let opens_in_chat = state.saved.choice.pick(start.agent).chat;
             state.saved.apply(&AgentChoiceChange::Tab {
                 agent: Some(start.agent),
@@ -434,7 +424,6 @@ impl AgentChoice {
             })
     }
 
-    /// A person who changes the view of an agent has chosen the view, so the apps stop asking.
     pub(crate) fn apply(&mut self, change: &AgentChoiceChange) {
         match change {
             AgentChoiceChange::Tab { agent } => self.agent = *agent,
@@ -553,8 +542,6 @@ fn agent_info(catalog: &AgentCatalog, agent: Agent) -> Option<&AgentInfo> {
     catalog.agents.iter().find(|info| info.agent == agent)
 }
 
-/// The efforts that `model` takes, or every effort of the agent when the start leaves the model
-/// to the agent.
 fn efforts<'a>(
     models: &'a AgentModels,
     model: Option<&'a AgentModel>,
@@ -697,16 +684,12 @@ pub(super) fn plan(
             context: context.map(|context| context.id.clone()),
             permissions: Some(chose.permissions),
             output: Some(chose.output),
-            // Fast mode costs more, so each start chooses it again.
             fast: false,
             chat: in_chat,
         },
     ))
 }
 
-/// In the chat, Kodosi's `acp` gives the session the choices of the line, where the empty mode is
-/// the agent's mode that asks, and only the agent's server takes its own words for no
-/// permissions. The terminal app's output has no chat.
 fn start_line(
     agent: Agent,
     command: &str,
@@ -755,7 +738,6 @@ fn start_line(
     words.join(" ")
 }
 
-/// The modes of a start, and the agent's words for each.
 struct Modes {
     permissions: Permissions,
     output: Output,
@@ -787,7 +769,6 @@ fn modes(agent: Agent, saved: &AgentPick, start: &AgentStart) -> Result<Modes, S
         )
     })?;
     let fast = start.fast.unwrap_or_else(|| fast_of(agent, saved.fast));
-    // An agent keeps a fast mode that it had turned on, so a start without it says so.
     let fast_words = match agent.fast_words(fast) {
         Some(words) => words,
         None if fast => return Err(format!("{label} has no fast mode.")),

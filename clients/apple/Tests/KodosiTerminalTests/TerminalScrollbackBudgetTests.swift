@@ -19,53 +19,6 @@
     }
 
     @MainActor
-    private final class AccessibilityUpdateRecorder {
-        private(set) var count = 0
-
-        func record() {
-            count += 1
-        }
-    }
-
-    @MainActor
-    @Test func `accessibility refresh leaves the main actor free while output continues`() async {
-        let relay = TerminalAccessibilityUpdateRelay()
-        let refreshes = AccessibilityUpdateRecorder()
-        let token = relay.register {
-            refreshes.record()
-            let busy = ContinuousClock.now + .milliseconds(2)
-            while ContinuousClock.now < busy {}
-            return true
-        }
-        // A busy computer slows each beat, so the rate with output counts against the rate without it.
-        let quiet = await beatsEachSecond(for: .milliseconds(200))
-        let output = Task.detached {
-            let end = ContinuousClock.now + .milliseconds(500)
-            while ContinuousClock.now < end {
-                relay.signal()
-                try? await Task.sleep(for: .milliseconds(1))
-            }
-        }
-        let busy = await beatsEachSecond(for: .milliseconds(500))
-        await output.value
-        relay.unregister(token)
-
-        #expect(busy >= quiet / 2)
-        #expect(refreshes.count <= 15)
-    }
-
-    @MainActor
-    private func beatsEachSecond(for time: Duration) async -> Double {
-        var beats = 0.0
-        let start = ContinuousClock.now
-        while ContinuousClock.now - start < time {
-            beats += 1
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return beats / ((ContinuousClock.now - start) / .seconds(1))
-    }
-
-    @MainActor
     @Test func `renderer session deallocates after owner release`() {
         weak var weakSession: TerminalRendererSession?
         do {

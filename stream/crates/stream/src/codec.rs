@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-/// Every viewer can decode H.264, so it is the codec a stream falls back to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Codec {
@@ -9,7 +8,6 @@ pub enum Codec {
 }
 
 impl Codec {
-    /// Every viewer decodes H.264, the codec a stream falls back to.
     pub fn decoded_by(self, decoders: &[Decoder]) -> bool {
         self == Self::H264 || decoders.iter().any(|decoder| decoder.codec == self)
     }
@@ -38,12 +36,10 @@ pub struct Decoder {
     pub hardware: bool,
 }
 
-/// What the encoder produces for the viewers of a stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Format {
     pub codec: Codec,
-    /// Long-term references that let a viewer recover from an anchor instead of a keyframe.
     pub anchors: bool,
 }
 
@@ -59,12 +55,9 @@ impl Default for Format {
 #[derive(Debug, Clone, Copy)]
 pub struct Viewing<'a> {
     pub decoders: &'a [Decoder],
-    /// The viewer's hardware decoder takes HEVC anchors.
     pub anchors: bool,
 }
 
-/// HEVC needs every viewer to decode it in hardware, since software HEVC decoding costs more
-/// than the bits it saves.
 pub fn choose<'a>(encodable: &[Codec], viewers: impl IntoIterator<Item = Viewing<'a>>) -> Format {
     let mut hevc = encodable.contains(&Codec::Hevc);
     let mut anchors = true;

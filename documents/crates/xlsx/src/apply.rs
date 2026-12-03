@@ -214,8 +214,6 @@ fn hide(
     Ok(())
 }
 
-/// Interns `look` into `model.looks`. Callers keep `cell.look` on the broadcast change so views
-/// that have not seen the new style can render it.
 fn look_index(model: &mut Model, look: &Look) -> u32 {
     let found = model.looks.iter().position(|known| known == look);
     let index = found.unwrap_or_else(|| {

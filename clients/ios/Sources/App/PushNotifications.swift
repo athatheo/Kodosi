@@ -114,8 +114,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
         return !withdrawn.isEmpty
     }
 
-    /// Keep these delegate methods on `@MainActor`: UIKit terminates the app if notification
-    /// delegate callbacks complete off the main thread.
+    /// UIKit terminates the app when these delegate callbacks complete off the main thread.
     func userNotificationCenter(
         _: UNUserNotificationCenter, willPresent _: UNNotification,
     ) async -> UNNotificationPresentationOptions {
@@ -127,8 +126,6 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
         opened = session
     }
 
-    /// Reads the APNs environment from `embedded.mobileprovision`, falling back to `"production"`
-    /// for App Store and TestFlight builds, which do not bundle a provisioning profile.
     private static var environment: String {
         #if targetEnvironment(simulator)
             return "development"
@@ -157,9 +154,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Self.push?.failed(error)
     }
 
-    /// Silent pushes (no alert payload) carry the set of sessions with active notifications so
-    /// alerts seen on other devices can be withdrawn. Skip badge updates while active because the
-    /// live session list owns the badge in the foreground.
     func application(
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
     ) async -> UIBackgroundFetchResult {

@@ -2,8 +2,6 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-/// Asks whether an agent opens in its terminal or its chat before it starts. Picking a view
-/// starts it there.
 struct ViewQuestionSheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss

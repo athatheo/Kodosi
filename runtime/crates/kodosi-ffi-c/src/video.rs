@@ -1,6 +1,3 @@
-//! Watched video pipes: the runtime hands each one's messages and the frames that its decoder can
-//! take to the app, on a thread of its own, and the app answers each frame.
-
 use kodosi_runtime::video::{Frame, FrameKind, Shown, Took};
 use tokio::sync::{mpsc, oneshot};
 
@@ -13,7 +10,6 @@ use super::{
     caught, instance, lock, text,
 };
 
-/// More watches than the host keeps pipes open would be a leak in the app.
 const MOST_WATCHES: usize = 32;
 const THREAD_QUEUE: usize = 1;
 
@@ -21,7 +17,6 @@ pub(super) struct Watch {
     pub(super) pipe: CString,
     pub(super) gate: Gate,
     pub(super) cancel: CancellationToken,
-    /// Where the app's restarts go once the watch reached the runtime.
     took: Mutex<Option<mpsc::Sender<Took>>>,
 }
 
@@ -35,8 +30,6 @@ impl Watch {
         }
     }
 
-    /// Returns once no call of this watch runs and none will come, except inside its own call,
-    /// where it returns at once.
     pub(super) fn end(&self) {
         self.retire();
         if !CallbackScope::within(&self.gate) {
@@ -51,9 +44,6 @@ impl Watch {
     }
 }
 
-/// Carries one connection of a watch until `shown` ends or the watch does: the pipe's thread calls
-/// the app with what `shown` brings and sends the decoder's answers to `took`. It returns once that
-/// thread made its last call, so the next connection's thread never calls the app at the same time.
 pub(super) async fn serve(
     state: Arc<State>,
     watch: Arc<Watch>,
@@ -126,7 +116,6 @@ impl State {
         Some(action())
     }
 
-    /// `None` once the watch or the runtime ended, so no call may come.
     fn video_frame(&self, watch: &Watch, message: &bytes::Bytes) -> Option<Took> {
         let Some(frame) = Frame::decode(message) else {
             return Some(Took::Failed);
@@ -183,7 +172,6 @@ impl State {
     }
 }
 
-/// Parses the pipe of a video call, or the result code that refuses it.
 unsafe fn pipe_of(pipe: *const c_char) -> Result<(Uuid, CString), i32> {
     let text = unsafe { text(pipe) }.ok_or(KODOSI_FFI_DESER_FAILED)?;
     let id = Uuid::parse_str(text).map_err(|_| KODOSI_FFI_DESER_FAILED)?;
@@ -191,8 +179,6 @@ unsafe fn pipe_of(pipe: *const c_char) -> Result<(Uuid, CString), i32> {
     Ok((id, name))
 }
 
-/// The frames and messages of `pipe`, a video pipe that the app opened with `document.open`, go
-/// to the video callbacks from now on, until `kodosi_video_unwatch` or the pipe's close.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kodosi_video_watch(handle: *mut c_void, pipe: *const c_char) -> i32 {
     caught(|| {
@@ -226,7 +212,6 @@ pub unsafe extern "C" fn kodosi_video_watch(handle: *mut c_void, pipe: *const c_
     })
 }
 
-/// The app's decoder of `pipe` started over outside a call, so it needs a keyframe.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kodosi_video_restart(handle: *mut c_void, pipe: *const c_char) -> i32 {
     caught(|| {
@@ -248,8 +233,6 @@ pub unsafe extern "C" fn kodosi_video_restart(handle: *mut c_void, pipe: *const 
     })
 }
 
-/// Returns once no video call for `pipe` runs and none will come, except inside that pipe's own
-/// call, where it returns at once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kodosi_video_unwatch(handle: *mut c_void, pipe: *const c_char) -> i32 {
     caught(|| {

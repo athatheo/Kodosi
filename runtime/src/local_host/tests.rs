@@ -347,7 +347,6 @@ async fn a_waiting_launch_claims_the_folder_when_the_owner_exits() {
     assert!(claim_released(root.path()).await);
 }
 
-// A process that another test forks holds our open files until it execs.
 async fn claim_released(root: &Path) -> bool {
     for _ in 0..100 {
         if claim_app(root).unwrap().is_some() {

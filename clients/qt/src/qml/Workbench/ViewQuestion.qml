@@ -38,7 +38,6 @@ KDialog {
         lit.forceActiveFocus()
     }
 
-    // A Return meant for the prompt a moment ago, such as a second press, does not answer.
     Timer {
         id: settling
         interval: 400

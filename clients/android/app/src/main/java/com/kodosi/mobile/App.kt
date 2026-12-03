@@ -186,7 +186,7 @@ fun App(model: AppModel, openSignIn: (String) -> Unit) {
 
                     Stage.Locked -> Locked(model)
 
-                    // Hide user content immediately on lock so it cannot linger during transitions.
+                    // Home content hides as soon as the app locks, so it does not show during the transition.
                     is Stage.Home -> if (!locked) home.SaveableStateProvider(shown.userId) { Home(model) }
 
                     Stage.Onboarding -> OnboardingScreen(model.account, openSignIn)
@@ -197,8 +197,6 @@ fun App(model: AppModel, openSignIn: (String) -> Unit) {
     }
 }
 
-// Use stable string keys so saved Compose state inside AnimatedContent survives Android process
-// death (object identity hashes do not).
 private sealed class Stage(val key: String) {
     data object Launch : Stage("launch")
 
@@ -220,7 +218,6 @@ private fun Home(model: AppModel) {
     val adaptive = currentWindowAdaptiveInfoV2()
     val compact = !adaptive.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     var chosen by rememberSaveable { mutableIntStateOf(Place.SESSIONS.ordinal) }
-    // A wide window has a key for each place and opens My notes from its Settings, so it shows neither as a place.
     val place = Place.entries[chosen].takeUnless { !compact && (it == Place.MORE || it == Place.NOTES) }
         ?: Place.SESSIONS
     val tab = place.ordinal
@@ -287,7 +284,6 @@ private fun Home(model: AppModel) {
     }
     val network = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { showOpening() }
     fun openSession(id: String, at: Int) {
-        // Only sessions hosted on the user's own computer connect directly over the LAN.
         val own = model.sessions.state.value.sessions.any { it.id == id && it.isOwner }
         if (opening != null) {
             opening = id
@@ -304,7 +300,6 @@ private fun Home(model: AppModel) {
             showSession(id, at)
         }
     }
-    // Android names this permission "nearby devices", which says nothing of a person's own computer.
     if (askingNetwork) {
         ConfirmDialog(
             stringResource(R.string.local_network_title),
@@ -364,7 +359,6 @@ private fun Home(model: AppModel) {
     }
     var addingFriend by rememberSaveable { mutableStateOf(false) }
     var notesOnDesk by rememberSaveable { mutableStateOf(false) }
-    // A narrow bar has room for five keys. The page of its last key lists the places with no key.
     val layout = remember(preferences.barLayout) { BarLayout.of(preferences.barLayout) }
     val keys = if (compact) {
         listOf(Place.SESSIONS) + layout.keyed + layout.last
@@ -372,15 +366,12 @@ private fun Home(model: AppModel) {
         listOf(Place.SESSIONS, Place.PROJECTS, Place.DOSI, Place.MACHINES, Place.SETTINGS)
     }
     val rest = if (compact) layout.rest else emptyList()
-    // A place with no key shows on top of the page that lists it, so that Back returns there as from a pushed page,
-    // with the gesture's preview.
     val toList = { show(layout.last) }.takeIf { place !in keys }
     val pages = if (toList != null) stacks[layout.last.ordinal] + stack else stack
     val back = {
         if (stack.size > 1) stack.removeAt(stack.lastIndex) else toList?.invoke()
         Unit
     }
-    // A row of that page. My notes with no key fill the screen over it until Back lowers them.
     val openRest: (Place) -> Unit = {
         if (it == Place.NOTES) stack.add(Destination("notes")) else show(it)
     }
@@ -461,10 +452,8 @@ private fun Home(model: AppModel) {
 
                         "settings" -> SettingsScreen(
                             model,
-                            // Settings also shows under the place in view that it lists, and then has no Back.
                             back = toList.takeIf { place == Place.SETTINGS },
                             narrow = compact,
-                            // Settings with the last key of a narrow bar list the places with no key.
                             rest = rest.takeIf { layout.endsWithSettings }.orEmpty(),
                             count = count,
                             open = openRest,
@@ -478,7 +467,6 @@ private fun Home(model: AppModel) {
 
                         "licenses" -> LicensesScreen(back)
 
-                        // My notes are a place of the bar, or a page over the place in view that Back lowers.
                         "notes" -> NotesScreen(model) {
                             if (stack.size > 1) stack.remove(destination) else show(Place.SESSIONS)
                         }
@@ -522,22 +510,15 @@ private fun Home(model: AppModel) {
         NavigationSuiteType.NavigationRail
     }
     val items = keys.map {
-        // The last key of a narrow bar counts for the places that its page lists.
         val listed = if (compact && it == layout.last) rest + Place.SETTINGS else listOf(it)
         NavigationItem(stringResource(it.title), it.key, listed.distinct().sumOf(count))
     }
     val selection = keys.indexOf(place).takeIf { it >= 0 } ?: keys.lastIndex
     val keyed = place in keys
     val inView = if (keyed) items[selection] else NavigationItem(stringResource(place.title), place.key, count(place))
-    // While a page scrolls down, a narrow bar shrinks to the icon of the place in view. It opens again when the
-    // page scrolls up, at the end of the page, at a touch, and with each new page. On e-paper it stays open, as each
-    // change would redraw the page in a slow panel update.
     val epaper = KodosiTheme.colors.paper
     var shrunk by remember { mutableStateOf(false) }
-    // At the end of a page the bar opens and stays open until the page scrolls up, so that the page's last row is
-    // never under the round key, and the bar does not shrink and open again while the page stays at its end.
     var heldAtEnd by remember { mutableStateOf(false) }
-    // How far the page has scrolled one way since it last turned.
     var run by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(place, stack.size, compact) {
         shrunk = false
@@ -576,8 +557,6 @@ private fun Home(model: AppModel) {
         }
     }
     val resizing = fade<IntSize>()
-    // The keyboard rises over the bar, so a page keeps clear of the keyboard from the top of the bar: the system's bar
-    // and the phone's bar on top of it, which is no height while it is shrunk.
     var barHeight by remember { mutableIntStateOf(0) }
     SharedTransitionLayout {
         Box(Modifier.fillMaxSize()) {
@@ -586,7 +565,6 @@ private fun Home(model: AppModel) {
                 navigationSuite = {
                     if (!fullScreen) {
                         if (compact) {
-                            // The room of the system's bar stays while the bar is shrunk.
                             Column(Modifier.navigationBarsPadding().onSizeChanged { barHeight = it.height }) {
                                 AnimatedVisibility(
                                     !shrunk,
@@ -618,8 +596,6 @@ private fun Home(model: AppModel) {
                                     .add(WindowInsets(bottom = barHeight))
                             ).then(if (epaper) Modifier else Modifier.nestedScroll(shrinking))
                         } else if (fullScreen && destination == "notes") {
-                            // My notes lays its paper under the navigation bar, and keeps its page clear of the bar and of
-                            // the keyboard.
                             Modifier
                         } else {
                             Modifier.navigationBarsPadding().imePadding()
@@ -650,11 +626,8 @@ private fun Home(model: AppModel) {
 
 private val PushShift = 32.dp
 
-// How far a page scrolls one way before the bar shrinks or opens.
 private val ShrinkReach = 24.dp
 
-// Each place has its own root entry, and a place with no key shows on top of the root of the page that lists it, so
-// comparing roots tells a switch of places from a push.
 private fun Scene<*>.root(): Any? = (previousEntries.firstOrNull() ?: entries.firstOrNull())?.contentKey
 
 private fun push(shift: Int, fading: FiniteAnimationSpec<Float>, sliding: FiniteAnimationSpec<IntOffset>) =

@@ -1,6 +1,3 @@
-//! Without the `host` feature, only wire protocol types (`link` and `message`) are compiled
-//! for use by the engine binary.
-
 pub mod link;
 mod message;
 
@@ -69,27 +66,19 @@ mod host {
 
     #[derive(Debug, Clone)]
     pub struct Settings {
-        /// Path to the browser engine (`.app` bundle on macOS, executable otherwise).
         pub engine: PathBuf,
         pub profiles: PathBuf,
-        /// Store cookie/password encryption keys in the OS keychain. Set to `false` for ephemeral
-        /// or test profiles to use a mock key and avoid touching the user's keychain.
         pub system_keychain: bool,
         pub privacy: Privacy,
     }
 
-    /// What Kodosi Browser shares beyond the pages that a person opens, each off until a person
-    /// turns it on.
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
     #[serde(rename_all = "camelCase")]
     pub struct Privacy {
-        /// Chromium sends a signature of each form to Google, which answers what its fields hold.
         pub form_predictions: bool,
-        /// A site inside another site's page gets its own cookies, so it knows the person there.
         pub cross_site_cookies: bool,
     }
 
-    /// Target browser window to open; each `profile` runs in its own engine process.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct Place {
         pub profile: String,
@@ -156,14 +145,10 @@ mod host {
             Ok(engine)
         }
 
-        /// Sets the engine binary path for future launches; running engine processes are unchanged.
         pub fn use_engine(&self, program: PathBuf) {
             *self.program.write().unwrap_or_else(PoisonError::into_inner) = program;
         }
 
-        /// Chromium reads its features only when it starts, so a change stops every engine and
-        /// closes its windows, which then say that they closed for a restart. Opening a window
-        /// waits until the old engine has let go of its profile.
         pub async fn use_privacy(&self, privacy: Privacy) {
             let earlier = std::mem::replace(
                 &mut *self.privacy.write().unwrap_or_else(PoisonError::into_inner),
@@ -185,7 +170,6 @@ mod host {
             engines.clear();
         }
 
-        /// Opens an offscreen host page, injecting `script` to run before page scripts.
         pub async fn host_page(
             &self,
             profile: &str,
@@ -201,8 +185,6 @@ mod host {
             page
         }
 
-        /// Imports browser sign-in cookies into a profile; call only in response to an explicit
-        /// user action.
         pub async fn add_sign_ins(
             &self,
             profile: &str,

@@ -155,7 +155,6 @@ fun ProjectScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    // Keep the row laid out at alpha 0 while loading so the title does not jump.
                     val membersShown by animateFloatAsState(if (members != null) 1f else 0f, fade(), label = "members")
                     Row(
                         Modifier.graphicsLayer { alpha = membersShown },
@@ -401,10 +400,6 @@ private fun ProjectChat(
     reporting?.let { ReportDialog(model, it) { reporting = null } }
 }
 
-/**
- * The members and sessions of the project that a message can mention: a member by name or handle, in the tint of the
- * person or in the accent for the reader, and a session by name, in the tint of its agent.
- */
 private fun mentionTargets(
     members: List<ProjectMember>,
     sessions: List<RuntimeSession>,

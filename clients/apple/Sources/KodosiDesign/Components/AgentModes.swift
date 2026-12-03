@@ -68,7 +68,6 @@ public extension SessionFace {
         }
     }
 
-    /// What shows first of a session whose agent opens in this view.
     func opening(ownChat: Bool) -> String {
         switch (self, ownChat) {
         case (.terminal, true): String(localized: "Its own app runs in the terminal.", bundle: .module)

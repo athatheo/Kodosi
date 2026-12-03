@@ -476,8 +476,6 @@ fn the_codex_conversation_of_a_process_group_is_the_rollout_that_it_wrote_last()
     for (rollout, seconds) in [(&shown, 10), (&helper, 30), (&other, 40)] {
         touch(rollout, seconds);
     }
-    // Concurrent tests fork child processes that inherit the test runner's open FDs until exec,
-    // so hold the rollout files in an isolated process group.
     let mut holder = Command::new("/bin/sh")
         .args([
             "-c",

@@ -129,8 +129,6 @@ impl Agent {
         }
     }
 
-    /// The model and the context window that the agent told its chat it runs, in Kodosi's words.
-    /// Claude Code names its model by its full ID, as `claude-opus-5-5` for `opus`.
     #[cfg(feature = "host")]
     pub(crate) fn running(self, model: &str, context: Option<&str>) -> Option<AgentSettings> {
         let model = match self {
@@ -154,8 +152,6 @@ impl Agent {
         }
     }
 
-    /// The name of the agent's conversation for a session named `name`, within the 100 characters
-    /// that Copilot CLI takes. Copilot CLI also refuses a name with a double quote.
     #[cfg(feature = "host")]
     pub(crate) fn conversation_name(self, name: &str) -> Option<&str> {
         let name = name.trim();
@@ -167,7 +163,6 @@ impl Agent {
         .then_some(name)
     }
 
-    /// The agent's command that names its conversation after its session.
     #[cfg(feature = "host")]
     pub(crate) fn rename_line(self, name: &str) -> Option<String> {
         self.conversation_name(name)
@@ -197,9 +192,6 @@ impl Agent {
             (Self::Antigravity, Permissions::Unrestricted) => {
                 Some(&["--dangerously-skip-permissions"])
             }
-            // Copilot CLI exits at --assisted-approval unless it runs a single prompt with -p, and
-            // no other start option gives its assisted mode; `/permissions assisted` switches a
-            // running Copilot to it.
             (Self::Copilot | Self::Cursor, Permissions::Auto)
             | (Self::Opencode, Permissions::Unrestricted) => None,
         }
@@ -208,7 +200,6 @@ impl Agent {
     #[cfg(feature = "host")]
     pub(crate) const fn output_words(self, output: Output) -> Option<&'static [&'static str]> {
         match (self, output) {
-            // Copilot CLI takes its quiet output only from its saved settings.
             (_, Output::Standard) | (Self::Copilot, Output::Quiet) => Some(&[]),
             (Self::Claude, Output::Quiet) => Some(&["--settings", CLAUDE_QUIET]),
             (Self::Claude, Output::Detailed) => Some(&["--settings", CLAUDE_DETAILED]),
@@ -240,9 +231,7 @@ impl Agent {
         }
     }
 
-    /// Claude Code ranks the `fastMode` of its launch `--settings` above a later `/fast off` and
-    /// reads it again at each model change, which turns fast mode back on. `/fast` keeps its
-    /// `--fast-mode` in step, although `claude --help` does not list it.
+    /// `/fast off` overrides Claude's unlisted `--fast-mode` but not a `fastMode` launch setting.
     #[cfg(feature = "host")]
     pub(crate) const fn fast_words(self, fast: bool) -> Option<&'static [&'static str]> {
         match (self, fast) {
@@ -254,14 +243,11 @@ impl Agent {
         }
     }
 
-    /// Antigravity CLI's terminal app reports to no chat, so its chat has a session of its own
-    /// that `kodosi acp` runs in the terminal, where the chat's link reaches a socket file.
     #[cfg(feature = "host")]
     pub(crate) const fn runs_in_chat(self) -> bool {
         cfg!(unix) && matches!(self, Self::Antigravity)
     }
 
-    /// The agent reports to the chat of its session, so the session can open in that chat.
     #[cfg(feature = "host")]
     pub(crate) const fn has_chat(self) -> bool {
         matches!(self, Self::Claude | Self::Codex | Self::Copilot) || self.runs_in_chat()
@@ -280,8 +266,6 @@ impl Agent {
             .collect()
     }
 
-    /// Antigravity CLI starts in its own default mode, which is auto. Kodosi turns its checks off
-    /// only when a person chooses that.
     #[cfg(feature = "host")]
     pub(crate) fn default_permissions(self) -> Permissions {
         if self == Self::Antigravity {
@@ -374,9 +358,6 @@ impl Agent {
         }
     }
 
-    /// The settings of a running agent as words of its start line, with the changed ones in
-    /// place of what it started with. Without `permissions`, the line leaves the agent's
-    /// permissions to it.
     #[cfg(feature = "host")]
     pub(crate) fn chosen(
         self,
@@ -448,15 +429,6 @@ impl Agent {
         words
     }
 
-    /// Codex works through the server of its terminal, which Kodosi starts with the note, so that
-    /// the terminal's chat follows it. Where the host has no such server, Codex reads Kodosi's
-    /// note only from its command line, and without `--no-daemon` it works in its shared
-    /// background server, which has the variables of whatever started that server. Cursor loads
-    /// a plugin only from its command line. `OpenCode` reads instructions only from its
-    /// configuration, and `OpenCode` 2 reads that in its shared background server unless it runs
-    /// with `--standalone`, so the configuration goes only to the program that Kodosi starts.
-    /// Antigravity CLI discovers plugins only in `~/.gemini/config/plugins/`, so Kodosi mounts
-    /// its plugin there while Kodosi runs and gates its `SessionStart` hook on `KODOSI_SESSION_ID`.
     #[cfg(feature = "host")]
     pub(crate) fn with_context(self, command: &str, notes: &Notes) -> String {
         let shell = &notes.shell;
@@ -471,7 +443,6 @@ impl Agent {
             )),
             Self::Cursor if notes.installed.cursor_plugins => cursor_plugin(&notes.folder)
                 .map(|plugin| format!("{command} --plugin-dir {}", as_shell_word(shell, &plugin))),
-            // Copilot loads the extension of Kodosi's plugin only with its experimental features.
             Self::Copilot => copilot_plugin(&notes.folder).map(|plugin| {
                 format!(
                     "{command} --plugin-dir {} --experimental",
@@ -494,8 +465,6 @@ impl Agent {
         words.unwrap_or_else(|| command.to_owned())
     }
 
-    /// The variable of a running agent that Kodosi reads: its account folder, or the
-    /// configuration that carries Kodosi's note.
     #[cfg(feature = "host")]
     pub(crate) const fn shown_variable(self) -> &'static str {
         match self.home() {
@@ -505,7 +474,6 @@ impl Agent {
         }
     }
 
-    /// Windows shows no arguments, so there no agent counts as started without the note.
     #[cfg(feature = "host")]
     pub(crate) fn started_without_note(
         self,
@@ -593,14 +561,11 @@ pub(crate) const COPILOT_SKILLS: &str = "COPILOT_SKILLS_DIRS";
 pub(crate) const CLAUDE_PLUGINS: &str = "CLAUDE_CODE_PLUGIN_DIRS";
 #[cfg(feature = "host")]
 const OPENCODE_CONFIG: &str = "OPENCODE_CONFIG_CONTENT";
-/// Claude Code shows its focus view only in its fullscreen renderer. `viewMode` comes first,
-/// because a running Claude's output is read from the start of these settings.
+/// A running Claude's output mode is recognized by `--settings` that start with `{"viewMode"`.
 #[cfg(feature = "host")]
 const CLAUDE_QUIET: &str = r#"{"viewMode":"focus","tui":"fullscreen","showThinkingSummaries":false,"spinnerTipsEnabled":false,"showTurnDuration":false,"prefersReducedMotion":true,"feedbackSurveyRate":0,"promptSuggestionEnabled":false}"#;
 #[cfg(feature = "host")]
 const CLAUDE_DETAILED: &str = r#"{"viewMode":"verbose","showThinkingSummaries":true}"#;
-/// Antigravity CLI has no `--mode` for its mode that asks: with `--mode=` it starts in the
-/// account's own default, which is auto where Google offers auto.
 #[cfg(feature = "host")]
 const ANTIGRAVITY_ASK: &str = r#"{"agentMode":""}"#;
 #[cfg(feature = "host")]
@@ -608,7 +573,6 @@ const ANTIGRAVITY_QUIET: &str =
     r#"{"verbosity":"low","showTips":false,"showFeedbackSurvey":false}"#;
 #[cfg(feature = "host")]
 const ANTIGRAVITY_DETAILED: &str = r#"{"verbosity":"high","showThinking":true}"#;
-/// Antigravity CLI sets a terminal title only from a `title` command, which also gets its state.
 #[cfg(feature = "host")]
 pub(super) const ANTIGRAVITY_TITLE: &str =
     r#"{"title":{"command":"kodosi internal-title","type":"command"}}"#;
@@ -628,25 +592,20 @@ const CURSOR_PLUGIN: &str = "cursor";
 const COPILOT_PLUGIN: &str = "copilot";
 #[cfg(feature = "host")]
 const ANTIGRAVITY_PLUGIN: &str = "antigravity";
-/// Copilot names an extension of a plugin by the plugin's name and the extension's folder.
 #[cfg(feature = "host")]
 const COPILOT_EXTENSION: &str = "plugin:kodosi:kodosi";
 #[cfg(feature = "host")]
 const NOTE: &str = "kodosi.md";
 
-/// What the start line of an agent needs to give it Kodosi's note.
 #[cfg(feature = "host")]
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Notes {
     pub(crate) shell: std::path::PathBuf,
     pub(crate) folder: std::path::PathBuf,
     pub(crate) installed: Installed,
-    /// How the address of each terminal's Codex server starts, when the host gives them.
     pub(crate) codex_servers: Option<String>,
 }
 
-/// Read when the host looks for agents. A Cursor CLI from before May 2026 ends at
-/// `--plugin-dir`, and `OpenCode` 1 ends at `--standalone`.
 #[cfg(feature = "host")]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Installed {
@@ -659,11 +618,9 @@ pub(crate) fn notes_folder(data_root: &Path) -> std::path::PathBuf {
     data_root.join("agents")
 }
 
-/// The name of Kodosi's plugin for the agents, which names what it does in a session.
 #[cfg(feature = "host")]
 pub(crate) const PLUGIN_NAME: &str = "kodosi";
 
-/// The module is Claude Code's link to the chat of its terminal.
 #[cfg(feature = "host")]
 const CLAUDE_HOOKS: &str = r#"{
   "modules": ["./link.js"],
@@ -682,7 +639,6 @@ const CLAUDE_HOOKS: &str = r#"{
 }
 "#;
 
-/// Outside a Kodosi terminal, the shell guard answers `{}` without looking up `kodosi` on `PATH`.
 #[cfg(all(feature = "host", unix))]
 const ANTIGRAVITY_HOOKS: &str = r#"{
   "kodosi": {
@@ -696,7 +652,6 @@ const ANTIGRAVITY_HOOKS: &str = r#"{
 }
 "#;
 
-/// Outside a Kodosi terminal, the shell guard answers `{}` without looking up `kodosi` on `PATH`.
 #[cfg(all(feature = "host", not(unix)))]
 const ANTIGRAVITY_HOOKS: &str = r#"{
   "kodosi": {
@@ -847,9 +802,6 @@ fn copilot_plugin(notes: &Path) -> Option<String> {
     plugin.to_str().map(str::to_owned)
 }
 
-/// Copilot launches an extension, which can answer its questions, only after a person allowed it for
-/// a folder or for its repository, and until then asks in its terminal. Kodosi gives that answer in
-/// Copilot's own file for the folder where it starts Copilot, so that the chat works from the start.
 #[cfg(feature = "host")]
 pub(crate) fn allow_copilot_link(home: &Path, folder: &Path) -> std::io::Result<()> {
     const APPROVALS: &str = "permissions-config.json";
@@ -913,7 +865,6 @@ fn read_json(file: &Path) -> Option<serde_json::Value> {
     serde_json::from_slice(&bytes).ok()
 }
 
-/// The title that a person set for Antigravity CLI in its own settings.
 #[cfg(feature = "host")]
 pub(crate) enum OwnTitle {
     Command(String),
@@ -955,8 +906,7 @@ fn managed_antigravity_dir(target: &Path, source: &Path) -> bool {
         .is_ok_and(|owner| owner.trim() == source.to_string_lossy().as_ref())
 }
 
-/// Windows directory symlinks need Developer Mode or elevation, so Kodosi mirrors the plugin
-/// directory and marks it with its source path.
+/// Windows directory symlinks need Developer Mode or elevation.
 #[cfg(all(feature = "host", not(unix)))]
 fn sync_tree(source: &Path, target: &Path, keep_marker: bool) -> std::io::Result<()> {
     for entry in std::fs::read_dir(target)? {
@@ -1133,8 +1083,7 @@ fn cursor_plugin(notes: &Path) -> Option<String> {
     plugin.to_str().map(str::to_owned)
 }
 
-/// Antigravity CLI takes only its last `--settings`, so the settings of its permissions and of its
-/// output go to it as one object.
+/// Antigravity CLI takes only its last `--settings`.
 #[cfg(feature = "host")]
 fn one_settings(words: Vec<String>) -> Vec<String> {
     if words.iter().filter(|word| *word == "--settings").count() < 2 {
@@ -1249,12 +1198,8 @@ pub struct AgentInfo {
     pub default_permissions: Permissions,
     pub default_output: Output,
     pub fast: bool,
-    /// A session of the agent can open in its chat.
     pub chat: bool,
-    /// The agent works in its chat in a conversation of its own, instead of its app in the
-    /// terminal, so the app's verbosity has no effect there.
     pub own_chat: bool,
-    /// Dosi can run on the agent.
     pub dosi: bool,
 }
 
@@ -1333,10 +1278,7 @@ pub struct AgentModel {
     pub id: String,
     pub label: String,
     pub argument: String,
-    /// The efforts that the model takes, by the IDs of the agent's efforts. A model without any
-    /// takes none.
     pub efforts: Vec<String>,
-    /// The context windows that the model can start with, when it has more than one.
     pub contexts: Vec<ModelContext>,
 }
 
@@ -1344,9 +1286,7 @@ pub struct AgentModel {
 #[serde(rename_all = "camelCase")]
 pub struct ModelContext {
     pub id: String,
-    /// The window's size, such as 200K or 1M.
     pub label: String,
-    /// The model costs more with this window than with its usual one.
     pub costs_more: bool,
 }
 
@@ -1370,8 +1310,6 @@ pub struct AgentModelsReply {
 pub struct AgentChoice {
     pub agent: Option<Agent>,
     pub picks: Vec<AgentPick>,
-    /// The person chose whether the agents that have a chat open in it or in their terminal, so
-    /// the apps no longer ask at a start.
     #[serde(default)]
     pub view_chosen: bool,
 }
@@ -1391,7 +1329,6 @@ pub struct AgentPick {
     pub output: Option<Output>,
     #[serde(default)]
     pub fast: bool,
-    /// The agent's sessions open in its chat.
     #[serde(default)]
     pub chat: bool,
 }
@@ -1406,7 +1343,6 @@ pub struct AgentStart {
     pub model: Option<String>,
     #[serde(default)]
     pub effort: Option<String>,
-    /// The model's context window, by an ID of its `contexts`.
     #[serde(default)]
     pub context: Option<String>,
     #[serde(default)]
@@ -1415,7 +1351,6 @@ pub struct AgentStart {
     pub output: Option<Output>,
     #[serde(default)]
     pub fast: Option<bool>,
-    /// The session opens in the agent's chat. It does not change the agent's own choice.
     #[serde(default)]
     pub chat: Option<bool>,
 }
@@ -1423,14 +1358,9 @@ pub struct AgentStart {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum AgentChoiceChange {
-    Tab {
-        agent: Option<Agent>,
-    },
+    Tab { agent: Option<Agent> },
     Pick(AgentPick),
-    /// Every agent that has a chat opens in it, or in its terminal.
-    View {
-        chat: bool,
-    },
+    View { chat: bool },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -1451,11 +1381,8 @@ pub struct AccountUsage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageLimit {
-    /// The length of a rolling window; none for a calendar month.
     pub hours: Option<u32>,
     pub scope: Option<String>,
-    /// The id of the one model whose use the limit counts, or the provider's name of a model
-    /// that the agent does not list; none when the limit counts every model.
     pub model: Option<String>,
     pub used: u8,
     pub level: UsageLevel,
@@ -1548,8 +1475,6 @@ async fn add_account(
         })?
 }
 
-/// Line breaks and tabs go as escapes, because a typed line break ends the command in some
-/// shells and a typed tab completes. cmd cannot pass them, so there they become spaces.
 #[cfg(feature = "host")]
 pub fn quote(shell: &Path, text: &str) -> String {
     let shell = shell_name(shell);
@@ -1597,7 +1522,6 @@ pub(crate) fn quote_part(shell: &str, text: &str) -> String {
         "pwsh" | "powershell" => {
             let mut word = String::from("'");
             for character in text.chars() {
-                // PowerShell also ends a quoted word at the typographic single quotes.
                 if matches!(
                     character,
                     '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}'

@@ -66,12 +66,10 @@ pub enum Op {
         #[serde(default)]
         block: Option<String>,
     },
-    /// Host-only op used when merging external writes.
     ReplaceBlock {
         block: String,
         node: Value,
     },
-    /// Host-only op used when merging external writes.
     InsertBlock {
         #[serde(default)]
         after: Option<String>,
@@ -205,7 +203,6 @@ fn mark_of(name: &str, attrs: Option<&Value>) -> Result<Mark, String> {
     Mark::named(schema(), name, attrs).map_err(|failed| failed.0)
 }
 
-/// Formats have no clock, so tracked changes from ops omit the timestamp.
 fn by(author: &str) -> Value {
     json!({ "author": author, "date": "" })
 }
@@ -316,7 +313,6 @@ fn insert_step(position: usize, node: Node) -> Step {
     }
 }
 
-/// Contiguous text run inside a textblock paired with each UTF-16 code unit's document offset.
 struct Stretch {
     units: Vec<u16>,
     positions: Vec<usize>,
@@ -361,7 +357,6 @@ fn stretches_in(node: &Node, start: usize, out: &mut Vec<Stretch>) {
     }
 }
 
-/// Returns match ranges in reverse document order so edits do not invalidate earlier positions.
 fn find_places(doc: &Node, block: Option<&str>, find: &str) -> Result<Vec<(usize, usize)>, String> {
     let needle: Vec<u16> = find.encode_utf16().collect();
     if needle.is_empty() {
@@ -552,8 +547,6 @@ fn cell_position(
     Ok((position, cell.clone()))
 }
 
-/// When `by` is set, text and paragraph edits become tracked changes; unsupported edits
-/// (formatting, tables) still apply directly.
 fn op_steps(doc: &Node, op: &Op, by: Option<&Value>, taken: usize) -> Result<Vec<Step>, String> {
     match op {
         Op::ReplaceText {
@@ -687,7 +680,6 @@ fn op_steps(doc: &Node, op: &Op, by: Option<&Value>, taken: usize) -> Result<Vec
     }
 }
 
-/// Paragraph attributes tracking insertion or deletion of the paragraph mark itself.
 const ENDS: [&str; 2] = ["inserted", "deleted"];
 
 #[derive(Default)]
@@ -730,8 +722,6 @@ fn is_change(mark: &Mark) -> bool {
     matches!(schema().mark_name(mark.kind()), "insertion" | "deletion")
 }
 
-/// Strips marks from kept changes, deletes discarded text in reverse order, then resolves
-/// discarded paragraph-end changes using mapped positions.
 fn decide_steps(doc: &Node, block: Option<&str>, accept: bool) -> Result<Vec<Step>, String> {
     let mut changes = Changes::default();
     match block {
@@ -800,11 +790,6 @@ fn decide_steps(doc: &Node, block: Option<&str>, accept: bool) -> Result<Vec<Ste
     Ok(steps)
 }
 
-/// Removes the tracked paragraph-end mark at `at`. Drops the paragraph if only opaque inline XML
-/// remains, unless it is the only block; otherwise merges its content into the start of the
-/// following paragraph (preserving that paragraph's style). With no paragraph to merge into, as
-/// for the last block of the body or a cell or one before a table, only clears the tracked-change
-/// attribute.
 fn end_removal(doc: &Node, at: usize, name: &str) -> Result<Vec<Step>, String> {
     let failed = |failed: text::Failed| failed.0;
     let node = doc
@@ -871,8 +856,6 @@ pub(crate) fn to_steps(
     Ok(all)
 }
 
-/// Translates merge ops leniently: edits to blocks deleted concurrently are skipped, and
-/// insertions anchored after a deleted block append to the end.
 pub(crate) fn merge_steps(doc: &Node, ops: &[Op]) -> Result<Vec<Value>, String> {
     let mut doc = doc.clone();
     let mut all = Vec::new();

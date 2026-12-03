@@ -14,8 +14,6 @@
 namespace kodosi {
 class SessionCatalogModel;
 
-// Reassembles sequenced pipe frame chunks; any missing or invalid chunk breaks framing until the
-// pipe reopens.
 class PipeParts {
 public:
     struct Taken {
@@ -30,17 +28,11 @@ public:
 
 private:
     QByteArray m_filling;
-    // Expected sequence number, or -1 when closed.
     qint64 m_next = -1;
 };
 
-// Sends a frame in chunks; callers must serialize sends per pipe so chunks from different frames
-// do not interleave.
 [[nodiscard]] bool sendPipeFrame(CommandDispatcher& commands, const QString& pipe, const QString& frame);
 
-// Manages document pipes for views; the runtime reopens them automatically after disconnects until
-// they are closed. A video pipe's frames and messages go to its sink from the answer to each open
-// until the pipe closes or opens anew.
 class CanvasDocuments final : public QObject {
     Q_OBJECT
 
@@ -63,8 +55,6 @@ signals:
     void opened(const QString& pipe);
     void received(const QString& pipe, const QString& frame);
     void lost(const QString& pipe, const QString& reason);
-    // The pipe never opens again: its terminal is gone, a newer view took it, or it did not open,
-    // for `reason`.
     void closed(const QString& pipe, const QString& reason);
 
 private:

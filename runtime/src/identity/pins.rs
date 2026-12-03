@@ -51,9 +51,6 @@ pub(crate) fn root_of(certificate_body: &[u8]) -> Root {
     root
 }
 
-/// Names the account of a sign-in server whose identity has `root`, for Kodosi Screen. A host of
-/// a stranger can name any server and account id, but not this identity, whose root binds the
-/// devices that may watch.
 #[cfg(feature = "host")]
 pub(crate) fn owner_key(issuer: &str, user_id: &str, root: &Root) -> String {
     let mut hash = Context::new(&SHA256);

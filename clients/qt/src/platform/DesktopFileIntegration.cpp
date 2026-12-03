@@ -43,7 +43,6 @@ void DesktopFileIntegration::setTransientParent(QWindow* window)
 }
 QString DesktopFileIntegration::canonicalLocalPath(const QString& path, bool directoryOnly)
 {
-    // A Windows drive letter parses as a one-letter URL scheme.
     if (path.isEmpty() || path.size() > 4096 || path.contains(QChar::Null) || !QDir::isAbsolutePath(path)
         || QUrl(path).scheme().size() > 1)
         return {};
@@ -241,7 +240,6 @@ void DesktopFileIntegration::copyText(const QString& text)
 bool DesktopFileIntegration::openWebUrl(const QString& value)
 {
     const QUrl url(value, QUrl::StrictMode);
-    // Allow plain HTTP only for a local development sign-in server.
     const bool local = url.scheme() == QStringLiteral("http")
         && (url.host() == QStringLiteral("127.0.0.1") || url.host() == QStringLiteral("localhost")
             || url.host() == QStringLiteral("::1"));

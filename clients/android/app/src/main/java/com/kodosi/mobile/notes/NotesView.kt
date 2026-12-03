@@ -75,7 +75,6 @@ fun NotesScreen(model: AppModel, lower: () -> Unit) {
     }
 }
 
-/** Shows the page over the dimmed app, where it draws its own sheet with its tabs hanging beside it. */
 @Composable
 fun NotesDesk(model: AppModel, lowered: () -> Unit) {
     var lowering by remember { mutableStateOf(false) }
@@ -179,7 +178,6 @@ internal class NotesPage(
     private var shown = false
     private var leaving: Job? = null
 
-    /** Whether the device has a pencil, whose strokes this app draws over the page while the pencil moves. */
     val stylus = InputDevice.getDeviceIds().any {
         InputDevice.getDevice(it)?.supportsSource(InputDevice.SOURCE_STYLUS) ==
             true
@@ -187,12 +185,10 @@ internal class NotesPage(
     var paper = false
     var booxFastPen = false
 
-    /** Where the page lets this app draw the pencil's strokes, while it does. */
     var ink: InkState? = null
         private set
     var layer: InkLayer? = null
 
-    // The page scales its boxes along with its text, which the WebView's own text zoom would not do.
     override fun options() = listOfNotNull(
         "frame: ${JsonPrimitive(frame)}",
         "scale: ${context.resources.configuration.fontScale}",
@@ -227,7 +223,6 @@ internal class NotesPage(
 
     fun penDown(x: Float, y: Float) = call("pen.down(${text(x)}, ${text(y)})")
 
-    /** Hands the page a finished stroke, from pixels of the view in [points] to the page's CSS pixels. */
     fun penUp(number: Int, points: List<PenPoint>, straight: Boolean, scale: Float) {
         val flat = points.joinToString(",") { "${text(it.x / scale)},${text(it.y / scale)},${text(it.p, 3)}" }
         call("pen.up($number, [$flat], $straight)")
@@ -259,16 +254,12 @@ internal class NotesPage(
         call("hide()")
     }
 
-    // The page may be waiting for a reply that was lost. Hiding it makes it send what it still holds, and showing it
-    // again makes it reload the notebook.
     fun renew() {
         if (!shown) return
         call("hide()")
         call("show()")
     }
 
-    // The bridge delivers what the page sends on hiding only after this call returns, in the order the page sent it.
-    // So the page is kept until its own "left" message comes through.
     fun leave() {
         if (closed || leaving != null) return
         lower = {}
@@ -285,7 +276,7 @@ internal class NotesPage(
         }
     }
 
-    // Unsent edits are dropped on purpose: under another account they would be saved to that account's notebook.
+    // Unsent edits are dropped because another account would save them to its own notebook.
     fun abandon() {
         lower()
         close()
@@ -303,11 +294,6 @@ internal class NotesPage(
     }
 }
 
-/**
- * Where the page lets this app draw the pencil's strokes, in CSS pixels of the page, with [scale] pixels of the view
- * to one of them, and with what: [width] in a drawing's units, of [unit] CSS pixels each, and the color with its
- * opacity. Spots in [holes] keep the pencil for the page.
- */
 internal class InkState(
     val areas: List<RectF>,
     val holes: List<RectF>,
@@ -339,6 +325,5 @@ internal class InkState(
     }
 }
 
-// The duration of the fall animation in the page's own styles.
 private const val FALL_MILLIS = 200L
 private const val LEAVE_MILLIS = 2_000L

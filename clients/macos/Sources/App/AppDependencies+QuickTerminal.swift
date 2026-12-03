@@ -39,7 +39,6 @@ extension AppDependencies {
         }
     }
 
-    /// Shows the terminal on the stage and lets go of the terminal that made room for it.
     func stage(_ id: String, inProject projectId: String? = nil) {
         if let leaving = workbench.showSession(id, inProject: projectId) {
             release(leaving)

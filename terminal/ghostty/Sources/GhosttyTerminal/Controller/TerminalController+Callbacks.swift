@@ -83,14 +83,12 @@ private enum TerminalCallbacks {
             .takeUnretainedValue()
         let snapshot = copyTerminalAction(action)
         if Thread.isMainThread, case let .mouseOverLink(url) = snapshot {
-            // Set hoverLink synchronously; tap link lookup reads it right after sendMousePos.
             MainActor.assumeIsolated { bridge.hoverLink = url }
         }
         Task { @MainActor in
             bridge.handleAction(snapshot)
         }
 
-        // Claim openURL actions so Ghostty does not open links itself.
         if case .openURL = snapshot {
             return true
         }

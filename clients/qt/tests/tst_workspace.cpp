@@ -720,7 +720,6 @@ private slots:
         reopened.desktop.setActiveView(kodosi::DesktopStateModel::Settings);
         reopened.workspace.projects().open({});
         QCOMPARE(reopened.desktop.activeView(), kodosi::DesktopStateModel::Settings);
-        // Creating a project switches to Projects; losing device enrollment returns to Sessions.
         reopened.desktop.setActiveView(kodosi::DesktopStateModel::Sessions);
         reopened.workspace.projects().create(QStringLiteral("Launch"));
         const auto createId = reopened.commands.values.last().value(QStringLiteral("requestId")).toString();

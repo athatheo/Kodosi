@@ -994,9 +994,6 @@ fn a_person_or_an_agent_cannot_send_the_pieces_that_only_a_merge_brings() {
     assert!(Docx::sendable(&merge).is_err());
 }
 
-/// Keeps `writable.ts` in sync so the view validates pastes with the same limits and image
-/// signatures as the writer. The view builds from the committed file, so a stale one is
-/// rewritten here and the test fails, so that the same commit includes the fresh one.
 #[test]
 fn the_view_has_what_the_file_takes_from_here() {
     let starts: Vec<&[u8]> = crate::write::PICTURES

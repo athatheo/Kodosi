@@ -1,8 +1,6 @@
 import KodosiBridge
 import SwiftUI
 
-/// What the views of a session's chat need for its pictures: the chat that fetches them, and what
-/// opens one large.
 struct ChatPictureShow: Equatable {
     let chat: SessionChat
     let open: @MainActor (ChatPicture) -> Void
@@ -17,12 +15,8 @@ extension EnvironmentValues {
 }
 
 extension ChatPicture {
-    /// No side of a picture's room is thinner, so that a long picture stays a mark that opens it.
     private static let thinnest: CGFloat = 24
 
-    /// The room that shows the picture whole within `box`, at most at its own size on a screen of
-    /// `scale`, and square while the chat does not know its size. A picture whose bytes the chat never
-    /// got keeps a `tile`.
     func room(within box: CGSize, tile: CGFloat, scale: CGFloat) -> CGSize {
         guard !name.isEmpty else { return CGSize(width: tile, height: tile) }
         guard width > 0, height > 0 else {
@@ -34,8 +28,6 @@ extension ChatPicture {
         return CGSize(width: max((own.width * fit).rounded(), Self.thinnest), height: max((own.height * fit).rounded(), Self.thinnest))
     }
 
-    /// The room of the picture in a row of pictures `tall`: as wide as its shape, but at most a few
-    /// times as wide as tall, and square while the chat does not know its shape.
     func room(tall side: CGFloat) -> CGSize {
         guard !name.isEmpty, width > 0, height > 0 else { return CGSize(width: side, height: side) }
         let wide = (side * CGFloat(width) / CGFloat(height)).rounded()
@@ -43,16 +35,12 @@ extension ChatPicture {
     }
 }
 
-/// A picture of the chat in the room that its place keeps for it: the picture once it came, a quiet
-/// well until then, and the sign of a picture when the chat cannot show it. It comes only when it is
-/// in sight, or nearly, decoded for its room on this screen, and a click opens it large.
 struct ChatPictureThumb: View {
     private struct Wanted: Equatable {
         let name: String
         let scale: CGFloat
     }
 
-    /// The picture that came for a name, or `nil` when it did not come.
     private struct Came {
         let name: String
         let image: CGImage?
@@ -64,18 +52,15 @@ struct ChatPictureThumb: View {
     let picture: ChatPicture
     let size: CGSize
     var radius = Radius.sm
-    /// What the picture shows, which accessibility says in place of "Picture".
     var label = ""
     @State private var came: Came?
     @State private var seen = false
 
-    /// How far beyond the part of the conversation in sight a picture already comes.
     private nonisolated static let ahead: CGFloat = 240
 
     var body: some View {
         let chat = pictures?.chat
         let opens = chat != nil && !picture.name.isEmpty
-        // A view in a list may get another picture in its place, and never shows the one before.
         let came = came?.name == picture.name ? came : nil
         let image = came?.image ?? chat?.keptPicture(picture, small: true)
         Group {
@@ -99,7 +84,6 @@ struct ChatPictureThumb: View {
                 self.came = nil
             }
         }
-        // A picture waits for the chat's pipe, rather than failing while the pipe comes back.
         .task(id: opens && seen && chat?.linked == true ? Wanted(name: picture.name, scale: scale) : nil) {
             guard let chat, opens, seen else { return }
             let pixels = CGSize(width: size.width * scale, height: size.height * scale)
@@ -113,7 +97,6 @@ struct ChatPictureThumb: View {
         label.isEmpty ? Text("Picture", bundle: .module) : Text(verbatim: label)
     }
 
-    /// The picture fills its room, which keeps the room's shape and gives way to a narrower place.
     private func tile(_ image: CGImage?, sign: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return WellBackground(shape: shape)
@@ -137,7 +120,6 @@ struct ChatPictureThumb: View {
     }
 }
 
-/// The sign of a picture, in the place of one that the chat cannot show.
 struct ChatPictureSign: View {
     @Environment(\.theme) private var theme
     let side: CGFloat
@@ -148,7 +130,6 @@ struct ChatPictureSign: View {
     }
 }
 
-/// The pictures that came with a person's words: one whole, several as square tiles.
 struct MessagePictures: View {
     @Environment(\.displayScale) private var scale
     let pictures: [ChatPicture]
@@ -169,7 +150,6 @@ struct MessagePictures: View {
     }
 }
 
-/// The pictures that a step gave the agent, small, once a person opened the step.
 struct ChatStepPictures: View {
     let pictures: [ChatPicture]
 
@@ -184,8 +164,6 @@ struct ChatStepPictures: View {
     }
 }
 
-/// Pictures that the agent made or showed for the people of the chat, with what it said that they
-/// show as a quiet caption under them.
 struct ChatShownPictures: View {
     @Environment(\.theme) private var theme
     @Environment(\.displayScale) private var scale
@@ -204,7 +182,6 @@ struct ChatShownPictures: View {
                 }
             }
             if !text.isEmpty {
-                // Each picture says these words to accessibility already.
                 Text(verbatim: text).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                     .lineLimit(4).textSelection(.enabled).accessibilityHidden(true)
             }

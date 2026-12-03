@@ -1,31 +1,16 @@
-// Claude Code hooks bridge to the local Kodosi host. Hooks forward session
-// events, relay permission answers, and submit prompts/stops without injecting
-// keystrokes, passing all events through unchanged (no-op when disconnected).
-//
-// Do not hook `tool.call` or `tool.run`: Claude Code disables backgrounding
-// and live output streaming for any tool with those hooks registered.
+// Claude Code turns off backgrounding and live output for tools with tool.call or tool.run hooks.
 
 const VERSION = 1
-// Long-poll requests normally block on the host for several seconds; three
-// consecutive empty responses returning faster than QUICK_MS indicate a dead connection.
 const QUICK_MS = 200
 const FAILURES = 3
-// The messages of the conversation that a chat gets when it links: enough to fill the window of
-// items that the chat keeps, also after a restart of Kodosi or of Claude Code.
 const HISTORY = 1000
 const HISTORY_PART = 20
 const ASKED = 64
 const COMMAND_WORDS = 160
-// A command that Claude Code shows in its own view of the terminal ends only when a person closes the view
-// there.
 const SHOWN_MS = 1500
-// Claude Code ends the run of these commands while their picker stays open in the terminal.
 const PICKERS = new Set(['rewind'])
-// Keep batches under the host's 8 MiB limit (each UTF-16 code unit in JS
-// string length can expand to up to 3 UTF-8 bytes).
+// A UTF-16 unit can take 3 UTF-8 bytes, so this keeps a batch under the host's 8 MiB limit.
 const MOST_BATCH = 2 * 1024 * 1024
-// The base64 of one picture that goes to Kodosi, and of the pictures of one row together, which
-// stays under the host's limit of a request; the history's pictures, newest first.
 const MOST_PICTURE = 4 * 1024 * 1024
 const MOST_ROW_PICTURES = 6 * 1024 * 1024
 const MOST_HISTORY_PICTURES = 32 * 1024 * 1024
@@ -44,16 +29,10 @@ let greeting = false
 let failures = 0
 let batch = 0
 let asks = 0
-// Track whether `bypassPermissions` was ever active: Claude Code only offers
-// to skip permission checks after plan mode in sessions that had bypass on.
 let mode = ''
 let bypass = false
-// The person's prompts in the conversation. A rewind takes the conversation back to an earlier prompt.
 let turns = 0
-// The command of the chat whose picker can still be open in the terminal.
 let picking = 0
-// The model that a person chose in Kodosi. Claude Code asks before it leaves a warm cache, in its
-// terminal, where a person of the chat does not see the question.
 let chosen = ''
 
 function post($, path, body) {
@@ -65,8 +44,6 @@ function post($, path, body) {
   })
 }
 
-// Turn completion can abort an in-flight HTTP request, so failed batches retry
-// with the same sequence number; the host deduplicates by batch number.
 function flush($) {
   if (sending) return
   if (pending.length === 0 || !socket) {
@@ -136,7 +113,6 @@ async function modesOff($) {
   }
 }
 
-// The count of the person's prompts in the conversation as Claude Code has it now.
 async function prompts($) {
   try {
     return await $.session.turns()
@@ -145,7 +121,6 @@ async function prompts($) {
   }
 }
 
-// The slash commands of the session, in the order of Claude Code's own menu.
 async function slashCommands($) {
   try {
     return (await $.command.list())
@@ -156,15 +131,11 @@ async function slashCommands($) {
   }
 }
 
-// Claude Code names its module call before the reason of a refusal, as in "kodosi: $.command.run: no command
-// named /x in this session".
 function reason(error) {
   const words = String(error && error.message ? error.message : error).replace(/^[\w-]+: \$\.[\w.]+: /, '')
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-// Wait until all queued events are flushed so subsequent requests (like /v1/ask)
-// refer to state the host has already received.
 function settled($) {
   if (!sending && pending.length === 0) return Promise.resolve()
   return new Promise(resolve => {
@@ -173,7 +144,6 @@ function settled($) {
   })
 }
 
-// Bound tool inputs/outputs, which can be megabytes.
 function brief(value, depth) {
   if (typeof value === 'string') return value.length > 8000 ? value.slice(0, 4000) + '\n…\n' + value.slice(-3600) : value
   if (value === null || typeof value !== 'object' || depth > 6) return value
@@ -198,7 +168,6 @@ function blocks(content, left = { pictures: MOST_ROW_PICTURES }) {
   })
 }
 
-// The base64 of a picture that a block holds, while the row has room for it.
 function picture(source, left) {
   const data = source && source.type === 'base64' ? source.data : undefined
   if (typeof data !== 'string' || data.length > MOST_PICTURE || data.length > left.pictures) return undefined
@@ -206,15 +175,12 @@ function picture(source, left) {
   return data
 }
 
-// A tool's response without the bytes of the picture that Read gives Claude, which the row of the
-// tool's result carries.
 function unpictured(response) {
   if (!response || response.type !== 'image' || !response.file) return response
   const { base64, ...file } = response.file
   return { ...response, file }
 }
 
-// The pictures that a tool's result gave Claude: the file that Read gives, or an MCP tool's images.
 function resultPictures(result, left) {
   return (Array.isArray(result) ? result : [result])
     .filter(image => image && image.type === 'image')
@@ -253,8 +219,6 @@ function earlier(rows) {
   return out
 }
 
-// Buffer live events in `early` while gathering session state so `hello` and
-// `history` always arrive at the host first (host deduplicates rows by id).
 async function hello($, rewound) {
   greeting = true
   const facts = { agent: 'claude', rewound: rewound || undefined }
@@ -275,15 +239,12 @@ async function hello($, rewound) {
     read = false
   }
   greeting = false
-  // A module that can no longer read its session, as at the end of Claude Code or after a reload of
-  // its plugins, counts no prompts, and that is no rewind.
   if (read || !rewound) {
     if (picking) tell($, 'did', { n: picking })
     picking = 0
     facts.mode = mode || undefined
     facts.bypass = bypass
     tell($, 'hello', facts)
-    // Each part of the history stays within a batch, apart from one row that is larger alone.
     let part = []
     let size = 0
     for (const row of rows) {
@@ -302,9 +263,6 @@ async function hello($, rewound) {
   flush($)
 }
 
-// Aborting a turn lets running commands continue in the background. Poll for
-// `backgroundedByTurnAbort` records from PostToolUse and stop each via TaskStop.
-// The next turn can start meanwhile, and its commands are not stopped.
 async function stop($) {
   if (!turn || stopping) return
   stopping = true
@@ -332,8 +290,6 @@ async function stop($) {
   moved.length = 0
 }
 
-// Claude Code refuses a module that reads a call of $ as a value, so only a call can tell whether
-// this Claude Code has its settings for a module.
 async function offersSettings($) {
   try {
     await $.config.list()
@@ -343,7 +299,6 @@ async function offersSettings($) {
   }
 }
 
-// The settings of Claude Code's /config view, which Claude Code checks and saves itself.
 async function settings($) {
   let rows = []
   try {
@@ -370,9 +325,6 @@ async function set($, command) {
   settings($)
 }
 
-// A message goes in as the person's own words, and one that starts with a slash runs that command, as in the
-// terminal. Claude Code starts its turn when the session is idle. A change of the model, the effort or fast
-// mode from Kodosi's own controls runs as its command.
 function run($, command) {
   if (command.do === 'stop') stop($)
   if (command.do === 'settings') settings($)
@@ -447,7 +399,6 @@ export function register(on) {
     return started
   })
 
-  // /clear and /resume switch conversations in-place without firing session.start.
   on('session.end', async ($, e, next) => {
     tell($, 'end', { reason: e.reason })
     const ended = await next(e)
@@ -491,14 +442,12 @@ export function register(on) {
     return next(e)
   })
 
-  // A rewind puts the prompt it went back to in the prompt box again.
   on('prompt.change', async ($, e, next) => {
     const changed = await next(e)
     if (socket && !greeting && (await prompts($)) < turns) hello($, true)
     return changed
   })
 
-  // Subagent activity is rendered from session.append rows; only stream the main thread.
   on('turn.step', async function* ($, e, next) {
     if (!socket || e.agentId) return yield* next(e)
     tell($, 'step', { model: e.model, effort: e.effort })
@@ -526,7 +475,7 @@ export function register(on) {
     return next(e)
   })
 
-  // PermissionRequest omits tool_use_id, so cache it from the preceding tool.check.
+  // PermissionRequest omits tool_use_id, so tool.check records it for the request that follows.
   on('tool.check', async ($, e, next) => {
     const decided = await next(e)
     if (socket && decided && decided.decision === 'ask' && e.tool_use_id) {
@@ -536,8 +485,6 @@ export function register(on) {
     return decided
   })
 
-  // Claude Code shows the same prompt in the terminal concurrently; either side
-  // can answer first, and the host closes the /v1/ask wait once the question is gone.
   on('classic.PermissionRequest', async ($, e, next) => {
     if (!socket) return next(e)
     asks += 1
@@ -566,9 +513,7 @@ export function register(on) {
     return next(e)
   })
 
-  // `telemetry.log` is the only hook that reports permission decisions and mode
-  // changes; only the tool call, the decision and the modes are forwarded, nothing
-  // about the person or the account.
+  // Telemetry alone reports decisions and mode changes, and its other fields identify the user.
   on('telemetry.log', { to: 'collector' }, async ($, e, next) => {
     if (e.event === 'tool_decision' && e.attributes) {
       tell($, 'decided', {
@@ -614,7 +559,6 @@ export function register(on) {
     return next(e)
   })
 
-  // A helper compacts its own conversation too, and the chat shows the main one.
   on('classic.PreCompact', async ($, e, next) => {
     if (!e.agent_id) tell($, 'compact', { phase: 'start' })
     return next(e)

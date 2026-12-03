@@ -15,8 +15,6 @@ public final class DosiPlace {
     let canSend: () -> Bool
     let openSettings: (() -> Void)?
 
-    /// `terminal` and `project` resolve what Dosi names. `sessions` and `projects` should preserve
-    /// their display order. When `openSettings` is `nil`, sign-in notices omit the settings button.
     public init(
         dosi: DosiStore,
         terminal: @escaping (String) -> RuntimeSession?,

@@ -12,7 +12,6 @@ ColumnLayout {
     readonly property var ownedProjects: Models.Projects.projects
         .filter(project => project.ownerUserId === Models.Account.userId)
         .map(project => project.name)
-    // What the system lets Kodosi do may change while the person is in its settings.
     readonly property bool windowActive: Window.active
 
     spacing: 18
@@ -293,8 +292,6 @@ ColumnLayout {
             }
         }
     }
-    // This computer's screen on the canvas of its terminals, for its owner's other devices. Only the
-    // person here turns it on, and turning it on asks the system for what it needs.
     ListGroup {
         id: screenGroup
 

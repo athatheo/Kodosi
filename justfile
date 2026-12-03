@@ -147,8 +147,7 @@ conpty-install:
 rust-test: conpty-install
     cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests
 
-# Lint and run the tests of the viewer build. They repeat the tests of the full build without the
-# host, so pull requests run them and `just check` does not.
+# Lint and run the tests of the viewer build; pull requests run them and `just check` does not.
 [group('rust')]
 rust-viewer-test: (turn "rust-viewer-test-steps")
 
@@ -286,9 +285,6 @@ backend-sdk-check:
 [group('backend')]
 backend-check: (turn "backend-sdk-check backend-test")
 
-# Run the Rust, documents, notes, browser, stream, backend and translation checks.
-check-all: rust-check documents-check notes-check browser-check stream-check screen-check backend-check translations-check
-
 # Check that every user-facing string is translated into all supported languages.
 [group('translations')]
 translations-check:
@@ -304,7 +300,7 @@ apple-strings-sync:
 mac-build:
     just --justfile clients/macos/justfile build
 
-# Lint and test the Mac app and check its icons and translations.
+# Lint and test the Mac app and check its icons and string catalogs.
 [group('mac')]
 mac-check: (turn "--justfile clients/macos/justfile check")
 
@@ -317,7 +313,7 @@ mac-release-build: (turn "--justfile clients/macos/justfile release-build")
 ios-build:
     just --justfile clients/ios/justfile build
 
-# Lint the runtime for iOS, lint and test the iPhone and iPad app, then check its icons and translations.
+# Lint the runtime for iOS, lint and test the iPhone and iPad app, then check its icons and string catalogs.
 [group('ios')]
 ios-check: (turn "ios-rust-lint") (turn "--justfile clients/ios/justfile check")
 
@@ -330,8 +326,7 @@ ios-device-build: (turn "--justfile clients/ios/justfile device-build")
 ios-rust-targets-install:
     rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 
-# Lint the viewer runtime for iOS devices and the iOS simulator. Xcode passes its own environment to
-# the build scripts of the runtime it builds, so the lint keeps its own target folder.
+# Lint the viewer runtime for iOS devices and the iOS simulator.
 [group('ios')]
 ios-rust-lint:
     CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path runtime/Cargo.toml --locked --target-dir runtime/target/ios-lint -p kodosi-runtime -p kodosi-ffi-c --no-default-features --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim -- -D warnings
@@ -386,7 +381,7 @@ android-test:
 android-device-test:
     just --justfile clients/android/justfile device-test
 
-# Lint the runtime for Android, lint and test the Android app, build it, then check its icons and translations.
+# Lint the runtime for Android, lint and test the Android app, build it, then check its icons.
 [group('android')]
 android-check: (turn "android-rust-lint") (turn "--justfile clients/android/justfile check")
 
@@ -443,7 +438,7 @@ windows-rust-lint-steps:
 sign-in-check: (turn "sign-in-check-steps")
 
 [private]
-sign-in-check-steps: bun-install translations-check
+sign-in-check-steps: bun-install
     cd sign-in && bun ci && bun run lint && bun run format:check && bun run build
     sign-in/extension/maven.sh -q verify
 

@@ -5,7 +5,6 @@
 namespace kodosi {
 class CanvasModel;
 
-// Serves published canvas images via image://canvas/item/<id>.
 class CanvasImages final : public QQuickImageProvider {
 public:
     explicit CanvasImages(CanvasModel& canvas);

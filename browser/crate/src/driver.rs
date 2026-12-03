@@ -1,6 +1,3 @@
-//! Scopes a CDP driver connection to a single window's tabs within the shared browser process,
-//! intercepting or rejecting browser-wide commands.
-
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet, VecDeque},
@@ -22,15 +19,12 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::{engine::Engine, link::ToEngine, socket};
 
-/// Active drivers hold one connection, so excess ones are stale and evicted oldest-first.
 const MOST_DRIVERS: usize = 8;
 const MOST_OPENING: usize = 8;
 const MOST_ASKED: usize = 1024;
 const MOST_HELD: usize = 256;
 const HOLD_LIMIT: Duration = Duration::from_secs(5);
 const BLANK: &str = "about:blank";
-/// Intercepted and acknowledged locally: CEF's browser-wide auto-attach pauses popup pages
-/// (so the host attaches per tab), and download routing is managed centrally across windows.
 const ANSWERED: [&str; 2] = ["Target.setAutoAttach", "Browser.setDownloadBehavior"];
 const REFUSED: [&str; 6] = [
     "Browser.close",
@@ -43,8 +37,7 @@ const REFUSED: [&str; 6] = [
 
 const PATH: &str = "/devtools/browser";
 
-/// The token is sent via the `Authorization` header rather than the URL because drivers
-/// commonly log the WebSocket address.
+/// The token travels in the `Authorization` header because drivers often log URLs.
 #[derive(Clone)]
 pub struct Driver {
     address: String,
@@ -56,14 +49,11 @@ impl Driver {
         &self.address
     }
 
-    /// Full `Authorization` header value (`Bearer ...`) for the WebSocket handshake.
     pub fn authorization(&self) -> &str {
         &self.authorization
     }
 }
 
-/// Accepts only drivers that present the token, so a web page that finds the driver port gets
-/// nothing from it.
 pub(crate) struct Listener {
     tcp: TcpListener,
     driver: Driver,
@@ -245,7 +235,6 @@ enum Tell {
 enum Whose {
     Ours,
     Theirs,
-    /// Not yet assigned to a window by the engine, or not a tab.
     Unknown,
 }
 
@@ -281,13 +270,10 @@ struct Head<'a> {
 
 struct View {
     window: i64,
-    /// Tabs opened by this driver before the engine reports their window.
     opened: HashSet<String>,
-    /// Targets already announced to the driver.
     told: HashSet<String>,
     sessions: HashMap<String, String>,
     asked: HashMap<u64, Asked>,
-    /// Target events buffered in order until the engine assigns their window.
     held: VecDeque<Held>,
 }
 
@@ -303,8 +289,6 @@ impl View {
         }
     }
 
-    /// Checks `sessions` as well as `place` so child frames and workers attached under a tab's
-    /// session are recognized even though the engine only maps top-level tabs.
     fn whose(&self, target: &str, place: impl Fn(&str) -> Option<i64>) -> Whose {
         if self.opened.contains(target) || self.sessions.values().any(|own| own == target) {
             return Whose::Ours;
@@ -526,7 +510,6 @@ impl View {
         }
     }
 
-    /// Places the active tab first because CDP drivers pick the first page on startup.
     fn targets(
         &mut self,
         text: &str,

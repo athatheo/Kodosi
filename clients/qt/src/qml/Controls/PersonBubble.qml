@@ -8,7 +8,6 @@ Item {
     id: root
 
     property string text: ""
-    // The words as Mentions.said reads them, with the targets that they can mention.
     property var parts: Mentions.said(root.text, [])
     property var handoff: null
     property var pictures: []
@@ -16,7 +15,6 @@ Item {
     property Models.SessionChat chat: null
     property Look look: KodosiTheme.look
     readonly property real widest: Math.max(0, width - 56 - 24)
-    // Where the bubble starts, for a key that stands in the free room before it.
     readonly property real bubbleStart: bubble.x
 
     signal linkActivated(string link)

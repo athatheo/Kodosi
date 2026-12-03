@@ -1,8 +1,6 @@
 import KodosiBridge
 import SwiftUI
 
-/// A person's words as the runtime reads them for every app, with each person and session that
-/// they mention as a chip in its tint.
 public struct ProjectMessageText: View {
     @Environment(\.theme) private var theme
     let text: String
@@ -13,8 +11,6 @@ public struct ProjectMessageText: View {
         self.targets = targets
     }
 
-    /// The words of a person's message without the signs of their Markdown, as a preview of the
-    /// message shows them.
     @MainActor
     public static func plain(_ text: String) -> String {
         PersonWords.runs(of: text).plain
@@ -47,7 +43,6 @@ public struct ProjectMessageText: View {
         return joined(parts[...])
     }
 
-    /// Joins the parts in halves, so that words with many mentions nest a few texts deep.
     private func joined(_ parts: ArraySlice<Text>) -> Text {
         guard parts.count > 1 else { return parts.first ?? Text(verbatim: "") }
         let middle = parts.startIndex + parts.count / 2
@@ -79,10 +74,6 @@ public struct ProjectMessageText: View {
     }
 }
 
-/// The runs of the words that people write, read once for each text and the names that it can
-/// mention, and not each time that a view draws them. As in every app, the readings that it keeps
-/// cost at most `room`: a reading costs the length of its text and names and `run` for each run,
-/// which also bounds the memory of hostile words that read as many runs.
 @MainActor
 enum PersonWords {
     private struct Words: Hashable {

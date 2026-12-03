@@ -3,14 +3,10 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-/// This Mac's screen on the canvas of its terminals, for its owner's other devices. Kodosi Screen
-/// records and controls it with permissions of its own, which the programs in the terminals do
-/// not get.
 struct ScreenSharingGroup: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @State private var sharing: ScreenSharing?
-    /// Where the switch went, while this Mac answers, which waits for Kodosi Screen to start.
     @State private var turning: Bool?
     @State private var problem: String?
 
@@ -84,7 +80,6 @@ private struct ScreenGrantRow: View {
     let use: String
     let symbol: KodosiIcon
     let tint: Color
-    /// `nil` while Kodosi Screen has not said.
     let granted: Bool?
     let identifier: String
 

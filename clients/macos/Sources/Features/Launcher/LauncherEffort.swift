@@ -120,7 +120,6 @@ struct ContextMeter: View {
     }
 }
 
-/// A nil option is Auto, which leaves the choice to the model.
 private struct MeterSegment<Content: View>: View {
     @Environment(\.theme) private var theme
     let option: String?

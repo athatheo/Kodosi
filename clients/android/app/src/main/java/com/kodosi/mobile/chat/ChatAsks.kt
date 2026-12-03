@@ -128,7 +128,6 @@ internal fun ChatAskCard(chat: SessionChat, view: ChatView, ask: ChatAsk, agent:
 private val KeepsBody = 48.dp
 private val BodyMost = 320.dp
 
-// Show the full command in the body if truncated or long so the user sees everything they approve.
 private fun whole(tool: ChatTool): String? =
     (tool.detail as? ChatToolDetail.Command)?.command?.takeIf { it != tool.target || it.length > 96 }
 
@@ -481,8 +480,6 @@ private fun CheckCircle(on: Boolean) {
     }
 }
 
-// Keeps header and action buttons visible when vertical space is tight (e.g. keyboard open),
-// dropping the body if less than keepsBody remains.
 @Composable
 private fun AskLayout(
     header: @Composable () -> Unit,

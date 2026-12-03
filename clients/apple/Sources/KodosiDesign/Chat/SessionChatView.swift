@@ -2,18 +2,6 @@ import KodosiBridge
 import KodosiLinks
 import SwiftUI
 
-/// Rows keep the name of the agent that wrote them after the agent ends; until the agent reports,
-/// `agent` (the terminal's program) names them. Pass the signed-in user ID as `me` so messages
-/// from other participants display their names. `modelKey` builds the control that changes the
-/// agent's model and effort, which `/model` also opens. `showTerminal` shows the terminal's screen
-/// in place of the chat. Links open by the same rules as links in the terminal, and
-/// `otherComputer` names the computer of a session that is not on this device, where its files
-/// are. A link to what the session's `canvas` shows opens there instead, with `openCanvas`, and so
-/// does the name of a file that the canvas shows. `names`, such as the session's and its project's, help talking spell them right.
-/// `goOn` lets an agent that a restart stopped in the middle of a task go on. `openSession` opens
-/// the session of an agent that a message names. `keys` counts the times that a person picked the
-/// session while its chat may take the keyboard: the message field takes the keyboard at each new
-/// count, while the chat takes messages.
 public struct SessionChatView<ModelKey: View>: View {
     @Environment(\.theme) private var theme
     let chat: SessionChat
@@ -31,8 +19,6 @@ public struct SessionChatView<ModelKey: View>: View {
     @FocusState private var focused: Bool
     @State private var sent = 0
     @State private var opened: ChatPictureOpening?
-    /// The message field had the keyboard when a picture opened large, and gets it back once the
-    /// picture closes.
     @State private var refocus = false
 
     public init(
@@ -98,7 +84,6 @@ public struct SessionChatView<ModelKey: View>: View {
         .accessibilityIdentifier("chat")
     }
 
-    /// Opens a picture large. The viewer brings its own motion, so the presentation has none.
     private func openPicture(_ picture: ChatPicture) {
         guard opened == nil, !picture.name.isEmpty else { return }
         refocus = focused
@@ -109,13 +94,11 @@ public struct SessionChatView<ModelKey: View>: View {
     private func closePicture() {
         withTransaction(\.disablesAnimations, true) { opened = nil }
         if refocus {
-            // The field takes the keyboard once the window no longer lies under the viewer.
             Task { focused = true }
         }
     }
 }
 
-/// The two ways to bring the agent of another terminal into a chat.
 public enum ChatSymbol {
     public static let mention = KodosiIcon.at
     public static let handOff = KodosiIcon.turn

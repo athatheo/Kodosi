@@ -313,7 +313,6 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                             }
                             if (agent != null) {
                                 item {
-                                    // All terminals on a host share that host's theme.
                                     val known = catalog.sessions.firstOrNull { it.hostDeviceId == chosen.deviceId }
                                     FirstPrompt(prompt, !busy, shownLook(known?.look ?: TerminalLook.DARK))
                                 }
@@ -697,7 +696,6 @@ internal fun usageWindow(hours: Int?, scope: String?): String {
     }
 }
 
-/** The window of a limit in one short word, such as 5h or week. */
 @Composable
 internal fun shortUsageWindow(hours: Int?, scope: String?): String = when {
     scope != null -> scope

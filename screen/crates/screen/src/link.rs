@@ -1,9 +1,3 @@
-//! Messages between the host and the "Kodosi Screen" helper over a local socket.
-//!
-//! Each message is a 4-byte big-endian length, then a tag byte: a JSON control message, or an
-//! encoded frame with a 10-byte header (flags, codec, mark), then the region it shows as four
-//! 32-bit floats when its flags say so, then its Annex B data.
-
 use std::io;
 
 use bytes::{BufMut, Bytes, BytesMut};
@@ -11,11 +5,8 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use stream::{Codec, Encoded, Format, FrameKind, Pace, Region, viewer::Input};
 use tokio::io::{AsyncRead, AsyncReadExt as _};
 
-/// The helper ships inside the same app as the host, so both sides must match.
 pub const VERSION: u32 = 6;
-/// The largest message either side takes.
 const MOST_MESSAGE: usize = 16 * 1024 * 1024;
-/// The most clipboard text that goes between a viewer and the computer.
 pub const MOST_CLIPBOARD: usize = 1024 * 1024;
 const JSON: u8 = 0;
 const FRAME: u8 = 1;
@@ -33,9 +24,6 @@ const REGION: u8 = 8;
     rename_all_fields = "camelCase"
 )]
 pub enum ToHelper {
-    /// Starts or changes the capture: `region` of `source` in its points, scaled to
-    /// `width` × `height` pixels. `size` is the source's size in points that the helper told
-    /// last, which the region and the pixels fit.
     Capture {
         source: Source,
         size: (f64, f64),
@@ -58,39 +46,27 @@ pub enum ToHelper {
     Pace {
         pace: Pace,
     },
-    /// Pointer coordinates are in the shown source's points.
     Input {
         input: Input,
     },
-    /// What the computer shows while people watch, or `None` once nobody does.
     Notice {
         notice: Option<Notice>,
     },
-    /// Asks the system for what the helper may not do yet, which may show the person at the
-    /// computer its prompts.
     Ask,
-    /// Puts a viewer's text on the computer's clipboard, before the viewer pastes it.
     Clipboard {
         text: String,
     },
-    /// The account that the host serves, as a key that names it, right after the hello. A helper
-    /// that guards the computer serves nothing until the person at it allowed that account.
     Owner {
         key: String,
     },
-    /// The person at the computer turns the sharing on: the helper asks them in these words,
-    /// unless they allowed the account before. A helper that guards the computer asks only with
-    /// the vouch of Kodosi's app that came with the click, from `handover::vouch`.
     Allow {
         question: Question,
         vouch: Option<String>,
     },
-    /// The sharing went off, so the helper forgets every account that the person allowed.
     Forget,
     Quit,
 }
 
-/// What the helper asks the person at the computer, in the language of its owner.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Question {
@@ -100,13 +76,10 @@ pub struct Question {
     pub refuse: String,
 }
 
-/// The notice on the computer, in the language of its owner.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Notice {
-    /// Who watches, as a sentence.
     pub watching: String,
-    /// The label of the button that ends the sharing.
     pub stop: String,
 }
 
@@ -117,12 +90,10 @@ pub struct Notice {
     rename_all_fields = "camelCase"
 )]
 pub enum FromHelper {
-    /// The helper's first message, unless it cannot serve and says why with `Failed`.
     Hello {
         token: String,
         version: u32,
         encodable: Vec<Codec>,
-        /// The largest picture, long side by short side, that the helper encodes in real time.
         largest: (u32, u32),
         access: Access,
         away: Option<Away>,
@@ -133,53 +104,40 @@ pub enum FromHelper {
     Access {
         access: Access,
     },
-    /// Why nobody can see the screen now, or `None` once it shows again.
     Away {
         away: Option<Away>,
     },
-    /// Where the pointer is in the shown source's points, or `None` when it is elsewhere.
     Pointer {
         pointer: Option<Pointer>,
     },
-    /// A pointer image that `Pointer` refers to by `id`, sent once.
     Shape {
         shape: Shape,
     },
-    /// Text copied on the computer while it is captured.
     Copied {
         text: String,
     },
-    /// The person at the computer stopped the sharing.
     Stopped,
     Failed {
         problem: String,
     },
-    /// Nothing on the computer can say who watches: its desktop shows no tray and no
-    /// notifications.
     Unnoticed,
-    /// Whether the person at the computer allowed the account of `ToHelper::Owner` before.
     Owner {
         allowed: bool,
     },
-    /// The answer to one `ToHelper::Allow`, and why it is no when the person did not say no.
     Allowed {
         allowed: bool,
         problem: Option<String>,
     },
 }
 
-/// Why the screen shows nothing for a while, which ends by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Away {
     Locked,
-    /// The display sleeps and does not wake, as when a laptop's lid is closed.
     Asleep,
-    /// Someone else's account is on the computer's display.
     AnotherAccount,
 }
 
-/// What the system lets the helper do.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Access {
@@ -190,13 +148,11 @@ pub struct Access {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Sources {
-    /// The main display comes first.
     pub displays: Vec<Display>,
     pub windows: Vec<Window>,
 }
 
 impl Sources {
-    /// The size in points and the pixels per point of a source.
     pub fn size(&self, source: Source) -> Option<(f64, f64, f64)> {
         match source {
             Source::Display { id } => self
@@ -254,12 +210,10 @@ pub struct Pointer {
     pub shape: u64,
 }
 
-/// A pointer image with its hotspot, both in points.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Shape {
     pub id: u64,
-    /// Base64 PNG.
     pub png: String,
     pub x: f64,
     pub y: f64,
@@ -315,7 +269,6 @@ pub fn frame(picture: &Encoded) -> Bytes {
     message.freeze()
 }
 
-/// Reads the next message, or `None` once the other side closed the socket.
 pub async fn read<T: DeserializeOwned>(
     from: &mut (impl AsyncRead + Unpin),
 ) -> io::Result<Option<Message<T>>> {

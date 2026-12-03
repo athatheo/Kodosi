@@ -21,22 +21,17 @@ const RECEIVING_BYTES: usize = 16 * 1024 * 1024;
 const ACK_AFTER: Duration = Duration::from_millis(200);
 const ACK_COUNT: u64 = 32;
 const STALL: Duration = Duration::from_secs(3);
-/// Delay before flagging unacknowledged traffic as late (about when typing lag is noticed).
 const LATE: Duration = Duration::from_secs(1);
 const RESUME_WAIT: Duration = Duration::from_secs(10);
 const ANSWER_WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Path {
-    /// Frames ride the server's pipe.
     Relay,
-    /// Frames ride a QUIC lane straight between the two devices.
     Direct,
-    /// Frames ride a QUIC lane that the server's UDP relay forwards.
     Forwarded,
 }
 
-/// Only the viewer initiates promotion to a direct lane; either side may fall back to the relay.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Role {
     Viewer,
@@ -58,10 +53,6 @@ enum Incoming {
     Closed(Option<Error>),
 }
 
-/// Reliable, ordered message transport over a relay pipe with seamless failover to/from a direct
-/// QUIC lane. The relay pipe remains the channel anchor; every message carries a sequence number
-/// and cumulative ack so unacknowledged messages replay across path switches without loss,
-/// duplication, or reordering.
 pub(super) struct Route {
     outgoing: mpsc::Sender<Vec<u8>>,
     incoming: mpsc::UnboundedReceiver<Incoming>,
@@ -160,7 +151,6 @@ impl Paths {
         self.path.clone()
     }
 
-    /// The QUIC connection under the lane while the route sends on it, for video datagrams.
     pub(super) fn link(&self) -> watch::Receiver<Option<Media>> {
         self.link.clone()
     }
@@ -399,8 +389,6 @@ impl<R: Transport> Actor<R> {
         }
     }
 
-    /// Relay pipes flush in-flight messages on close, but direct lanes may drop them, so closing
-    /// while using a lane waits for pending messages to be acknowledged.
     fn delivers_on_lane(&self) -> bool {
         !self.unacknowledged.is_empty()
             && (self.held || self.sending == Carrier::Lane || self.proposed == Some(Carrier::Lane))
@@ -549,13 +537,9 @@ fn number(rest: &[u8]) -> Result<u64> {
         .map_err(|_| broken())
 }
 
-/// Direct-path discovery for a route. Peer addresses are exchanged inside the encrypted channel
-/// so the relay server never sees them, and only between the devices of one person: the devices
-/// of two people meet only through the server's UDP relay, so neither learns the other's address.
 pub(super) struct Finder {
     frames: mpsc::Receiver<Frame>,
     side: Side,
-    /// The pipe whose relay allocation the finder holds until it ends.
     relayed: Option<(Arc<Peers>, Uuid)>,
     stop: CancellationToken,
 }
@@ -570,7 +554,6 @@ enum Side {
         paths: Paths,
         key: Vec<u8>,
         pipe: Uuid,
-        /// The viewer is a device of this person, which may learn this device's addresses.
         own: bool,
         frames: mpsc::Sender<Frame>,
         answering: Option<tokio::task::AbortHandle>,
@@ -715,9 +698,6 @@ impl Drop for Finder {
     }
 }
 
-/// Offers this device's addresses to the host of a session of its own person, or none to the
-/// host of another person's, and connects to its answer, straight or through the relay, again
-/// after each loss of the connection.
 async fn look(
     peers: Arc<Peers>,
     mut paths: Paths,
@@ -737,7 +717,6 @@ async fn look(
         } else {
             Vec::new()
         };
-        // Drain any late PathAnswer left over from a previous timed-out offer.
         while answers.try_recv().is_ok() {}
         if own && addresses.is_empty() {
             if changes.changed().await.is_err() {
@@ -754,7 +733,7 @@ async fn look(
         }
         let theirs = match tokio::time::timeout(ANSWER_WAIT, answers.recv()).await {
             Ok(Some(theirs)) if own && !theirs.is_empty() => theirs,
-            // Another person's host never learns this device's address, whatever it answers.
+            // Another person's host does not learn this device's address, whatever it answers.
             Ok(Some(_)) | Err(_) if !own => Vec::new(),
             Ok(_) => return,
             Err(_) => Vec::new(),
@@ -791,8 +770,6 @@ async fn look(
     }
 }
 
-/// Answers an offer with this device's addresses for a device of its own person, or with none for
-/// another person's, which then meets this device only through the relay.
 #[cfg(feature = "host")]
 async fn answer(
     peers: Arc<Peers>,

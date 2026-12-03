@@ -21,7 +21,6 @@ impl Runtime {
             .project_changed(notice.get("sequence").and_then(Value::as_u64));
     }
 
-    /// Gives the views the names of the person's projects to suggest for a new page.
     pub(super) fn suggest_projects(&self, listed: &Value) {
         let names = listed["projects"]
             .as_array()

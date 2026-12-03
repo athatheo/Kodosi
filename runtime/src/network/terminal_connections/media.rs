@@ -1,6 +1,3 @@
-//! The video frames of browser and screen pipes as QUIC datagrams on the connection under a lane,
-//! so that a lost packet delays only its own frame (see `media` in terminal-connections.json).
-
 #[cfg(feature = "host")]
 mod send;
 
@@ -18,8 +15,6 @@ use super::peers::Media;
 const RECEIVE_EVERY: Duration = Duration::from_millis(5);
 const GREET_EVERY: Duration = Duration::from_millis(200);
 
-/// Takes the datagrams of a flow that the host offered for a pipe, and hands its frames on to the
-/// pipe's consumer.
 pub(super) fn receive(
     media: &Media,
     flow: u16,
@@ -44,8 +39,6 @@ async fn unpack(
     let mut tick = tokio::time::interval(RECEIVE_EVERY);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
-        // A still picture sends nothing, so once the host answered and nothing waits to be put
-        // together or reported, the viewer sleeps until a shard comes.
         let ticking = !heard || !unpacker.idle();
         let handed = tokio::select! {
             shard = shards.recv() => {
@@ -70,9 +63,6 @@ async fn unpack(
             }
         };
         for frame in handed {
-            // A frame put together reaches the app, which acknowledges it, however long the app
-            // takes: meanwhile the flow's shards wait in its queue or are dropped there, and the
-            // host hears that those frames did not arrive.
             if frames.send(frame.to_vec()).await.is_err() {
                 return;
             }

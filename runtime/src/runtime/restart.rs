@@ -10,15 +10,11 @@ use crate::Result;
 use crate::protocol::SessionEntry;
 use crate::terminal::{ProgramState, Waiting};
 
-/// An agent that comes back after an update but never says it is ready gets the key instead.
 const READY_WITHIN: Duration = Duration::from_secs(120);
-/// How long a computer stays quiet before its Kodosi restarts by itself for an update, on top of
-/// the time its person needs to count as away.
 const QUIET_FOR: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Default)]
 pub(super) struct Restart {
-    /// Agents that went on after an update and continue once they say they are ready.
     continuing: HashMap<Uuid, Instant>,
     quiet_since: Option<Instant>,
     told: Option<(bool, u32)>,
@@ -29,7 +25,6 @@ impl Restart {
         self.continuing.insert(id, now + READY_WITHIN);
     }
 
-    /// The apps of another account hear the state again.
     pub(super) fn retell(&mut self) {
         self.told = None;
     }
@@ -43,9 +38,6 @@ enum Next {
     Forget,
 }
 
-/// What an agent that came back after an update does at its newest state: it goes on once it
-/// takes messages at rest, and offers the key when it never gets there. An agent may report work
-/// while it starts, so only one that still works at the end went on by itself.
 fn next(state: Option<ProgramState>, takes_messages: bool, late: bool) -> Next {
     match state {
         Some(ProgramState::Error) => Next::Forget,
@@ -56,19 +48,14 @@ fn next(state: Option<ProgramState>, takes_messages: bool, late: bool) -> Next {
     }
 }
 
-/// A terminal that a restart costs a running program: the program is neither the shell at its
-/// prompt nor an agent, which comes back.
 fn stops(prompt: bool, program: Option<&str>) -> bool {
     !prompt && !program.is_some_and(crate::agents::is_agent_name)
 }
 
-/// The terminal's program is in the middle of a task: it or its helpers work, or it waits for an
-/// answer.
 pub(super) fn busy(entry: &SessionEntry) -> bool {
     super::works(entry) || entry.helpers > 0 || super::waits(entry) == Some(Waiting::Blocked)
 }
 
-/// Someone other than this computer's person has the terminal open, and may type in it.
 fn joined(entry: &SessionEntry, me: Option<&str>) -> bool {
     entry
         .connected_users
@@ -76,8 +63,6 @@ fn joined(entry: &SessionEntry, me: Option<&str>) -> bool {
         .any(|user| Some(user.as_str()) != me)
 }
 
-/// What a restart now costs: how many terminals lose a running program, and whether it cuts off
-/// an agent's task or someone else in a terminal.
 fn cost<'a>(entries: impl IntoIterator<Item = &'a SessionEntry>, me: Option<&str>) -> (u32, bool) {
     entries
         .into_iter()
@@ -142,9 +127,6 @@ impl Runtime {
         }
     }
 
-    /// Tells the apps whether a restart now loses nothing while nobody uses Kodosi, and how many
-    /// terminals would lose a program that does not come back. A desktop on a virtual screen
-    /// would lose its apps.
     pub(super) fn tell_restart(&mut self) {
         let now = Instant::now();
         let (stopping, used) = cost(

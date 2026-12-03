@@ -10,9 +10,6 @@ import com.kodosi.mobile.runtime.number
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 
-// The runtime owns each pipe and reconnects it after drops until closed. Each DocumentLink is
-// single-threaded: main thread for documents, the VideoPipes executor for the browser and the screen.
-// A video pipe's messages and frames go to its watch instead of onFrame.
 class DocumentLink(
     private val commands: CommandSink,
     val session: String,
@@ -21,16 +18,13 @@ class DocumentLink(
     private val onClose: (DocumentLink) -> Unit
 ) {
     sealed interface News {
-        // Emitted on initial open and after each reconnect; the view must resend its handshake.
         data object Open : News
 
         data class Lost(val reason: String?) : News
 
-        // Emitted when the owning terminal is gone and the pipe will not reconnect.
         data object Closed : News
     }
 
-    // The runtime's watch of a video pipe: from once the runtime has the pipe until before the link closes it.
     interface Watch {
         fun watch(pipe: String)
 
@@ -60,7 +54,6 @@ class DocumentLink(
         }
     }
 
-    // Restart active pipes after event loss; pipes still registering retry via LostAnswer.
     fun renewAfterLoss() {
         val pipe = pipe ?: return
         if (pipe != registering) renew(pipe)
@@ -132,7 +125,6 @@ class DocumentLink(
         }
     }
 
-    // If event loss drops the open reply, the runtime's pipe state is unknown; close and retry.
     private suspend fun register(pipe: String) {
         registering = pipe
         try {
@@ -151,8 +143,6 @@ class DocumentLink(
         }
     }
 
-    // The runtime takes the app's commands and watches in the order that it made them, so the watch finds the
-    // pipe that this open makes.
     private fun renew(pipe: String) {
         shut(pipe)
         if (commands.send("document.open", fields("sessionId" to session, "pipe" to pipe, "key" to key)) != Ffi.OK) {
@@ -163,7 +153,6 @@ class DocumentLink(
         video?.watch(pipe)
     }
 
-    // Clear next so in-flight frames are ignored until the pipe reopens.
     private fun shut(pipe: String) {
         filling.reset()
         next = null

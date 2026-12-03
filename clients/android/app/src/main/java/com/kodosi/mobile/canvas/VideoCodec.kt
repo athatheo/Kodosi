@@ -8,12 +8,10 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import kotlinx.serialization.json.JsonObject
 
-// The codec byte of a frame's header, and the codec's name in the browser's messages.
 internal enum class VideoCodec(val wire: Int, val mime: String) {
     H264(0, MediaFormat.MIMETYPE_VIDEO_AVC),
     HEVC(1, MediaFormat.MIMETYPE_VIDEO_HEVC);
 
-    // The size of the pictures from a keyframe's sequence parameter set, between the frame's position and limit.
     fun pictureSize(frame: ByteBuffer): IntSize? {
         var index = frame.position() + 3
         while (index < frame.limit()) {
@@ -38,8 +36,6 @@ internal enum class VideoCodec(val wire: Int, val mime: String) {
     companion object {
         fun of(wire: Int) = entries.firstOrNull { it.wire == wire }
 
-        // The codecs this device decodes and which of them in hardware, so the host streams in
-        // the best codec that every viewer decodes.
         val decodable: List<JsonObject> by lazy {
             val decoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
             entries.mapNotNull { codec ->
@@ -72,7 +68,6 @@ private fun payload(frame: ByteBuffer, from: Int): ByteArray {
     return payload.toByteArray()
 }
 
-// Parses SPS fields per ITU-T H.264 section 7.3.2.1.1.
 private fun Bits.h264Size(): IntSize {
     val profile = bits(8)
     bits(16)
@@ -115,7 +110,6 @@ private fun Bits.h264Size(): IntSize {
     )
 }
 
-// Parses SPS fields per ITU-T H.265 section 7.3.2.2.1.
 private fun Bits.hevcSize(): IntSize {
     bits(4)
     val subLayers = bits(3)

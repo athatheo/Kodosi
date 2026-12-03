@@ -20,8 +20,6 @@ form='registration%20with%20check%20registration%20form'
 reset='reset%20with%20check'
 broker=kodosi-first-broker-login
 people=dev/people.txt
-# Keycloak only emails lockout notifications when explicitly listed here, which replaces the
-# default event set; also listing UPDATE_PASSWORD or UPDATE_TOTP would send duplicate emails.
 notes=UPDATE_CREDENTIAL,REMOVE_CREDENTIAL,USER_DISABLED_BY_TEMPORARY_LOCKOUT,USER_DISABLED_BY_PERMANENT_LOCKOUT
 
 kc() { docker exec "$name" /opt/keycloak/bin/kcadm.sh "$@"; }
@@ -47,7 +45,6 @@ add_step() {
     -b "{\"id\":\"$(step_of "$1" "$2")\",\"requirement\":\"$3\",\"priority\":$4}"
 }
 
-# Cloudflare's published test keys (developers.cloudflare.com/turnstile/troubleshooting/testing).
 check() {
   local site secret
   case "$1" in
@@ -103,8 +100,6 @@ docker rm -f "$name" "$mailbox" >/dev/null 2>&1 || true
 docker network rm "$network" >/dev/null 2>&1 || true
 [ "${1:-}" = down ] && exit
 
-# Keycloakify resolves mvn only from PATH, and by default it keeps Maven's downloads in its own
-# cache, which the Maven container cannot see.
 [ -f "$jar" ] && [ -z "$(find src index.html -newer "$jar" -print -quit)" ] ||
   PATH="$PWD/tools/maven:$PATH" KEYCLOAKIFY_USE_DEFAULT_MAVEN_REPO=true "$(python3 ../scripts/bun.py)" run theme
 
@@ -208,8 +203,6 @@ management=$(kc get clients -r $realm -q clientId=realm-management --fields id -
 calm kc create "clients/$backend/scope-mappings/clients/$management" -r $realm \
   -b "[$(kc get "clients/$management/roles/view-events" -r $realm)]"
 
-# Built-in flows cannot be edited, so copy them; copying drops the priority of the terms step
-# relative to account creation, so restore it below.
 calm kc create authentication/flows/registration/copy -r $realm -b '{"newName":"registration with check"}'
 calm kc update "realms/$realm" -s 'registrationFlow=registration with check'
 calm kc update "authentication/flows/$form/executions" -r $realm \
@@ -269,8 +262,6 @@ calm kc create identity-provider/instances -r $realm -s alias=apple -s providerI
   -s displayName=Apple -s enabled=true \
   -s "config={$keys,\"authorizationUrl\":\"https://appleid.apple.com/auth/authorize\",\"tokenUrl\":\"https://appleid.apple.com/auth/token\"}"
 
-# Mock GitHub IdP via realm "elsewhere". The browser reaches it via localhost while Keycloak uses
-# the Docker service name; frontendUrl keeps token issuer claims pointing to localhost for both.
 calm kc create realms -s realm=elsewhere -s enabled=true -s 'displayName=Stand-in for GitHub' \
   -s "attributes={\"frontendUrl\":\"http://localhost:$port\"}"
 secret=$(openssl rand -hex 16)
@@ -287,7 +278,6 @@ calm kc create identity-provider/instances/github/mappers -r $realm \
   -s identityProviderMapper=oidc-username-idp-mapper \
   -s 'config={"syncMode":"IMPORT","template":"${CLAIM.preferred_username | lowercase}","target":"LOCAL"}'
 
-# Set required actions after the password because set-password clears UPDATE_PASSWORD.
 while IFS='|' read -r where username email first last password steps; do
   case "$where" in '' | '#'*) continue ;; esac
   id=$(kc create users -r "$where" -s "username=$username" -s "email=$email" \

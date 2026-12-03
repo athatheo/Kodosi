@@ -2,8 +2,6 @@ import KodosiDesign
 import SwiftUI
 
 extension EnvironmentValues {
-    /// An iPad screen with room to show each place as a tab. A big iPhone on its side is regular in
-    /// width too, and keeps the bar of a phone.
     var wideLayout: Bool {
         ThisDevice.isPad && horizontalSizeClass == .regular
     }
@@ -18,14 +16,10 @@ extension View {
         navigationSubtitle(facts ?? "")
     }
 
-    /// On regular-width iPad, the top tab bar already titles root pages and a navigation title
-    /// would sit at the screen edge, misaligned with the centered content column.
     func tabPage(_ title: LocalizedStringKey, inline: Bool = false, facts: String? = nil) -> some View {
         modifier(TabPage(title: title, inline: inline, facts: facts))
     }
 
-    /// Keeps the search bar always visible so the navigation bar height never changes while
-    /// scrolling (see `TabPage`).
     func pageSearch(_ text: Binding<String>, prompt: Text) -> some View {
         searchable(text: text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
     }
@@ -40,9 +34,7 @@ private struct TabPage: ViewModifier {
     func body(content: Content) -> some View {
         content
             .navigationTitle(title)
-            // Avoid collapsing navigation titles or search bars: when popping back to a list
-            // scrolled to the bottom, changing bar height and scroll insets can feedback-loop
-            // and hang the app.
+            // Popping back to a list scrolled to the end can hang the app with collapsing bars.
             .toolbarTitleDisplayMode(inline || namedByTabBar ? .inline : .inlineLarge)
             .toolbar(removing: namedByTabBar ? .title : nil)
             .pageFacts(namedByTabBar ? nil : facts)

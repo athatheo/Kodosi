@@ -4,7 +4,6 @@ import QtWebChannel
 import QtWebEngine
 import Kodosi.Models 1.0 as Models
 
-// Sandboxed WebEngine view for bundled document views; communicates only via the document pipe.
 WebEngineView {
     id: root
 

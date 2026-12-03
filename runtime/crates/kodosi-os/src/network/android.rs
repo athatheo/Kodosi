@@ -1,7 +1,5 @@
 use super::{Link, Medium, Wakes, unix};
 
-/// Android shows an app neither the hardware address of a card nor the one of the router. A card
-/// that can broadcast is the Wi-Fi card on a phone.
 pub(super) fn links() -> Vec<Link> {
     unix::cards()
         .into_values()

@@ -5,27 +5,21 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-// The stroke geometry of the notes page (notes/views/kit/src/ink.ts and shapes.ts), so that a stroke drawn here
-// while the pencil moves looks like the page's own once the page takes it over.
+// Mirrors the stroke geometry of notes/views/kit/src/ink.ts and shapes.ts so wet ink matches the page.
 
-/** Where the pencil was, and its pressure from 0 to 1, or 0 when the device reports none. */
 internal data class PenPoint(val x: Double, val y: Double, val p: Double)
 
-/** Receives a stroke's outline as the commands of an SVG path. */
 internal interface OutlineSink {
     fun moveTo(x: Double, y: Double)
     fun quadTo(x1: Double, y1: Double, x: Double, y: Double)
     fun lineTo(x: Double, y: Double)
 
-    /** SVG's `A radius radius 0 0 1 x y`: the shorter clockwise arc, widened to a half circle if it must be. */
     fun arcTo(radius: Double, x: Double, y: Double)
 
-    /** The stroke of a single point. */
     fun dot(x: Double, y: Double, radius: Double)
     fun close()
 }
 
-/** A stroke's outline as a filled shape: wider under pressure and tapered at both ends. */
 internal fun outline(points: List<PenPoint>, width: Double, sink: OutlineSink) {
     val first = points.firstOrNull() ?: return
     val half = width / 2
@@ -74,15 +68,10 @@ private fun through(side: DoubleArray, sink: OutlineSink) {
 
 internal fun rounded(value: Double) = Math.round(value * 10) / 10.0
 
-/** The shortest line that straightens, and how far it may stray from straight, in a drawing's units. */
 private const val SHORTEST_LINE = 24.0
 private const val LINE_STRAY = 0.08
 private const val LEAST_STRAY = 6.0
 
-/**
- * The stroke as a straight line from its first point to its last, when it already runs nearly straight, or null.
- * [unit] is the size of a drawing's unit in the points' own units. The line keeps the stroke's average pressure.
- */
 internal fun straightened(points: List<PenPoint>, unit: Double): List<PenPoint>? {
     val first = points.firstOrNull() ?: return null
     val last = points.last()

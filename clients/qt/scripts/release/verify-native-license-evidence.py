@@ -28,7 +28,6 @@ SBOM_FORMATS = {
     "spdx.json": "spdx-json",
     "cdx.json": "cyclonedx-json",
 }
-# Qt WebEngine uses an independent version number and ships Chromium in a separate SBOM.
 WEBENGINE_SBOMS = ("qtwebengine", "qtwebengine-chromium-webengine")
 QT_ARCHIVE_SHA256 = {
     "qtbase": "cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53",
@@ -39,14 +38,12 @@ QT_ARCHIVE_SHA256 = {
     "qtwebchannel": "1bbaf9a23f807f3d1dd749b85bd9c145e8ee9ca9361e00b2321897904209d09e",
     "qtmultimedia": "5a125bc2bede8c6512296e0f3204a9922741fd144fcae7d4a66b3c007bb125e3",
 }
-# Qt WebEngine is published separately as a Qt repository extension.
 QT_WEBENGINE_ARCHIVE = (
     "https://download.qt.io/online/qtsdkrepository/all_os/extensions/qtwebengine/6121/61400/src_doc_examples/"
     "extensions.qtwebengine.6121.61400.src/6.12.1-0-202611261246qtwebengine-everywhere-src-6.140.0.tar.xz",
     "3a2e0225bb1a65795dcbd4b150279085d19d956a",
     "dcaf1b9e65457ae04d36964676db928e191de4023e56b9001aa1cd0b18c65e69",
 )
-# Qt Multimedia ships these FFmpeg libraries.
 FFMPEG_LIBRARIES = ("libavcodec", "libavutil", "libswresample")
 REQUIRED_FFMPEG_LICENSES = {"LICENSE.md", "COPYING.LGPLv2.1"}
 REQUIRED_QT_LICENSES = {

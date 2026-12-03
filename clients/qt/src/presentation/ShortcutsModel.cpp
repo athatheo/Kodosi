@@ -194,7 +194,6 @@ QString ShortcutsModel::sequence(const QKeyEvent& event)
     return sequence(event.keyCombination(), QKeyMapper::possibleKeys(&event));
 }
 
-// Returns a portable shortcut string, or empty for bare/modifier-only keys meant for programs.
 QString ShortcutsModel::sequence(const QKeyCombination pressed, const QList<QKeyCombination>& possible)
 {
     switch (pressed.key()) {

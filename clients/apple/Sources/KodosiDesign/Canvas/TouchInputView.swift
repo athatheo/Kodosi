@@ -2,9 +2,6 @@
     import KodosiBridge
     import UIKit
 
-    /// Touches as a pointer on a stream: a tap clicks, a long press clicks with the right button or
-    /// drags, a pan scrolls with momentum, and two fingers tap with the right button. A trackpad or
-    /// a mouse points, and a keyboard types.
     class TouchInputView: UIView, UIKeyInput {
         private static let dragDistance: CGFloat = 10
         private static let slowestMomentum: CGFloat = 20
@@ -48,8 +45,6 @@
             nil
         }
 
-        /// Defers first-responder changes past the current SwiftUI update and only applies them
-        /// when `wanted` changes, avoiding reentrant updates that steal focus from the address bar.
         func wantsKeyboard(_ wanted: Bool) {
             guard wanted != keyboard else { return }
             keyboard = wanted
@@ -183,8 +178,6 @@
             click(at: gesture.location(in: self), button: .right)
         }
 
-        /// Long-press then drag simulates a left-button drag (for text selection); releasing
-        /// without dragging simulates a right-click to open the page context menu.
         @objc private func held(_ gesture: UILongPressGestureRecognizer) {
             let location = gesture.location(in: self)
             switch gesture.state {
@@ -238,7 +231,6 @@
             mouse(.mouseMoved, at: gesture.location(in: self), button: .none, modifiers: ViewerInput.Modifiers(gesture.modifierFlags))
         }
 
-        /// Converts view-point pan deltas to stream points so scrolling tracks the finger 1:1.
         private func scroll(by moved: CGPoint, at location: CGPoint) {
             guard moved != .zero, let fit = target.fit(in: bounds.size), fit > 0,
                   let point = target.streamPoint(location, in: bounds.size) else { return }

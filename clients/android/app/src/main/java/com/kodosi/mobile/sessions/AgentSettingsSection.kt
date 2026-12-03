@@ -78,7 +78,6 @@ internal fun RuntimeSession.changesAgent(): Boolean {
     return canControl && (readsModels(live) || live.fast || live.permissions.isNotEmpty())
 }
 
-// Only the session owner's host exposes provider.agentModels.
 private fun RuntimeSession.readsModels(live: AgentLive) =
     isOwner && hostDeviceId != null && (live.model || live.effort || live.context)
 

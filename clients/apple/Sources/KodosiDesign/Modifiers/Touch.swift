@@ -17,9 +17,6 @@ public extension View {
         #endif
     }
 
-    /// On iOS, caps the trailing edge of the 44pt hit target at `reach` points past the view so
-    /// a trailing button (e.g. a tab close button) does not overlap the adjacent item. Keeps the
-    /// VoiceOver outline on `shape` instead of the off-center hit area.
     func touchTarget(_ shape: some Shape, reach: CGFloat) -> some View {
         #if os(iOS)
             contentShape(TouchArea(reach: reach)).contentShape(.accessibility, shape)
@@ -28,9 +25,6 @@ public extension View {
         #endif
     }
 
-    /// A scroll view takes no touches beyond its edges. On iOS, this expands a scroll view's
-    /// vertical hit area to cover 44pt touch targets for controls of `height`, while masking
-    /// visuals and using negative padding to keep layout unchanged.
     func touchRoom(height: CGFloat) -> some View {
         #if os(iOS)
             let room = max(0, (TouchArea.side - height) / 2)

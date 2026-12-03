@@ -26,15 +26,12 @@ import {
 } from "@documents/client";
 import type { Changed, ClosedReason, Peer } from "@documents/contract";
 import { ArrowDown, ArrowUp, Eraser, RotateCw, StickyNote, Trash2 } from "lucide";
-// Use the legacy build because older host webviews (e.g. QtWebEngine 6.14) lack newer APIs
-// such as Map.getOrInsertComputed.
+// QtWebEngine 6.14 and other older host webviews lack APIs that the modern build uses.
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import "./pdf.css";
 import { say } from "@documents/words";
 
-// Max backing canvas pixel area; above this, zoom scales the rasterized canvas instead.
 const MOST_PIXELS = 4096 * 4096;
-// The build copies the files that pdf.js loads by name to pdfjs/ next to the page.
 const DATA = new URL("pdfjs/", document.baseURI);
 const LOADING = {
   cMapUrl: new URL("cmaps/", DATA).href,
@@ -42,12 +39,8 @@ const LOADING = {
   wasmUrl: new URL("wasm/", DATA).href,
   iccUrl: new URL("iccs/", DATA).href,
   enableHWA: true,
-  // The apps serve the views from their own schemes, from which pdf.js lets its worker fetch only
-  // when told to; otherwise it fetches through the page and leaves ICC colours unconverted.
+  // pdf.js fetches through the page for custom URL schemes, which leaves ICC colours unconverted.
   useWorkerFetch: true,
-  // pdf.js keeps an image at its full size up to the largest canvas that the browser allows, and
-  // a 600 dpi scan layer then takes hundreds of megabytes, which phones run out of. No page here
-  // draws more pixels than MOST_PIXELS, so pdf.js decodes larger images at a size that fits.
   canvasMaxAreaInBytes: MOST_PIXELS * 4,
 };
 
@@ -105,7 +98,6 @@ interface Annotation {
   radioButton?: boolean;
   exportValue?: string;
   options?: { exportValue: string; displayValue: string }[];
-  /** Pre-sanitized web or mailto URL validated by pdf.js. */
   url?: string;
   dest?: string | unknown[] | null;
 }
@@ -119,7 +111,6 @@ interface Holder {
   viewport: pdfjs.PageViewport | undefined;
   layered: boolean;
   canvas: HTMLCanvasElement | undefined;
-  // The scale of the picture drawn or being drawn, kept after a failure so that it isn't retried.
   drawn: number | undefined;
   near: boolean;
 }
@@ -131,7 +122,6 @@ interface Rendering {
 }
 
 const ACTUAL = pdfjs.PixelsPerInch.PDF_TO_CSS_UNITS;
-// Page gap in CSS pixels at 100% zoom.
 const SPACE = 12;
 const REDRAW_MS = 150;
 const NOTE_POINTS = 24;
@@ -143,7 +133,6 @@ function sizeOf(page: Page): [number, number] {
   return page.rotation % 180 === 0 ? [page.width, page.height] : [page.height, page.width];
 }
 
-/** Positions an overlay using percentage coordinates so it stays aligned across zoom levels. */
 function cover(element: HTMLElement, viewport: pdfjs.PageViewport, box: Rect): void {
   const [left, top, right, bottom] = box;
   element.style.left = `${(left / viewport.width) * 100}%`;
@@ -169,12 +158,10 @@ class PdfEditor implements Editor, Pictures {
   private readonly zoom: Zoom;
   private readonly outbox = new Outbox<Change>();
   private readonly holders = new Map<string, Holder>();
-  // The pages whose decoded images pdf.js keeps; only those on screen keep them, for redrawing.
   private readonly held = new Set<Holder>();
   private rendering: Rendering | undefined;
   private drawing = false;
   private readonly idle: (() => void)[] = [];
-  // The text and links of a page don't hold up the picture of the next.
   private readonly layering = new Set<Promise<void>>();
   private scale = 1;
   private resting = 0;
@@ -190,8 +177,6 @@ class PdfEditor implements Editor, Pictures {
   private page: string | null = null;
   private here: Place = {};
   private opened: Promise<void> = Promise.resolve();
-  // Opening the file again after a change of its pages keeps this worker, so pdf.js neither loads
-  // its script nor fetches its WebAssembly again.
   private readonly worker = pdfjs.PDFWorker.create({
     port: new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }),
   });
@@ -236,7 +221,6 @@ class PdfEditor implements Editor, Pictures {
   private zoomTo(scale: number): void {
     this.scale = scale;
     this.pagesRoot.style.setProperty("--zoom", String(scale));
-    // A page with a picture shows it scaled until the zoom rests, so its redraw can wait.
     const rendering = this.rendering;
     if (rendering && rendering.scale !== scale && rendering.holder.canvas) rendering.task.cancel();
     clearTimeout(this.resting);
@@ -406,8 +390,6 @@ class PdfEditor implements Editor, Pictures {
     this.placeInView();
   }
 
-  // pdf.js draws pages that it is given together in turns, so the one on screen would wait for
-  // the pages around it; the pages are drawn one at a time, the most visible first.
   private wake(): void {
     if (this.drawing) return;
     this.drawing = true;
@@ -845,8 +827,6 @@ class PdfEditor implements Editor, Pictures {
 
   async pictures(): Promise<number> {
     await this.opened;
-    // The pages learn whether they are near from the first intersection notices, which come
-    // with the next frames.
     await settled();
     clearTimeout(this.resting);
     this.resting = 0;

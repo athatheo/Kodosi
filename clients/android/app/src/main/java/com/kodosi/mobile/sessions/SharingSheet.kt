@@ -80,10 +80,8 @@ import com.kodosi.mobile.ui.well
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** The project the owner picked, or none; until they pick, the sheet shows the terminal's own. */
 private data class ProjectPick(val projectId: String?)
 
-/** The people the owner picked, and those the terminal had when they began, which the runtime checks are unchanged. */
 private data class PeoplePick(val had: Set<String>, val chosen: Set<String>)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -167,7 +165,6 @@ private fun OwnerChoices(
     var projectPick by remember { mutableStateOf<ProjectPick?>(null) }
     var peoplePick by remember { mutableStateOf<PeoplePick?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
-    // While a change is on its way, the sheet keeps showing what it sent, so updates do not flash by.
     var sent by remember { mutableStateOf<RuntimeSession?>(null) }
     val session = sent ?: live
     val projectId = projectPick.let { pick -> if (pick == null) session.projectId else pick.projectId }
@@ -214,7 +211,6 @@ private fun OwnerChoices(
                     people.friends.forEach { friend ->
                         val selected = friend.userId in chosen
                         val changedIdentity = friend.identityState == "changed"
-                        // A changed identity may be someone else's, so it gets no new access until it is trusted.
                         val blocked = changedIdentity && !selected
                         CheckRow(
                             friend.name,
@@ -327,7 +323,6 @@ private fun SharedBy(session: RuntimeSession) {
     }
 }
 
-// The name beside the avatar already says who it is, so its initials stay silent.
 @Composable
 private fun Avatar(name: String, id: String) {
     Box(Modifier.clearAndSetSemantics {}) { PersonAvatar(name, id, 32.dp) }

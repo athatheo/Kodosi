@@ -12,9 +12,6 @@ use crate::protocol::{SessionEntry, SessionKind};
 const MOST_BYTES: usize = 1024 * 1024;
 const MOST_PLACES: usize = 128;
 
-/// The list of the sidebar that a session is in: its folder, and for another computer's session
-/// also its owner and that computer. A session of this computer gets its owner and computer only
-/// once the service lists it, so they do not name its list.
 type List<'a> = [Option<&'a str>; 3];
 
 fn list_of(entry: &SessionEntry) -> List<'_> {
@@ -26,8 +23,6 @@ fn list_of(entry: &SessionEntry) -> List<'_> {
     ]
 }
 
-/// A session that the person put in its place in its list. Its computer lets the place move to the
-/// session that continues it after a restart.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Place {
     id: String,
@@ -59,9 +54,6 @@ impl Place {
     }
 }
 
-/// The order that the person put sessions in on this device, for each account. The sessions of a
-/// list that the person arranged stay together in their order, and the newest arrangement comes
-/// last.
 pub(super) struct Order {
     accounts: BTreeMap<String, Vec<Place>>,
     saver: Saver,
@@ -81,12 +73,6 @@ impl Order {
         }
     }
 
-    /// The person put the sessions of a list in this order: the list that most of them are in, and
-    /// of those the one that they leave the fewest sessions out of. A session that went to another
-    /// list since the app showed it keeps its place there. The other sessions of the list lose their
-    /// places, so each that comes back to the list comes last, as a new one does. When there are
-    /// too many places, those of sessions that the list does not have go first, so the lists that
-    /// are there keep their order.
     pub(super) fn arrange(&mut self, user: Option<&str>, ids: &[String], entries: &[SessionEntry]) {
         let mut seen = HashSet::new();
         let mut arranged = ids
@@ -130,9 +116,6 @@ impl Order {
         self.save();
     }
 
-    /// Moves the place of a session that restarted to the session that continues it, and says
-    /// whether a place moved. The place of a session that the list does not have stays, because
-    /// its computer can be away.
     pub(super) fn follow(&mut self, user: Option<&str>, entries: &[SessionEntry]) -> bool {
         let Some(places) = self.accounts.get_mut(account(user)) else {
             return false;
@@ -166,10 +149,6 @@ impl Order {
         moved
     }
 
-    /// Puts the sessions of each list in the order that the person gave them, in the places that
-    /// the sessions of that list take, as long as each is in the folder where it got its place.
-    /// The other sessions of the list come after them in their order, and the sessions of other
-    /// lists keep their places.
     pub(super) fn sort(&self, user: Option<&str>, entries: &mut Vec<SessionEntry>) {
         let Some(places) = self
             .accounts
@@ -208,7 +187,6 @@ impl Order {
         entries.extend(order.into_iter().filter_map(|at| taken[at].take()));
     }
 
-    /// Leaves out the oldest places until the order fits the file that a restart reads.
     fn save(&mut self) {
         loop {
             match serde_json::to_vec(&self.accounts) {

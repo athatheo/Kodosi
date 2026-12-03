@@ -80,7 +80,6 @@ public struct KodosiSwitchStyle: ToggleStyle {
     }
 }
 
-/// A box that a person ticks, with its words beside it.
 public struct TickStyle: ToggleStyle {
     @Environment(\.theme) private var theme
 
@@ -166,7 +165,6 @@ public struct MenuRow: View {
     public var detail: String?
     public var selected = false
     public var destructive = false
-    /// Lights the row that the arrow keys of its list reached, in place of the row under the pointer.
     public var highlighted: Bool?
 
     public init(

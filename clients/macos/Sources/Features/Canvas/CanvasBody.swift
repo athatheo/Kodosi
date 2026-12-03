@@ -2,13 +2,10 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-/// The body takes the terminal's look, while its shadow falls on the ground around it and takes
-/// the surrounding theme.
 struct CanvasBody: View, Animatable {
     static let band: CGFloat = 38
     nonisolated static let waist: CGFloat = 14
     static let split: CGFloat = 10
-    /// Horizontal padding headers leave so content stays clear of the pinched seam.
     static let clearance: CGFloat = 10
 
     @Environment(\.theme) private var theme
@@ -142,7 +139,6 @@ nonisolated struct Lobes: Shape {
     }
 }
 
-/// Clamps the tab neck to the straight top segment between corner radii so it joins seamlessly.
 nonisolated struct Neck: Shape {
     var tab: CGRect
     var radius: CGFloat

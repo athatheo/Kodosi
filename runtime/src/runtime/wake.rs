@@ -20,7 +20,6 @@ use crate::{
 };
 
 const MOST_BYTES: usize = 1024 * 1024;
-/// A computer can change its network while it is on, for example from a cable to Wi-Fi.
 const REFRESH: Duration = Duration::from_mins(10);
 const RETRY: Duration = Duration::from_mins(2);
 
@@ -28,36 +27,26 @@ const RETRY: Duration = Duration::from_mins(2);
 #[serde(rename_all = "camelCase")]
 struct Known {
     details: WakeDetails,
-    /// The result of a test that the computer does not have yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     unreported: Option<WakeTest>,
 }
 
 #[derive(Default)]
 struct Ask {
-    /// The number of the question that is on its way. An answer to an earlier question is old.
     asking: Option<u64>,
     next: Option<Instant>,
 }
 
 pub(super) struct Wakes {
-    /// What each computer of each account said about its wake. A sleeping computer answers
-    /// nothing, so this device keeps the last answer.
     accounts: BTreeMap<String, BTreeMap<String, Known>>,
     saver: Saver,
     asks: HashMap<String, Ask>,
     asked: u64,
     online: watch::Sender<BTreeSet<String>>,
-    /// Whether the server said in this session which computers are online. Before that, a
-    /// computer that is not in the list is not known to sleep.
     heard: bool,
     busy: HashMap<String, PowerBusy>,
-    /// What the person can do about a computer that did not wake or did not go to sleep. It
-    /// stays until that computer comes or goes.
     failed: HashMap<String, Text>,
     own: OwnNetwork,
-    /// The count of connections to the server when this device last read its cards. A new
-    /// connection can mean a new network.
     own_read: Option<u64>,
     reading_own: bool,
     published: Option<Value>,
@@ -171,7 +160,6 @@ const fn away(online: bool, can_wake: bool, busy: Option<PowerBusy>) -> Option<A
     }
 }
 
-/// `nobody` is known only once this device has read its own networks.
 fn sleep_warning(ability: WakeAbility, nobody: bool) -> Option<Text> {
     match ability {
         WakeAbility::Tested | WakeAbility::Ready => nobody.then(nobody_there),
@@ -183,7 +171,6 @@ fn sleep_warning(ability: WakeAbility, nobody: bool) -> Option<Text> {
 
 fn did_not_wake(roused: &Roused, details: &WakeDetails, helper: Option<&str>) -> Text {
     if roused.signaled {
-        // After a shutdown with Fast Startup, no packet wakes Windows, whatever its firmware says.
         let firmware = match details.system {
             ComputerSystem::Mac => false,
             ComputerSystem::Windows => !details.fast_startup,
@@ -266,8 +253,6 @@ impl Runtime {
             .get(device)
     }
 
-    /// Whether this device, or an awake computer of the person, is on the network of the
-    /// sleeping computer now.
     fn sender_for(&self, sleeper: &str, details: &WakeDetails) -> bool {
         if self.wakes.own.reaches(details) {
             return true;
@@ -293,7 +278,6 @@ impl Runtime {
             return Vec::new();
         };
         let labels = self.device_labels();
-        // Until this device has read its own cards, it does not know which networks it is on.
         let connected = self.wakes.heard && self.online && self.wakes.own_read.is_some();
         let mut computers = Vec::new();
         #[cfg(feature = "host")]
@@ -390,7 +374,6 @@ impl Runtime {
         self.publish_power();
     }
 
-    /// A device that the person removed has no place in the list.
     fn devices_listed(&mut self) {
         let labels = self.device_labels();
         if let Some(user) = &self.scope.user
@@ -407,8 +390,6 @@ impl Runtime {
         self.publish_power();
     }
 
-    /// Asks each awake computer of the person how it wakes, when it comes online and from time
-    /// to time after that. A computer that did not get the result of its test gets it first.
     pub(super) fn ask_wakes(&mut self) {
         let Some(identity) = self.network.identity().filter(|identity| identity.enrolled) else {
             return;
@@ -506,8 +487,6 @@ impl Runtime {
             Err(error) => {
                 ask.next = Some(now + RETRY);
                 tracing::debug!(%error, "a computer did not say how it wakes");
-                // The computer did not take a wake as the result of its test: it did not
-                // really sleep.
                 if let Error::Refused(reason) = error
                     && let Some(reported) = reported.filter(|reported| reported.woke)
                     && let Some(known) = self
@@ -526,9 +505,6 @@ impl Runtime {
         }
     }
 
-    /// Reads the cards of this device again after each new connection to the server. A device
-    /// with no connection can wake nothing, so it reads nothing. A phone cannot read its router,
-    /// and many networks use the same addresses, so its public address tells them apart.
     fn read_own(&mut self) {
         let connects = self.network.inner.link.connects();
         if !self.online
@@ -653,7 +629,6 @@ impl Runtime {
         })
     }
 
-    /// Another computer took this device's choice of when it stays awake.
     pub(super) fn kept_awake(&mut self, device: &str, keep_awake: KeepAwake) {
         let Some(user) = self.scope.user.clone() else {
             return;
@@ -745,7 +720,6 @@ impl Runtime {
             self.wakes.save();
         }
         self.roused(device, details, &roused);
-        // The computer that woke is online again, and gets the result of its test now.
         self.wakes.asks.remove(device);
         self.ask_wakes();
     }
@@ -753,7 +727,6 @@ impl Runtime {
 
 #[cfg(feature = "host")]
 impl Runtime {
-    /// Answers with what this computer reads about its wake now.
     pub(super) fn describe_wake(&mut self, command: &Command) -> Result<()> {
         self.job_capacity()?;
         let network = self.network.clone();
@@ -767,7 +740,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// An error answer always means that this computer did not keep the result.
     pub(super) fn record_wake_test(&mut self, command: &Command, test: WakeTest) -> Result<()> {
         self.job_capacity()?;
         if !self.power.record_test(test) {

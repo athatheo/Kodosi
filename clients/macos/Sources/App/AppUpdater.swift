@@ -9,14 +9,11 @@ final class AppUpdater: NSObject, SPUUpdaterDelegate {
     private(set) var waiting = false
     private(set) var critical = false
     private(set) var restarting = false
-    /// Kodosi restarts by itself to install the waiting update while nobody uses it.
     private(set) var restartingQuietly = false
-    /// A restart now loses nothing, and nobody uses Kodosi.
     var quiet = false {
         didSet { restartIfQuiet() }
     }
 
-    /// Kodosi downloads updates in the background and installs them by itself while nobody uses it.
     var automatic = false {
         didSet {
             if configured {

@@ -150,7 +150,6 @@ pub(crate) fn cell_of(element: Xml<'_, '_>, strings: &[String]) -> Cell {
     }
 }
 
-/// Drops namespace-prefixed attributes because their prefixes may not be in scope when rewritten.
 fn kept_attributes(element: Xml<'_, '_>, read_here: &[&str]) -> String {
     element
         .attributes()
@@ -311,8 +310,6 @@ fn link_of(element: Xml<'_, '_>, relations: &HashMap<String, Relation>) -> Optio
     }
 }
 
-/// Resolves OOXML shared formulas (`t="shared"`): follower cells reference the group's `si` and
-/// translate the master cell's formula by their row/column offset.
 pub(crate) fn formula_of(
     formula: Xml<'_, '_>,
     row: u32,

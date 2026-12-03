@@ -1,5 +1,3 @@
-// The My notes page: which leaf is showing, and how the tabs, header, week row, and margin act on it.
-
 import {
   type Kind,
   MOST_NAME_CHARS,
@@ -22,10 +20,8 @@ import { Toolbox } from "./toolbox";
 import { Week } from "./week";
 
 interface Host {
-  /** Dismisses the page. */
   close(): void;
   copy(text: string): Promise<void>;
-  /** A host that draws the pencil's strokes itself. */
   readonly ink?: InkHost | undefined;
 }
 
@@ -33,7 +29,6 @@ const SAID_FOR = 2000;
 const ACTS_FOR = 7000;
 const COPIED_FOR = 1200;
 const LOWERS_AFTER = 320;
-/** The notebook answers at once, so a longer wait means the account is not ready, as before the first connection. */
 const LATE_AFTER = 2500;
 const TURN: KeyframeAnimationOptions = { duration: 180, easing: "cubic-bezier(.23, 1, .32, 1)" };
 
@@ -44,7 +39,6 @@ export class Sheet {
   private readonly tabs: Tabs;
   private readonly week: Week;
   private readonly toolbox: Toolbox;
-  /** Hands the pencil to a host that draws strokes itself. */
   readonly pen: Handover | undefined;
   private readonly desk = make("div", "desk");
   private readonly scroll = make("div", "scroll");
@@ -61,7 +55,6 @@ export class Sheet {
   private over: Element | null = null;
   private hovered: number | undefined;
   private wantsFocus = false;
-  /** The notebook did not answer in the time it takes, as before the account is ready. */
   private late = false;
   private silence: ReturnType<typeof setTimeout> | undefined;
   private lowering: ReturnType<typeof setTimeout> | undefined;
@@ -118,8 +111,6 @@ export class Sheet {
           popovers: [this.toolbox.choices, this.tabs.menu],
         })
       : undefined;
-    // A host that draws the pencil's strokes runs on a device with a pencil. Its toolbox shows from the start, as
-    // showing it later would move the page under a stroke that the host is drawing.
     if (this.pen) this.toolbox.show();
     this.draw();
   }
@@ -128,7 +119,6 @@ export class Sheet {
     this.book.take(message);
   }
 
-  /** Call each time the page becomes visible. It opens on today. */
   show(): void {
     clearTimeout(this.lowering);
     this.today = dayOf(new Date());
@@ -173,20 +163,15 @@ export class Sheet {
     column.addEventListener("pointermove", (event) => this.point(event));
     column.addEventListener("pointerleave", () => this.hover(null));
     document.addEventListener("selectionchange", () => this.offer());
-    // Timers wait while the device sleeps or the app is away, so the day is checked again when the page is seen.
     document.addEventListener("visibilitychange", () => this.turnDay());
     addEventListener("focus", () => this.turnDay());
     document.addEventListener("keydown", (event) => {
-      // Escape also cancels an IME composition, and Safari reports that only through the legacy key code.
       if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
       if ([this.tabs.menu, this.toolbox.choices].some((open) => open.matches(":popover-open")))
         return;
       event.preventDefault();
       if (!this.editor.unchoose()) this.host.close();
     });
-    // The toolbox stays out of the way until a pencil comes near, so phones and fingers never see it. A pen also pans
-    // a page as a finger does unless the drawings forbid panning, which on a laptop with a touch screen would stop
-    // the finger too, so they forbid it only from the moment a pen shows up.
     for (const sign of ["pointerover", "pointerdown"] as const) {
       document.addEventListener(
         sign,
@@ -205,7 +190,6 @@ export class Sheet {
       if (fingers === 2) this.editor.undo();
       else if (fingers === 3) this.editor.redo();
     });
-    // In the desk frame the app shows around the sheet, so a press there dismisses the page.
     document.addEventListener("pointerdown", (event) => {
       const outside =
         event.target === this.desk ||
@@ -313,7 +297,6 @@ export class Sheet {
     }
   }
 
-  /** After the page changed: what undo and redo can do, and where the pencil draws. */
   private settled(): void {
     this.toolbox.history(this.editor.canUndo, this.editor.canRedo);
     this.pen?.update();
@@ -342,7 +325,6 @@ export class Sheet {
     if (this.book.list(pages.toSpliced(at, 0, { id, name, kind }))) this.select(id, true);
   }
 
-  /** Removes a page that still has no name and no content when the person leaves it. */
   private sweep(tab: string): boolean {
     const page = this.book.pages.find((other) => other.id === tab);
     const body = this.book.body(`page:${tab}`);
@@ -350,7 +332,6 @@ export class Sheet {
     return this.book.list(this.book.pages.filter((other) => other.id !== tab));
   }
 
-  /** Opens the new day once midnight has passed, which also brings it the open tasks of the days before. */
   private turnDay(): void {
     if (document.documentElement.dataset.shown === undefined) return;
     const today = dayOf(new Date());
@@ -359,7 +340,6 @@ export class Sheet {
       this.book.flush(this.leaf());
       this.today = today;
       this.book.open(today);
-      // The page turns at once, so that nothing typed meanwhile lands on the day before.
       if (onToday) {
         this.wantsFocus = this.fine.matches && this.editor.root.contains(document.activeElement);
         this.day = today;
@@ -392,7 +372,6 @@ export class Sheet {
     else this.head.page(this.tab, this.page()?.name ?? "");
   }
 
-  /** The notebook keeps the start of a long name, and the list goes to it in one message. */
   private rename(written: string): void {
     const name = [...written].slice(0, MOST_NAME_CHARS).join("");
     this.book.list(
@@ -401,7 +380,6 @@ export class Sheet {
     this.tabs.draw(this.book.pages, this.tab, this.book.suggestions);
   }
 
-  /** Removes the page immediately and offers an undo, instead of asking for confirmation every time. */
   private remove(): void {
     const page = this.page();
     if (!page) return;
@@ -413,7 +391,6 @@ export class Sheet {
     this.tell(say("Page removed"), {
       label: say("Undo"),
       run: () => {
-        // The notebook has already dropped the removed page's content, so undo restores it as a new page.
         const id = crypto.randomUUID();
         if (!this.book.list(this.book.pages.toSpliced(at, 0, { ...page, id }))) return;
         this.book.edited(`page:${id}`, body.text, body.ink, true);
@@ -437,7 +414,6 @@ export class Sheet {
     this.offer();
   }
 
-  /** Offers to make a task of the plain line under the pointer, or else the one with the caret. */
   private offer(): void {
     const kind = this.kind();
     const at = this.hovered ?? this.editor.current();
@@ -465,13 +441,11 @@ export class Sheet {
     this.offer();
   }
 
-  /** What copying from a line yields: the whole block on a copy page, the line elsewhere. */
   private thing(line: number): string {
     if (this.kind() !== "copy") return this.editor.wordsOf(line);
     return blocks(this.editor.lines).findLast((block) => block.name <= line)?.text ?? "";
   }
 
-  /** Copies, then dismisses the page so the person's next keypress lands where the text is going. */
   private async copy(text: string, key?: HTMLElement): Promise<void> {
     if (!text.trim()) return;
     try {
@@ -493,7 +467,6 @@ export class Sheet {
     this.lowering = setTimeout(() => this.host.close(), LOWERS_AFTER);
   }
 
-  /** Shows a short status message, optionally with one action. */
   private tell(words: string, action?: { label: string; run(): void }): void {
     clearTimeout(this.silence);
     this.said.replaceChildren(words);
@@ -516,7 +489,6 @@ export class Sheet {
     this.pen?.update();
   }
 
-  /** Between short messages, the status line says what keeps the notes from opening or from syncing. */
   private rest(): void {
     if (this.silence !== undefined) return;
     const words = this.late

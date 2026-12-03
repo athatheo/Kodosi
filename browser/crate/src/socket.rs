@@ -55,8 +55,6 @@ impl Socket {
         Ok(())
     }
 
-    /// Accepts a single authenticated connection and drops the listener so the token cannot be
-    /// reused.
     pub(crate) async fn accept(
         self,
         mut commands: mpsc::Receiver<ToEngine>,
@@ -109,8 +107,7 @@ impl Socket {
     }
 }
 
-/// WebSocket upgrade filter requiring exact path, optional `Authorization` match, and no `Origin`
-/// header (preventing connections from web pages, since browsers always send `Origin`).
+/// Browsers send `Origin` with every WebSocket request, so refusing it keeps web pages out.
 pub(crate) struct Admission {
     pub(crate) path: String,
     pub(crate) authorization: Option<String>,

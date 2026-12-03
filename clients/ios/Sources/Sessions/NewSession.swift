@@ -51,7 +51,6 @@ final class NewSession {
         agent(in: launcher).map { LaunchPlan(launcher: launcher, agent: $0.agent).start != nil } ?? true
     }
 
-    /// Starts the session, in the view that the person answered when `chat` is given.
     func start(in launcher: LauncherState, on sessions: SessionStore, chat: Bool? = nil, always: Bool = false) async -> String? {
         guard !starting, let computer = launcher.computer, ready(in: launcher) else { return nil }
         let plan = agent(in: launcher).map { LaunchPlan(launcher: launcher, agent: $0.agent) }

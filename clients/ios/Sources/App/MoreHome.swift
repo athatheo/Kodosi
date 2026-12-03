@@ -1,7 +1,6 @@
 import KodosiDesign
 import SwiftUI
 
-/// The page of More, the last key of a narrow bar: what the bar has no key for, and Settings after it.
 struct MoreHome: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -26,7 +25,6 @@ struct MoreHome: View {
     }
 }
 
-/// The places with no key in a narrow bar, as the rows that open them on the page of the bar's last key.
 struct RestPlaces: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openRoute) private var openRoute

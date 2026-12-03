@@ -98,19 +98,12 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * Asks the owner before a change lets someone new into their terminals or projects: a warning that
- * draws the eye, which the owner answers twice, with the tick of its consent and then the confirm.
- */
 @Composable
 fun SharingQuestion(approval: SharingApproval, answer: (allow: Boolean) -> Unit) {
     val readMillis = approval.readSeconds * 1000L
-    // Saved under the approval's id, so a question never takes over the tick or the read time of
-    // the one before it when the activity comes back.
     val gate = key(approval.approvalId) {
         rememberSaveable(saver = ConfirmGate.saver(readMillis)) { ConfirmGate(readMillis) }
     }
-    // A tap or a key meant for what was there a moment ago does not answer a new question.
     var settled by remember(approval.approvalId) { mutableStateOf(false) }
     LaunchedEffect(approval.approvalId) {
         delay(SETTLE_MILLIS)
@@ -126,11 +119,6 @@ fun SharingQuestion(approval: SharingApproval, answer: (allow: Boolean) -> Unit)
     }
 }
 
-/**
- * When the confirm of a question works: once the owner ticked its consent and the question was in
- * front of them for its whole read time in one stretch. Leaving the front before the time is up
- * starts it over; once it is up, it stays up. Times are frame milliseconds.
- */
 @Stable
 internal class ConfirmGate(private val readMillis: Long, ticked: Boolean = false, read: Boolean = false) {
     var ticked by mutableStateOf(ticked)
@@ -138,7 +126,6 @@ internal class ConfirmGate(private val readMillis: Long, ticked: Boolean = false
     var read by mutableStateOf(read)
         private set
 
-    /** The share of the read time still to go, from 1 down to 0. */
     var left by mutableFloatStateOf(if (read) 0f else 1f)
         private set
 
@@ -290,7 +277,6 @@ private fun Asker(asker: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         AppIcon(
             AppSymbol.TERMINAL,
-            // Puts the middle of the glyph level with the middle of the first line's capitals.
             Modifier.size(glyph).alignBy { (it.measuredHeight * 0.85f).roundToInt() },
             tint = colors.caution
         )
@@ -356,7 +342,6 @@ private fun TickBox(ticked: Boolean) {
     )
 }
 
-/** The read time still to go, as a ring that empties clockwise around the whole seconds left. */
 @Composable
 private fun ReadRing(counting: Boolean, left: () -> Float, seconds: Int) {
     val colors = KodosiTheme.colors

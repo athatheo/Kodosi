@@ -34,8 +34,6 @@ impl AgentSettings {
             .all(|value| is_value(value))
     }
 
-    /// Switching models without specifying an effort or a context window resets to the new
-    /// model's unknown defaults, so clear the previous ones.
     #[must_use]
     pub fn changed(&self, change: &Self) -> Self {
         let of_model =
@@ -54,9 +52,6 @@ impl AgentSettings {
         }
     }
 
-    /// The settings with the model and the context window that the agent told it runs, which
-    /// hold over what Kodosi knew. A model that the agent changed to takes only the window that
-    /// the agent told.
     #[must_use]
     pub fn ran(&self, runs: &Self) -> Self {
         let Some(model) = &runs.model else {
@@ -77,8 +72,6 @@ impl AgentSettings {
 #[cfg(feature = "host")]
 pub(crate) const NO_RUNNING_AGENT: &str = "No agent runs in front in this session.";
 
-/// Confirmation prompts Claude Code prints before changing model or effort on a warm cache
-/// without signaling that it is waiting for input.
 #[cfg(feature = "host")]
 const CLAUDE_QUESTIONS: [&str; 2] = ["Switch model?", "Change effort level?"];
 
@@ -87,8 +80,6 @@ pub(crate) fn asks(questions: &[&str], screen: &str) -> bool {
     screen.lines().any(|line| questions.contains(&line.trim()))
 }
 
-/// What the agent of a session changes while it runs, where `face` is the face that its session
-/// opens in while it reports to its chat and `settings` are the choices that it runs with.
 pub(crate) fn live_of(
     program: Option<&str>,
     face: Option<TerminalFace>,
@@ -130,12 +121,6 @@ impl Agent {
         }
     }
 
-    /// What the agent changes while it runs, where `face` is the face that its session opens in
-    /// while it reports to its chat and `permissions` are those that it started with. Copilot CLI's terminal has no
-    /// command for its effort or its context window, which only the link of its chat changes.
-    /// Antigravity CLI changes its mode while it runs only through its server, which runs in the
-    /// chat; its terminal app changes it only with keys. No mode turns back on the checks that its
-    /// server started without.
     pub(crate) fn live_in(
         self,
         face: Option<TerminalFace>,
@@ -203,14 +188,11 @@ impl Agent {
         }
     }
 
-    /// Whether the agent's terminal takes the change as a typed command.
     #[cfg(feature = "host")]
     pub(crate) fn types(self, part: &AgentSettings) -> bool {
         self != Self::Copilot || (part.effort.is_none() && part.context.is_none())
     }
 
-    /// The agent's commands for `change`, where `face` is the face that its session opens in while
-    /// it reports to its chat and `running` are the permissions that it started with.
     #[cfg(feature = "host")]
     pub(crate) fn live_lines(
         self,
@@ -288,8 +270,6 @@ impl Agent {
                 .join(" ");
                 lines.push((line, part(model.as_ref(), effort.as_ref())));
             }
-            // Kodosi's own words, which only the link of Copilot CLI's chat reads when they hold
-            // an effort or a context window.
             (Self::Copilot, model, effort)
                 if model.is_some() || effort.is_some() || change.context.is_some() =>
             {
@@ -347,8 +327,6 @@ impl Agent {
                 (Self::Copilot, Permissions::Unrestricted) => "/permissions allow-all",
                 (Self::Cursor, Permissions::Ask) => "/run-everything off",
                 (Self::Cursor, Permissions::Unrestricted) => "/run-everything on",
-                // Kodosi's chat takes these lines for the agent's server; the agent has no such
-                // command of its own.
                 (Self::Antigravity, Permissions::Ask) => "/mode default",
                 (Self::Antigravity, Permissions::Auto) => "/mode auto",
                 _ => return Err(unchanged("permissions")),
@@ -437,7 +415,6 @@ impl Agent {
             Self::Cursor if has(&["--force", "-f", "--yolo"]) => Some(Permissions::Unrestricted),
             Self::Antigravity => match value("--mode") {
                 Some("auto") => Some(Permissions::Auto),
-                // `kodosi acp` uses `--mode=` for Ask, whereas `agy` treats it as unset (default).
                 Some("") if runs_acp(arguments) => Some(Permissions::Ask),
                 Some(_) => None,
                 None => match antigravity_setting(arguments, "agentMode").as_deref() {
@@ -487,7 +464,6 @@ fn runs_acp(arguments: &[String]) -> bool {
         if action == "acp" && std::path::Path::new(program).file_name().is_some_and(|name| name == "kodosi"))
 }
 
-/// Antigravity CLI only honors the last `--settings` argument.
 #[cfg(feature = "host")]
 fn antigravity_setting(arguments: &[String], name: &str) -> Option<String> {
     let settings = last_value(arguments, "--settings", "{")?;

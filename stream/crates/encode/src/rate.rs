@@ -1,53 +1,23 @@
-//! Rate control for encoders that take a quantizer for each frame. New pictures come at the
-//! stream's pace, and frames may run a few hundredths of a second ahead of the link: a new screen
-//! shows coarse at once instead of sharp a second later, passes then sharpen it while the link has
-//! room, and typing never waits long behind them. A frame's own share of the link is its frame
-//! time, so at a slower pace each frame gets more bits and nothing waits longer.
-//!
-//! A model tracks the quantizer each share of the picture was last coded at. Coding a frame at a
-//! finer quantizer also sharpens everything coded coarser, which the model counts as the cost
-//! of reaching that quantizer.
-
 use std::time::{Duration, Instant};
 
 use crate::{Pace, due};
 
-/// A picture that stays this long gets passes that sharpen it; motion changes it sooner.
 pub(crate) const SETTLED: Duration = Duration::from_millis(50);
-/// The quantizer at which text is sharp; finer ones spend bits that nobody sees.
 pub(crate) const SHARP: u8 = 22;
-/// The coarsest quantizer that H.264 and HEVC allow.
 const COARSEST: u8 = 51;
 const LEVELS: usize = COARSEST as usize + 1;
-/// Quantizer steps that halve a frame. Camera video halves every 6 steps, but text keeps its
-/// sharp edges, so screens halve more slowly.
 const HALVING: f64 = 8.0;
-/// The link's time that a new picture may fill.
 const BURST: Duration = Duration::from_millis(67);
-/// The link's time that a pass may leave queued, which is the longest a new picture waits behind
-/// one.
 const PASS: Duration = Duration::from_millis(33);
-/// Changes this close together are motion, which costs less than new detail because the
-/// encoder predicts it from the last picture.
 const MOTION: Duration = Duration::from_millis(50);
-/// A pass that costs more than `PASS` of link even in its smallest step waits until the picture
-/// has stayed this long, so typing rarely waits behind one.
 const QUIET: Duration = Duration::from_millis(250);
-/// Bytes per pixel at quantizer 0 in the model for detail that the encoder has not seen. Text on
-/// a screen measures about half of it, so a new screen errs towards a small frame however cheap
-/// the last one was; each frame then corrects the model.
 const UNSEEN: f64 = 2.0;
 const FIRST_MOTION: f64 = 0.5;
-/// Bounds on the model's measures of the picture.
 const SIMPLEST: f64 = 0.1;
 const MOST_COMPLEX: f64 = 20.0;
-/// Frames smaller than this are mostly headers, which tell nothing about the picture.
 const LEARNS_FROM: f64 = 2048.0;
-/// The most that one frame moves the model, as a factor.
 const MOST_CORRECTION: f64 = 8.0;
-/// Shares of the picture below this are rounding.
 const SPECK: f64 = 1e-4;
-/// Bounds, in seconds, on how long the controller waits for the link before it looks again.
 const SHORTEST_WAIT: f64 = 0.001;
 const LONGEST_WAIT: f64 = 1.0;
 
@@ -57,31 +27,23 @@ enum Content {
     Motion,
 }
 
-/// A frame's quantizer, and what the controller expects the frame to cost.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Choice {
     pub(crate) quantizer: u8,
     expected: f64,
-    /// What the cost mostly depends on, and the model's measure of it that the guess used.
     content: Content,
     complexity: f64,
 }
 
 pub(crate) struct Rate {
-    /// Bytes per second that the link carries.
     speed: f64,
     pace: Pace,
-    /// When the last new picture was coded.
     pictured_at: Option<Instant>,
-    /// Bytes sent ahead of the link, as of `at`.
     queued: f64,
     at: Instant,
-    /// Bytes per pixel at quantizer 0 in the model.
     detail: f64,
     motion: f64,
-    /// The share of the picture last coded at each quantizer.
     coded: [f64; LEVELS],
-    /// When a picture last brought something new.
     changed_at: Option<Instant>,
 }
 
@@ -93,7 +55,6 @@ fn scale(quantizer: u8) -> f64 {
     (-f64::from(quantizer) / HALVING).exp2()
 }
 
-/// A floor of 8 kbit/s keeps the link's speed above zero.
 fn speed(bitrate: u32) -> f64 {
     f64::from(bitrate.max(8_000)) / 8.0
 }
@@ -122,15 +83,10 @@ impl Rate {
         self.pace = pace;
     }
 
-    /// Whether every share of the picture is sharp.
     pub(crate) fn sharp(&self) -> bool {
         self.coarsest().is_none()
     }
 
-    /// Chooses the quantizer for a new picture of which `changed` is new, or which `whole` codes
-    /// all of again, like a keyframe; or tells when its frame time comes or when the link will
-    /// have room for it. A whole picture repairs the stream, so it does not wait for its frame
-    /// time.
     pub(crate) fn picture(
         &mut self,
         changed: f64,
@@ -146,8 +102,6 @@ impl Rate {
         Ok(choice)
     }
 
-    /// Chooses the quantizer for the last picture again, all of it new, to repair the stream;
-    /// or tells when the link will have room for it.
     pub(crate) fn repair(
         &mut self,
         whole: bool,
@@ -179,8 +133,6 @@ impl Rate {
         if fresh > 0.0 {
             self.changed_at = Some(now);
         }
-        // Motion moves what the picture showed, coarse parts included, so a finer quantizer
-        // sharpens all of it; new detail replaces what it covers.
         let (content, complexity, moved) = if moving {
             (Content::Motion, self.motion, 1.0)
         } else if whole {
@@ -217,8 +169,6 @@ impl Rate {
         })
     }
 
-    /// Chooses the quantizer for a pass that sharpens what is coarser than it, or tells when the
-    /// link will have room for the smallest pass; `None` once the picture is sharp.
     pub(crate) fn pass(&mut self, pixels: f64, now: Instant) -> Option<Result<Choice, Instant>> {
         let coarsest = self.coarsest()?;
         self.drain(now);
@@ -250,8 +200,6 @@ impl Rate {
         }))
     }
 
-    /// Settles what a frame really cost, and learns from it how costly the picture is. A frame
-    /// that the encoder or the link dropped costs nothing.
     pub(crate) fn coded(&mut self, choice: Choice, bytes: usize) {
         let bytes = f64::from(u32::try_from(bytes).unwrap_or(u32::MAX));
         self.queued = (self.queued + bytes - choice.expected).max(0.0);
@@ -268,7 +216,6 @@ impl Rate {
         }
     }
 
-    /// The bytes that the link carries in `time`.
     fn carried(&self, time: Duration) -> f64 {
         self.speed * time.as_secs_f64()
     }
@@ -279,7 +226,6 @@ impl Rate {
         self.at = self.at.max(now);
     }
 
-    /// When the link will have carried `excess` more bytes.
     fn after(&self, excess: f64) -> Instant {
         self.at + Duration::from_secs_f64((excess / self.speed).clamp(SHORTEST_WAIT, LONGEST_WAIT))
     }
@@ -290,7 +236,6 @@ impl Rate {
             .find(|level| self.coded[usize::from(*level)] > SPECK)
     }
 
-    /// What coding the picture again at `quantizer` costs, per pixel of complexity.
     fn refining(&self, quantizer: u8) -> f64 {
         let target = scale(quantizer);
         (quantizer + 1..=COARSEST)
@@ -298,8 +243,6 @@ impl Rate {
             .sum()
     }
 
-    /// Records a frame at `quantizer` that keeps `kept` of the picture and brings `fresh` of it
-    /// new; it sharpens whatever it keeps that was coded coarser.
     fn code(&mut self, quantizer: u8, kept: f64, fresh: f64) {
         let at = usize::from(quantizer);
         for share in &mut self.coded {
@@ -315,12 +258,9 @@ mod tests {
     use super::*;
 
     const PIXELS: f64 = 2560.0 * 1664.0;
-    /// Terminal text at this size measured 149 KB at quantizer 40 in HEVC on an M4 Pro.
     const TEXT: f64 = 0.65;
     const FRAME: Duration = Duration::from_micros(16_667);
 
-    /// What a frame really costs: the model's shape, with text's slower halving and a
-    /// complexity that the first guess misses.
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -335,7 +275,6 @@ mod tests {
             as usize
     }
 
-    /// The link's time that the bytes sent ahead of it take.
     fn queued(rate: &Rate) -> Duration {
         Duration::from_secs_f64(rate.queued / rate.speed)
     }
@@ -467,9 +406,6 @@ mod tests {
         assert!((10..600).contains(&shown), "{shown}");
     }
 
-    /// Offers each picture when `offers` says, as a capture does, and leaves it waiting in the
-    /// slot until the controller takes it or a newer one replaces it, as an encoder's worker
-    /// does. Returns which pictures the controller took, and when.
     fn worker(rate: &mut Rate, offers: &[Instant]) -> Vec<(usize, Instant)> {
         let mut taken = Vec::new();
         let mut waiting: Option<(usize, Instant)> = None;

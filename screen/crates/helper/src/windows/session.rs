@@ -1,6 +1,3 @@
-//! The link to the host: what it asks of the capture, the input that it passes on, and what the
-//! helper tells it back.
-
 #![expect(
     clippy::future_not_send,
     reason = "the link's thread runs its own futures, with Windows handles that stay there"
@@ -25,25 +22,17 @@ use super::{
 };
 use crate::common::lets_go;
 
-/// Messages on their way to the host: frames, the pointer and what the helper says.
 pub(super) const MESSAGES: usize = 64;
-/// How often the helper looks again at the displays and whether they can be seen.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
 
 pub(super) enum Event {
-    /// The person at the computer stopped the sharing.
     Stopped,
-    /// The capture or its encoder failed.
     Failed(String),
-    /// The session locked or unlocked or changed hands, or the displays slept, woke or changed.
     Changed,
-    /// Something was copied on the computer.
     ClipboardChanged,
-    /// Text that someone copied on the computer.
     Copied(String),
 }
 
-/// Serves the host on standard input and output until it quits or goes away.
 pub(super) fn serve(
     token: String,
     window: Window,
@@ -64,7 +53,7 @@ pub(super) fn serve(
         session.hello(token).await;
         session.run(hearing).await;
     });
-    // Reading the host's link blocks a thread, which would keep the helper from quitting.
+    // A thread blocked reading the host's link would otherwise keep the helper from exiting.
     runtime.shutdown_timeout(Duration::ZERO);
 }
 
@@ -93,18 +82,14 @@ struct Session {
     say: mpsc::Sender<Bytes>,
     events: mpsc::UnboundedSender<Event>,
     away: Option<Away>,
-    /// The display slept at the last look, which woke it while someone watched.
     slept: bool,
     watched: bool,
     power: Power,
-    /// The displays as the helper last looked, where viewers' input goes.
     screens: Vec<Screen>,
     sources: Sources,
     capture: Option<Capture>,
-    /// The encoder, from the first capture until the host stops it.
     frames: Option<Arc<Frames>>,
     hands: Hands,
-    /// Hears the person at the computer while the screen is captured.
     listening: Option<Listening>,
     clipboard: Clipboard,
 }
@@ -129,8 +114,6 @@ impl Session {
         }
     }
 
-    /// Windows asks nothing of the person at the computer before the helper records the screen
-    /// or plays input.
     async fn hello(&mut self, token: String) {
         self.away = self.away_now();
         self.tell(FromHelper::Hello {
@@ -171,7 +154,6 @@ impl Session {
         self.window.notice(None);
     }
 
-    /// Returns false when the host wants the helper to quit.
     async fn hear(&mut self, said: ToHelper) -> bool {
         match said {
             ToHelper::Capture {
@@ -210,7 +192,6 @@ impl Session {
                 let first = notice.is_some() && !self.watched;
                 self.watched = notice.is_some();
                 self.window.notice(notice);
-                // Opening the screen wakes its display.
                 if first {
                     self.slept = false;
                     self.look().await;
@@ -218,7 +199,6 @@ impl Session {
             }
             ToHelper::Clipboard { text } => self.clipboard.put(self.window, &text),
             ToHelper::Ask | ToHelper::Forget => {}
-            // Every program of the person's account sees and controls the screen anyway.
             ToHelper::Owner { .. } => self.tell(FromHelper::Owner { allowed: true }).await,
             ToHelper::Allow { .. } => {
                 self.tell(FromHelper::Allowed {
@@ -290,7 +270,6 @@ impl Session {
         self.frames = None;
     }
 
-    /// Stops the capture after it failed; the host asks again, maybe for another display.
     async fn fail(&mut self, problem: String) {
         self.stop().await;
         self.tell(FromHelper::Failed { problem }).await;
@@ -324,8 +303,6 @@ impl Session {
         }
     }
 
-    /// Reads what was copied on the computer while the screen is captured, which may wait for the
-    /// program that copied it to give it.
     fn copies(&mut self) {
         if self.capture.is_none() || !self.clipboard.changed() {
             return;
@@ -354,8 +331,6 @@ impl Session {
         }
     }
 
-    /// Tells the host what changed, the sources before the screen comes back, so that it
-    /// captures what is there now.
     async fn look(&mut self) {
         let away = self.away_now();
         if away.is_none() {
@@ -375,7 +350,6 @@ impl Session {
         }
     }
 
-    /// A display that sleeps while someone watches wakes, and is away only when it sleeps on.
     fn away_now(&mut self) -> Option<Away> {
         if let Some(away) = power::session_away() {
             self.slept = false;

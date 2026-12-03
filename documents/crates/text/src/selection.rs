@@ -42,7 +42,6 @@ impl Selection {
         )
     }
 
-    /// Maps `place` through `steps`, leaving `place` unchanged if any step fails to parse.
     pub fn map(place: &mut Value, schema: &Schema, steps: &[Value]) {
         let Some(Self { mut from, mut to }) = Self::read(place) else {
             return;

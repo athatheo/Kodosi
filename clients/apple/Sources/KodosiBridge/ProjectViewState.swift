@@ -43,15 +43,12 @@ public final class ProjectViewState {
 
     public var readingMessage: String?
     public internal(set) var unread = 0
-    /// Sections that received updates while off-screen.
     public internal(set) var fresh: Set<ProjectPart> = []
     public var notes: [String: String] = [:]
     public var showsDone = false
     public var repositoryFilter: String?
 
     @ObservationIgnored var startedReading: () -> Void = {}
-    /// Reference counts per visible part, since an incoming view can appear before the outgoing
-    /// view disappears.
     @ObservationIgnored private var showing: [ProjectPart: Int] = [:]
 
     init() {}

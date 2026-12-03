@@ -18,8 +18,6 @@ public enum DeviceCode {
         symbols(in: text).count == length
     }
 
-    /// Checks only the `kodosi://device/<way>/` prefix of links and QR scans; the runtime
-    /// validates the payload.
     public static func scanned(in text: String, for way: ScannedWay) -> String? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.hasPrefix("kodosi://device/\(way.rawValue)/") ? text : nil

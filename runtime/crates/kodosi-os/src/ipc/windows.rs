@@ -48,7 +48,6 @@ impl Endpoint {
     pub(super) fn socket_file(namespace: &str, role: &str) -> io::Result<Self> {
         let directory = private_dir(namespace)?;
         let path = directory.join(format!("{role}.sock"));
-        // Reject paths that exceed the AF_UNIX socket address length limit up front.
         SockAddr::unix(&path)?;
         Ok(Self::File { directory, path })
     }
@@ -61,7 +60,6 @@ impl Endpoint {
     }
 }
 
-// Windows `temp_dir` is per-user and inaccessible to other non-admin users.
 #[expect(
     clippy::unnecessary_wraps,
     reason = "the Unix form reads the system's folder of temporary files, and both forms share one signature"
@@ -99,8 +97,7 @@ impl Listener {
                 next,
             } => {
                 if let Err(error) = next.connect().await {
-                    // An instance that failed to connect a client takes no other until it is
-                    // disconnected, so a new one waits in its place.
+                    // A failed pipe instance accepts no other client until it is disconnected.
                     *next = create(name, descriptor, false)?;
                     return Err(error);
                 }
@@ -171,7 +168,6 @@ async fn bind_file(directory: &Path, path: &Path) -> io::Result<Listener> {
                 "another process owns this local endpoint",
             ));
         }
-        // Remove stale socket files left behind by crashed listeners.
         fs::remove_file(path)?;
     }
     let socket = Socket::new(Domain::UNIX, Type::STREAM, None)?;
@@ -184,8 +180,7 @@ async fn bind_file(directory: &Path, path: &Path) -> io::Result<Listener> {
     })
 }
 
-// Tokio lacks AF_UNIX support on Windows, but Windows AF_UNIX sockets support
-// the same readiness and I/O operations as `TcpStream`.
+// Tokio lacks AF_UNIX support on Windows, where an AF_UNIX socket works as a `TcpStream`.
 fn ready(socket: Socket) -> io::Result<TcpStream> {
     socket.set_nonblocking(true)?;
     TcpStream::from_std(socket.into())

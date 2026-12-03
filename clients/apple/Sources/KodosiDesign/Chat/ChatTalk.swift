@@ -4,8 +4,6 @@ import os
 import Speech
 import SwiftUI
 
-/// Talking in a chat: the microphone's speech turns into the person's next message on this
-/// device, and `TalkTurn` decides when the message goes out.
 @MainActor
 @Observable
 final class ChatTalk {
@@ -19,9 +17,7 @@ final class ChatTalk {
 
     private(set) var phase = Phase.off
     private(set) var turn = TalkTurn(at: Date())
-    /// How loud the microphone hears the person, from 0 to 1.
     private(set) var level = 0.0
-    /// Counts the messages that talking sent.
     private(set) var sent = 0
     var trouble: Trouble?
 
@@ -32,15 +28,12 @@ final class ChatTalk {
     @ObservationIgnored private var pacing: Task<Void, Never>?
     @ObservationIgnored private var attempt = 0
 
-    /// The one talk that listens: a microphone can't tell which chat the words are for.
     private weak static var current: ChatTalk?
 
-    /// The agent asks a question, which the words would answer, so only Send sends them.
     var holds: Bool {
         chat?.question != nil
     }
 
-    /// Whether this device turns speech into text, once a chat found out while the app runs.
     private(set) static var available: Bool?
 
     static func findAvailable() async -> Bool {
@@ -66,8 +59,6 @@ final class ChatTalk {
         phase = .starting
         attempt += 1
         let attempt = attempt
-        // The listener of an earlier try, here or in another chat, lets go of the microphone and the
-        // audio first.
         opening = Task {
             for task in earlier {
                 await task?.value
@@ -81,7 +72,6 @@ final class ChatTalk {
         apply(turn.askToSend(at: Date(), holding: holds))
     }
 
-    /// Stops listening and leaves the words that did not go out in the composer.
     func end() {
         guard phase != .off else { return }
         phase = .off
@@ -158,8 +148,6 @@ final class ChatTalk {
         }
     }
 
-    /// Sends the message the way the composer does, after the words that the person typed before
-    /// talking, or keeps it there when the chat can no longer take it.
     private func deliver(_ message: String) {
         guard let chat, chat.canWrite else {
             keep(message)
@@ -192,14 +180,12 @@ final class ChatTalk {
     }
 }
 
-/// Hears the microphone and turns speech into words on this device, in the person's language.
 @MainActor
 private final class TalkListener {
     enum Failure: Error {
         case microphoneDenied, unsupported, noMicrophone
     }
 
-    /// A transcriber with the words that it reports and the hints that it takes.
     private struct Transcription {
         let module: any SpeechModule
         let results: AsyncThrowingStream<TalkResult, any Error>
@@ -218,9 +204,6 @@ private final class TalkListener {
         audio = TalkAudio()
     }
 
-    /// Asks for the microphone the first time, gets the language's model ready, then listens.
-    /// The speech recognition permission covers sending speech to Apple's servers, so talking,
-    /// whose speech stays on this device, does not ask for it.
     static func open(
         names: [String],
         heard: @escaping @MainActor (TalkResult) -> Void,
@@ -238,7 +221,6 @@ private final class TalkListener {
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcription.module]) else {
             throw Failure.unsupported
         }
-        // Talking again soon starts at once, as the model stays loaded for a while.
         let analyzer = SpeechAnalyzer(
             modules: [transcription.module], options: .init(priority: .userInitiated, modelRetention: .lingering),
         )
@@ -276,8 +258,6 @@ private final class TalkListener {
         audio.restore()
     }
 
-    /// Takes the first of the person's languages that this device turns into text, with Apple's
-    /// presets for live words.
     private static func transcription(names: [String]) async throws -> Transcription {
         switch await Transcriber.chosen() {
         case let .speech(locale)?:
@@ -295,17 +275,14 @@ private final class TalkListener {
         }
     }
 
-    /// Whether this device turns speech into text in one of the person's languages.
     static func available() async -> Bool {
         guard let chosen = await Transcriber.chosen() else { return false }
         let module = chosen.module
         guard await AssetInventory.status(forModules: [module]) != .unsupported else { return false }
-        // An installed model that takes no audio can't listen, as in Simulator.
         guard await chosen.installed else { return true }
         return await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) != nil
     }
 
-    /// Names as people say them: "talk-in_chat" is "talk in chat".
     private static func spokenNames(_ names: [String]) -> [String] {
         var seen = Set<String>()
         return names.map { $0.replacing(/[-_.\/\\]+/, with: " ").trimmingCharacters(in: .whitespaces) }
@@ -329,7 +306,6 @@ private final class TalkListener {
         }
     }
 
-    /// A new headset or microphone keeps talking going with that microphone.
     private func watch(ended: @escaping @MainActor (any Error?) -> Void) {
         observers = audio.watch(ended: ended)
         let center = NotificationCenter.default
@@ -364,10 +340,6 @@ private final class TalkListener {
 }
 
 #if os(iOS)
-    /// The audio of an iPhone or iPad while a person talks: other audio pauses, AirPods record at their
-    /// best where they can, the haptic of a sent message still plays, and a call that shows as a
-    /// banner interrupts only once it is answered. A call or a reset of the system's audio ends
-    /// talking, and afterwards the app uses audio as it did before.
     @MainActor
     private struct TalkAudio {
         private let category: AVAudioSession.Category
@@ -421,8 +393,6 @@ private final class TalkListener {
         }
     }
 #else
-    /// The Mac has no audio session to take: its microphone serves other apps too, and their audio
-    /// plays on while a person talks.
     @MainActor
     private struct TalkAudio {
         func take() throws {}
@@ -435,9 +405,6 @@ private final class TalkListener {
     }
 #endif
 
-/// The transcriber for the first of the person's languages that this device turns into text.
-/// Apple's newer transcriber is the more accurate one but takes no word hints, so names help only
-/// in the languages that only the dictation transcriber knows.
 private enum Transcriber {
     case speech(Locale)
     case dictation(Locale)
@@ -478,10 +445,7 @@ private extension TalkResult {
     }
 }
 
-/// Feeds the microphone to the analyzer in the format that the analyzer reads.
 private final class Microphone: @unchecked Sendable {
-    // Safe because the main actor starts, restarts and stops the engine, and the tap only runs
-    // between its start and its removal.
     let engine = AVAudioEngine()
     private let format: AVAudioFormat
     private let feed: AsyncStream<AnalyzerInput>.Continuation
@@ -524,7 +488,6 @@ private final class Microphone: @unchecked Sendable {
         feed.yield(AnalyzerInput(buffer: converted))
     }
 
-    /// Loudness in decibels below full scale.
     private static func loudness(of buffer: AVAudioPCMBuffer) -> Double {
         guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return -100 }
         let count = Int(buffer.frameLength)

@@ -48,7 +48,6 @@ enum {
     CELL_UNDERLINE = 1 << 2,
     CELL_STRIKETHROUGH = 1 << 3,
     CELL_OVERLINE = 1 << 4,
-    // Reverse video or selected text, which e-paper draws as a solid ink fill.
     CELL_REVERSED = 1 << 15,
 };
 
@@ -80,7 +79,6 @@ typedef struct {
     size_t clipboard_len;
     uint8_t clipboard_kind;
     bool clipboard_read;
-    // When synchronized output (mode 2026) began to hold back the screen, in monotonic milliseconds, or 0.
     int64_t held_since;
 } Kernel;
 
@@ -204,7 +202,6 @@ typedef struct {
     GhosttyColorRgb cursor;
     GhosttyColorRgb ansi[16];
     uint32_t selection_background;
-    // Zero keeps the selected cell's own color.
     uint32_t selection_foreground;
     double minimum_contrast;
 } Look;
@@ -258,8 +255,6 @@ static GhosttyColorRgb channels(uint32_t color) {
     return (GhosttyColorRgb){.r = (uint8_t)(color >> 16), .g = (uint8_t)(color >> 8), .b = (uint8_t)color};
 }
 
-// Matches Ghostty's minimum-contrast rule: force low-contrast glyphs to black or white so colors
-// chosen for the opposite theme stay readable, while preserving faint alpha.
 static uint32_t contrasted(Kernel *kernel, double minimum, uint32_t foreground, uint32_t background) {
     uint32_t key = (foreground * 0x9E3779B1u) ^ (background * 0x85EBCA77u);
     Contrast *known = &kernel->contrast[key >> (32 - CONTRAST_BITS)];
@@ -277,8 +272,6 @@ static uint32_t contrasted(Kernel *kernel, double minimum, uint32_t foreground, 
     return known->shown;
 }
 
-// Box-drawing, block, legacy computing, and Powerline glyphs blend with adjacent cell backgrounds,
-// so leave their foreground colors untouched (matching Ghostty).
 static bool graphic(uint32_t codepoint) {
     return (codepoint >= 0x2500 && codepoint <= 0x259F) || (codepoint >= 0x1FB00 && codepoint <= 0x1FBFF) ||
            (codepoint >= 0x1CC00 && codepoint <= 0x1CEBF) || (codepoint >= 0xE0B0 && codepoint <= 0xE0D7);
@@ -294,8 +287,6 @@ static void put32(uint8_t *at, uint32_t value) {
     put16(at + 2, (uint16_t)(value >> 16));
 }
 
-// Snapshots may end right after READY (and any following image pixels) with no history section.
-// Once a history page is decoded, however, the stream must end cleanly with a FINISH marker.
 static GhosttyResult restore_history(GhosttySnapshotDecoder decoder, size_t size) {
     bool history = false;
     for (;;) {

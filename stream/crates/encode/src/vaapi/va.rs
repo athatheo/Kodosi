@@ -1,6 +1,3 @@
-//! The parts of libva that the encoder uses. libva is opened when an encoder first looks for a
-//! GPU, so computers without it still encode, in software.
-
 use std::{
     ffi::{c_char, c_int, c_uint, c_void},
     fs::File,
@@ -18,7 +15,6 @@ type Handle = *mut c_void;
 type Message = unsafe extern "C" fn(*mut c_void, *const c_char);
 
 const SUCCESS: Status = 0;
-/// A size that C's `int` cannot hold, which libva never reports itself.
 pub(super) const OUT_OF_RANGE: Status = -1;
 pub(super) const NO_ID: Id = Id::MAX;
 
@@ -36,7 +32,6 @@ pub(super) const ATTRIBUTE_PREDICTION: c_int = 39;
 pub(super) const ATTRIBUTE_HEVC_FEATURES: c_int = 50;
 pub(super) const ATTRIBUTE_HEVC_BLOCKS: c_int = 51;
 pub(super) const NOT_SUPPORTED: u32 = 0x8000_0000;
-/// `VA_PREDICTION_DIRECTION_BI_NOT_EMPTY`: B slices that stand for P frames need both lists.
 pub(super) const BOTH_LISTS: u32 = 0x4;
 pub(super) const FORMAT_YUV420: u32 = 0x1;
 pub(super) const FORMAT_RGB32: u32 = 0x2_0000;
@@ -45,10 +40,8 @@ pub(super) const PACKED_SEQUENCE: u32 = 0x1;
 pub(super) const PACKED_SLICE: u32 = 0x4;
 
 pub(super) const FOURCC_NV12: u32 = u32::from_le_bytes(*b"NV12");
-/// Bytes blue, green, red and one unused, as BGRA pictures come.
 pub(super) const FOURCC_BGRX: u32 = u32::from_le_bytes(*b"BGRX");
 const FOURCC_RGBX: u32 = u32::from_le_bytes(*b"RGBX");
-/// DRM's names of the same two layouts.
 const DRM_XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
 const DRM_XBGR8888: u32 = u32::from_le_bytes(*b"XB24");
 
@@ -61,17 +54,13 @@ pub(super) const PACKED_DATA: c_int = 26;
 pub(super) const PIPELINE: c_int = 41;
 
 pub(super) const SHORT_TERM_REFERENCE: u32 = 0x8;
-/// `VA_PICTURE_HEVC_RPS_ST_CURR_BEFORE`: a reference that shows before the current picture.
 pub(super) const CURRENT_BEFORE: u32 = 0x10;
 const PICTURE_INVALID: u32 = 0x1;
 const PROGRESSIVE: c_int = 1;
 const ATTRIBUTE_PIXEL_FORMAT: c_int = 1;
-/// `VASurfaceAttribAlignmentSize`: the log2 of the width a coded size must be a multiple of in
-/// the low four bits, and of the height in the next four.
 const ATTRIBUTE_ALIGNMENT: c_int = 10;
 const ATTRIBUTE_MEMORY_TYPE: c_int = 6;
 const ATTRIBUTE_EXTERNAL_BUFFERS: c_int = 7;
-/// `VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2`: buffers described by a `PrimeDescriptor`.
 const DRM_PRIME_2: i32 = 0x4000_0000;
 const SETTABLE: u32 = 0x2;
 const INTEGER: c_int = 1;
@@ -88,8 +77,6 @@ pub(super) struct ConfigAttribute {
     pub(super) value: u32,
 }
 
-/// libva's `VAGenericValue`, of which the encoder sets only integers; the pointer gives the
-/// union its C size and alignment.
 #[repr(C)]
 #[derive(Clone, Copy)]
 union Value {
@@ -105,8 +92,6 @@ struct SurfaceAttribute {
     value: Value,
 }
 
-/// libva's `VADRMPRIMESurfaceDescriptor`, which describes a buffer of another device or
-/// process by its DMA-BUF file descriptors.
 #[repr(C)]
 #[derive(Default)]
 struct PrimeDescriptor {
@@ -272,7 +257,6 @@ pub(super) struct SequenceH264 {
     pub(super) reference_frames: u32,
     pub(super) width_in_blocks: u16,
     pub(super) height_in_blocks: u16,
-    /// Bit fields from `chroma_format_idc` in the lowest bits up.
     pub(super) fields: u32,
     pub(super) luma_depth_minus8: u8,
     pub(super) chroma_depth_minus8: u8,
@@ -286,7 +270,6 @@ pub(super) struct SequenceH264 {
     pub(super) crop_top: u32,
     pub(super) crop_bottom: u32,
     pub(super) vui_present: u8,
-    /// Bit fields from `aspect_ratio_info_present_flag` in the lowest bit up.
     pub(super) vui_fields: u32,
     pub(super) aspect_ratio: u8,
     pub(super) sample_width: u32,
@@ -310,7 +293,6 @@ pub(super) struct PictureParametersH264 {
     pub(super) list1_references_minus1: u8,
     pub(super) chroma_offset: i8,
     pub(super) second_chroma_offset: i8,
-    /// Bit fields from `idr_pic_flag` in the lowest bit up.
     pub(super) fields: u32,
     pub(super) reserved: [u32; 4],
 }
@@ -332,7 +314,6 @@ pub(super) struct SliceH264 {
     pub(super) list1_references_minus1: u8,
     pub(super) list0: [PictureH264; 32],
     pub(super) list1: [PictureH264; 32],
-    /// Weighted prediction's tables, which the encoder leaves off.
     pub(super) weights: [u8; 778],
     pub(super) cabac_init: u8,
     pub(super) quantizer_delta: i8,
@@ -371,7 +352,6 @@ pub(super) struct SequenceHevc {
     pub(super) bits_per_second: u32,
     pub(super) width: u16,
     pub(super) height: u16,
-    /// Bit fields from `chroma_format_idc` in the lowest bits up.
     pub(super) fields: u32,
     pub(super) log2_min_block_minus3: u8,
     pub(super) log2_block_range: u8,
@@ -418,7 +398,6 @@ pub(super) struct PictureParametersHevc {
     pub(super) list1_default_minus1: u8,
     pub(super) picture_set: u8,
     pub(super) nal_unit_type: u8,
-    /// Bit fields from `idr_pic_flag` in the lowest bit up.
     pub(super) fields: u32,
     pub(super) hierarchical_level_plus1: u8,
     pub(super) byte_reserved: u8,
@@ -436,7 +415,6 @@ pub(super) struct SliceHevc {
     pub(super) list1_references_minus1: u8,
     pub(super) list0: [PictureHevc; 15],
     pub(super) list1: [PictureHevc; 15],
-    /// Weighted prediction's tables, which the encoder leaves off.
     pub(super) weights: [u8; 182],
     pub(super) merge_candidates: u8,
     pub(super) quantizer_delta: i8,
@@ -444,14 +422,12 @@ pub(super) struct SliceHevc {
     pub(super) cr_offset: i8,
     pub(super) beta_offset: i8,
     pub(super) tc_offset: i8,
-    /// Bit fields from `last_slice_of_pic_flag` in the lowest bit up.
     pub(super) fields: u32,
     pub(super) weight_table_offset: u32,
     pub(super) weight_table_length: u32,
     pub(super) reserved: [u32; 6],
 }
 
-// libva's layouts on 64-bit Linux.
 const _: () = {
     assert!(size_of::<ConfigAttribute>() == 8);
     assert!(size_of::<SurfaceAttribute>() == 24);
@@ -498,8 +474,6 @@ macro_rules! library {
         }
 
         impl Library {
-            /// Opens libva's DRM library, whose lookups also find libva's own functions. It stays
-            /// open for the life of the process.
             fn open() -> Option<Self> {
                 // SAFETY: the name is a C string.
                 let library = unsafe {
@@ -574,17 +548,15 @@ fn unsigned(value: usize) -> Result<c_uint, Status> {
     c_uint::try_from(value).map_err(|_| OUT_OF_RANGE)
 }
 
-/// An initialized VA display on one GPU's render node.
 pub(crate) struct Display {
     library: &'static Library,
     handle: Handle,
     _node: File,
 }
 
-// SAFETY: libva's functions are thread-safe on one display (va.h, "Multithreading Guide"), and
-// each of the encoder's contexts and surfaces is used by one thread at a time.
+// SAFETY: libva is thread-safe per display, and one thread at a time uses a context or surface.
 unsafe impl Send for Display {}
-// SAFETY: as above.
+// SAFETY: libva is thread-safe per display, and one thread at a time uses a context or surface.
 unsafe impl Sync for Display {}
 
 impl Display {
@@ -634,7 +606,6 @@ impl Display {
         entrypoints
     }
 
-    /// The values of `kinds` for an entrypoint; an unsupported attribute has its top bit set.
     pub(super) fn attributes<const N: usize>(
         &self,
         profile: c_int,
@@ -677,8 +648,6 @@ impl Display {
         Ok(config)
     }
 
-    /// The width and height that an encoder's coded size must be multiples of, as far as the
-    /// driver says.
     pub(super) fn alignment(&self, profile: c_int, entrypoint: c_int) -> (usize, usize) {
         let Ok(config) = self.create_config(profile, entrypoint, &[]) else {
             return (1, 1);
@@ -754,7 +723,6 @@ impl Display {
         Ok(surfaces)
     }
 
-    /// A surface that reads a DMA-BUF of four bytes a pixel where it is.
     fn import(&self, buffer: &Dmabuf<'_>) -> Result<Id, Status> {
         let (fourcc, drm_format) = if buffer.red_first {
             (FOURCC_RGBX, DRM_XBGR8888)
@@ -805,8 +773,7 @@ impl Display {
             },
         ];
         let mut surface = NO_ID;
-        // SAFETY: the attributes and the descriptor that they point at live for the call; the
-        // driver takes its own reference to the buffer and leaves the descriptor open.
+        // SAFETY: the attributes outlive the call, and the driver leaves the descriptor open.
         checked(unsafe {
             (self.library.create_surfaces)(
                 self.handle,
@@ -858,7 +825,6 @@ impl Display {
         unsafe { (self.library.destroy_context)(self.handle, context) };
     }
 
-    /// A buffer for the encoder to write a frame of at most `size` bytes into.
     pub(super) fn create_coded(&self, context: Id, size: usize) -> Result<Id, Status> {
         let mut buffer = NO_ID;
         // SAFETY: without data, libva allocates `size` bytes.
@@ -876,7 +842,6 @@ impl Display {
         Ok(buffer)
     }
 
-    /// A buffer that holds a copy of `bytes`.
     pub(super) fn create_buffer(
         &self,
         context: Id,
@@ -887,7 +852,6 @@ impl Display {
         unsafe { self.copied(context, kind, bytes.as_ptr().cast(), bytes.len()) }
     }
 
-    /// A buffer that holds a copy of a parameter structure, padding and all.
     pub(super) fn create_parameters<T>(
         &self,
         context: Id,
@@ -936,7 +900,6 @@ impl Display {
         unsafe { (self.library.destroy_buffer)(self.handle, buffer) };
     }
 
-    /// Maps a buffer, lets `use_data` read or write it, then unmaps it.
     fn mapped<R>(&self, buffer: Id, use_data: impl FnOnce(*mut c_void) -> R) -> Result<R, Status> {
         let mut data = ptr::null_mut();
         // SAFETY: the buffer belongs to this display.
@@ -947,15 +910,13 @@ impl Display {
         Ok(result)
     }
 
-    /// Appends what the encoder wrote into a coded buffer, once it is done.
     pub(super) fn read_coded(&self, buffer: Id, into: &mut Vec<u8>) -> Result<(), Status> {
         self.mapped(buffer, |data| {
             let mut segment = data.cast::<CodedSegment>().cast_const();
-            // SAFETY: a mapped coded buffer is a list of segments, each pointing at `size`
-            // bytes, all valid until the buffer is unmapped.
+            // SAFETY: while mapped, the segments form a list, each pointing at `size` valid bytes.
             while let Some(current) = unsafe { segment.as_ref() } {
                 if !current.data.is_null() {
-                    // SAFETY: as above.
+                    // SAFETY: while mapped, each segment points at `size` valid bytes.
                     let bytes =
                         unsafe { std::slice::from_raw_parts(current.data, current.size as usize) };
                     into.extend_from_slice(bytes);
@@ -965,7 +926,6 @@ impl Display {
         })
     }
 
-    /// An image that maps a surface's own memory, so pictures are written straight into it.
     pub(super) fn derive_image(&self, surface: Id) -> Result<Image, Status> {
         let mut image = Image::default();
         // SAFETY: the surface belongs to this display, and the out pointer is valid.
@@ -978,7 +938,6 @@ impl Display {
         unsafe { (self.library.destroy_image)(self.handle, image.id) };
     }
 
-    /// Copies BGRA rows without padding into an image.
     pub(super) fn write(
         &self,
         image: &Image,
@@ -1003,11 +962,9 @@ impl Display {
         })
     }
 
-    /// Runs `buffers` on a context into `target`.
     pub(super) fn render(&self, context: Id, target: Id, buffers: &[Id]) -> Result<(), Status> {
         let count = int(buffers.len())?;
-        // SAFETY: the context, the target and the buffers belong to this display; libva only
-        // reads the list.
+        // SAFETY: the context, target and buffers are this display's; libva only reads the list.
         unsafe {
             checked((self.library.begin_picture)(self.handle, context, target))?;
             checked((self.library.render_picture)(
@@ -1033,7 +990,6 @@ impl Drop for Display {
     }
 }
 
-/// A surface that goes with its value, on the display that it keeps.
 pub(crate) struct Surface {
     display: Arc<Display>,
     id: Id,

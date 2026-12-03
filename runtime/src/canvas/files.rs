@@ -265,8 +265,6 @@ impl Files {
             .filter(|snapshot| self.contains(&snapshot.key));
     }
 
-    /// Serves all chunks of a revision from a single cached snapshot so mid-transfer edits do not
-    /// mix bytes from different file versions.
     pub(super) async fn read(
         &mut self,
         key: &str,

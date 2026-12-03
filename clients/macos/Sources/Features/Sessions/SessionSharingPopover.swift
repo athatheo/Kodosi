@@ -21,7 +21,6 @@ struct SessionSharingPopover: View {
         projectId != current.projectId || people != originalPeople
     }
 
-    /// People are shared by the computer that runs the terminal, so they wait for it.
     private var offline: Bool {
         current.kind == .remote && current.status == .offline
     }

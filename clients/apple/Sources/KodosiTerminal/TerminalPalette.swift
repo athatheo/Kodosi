@@ -38,7 +38,6 @@ public extension TerminalPalette {
         ],
     )
 
-    /// ANSI white and bright white use mid-greys so white terminal text stays legible on light.
     static let light = TerminalPalette(
         background: "faf6ee",
         foreground: "2a1d15",

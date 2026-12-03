@@ -3,11 +3,6 @@ use std::panic::AssertUnwindSafe;
 use crate::instance::payload;
 use crate::{KODOSI_FFI_DESER_FAILED, KODOSI_FFI_PANIC};
 
-/// Takes the stage of a desktop app one step, by the rules of every desktop app. `stage` is the
-/// JSON that the step before gave as `stage`, or nothing for a new stage, and `action` is what
-/// happened. Writes the next stage, what the app does now and what it saves as JSON to `out`, and
-/// returns its length in bytes, which is larger than `capacity` when `out` is too small, or a
-/// negative error code. A phone has no stage.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kodosi_stage_step(
     stage: *const u8,
@@ -35,7 +30,6 @@ pub unsafe extern "C" fn kodosi_stage_step(
     .unwrap_or_else(|_| i64::from(KODOSI_FFI_PANIC))
 }
 
-/// The step as JSON, or the error code.
 #[cfg(feature = "host")]
 fn step(stage: &[u8], action: &[u8]) -> Result<Vec<u8>, i32> {
     use kodosi_runtime::stage::{Stage, step};

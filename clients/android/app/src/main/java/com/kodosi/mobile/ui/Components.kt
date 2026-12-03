@@ -83,7 +83,6 @@ fun reducedMotion(): Boolean = LocalReducedMotion.current
 @Composable
 private fun powerSaving(): Boolean = LocalPowerSaving.current
 
-// Forces reduced motion for long-lived decorative illustrations so embedded indicators stay static.
 @Composable
 fun Still(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalReducedMotion provides true, content = content)
@@ -92,7 +91,6 @@ fun Still(content: @Composable () -> Unit) {
 @Composable
 private fun signsMove(): Boolean = !reducedMotion() && !powerSaving()
 
-// Quantize all animated indicators onto a shared stepped clock so updates coalesce into one frame.
 @Composable
 private fun SignSteps(step: (phase: Float) -> Unit) {
     val stepping by rememberUpdatedState(step)
@@ -120,8 +118,6 @@ private const val SIGN_STEP_MILLIS = 2400L / SIGN_STEPS
 private const val BREATHS = 3
 private const val SPIN_MILLIS = 800L
 
-// Cap small spinner updates at ~30 fps (28 ms lands after 3 frames at 120 Hz and 1 at 60 Hz), since
-// each frame costs the system about as much as it costs the app.
 private const val SPIN_REST_MILLIS = 28L
 
 private val FadeEasing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
@@ -191,7 +187,6 @@ private fun SpinnerSteps(sign: SignNode) {
 
 private fun SignNode.breathe(phase: Float) = breathe(1f + 1.4f * phase, 1f - phase)
 
-// Stops pulsing after BREATHS cycles since a reconnecting banner can stay visible during an outage.
 @Composable
 fun BreathingDot(color: Color, modifier: Modifier = Modifier) {
     val still = reducedMotion() || powerSaving()
@@ -207,7 +202,6 @@ fun BreathingDot(color: Color, modifier: Modifier = Modifier) {
         Spacer(
             Modifier
                 .wrapContentSize(unbounded = true)
-                // Sized for the ring at max 2.4x scale: (3.5 + 1.5 / 2) * 2.4 * 2 = 20.4 dp.
                 .requiredSize(21.dp)
                 .sign(sign) { drawCircle(color.copy(alpha = 0.55f), 3.5.dp.toPx(), style = Stroke(1.5.dp.toPx())) }
         )
@@ -228,8 +222,6 @@ fun ProgressCaption(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-// With patience, a quiet dot comes first and the word only once the wait goes on, and both go the
-// moment the wait ends.
 @Composable
 fun ReconnectingNotice(shown: Boolean, modifier: Modifier = Modifier, patience: Duration = Duration.ZERO) {
     val colors = KodosiTheme.colors
@@ -289,7 +281,6 @@ fun ErrorNote(message: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Says why an action waits for the connection, with the one step that can bring it back. */
 @Composable
 fun OfflineNote(retry: () -> Unit, modifier: Modifier = Modifier) {
     Row(
@@ -398,7 +389,6 @@ private fun WorkingLight(colors: KodosiColors, size: Dp, modifier: Modifier) {
     Spacer(
         modifier
             .clip(RoundedCornerShape(size * 0.3f))
-            // Pad by (sqrt(2) - 1) / 2 (~0.21) so corners are not clipped while rotating.
             .sign(sign, reach = size * 0.21f) {
                 val width = (size * 0.07f).toPx().coerceAtLeast(1.5.dp.toPx())
                 val light = if (moving) {
@@ -412,10 +402,6 @@ private fun WorkingLight(colors: KodosiColors, size: Dp, modifier: Modifier) {
     )
 }
 
-/**
- * The helpers that an agent started and that work now: a small squircle in the agent's color for
- * each, up to three. It stays still, because the agent's own mark carries the light of work.
- */
 @Composable
 fun HelperMarks(kind: AgentKind, count: Int, modifier: Modifier = Modifier, account: Int? = null) {
     val tint = kind.tint(account)

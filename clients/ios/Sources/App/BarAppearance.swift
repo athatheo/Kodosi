@@ -23,7 +23,6 @@ enum BarAppearance {
         navigation.subtitleTextAttributes = facts
         navigation.largeSubtitleTextAttributes = facts
         style(UINavigationBar.appearance(), navigation)
-        // An appearance reaches only the bars made after it.
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             for window in scene.windows {
                 restyle(window, navigation)

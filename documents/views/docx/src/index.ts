@@ -38,7 +38,6 @@ const PAGE_INSET = 16;
 const MOST_PAUSES = 30;
 const PAUSE_MS = 100;
 
-/** Ensures every top-level block has a unique ID for agent addressing and document saving. */
 function blockIds(): Plugin {
   return new Plugin({
     appendTransaction(transactions, _old, state) {
@@ -85,7 +84,6 @@ class DocxEditor implements ViewEditor, Pictures {
   private readonly root: HTMLElement;
   private readonly client: Client;
   private editor: Editor | undefined;
-  // Preserves the previous state (and its unsent steps) across a failed load retry.
   private unloaded: EditorState | undefined;
   private readonly bar: DocxBar;
   private readonly status: Status;
@@ -219,10 +217,6 @@ class DocxEditor implements ViewEditor, Pictures {
     if (carried.lost !== undefined) this.status.kept(carried.lost);
   }
 
-  /**
-   * In paged mode, scales visually via CSS transform without changing layout width so line breaks
-   * never reflow on zoom. In fit-to-width mode, adjusts width so text reflows to the viewport.
-   */
   private scaleTo(scale: number): void {
     this.scale = scale;
     const root = this.editor?.view.dom;
@@ -234,7 +228,6 @@ class DocxEditor implements ViewEditor, Pictures {
     this.sizeSheet();
   }
 
-  // CSS transform does not affect layout size, so size the wrapper to match the scaled pages.
   private sizeSheet(): void {
     const root = this.editor?.view.dom;
     if (!root) return;
@@ -314,8 +307,6 @@ class DocxEditor implements ViewEditor, Pictures {
     if (own && this.placeWaits) this.sendPlace();
   }
 
-  // Selection positions must match the client's confirmed rev, so defer reporting while local
-  // steps are awaiting acknowledgement.
   private sendPlace(): void {
     const state = this.editor?.state;
     if (!state) return;

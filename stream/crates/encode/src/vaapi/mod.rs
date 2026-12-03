@@ -1,8 +1,3 @@
-//! H.264 and HEVC on Intel and AMD graphics through VA-API. The worker chooses each frame's
-//! quantizer for the link, and sharpens a picture that settles with passes that encode it
-//! again. Pictures come as pixels, or as frames that the GPU converted on the capture's thread.
-//! When the GPU fails, software takes over.
-
 mod bits;
 mod convert;
 mod h264;
@@ -32,7 +27,6 @@ use crate::{
     retry_after,
 };
 
-/// A GPU that encodes H.264 as the encoder needs, and HEVC too when its driver says how.
 struct Gpu {
     node: PathBuf,
     h264: c_int,
@@ -40,7 +34,6 @@ struct Gpu {
 }
 
 impl Gpu {
-    /// The codec that the GPU encodes for a stream that asks for `codec`.
     fn encodes(&self, codec: Codec) -> Codec {
         match codec {
             Codec::Hevc if self.hevc.is_some() => Codec::Hevc,
@@ -48,7 +41,6 @@ impl Gpu {
         }
     }
 
-    /// What the coded width and height of every codec that the GPU encodes are multiples of.
     fn block(&self) -> (usize, usize) {
         let h264 = (h264::BLOCK, h264::BLOCK);
         self.hevc.map_or(h264, |hevc| {
@@ -58,7 +50,6 @@ impl Gpu {
     }
 }
 
-/// The first GPU that encodes H.264 as the encoder needs.
 fn gpu() -> Option<&'static Gpu> {
     static GPU: OnceLock<Option<Gpu>> = OnceLock::new();
     GPU.get_or_init(|| {
@@ -85,7 +76,6 @@ fn gpu() -> Option<&'static Gpu> {
     .as_ref()
 }
 
-/// The codecs that the GPU encodes, when there is one.
 pub(crate) fn encodable() -> Option<Vec<Codec>> {
     let gpu = gpu()?;
     let mut codecs = vec![Codec::H264];
@@ -95,13 +85,10 @@ pub(crate) fn encodable() -> Option<Vec<Codec>> {
     Some(codecs)
 }
 
-/// The GPU's display, for the encoder's threads.
 pub(crate) fn open() -> Option<Arc<Display>> {
     gpu().and_then(|gpu| Display::open(&gpu.node)).map(Arc::new)
 }
 
-/// Encodes the pictures that come into `shared` until the encoder stops. Returns false when the
-/// GPU cannot encode them, with the newest picture back in the slot when it is pixels.
 pub(crate) fn work(
     display: Arc<Display>,
     settings: Settings,
@@ -139,9 +126,6 @@ pub(crate) fn work(
     true
 }
 
-/// Leaves the slot as software needs it to take over: with the newest pixels, as all new, with
-/// the bitrate and the pace, and without the GPU's pictures, which the capture then sends as
-/// pixels. Returns whether the slot holds a picture for software.
 fn give_back(shared: &Shared, last: Option<Taken>, bitrate: u32, pace: Pace) -> bool {
     let mut slot = pixels::lock(shared);
     slot.gpu_stopped = true;
@@ -158,7 +142,6 @@ fn give_back(shared: &Shared, last: Option<Taken>, bitrate: u32, pace: Pace) -> 
     slot.picture.is_some()
 }
 
-/// A picture that the worker took from the slot.
 enum Taken {
     Pixels(Pixels),
     Converted(Converted),
@@ -179,7 +162,6 @@ impl Taken {
         }
     }
 
-    /// The newest picture that waits in the slot.
     fn waiting(slot: &Slot) -> Option<(usize, usize)> {
         slot.picture
             .as_ref()
@@ -194,7 +176,6 @@ impl Taken {
             .or_else(|| slot.converted.take().map(Self::Converted))
     }
 
-    /// Gives the picture's memory back for the next one.
     fn spare(self, slot: &mut Slot) {
         match self {
             Self::Pixels(pixels) => slot.spare = pixels.bgra,
@@ -204,7 +185,6 @@ impl Taken {
 }
 
 struct Job {
-    /// A new picture, or none to encode the last one again.
     picture: Option<Taken>,
     key: bool,
     choice: Choice,
@@ -215,17 +195,13 @@ struct Worker<'a> {
     shared: &'a Shared,
     gpu: &'static Gpu,
     display: Arc<Display>,
-    /// The codec of the stream's next keyframe.
     codec: Codec,
     session: Option<Session>,
-    /// The last picture, which the session encodes again for passes and repairs, and again
-    /// when it restarts in another codec.
     last: Option<Taken>,
     bitrate: u32,
     pace: Pace,
     rate: Rate,
     drawn_at: Instant,
-    /// Set when the next frame must be a keyframe.
     repair: bool,
     retry_at: Option<Instant>,
     refusals: u32,
@@ -259,9 +235,6 @@ impl Worker<'_> {
         }
     }
 
-    /// Plans the next frame: a new picture when the link has room for it, else the last picture
-    /// again to repair the stream, else a pass once the picture settles. Otherwise tells when to
-    /// look again, or `None` to wait for a change.
     fn plan(&mut self, slot: &mut Slot, now: Instant) -> Result<Job, Option<Instant>> {
         let retry_due = self.retry_at.is_some_and(|at| at <= now);
         let repair_due = retry_due || (self.retry_at.is_none() && self.repair);
@@ -296,7 +269,6 @@ impl Worker<'_> {
         if picture.is_some() {
             slot.changed = 0.0;
         }
-        // A new picture repairs the stream as well as a retry would.
         if retry_due || picture.is_some() {
             self.retry_at = None;
         }
@@ -308,7 +280,6 @@ impl Worker<'_> {
         })
     }
 
-    /// Encodes a frame of the new picture, or of the last one again.
     fn code(&mut self, job: Job) -> Result<(), va::Status> {
         let fresh = job.picture.is_some();
         if let Some(picture) = job.picture {

@@ -82,8 +82,6 @@ pub(super) fn add_code(event: &Value) -> String {
     )
 }
 
-/// A camera reads dark modules on a light ground, so the colors do not follow the theme of
-/// the terminal.
 fn qr(rows: &Value) -> Option<String> {
     const QUIET: usize = 4;
     let rows: Vec<&[u8]> = rows

@@ -1,8 +1,3 @@
-//! One person's notebook: the pages they keep, plus a page for each day. This crate defines what a
-//! page is, how two copies of it merge, and how one device stores the notebook and syncs it with
-//! the person's other devices. Its only I/O is one folder; it knows nothing about networking or
-//! the apps.
-
 mod body;
 mod book;
 mod contract;

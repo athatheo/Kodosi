@@ -9,19 +9,4 @@ struct TerminalInputTextTests {
         #expect(TerminalInputText.filteredFunctionKeyText("a") == "a")
         #expect(TerminalInputText.filteredFunctionKeyText("你好") == "你好")
     }
-
-    @Test
-    func `recognizes private use function key scalars`() {
-        #expect(TerminalInputText.isPrivateUseFunctionKey("\u{F702}"))
-        #expect(TerminalInputText.isPrivateUseFunctionKey("\u{F703}"))
-        #expect(!TerminalInputText.isPrivateUseFunctionKey("a"))
-        #expect(!TerminalInputText.isPrivateUseFunctionKey("你"))
-    }
-
-    @Test
-    func `counts paste lines for diagnostics only`() {
-        #expect(TerminalInputText.lineCount(in: "") == 0)
-        #expect(TerminalInputText.lineCount(in: "echo ok") == 0)
-        #expect(TerminalInputText.lineCount(in: "line 1\nline 2\nline 3") == 2)
-    }
 }

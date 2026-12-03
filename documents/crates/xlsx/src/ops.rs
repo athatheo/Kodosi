@@ -179,8 +179,6 @@ fn cells_of(op: &Op) -> Vec<(String, u32, u32)> {
     }
 }
 
-/// Agents are slow, so ops targeting cells modified since the caller's base revision are
-/// rejected, reporting the author of the conflicting edit.
 pub(crate) fn check_conflicts(
     ops: &[Op],
     model: &Model,
@@ -378,8 +376,6 @@ fn sheet_json(sheet: &Sheet, range: Option<&str>) -> Json {
     json!({ "name": sheet.name, "cells": rows })
 }
 
-/// Recalculates formulas before answering; on timeout, clears cached formula results rather than
-/// returning potentially stale values.
 pub(crate) fn answer(model: &Model, query: &Query, time: Duration) -> Json {
     let calculation = calculated(model, time);
     match query {

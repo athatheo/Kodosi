@@ -18,10 +18,8 @@ Item {
     readonly property real askRoom: room - 16 - composerArea.implicitHeight - dock.spacing
         - (tasks.visible ? tasks.implicitHeight + dock.spacing : 0) - (helpers.visible ? helpers.implicitHeight + dock.spacing : 0)
     readonly property bool typed: chat.draft.trim().length > 0
-    // Only words answer a question of the agent; the files wait in the draft.
     readonly property bool sendable: typed || ((chat.pictures.length > 0 || chat.files.length > 0 || chat.preparing > 0)
         && !chat.asking)
-    // A message waits for its pictures to get ready and for the message before it to go.
     readonly property bool waits: chat.sending || (!chat.asking && chat.preparing > 0)
     readonly property bool stops: chat.working && !sendable
     readonly property bool away: chat.loaded && chat.state === "away"
@@ -50,14 +48,12 @@ Item {
     signal linkActivated(string link)
     signal pictureOpened(string name)
 
-    // The key in the corner of a picture or a file of the draft that takes it out of the message.
     component DraftRemoveKey: AbstractButton {
         id: removeKey
 
         width: 20
         height: 20
         hoverEnabled: true
-        // A click leaves the focus in the composer; Tab still reaches the key.
         focusPolicy: Qt.TabFocus
         Accessible.name: qsTr("Remove")
         ToolTip.visible: hovered
@@ -109,7 +105,6 @@ Item {
         field.cursorPosition = field.length
         field.forceActiveFocus()
     }
-    // A hand-off takes the place of the mention that the draft starts.
     function handOff(target: var): void {
         if (Mentions.query(root.chat.draft).length > 0)
             root.chat.draft = root.chat.draft.substring(0, root.chat.draft.lastIndexOf("@"))
@@ -575,7 +570,6 @@ Item {
                         id: bubble
 
                         readonly property real lineHeight: queuedText.contentHeight / Math.max(1, queuedText.lineCount)
-                        // The first line of words stands in the middle of the pictures beside it.
                         readonly property real wordsTop: 8 + (tiles.visible ? Math.max(0, (tiles.height - lineHeight) / 2) : 0)
 
                         anchors.right: parent.right
@@ -647,7 +641,6 @@ Item {
                         Flow {
                             id: tiles
 
-                            // The words keep at least half of the bubble.
                             readonly property real room: (waiting.widest - 40) / (waiting.words.length > 0 ? 2 : 1)
 
                             x: queuedWords.visible ? queuedWords.x + queuedWords.width + waiting.gap : 28
@@ -909,8 +902,6 @@ Item {
 
             readonly property real filesHeight: drafted.visible ? drafted.height + 4 : 0
 
-            // One object: the files of the next message, its words, and a row of keys under them,
-            // with the facts of the session at the start and what sends the message at the end.
             readonly property real keysHeight: 30
 
             Layout.fillWidth: true
@@ -976,8 +967,6 @@ Item {
                                 fillMode: Image.PreserveAspectCrop
                                 smooth: true
                             }
-                            // Qt Quick draws no picture with round corners, so the composer's own
-                            // face covers its corners.
                             Rectangle {
                                 anchors.fill: parent
                                 anchors.margins: -5

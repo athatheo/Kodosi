@@ -2,12 +2,4 @@
 import type { Color } from "./Color";
 import type { Tool } from "./Tool";
 
-/**
- * One stroke of a drawing.
- *
- * `points` is a flat list of `x, y, pressure` for each point. The first point's position is
- * absolute and each later one is an offset from the point before it, which keeps the numbers
- * small. A pressure of 0 means the pencil reported none. A stroke without `tool` is a pen's, and
- * one without `color` has the color of the page's ink.
- */
 export type Stroke = { id: number, width: number, points: Array<number>, tool?: Tool, color?: Color, };

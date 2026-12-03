@@ -114,7 +114,6 @@ impl TerminalClient {
     }
 }
 
-/// The frames and messages of one video pipe that the app watches.
 pub struct VideoClient {
     pub reader: FrameReader<kodosi_os::ipc::ReadHalf>,
     pub writer: kodosi_os::ipc::WriteHalf,
@@ -230,8 +229,6 @@ fn finalizing(events: &[Value]) -> bool {
         == Some(true)
 }
 
-/// A host that stops can take a connection and close it before its endpoint goes, so a connection
-/// that closes in the handshake tries again for a moment.
 async fn connect_past_stopping_host(root: &Path, kind: ClientKind) -> Result<Client> {
     let deadline = tokio::time::Instant::now() + STOPPING_HOST_WAIT;
     loop {

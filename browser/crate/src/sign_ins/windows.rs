@@ -47,7 +47,6 @@ fn unprotected(secret: &[u8]) -> Option<Vec<u8>> {
         cbData: 0,
         pbData: std::ptr::null_mut(),
     };
-    // SAFETY: both blobs live across the call, and the system allocates the output.
     let done = unsafe {
         CryptUnprotectData(
             &raw mut input,
@@ -62,7 +61,6 @@ fn unprotected(secret: &[u8]) -> Option<Vec<u8>> {
     if done == 0 {
         return None;
     }
-    // SAFETY: on success the output holds `cbData` bytes, which this call must free.
     unsafe {
         let bytes = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
         LocalFree(output.pbData.cast());
@@ -70,7 +68,6 @@ fn unprotected(secret: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-/// Loads the DPAPI-protected AES-GCM key from `Local State`; app-bound cookies are skipped.
 pub(super) fn opener(name: &str, folder: &Path) -> Result<Box<dyn Opener>, CopyError> {
     let no_access = || CopyError::NoAccess(name.to_owned());
     let root = folder.parent().ok_or_else(no_access)?;

@@ -127,10 +127,6 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * The look of a terminal whose computer shows [host]. On e-paper the terminal follows the app's own light or dark
- * instead, since a dark page ghosts and flashes more.
- */
 @Composable
 internal fun shownLook(host: TerminalLook): TerminalLook {
     val colors = KodosiTheme.colors
@@ -317,7 +313,6 @@ fun SessionScreen(
                     } else {
                         val power = session.hostDeviceId?.let { account.power[it] }
                         val cover = coverOf(session, online, state, openResults[sessionId], power)
-                        // Freeze the cover during exit so disconnecting on back does not flash it.
                         val leaving =
                             LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
                         val kept = remember(leaving) { cover }
@@ -458,10 +453,6 @@ fun SessionScreen(
     }
 }
 
-/**
- * Pastes into [session]'s terminal the [items] of a paste or a drop: one picture as a picture, which goes as agents read
- * it, and else each item as a file under its own name.
- */
 private suspend fun pasteFiles(model: AppModel, context: Context, session: RuntimeSession, items: List<Uri>) {
     val picture = items.singleOrNull()?.takeIf { AgentPictures.decodes(context, it) }
     if (picture != null) {
@@ -752,7 +743,6 @@ private data class SessionCover(val title: String, val message: String?, val wor
 
 private enum class CoverAction { CONNECT, RECONNECT, RETRY, WAKE, WAKING }
 
-// Treat an offline session with no message and no OpenResult yet as still connecting.
 @Composable
 private fun coverOf(
     session: RuntimeSession,
@@ -910,7 +900,6 @@ private fun KeyCap(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    // On e-paper a key that is on turns to ink, since fast updates turn a light fill white.
     val fill = when {
         on && colors.paper -> colors.ink
         on -> colors.accentSoft
@@ -966,7 +955,6 @@ private fun FaceSwitch(chatting: Boolean, choose: (Boolean) -> Unit) {
     ) { choose(it == 1) }
 }
 
-/** What a terminal's branch folder changed, as one quiet key that shows the diff on the canvas. */
 @Composable
 private fun BranchChangesKey(changes: BranchChanges, show: () -> Unit) {
     val description = stringResource(R.string.branch_changes, changes.added, changes.removed)

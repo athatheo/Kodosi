@@ -1,7 +1,3 @@
-//! The link to the host: what it asks of the capture, the input that it passes on, and what the
-//! helper tells it back. The desktop shares the screen in a portal session, which starts when
-//! someone watches and ends when nobody does.
-
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use bytes::Bytes;
@@ -27,53 +23,32 @@ use super::{
 };
 use crate::common::lets_go;
 
-/// Messages on their way to the host: frames, the pointer and what the helper says.
 pub(super) const MESSAGES: usize = 64;
-/// How often the helper looks again whether it can share the screen while someone watches.
 pub(super) const LOOK_EVERY: Duration = Duration::from_secs(2);
-/// How long the desktop may take to start a session that it granted before. Longer means that
-/// it asks the person at the computer again, because the grant no longer holds.
 const RESTORE_LIMIT: Duration = Duration::from_secs(20);
-/// How long the person at the computer has to answer the desktop after turning sharing on.
 const ASK_LIMIT: Duration = Duration::from_mins(5);
-/// How long the screen may take to say that it locked after the desktop closed the session,
-/// which GNOME does when it locks, rather than the person at the computer ending it.
+/// GNOME closes the portal session on screen lock, so a close waits this long to check for a lock.
 const LOCKING: Duration = Duration::from_secs(1);
-/// How long the desktop's services may take to answer the helper's first look, well within the
-/// time that the host waits for the helper's first message.
 pub(super) const FIRST_LOOK: Duration = Duration::from_secs(3);
-/// How long the desktop may take to show the pointer where the helper put it, before the helper
-/// tells the host itself.
 const POINTER_SHOWING: Duration = Duration::from_millis(100);
 
 pub(super) enum Event {
-    /// The helper reached the desktop's portal, and learned whether KDE lets Kodosi share the
-    /// screen without asking, or could not reach it.
     Reached(Option<(Portal, bool)>),
-    /// A portal session started, or did not; `asked` when the person at the computer turned the
-    /// sharing on.
     Started {
         asked: bool,
         desktop: Result<Desktop, Problem>,
     },
-    /// The desktop closed the portal session.
     Closed,
-    /// A moment after the desktop closed the session, when the screen said whether it locked.
     Settled,
-    /// The person at the computer stopped the sharing in the notice.
     Stopped,
-    /// Text copied on the computer.
     Copied(String),
-    /// The capture or its encoder failed.
     Failed(String),
-    /// The encoder needs the newest picture again.
     Redraw,
-    /// The lock or the account in front of the display changed.
     Changed,
-    /// The pixels of a display's stream, first and after each change of the display.
-    Sized { node: u32, pixels: (u32, u32) },
-    /// Where the desktop's libei server places the displays, and their scales, first and after
-    /// each change of them.
+    Sized {
+        node: u32,
+        pixels: (u32, u32),
+    },
     Placed(Vec<Placed>),
 }
 
@@ -95,7 +70,6 @@ impl Told for Event {
     }
 }
 
-/// Serves the host on standard input and output until it quits or goes away.
 pub(super) async fn serve(arguments: Arguments) {
     let (say, saying) = mpsc::channel(MESSAGES);
     tokio::spawn(write(saying));
@@ -164,11 +138,8 @@ pub(super) async fn read(heard: mpsc::Sender<ToHelper>) {
 struct Session {
     say: mpsc::Sender<Bytes>,
     events: mpsc::UnboundedSender<Event>,
-    /// `None` until the helper reaches the desktop's portal.
     portal: Option<Portal>,
-    /// The helper is on its way to the portal.
     reaching: bool,
-    /// KDE lets Kodosi share the screen without asking.
     preauthorized: bool,
     grant: Grant,
     access: Access,
@@ -177,47 +148,31 @@ struct Session {
     watched: bool,
     sharing: Sharing,
     sources: Sources,
-    /// Pixels per point of the displays whose streams told them, by where the portal placed
-    /// them, for the next portal session.
     scales: HashMap<Place, f64>,
-    /// What the streams of this portal session told of their displays, by node.
     streamed: HashMap<u32, Streamed>,
-    /// Where the desktop's libei server places the displays now, and their scales.
     placed: Vec<Placed>,
-    /// The index in `placed` of each display of this portal session, by its node.
     places: HashMap<u32, usize>,
-    /// The captured display.
     capture: Option<u32>,
-    /// The encoder, from the first capture until the host stops it.
     frames: Option<Arc<Frames>>,
     tray: Tray,
-    /// The portal's request that keeps the screen awake while it is captured.
     awake: Option<OwnedObjectPath>,
     hand: Arc<Hand>,
-    /// Where the helper last put the pointer, in the shown display's points, until the desktop
-    /// shows it there or it is time to tell the host.
     pointed: Option<(Instant, (f64, f64))>,
-    /// The text that last went between the computer and a viewer, which a viewer's device or a
-    /// clipboard shared between devices brings back.
     copied: Option<String>,
 }
 
-/// Where the portal session is.
 enum Sharing {
     Off,
     Starting,
     On(Linked),
-    /// The desktop closed the session, and the helper waits to learn whether the screen locked.
     Settling,
 }
 
-/// A started portal session and what goes through it, which end in this order.
 struct Linked {
     video: Video,
     hands: Option<Hands>,
     clipboard: Option<Clipboard>,
     closing: tokio::task::JoinHandle<()>,
-    /// Closes the session once the rest is gone.
     desktop: Desktop,
 }
 
@@ -227,7 +182,6 @@ impl Drop for Linked {
     }
 }
 
-/// Where a display is and its size, in whole logical pixels.
 type Place = (i64, i64, i64, i64);
 
 impl Session {
@@ -273,7 +227,6 @@ impl Session {
         self.tray.end().await;
     }
 
-    /// Returns false when the host wants the helper to quit.
     async fn hear(&mut self, said: ToHelper) -> bool {
         match said {
             ToHelper::Capture {
@@ -312,7 +265,6 @@ impl Session {
                 }
             }
             ToHelper::Ask => self.ask().await,
-            // The desktop's portal asks the person at the computer before it shares the screen.
             ToHelper::Owner { .. } => self.tell(FromHelper::Owner { allowed: true }).await,
             ToHelper::Allow { .. } => {
                 self.tell(FromHelper::Allowed {
@@ -327,9 +279,6 @@ impl Session {
         true
     }
 
-    /// Captures `region` of a display whose size in points is `size`, scaled to `pixels`. The
-    /// host asked before it heard that the display took another size when `size` is not the
-    /// display's: it asks again for the new size.
     async fn capture(
         &mut self,
         source: Source,
@@ -388,8 +337,6 @@ impl Session {
         }
     }
 
-    /// Stops the capture after it failed, and the portal session with it; the host asks again,
-    /// once the helper shared the screen anew.
     async fn fail(&mut self, problem: String) {
         self.stop().await;
         self.unshare().await;
@@ -426,7 +373,6 @@ impl Session {
         }
     }
 
-    /// Tells the host where the helper put the pointer, when the desktop did not show it there.
     fn point(&mut self) {
         let Some((_, at)) = self.pointed.take() else {
             return;
@@ -451,15 +397,12 @@ impl Session {
             self.unshare().await;
             return;
         }
-        // Opening the screen wakes its display.
         if first && let Some(watch) = &self.watch {
             watch.wake();
         }
         self.share();
     }
 
-    /// The person at the computer turned the sharing on, so it is the time for the desktop to
-    /// ask them, unless KDE takes their word for it.
     async fn ask(&mut self) {
         let Some(portal) = self.portal.clone() else {
             return;
@@ -487,8 +430,6 @@ impl Session {
         });
     }
 
-    /// Starts a portal session when someone watches a screen that shows and that the desktop
-    /// lets the helper share without asking.
     fn share(&mut self) {
         if !self.shows() || !self.access.screen || !matches!(self.sharing, Sharing::Off) {
             return;
@@ -519,7 +460,6 @@ impl Session {
         }
     }
 
-    /// Ends the portal session, if any.
     async fn unshare(&mut self) {
         self.capture = None;
         self.frames = None;
@@ -557,8 +497,6 @@ impl Session {
         self.allow(self.granted()).await;
     }
 
-    /// Takes the session's streams, input and clipboard, and tells the host which displays it
-    /// shares, so that it asks for a capture.
     async fn link(&mut self, desktop: Desktop) {
         let Some(video) = desktop.pipewire().await.ok().and_then(|remote| {
             Video::open(
@@ -664,7 +602,6 @@ impl Session {
         }
     }
 
-    /// The person at the computer stopped the sharing there, so the host turns it off.
     async fn stopped(&mut self) {
         self.stop().await;
         self.unshare().await;
@@ -697,8 +634,6 @@ impl Session {
         }
     }
 
-    /// A stream tells how many pixels its display has, first and after each change of the
-    /// display: its points follow at the display's scale, which the first size tells.
     async fn sized(&mut self, node: u32, pixels: (u32, u32)) {
         let Some(shared) = self.linked().and_then(|linked| {
             linked
@@ -724,9 +659,6 @@ impl Session {
         self.tell_sources().await;
     }
 
-    /// The desktop's libei server tells where the displays are and their scales, first and after
-    /// each change of them. A display keeps its place in the server's list while no display comes
-    /// or goes; at first, its place is where the portal put it.
     async fn placed(&mut self, placed: Vec<Placed>) {
         if placed.len() != self.placed.len() {
             self.places.clear();
@@ -749,8 +681,6 @@ impl Session {
         self.tell_sources().await;
     }
 
-    /// A display as the portal told it when its session started, with what its stream and the
-    /// desktop's libei server told since.
     fn known(&self, shared: &Shared) -> Known {
         let placed = self
             .places
@@ -802,8 +732,6 @@ impl Session {
         }
     }
 
-    /// What the desktop lets the helper do without asking anyone: what KDE pre-authorized, what
-    /// the desktop granted before, or the session that it shares now.
     fn granted(&self) -> Access {
         let kept = self.grant.token().is_some();
         let linked = self.linked().map(|linked| linked.desktop.input);
@@ -825,34 +753,24 @@ impl Session {
     }
 }
 
-/// What a display's stream told: its pixels, now, and its pixels per point, from its first size.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Streamed {
     pixels: (u32, u32),
     scale: f64,
 }
 
-/// A shared display as the helper knows it now.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Known {
-    /// Where its top left is on the desktop, in points.
     origin: (f64, f64),
-    /// Its size in points.
     points: (f64, f64),
-    /// Its pixels per point.
     scale: f64,
-    /// Its stream's size in pixels, once the stream told it.
     pixels: Option<(u32, u32)>,
 }
 
-/// A display's points follow its stream's pixels: the portal tells them only when its session
-/// starts, and its stream tells when the display turns or takes another resolution.
 fn points(pixels: (u32, u32), scale: f64) -> (f64, f64) {
     (f64::from(pixels.0) / scale, f64::from(pixels.1) / scale)
 }
 
-/// Whether the desktop's libei server places a display where the helper knows it, in whole
-/// logical pixels.
 fn holds(placed: &Placed, known: &Known) -> bool {
     let near = |one: f64, other: f64| (one - other).abs() < 1.0;
     near(placed.x, known.origin.0)
@@ -861,8 +779,6 @@ fn holds(placed: &Placed, known: &Known) -> bool {
         && near(placed.height, known.points.1)
 }
 
-/// Pixels per point of a display of `points` as the portal told them, whose stream has
-/// `pixels`. A display that turned since the portal told its points has them the other way.
 fn scale(points: (f64, f64), pixels: (u32, u32)) -> f64 {
     let (width, height) = (f64::from(pixels.0), f64::from(pixels.1));
     let (across, down) = if (points.0 >= points.1) == (width >= height) {
@@ -873,13 +789,11 @@ fn scale(points: (f64, f64), pixels: (u32, u32)) -> f64 {
     (width / across).max(height / down)
 }
 
-/// The host's sizes come back from its JSON, which may round a point's last bit.
 pub(super) fn same_size(one: (f64, f64), other: (f64, f64)) -> bool {
     const ROUNDING: f64 = 0.001;
     (one.0 - other.0).abs() < ROUNDING && (one.1 - other.1).abs() < ROUNDING
 }
 
-/// Displays have the ids 1, 2, … in the portal's order.
 fn display(desktop: &Desktop, id: u32) -> Option<Shared> {
     let index = usize::try_from(id.checked_sub(1)?).ok()?;
     desktop.displays.get(index).copied()

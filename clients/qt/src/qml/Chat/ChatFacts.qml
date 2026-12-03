@@ -188,8 +188,6 @@ Item {
             ink: face.ink
         }
     }
-    // A fact that opens something: quiet words on the composer's own face, which rise as a key
-    // under the pointer, under a press and while what the key opens shows.
     component FactKey: AbstractButton {
         id: key
 

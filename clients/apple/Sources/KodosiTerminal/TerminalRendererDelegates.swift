@@ -70,8 +70,7 @@ final class TerminalRendererDelegateProxy:
     }
 
     func terminalDidRequestOpenURL(_ url: String, kind: TerminalOpenURLKind) {
-        // Non-.unknown kinds (.text, .html) come from Ghostty keybindings that export a local
-        // file (such as screen contents) and open it directly, bypassing ClickedLink checks.
+        // Ghostty sends `.text` and `.html` only for files that its export keybindings write.
         guard kind == .unknown else {
             return opensLink(URL(string: url).flatMap { $0.scheme == nil ? nil : $0 } ?? URL(filePath: url))
         }

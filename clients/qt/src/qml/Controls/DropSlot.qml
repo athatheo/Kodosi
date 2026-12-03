@@ -2,7 +2,6 @@ import Kodosi 1.0
 import QtQuick
 import QtQuick.Shapes
 
-// What a place shows while something that it takes is dragged over it.
 Item {
     id: root
 

@@ -56,7 +56,6 @@ public extension AppTheme {
         public let lifted: Color
         public let well: Color
         public let terminal: Color
-        /// Background color for the terminal header bar.
         public let band: Color
         public let hairline: Color
 
@@ -160,7 +159,6 @@ public extension AppTheme {
 }
 
 public extension AppTheme.Colors {
-    /// Surface color for side panels (project conversation and canvas).
     var sheet: Color {
         raised.mix(with: surface, by: 0.45)
     }
@@ -175,7 +173,6 @@ public extension AppTheme.Colors {
 }
 
 public extension AppTheme {
-    /// Lies over the app while a sheet, a question or the page of My notes is in front of it.
     var dim: Color {
         colors.shadow.opacity(isDark ? 0.55 : 0.22)
     }
@@ -240,7 +237,5 @@ public extension EnvironmentValues {
     @Entry var theme: AppTheme = .dark
     @Entry var chromeTheme: AppTheme?
     @Entry var bezelPressed = false
-    /// Whether the view's window is actually visible (unminimized and unoccluded on macOS;
-    /// foregrounded on iOS).
     @Entry var onScreen = true
 }

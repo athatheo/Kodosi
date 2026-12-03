@@ -75,7 +75,6 @@ private:
     bool m_released = false;
 };
 
-// The family that the font database reads from a font of the app, or nothing when it cannot read it.
 QString loadFont(const QString& path)
 {
     const auto families = QFontDatabase::applicationFontFamilies(QFontDatabase::addApplicationFont(path));
@@ -100,14 +99,12 @@ int main(int argc, char* argv[])
         qputenv("QT_QPA_PLATFORMTHEME", "xdgdesktopportal");
 #endif
 #ifdef Q_OS_WIN
-    // Enable AltGr handling so it types characters instead of triggering Ctrl+Alt shortcuts.
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
         qputenv("QT_QPA_PLATFORM", "windows:altgr");
 #endif
     kodosi::CanvasWeb::registerScheme();
     QApplication app(argc, argv);
-    // A terminal whose font lacks the Nerd and Kodosi icons draws them from the first installed font
-    // that has them, which it picks once, so Kodosi NF Mono is there before the first terminal.
+    // Terminals choose their icon fallback font once, so Kodosi NF Mono loads before the first terminal.
     for (const auto* style : { "Regular", "Bold", "Italic", "BoldItalic" })
         loadFont(QStringLiteral(":/kodosi/fonts/KodosiNFMono-%1.ttf").arg(QLatin1StringView(style)));
 #ifdef Q_OS_WIN
@@ -125,7 +122,6 @@ int main(int argc, char* argv[])
     kodosi_set_language(kodosi::AppLanguage::current().toUtf8().constData());
     const auto executable = QCoreApplication::applicationFilePath();
 #ifdef Q_OS_LINUX
-    // Wayland matches the window to this .desktop entry to display the app icon and name.
     QGuiApplication::setDesktopFileName(QStringLiteral("com.kodosi.Kodosi"));
 #endif
     std::optional<QSize> windowSize;
@@ -171,8 +167,6 @@ int main(int argc, char* argv[])
         isolated->setFallbacksEnabled(false);
         return isolated;
     };
-    // Kodosi opened again by itself after a quiet update, so it stays out of the way. The time is
-    // saved rather than passed on, because Windows opens an updated package again by itself.
     const auto quietly = [&settings] {
         const auto store = settings();
         const auto restarted = store->value(QStringLiteral("app/reopensQuietly")).toLongLong();
@@ -202,8 +196,6 @@ int main(int argc, char* argv[])
     kodosi::ProviderFilesModel providerFiles(runtime);
     kodosi::AgentLauncherModel launcher(runtime);
     kodosi::AppearanceModel appearance(settings());
-    // Kodosi NF sets people's initials in its heaviest weight, and the app's text when the person
-    // chooses it. Text and controls take the family from the app's default font.
     QString kodosiFamily;
     const QStringList weights { QStringLiteral("Regular"), QStringLiteral("Medium"), QStringLiteral("SemiBold"),
         QStringLiteral("Bold"), QStringLiteral("Heavy") };

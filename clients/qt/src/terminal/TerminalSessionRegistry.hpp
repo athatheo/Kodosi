@@ -44,7 +44,6 @@ class TerminalSessionRegistry final : public TerminalEventSink {
 public:
     struct Listener {
         std::function<void(GhosttyTerminalKernel::Frame)> frameChanged;
-        // Signaled when output dirties the terminal; latestFrame() builds and publishes the frame.
         std::function<void()> outputChanged;
         std::function<void(GhosttyTerminalKernel::Failure)> failed;
         std::function<void(std::int32_t)> connectionCompleted;

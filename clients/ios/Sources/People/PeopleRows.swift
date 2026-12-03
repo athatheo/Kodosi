@@ -95,8 +95,6 @@ struct OutgoingRequestRow: View {
     }
 }
 
-/// Retains `member` after `blocking` or `reporting` closes so the dismissing sheet or dialog
-/// keeps displaying the member's name during its exit transition.
 struct MemberAction {
     var member: ProjectMemberEntry?
     var blocking = false

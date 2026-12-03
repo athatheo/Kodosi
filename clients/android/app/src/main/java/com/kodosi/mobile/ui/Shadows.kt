@@ -20,10 +20,7 @@ import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.graphics.shadow.Shadow
 import kotlin.math.abs
 
-// Compose's built-in drop/inner shadow modifiers cache a blurred mask per surface size until
-// disposed. Animating surfaces (like a terminal resizing for the IME or a dock thumb) leak a mask
-// per frame (~25 MB per keyboard toggle). Drawing via BlurMaskFilter lets the GPU blur each frame
-// without caching per-size bitmaps.
+// Compose's shadow modifiers cache a blurred mask per size, which leaks a mask per frame on animating surfaces.
 
 fun Modifier.dropShadow(shape: Shape, shadow: Shadow): Modifier = drawWithCache {
     val outline = outlinePath(shape, size)

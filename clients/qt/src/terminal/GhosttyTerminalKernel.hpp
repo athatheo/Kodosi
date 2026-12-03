@@ -182,8 +182,6 @@ public:
 
 
     [[nodiscard]] Result installCheckpoint(const TerminalCheckpoint& checkpoint);
-    // Feeds output bytes and returns whether visible state changed; call latestFrame() to build
-    // one coalesced frame for all output written since the previous frame.
     [[nodiscard]] std::expected<bool, Failure> writeData(const TerminalData& data);
     [[nodiscard]] Result latestFrame();
     [[nodiscard]] TerminalClipboardOperations takeClipboardOperations();

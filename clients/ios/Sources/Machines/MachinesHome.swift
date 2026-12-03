@@ -2,7 +2,6 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-/// The person's computers. A person with one computer gets its page with no list.
 struct MachinesHome: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme

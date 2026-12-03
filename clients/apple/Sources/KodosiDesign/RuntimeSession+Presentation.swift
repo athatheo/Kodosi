@@ -31,8 +31,6 @@ public extension RuntimeSession {
         AgentKind(program: program)
     }
 
-    /// Only promotes the agent summary to the primary title when the terminal is healthy and
-    /// running, so the subtitle can show the terminal name instead of connection status.
     func leadingSummary(_ summaryFirst: Bool) -> String? {
         guard summaryFirst, agent.isAgent, !isTroubled, connectionState != .connecting, status == .running else { return nil }
         return activity

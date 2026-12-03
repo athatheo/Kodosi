@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Check that each text that people read has its words in each language of Kodosi, with the
-same values as the English text."""
 
 import json
 import re

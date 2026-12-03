@@ -69,8 +69,6 @@ struct TerminalKeyboard {
         typing = false
     }
 
-    /// Keeps `writing` active if focus was lost due to the app lock so the composer can reclaim
-    /// the keyboard after unlock.
     mutating func composerClosed(locked: Bool = false) {
         writing = locked
     }

@@ -95,7 +95,6 @@ import kotlinx.coroutines.launch
 internal fun SettingsScreen(
     model: AppModel,
     back: (() -> Unit)?,
-    // A narrow window opens My notes from its bar, and has the setting of that bar here.
     narrow: Boolean,
     rest: List<Place>,
     count: (Place) -> Int,

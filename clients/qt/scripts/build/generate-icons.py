@@ -31,9 +31,7 @@ def table(name: str, outlines: dict[str, str]) -> str:
 
 def paths() -> str:
     used = named()
-    # The phone bars' place keys are not in the desktop app.
     names = [name for name in icons.names() if not name.startswith(icons.PLACE)]
-    # Code that names an icon in data, such as a step's icon, names the solid form by its file name.
     lines = {name: icons.outline(name) for name in names if name in used}
     solids = {
         key: solid

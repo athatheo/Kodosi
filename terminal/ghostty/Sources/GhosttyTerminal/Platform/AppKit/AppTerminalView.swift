@@ -13,7 +13,6 @@ open class AppTerminalView: NSView {
     }
     public var onFocusChange: ((Bool) -> Void)?
 
-    /// Files dropped on the terminal go to its paste delegate, as pasted files do, while it takes them.
     public var takesDroppedFiles = false {
         didSet {
             guard takesDroppedFiles != oldValue else { return }

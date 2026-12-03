@@ -1,8 +1,6 @@
 import KodosiBridge
 import SwiftUI
 
-/// Emits ungrouped sibling views so callers can place them in an outer stack alongside controls
-/// such as a collapse button.
 public struct ComputerCaption: View {
     let title: String
     let system: ComputerPower.System?
@@ -85,7 +83,6 @@ public struct SessionLocation: View {
     }
 }
 
-/// What a terminal's branch folder changed, as one quiet key that shows the diff.
 public struct BranchChangesKey: View {
     @Environment(\.theme) private var theme
     let changes: BranchChanges

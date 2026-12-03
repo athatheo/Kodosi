@@ -43,37 +43,24 @@ public:
     [[nodiscard]] virtual Result send(QByteArrayView json) = 0;
 };
 
-// The decoder of a video pipe that the app watches. The runtime calls it on a thread of the pipe,
-// one call at a time and in pipe order, so it never waits for the GUI thread.
 class VideoSink {
 public:
     struct Frame {
-        // KODOSI_VIDEO_H264 or KODOSI_VIDEO_HEVC.
         std::uint8_t codec = 0;
         bool key = false;
-        // The part of the source that the frame shows, in the source's points, when only a part.
         std::optional<QRectF> region;
-        // The Annex B picture, valid only during the call.
         QByteArrayView data;
     };
     virtual ~VideoSink() = default;
-    // Whether the decoder took the frame: false only when it cannot go on, so the runtime waits for
-    // a keyframe and asks for one.
     [[nodiscard]] virtual bool take(const Frame& frame) noexcept = 0;
-    // A JSON message of the stream, valid only during the call.
     virtual void hand(QByteArrayView message) noexcept = 0;
-    // True when the picture is not the stream's newest any more, so it rests until the next frame;
-    // false when it is the newest again.
     virtual void stale(bool stale) noexcept = 0;
 };
 
-// Hands the frames and messages of the video pipes that the app opened to their sinks.
 class VideoWatcher {
 public:
     virtual ~VideoWatcher() = default;
-    // From now on until `unwatch` or the pipe's close.
     virtual void watch(const QString& pipe, std::shared_ptr<VideoSink> sink) = 0;
-    // Returns once no call of the pipe's sink runs and none will come.
     virtual void unwatch(const QString& pipe) = 0;
 };
 
@@ -150,11 +137,9 @@ public:
     [[nodiscard]] bool hostForeground() const noexcept { return m_hostForeground; }
     void startAsync(std::function<void(Result)> completion);
     void stop() noexcept;
-    // `update` tells the host that it stops to install an update and comes right back.
     void quit(bool update = false) noexcept;
     void stopHostAsync(std::function<void(HostStop)> completion);
-    // Thread-safe. Runtime callbacks hold an internal runtime lock and may fire synchronously on
-    // the calling thread, so never hold any callback-acquired mutex across `send()`.
+    // Callbacks can run synchronously under the runtime's lock, so holding a mutex they take across send() deadlocks.
     [[nodiscard]] Result send(QByteArrayView json) override;
     void watch(const QString& pipe, std::shared_ptr<VideoSink> sink) override;
     void unwatch(const QString& pipe) override;
@@ -168,8 +153,6 @@ signals:
     void eventReceived(QJsonObject event, quint64 accountEpoch, QByteArray payload);
     void runningChanged(bool running);
     void hostForegroundChanged();
-    // Emitted when event backlog overflow forces a resync; receivers should fail pending requests
-    // with `message` because their replies may have been dropped.
     void fellBehind(QString message);
 
 private:

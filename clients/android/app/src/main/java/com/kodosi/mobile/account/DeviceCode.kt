@@ -1,6 +1,5 @@
 package com.kodosi.mobile.account
 
-// Prefix check only; full validation is done by the runtime.
 object DeviceCode {
     fun join(text: String): String? = scanned(text, "join")
 

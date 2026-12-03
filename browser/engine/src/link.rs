@@ -10,15 +10,12 @@ use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 const REPORTS_WAITING: usize = 1024;
-/// Small frame queue cap so a slow host drops frames instead of building latency.
 const FRAMES_WAITING: usize = 4;
 
 #[derive(Clone)]
 pub(crate) struct Link {
     reports: mpsc::Sender<Message>,
     frames: mpsc::Sender<Message>,
-    /// Windows that dropped a frame; subsequent non-keyframes are skipped until the next
-    /// keyframe since decoders cannot apply them cleanly.
     broken: Arc<Mutex<HashSet<i64>>>,
 }
 
@@ -29,8 +26,6 @@ impl Link {
         }
     }
 
-    /// Returns false when the frame was not queued. Stills are independent of the video
-    /// stream, so they bypass and never alter `broken`.
     fn send_frame(&self, frame: &EncodedFrame) -> bool {
         if frame.still {
             return self
@@ -52,8 +47,6 @@ impl Link {
     }
 }
 
-/// Carries one window's pictures to the host. A failed still stays silent, as views keep the
-/// previous one.
 pub(crate) struct Pictures {
     pub(crate) window: i64,
     pub(crate) still: bool,
@@ -79,8 +72,6 @@ impl stream_encode::Output for Pictures {
     }
 }
 
-/// Connects to the host and posts `ToEngine::Quit` when the link closes or fails to start, so
-/// the engine never outlives its host.
 pub(crate) fn connect(address: Address) -> Link {
     let (reports, waiting_reports) = mpsc::channel(REPORTS_WAITING);
     let (frames, waiting_frames) = mpsc::channel(FRAMES_WAITING);

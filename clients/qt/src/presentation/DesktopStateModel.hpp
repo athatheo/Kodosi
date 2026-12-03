@@ -34,8 +34,6 @@ class DesktopStateModel final : public QObject {
     Q_PROPERTY(StageLayoutMode stageLayoutMode READ stageLayoutMode NOTIFY stageLayoutModeChanged FINAL)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
     Q_PROPERTY(bool modalOpen READ modalOpen NOTIFY modalOpenChanged FINAL)
-    // The sessions where the person dismissed the note that their agent, started by hand, does
-    // not see Kodosi.
     Q_PROPERTY(QStringList notedOutside READ notedOutside NOTIFY notedOutsideChanged FINAL)
     Q_PROPERTY(QVariantMap dismissedNotes READ dismissedNotes NOTIFY dismissedNotesChanged FINAL)
     Q_PROPERTY(QString launcherPrompt READ launcherPrompt WRITE setLauncherPrompt NOTIFY launcherDraftChanged FINAL)
@@ -88,17 +86,13 @@ public:
     Q_INVOKABLE void selectAdjacentSession(int offset);
     bool stageSession(const QString& id, bool revealStage = true);
     bool unstageSession(const QString& id);
-    // The session is on the stage, a place is free, or a session out of sight can make room.
     bool hasRoom(const QString& id) const;
-    // As hasRoom, and without room the person hears that the stage is full.
     bool roomFor(const QString& id);
     Q_INVOKABLE void toggleFocusForSelectedSession();
     Q_INVOKABLE void setStageLayoutMode(StageLayoutMode mode);
-    // The person uses the session on the stage, so a session that comes back later does not take its place.
     void keepShown();
     bool modalOpen() const { return !m_modals.isEmpty(); }
     bool watching() const;
-    // The window is on the screen, where its sidebar shows what the sessions of other computers do.
     bool onScreen() const;
     Q_INVOKABLE void setModalVisible(QObject* modal, bool visible);
     void dismissDialogs();
@@ -153,7 +147,6 @@ private:
     bool m_windowMaximized = false;
     bool m_windowUnsaved = false;
     QHash<QObject*, QMetaObject::Connection> m_modals;
-    // The stage as the rules of the runtime keep it between two steps.
     QJsonObject m_stage;
     QJsonObject m_saved;
     QString m_account;

@@ -1,12 +1,10 @@
 import CoreMedia
 import Foundation
 
-/// The codec byte in a frame's header.
 enum VideoCodec: UInt8, Sendable {
     case h264 = 0
     case hevc = 1
 
-    /// NAL unit types of the parameter sets, in the order a format description takes them.
     fileprivate var parameterSets: [UInt8] {
         switch self {
         case .h264: [7, 8]
@@ -29,13 +27,10 @@ enum VideoCodec: UInt8, Sendable {
     }
 }
 
-/// Turns Annex B frames into samples for VideoToolbox, keeping the format of the last parameter
-/// sets. A stream changes codec only at a keyframe, which carries the new codec's sets.
 struct VideoSamples {
     private var codec: VideoCodec?
     private var format: CMVideoFormatDescription?
 
-    /// Copies the picture once, into the sample's block buffer, so `bytes` may go after the call.
     mutating func sample(of bytes: UnsafeRawBufferPointer, codec: VideoCodec) -> CMSampleBuffer? {
         if codec != self.codec {
             self.codec = codec

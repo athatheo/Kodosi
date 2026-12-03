@@ -1,6 +1,3 @@
-//! Writes the bits of the headers that the encoder writes itself, H.264's and HEVC's alike.
-
-/// A payload's bits, the most significant first.
 #[derive(Default)]
 pub(super) struct Bits {
     bytes: Vec<u8>,
@@ -26,7 +23,6 @@ impl Bits {
         self.put(u32::from(on), 1);
     }
 
-    /// An unsigned Exp-Golomb code, `ue(v)`. Zero is also the code of a signed zero, `se(v)`.
     pub(super) fn number(&mut self, value: usize) {
         let coded = u32::try_from(value + 1).unwrap_or(u32::MAX);
         let width = coded.bit_width();
@@ -34,7 +30,6 @@ impl Bits {
         self.put(coded, width);
     }
 
-    /// A signed Exp-Golomb code, `se(v)`.
     pub(super) fn signed(&mut self, value: i8) {
         let magnitude = usize::from(value.unsigned_abs());
         self.number(if value > 0 {
@@ -44,13 +39,11 @@ impl Bits {
         });
     }
 
-    /// A one bit, then zeros up to the next byte.
     pub(super) fn align(&mut self) {
         self.put(1, 1);
         self.count = self.bytes.len() * 8;
     }
 
-    /// A unit after a start code, of `header` and the payload so far, and its length in bits.
     pub(super) fn unit(&self, header: &[u8]) -> (Vec<u8>, usize) {
         let mut unit = vec![0, 0, 0, 1];
         unit.extend(escape(header, &self.bytes));
@@ -59,14 +52,12 @@ impl Bits {
         (unit, length)
     }
 
-    /// Ends the payload with its stop bit and makes it a unit.
     pub(super) fn ended(mut self, header: &[u8]) -> Vec<u8> {
         self.align();
         self.unit(header).0
     }
 }
 
-/// A unit of `header` and `rbsp`, with an escape before each byte that would make a start code.
 fn escape(header: &[u8], rbsp: &[u8]) -> Vec<u8> {
     let mut nal = header.to_vec();
     let mut zeros = 0;

@@ -1,6 +1,3 @@
-//! Calendar dates as `YYYY-MM-DD` strings, which sort chronologically as plain text.
-
-/// Days since 1970-01-01, computed with Howard Hinnant's `days_from_civil` algorithm.
 fn number(day: &str) -> Option<i64> {
     let mut parts = day.split('-');
     let (year, month, date) = (parts.next()?, parts.next()?, parts.next()?);
@@ -40,10 +37,8 @@ pub(crate) fn is_day(day: &str) -> bool {
     number(day).is_some_and(|number| named(number) == day)
 }
 
-/// The Monday of the week that contains `day`.
 pub(crate) fn monday(day: &str) -> Option<String> {
     let number = number(day)?;
-    // 1970-01-01 was a Thursday.
     Some(named(number - (number + 3).rem_euclid(7)))
 }
 

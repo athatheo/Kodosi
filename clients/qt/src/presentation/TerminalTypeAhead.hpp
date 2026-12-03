@@ -13,8 +13,6 @@
 
 namespace kodosi {
 
-// Buffers keystrokes typed while a new terminal is opening so they are delivered to the new
-// terminal rather than the previously focused one.
 class TerminalTypeAhead final : public QObject {
 public:
     explicit TerminalTypeAhead(QObject* parent = nullptr);

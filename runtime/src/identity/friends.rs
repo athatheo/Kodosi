@@ -81,8 +81,6 @@ impl FriendList {
             .find(|(_, friend)| friend.handle.eq_ignore_ascii_case(handle))
     }
 
-    /// Returns a recorded friend whose changed identity can be trusted directly. Previously
-    /// verified friends must be re-verified with a new invite instead.
     pub(crate) fn trustable(&self, handle: &str) -> Option<(&String, &Friend)> {
         self.by_handle(handle)
             .filter(|(_, friend)| !friend.verified)
@@ -168,13 +166,9 @@ pub(crate) fn broken() -> Error {
 #[derive(Debug)]
 pub(crate) enum Newest {
     Signed(FriendList, Head, SignedFriendList),
-    /// Re-sign the last trusted list on top of a head signed by a revoked device.
     Resign(FriendList, Head),
 }
 
-/// Verifies an account's hash-chained friend list revisions in order. Approved signers must
-/// have a valid signature; an unapproved head is accepted only if the signer is known to be
-/// revoked (in which case `end()` returns `Newest::Resign`).
 pub(crate) struct Chain<'a> {
     user_id: &'a str,
     devices: &'a BTreeMap<String, DeviceCertificate>,
@@ -208,8 +202,6 @@ impl<'a> Chain<'a> {
         self.head.as_ref().map_or(0, |head| head.revision)
     }
 
-    /// Anchors the chain at the locally stored list, trusting it even if its signer was later
-    /// revoked.
     pub(crate) fn anchor(&mut self, kept: SignedFriendList) -> Result<()> {
         self.step(kept, true)
     }
@@ -326,7 +318,6 @@ pub(crate) fn invite(handle: &str, root: &Root) -> String {
     format!("{INVITE}:{handle}:{}", hex(root))
 }
 
-/// The start of an identity as its invite text shows it, so that a person can compare the two.
 pub(crate) fn fingerprint(root: &Root) -> String {
     let digits = hex(root);
     Vec::from_fn(4, |group| &digits[group * 4..group * 4 + 4]).join(" ")
