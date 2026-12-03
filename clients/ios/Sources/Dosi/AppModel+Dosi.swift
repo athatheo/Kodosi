@@ -19,6 +19,26 @@ extension AppModel {
             ?? computers.first
     }
 
+    var dosiCanvas: RuntimeSession? {
+        dosi.canvas(on: dosiComputer?.device)
+    }
+
+    func canvasSession(_ id: String) -> RuntimeSession? {
+        sessions.session(id) ?? dosi.canvases.first { $0.id == id }
+    }
+
+    func view(dosiCanvas id: String?, insteadOf old: String?) {
+        if let old {
+            sessions.watch(old, false)
+            sessions.disconnect(old)
+        }
+        guard let id else { return }
+        sessions.watch(id, true)
+        Task {
+            try? await sessions.open(id)
+        }
+    }
+
     func dosiAway(_ computer: DosiComputer) -> Bool {
         !account.computers.contains { $0.deviceId == computer.device }
     }

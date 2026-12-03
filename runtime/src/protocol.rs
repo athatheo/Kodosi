@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 134;
+pub const VERSION: u32 = 135;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -1238,6 +1238,71 @@ pub struct SessionEntry {
     pub stopped: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changes: Option<crate::worktree::WorktreeChanges>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dosi: bool,
+}
+
+#[cfg(feature = "host")]
+impl SessionEntry {
+    pub(crate) fn started(
+        id: Uuid,
+        incarnation: Uuid,
+        name: String,
+        folder: &std::path::Path,
+        owner: Option<String>,
+        look: crate::terminal::TerminalLook,
+    ) -> Self {
+        Self {
+            attention: false,
+            unread: false,
+            connected_users: vec![],
+            program: None,
+            program_account: None,
+            program_outside: false,
+            program_note: None,
+            program_settings: None,
+            program_live: None,
+            program_pending: None,
+            prompt: false,
+            repository: false,
+            title: None,
+            title_program: None,
+            program_status: None,
+            working: false,
+            waiting: None,
+            activity: None,
+            context: None,
+            canvas: None,
+            face: None,
+            shown_face: crate::terminal::TerminalFace::Terminal,
+            helpers: 0,
+            look,
+            id: id.to_string(),
+            incarnation_id: incarnation.to_string(),
+            kind: SessionKind::Local,
+            name,
+            working_dir: Some(folder.to_string_lossy().into_owned()),
+            owner_user_id: owner,
+            owner_name: None,
+            host_device_id: None,
+            host_name: None,
+            is_owner: true,
+            status: SessionStatus::Running,
+            connection_state: ConnectionState::Local,
+            stalled: false,
+            direct: false,
+            shows_screen: false,
+            hidden: false,
+            message: None,
+            project_id: None,
+            project_name: None,
+            shared_with: vec![],
+            restored_from: None,
+            stopped: false,
+            changes: None,
+            dosi: false,
+        }
+    }
 }
 
 #[derive(
@@ -1778,6 +1843,8 @@ pub enum EventBody {
     DosiSnapshot { dosi: crate::dosi::DosiSnapshot },
     #[serde(rename = "dosi.item")]
     DosiItem { item: crate::dosi::DosiItem },
+    #[serde(rename = "dosi.canvases")]
+    DosiCanvases { canvases: Vec<SessionEntry> },
     #[serde(rename = "dosi.result")]
     DosiResult {
         request_id: String,
@@ -2446,6 +2513,7 @@ impl EventBody {
             Self::ProjectShow { .. } => "project.show",
             Self::DosiSnapshot { .. } => "dosi.snapshot",
             Self::DosiItem { .. } => "dosi.item",
+            Self::DosiCanvases { .. } => "dosi.canvases",
             Self::DosiResult { .. } => "dosi.result",
             Self::DosiError { .. } => "dosi.error",
             Self::TalkState { .. } => "talk.state",

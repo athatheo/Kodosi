@@ -91,6 +91,7 @@ void DesktopStateModel::setActiveView(ActiveView value)
     if (m_activeView == value)
         return;
     m_activeView = value;
+    setDosiCanvasShown(false);
     emit activeViewChanged();
 }
 void DesktopStateModel::setSidebarOpen(bool value)
@@ -116,8 +117,31 @@ void DesktopStateModel::setDosiOpen(bool value)
         return;
     m_dosiOpen = value;
     m_settings->setValue(QStringLiteral("window/dosi"), value);
+    if (!value)
+        setDosiCanvasShown(false);
     emit dosiOpenChanged();
     emit sidebarWidthChanged();
+}
+void DesktopStateModel::setDosiCanvasShown(bool value)
+{
+    if (m_dosiCanvasShown == value)
+        return;
+    m_dosiCanvasShown = value;
+    emit dosiCanvasChanged();
+}
+void DesktopStateModel::setDosiCanvasComputer(const QString& value)
+{
+    if (m_dosiCanvasComputer == value)
+        return;
+    m_dosiCanvasComputer = value;
+    emit dosiCanvasChanged();
+}
+void DesktopStateModel::setDosiComposing(bool value)
+{
+    if (m_dosiComposing == value)
+        return;
+    m_dosiComposing = value;
+    emit dosiComposingChanged();
 }
 void DesktopStateModel::setDosiOn(bool value)
 {

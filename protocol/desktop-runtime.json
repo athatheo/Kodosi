@@ -14739,6 +14739,9 @@
                 "direct": {
                   "type": "boolean"
                 },
+                "dosi": {
+                  "type": "boolean"
+                },
                 "face": {
                   "anyOf": [
                     {
@@ -21202,6 +21205,1137 @@
               }
             ]
           },
+          "canvases": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "activity": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "attention": {
+                  "type": "boolean"
+                },
+                "canvas": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "browser": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "changed": {
+                                  "format": "u64",
+                                  "type": "integer"
+                                },
+                                "doing": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "agent": {
+                                          "type": "string"
+                                        },
+                                        "kind": {
+                                          "oneOf": [
+                                            {
+                                              "const": "open"
+                                            },
+                                            {
+                                              "const": "click"
+                                            },
+                                            {
+                                              "const": "type"
+                                            },
+                                            {
+                                              "const": "scroll"
+                                            },
+                                            {
+                                              "const": "read"
+                                            },
+                                            {
+                                              "const": "wait"
+                                            },
+                                            {
+                                              "const": "other"
+                                            }
+                                          ]
+                                        },
+                                        "point": {
+                                          "anyOf": [
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "x": {
+                                                  "format": "u32",
+                                                  "type": "integer"
+                                                },
+                                                "y": {
+                                                  "format": "u32",
+                                                  "type": "integer"
+                                                }
+                                              },
+                                              "required": [
+                                                "x",
+                                                "y"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "agent",
+                                        "kind"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "getting": {
+                                  "anyOf": [
+                                    {
+                                      "format": "u8",
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "height": {
+                                  "format": "u32",
+                                  "type": "integer"
+                                },
+                                "last": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "agent": {
+                                          "type": "string"
+                                        },
+                                        "words": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "agent",
+                                        "words"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "ownSignIns": {
+                                  "type": "boolean"
+                                },
+                                "problem": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "state": {
+                                  "oneOf": [
+                                    {
+                                      "const": "starting"
+                                    },
+                                    {
+                                      "const": "awake"
+                                    },
+                                    {
+                                      "const": "asleep"
+                                    }
+                                  ]
+                                },
+                                "tabs": {
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "active": {
+                                        "type": "boolean"
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "url": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "title",
+                                      "url",
+                                      "active"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "width": {
+                                  "format": "u32",
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "changed",
+                                "width",
+                                "height"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "change": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "at": {
+                                  "format": "u64",
+                                  "type": "integer"
+                                },
+                                "key": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "at"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "home": {
+                          "type": "string"
+                        },
+                        "items": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "bytes": {
+                                "format": "u64",
+                                "type": "integer"
+                              },
+                              "changed": {
+                                "format": "u64",
+                                "type": "integer"
+                              },
+                              "key": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "oneOf": [
+                                  {
+                                    "const": "page"
+                                  },
+                                  {
+                                    "const": "picture"
+                                  },
+                                  {
+                                    "const": "pdf"
+                                  },
+                                  {
+                                    "const": "document"
+                                  },
+                                  {
+                                    "const": "sheet"
+                                  },
+                                  {
+                                    "const": "presentation"
+                                  }
+                                ]
+                              },
+                              "missing": {
+                                "type": "boolean"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "revision": {
+                                "format": "u64",
+                                "type": "integer"
+                              },
+                              "view": {
+                                "anyOf": [
+                                  {
+                                    "oneOf": [
+                                      {
+                                        "const": "docx"
+                                      },
+                                      {
+                                        "const": "xlsx"
+                                      },
+                                      {
+                                        "const": "pptx"
+                                      },
+                                      {
+                                        "const": "pdf"
+                                      },
+                                      {
+                                        "const": "text"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "name",
+                              "kind",
+                              "revision",
+                              "bytes",
+                              "changed"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "open": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "at": {
+                                  "format": "u64",
+                                  "type": "integer"
+                                },
+                                "key": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "at"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "screen": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "shared": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "shared"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sequence": {
+                          "format": "u64",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "sequence"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "changes": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "added": {
+                          "format": "u32",
+                          "type": "integer"
+                        },
+                        "removed": {
+                          "format": "u32",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "added",
+                        "removed"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "connectedUsers": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "connectionState": {
+                  "oneOf": [
+                    {
+                      "const": "local"
+                    },
+                    {
+                      "const": "connecting"
+                    },
+                    {
+                      "const": "connected"
+                    },
+                    {
+                      "const": "offline"
+                    },
+                    {
+                      "const": "blocked"
+                    }
+                  ]
+                },
+                "context": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "place": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "kind": {
+                                  "oneOf": [
+                                    {
+                                      "const": "remote"
+                                    },
+                                    {
+                                      "const": "container"
+                                    },
+                                    {
+                                      "const": "vm"
+                                    }
+                                  ]
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "name"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "root": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "root"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "direct": {
+                  "type": "boolean"
+                },
+                "dosi": {
+                  "type": "boolean"
+                },
+                "face": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "const": "terminal"
+                        },
+                        {
+                          "const": "chat"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "helpers": {
+                  "format": "u8",
+                  "type": "integer"
+                },
+                "hidden": {
+                  "type": "boolean"
+                },
+                "hostDeviceId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "hostName": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "incarnationId": {
+                  "type": "string"
+                },
+                "isOwner": {
+                  "type": "boolean"
+                },
+                "kind": {
+                  "oneOf": [
+                    {
+                      "const": "local"
+                    },
+                    {
+                      "const": "remote"
+                    }
+                  ]
+                },
+                "look": {
+                  "oneOf": [
+                    {
+                      "const": "dark"
+                    },
+                    {
+                      "const": "light"
+                    }
+                  ]
+                },
+                "message": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "ownerName": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "ownerUserId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "program": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "programAccount": {
+                  "anyOf": [
+                    {
+                      "format": "u8",
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "programLive": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "context": {
+                          "type": "boolean"
+                        },
+                        "effort": {
+                          "type": "boolean"
+                        },
+                        "fast": {
+                          "type": "boolean"
+                        },
+                        "keeps": {
+                          "type": "boolean"
+                        },
+                        "model": {
+                          "type": "boolean"
+                        },
+                        "permissions": {
+                          "items": {
+                            "oneOf": [
+                              {
+                                "const": "ask"
+                              },
+                              {
+                                "const": "auto"
+                              },
+                              {
+                                "const": "unrestricted"
+                              }
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "model",
+                        "effort",
+                        "context",
+                        "fast",
+                        "permissions",
+                        "keeps"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "programNote": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "programOutside": {
+                  "type": "boolean"
+                },
+                "programPending": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "context": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "effort": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "fast": {
+                          "anyOf": [
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "model": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "output": {
+                          "anyOf": [
+                            {
+                              "oneOf": [
+                                {
+                                  "const": "quiet"
+                                },
+                                {
+                                  "const": "standard"
+                                },
+                                {
+                                  "const": "detailed"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "permissions": {
+                          "anyOf": [
+                            {
+                              "oneOf": [
+                                {
+                                  "const": "ask"
+                                },
+                                {
+                                  "const": "auto"
+                                },
+                                {
+                                  "const": "unrestricted"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "programSettings": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "context": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "effort": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "fast": {
+                          "anyOf": [
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "model": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "output": {
+                          "anyOf": [
+                            {
+                              "oneOf": [
+                                {
+                                  "const": "quiet"
+                                },
+                                {
+                                  "const": "standard"
+                                },
+                                {
+                                  "const": "detailed"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "permissions": {
+                          "anyOf": [
+                            {
+                              "oneOf": [
+                                {
+                                  "const": "ask"
+                                },
+                                {
+                                  "const": "auto"
+                                },
+                                {
+                                  "const": "unrestricted"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "programStatus": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "anyOf": [
+                            {
+                              "oneOf": [
+                                {
+                                  "const": "permission"
+                                },
+                                {
+                                  "const": "question"
+                                },
+                                {
+                                  "const": "auth"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "message": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "progress": {
+                          "anyOf": [
+                            {
+                              "format": "u8",
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "state": {
+                          "oneOf": [
+                            {
+                              "const": "idle"
+                            },
+                            {
+                              "const": "working"
+                            },
+                            {
+                              "const": "done"
+                            },
+                            {
+                              "const": "blocked"
+                            },
+                            {
+                              "const": "error"
+                            }
+                          ]
+                        },
+                        "title": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "state"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "projectId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "projectName": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "prompt": {
+                  "type": "boolean"
+                },
+                "repository": {
+                  "type": "boolean"
+                },
+                "restoredFrom": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "sharedWith": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "shownFace": {
+                  "oneOf": [
+                    {
+                      "const": "terminal"
+                    },
+                    {
+                      "const": "chat"
+                    }
+                  ]
+                },
+                "showsScreen": {
+                  "type": "boolean"
+                },
+                "stalled": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "oneOf": [
+                    {
+                      "const": "running"
+                    },
+                    {
+                      "const": "reconnecting"
+                    },
+                    {
+                      "const": "offline"
+                    },
+                    {
+                      "const": "closing"
+                    }
+                  ]
+                },
+                "stopped": {
+                  "type": "boolean"
+                },
+                "title": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "unread": {
+                  "type": "boolean"
+                },
+                "waiting": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "const": "blocked"
+                        },
+                        {
+                          "const": "done"
+                        },
+                        {
+                          "const": "error"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "working": {
+                  "type": "boolean"
+                },
+                "workingDir": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "attention",
+                "unread",
+                "connectedUsers",
+                "prompt",
+                "repository",
+                "working",
+                "shownFace",
+                "look",
+                "id",
+                "incarnationId",
+                "kind",
+                "name",
+                "isOwner",
+                "status",
+                "connectionState",
+                "hidden",
+                "sharedWith"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "type": {
+            "const": "dosi.canvases"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "canvases"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "instructions": {
             "anyOf": [
               {
@@ -22416,7 +23550,7 @@
     ]
   },
   "ffiAbiVersion": 15,
-  "protocolVersion": 134,
+  "protocolVersion": 135,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

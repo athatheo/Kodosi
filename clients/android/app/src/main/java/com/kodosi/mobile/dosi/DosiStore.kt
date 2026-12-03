@@ -1,5 +1,6 @@
 package com.kodosi.mobile.dosi
 
+import com.kodosi.mobile.account.AccountState
 import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.RuntimeEvent
 import com.kodosi.mobile.runtime.fields
@@ -7,6 +8,7 @@ import com.kodosi.mobile.runtime.flag
 import com.kodosi.mobile.runtime.objects
 import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.value
+import com.kodosi.mobile.sessions.RuntimeSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -59,7 +61,10 @@ data class DosiState(
     val snapshot: DosiSnapshot? = null,
     val items: List<DosiItem> = emptyList(),
     val earlier: Boolean = false,
-    val seenTurn: String? = null
+    val seenTurn: String? = null,
+    val canvases: List<RuntimeSession> = emptyList(),
+    val device: String? = null,
+    val asked: String? = null
 ) {
     val busy: Boolean get() = snapshot?.state in setOf("working", "stopping")
     val connected: Boolean get() = snapshot?.shared == true && snapshot.state != "connecting"
@@ -76,20 +81,56 @@ data class DosiState(
     }
 }
 
+fun DosiState.computers(account: AccountState): List<DosiComputer> {
+    val computers = account.computers.map { DosiComputer(it.deviceId, it.label) }
+    val last = snapshot?.last?.takeIf { last ->
+        computers.none { it.device == last.device } &&
+            account.devices.any { it.deviceId == last.device && !it.recoveryKey }
+    }
+    return computers + listOfNotNull(last)
+}
+
+fun DosiState.computer(account: AccountState): DosiComputer? {
+    val computers = computers(account)
+    return computers.firstOrNull { it.device == device }
+        ?: computers.firstOrNull { it.device == snapshot?.last?.device } ?: computers.firstOrNull()
+}
+
+fun DosiState.canvas(account: AccountState): RuntimeSession? =
+    computer(account)?.let { chosen -> canvases.firstOrNull { it.hostDeviceId == chosen.device } }
+
+val DosiItem.showsOnCanvas: Boolean
+    get() = body.string("action") == "show" &&
+        (body["target"] as? JsonObject)?.string("kind") in setOf("file", "url", "tool")
+
+fun DosiState.canvasShowing(item: DosiItem, account: AccountState): RuntimeSession? {
+    val there = canvases.filter { it.hostName == item.computer }
+    return there.firstOrNull { it.canvas?.shownBy(item.body) != null } ?: there.firstOrNull() ?: canvas(account)
+}
+
 class DosiStore(private val commands: CommandSink) {
     val state: StateFlow<DosiState>
         field = MutableStateFlow(DosiState())
     var draft = ""
-    var device: String? = null
 
     fun reset() {
         state.value = DosiState()
         draft = ""
-        device = null
     }
+
+    fun pick(device: String) = state.update { it.copy(device = device) }
+
+    fun ask(words: String) = state.update { it.copy(asked = words) }
+
+    fun asked() = state.update { it.copy(asked = null) }
 
     fun receive(event: RuntimeEvent) {
         when (event.type) {
+            "dosi.canvases" -> {
+                val canvases = event.value<List<RuntimeSession>>("canvases")
+                state.update { it.copy(canvases = canvases) }
+            }
+
             "dosi.snapshot" -> {
                 val next = event.value<DosiSnapshot>("dosi")
                 state.update { previous ->

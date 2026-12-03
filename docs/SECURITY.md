@@ -27,9 +27,9 @@ agent's. This guards against mistakes and agents; someone typing in a session yo
 you and can get around it.
 
 Each of your approved devices can control all your sessions, choose who they're shared with, launch
-new ones on your other computers running Kodosi, and message Dosi on those computers (where Dosi
-acts with the same local access as when you use it directly). Removing a device revokes its access
-to sessions and Dosi.
+new ones on your other computers running Kodosi, and message Dosi on those computers and use its
+canvas (where Dosi acts with the same local access as when you use it directly). Removing a device
+revokes its access to sessions and Dosi.
 
 ### Canvas and shared browser
 
@@ -135,11 +135,11 @@ your IP addresses.
 
 The backend sees account and device records, project membership, project and session metadata,
 each session's agent type and reported state (such as working or waiting for approval, never
-terminal text), whether you have viewed that state yet, routing headers, timing, and ciphertext
-sizes (except for traffic taking a direct peer-to-peer path). It also sees per-device activity
-status (in Kodosi, in another desktop app, or idle) so notifications route only to an active
-device. It does not see how your computers wake: their network addresses and wake settings travel
-only between your own devices, encrypted end to end.
+terminal text), which session holds Dosi's canvas, whether you have viewed that state yet, routing
+headers, timing, and ciphertext sizes (except for traffic taking a direct peer-to-peer path). It
+also sees per-device activity status (in Kodosi, in another desktop app, or idle) so notifications
+route only to an active device. It does not see how your computers wake: their network addresses
+and wake settings travel only between your own devices, encrypted end to end.
 
 Your notes are stored the way project content is: your devices encrypt and sign them, and the
 backend keeps only ciphertext. It can still tell which weeks have notes, how much each week or page

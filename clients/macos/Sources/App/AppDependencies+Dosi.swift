@@ -125,4 +125,76 @@ extension AppDependencies {
             break
         }
     }
+
+    var dosiCanvas: RuntimeSession? {
+        dosi.canvas(on: workbench.dosiCanvasComputer ?? dosi.snapshot?.last?.device) ?? dosi.canvases.first
+    }
+
+    var showsDosiCanvas: Bool {
+        workbench.dosiOpen && workbench.dosiCanvasShown && !workbench.sidebarCollapsed && dosiCanvas != nil
+    }
+
+    var dosiCanvasNews: Bool {
+        dosi.canvases.contains(where: canvas.hasNews)
+    }
+
+    var viewedDosiCanvas: String? {
+        guard workbench.dosiOpen, !workbench.sidebarCollapsed, let shown = dosiCanvas, shown.kind == .remote, shown.canOpen,
+              windowShown() else { return nil }
+        return shown.id
+    }
+
+    func observeCanvases() {
+        canvas.observe(sessions + dosi.canvases)
+    }
+
+    func toggleDosiCanvas() {
+        if showsDosiCanvas {
+            workbench.dosiCanvasShown = false
+        } else {
+            workbench.showDosiCanvas()
+        }
+    }
+
+    func show(_ tool: DosiTool, on computer: String?) {
+        guard let shown = dosi.canvas(showing: tool, on: computer) else { return }
+        if let item = shown.canvas?.shown(by: tool) {
+            canvas.open(item, in: shown)
+        }
+        workbench.showDosiCanvas(on: shown.hostDeviceId)
+    }
+
+    func followDosiCanvas() {
+        guard windowShown(), workbench.dosiOpen, !workbench.sidebarCollapsed, let shown = dosiCanvas else { return }
+        var open = workbench.dosiCanvasShown
+        for news in canvas.news(shown) {
+            let opens = switch news {
+            case .shown: open || (settings.opensCanvas && workbench.dosiComposing)
+            case .changed: !open && settings.opensCanvas && workbench.dosiComposing && !canvas.isShut(shown.id)
+            }
+            guard opens else { continue }
+            canvas.reveal(news.shown, in: shown)
+            workbench.showDosiCanvas()
+            open = true
+        }
+    }
+
+    func viewDosiCanvas() {
+        let wanted = viewedDosiCanvas
+        guard wanted != dosiCanvasViewed else { return }
+        if let old = dosiCanvasViewed {
+            commandSink.perform("session.disconnect", ["sessionId": .string(old)])
+        }
+        dosiCanvasViewed = wanted
+        reportVisible()
+        guard let wanted else { return }
+        Task {
+            _ = try? await commandSink.request("session.openRemote", ["sessionId": .string(wanted)])
+        }
+    }
+
+    func askDosi(about words: String) {
+        dosi.ask(about: words)
+        workbench.askDosi()
+    }
 }

@@ -728,6 +728,10 @@
         <translation>Ρωτήστε το %1 γι&apos; αυτό</translation>
     </message>
     <message>
+        <source>Computer</source>
+        <translation>Υπολογιστής</translation>
+    </message>
+    <message>
         <source>Side by side</source>
         <translation>Δίπλα-δίπλα</translation>
     </message>
@@ -750,6 +754,18 @@
     <message>
         <source>Missing</source>
         <translation>Λείπει</translation>
+    </message>
+    <message>
+        <source>The canvas shows nothing.</source>
+        <translation>Το canvas δεν εμφανίζει τίποτα.</translation>
+    </message>
+    <message>
+        <source>%1 is offline</source>
+        <translation>%1: εκτός σύνδεσης</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Γίνεται σύνδεση</translation>
     </message>
     <message>
         <source>Save a copy</source>
@@ -1994,31 +2010,6 @@
     <message>
         <source>Dosi uses all its agent&apos;s tools without asking.</source>
         <translation>Το Dosi χρησιμοποιεί όλα τα εργαλεία του agent του χωρίς να ρωτά.</translation>
-    </message>
-</context>
-<context>
-    <name>DosiShelf</name>
-    <message>
-        <source>New session</source>
-        <translation>Νέα συνεδρία</translation>
-    </message>
-    <message>
-        <source>New project</source>
-        <translation>Νέο έργο</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more projects</source>
-        <translation>
-            <numerusform>%n ακόμη έργο</numerusform>
-            <numerusform>%n ακόμη έργα</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more sessions</source>
-        <translation>
-            <numerusform>%n ακόμη συνεδρία</numerusform>
-            <numerusform>%n ακόμη συνεδρίες</numerusform>
-        </translation>
     </message>
 </context>
 <context>
@@ -4665,6 +4656,22 @@
     <message>
         <source>Mark as unread</source>
         <translation>Σήμανση ως μη αναγνωσμένο</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Πίσω</translation>
+    </message>
+    <message>
+        <source>Hide canvas</source>
+        <translation>Απόκρυψη canvas</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>Canvas</translation>
+    </message>
+    <message>
+        <source>Something new</source>
+        <translation>Κάτι νέο</translation>
     </message>
     <message>
         <source>%1 on %2</source>

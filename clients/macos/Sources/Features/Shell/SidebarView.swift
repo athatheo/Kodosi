@@ -92,6 +92,9 @@ struct SidebarView: View {
             }
             KodosiWordmark(size: 16)
             Spacer(minLength: 8)
+            if deps.workbench.dosiOpen, deps.dosiCanvas != nil {
+                DosiCanvasKey().transition(Self.back(theme))
+            }
             if deps.workbench.dosiOpen, !deps.dosi.items.isEmpty {
                 DosiNewChatButton().transition(Self.back(theme))
             }

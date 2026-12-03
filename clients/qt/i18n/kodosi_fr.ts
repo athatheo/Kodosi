@@ -728,6 +728,10 @@
         <translation>Demander à %1 à ce sujet</translation>
     </message>
     <message>
+        <source>Computer</source>
+        <translation>Ordinateur</translation>
+    </message>
+    <message>
         <source>Side by side</source>
         <translation>Côte à côte</translation>
     </message>
@@ -750,6 +754,18 @@
     <message>
         <source>Missing</source>
         <translation>Introuvable</translation>
+    </message>
+    <message>
+        <source>The canvas shows nothing.</source>
+        <translation>Le canvas n&apos;affiche rien.</translation>
+    </message>
+    <message>
+        <source>%1 is offline</source>
+        <translation>%1 est hors ligne</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Connexion</translation>
     </message>
     <message>
         <source>Save a copy</source>
@@ -1994,31 +2010,6 @@
     <message>
         <source>Dosi uses all its agent&apos;s tools without asking.</source>
         <translation>Dosi utilise tous les outils de son agent sans demander.</translation>
-    </message>
-</context>
-<context>
-    <name>DosiShelf</name>
-    <message>
-        <source>New session</source>
-        <translation>Nouvelle session</translation>
-    </message>
-    <message>
-        <source>New project</source>
-        <translation>Nouveau projet</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more projects</source>
-        <translation>
-            <numerusform>%n projet de plus</numerusform>
-            <numerusform>%n projets de plus</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more sessions</source>
-        <translation>
-            <numerusform>%n session de plus</numerusform>
-            <numerusform>%n sessions de plus</numerusform>
-        </translation>
     </message>
 </context>
 <context>
@@ -4665,6 +4656,22 @@
     <message>
         <source>Mark as unread</source>
         <translation>Marquer comme non lu</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Hide canvas</source>
+        <translation>Masquer le canvas</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>Canvas</translation>
+    </message>
+    <message>
+        <source>Something new</source>
+        <translation>Du nouveau</translation>
     </message>
     <message>
         <source>%1 on %2</source>

@@ -54,6 +54,17 @@ public struct Canvas: Decodable, Equatable, Sendable {
         shown.first { $0.key == key }
     }
 
+    public func shown(by tool: DosiTool) -> CanvasShown? {
+        guard tool.action == .show, let target = tool.target else { return nil }
+        switch target.kind {
+        case .file: return items.filter { $0.name == target.value }.max { $0.changed < $1.changed }.map(CanvasShown.item)
+        case .url: return browser.map(CanvasShown.browser)
+        case .tool where target.value == CanvasShown.browserKey: return browser.map(CanvasShown.browser)
+        case .tool: return screen == nil ? nil : .screen
+        default: return nil
+        }
+    }
+
     public func opened(by link: String) -> CanvasShown? {
         let link = Array(link.utf8)
         let home = Array(home.utf8)

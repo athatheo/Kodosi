@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -55,6 +56,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
+import com.kodosi.mobile.canvas.CanvasNotice
 import com.kodosi.mobile.chat.ChatProse
 import com.kodosi.mobile.chat.PersonWords
 import com.kodosi.mobile.chat.TalkNote
@@ -63,6 +65,7 @@ import com.kodosi.mobile.chat.rememberTalkStart
 import com.kodosi.mobile.runtime.flag
 import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.strings
+import com.kodosi.mobile.sessions.RuntimeSession
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
@@ -98,24 +101,32 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
 @Composable
-fun DosiScreen(model: AppModel, back: (() -> Unit)?, target: (String, String) -> Unit) {
+fun DosiScreen(
+    model: AppModel,
+    back: (() -> Unit)?,
+    canvas: (RuntimeSession, String?) -> Unit,
+    target: (String, String) -> Unit
+) {
     val state by model.dosi.state.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
-    val computers = account.computers.map { DosiComputer(it.deviceId, it.label) }.toMutableList()
-    state.snapshot?.last?.let { last ->
-        if (computers.none { it.device == last.device } &&
-            account.devices.any { it.deviceId == last.device && !it.recoveryKey }
-        ) {
-            computers.add(last)
-        }
-    }
-    var picked by rememberSaveable { mutableStateOf(model.dosi.device) }
-    val computer = computers.firstOrNull { it.device == picked }
-        ?: computers.firstOrNull { it.device == state.snapshot?.last?.device } ?: computers.firstOrNull()
+    val computers = state.computers(account)
+    val computer = state.computer(account)
+    val shown = state.canvas(account)
+    val news by model.canvas.news.collectAsStateWithLifecycle()
     var choosing by remember { mutableStateOf(false) }
     var renewing by remember { mutableStateOf(false) }
     val draft = rememberTextFieldState(model.dosi.draft)
     LaunchedEffect(draft) { snapshotFlow { draft.text.toString() }.collect { model.dosi.draft = it } }
+    val composer = remember { FocusRequester() }
+    LaunchedEffect(state.asked) {
+        val asked = state.asked ?: return@LaunchedEffect
+        draft.edit {
+            if (length > 0) append("\n")
+            append(asked)
+        }
+        model.dosi.asked()
+        composer.requestFocus()
+    }
     var sending by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -166,8 +177,14 @@ fun DosiScreen(model: AppModel, back: (() -> Unit)?, target: (String, String) ->
     Column(Modifier.fillMaxSize().imePadding()) {
         PageHeader(stringResource(R.string.dosi), back, actions = {
             if (state.busy) ActionIcon(AppSymbol.STOP, R.string.stop, model.dosi::stop, solid = true)
+            if (shown?.canvas != null) ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(shown, null) })
             ActionIcon(AppSymbol.COMPOSE, R.string.new_chat, { renewing = true }, enabled = state.connected)
         })
+        shown?.let { session ->
+            news[session.id]?.let { key ->
+                CanvasNotice(session, key, open = { canvas(session, key) }, dismiss = { model.canvas.saw(session) })
+            }
+        }
         Box(Modifier.weight(1f)) {
             LazyColumn(
                 state = scroll,
@@ -204,7 +221,19 @@ fun DosiScreen(model: AppModel, back: (() -> Unit)?, target: (String, String) ->
                 items(rows, key = { it.key }) { row ->
                     LinksOf(row.items.first().computer) {
                         Column(Modifier.animateItem(fade(), snappy(), fade())) {
-                            if (row.steps) DosiSteps(row, target) else DosiItemView(model, row.items.first(), target)
+                            val open: (DosiItem) -> Unit = { item ->
+                                val place = (item.body["target"] as? JsonObject)
+                                if (item.showsOnCanvas) {
+                                    state.canvasShowing(item, account)?.let {
+                                        canvas(it, it.canvas?.shownBy(item.body))
+                                    }
+                                } else {
+                                    place?.string("kind")?.let { kind ->
+                                        place.string("value")?.let { target(kind, it) }
+                                    }
+                                }
+                            }
+                            if (row.steps) DosiSteps(row, open) else DosiItemView(model, row.items.first())
                             row.items.forEach { item ->
                                 state.snapshot?.asks?.firstOrNull { it.string("item") == item.id }?.let {
                                     Row {
@@ -259,8 +288,7 @@ fun DosiScreen(model: AppModel, back: (() -> Unit)?, target: (String, String) ->
                 KodosiMenu(choosing, onDismissRequest = { choosing = false }) {
                     computers.forEach { option ->
                         KodosiMenuItem(text = { Text(option.name) }, onClick = {
-                            picked = option.device
-                            model.dosi.device = option.device
+                            model.dosi.pick(option.device)
                             choosing = false
                         })
                     }
@@ -283,6 +311,7 @@ fun DosiScreen(model: AppModel, back: (() -> Unit)?, target: (String, String) ->
                     draft,
                     sending,
                     enabled = computer != null && state.connected,
+                    focusRequester = composer,
                     send = {
                         val chosen = computer ?: return@MessageComposer
                         val sent = draft.text.toString()
@@ -336,7 +365,7 @@ private fun LinksOf(computer: String?, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun DosiSteps(row: DosiRow, open: (String, String) -> Unit) {
+private fun DosiSteps(row: DosiRow, open: (DosiItem) -> Unit) {
     if (row.items.size == 1) {
         DosiStep(row.items.first(), open)
         return
@@ -358,15 +387,13 @@ private fun DosiSteps(row: DosiRow, open: (String, String) -> Unit) {
 }
 
 @Composable
-private fun DosiStep(item: DosiItem, open: (String, String) -> Unit) {
+private fun DosiStep(item: DosiItem, open: (DosiItem) -> Unit) {
     val body = item.body
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val target = body["target"] as? JsonObject
-        KodosiTextButton(onClick = {
-            target?.string("kind")?.let { targetKind ->
-                target.string("value")?.let { open(targetKind, it) }
-            }
-        }, modifier = Modifier.background(KodosiTheme.colors.sheet, RoundedCornerShape(50))) {
+        KodosiTextButton(
+            onClick = { open(item) },
+            modifier = Modifier.background(KodosiTheme.colors.sheet, RoundedCornerShape(50))
+        ) {
             AppIcon(
                 if (body.string("status") == "running") AppSymbol.DOSI else AppSymbol.CHECK,
                 Modifier.size(12.dp)
@@ -382,7 +409,7 @@ private fun DosiStep(item: DosiItem, open: (String, String) -> Unit) {
 }
 
 @Composable
-private fun DosiItemView(model: AppModel, item: DosiItem, open: (String, String) -> Unit) {
+private fun DosiItemView(model: AppModel, item: DosiItem) {
     val colors = KodosiTheme.colors
     val body = item.body
     val kind = body.string("kind")

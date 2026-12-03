@@ -74,13 +74,17 @@ struct AppShell: View {
     @ContentBuilder
     private var destination: some View {
         let workbench = deps.workbench
-        switch workbench.section {
-        case .sessions:
-            TilingStage(workbench: workbench)
-                .environment(\.terminalInteractionEnabled, terminalsInteractive)
-        case .projects: ProjectsView()
-        case .people: PeopleView()
-        case .settings: SettingsView()
+        if deps.showsDosiCanvas, let canvas = deps.dosiCanvas {
+            DosiCanvas(canvas: canvas)
+        } else {
+            switch workbench.section {
+            case .sessions:
+                TilingStage(workbench: workbench)
+                    .environment(\.terminalInteractionEnabled, terminalsInteractive)
+            case .projects: ProjectsView()
+            case .people: PeopleView()
+            case .settings: SettingsView()
+            }
         }
     }
 
@@ -231,5 +235,11 @@ private struct VisibleReporter: View {
         Color.clear
             .onChange(of: deps.shownSessionIds, initial: true) { _, _ in deps.reportVisible() }
             .onChange(of: deps.frontSessionId) { _, _ in deps.followCanvas() }
+            .onChange(of: deps.viewedDosiCanvas, initial: true) { _, _ in deps.viewDosiCanvas() }
+            .onChange(of: deps.dosi.canvases) { _, _ in
+                deps.observeCanvases()
+                deps.followDosiCanvas()
+            }
+            .onChange(of: deps.workbench.dosiComposing) { _, _ in deps.followDosiCanvas() }
     }
 }

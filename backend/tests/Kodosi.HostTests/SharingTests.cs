@@ -147,6 +147,49 @@ public sealed class SharingTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task DosisSessionIsItsOwnersAloneOneForEachComputerOutsideTheSessionLimitAndTakesNoChanges()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var owner = await store.UserAsync("owner"); var friend = await store.UserAsync("friend");
+        await store.BefriendAsync(owner, friend);
+        var project = Guid.CreateVersion7();
+        await store.Projects.CreateAsync(owner.User.Id, new(project, "Project"), ct);
+        var history = await store.KeyProjectAsync(project);
+        for (var index = 0; index < Limits.MaxSessionsPerUser; index++)
+            store.Db.Sessions.Add(new Session { Id = Guid.CreateVersion7(), IncarnationId = Guid.CreateVersion7(), OwnerUserId = owner.User.Id,
+                HostDeviceId = owner.Device.Id, HostName = "Host", Name = "Terminal", CreatedAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2) });
+        await store.Db.SaveChangesAsync(ct);
+        Task<SessionService.SessionDto> DosiAsync(Guid id, Guid incarnation, Guid? inProject = null, Guid? restored = null) =>
+            store.Sessions.CreateAsync(owner.User.Id, owner.Approved, new(id, incarnation, "Dosi", owner.Device.Id, "Host", inProject, restored, Dosi: true), ct);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ApiException>(() => DosiAsync(Guid.CreateVersion7(), Guid.CreateVersion7(), project))).Status);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ApiException>(() => DosiAsync(Guid.CreateVersion7(), Guid.CreateVersion7(), null, Guid.CreateVersion7()))).Status);
+        var first = Guid.CreateVersion7(); var id = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
+        await DosiAsync(first, Guid.CreateVersion7());
+        Assert.True((await DosiAsync(id, incarnation)).Dosi);
+        Assert.True((await store.Db.Sessions.AsNoTracking().SingleAsync(x => x.Id == first, ct)).Ended);
+
+        var listed = await store.Sessions.ListAsync(owner.User.Id, owner.Device.Id, ct);
+        Assert.Equal(id, Assert.Single(listed, session => session.Dosi).Id);
+        Assert.Equal(Limits.MaxSessionsPerUser + 1, listed.Count);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ApiException>(() => store.Sessions.AuthorizedAsync(id, friend.User.Id, ct))).Status);
+        Assert.DoesNotContain(await store.Sessions.ListAsync(friend.User.Id, friend.Device.Id, ct), session => session.Id == id);
+
+        var signature = Convert.ToBase64String(new byte[IdentityWireFormat.MlDsa65SignatureLength]);
+        foreach (var change in new Func<Task>[]
+        {
+            () => store.Sessions.RenameAsync(id, owner.User.Id, new(incarnation, 1, "Other"), ct),
+            () => store.Sessions.ShareAsync(id, owner.User.Id, owner.Device.Id, new(incarnation, 1, [friend.User.Id]), ct),
+            () => store.Sessions.AttachAsync(id, owner.User.Id, owner.Approved, new(incarnation, project, owner.ProjectChoice(id, incarnation, project, 1, history)), ct),
+            () => store.Sessions.HideAsync(id, owner.User.Id, new(incarnation), ct),
+            () => store.Sessions.MarkUnreadAsync(id, owner.User.Id, true, ct),
+            () => store.Sessions.RequestCloseAsync(id, owner.User.Id, owner.Approved, new(incarnation, owner.Device.Id, signature), ct),
+        })
+            Assert.Equal(403, (await Assert.ThrowsAsync<ApiException>(change)).Status);
+        Assert.Equal([owner.User.Id], await SessionAccess.PeopleAsync(store.Db, id, ct));
+    }
+
+    [Fact]
     public async Task ProjectMembershipGrantsOnlySessionsSharedWithThatProject()
     {
         await using var store = await TestStore.CreateAsync(postgres);

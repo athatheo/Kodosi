@@ -1,6 +1,6 @@
 {
-  "apiContractVersion": 42,
-  "oldestApiContractVersion": 42,
+  "apiContractVersion": 43,
+  "oldestApiContractVersion": 43,
   "authContractVersion": 1,
   "compatibility": {
     "range": "the server serves each client whose apiContractVersion is from oldestApiContractVersion to apiContractVersion, and whose authContractVersion is equal",
@@ -70,7 +70,8 @@
     "missingRecovery": "current hosting device may republish same still-live incarnation with owner-only access",
     "status": "GET /api/sessions and GET /api/sessions/{id} give the newest status of a terminal while its host is connected, or null (terminalStatus in terminal-connections.json)",
     "restoredFrom": "POST /api/sessions takes the ID of the terminal that the host started again as this one, or null, and GET /api/sessions and GET /api/sessions/{id} give it; a viewer moves an open view to it only when the owner and the hosting device are the same",
-    "unread": "PUT /api/sessions/{id}/unread marks a terminal that the person can use unread for that person on all of their devices, and DELETE /api/sessions/{id}/unread takes the mark back; each change tells the devices of the person with {type: changed, surface: sessions}; GET /api/sessions and GET /api/sessions/{id} give markedUnread for the person who asks, and a device takes the mark back when its person looks at the terminal; a terminal that its host starts again as restoredFrom keeps the marks of the one that it replaces, and a person's mark ends with their access to the terminal"
+    "unread": "PUT /api/sessions/{id}/unread marks a terminal that the person can use unread for that person on all of their devices, and DELETE /api/sessions/{id}/unread takes the mark back; each change tells the devices of the person with {type: changed, surface: sessions}; GET /api/sessions and GET /api/sessions/{id} give markedUnread for the person who asks, and a device takes the mark back when its person looks at the terminal; a terminal that its host starts again as restoredFrom keeps the marks of the one that it replaces, and a person's mark ends with their access to the terminal",
+    "dosi": "POST /api/sessions takes dosi: true for the session that a computer keeps for Dosi, which has a canvas and no terminal, belongs to no project and replaces no session; it ends the earlier one of that computer and does not count toward the open terminals of its owner; only the devices of its owner can use it; GET /api/sessions gives it to them with dosi: true after the other terminals; the server refuses to rename it, share it, put it in a project, hide it, mark it unread and take a close request for it"
   },
   "terminalProject": {
     "choice": "PUT /api/sessions/{id}/project takes {incarnationId, projectId, choice: {deviceId, sequence, signature, history}}: the calling device signs with ML-DSA-65 kodosi-terminal-room-v2 and the length-prefixed owner account id, terminal id, incarnation id, project id (empty for no project), history (the lowercase hex SHA-256 of the body of the newest key state of the project that the device read, empty for no project), 8-byte big-endian sequence and its own device id; the server refuses a history that is not the one of its newest key state of the project",

@@ -339,6 +339,14 @@ computer's Dosi to message right above the input box (defaulting to the one that
 Messages sent to an offline computer queue up until it comes back online, and you can cancel a
 queued message with **Do not send**.
 
+Dosi has a canvas of its own, the same canvas that a session has. When Dosi shows a file, a page,
+a website, or a screen there, the step in its answer names it: click the step to open it. The
+**Canvas** button at the top of Dosi's panel opens and hides the canvas, and a dot on the button
+marks something new. If Dosi runs on more than one of your computers, pick the computer at the top
+of the canvas. On iPhone, iPad and Android, the canvas button is at the top of Dosi's page, and a
+banner tells you what Dosi just showed. **Ask Dosi about this** puts what you look at into your
+next message to Dosi. Only you see Dosi's canvas.
+
 On iPhone, iPad and Android, tap the mic next to Dosi's message field to talk with Dosi: you speak
 in English, and Dosi answers aloud. It answers when you finished your thought, and you can speak
 over it to stop it. The talk goes on with the screen off and while you use another app, so you can

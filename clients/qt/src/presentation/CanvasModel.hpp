@@ -92,6 +92,7 @@ public:
     [[nodiscard]] bool holds(const QString& sessionId, const QString& key) const;
     Q_INVOKABLE [[nodiscard]] QString shownAt(const QString& sessionId, const QString& link) const;
     Q_INVOKABLE [[nodiscard]] bool isNew(const QString& sessionId, const QString& key) const;
+    Q_INVOKABLE [[nodiscard]] bool hasNews(const QString& sessionId) const;
     Q_INVOKABLE void saw(const QString& sessionId, const QString& key);
     QList<News> news(const QString& sessionId);
     Q_INVOKABLE void reveal(const QString& sessionId, const QString& key);

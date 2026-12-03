@@ -1579,6 +1579,7 @@ pub(crate) fn publication_body(
         "hostName": host_label(),
         "projectId": project,
         "restoredFrom": info.restored_from,
+        "dosi": info.dosi,
     })
 }
 

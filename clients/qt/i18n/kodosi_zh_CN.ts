@@ -727,6 +727,10 @@
         <translation>就此询问 %1</translation>
     </message>
     <message>
+        <source>Computer</source>
+        <translation>电脑</translation>
+    </message>
+    <message>
         <source>Side by side</source>
         <translation>并排</translation>
     </message>
@@ -749,6 +753,18 @@
     <message>
         <source>Missing</source>
         <translation>缺失</translation>
+    </message>
+    <message>
+        <source>The canvas shows nothing.</source>
+        <translation>画布上没有内容。</translation>
+    </message>
+    <message>
+        <source>%1 is offline</source>
+        <translation>%1 已离线</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>正在连接</translation>
     </message>
     <message>
         <source>Save a copy</source>
@@ -1975,29 +1991,6 @@
     <message>
         <source>Dosi uses all its agent&apos;s tools without asking.</source>
         <translation>Dosi 会直接使用其 Agent 的所有工具，无需询问。</translation>
-    </message>
-</context>
-<context>
-    <name>DosiShelf</name>
-    <message>
-        <source>New session</source>
-        <translation>新建会话</translation>
-    </message>
-    <message>
-        <source>New project</source>
-        <translation>新建项目</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more projects</source>
-        <translation>
-            <numerusform>另外 %n 个项目</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more sessions</source>
-        <translation>
-            <numerusform>另外 %n 个会话</numerusform>
-        </translation>
     </message>
 </context>
 <context>
@@ -4635,6 +4628,22 @@
     <message>
         <source>Mark as unread</source>
         <translation>标记为未读</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>返回</translation>
+    </message>
+    <message>
+        <source>Hide canvas</source>
+        <translation>隐藏画布</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>画布</translation>
+    </message>
+    <message>
+        <source>Something new</source>
+        <translation>有新内容</translation>
     </message>
     <message>
         <source>%1 on %2</source>

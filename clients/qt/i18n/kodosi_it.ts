@@ -728,6 +728,10 @@
         <translation>Chiedi a %1</translation>
     </message>
     <message>
+        <source>Computer</source>
+        <translation>Computer</translation>
+    </message>
+    <message>
         <source>Side by side</source>
         <translation>Affiancati</translation>
     </message>
@@ -750,6 +754,18 @@
     <message>
         <source>Missing</source>
         <translation>Mancante</translation>
+    </message>
+    <message>
+        <source>The canvas shows nothing.</source>
+        <translation>Il canvas non mostra nulla.</translation>
+    </message>
+    <message>
+        <source>%1 is offline</source>
+        <translation>%1 è offline</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Connessione in corso</translation>
     </message>
     <message>
         <source>Save a copy</source>
@@ -1994,31 +2010,6 @@
     <message>
         <source>Dosi uses all its agent&apos;s tools without asking.</source>
         <translation>Dosi usa tutti gli strumenti del suo agente senza chiedere.</translation>
-    </message>
-</context>
-<context>
-    <name>DosiShelf</name>
-    <message>
-        <source>New session</source>
-        <translation>Nuova sessione</translation>
-    </message>
-    <message>
-        <source>New project</source>
-        <translation>Nuovo progetto</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more projects</source>
-        <translation>
-            <numerusform>%n altro progetto</numerusform>
-            <numerusform>Altri %n progetti</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more sessions</source>
-        <translation>
-            <numerusform>%n altra sessione</numerusform>
-            <numerusform>Altre %n sessioni</numerusform>
-        </translation>
     </message>
 </context>
 <context>
@@ -4665,6 +4656,22 @@
     <message>
         <source>Mark as unread</source>
         <translation>Segna come non letto</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Indietro</translation>
+    </message>
+    <message>
+        <source>Hide canvas</source>
+        <translation>Nascondi canvas</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>Canvas</translation>
+    </message>
+    <message>
+        <source>Something new</source>
+        <translation>Qualcosa di nuovo</translation>
     </message>
     <message>
         <source>%1 on %2</source>

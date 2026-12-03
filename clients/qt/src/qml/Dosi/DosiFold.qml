@@ -63,11 +63,12 @@ Item {
     Accessible.ignored: true
     onPlaceChanged: {
         clear()
+        const withDosi = previous === "slot" || place === "slot"
         const departures = collect(previous)
         previous = place
         if (KodosiTheme.reduceMotion || !KodosiTheme.shown)
             return
-        const keys = Object.keys(departures)
+        const keys = Object.keys(departures).filter(key => !withDosi || key === "box" || key === "face")
         Fold.launch(keys.map(key => key + "@" + place))
         const next = {}
         for (const key of keys)

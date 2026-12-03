@@ -43,6 +43,8 @@ mod catalog;
 mod changes;
 mod commands;
 mod dosi;
+#[cfg(feature = "host")]
+mod dosi_canvas;
 mod faces;
 #[cfg(feature = "host")]
 mod look;
@@ -657,6 +659,7 @@ impl Local {
                     .restored_from
                     .as_deref()
                     .and_then(|id| Uuid::parse_str(id).ok()),
+                dosi: false,
             },
             self.terminal.host_requests.clone(),
             self.terminal.output(),
@@ -975,6 +978,104 @@ enum Completion {
 }
 
 #[derive(Clone)]
+enum CanvasTarget {
+    #[cfg(feature = "host")]
+    Here {
+        canvas: crate::canvas::CanvasHandle,
+        chat: Option<crate::chat::ChatHandle>,
+    },
+    Remote(RemoteTerminal),
+}
+
+impl CanvasTarget {
+    fn attach(
+        &self,
+        path: PathBuf,
+        page: bool,
+    ) -> Pin<Box<dyn Future<Output = std::result::Result<String, crate::text::Text>> + Send>> {
+        let target = self.clone();
+        Box::pin(async move {
+            let file = crate::terminal::SentFile::read(path, false)
+                .await
+                .map_err(|error| error.text())?;
+            match target {
+                #[cfg(feature = "host")]
+                Self::Here { canvas, .. } => canvas.attach(file, page).await,
+                Self::Remote(terminal) => terminal
+                    .attach(file, page)
+                    .await
+                    .map_err(|error| error.text()),
+            }
+        })
+    }
+
+    fn canvas(
+        &self,
+        request: crate::canvas::CanvasRequest,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = std::result::Result<crate::canvas::CanvasAnswer, crate::text::Text>>
+                + Send,
+        >,
+    > {
+        match self {
+            #[cfg(feature = "host")]
+            Self::Here { canvas, .. } => {
+                let canvas = canvas.clone();
+                Box::pin(async move { canvas.request(request).await })
+            }
+            Self::Remote(terminal) => {
+                let answer = terminal.canvas(request);
+                Box::pin(async move {
+                    let value = answer.await.map_err(|error| error.text())?;
+                    serde_json::from_value::<crate::canvas::CanvasAnswer>(value)
+                        .ok()
+                        .filter(crate::canvas::CanvasAnswer::is_valid)
+                        .ok_or_else(crate::protocol::other_version)
+                })
+            }
+        }
+    }
+
+    #[cfg_attr(
+        not(feature = "host"),
+        expect(
+            unused_variables,
+            clippy::needless_pass_by_value,
+            reason = "for a canvas of this computer"
+        )
+    )]
+    fn document(
+        &self,
+        pipe: Uuid,
+        key: String,
+        name: String,
+        person: Option<String>,
+        consumer: Uuid,
+    ) -> Pin<Box<dyn Future<Output = Result<crate::canvas::PipeEnds>> + Send>> {
+        match self {
+            #[cfg(feature = "host")]
+            Self::Here { canvas, chat } => {
+                let (canvas, chat) = (canvas.clone(), chat.clone());
+                let view = consumer.to_string();
+                let person = person.unwrap_or_else(|| view.clone());
+                Box::pin(async move {
+                    match chat.filter(|_| key == crate::chat::CHAT_PIPE) {
+                        Some(chat) => chat.attach(person, name).await,
+                        None => canvas.document(&key, view, person, name, true).await,
+                    }
+                    .map_err(Error::Text)
+                })
+            }
+            Self::Remote(terminal) => {
+                let opened = terminal.document(pipe, key, name);
+                Box::pin(opened)
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
 enum TerminalTarget {
     #[cfg(feature = "host")]
     Local(TerminalSession),
@@ -1070,90 +1171,6 @@ impl TerminalTarget {
                         }
                     }
                 })
-            }
-        }
-    }
-
-    fn attach(
-        &self,
-        path: PathBuf,
-        page: bool,
-    ) -> Pin<Box<dyn Future<Output = std::result::Result<String, crate::text::Text>> + Send>> {
-        let target = self.clone();
-        Box::pin(async move {
-            let file = crate::terminal::SentFile::read(path, false)
-                .await
-                .map_err(|error| error.text())?;
-            match target {
-                #[cfg(feature = "host")]
-                Self::Local(terminal) => terminal.canvas.attach(file, page).await,
-                Self::Remote(terminal) => terminal
-                    .attach(file, page)
-                    .await
-                    .map_err(|error| error.text()),
-            }
-        })
-    }
-
-    fn canvas(
-        &self,
-        request: crate::canvas::CanvasRequest,
-    ) -> Pin<
-        Box<
-            dyn Future<Output = std::result::Result<crate::canvas::CanvasAnswer, crate::text::Text>>
-                + Send,
-        >,
-    > {
-        match self {
-            #[cfg(feature = "host")]
-            Self::Local(terminal) => {
-                let canvas = terminal.canvas.clone();
-                Box::pin(async move { canvas.request(request).await })
-            }
-            Self::Remote(terminal) => {
-                let answer = terminal.canvas(request);
-                Box::pin(async move {
-                    let value = answer.await.map_err(|error| error.text())?;
-                    serde_json::from_value::<crate::canvas::CanvasAnswer>(value)
-                        .ok()
-                        .filter(crate::canvas::CanvasAnswer::is_valid)
-                        .ok_or_else(crate::protocol::other_version)
-                })
-            }
-        }
-    }
-
-    #[cfg_attr(
-        not(feature = "host"),
-        expect(
-            unused_variables,
-            clippy::needless_pass_by_value,
-            reason = "for a local terminal"
-        )
-    )]
-    fn document(
-        &self,
-        pipe: Uuid,
-        key: String,
-        name: String,
-        person: Option<String>,
-        consumer: Uuid,
-    ) -> Pin<Box<dyn Future<Output = Result<crate::canvas::PipeEnds>> + Send>> {
-        match self {
-            #[cfg(feature = "host")]
-            Self::Local(terminal) => {
-                let (canvas, chat) = (terminal.canvas.clone(), terminal.chat.clone());
-                let view = consumer.to_string();
-                let person = person.unwrap_or_else(|| view.clone());
-                Box::pin(async move {
-                    crate::terminal::pipe(&canvas, &chat, &key, view, person, name, true)
-                        .await
-                        .map_err(Error::Text)
-                })
-            }
-            Self::Remote(terminal) => {
-                let opened = terminal.document(pipe, key, name);
-                Box::pin(opened)
             }
         }
     }
@@ -1462,6 +1479,11 @@ struct Runtime {
     dosi: crate::dosi::Engine,
     #[cfg(not(feature = "host"))]
     dosi: crate::dosi::Viewer,
+    #[cfg(feature = "host")]
+    dosi_canvas: Option<Box<dosi_canvas::DosiCanvas>>,
+    #[cfg(feature = "host")]
+    dosi_shown: dosi_canvas::Kept,
+    dosi_canvases_told: Vec<SessionEntry>,
     notes: crate::notes::Notebook,
     #[cfg(feature = "host")]
     recent: crate::folders::Recent,
@@ -1641,6 +1663,8 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
     #[cfg(feature = "host")]
     let restore = restore::Restore::load(&config.data_root);
     #[cfg(feature = "host")]
+    let dosi_shown = dosi_canvas::Kept::load(&config.data_root);
+    #[cfg(feature = "host")]
     let terminals_owner = restore.owner();
     #[cfg(feature = "host")]
     {
@@ -1726,6 +1750,11 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         inputs: 0,
         unsent: HashMap::new(),
         details: session_details::Details::new(details_version),
+        #[cfg(feature = "host")]
+        dosi_canvas: None,
+        #[cfg(feature = "host")]
+        dosi_shown,
+        dosi_canvases_told: Vec::new(),
         dosi_watch: dosi::Watch::default(),
         #[cfg(feature = "host")]
         dosi_live,
@@ -1931,7 +1960,12 @@ impl Runtime {
     }
 
     fn entries(&self) -> Vec<SessionEntry> {
-        let mut entries = self.remotes.values().cloned().collect::<Vec<_>>();
+        let mut entries = self
+            .remotes
+            .values()
+            .filter(|entry| !entry.dosi)
+            .cloned()
+            .collect::<Vec<_>>();
         #[cfg(feature = "host")]
         entries.extend(self.local.values().map(|local| local.entry.clone()));
         entries.sort_by(|left, right| left.id.cmp(&right.id));
@@ -1947,10 +1981,13 @@ impl Runtime {
 
     #[cfg(feature = "host")]
     fn sync_canvas(&mut self, id: &str) {
-        let Some(local) = Uuid::parse_str(id)
-            .ok()
-            .and_then(|id| self.local.get_mut(&id))
-        else {
+        let Ok(id) = Uuid::parse_str(id) else {
+            return;
+        };
+        if self.sync_dosi_canvas(id) {
+            return;
+        }
+        let Some(local) = self.local.get_mut(&id) else {
             return;
         };
         let canvas = local.terminal.canvas.current();
@@ -2001,11 +2038,54 @@ impl Runtime {
         self.note_details(&self.session_details());
         let listing = self.listing(entries);
         self.send_list(|catalog, now| catalog.changed(listing, now));
+        self.tell_dosi_canvases();
         self.call_started();
+    }
+
+    fn dosi_canvases(&self) -> Vec<SessionEntry> {
+        let mut canvases = self
+            .remotes
+            .values()
+            .filter(|entry| entry.dosi)
+            .cloned()
+            .collect::<Vec<_>>();
+        #[cfg(feature = "host")]
+        canvases.extend(self.dosi_canvas.as_ref().map(|canvas| canvas.entry.clone()));
+        canvases.sort_by_cached_key(|entry| {
+            (
+                entry.kind == SessionKind::Remote,
+                entry.host_name.as_deref().map(str::to_lowercase),
+                entry.id.clone(),
+            )
+        });
+        canvases
+    }
+
+    fn dosi_canvases_event(&self, canvases: Vec<SessionEntry>) -> Event {
+        Event {
+            account_user_id: self.scope.user.clone(),
+            account_epoch: self.scope.epoch,
+            event: crate::protocol::EventBody::DosiCanvases { canvases },
+            recipient: None,
+        }
+    }
+
+    fn tell_dosi_canvases(&mut self) {
+        if self.dosi_canvases() != self.dosi_canvases_told {
+            self.retell_dosi_canvases();
+        }
+    }
+
+    fn retell_dosi_canvases(&mut self) {
+        self.dosi_canvases_told = self.dosi_canvases();
+        self.send_event(self.dosi_canvases_event(self.dosi_canvases_told.clone()));
     }
 
     fn publish_asked_catalog(&mut self) {
         self.catalog().ask();
+        if !self.dosi_canvases().is_empty() {
+            self.retell_dosi_canvases();
+        }
         self.publish_catalog();
     }
 
@@ -2164,7 +2244,7 @@ impl Runtime {
             .remotes
             .get(&id)
             .is_some_and(|entry| entry.connection_state == ConnectionState::Blocked);
-        if blocked || self.hosts(&id) || self.opening.contains_key(&id) {
+        if blocked || self.serves(&id) || self.opening.contains_key(&id) {
             return false;
         }
         self.connections
@@ -2248,6 +2328,7 @@ impl Runtime {
         }
         events.push(self.listing(self.entries()).event());
         events.push(self.event(self.dosi.snapshot())?);
+        events.push(self.dosi_canvases_event(self.dosi_canvases()));
         events.push(self.event(self.power_event())?);
         for value in self.cached_events.values() {
             events.push(self.event(value.clone())?);
@@ -2438,6 +2519,8 @@ impl Runtime {
     ) {
         let mut dosi_open = true;
         let mut sign_ins = self.network.hear_sign_ins();
+        #[cfg(feature = "host")]
+        self.keep_dosi_canvas();
         self.emit(self.ready_event());
         let network = self.network.clone();
         self.spawn(async move {
@@ -2529,7 +2612,7 @@ impl Runtime {
                 Some(sign_in) = sign_ins.recv() => self.sign_in_asked(sign_in),
                 Ok(()) = link.changed() => {}
                 () = &mut timer, if due.is_some() => {}
-                _ = retry.tick(), if !background => { #[cfg(feature = "host")] { self.publish_locals(); self.retire_publications(); self.remember_conversations(); self.save_terminals(HashMap::new()); self.check_mentions(); self.tell_mentions(); self.type_agent_changes(); self.continue_restored(); self.count_branches(); self.tell_restart(); } self.started_remotes(); self.ask_wakes(); }
+                _ = retry.tick(), if !background => { #[cfg(feature = "host")] { self.keep_dosi_canvas(); self.publish_locals(); self.retire_publications(); self.remember_conversations(); self.save_terminals(HashMap::new()); self.check_mentions(); self.tell_mentions(); self.type_agent_changes(); self.continue_restored(); self.count_branches(); self.tell_restart(); } self.started_remotes(); self.ask_wakes(); }
             }
         }
         self.send_waiting_list();
@@ -2585,6 +2668,8 @@ impl Runtime {
         #[cfg(feature = "host")]
         self.stop_locals().await;
         #[cfg(feature = "host")]
+        self.stop_dosi_canvas().await;
+        #[cfg(feature = "host")]
         self.launcher.release_all_quiet().await;
         #[cfg(feature = "host")]
         if self.config.manages_home()
@@ -2603,6 +2688,8 @@ impl Runtime {
         remove_files(crate::terminal::pictures_root(&self.config.data_root)).await;
         #[cfg(feature = "host")]
         self.restore.saved().await;
+        #[cfg(feature = "host")]
+        self.dosi_shown.saved().await;
         #[cfg(feature = "host")]
         self.look.saved().await;
         #[cfg(feature = "host")]
@@ -3535,8 +3622,42 @@ impl Runtime {
         false
     }
 
+    #[cfg(feature = "host")]
+    fn serves(&self, id: &Uuid) -> bool {
+        self.hosts(id)
+            || self
+                .dosi_canvas
+                .as_ref()
+                .is_some_and(|canvas| canvas.id == *id)
+    }
+
+    #[cfg(not(feature = "host"))]
+    #[expect(clippy::unused_self, reason = "a viewer serves no canvas")]
+    const fn serves(&self, _id: &Uuid) -> bool {
+        false
+    }
+
     fn listed(&self, id: &Uuid) -> bool {
-        self.hosts(id) || self.remotes.contains_key(id)
+        self.serves(id) || self.remotes.contains_key(id)
+    }
+
+    fn canvas_target(&self, id: Uuid) -> Result<CanvasTarget> {
+        #[cfg(feature = "host")]
+        if let Some(canvas) = self.dosi_canvas.as_ref().filter(|canvas| canvas.id == id) {
+            return Ok(CanvasTarget::Here {
+                canvas: canvas.place.canvas.clone(),
+                chat: None,
+            });
+        }
+        let target = self.target(id)?;
+        Ok(match target {
+            #[cfg(feature = "host")]
+            TerminalTarget::Local(terminal) => CanvasTarget::Here {
+                canvas: terminal.canvas,
+                chat: Some(terminal.chat),
+            },
+            TerminalTarget::Remote(terminal) => CanvasTarget::Remote(terminal),
+        })
     }
 
     fn check_incarnation(&self, id: Uuid, incarnation: Uuid) -> Result<()> {
@@ -3609,6 +3730,7 @@ impl Runtime {
         self.reopen_pipes();
         self.starting.clear();
         self.cached_events.clear();
+        self.retell_dosi_canvases();
         #[cfg(feature = "host")]
         self.restart.retell();
         self.project_latest.clear();
@@ -3635,6 +3757,12 @@ impl Runtime {
             local.tell_canvas_who_shares();
             local.entry.owner_user_id.clone_from(&self.scope.user);
             local.entry.host_device_id = None;
+        }
+        #[cfg(feature = "host")]
+        if let Some(canvas) = &mut self.dosi_canvas {
+            canvas.published = false;
+            canvas.entry.owner_user_id.clone_from(&self.scope.user);
+            canvas.entry.host_device_id = None;
         }
         #[cfg(feature = "host")]
         self.apply_wanted();
@@ -3994,9 +4122,12 @@ impl Runtime {
         self.unread.listed(marked, &looked);
         let remotes = remotes
             .into_iter()
-            .filter(|entry| !self.hosts(&entry.id))
+            .filter(|entry| !self.serves(&entry.id))
             .collect::<Vec<_>>();
-        for remote in remotes.iter().filter(|remote| remote.online) {
+        for remote in remotes
+            .iter()
+            .filter(|remote| remote.online && !remote.dosi)
+        {
             if self.scope.user.as_ref() == Some(&remote.owner_user_id) {
                 self.attention
                     .report(&remote.id.to_string(), remote.status.as_ref(), live);
@@ -4141,7 +4272,7 @@ impl Runtime {
             return remotes;
         };
         let (orphaned, remotes): (Vec<_>, Vec<_>) = remotes.into_iter().partition(|remote| {
-            remote.host_device_id == identity.device_id && !self.hosts(&remote.id)
+            remote.host_device_id == identity.device_id && !self.serves(&remote.id)
         });
         for remote in orphaned {
             if remote.owner_user_id != identity.user_id
@@ -4314,6 +4445,7 @@ impl Runtime {
             restored_from: remote.restored_from.map(|id| id.to_string()),
             stopped: previous.filter(|_| live).is_some_and(|entry| entry.stopped),
             changes: previous.filter(|_| live).and_then(|entry| entry.changes),
+            dosi: remote.dosi,
         };
         if !streaming {
             forget_stale_title(&mut entry, shared);
@@ -4868,33 +5000,55 @@ impl Runtime {
             .map(|(id, _)| *id)
             .collect::<Vec<_>>();
         for id in ids {
-            let (info, host_requests, output, attention) = self.local[&id].publication(id);
-            let network = self.network.clone();
-            let generation = self.scope.network_generation;
-            self.publishing.insert(id);
-            self.spawn(async move {
-                let incarnation = info.incarnation_id;
-                let result = if network.generation() == generation {
-                    network
-                        .publish(info, host_requests, output, attention)
-                        .await
-                } else {
-                    Err(crate::network::Error::Stale)
-                };
-                Completion::Published {
-                    id,
-                    incarnation,
-                    refused: matches!(
-                        result,
-                        Err(crate::network::Error::Backend {
-                            status: 403 | 404,
-                            ..
-                        })
-                    ),
-                    result: result.map_err(Error::from),
-                }
-            });
+            self.publish(id, self.local[&id].publication(id));
         }
+        let waiting = self
+            .dosi_canvas
+            .as_ref()
+            .filter(|canvas| !canvas.published && !self.publishing.contains(&canvas.id))
+            .filter(|_| self.jobs.len() < MAX_JOBS)
+            .map(|canvas| (canvas.id, canvas.publication()));
+        if let Some((id, publication)) = waiting {
+            self.publish(id, publication);
+        }
+    }
+
+    #[cfg(feature = "host")]
+    fn publish(
+        &mut self,
+        id: Uuid,
+        (info, host_requests, output, attention): (
+            LocalPublication,
+            mpsc::Sender<crate::network::HostRequest>,
+            broadcast::Receiver<crate::network::PublishedFrame>,
+            crate::network::PublishedMark,
+        ),
+    ) {
+        let network = self.network.clone();
+        let generation = self.scope.network_generation;
+        self.publishing.insert(id);
+        self.spawn(async move {
+            let incarnation = info.incarnation_id;
+            let result = if network.generation() == generation {
+                network
+                    .publish(info, host_requests, output, attention)
+                    .await
+            } else {
+                Err(crate::network::Error::Stale)
+            };
+            Completion::Published {
+                id,
+                incarnation,
+                refused: matches!(
+                    result,
+                    Err(crate::network::Error::Backend {
+                        status: 403 | 404,
+                        ..
+                    })
+                ),
+                result: result.map_err(Error::from),
+            }
+        });
     }
 
     #[cfg(feature = "host")]

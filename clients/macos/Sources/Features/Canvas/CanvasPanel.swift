@@ -97,7 +97,7 @@ struct CanvasStage<Terminal: View>: View {
                     .transaction(value: canvas?.id) { $0.animation = nil }
                     .zIndex(open ? 2 : 0)
                 if let canvas {
-                    CanvasPanel(session: canvas, wide: zoomed, widen: { wide = $0 }, hide: hide)
+                    CanvasPanel(session: canvas, look: look, wide: zoomed, widen: { wide = $0 }, hide: hide)
                         .frame(width: zoomed ? nil : pair.panel)
                         .id(canvas.id)
                         .transition(.asymmetric(insertion: theme.motion.reduced ? .opacity : .unfold, removal: .identity))
@@ -136,8 +136,9 @@ struct CanvasPanel: View {
     @Environment(\.canvasPlace) private var place
     @Environment(\.tileRadius) private var radius
     let session: RuntimeSession
+    let look: TerminalLook
     let wide: Bool
-    let widen: (Bool) -> Void
+    let widen: ((Bool) -> Void)?
     let hide: () -> Void
     @State private var frames = CanvasFrames()
     @State private var hovered = false
@@ -171,6 +172,8 @@ struct CanvasPanel: View {
                         CanvasItemView(session: session, shown: current, store: deps.canvas, frames: frames, pages: deps.documentPages,
                                        ask: ask(current))
                             .id(current.key)
+                    } else if session.isDosi {
+                        DosiCanvasEmpty(canvas: session)
                     }
                 }
                 .transaction(value: current?.key) { $0.animation = nil }
@@ -190,7 +193,7 @@ struct CanvasPanel: View {
             .chromeScope()
             .padding(.top, 3).padding([.horizontal, .bottom], 5)
         }
-        .terminalScope(session.terminalLook)
+        .terminalScope(look)
         .onHover { hovered = $0 }
         .animation(theme.motion.hover, value: hovered)
         .onChange(of: current, initial: true) { _, current in
@@ -224,13 +227,18 @@ struct CanvasPanel: View {
                     place.show(session, .files)
                 }
             }
+            if session.isDosi, deps.dosi.canvases.count > 1 {
+                DosiCanvasComputer(canvas: session)
+            }
             Color.clear.frame(minWidth: 6, maxWidth: .infinity).titleBarGap()
             HStack(spacing: 0) {
-                IconButton(title: wide ? "Side by side" : "More room",
-                           symbol: wide ? .shrink : .expand,
-                           identifier: "canvas.wide", size: 26)
-                {
-                    widen(!wide)
+                if let widen {
+                    IconButton(title: wide ? "Side by side" : "More room",
+                               symbol: wide ? .shrink : .expand,
+                               identifier: "canvas.wide", size: 26)
+                    {
+                        widen(!wide)
+                    }
                 }
                 IconButton(title: "Hide canvas", symbol: .canvas, identifier: "canvas.hide", size: 26, action: hide)
             }
@@ -249,7 +257,7 @@ struct CanvasPanel: View {
                 }
             }
         }
-        if session.canControl, AgentKind(program: session.program).isAgent {
+        if session.asks {
             Button(session.askTitle, icon: .messageAgent) { ask(about: .item(item), words: nil) }
         }
         Divider()
@@ -282,8 +290,8 @@ struct CanvasPanel: View {
     }
 
     private func ask(_ current: CanvasShown?) -> CanvasAsk? {
-        guard let current, session.canControl, AgentKind(program: session.program).isAgent else { return nil }
-        return CanvasAsk(title: session.askTitle, agent: AgentKind(program: session.program)) { words in
+        guard let current, session.asks else { return nil }
+        return CanvasAsk(title: session.askTitle, agent: session.asked) { words in
             ask(about: current, words: words)
         }
     }
@@ -297,10 +305,14 @@ struct CanvasPanel: View {
             } else {
                 nil
             }
+            let question = CanvasQuestion.about(shown, words: words)
+            if session.isDosi {
+                deps.askDosi(about: question)
+                return
+            }
             do {
-                try await deps.mutateSession("session.input", session: session,
-                                             fields: ["text": .string(CanvasQuestion.about(shown, words: words))])
-                widen(false)
+                try await deps.mutateSession("session.input", session: session, fields: ["text": .string(question)])
+                widen?(false)
                 deps.workbench.selectSession(session.id)
             } catch { deps.errorMessage = error.localizedDescription }
         }

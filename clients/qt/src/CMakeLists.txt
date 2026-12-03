@@ -370,6 +370,7 @@ qt_add_qml_module(kodosi-ui
         qml/Controls/Cue.qml
         qml/Controls/DosiFace.qml
         qml/Controls/Spinner.qml
+        qml/Dosi/DosiCanvas.qml
         qml/Dosi/DosiComposer.qml
         qml/Dosi/DosiFold.qml
         qml/Dosi/DosiIsland.qml
@@ -379,7 +380,6 @@ qt_add_qml_module(kodosi-ui
         qml/Dosi/DosiPanel.qml
         qml/Dosi/DosiQuestion.qml
         qml/Dosi/DosiRow.qml
-        qml/Dosi/DosiShelf.qml
         qml/Dosi/DosiSteps.qml
         qml/Dosi/DosiThread.qml
         qml/Dosi/DosiTouch.qml

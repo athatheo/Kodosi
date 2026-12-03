@@ -25,7 +25,7 @@ use crate::{
 use crate::{
     Config,
     agents::{AgentStart, Launch, Launcher, RunningAgent},
-    protocol::{SessionEntry, SessionKind},
+    protocol::SessionEntry,
     provider::{self, ConversationIdentity},
     terminal::{SessionChange, TerminalSession},
 };
@@ -660,7 +660,7 @@ impl Runtime {
             });
             #[cfg(not(feature = "host"))]
             let folders = Vec::new();
-            let chat = target.document(
+            let chat = self.canvas_target(id)?.document(
                 Uuid::now_v7(),
                 crate::chat::CHAT_PIPE.to_owned(),
                 self.person.clone().unwrap_or_else(|| "Someone".to_owned()),
@@ -690,7 +690,7 @@ impl Runtime {
         };
         self.reachable(id)?;
         self.job_capacity()?;
-        let target = self.target(id)?;
+        let target = self.canvas_target(id)?;
         let answer = match command {
             Command::CanvasAttach { path, page, .. } => {
                 let attached = target.attach(PathBuf::from(path), *page);
@@ -812,21 +812,29 @@ impl Runtime {
     #[cfg(feature = "host")]
     fn use_canvas(&mut self, command: &Command) -> Result<()> {
         let id = parse_id(command.session_id().unwrap_or_default())?;
-        let (canvas, session, agent) = self
-            .local
-            .get(&id)
-            .map(|local| {
-                let agent = local
-                    .entry
-                    .program
-                    .as_deref()
-                    .and_then(crate::agents::Agent::named)
-                    .map(|agent| agent.label().to_owned());
-                (
-                    local.terminal.canvas.clone(),
-                    local.entry.name.clone(),
-                    agent,
-                )
+        let dosi = self
+            .dosi_canvas
+            .as_ref()
+            .filter(|canvas| canvas.id == id)
+            .map(|canvas| {
+                let name = canvas.entry.name.clone();
+                (canvas.place.canvas.clone(), name.clone(), Some(name))
+            });
+        let (canvas, session, agent) = dosi
+            .or_else(|| {
+                self.local.get(&id).map(|local| {
+                    let agent = local
+                        .entry
+                        .program
+                        .as_deref()
+                        .and_then(crate::agents::Agent::named)
+                        .map(|agent| agent.label().to_owned());
+                    (
+                        local.terminal.canvas.clone(),
+                        local.entry.name.clone(),
+                        agent,
+                    )
+                })
             })
             .ok_or_else(|| {
                 Error::Invalid("Use the canvas of a session on this computer.".to_owned())
@@ -2208,53 +2216,17 @@ impl Runtime {
                     return;
                 }
                 let entry = SessionEntry {
-                    attention: false,
-                    unread: false,
-                    connected_users: vec![],
-                    program: None,
-                    program_account: None,
-                    program_outside: false,
-                    program_note: None,
-                    program_settings: None,
-                    program_live: None,
-                    program_pending: None,
-                    prompt: false,
                     repository: started.repository,
-                    title: None,
-                    title_program: None,
-                    program_status: None,
-                    working: false,
-                    waiting: None,
-                    activity: None,
-                    context: None,
-                    canvas: None,
-                    face: None,
-                    shown_face: crate::terminal::TerminalFace::Terminal,
-                    helpers: 0,
-                    look: self.look.now(),
-                    id: id.to_string(),
-                    incarnation_id: terminal.incarnation_id.to_string(),
-                    kind: SessionKind::Local,
-                    name: name.clone(),
-                    working_dir: Some(started.directory.to_string_lossy().into_owned()),
-                    owner_user_id: self.scope.user.clone(),
-                    owner_name: None,
-                    host_device_id: None,
-                    host_name: None,
-                    is_owner: true,
-                    status: SessionStatus::Running,
-                    connection_state: ConnectionState::Local,
-                    stalled: false,
-                    direct: false,
-                    shows_screen: false,
-                    hidden: false,
-                    message: None,
                     project_id: project_id.clone(),
-                    project_name: None,
-                    shared_with: vec![],
                     restored_from: restored.as_ref().map(|saved| saved.id.to_string()),
-                    stopped: false,
-                    changes: None,
+                    ..SessionEntry::started(
+                        id,
+                        terminal.incarnation_id,
+                        name.clone(),
+                        &started.directory,
+                        self.scope.user.clone(),
+                        self.look.now(),
+                    )
                 };
                 let created = json!({"type":"session.result", "requestId":request_id, "sessionId":id, "operation":"session.create"});
                 if let Some(folder) = &entry.working_dir {
@@ -2535,7 +2507,7 @@ impl Runtime {
                         local.entry.host_device_id = Some(identity.device_id);
                     }
                     self.publish_catalog();
-                } else {
+                } else if !self.dosi_canvas_published(id, incarnation) {
                     self.retiring.insert(id);
                 }
             }

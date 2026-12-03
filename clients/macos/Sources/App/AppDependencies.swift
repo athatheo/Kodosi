@@ -29,6 +29,7 @@ final class AppDependencies {
     var inviteCopies = 0
     @ObservationIgnored var projectWorkspaces: [String: ProjectWorkspace] = [:]
     var reportedVisible: VisibleReport?
+    @ObservationIgnored var dosiCanvasViewed: String?
     var systemDark = false
     var themePreference = ThemePreference.system
     @ObservationIgnored var reportedLook: TerminalLook?
@@ -74,6 +75,7 @@ final class AppDependencies {
         sessions: { [weak self] in self?.listedSessions ?? [] },
         projects: { [weak self] in self?.projects.entries ?? [] },
         open: { [weak self] in self?.open($0) },
+        show: { [weak self] in self?.show($0, on: $1) },
         answer: { [weak self] in self?.answerDosi($0, $1) },
         send: { [weak self] in self?.sendToDosi($0) },
         canSend: { [weak self] in self?.dosi.state != .unavailable },
@@ -234,6 +236,7 @@ final class AppDependencies {
             accountKnown = false
             accountEpoch = 0
             reportedVisible = nil
+            dosiCanvasViewed = nil
             account.reset(userId: nil)
             commandSink.setAccount(userId: nil, epoch: 0)
             start()

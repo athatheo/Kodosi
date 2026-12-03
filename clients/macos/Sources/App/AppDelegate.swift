@@ -65,6 +65,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             for await _ in NotificationCenter.default.notifications(named: NSWindow.didChangeOcclusionStateNotification) {
                 dependencies.reportVisible()
                 dependencies.followCanvas()
+                dependencies.viewDosiCanvas()
+                dependencies.followDosiCanvas()
             }
         }
         let stopped = storageBootstrap.defaults.double(forKey: Self.reopensQuietly)

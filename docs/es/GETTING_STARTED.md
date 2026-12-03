@@ -373,6 +373,15 @@ elige justo encima del cuadro de texto al Dosi de qué ordenador quieres escribi
 último que respondió). Los mensajes enviados a un ordenador sin conexión quedan en cola hasta que
 vuelva a conectarse, y puedes cancelar un mensaje en cola con **No enviar**.
 
+Dosi tiene su propio lienzo, el mismo que tiene una sesión. Cuando Dosi muestra ahí un archivo, una
+página, un sitio web o una pantalla, el paso correspondiente de su respuesta lo indica: haz clic en
+el paso para abrirlo. El botón **Lienzo** de la parte superior del panel de Dosi abre y oculta el
+lienzo, y un punto en el botón indica que hay algo nuevo. Si Dosi funciona en varios de tus
+ordenadores, elige el ordenador en la parte superior del lienzo. En el iPhone, el iPad y Android, el
+botón del lienzo está en la parte superior de la página de Dosi, y un aviso te dice lo que Dosi
+acaba de mostrar. **Preguntar a Dosi sobre esto** añade lo que estás viendo a tu próximo mensaje a
+Dosi. Solo tú ves el lienzo de Dosi.
+
 En el iPhone, el iPad y Android, toca el micrófono junto al campo de mensaje de Dosi para hablar con
 Dosi: tú hablas en inglés y Dosi responde en voz alta. Responde cuando terminas tu idea, y puedes
 hablar por encima de su voz para detenerlo. La conversación sigue con la pantalla apagada y mientras

@@ -23,6 +23,9 @@ class DesktopStateModel final : public QObject {
     Q_PROPERTY(bool sidebarOpen READ sidebarOpen WRITE setSidebarOpen NOTIFY sidebarOpenChanged FINAL)
     Q_PROPERTY(bool projectsCollapsed READ projectsCollapsed WRITE setProjectsCollapsed NOTIFY projectsCollapsedChanged FINAL)
     Q_PROPERTY(bool dosiOpen READ dosiOpen WRITE setDosiOpen NOTIFY dosiOpenChanged FINAL)
+    Q_PROPERTY(bool dosiCanvasShown READ dosiCanvasShown WRITE setDosiCanvasShown NOTIFY dosiCanvasChanged FINAL)
+    Q_PROPERTY(QString dosiCanvasComputer READ dosiCanvasComputer WRITE setDosiCanvasComputer NOTIFY dosiCanvasChanged FINAL)
+    Q_PROPERTY(bool dosiComposing READ dosiComposing WRITE setDosiComposing NOTIFY dosiComposingChanged FINAL)
     Q_PROPERTY(bool dosiOn READ dosiOn NOTIFY dosiOnChanged FINAL)
     Q_PROPERTY(qreal sidebarWidth READ sidebarWidth NOTIFY sidebarWidthChanged FINAL)
     Q_PROPERTY(QString selectedSessionId READ selectedSessionId NOTIFY selectedSessionIdChanged FINAL)
@@ -50,6 +53,9 @@ public:
     bool sidebarOpen() const { return m_sidebarOpen; }
     bool projectsCollapsed() const { return m_projectsCollapsed; }
     bool dosiOpen() const { return m_dosiOpen; }
+    bool dosiCanvasShown() const { return m_dosiCanvasShown; }
+    QString dosiCanvasComputer() const { return m_dosiCanvasComputer; }
+    bool dosiComposing() const { return m_dosiComposing; }
     bool dosiOn() const { return m_dosiOn; }
     qreal sidebarWidth() const;
     QString selectedSessionId() const { return m_selected; }
@@ -72,6 +78,9 @@ public:
     void setSidebarOpen(bool value);
     void setProjectsCollapsed(bool value);
     void setDosiOpen(bool value);
+    void setDosiCanvasShown(bool value);
+    void setDosiCanvasComputer(const QString& value);
+    void setDosiComposing(bool value);
     void setDosiOn(bool value);
     Q_INVOKABLE void openDosi();
     Q_INVOKABLE void toggleDosi();
@@ -118,6 +127,8 @@ signals:
     void sidebarOpenChanged();
     void projectsCollapsedChanged();
     void dosiOpenChanged();
+    void dosiCanvasChanged();
+    void dosiComposingChanged();
     void dosiOnChanged();
     void sidebarWidthChanged();
     void selectedSessionIdChanged();
@@ -167,6 +178,9 @@ private:
     bool m_sidebarOpen = true;
     bool m_projectsCollapsed = false;
     bool m_dosiOpen = false;
+    bool m_dosiCanvasShown = false;
+    QString m_dosiCanvasComputer;
+    bool m_dosiComposing = false;
     bool m_dosiOn = true;
     qreal m_listWidth = 252;
     qreal m_dosiWidth = 420;

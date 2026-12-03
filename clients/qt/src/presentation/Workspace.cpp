@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <ranges>
+#include <utility>
 
 namespace kodosi {
 namespace {
@@ -52,6 +53,10 @@ Workspace::Workspace(CommandDispatcher& commands, SessionCatalogModel& sessions,
     connect(&sessions, &SessionCatalogModel::visibleChanged, this, &Workspace::reportVisible);
     connect(&desktop, &DesktopStateModel::watchingChanged, this, &Workspace::reportVisible);
     connect(&desktop, &DesktopStateModel::onScreenChanged, this, &Workspace::reportVisible);
+    connect(&m_dosi, &DosiModel::canvasChanged, this, &Workspace::viewDosiCanvas);
+    for (const auto signal : { &DesktopStateModel::dosiOpenChanged, &DesktopStateModel::sidebarOpenChanged,
+             &DesktopStateModel::onScreenChanged })
+        connect(&desktop, signal, this, &Workspace::viewDosiCanvas);
 }
 
 bool Workspace::validName(const QString& name)
@@ -155,6 +160,8 @@ void Workspace::attachCanvas(CanvasModel& canvas)
         connect(&m_desktop, signal, this, &Workspace::followCanvas, Qt::QueuedConnection);
     connect(&m_projects, &ProjectsModel::selectionChanged, this, &Workspace::followCanvas, Qt::QueuedConnection);
     connect(&m_projects, &ProjectsModel::presentationChanged, this, &Workspace::followCanvas, Qt::QueuedConnection);
+    connect(&m_dosi, &DosiModel::canvasChanged, this, &Workspace::followDosiCanvas, Qt::QueuedConnection);
+    connect(&m_desktop, &DesktopStateModel::dosiComposingChanged, this, &Workspace::followDosiCanvas, Qt::QueuedConnection);
 }
 
 QString Workspace::frontSessionId() const
@@ -212,6 +219,41 @@ void Workspace::followCanvas()
             continue;
         m_canvas->reveal(id, news.key);
         openCanvas(id, {});
+        open = true;
+    }
+}
+
+void Workspace::viewDosiCanvas()
+{
+    const auto canvas = m_dosi.canvas();
+    const bool shown = m_desktop.dosiOpen() && m_desktop.sidebarOpen() && m_desktop.onScreen();
+    const auto id = shown && canvas.value(QStringLiteral("kind")).toString() == QStringLiteral("remote")
+        ? canvas.value(QStringLiteral("id")).toString() : QString {};
+    if (id == m_viewedDosiCanvas)
+        return;
+    if (const auto old = std::exchange(m_viewedDosiCanvas, id); !old.isEmpty()) {
+        m_sessions.setVisible(old, false);
+        m_sessionActions.release(old);
+    }
+    if (!id.isEmpty()) {
+        m_sessions.setVisible(id, true);
+        m_sessionActions.openRemote(id, true);
+    }
+}
+
+void Workspace::followDosiCanvas()
+{
+    const auto id = m_dosi.canvas().value(QStringLiteral("id")).toString();
+    if (id.isEmpty() || !m_canvas || !m_desktop.dosiOpen() || !m_desktop.sidebarOpen() || !m_desktop.onScreen())
+        return;
+    bool open = m_desktop.dosiCanvasShown();
+    const bool wanted = m_settings.opensCanvas() && m_desktop.dosiComposing();
+    for (const auto& news : m_canvas->news(id)) {
+        const bool opens = news.shown ? open || wanted : !open && wanted && !m_canvas->isShut(id);
+        if (!opens)
+            continue;
+        m_canvas->reveal(id, news.key);
+        m_desktop.setDosiCanvasShown(true);
         open = true;
     }
 }
@@ -440,6 +482,10 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
     }
     if (type == QStringLiteral("connection.state")) {
         m_account.setOnline(event.value(QStringLiteral("online")).toBool(true));
+        return;
+    }
+    if (type == QStringLiteral("dosi.canvases")) {
+        m_sessions.applyDosiCanvases(event);
         return;
     }
     if (type.startsWith(QStringLiteral("dosi."))) {
