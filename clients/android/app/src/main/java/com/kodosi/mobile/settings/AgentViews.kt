@@ -37,15 +37,20 @@ internal fun AgentViews(model: AppModel, launchers: List<Launcher>, states: List
             subtitle = stringResource(note),
             leading = { IconTile(AppSymbol.AGENTS, TileTint.blue) }
         ) {
+            val picked = when (view) {
+                false -> 0
+                true -> 1
+                null -> -1
+            }
             SegmentedPill(
                 listOf(SegmentOption(stringResource(R.string.terminal)), SegmentOption(stringResource(R.string.chat))),
-                when (view) {
-                    false -> 0
-                    true -> 1
-                    null -> -1
-                }
+                picked
             ) { index ->
-                launchers.forEach { launcher -> scope.launch { model.runAction { launcher.chooseView(index == 1) } } }
+                if (index != picked) {
+                    launchers.forEach { launcher ->
+                        scope.launch { model.runAction { launcher.chooseView(index == 1) } }
+                    }
+                }
             }
         }
     }

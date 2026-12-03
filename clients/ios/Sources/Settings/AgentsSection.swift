@@ -6,6 +6,7 @@ import SwiftUI
 /// first start of such an agent until the person answers there or picks here, so nothing is picked before that.
 struct AgentsSection: View {
     @Environment(AppModel.self) private var model
+    @State private var picks = 0
 
     private var launchers: [LauncherState] {
         model.account.computers.map { model.launcher(for: $0.deviceId) }
@@ -23,15 +24,16 @@ struct AgentsSection: View {
                         tint: TileTint.blue)
                 {
                     SegmentedPill(selection: Binding(get: { view.map { SessionFace(chat: $0).rawValue } ?? "" }, set: { picked in
-                        if let face = SessionFace(rawValue: picked) {
+                        if let face = SessionFace(rawValue: picked), face != view.map(SessionFace.init(chat:)) {
                             launchers.forEach { $0.choose(.view(chat: face == .chat)) }
+                            picks += 1
                         }
                     }), options: [SessionFace.terminal, .chat].map { SegmentOption(value: $0.rawValue, title: $0.label) },
                     compact: true, identifier: "settings.agents.view")
                 }
                 .wholeSubtitle()
             }
-            .sensoryFeedback(.selection, trigger: view)
+            .sensoryFeedback(.selection, trigger: picks)
         }
     }
 
