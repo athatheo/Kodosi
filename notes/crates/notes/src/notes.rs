@@ -8,7 +8,7 @@ use std::{
 use crate::{
     body::{Body, OPEN, task},
     book::{self, PAGES, PageEntry, Unit},
-    contract::{LeafState, MOST_NAME_CHARS, MOST_PAGES, ToNotes, ToView},
+    contract::{LeafState, MOST_NAME_CHARS, MOST_PAGES, Reach, ToNotes, ToView},
     date, merge,
     store::{Replica, Store},
 };
@@ -55,6 +55,8 @@ pub struct Notes {
     pushed_last: String,
     refused: BTreeMap<String, Unit>,
     full: bool,
+    reach: Reach,
+    told: Option<(Reach, bool)>,
     wrote: bool,
 }
 
@@ -74,8 +76,58 @@ impl Notes {
             pushed_last: String::new(),
             refused: BTreeMap::new(),
             full: false,
+            reach: Reach::default(),
+            told: None,
             wrote: false,
         })
+    }
+
+    /// Merges the notebook in `from` into the one in `folder`, as writing that this device has
+    /// not sent yet, and removes from `from` what it merged. Changes nothing and returns `false`
+    /// if the two do not fit into one notebook.
+    pub fn take_in(folder: &Path, from: &Path) -> io::Result<bool> {
+        let (store, mut units) = Store::open(folder)?;
+        let (theirs, taken) = Store::open(from)?;
+        let mut merged = Vec::new();
+        for (name, their) in taken {
+            let Some(blank) = Unit::blank(&name) else {
+                continue;
+            };
+            if std::mem::discriminant(&their.local) != std::mem::discriminant(&blank) {
+                continue;
+            }
+            let mut next = units.remove(&name).unwrap_or_else(|| Replica::new(blank));
+            let both = Unit::merged(
+                &Unit::shared(&their.local, &next.local),
+                &their.local,
+                &next.local,
+            );
+            let fits = match &both {
+                Unit::Pages { pages } => pages.len() <= MOST_PAGES,
+                unit => unit.encode().len() <= MOST_UNIT_BYTES,
+            };
+            if !fits {
+                return Ok(false);
+            }
+            if both == next.local {
+                merged.push((name, None));
+            } else {
+                if !next.dirty {
+                    next.base = (next.version > 0).then(|| next.local.clone());
+                }
+                next.local = both;
+                next.dirty = true;
+                merged.push((name, Some(next)));
+            }
+        }
+        for (name, next) in merged {
+            if let Some(next) = next {
+                store.keep(&name, &next)?;
+            }
+            theirs.forget(&name)?;
+        }
+        drop(std::fs::remove_dir(from));
+        Ok(true)
     }
 
     pub fn frame(&mut self, frame: &str) -> io::Result<Answer> {
@@ -97,6 +149,8 @@ impl Notes {
                     .map(|page| self.state(&format!("page:{}", page.id)))
                     .collect();
                 leaves.extend(self.week(&today));
+                let (reach, unsent) = (self.reach, self.unsent());
+                self.told = Some((reach, unsent));
                 out.insert(
                     0,
                     ToView::Book {
@@ -106,6 +160,8 @@ impl Notes {
                         suggestions: self.suggestions.clone(),
                         leaves,
                         full: self.full,
+                        reach,
+                        unsent,
                     },
                 );
             }
@@ -166,6 +222,25 @@ impl Notes {
         }
         self.full = full;
         self.said(&[ToView::Room { full }])
+    }
+
+    pub fn reach(&mut self, reach: Reach) {
+        self.reach = reach;
+    }
+
+    fn unsent(&self) -> bool {
+        self.units.values().any(|replica| replica.dirty)
+    }
+
+    /// Tells the views the reach and whether writing waits, if either changed since they heard.
+    pub fn sync(&mut self) -> Vec<String> {
+        let now = (self.reach, self.unsent());
+        if self.told == Some(now) {
+            return Vec::new();
+        }
+        self.told = Some(now);
+        let (reach, unsent) = now;
+        self.said(&[ToView::Sync { reach, unsent }])
     }
 
     pub fn push(&mut self) -> io::Result<Option<Push>> {
@@ -1221,6 +1296,108 @@ mod tests {
         notes.start_over().unwrap();
         let again = notes.push().unwrap().unwrap();
         assert_eq!((again.unit.as_str(), again.expected), ("page:ideas", 0));
+    }
+
+    #[test]
+    fn the_views_hear_once_why_writing_waits_and_when_it_went_out() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        notes.reach(Reach::Offline);
+        let book = open(&mut notes, "v", "2026-11-28").remove(0);
+        assert!(matches!(
+            book,
+            ToView::Book {
+                reach: Reach::Offline,
+                unsent: false,
+                ..
+            }
+        ));
+        assert_eq!(said(&notes.sync()), []);
+
+        edit(&mut notes, "v", "day:2026-11-28", 1, "Finish the total");
+        assert_eq!(
+            said(&notes.sync()),
+            [ToView::Sync {
+                reach: Reach::Offline,
+                unsent: true
+            }]
+        );
+        assert_eq!(said(&notes.sync()), []);
+
+        notes.reach(Reach::Synced);
+        notes.push().unwrap().unwrap();
+        notes.pushed(1).unwrap();
+        assert_eq!(
+            said(&notes.sync()),
+            [ToView::Sync {
+                reach: Reach::Synced,
+                unsent: false
+            }]
+        );
+    }
+
+    #[test]
+    fn a_notebook_taken_into_another_adds_its_writing_once_and_reaches_the_other_devices() {
+        let folders = tempfile::tempdir().unwrap();
+        let [account, own, copy, far] =
+            ["account", "own", "copy", "far"].map(|name| folders.path().join(name));
+        let mut phone = Notes::open(&far).unwrap();
+        let mut kept = BTreeMap::new();
+        {
+            let mut synced = Notes::open(&account).unwrap();
+            open(&mut synced, "a", "2026-11-28");
+            list(&mut synced, "a", 1, &["plan"]);
+            edit(&mut synced, "a", "page:plan", 1, "Monday");
+            edit(&mut synced, "a", "day:2026-11-28", 1, "[ ] Call Leo");
+            trade(&mut synced, &mut phone, &mut kept);
+            let mut alone = Notes::open(&own).unwrap();
+            open(&mut alone, "o", "2026-11-28");
+            list(&mut alone, "o", 1, &["ideas"]);
+            edit(&mut alone, "o", "page:ideas", 1, "A boat");
+            edit(&mut alone, "o", "day:2026-11-28", 1, "[ ] Buy milk");
+        }
+        std::fs::create_dir(&copy).unwrap();
+        for file in std::fs::read_dir(&own).unwrap() {
+            let file = file.unwrap();
+            std::fs::copy(file.path(), copy.join(file.file_name())).unwrap();
+        }
+        // A take-in that stopped before it removed its source runs again.
+        for from in [&own, &copy] {
+            assert!(Notes::take_in(&account, from).unwrap());
+            assert!(!from.exists());
+        }
+        let mut synced = Notes::open(&account).unwrap();
+        open(&mut synced, "a", "2026-11-28");
+        trade(&mut synced, &mut phone, &mut kept);
+        open(&mut phone, "p", "2026-11-28");
+        for notes in [&synced, &phone] {
+            let pages: Vec<String> = notes.pages().into_iter().map(|page| page.id).collect();
+            assert_eq!(pages, ["ideas", "plan"]);
+            assert_eq!(text(notes, "page:plan"), "Monday");
+            assert_eq!(text(notes, "page:ideas"), "A boat");
+            assert_eq!(text(notes, "day:2026-11-28"), "[ ] Call Leo\n[ ] Buy milk");
+        }
+    }
+
+    #[test]
+    fn a_notebook_that_does_not_fit_into_another_stays_where_it_is() {
+        let folders = tempfile::tempdir().unwrap();
+        let [account, own] = ["account", "own"].map(|name| folders.path().join(name));
+        let most: Vec<String> = (0..MOST_PAGES).map(|page| format!("a{page}")).collect();
+        let most: Vec<&str> = most.iter().map(String::as_str).collect();
+        {
+            let mut synced = Notes::open(&account).unwrap();
+            open(&mut synced, "a", "2026-11-28");
+            list(&mut synced, "a", 1, &most);
+            let mut alone = Notes::open(&own).unwrap();
+            open(&mut alone, "o", "2026-11-28");
+            list(&mut alone, "o", 1, &["ideas"]);
+            edit(&mut alone, "o", "page:ideas", 1, "A boat");
+        }
+        assert!(!Notes::take_in(&account, &own).unwrap());
+        let alone = Notes::open(&own).unwrap();
+        assert_eq!(text(&alone, "page:ideas"), "A boat");
+        assert_eq!(Notes::open(&account).unwrap().pages().len(), MOST_PAGES);
     }
 
     #[test]

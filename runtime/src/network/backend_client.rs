@@ -67,6 +67,8 @@ pub(crate) struct Inner {
     identity_settled: AtomicBool,
     update_required: AtomicBool,
     restoring: std::sync::Mutex<Option<crate::protocol::AuthRestoringReason>>,
+    /// The account that this device last saw deleted, for what it keeps of that account.
+    deleted: std::sync::Mutex<Option<String>>,
     credential_location: CredentialLocation,
     pub(crate) friends_changed: tokio::sync::Notify,
     retry: tokio::sync::Notify,
@@ -183,6 +185,7 @@ impl BackendClient {
                 identity_settled: AtomicBool::new(false),
                 update_required: AtomicBool::new(false),
                 restoring: std::sync::Mutex::new(None),
+                deleted: std::sync::Mutex::new(None),
                 credential_location,
                 friends_changed: tokio::sync::Notify::new(),
                 retry: tokio::sync::Notify::new(),
@@ -252,6 +255,10 @@ impl BackendClient {
                 event["credentialFolder"] = json!(folder.display().to_string());
             }
         }
+    }
+
+    pub(crate) fn deleted_account(&self) -> Option<String> {
+        self.inner.deleted.lock().ok()?.clone()
     }
 
     #[cfg(feature = "host")]

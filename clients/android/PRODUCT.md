@@ -143,7 +143,8 @@ its rail and has no More.
 
 On a phone, **My notes** is a place of the bar when it has a key there, and else a page from the
 list of the bar's last key that fills the screen until Back lowers it. On a tablet or another wide
-window it is a place of the rail. On a device with a pen, the app draws each of the pen's strokes
+window it is a place of the rail. While nobody is signed in, a device that kept a notebook has a
+**My notes** key on the sign-in pages, which opens the notebook over them until Back lowers it. On a device with a pen, the app draws each of the pen's strokes
 itself while the pen moves, so the ink keeps up with the pen, and a palm that rests on the screen
 while the pen is near does not scroll the page. The marker's see-through strokes stay with the page. On a BOOX, those strokes show in the panel's quick update, and the Fast
 pen setting lets the panel draw them itself instead, which is quicker still. It is off at first

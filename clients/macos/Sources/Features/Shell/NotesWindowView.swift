@@ -24,7 +24,7 @@ struct NotesWindowView: View {
                     .padding(.trailing, 8)
                 }
                 .frame(height: Self.keysHeight)
-                if deps.account.isReady {
+                if deps.notes.notebook != nil {
                     NotesView(notes: deps.notes)
                         .onAppear { deps.notes.raise() }
                         .onDisappear { deps.notes.lower() }

@@ -116,7 +116,7 @@ terminaux sombres** dans **Réglages › Terminal**.
 
 ### Mes notes
 
-Une fois connecté, appuyez sur ⌘P ou choisissez **Mes notes** dans le menu à côté de votre compte
+Appuyez sur ⌘P ou choisissez **Mes notes** dans le menu à côté de votre compte
 pour ouvrir votre propre carnet dans sa propre fenêtre. Il reste ouvert à côté de vos sessions
 jusqu'à ce que vous le fermiez, et sur un Mac ou un ordinateur Windows, la punaise en haut de la
 fenêtre le garde au-dessus de vos autres fenêtres. Sur un téléphone, il a sa propre icône dans la
@@ -125,6 +125,10 @@ icône, et leur ordre. Sur un iPad ou une tablette Android, c'est l'un des ongle
 n'appartiennent qu'à vous : elles sont chiffrées de bout en bout, restent synchronisées sur vos
 appareils, et aucune des personnes avec qui vous partagez une session ou un projet ne peut les
 voir.
+
+Un ordinateur a son carnet avant que vous vous connectiez, et ce que vous y écrivez rejoint votre
+compte à la connexion. Vos notes s'ouvrent aussi sans connexion réseau et après la déconnexion :
+elles restent sur l'appareil et se synchronisent à nouveau dès que vous êtes connecté.
 
 - **Jours** contient une page par jour. Écrivez sur la première ligne à quoi sert la journée et vos
   tâches en dessous, et passez d'un jour à l'autre avec la rangée de la semaine, en bas. Les tâches

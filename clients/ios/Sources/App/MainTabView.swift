@@ -80,7 +80,6 @@ struct MainTabView: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
         .tint(theme.colors.accentStrong)
-        .myNotes(sheet: narrow && !layout.keyed.contains(.notes))
         .onChange(of: model.notes.raised) { _, raised in
             if !raised, key == .notes {
                 show(.sessions)

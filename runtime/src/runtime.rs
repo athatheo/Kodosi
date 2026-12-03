@@ -1654,7 +1654,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
     let (dosi, dosi_messages) = dosi_engine(&config, &launcher);
     #[cfg(not(feature = "host"))]
     let (dosi, dosi_messages) = crate::dosi::Viewer::load(&config.data_root);
-    let notes = crate::notes::Notebook::load(&config.data_root);
+    let notes = crate::notes::Notebook::load(&config.data_root, cfg!(feature = "host"));
     #[cfg(feature = "host")]
     network.answer_calls(handle.command_client(Origin::Device).answering());
     #[cfg(feature = "host")]
@@ -1854,6 +1854,7 @@ impl Runtime {
                     | Command::NetworkChanged { .. }
                     | Command::Resync { .. }
                     | Command::Look { .. }
+                    | Command::NotesSend { .. }
             ) {
             Err(Error::Stale)
         } else {
@@ -2249,6 +2250,7 @@ impl Runtime {
         events.push(self.listing(self.entries()).event());
         events.push(self.event(self.dosi.snapshot())?);
         events.push(self.event(self.power_event())?);
+        events.push(self.event(self.notes_state())?);
         for value in self.cached_events.values() {
             events.push(self.event(value.clone())?);
         }
@@ -2275,6 +2277,7 @@ impl Runtime {
             self.online = online;
             self.emit(self.connection_event());
             self.publish_power();
+            self.notes_account();
         }
     }
 
@@ -2439,6 +2442,7 @@ impl Runtime {
         let mut dosi_open = true;
         let mut sign_ins = self.network.hear_sign_ins();
         self.emit(self.ready_event());
+        self.notes_account();
         let network = self.network.clone();
         self.spawn(async move {
             Completion::Initialized(network.initialize().await.map_err(Error::from))
@@ -3674,6 +3678,9 @@ impl Runtime {
         }
         if self.synchronize_account().is_err() {
             return;
+        }
+        if event.event["type"] == "auth.required" && event.event["reason"] == "accountDeleted" {
+            self.notes_orphan();
         }
         self.notes_account();
         let kind = event

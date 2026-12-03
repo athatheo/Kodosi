@@ -1143,6 +1143,13 @@ svg {
   opacity: 1;
 }
 
+/* Words that stay while nothing is asked of the person are no more than a faint line. */
+.said[data-quiet] {
+  background: none;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
 .said .act {
   margin-inline-start: 0.625rem;
   font-weight: 600;

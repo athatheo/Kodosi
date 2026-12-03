@@ -291,7 +291,7 @@
     <string name="support">支持</string>
     <string name="delete_account">删除我的账号…</string>
     <string name="delete_account_title">删除你的 Kodosi 账号？</string>
-    <string name="delete_account_message">Kodosi 将删除你的设备、好友和共享。你拥有的项目将对所有人关闭。你在其他项目中写下的内容会保留。你电脑上的会话将继续运行。此操作无法撤销。</string>
+    <string name="delete_account_message">Kodosi 将删除你的设备、好友和共享。你拥有的项目将对所有人关闭。你在其他项目中写下的内容会保留。你电脑上的会话将继续运行。笔记会保留在此设备上。此操作无法撤销。</string>
     <string name="confirm_account_deletion">请在账号页面上确认删除。</string>
     <string name="open_page">打开页面</string>
     <string name="computer">电脑</string>

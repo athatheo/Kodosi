@@ -117,14 +117,18 @@ unter **Einstellungen › Terminal**.
 
 ### Meine Notizen
 
-Wenn du angemeldet bist, öffnest du mit ⌘P oder über **Meine Notizen** im Menü neben deinem Konto
-dein eigenes Notizbuch in einem eigenen Fenster. Es bleibt neben deinen Sessions offen, bis du es
+Mit ⌘P oder über **Meine Notizen** im Menü neben deinem Konto öffnest du dein eigenes Notizbuch
+in einem eigenen Fenster. Es bleibt neben deinen Sessions offen, bis du es
 schließt, und auf einem Mac oder Windows-Computer hält die Stecknadel oben im Fenster es über deinen
 anderen Fenstern. Auf einem Smartphone hat es ein eigenes Symbol in der Leiste; unter
 **Einstellungen › Neben Sessions** wählst du, welche Orte dort ein Symbol haben und in welcher
 Reihenfolge. Auf einem iPad oder Android-Tablet ist es einer der Tabs. Deine Notizen gehören nur
 dir: Sie sind Ende-zu-Ende-verschlüsselt, bleiben auf deinen Geräten synchron, und niemand, mit dem
 du eine Session oder ein Projekt teilst, kann sie sehen.
+
+Ein Computer hat sein Notizbuch schon, bevor du dich anmeldest, und was du dort schreibst, kommt bei
+der Anmeldung zu deinem Konto. Deine Notizen öffnen sich auch ohne Verbindung und nach dem Abmelden:
+Sie bleiben auf dem Gerät und werden wieder synchronisiert, sobald du angemeldet bist.
 
 - **Tage** hat für jeden Tag eine Seite. Schreib in die erste Zeile, wofür der Tag da ist, und
   darunter deine Aufgaben; mit der Wochenleiste unten wechselst du zwischen den Tagen. Offene

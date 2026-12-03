@@ -22,17 +22,51 @@ impl Device {
     }
 
     async fn sign_in_pausing(server: &NotesServer, pause: Duration) -> Self {
-        let (root, network) = server.device().await;
-        let mut notebook = Notebook::load(&kodosi_os::fs::canonicalize(root.path()).unwrap());
+        let mut device = Self::new(server, true, pause);
+        server.sign_in(&device.network).await;
+        device.signed_in(server);
+        device.day().await;
+        device
+    }
+
+    fn new(server: &NotesServer, computer: bool, pause: Duration) -> Self {
+        let (root, network) = server.device_without_account();
+        let mut notebook =
+            Notebook::load(&kodosi_os::fs::canonicalize(root.path()).unwrap(), computer);
         notebook.quiet = pause;
-        assert!(notebook.account(Some(server.user()), &network));
-        let mut device = Self {
+        Self {
             notebook,
             network,
             root,
-        };
-        device.day().await;
+        }
+    }
+
+    fn without_account(server: &NotesServer, computer: bool) -> Self {
+        let mut device = Self::new(server, computer, PAUSE);
+        device.signed_out();
         device
+    }
+
+    fn signed_in(&mut self, server: &NotesServer) {
+        self.notebook
+            .follow(Some(server.user()), Reach::Synced, &self.network);
+    }
+
+    fn signed_out(&mut self) {
+        self.notebook.follow(None, Reach::SignIn, &self.network);
+    }
+
+    fn send(&self, frame: &Value) {
+        let notebook = self.notebook.state().expect("no notebook is open");
+        self.notebook.frame(notebook, &frame.to_string());
+    }
+
+    async fn close(&mut self) {
+        let Open {
+            desk, ended, trade, ..
+        } = self.notebook.open.take().expect("no notebook is open");
+        drop((desk, trade));
+        drop(ended.await);
     }
 
     async fn hear(&mut self, wanted: impl Fn(&Value) -> bool + Send + Sync) -> Value {
@@ -50,9 +84,7 @@ impl Device {
     }
 
     async fn day(&mut self) -> (u64, String) {
-        let open = json!({"type": "open", "view": "view", "today": TODAY});
-        self.notebook.frame(&open.to_string());
-        let book = self.hear(|frame| frame["type"] == "book").await;
+        let book = self.book().await;
         book["leaves"]
             .as_array()
             .unwrap()
@@ -66,14 +98,18 @@ impl Device {
             })
     }
 
+    async fn book(&mut self) -> Value {
+        self.send(&json!({"type": "open", "view": "view", "today": TODAY}));
+        self.hear(|frame| frame["type"] == "book").await
+    }
+
     async fn text(&mut self) -> String {
         self.day().await.1
     }
 
     async fn write(&mut self, text: &str) {
         let base = self.day().await.0;
-        let edit = json!({"type": "edit", "view": "view", "leaf": DAY, "seq": 1, "base": base, "text": text});
-        self.notebook.frame(&edit.to_string());
+        self.send(&json!({"type": "edit", "view": "view", "leaf": DAY, "seq": 1, "base": base, "text": text}));
         self.hear(|frame| frame["type"] == "saved").await;
     }
 
@@ -95,10 +131,12 @@ impl Device {
     }
 
     async fn start_again_without_the_notebook(&mut self, server: &NotesServer) {
-        self.notebook.account(None, &self.network);
+        if self.notebook.open.is_some() {
+            self.close().await;
+        }
         let folder = self.root.path().join(FOLDER);
         std::fs::remove_dir_all(folder.join(server.user().to_string())).unwrap();
-        assert!(self.notebook.account(Some(server.user()), &self.network));
+        self.signed_in(server);
         self.day().await;
     }
 }
@@ -240,7 +278,7 @@ async fn a_note_that_a_device_heard_of_and_has_no_longer_merges_with_what_the_pe
     until("the phone kept how far it read", || file.exists()).await;
     let mut heard: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     heard["units"] = json!(0);
-    phone.notebook.account(None, &phone.network);
+    phone.close().await;
     std::fs::write(&file, heard.to_string()).unwrap();
     phone.start_again_without_the_notebook(&server).await;
     phone.write("Gift cards are not coupons").await;
@@ -294,5 +332,120 @@ async fn a_full_project_is_not_gone_and_gets_the_note_once_it_has_room() {
     assert!(!mac.full().await);
     assert_eq!(server.versions(), [1]);
     assert_eq!(server.made(), 1);
-    assert_eq!(mac.network.notes_read(None).await.unwrap().units.len(), 1);
+    let read = mac.network.notes_read(server.user(), None).await.unwrap();
+    assert_eq!(read.units.len(), 1);
+}
+
+#[tokio::test]
+async fn notes_that_a_computer_kept_without_an_account_join_the_account_that_signs_in() {
+    let server = NotesServer::start().await;
+    let mut mac = Device::sign_in(&server).await;
+    mac.write("Finish the total").await;
+    until("the server has the note of the Mac", || {
+        server.versions() == [1]
+    })
+    .await;
+
+    let mut laptop = Device::without_account(&server, true);
+    assert_eq!(laptop.book().await["reach"], "here");
+    laptop.write("Gift cards are not coupons").await;
+    server.sign_in(&laptop.network).await;
+    laptop.signed_in(&server);
+    let both = "Finish the total\nGift cards are not coupons";
+    until_text("the laptop has both writings", &mut laptop, both).await;
+    until("the server has both writings", || server.versions() == [2]).await;
+    mac.notebook.project_changed(None);
+    until_text("the Mac has both writings", &mut mac, both).await;
+    assert!(!laptop.root.path().join(FOLDER).join(LOCAL).exists());
+}
+
+#[tokio::test]
+async fn a_notebook_stays_open_after_sign_out_and_sends_what_it_took_at_the_next_sign_in() {
+    let server = NotesServer::start().await;
+    let mut mac = Device::sign_in(&server).await;
+    mac.write("Finish the total").await;
+    until("the server has the note", || server.versions() == [1]).await;
+
+    let open = mac.notebook.state();
+    mac.signed_out();
+    assert_eq!(mac.notebook.state(), open);
+    mac.write("Finish the total\n[ ] Ask Leo").await;
+    let waits = mac
+        .hear(|frame| frame["type"] == "sync" && frame["unsent"] == true)
+        .await;
+    assert_eq!(waits["reach"], "signIn");
+    assert_eq!(server.versions(), [1]);
+
+    mac.signed_in(&server);
+    assert_eq!(mac.notebook.state(), open);
+    until("the server has the change", || server.versions() == [2]).await;
+    let sent = mac
+        .hear(|frame| frame["type"] == "sync" && frame["unsent"] == false)
+        .await;
+    assert_eq!(sent["reach"], "synced");
+}
+
+#[tokio::test]
+async fn each_account_has_its_own_notebook_on_a_device_and_a_page_of_one_writes_in_no_other() {
+    let (ana, ben) = (NotesServer::start().await, NotesServer::start().await);
+    let mut mac = Device::sign_in(&ana).await;
+    mac.write("Finish the total").await;
+    until("the server of Ana has her note", || ana.versions() == [1]).await;
+    let (of_ana, base) = (mac.notebook.state().unwrap(), mac.day().await.0);
+
+    let (_storage, network) = ben.device().await;
+    mac.notebook
+        .follow(Some(ben.user()), Reach::Synced, &network);
+    assert_ne!(mac.notebook.state(), Some(of_ana));
+    assert_eq!(mac.text().await, "");
+    let late = json!({"type": "edit", "view": "view", "leaf": DAY, "seq": 2, "base": base, "text": "Finish the total today"});
+    mac.notebook.frame(of_ana, &late.to_string());
+    mac.write("Gift cards are not coupons").await;
+    until("the server of Ben has his note", || ben.versions() == [1]).await;
+    assert_eq!(mac.text().await, "Gift cards are not coupons");
+
+    mac.signed_in(&ana);
+    assert_eq!(mac.text().await, "Finish the total");
+    assert_eq!(ana.versions(), [1]);
+}
+
+#[tokio::test]
+async fn the_notes_of_a_deleted_account_stay_on_the_device_and_join_the_next_account() {
+    let (ana, ben) = (NotesServer::start().await, NotesServer::start().await);
+    let mut mac = Device::sign_in(&ana).await;
+    mac.write("Finish the total").await;
+    until("the server of Ana has her note", || ana.versions() == [1]).await;
+
+    assert!(mac.notebook.orphan(ana.user()));
+    mac.signed_out();
+    let book = mac.book().await;
+    assert_eq!(
+        (&book["reach"], &book["leaves"][0]["body"]["text"]),
+        (&json!("here"), &json!("Finish the total"))
+    );
+
+    let (_storage, network) = ben.device().await;
+    mac.notebook
+        .follow(Some(ben.user()), Reach::Synced, &network);
+    until_text("Ben has the note", &mut mac, "Finish the total").await;
+    until("the server of Ben has the note", || ben.versions() == [1]).await;
+}
+
+#[tokio::test]
+async fn a_phone_has_a_notebook_only_after_an_account_brought_one() {
+    let server = NotesServer::start().await;
+    let mut phone = Device::without_account(&server, false);
+    assert_eq!(phone.notebook.state(), None);
+
+    server.sign_in(&phone.network).await;
+    phone.signed_in(&server);
+    phone.write("Finish the total").await;
+    phone.signed_out();
+    assert_eq!(phone.text().await, "Finish the total");
+
+    let root = kodosi_os::fs::canonicalize(phone.root.path()).unwrap();
+    phone.close().await;
+    phone.notebook = Notebook::load(&root, false);
+    phone.signed_out();
+    assert_eq!(phone.text().await, "Finish the total");
 }

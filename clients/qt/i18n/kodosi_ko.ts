@@ -2759,6 +2759,10 @@
         <translation>다음 프로젝트는 모든 참여자에게 닫혀요: %1.</translation>
     </message>
     <message>
+        <source>Your notes stay on this device.</source>
+        <translation>노트는 이 기기에 남아요.</translation>
+    </message>
+    <message>
         <source>The sessions on this computer keep running. You cannot undo this.</source>
         <translation>이 컴퓨터의 세션은 계속 실행돼요. 되돌릴 수 없어요.</translation>
     </message>

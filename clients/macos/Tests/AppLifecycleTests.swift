@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import KodosiBridge
+import KodosiDesign
 @testable import KodosiDesktop
 import Testing
 
@@ -308,6 +309,7 @@ import Testing
     try app.receive(runtimeEvent("devices.list", fields: [
         "selfDeviceId": .string("this"), "localDeviceEnrolled": .bool(true), "devices": .array([]),
     ]))
+    try app.receive(runtimeEvent("notes.state", fields: ["notebook": .uint(1)]))
     let id = "01992e43-53db-7040-8e02-f6ebf4149f01"
     app.sessions = try [runtimeSession(id)]
     app.workbench.showSession(id)
@@ -316,7 +318,6 @@ import Testing
     app.perform(.notes)
     #expect(shown.notes == 1)
     app.notesFront = true
-    closedNotes = 0
     for action in [AppShortcut.minimize, .zoom, .details, .previousTerminal, .sidebar, .fullScreen] {
         #expect(!app.canPerform(action))
     }
@@ -330,7 +331,7 @@ import Testing
     #expect(closedNotes == 2)
 }
 
-@Test func `the notes window opens for an account only, and closes when the account goes`() throws {
+@Test func `the notes window opens with no account, and stays open while the sign-in changes`() throws {
     let defaults = try #require(EphemeralUserDefaults(prefix: "NotesWindowAccount"))
     let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
     let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
@@ -342,16 +343,18 @@ import Testing
     app.closeNotesWindow = { closed += 1 }
     try app.receive(runtimeReady(epoch: 0, userId: nil))
     app.openNotes()
-    #expect(shown == 0)
+    #expect(shown == 0, "the runtime has named no notebook yet")
+    try app.receive(runtimeEvent("notes.state", epoch: 0, userId: nil, fields: ["notebook": .uint(1)]))
+    app.openNotes()
+    #expect(shown == 1)
+
+    try app.receive(runtimeEvent("auth.finalizing"))
+    try app.receive(runtimeEvent("notes.state", fields: ["notebook": .uint(2)]))
+    #expect(app.notes.notebook == 2, "the notebook of the account is known before the sign-in is confirmed")
     try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner")]))
-    try app.receive(runtimeEvent("devices.list", fields: [
-        "selfDeviceId": .string("this"), "localDeviceEnrolled": .bool(true), "devices": .array([]),
-    ]))
-    app.openNotes()
-    #expect(shown == 1)
-    closed = 0
     try app.receive(runtimeEvent("auth.required", epoch: 2, userId: nil, fields: ["reason": .string("signedOut")]))
-    #expect(closed > 0)
+    #expect(app.notes.notebook == 2)
+    #expect(closed == 0)
     app.openNotes()
-    #expect(shown == 1)
+    #expect(shown == 2)
 }

@@ -18,8 +18,9 @@ Kodosi in the menu bar with its sessions running; the first close while sessions
 keeps running or quits.
 
 **My notes** has a window of its own, so it stays open beside your sessions while you write, look
-at your week or copy a prompt. The sidebar's menu, **Go to**, the menu bar and a shortcut open it,
-and the same shortcut hides it. Only you close it: a copied prompt and Escape leave it where it is.
+at your week or copy a prompt. It is there with no account too, and stays open when you sign in or
+out. The sidebar's menu, **Go to**, the menu bar and a shortcut open it, and the same shortcut hides
+it. Only you close it: a copied prompt and Escape leave it where it is.
 The pin at its top keeps it above your other windows. While you are in it, you are away from your
 sessions: Kodosi's keys that open something, such as a new session, **Go to** or Settings, take you
 back to the main window, its keys that act on a session do nothing, and a session or a project that

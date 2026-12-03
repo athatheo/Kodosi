@@ -45,7 +45,7 @@ extension AppDependencies {
         case .close: workbench.stageTakesKeys
         case .dosi: workbench.dosiOn
         case .stopDosi: dosi.busy && workbench.dosiOpen
-        case .notes: account.isReady
+        case .notes: notes.notebook != nil
         default: true
         }
     }
@@ -74,14 +74,9 @@ extension AppDependencies {
     }
 
     func openNotes() {
-        if account.isReady {
+        if notes.notebook != nil {
             showNotesWindow()
         }
-    }
-
-    func releaseNotes() {
-        notes.release()
-        closeNotesWindow()
     }
 
     private func toggleNotes() {

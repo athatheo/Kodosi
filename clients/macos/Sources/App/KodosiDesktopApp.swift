@@ -45,7 +45,7 @@ private struct MenuBarMenu: View {
 
     var body: some View {
         Button("Open Kodosi") { dependencies.showWindow() }
-        if dependencies.account.isReady {
+        if dependencies.notes.notebook != nil {
             Button("My notes") { dependencies.openNotes() }
         }
         Divider()

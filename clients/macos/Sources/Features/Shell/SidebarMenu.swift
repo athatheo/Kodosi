@@ -64,7 +64,7 @@ private struct SidebarMenuList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if deps.account.isReady {
+            if deps.notes.notebook != nil {
                 PanelMenuRow(Text("My notes"), icon: .symbol(.notes), identifier: "sidebar.notes") {
                     deps.openNotes()
                 } trailing: {

@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +42,8 @@ import com.kodosi.mobile.runtime.decimal
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.number
 import com.kodosi.mobile.runtime.string
+import com.kodosi.mobile.ui.AppIcon
+import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.Elevation
 import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.KodosiTextButton
@@ -52,12 +56,24 @@ import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.floatOrNull
+
+/** Opens My notes where the app shows no bar: on a device that kept a notebook while nobody is signed in. */
+@Composable
+fun NotesKey(open: () -> Unit, modifier: Modifier = Modifier) {
+    KodosiTextButton(onClick = open, modifier = modifier) {
+        AppIcon(AppSymbol.NOTES, tint = KodosiTheme.colors.inkMuted)
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.my_notes))
+    }
+}
 
 @Composable
 fun NotesScreen(model: AppModel, lower: () -> Unit) {
@@ -73,13 +89,20 @@ fun NotesScreen(model: AppModel, lower: () -> Unit) {
 
 @Composable
 private fun NotesView(model: AppModel, lower: () -> Unit) {
+    val notebook by model.notes.notebook.collectAsStateWithLifecycle()
+    key(notebook) {
+        remember { model.notes.open() }?.let { NotesPageView(model, it, lower) }
+    }
+}
+
+@Composable
+private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
     val context = LocalContext.current
     val colors = KodosiTheme.colors
     val still = reducedMotion()
     val paper = colors.paper
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val lowering by rememberUpdatedState(lower)
-    val page = remember { model.notes.open() }
     DisposableEffect(page) {
         page.bind(context)
         page.lower = { lowering() }
@@ -123,19 +146,35 @@ internal class NotesPages(
 ) {
     private val pages = mutableSetOf<NotesPage>()
 
-    fun open(): NotesPage = NotesPage(context, scope, ::send) { pages.remove(it) }.also { pages.add(it) }
+    /** The open notebook as the runtime names it. It is of the device, whoever is signed in. */
+    val notebook: StateFlow<Long?>
+        field = MutableStateFlow<Long?>(null)
+
+    /** A page shows the notebook that is open now, and the runtime drops what it sends to another. */
+    fun open(): NotesPage? {
+        val opened = notebook.value ?: return null
+        return NotesPage(context, scope, { send(opened, it) }) { pages.remove(it) }.also { pages.add(it) }
+    }
 
     fun receive(event: RuntimeEvent) {
-        if (event.type != "notes.frame") return
-        val frame = event.string("frame") ?: return
-        pages.toList().forEach { it.deliver(frame) }
+        when (event.type) {
+            "notes.frame" -> event.string("frame")?.let { frame -> pages.toList().forEach { it.deliver(frame) } }
+            "notes.state" -> turn(event.payload.number("notebook"))
+        }
     }
 
     fun renewAfterLoss() = pages.toList().forEach(NotesPage::renew)
 
-    fun reset() = pages.toList().forEach(NotesPage::abandon)
+    fun reset() = turn(null)
 
-    private fun send(frame: String) = commands.perform("notes.send", fields("frame" to frame))
+    private fun turn(named: Long?) {
+        if (named == notebook.value) return
+        notebook.value = named
+        pages.toList().forEach { if (named == null) it.abandon() else it.close() }
+    }
+
+    private fun send(notebook: Long, frame: String) =
+        commands.perform("notes.send", fields("notebook" to notebook, "frame" to frame))
 }
 
 internal class NotesPage(
@@ -243,7 +282,7 @@ internal class NotesPage(
         }
     }
 
-    // Unsent edits are dropped because another account would save them to its own notebook.
+    /** No notebook is open any more, so the place that shows the page goes with it. */
     fun abandon() {
         lower()
         close()

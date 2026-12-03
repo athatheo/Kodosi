@@ -346,12 +346,16 @@ class AppModel(
         dosi.reset()
         dosiTalk.end()
         documents.reset()
-        notes.reset()
         canvas.reset()
         video.reset()
     }
 
     fun receive(event: RuntimeEvent) {
+        // The notebook is of this device, so its events come whatever the sign-in does.
+        if (event.type.startsWith("notes.")) {
+            notes.receive(event)
+            return
+        }
         if (!acceptAccount(event)) return
         val delivery = commands.receive(event)
         if (event.type.endsWith(".error")) {
@@ -423,8 +427,6 @@ class AppModel(
                 canvas.receive(event)
                 video.receive(event)
             }
-
-            "notes" -> notes.receive(event)
         }
     }
 
@@ -437,6 +439,7 @@ class AppModel(
     private fun stop() {
         dosiTalk.end()
         dosiTalk.runtime = null
+        notes.reset()
         commands.cancelPending()
         commands.transport = null
         video.runtime = null

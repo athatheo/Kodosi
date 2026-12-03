@@ -6,6 +6,8 @@ import SwiftUI
 @Observable
 public final class MyNotes {
     public private(set) var raised = false
+    /// The open notebook. My notes is there while the device has one, with or without an account.
+    public private(set) var notebook: UInt64?
     @ObservationIgnored private let link: NotesLink
     @ObservationIgnored private var page: NotesPage?
     // A `WebPage` attaches to one view at a time.
@@ -16,6 +18,7 @@ public final class MyNotes {
     public init(commands: CommandSink) {
         link = NotesLink(commands: commands)
         link.onFrame = { [weak self] frame in self?.page?.deliver(frame) }
+        link.onNotebook = { [weak self] notebook in self?.turn(to: notebook) }
         pressure.setEventHandler { [weak self] in
             MainActor.assumeIsolated { self?.yieldMemory() }
         }
@@ -46,10 +49,19 @@ public final class MyNotes {
     }
 
     public func release() {
-        raised = false
+        turn(to: nil)
+    }
+
+    /// A page shows the notebook that it opened, so another notebook gets a new page.
+    private func turn(to named: UInt64?) {
+        guard named != notebook else { return }
         held = false
         page?.close()
         page = nil
+        notebook = named
+        if named == nil {
+            raised = false
+        }
     }
 
     public func renewAfterLoss() {
@@ -63,7 +75,8 @@ public final class MyNotes {
         page = nil
     }
 
-    func enter(look: [String: String], scale: Double) -> NotesPage {
+    func enter(look: [String: String], scale: Double) -> NotesPage? {
+        guard let notebook else { return nil }
         let entered: NotesPage
         if let page, !held {
             page.restyle(look)
@@ -71,7 +84,9 @@ public final class MyNotes {
             entered = page
         } else {
             page?.close()
-            entered = NotesPage(look: look, scale: scale, post: { [link] in link.send($0) }, close: { [weak self] in self?.lower() })
+            entered = NotesPage(
+                look: look, scale: scale, post: { [link] in link.send($0, to: notebook) }, close: { [weak self] in self?.lower() },
+            )
             page = entered
         }
         held = true

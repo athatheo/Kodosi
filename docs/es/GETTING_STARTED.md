@@ -116,7 +116,7 @@ terminales oscuros aunque Kodosi esté en modo claro, activa **Mantener los term
 
 ### Mis notas
 
-Una vez que hayas iniciado sesión, pulsa ⌘P o elige **Mis notas** en el menú situado junto a tu
+Pulsa ⌘P o elige **Mis notas** en el menú situado junto a tu
 cuenta para abrir tu propio cuaderno en su propia ventana. Permanece abierto junto a tus sesiones
 hasta que lo cierres, y en un Mac o un ordenador con Windows la chincheta de la parte superior lo
 mantiene por encima de tus otras ventanas. En un teléfono, tiene su propio icono en la barra; en
@@ -124,6 +124,10 @@ mantiene por encima de tus otras ventanas. En un teléfono, tiene su propio icon
 tableta Android, es una de las pestañas. Tus notas son solo tuyas: están cifradas de extremo a
 extremo, se mantienen sincronizadas en tus dispositivos, y nadie con quien compartas una sesión o
 un proyecto puede verlas.
+
+Un ordenador tiene su cuaderno antes de que inicies sesión, y lo que escribas ahí pasa a tu cuenta
+cuando la inicies. Tus notas también se abren sin conexión y después de cerrar sesión: se quedan en
+ese dispositivo y vuelven a sincronizarse cuando inicies sesión.
 
 - **Días** tiene una página para cada día. Escribe en la primera línea para qué es el día y debajo
   tus tareas, y cambia de día con la fila de la semana de la parte inferior. Las tareas que dejes

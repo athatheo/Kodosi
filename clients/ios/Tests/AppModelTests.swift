@@ -50,6 +50,20 @@ struct AppModelTests {
         #expect(model.account.deletionPage == nil)
     }
 
+    @Test func `the notebook of the phone is known whatever the sign-in does`() throws {
+        try deliver("auth.required", userId: nil, epoch: 0)
+        try deliver("notes.state", userId: nil, epoch: 0, ["notebook": 1])
+        #expect(model.notes.notebook == 1)
+        try deliver("auth.finalizing")
+        try deliver("notes.state", ["notebook": 2])
+        #expect(model.notes.notebook == 2, "the notebook of the account is known before the sign-in is confirmed")
+        try deliver("auth.ready", ["userId": "user-1", "enrolled": true])
+        try deliver("auth.required", userId: nil, epoch: 2, ["reason": "signedOut"])
+        #expect(model.notes.notebook == 2)
+        try deliver("notes.state", userId: nil, epoch: 2)
+        #expect(model.notes.notebook == nil)
+    }
+
     @Test func `newer account epoch clears earlier state`() throws {
         try deliver("auth.ready", ["userId": "user-1", "enrolled": true])
         try deliver("sessions.snapshot", ["sessions": [session(id: "s1")]])

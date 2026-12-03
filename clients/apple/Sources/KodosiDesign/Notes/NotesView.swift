@@ -57,6 +57,9 @@ public struct NotesView: View {
                 page = notes.enter(look: look, scale: scale)
             }
         }
+        .onChange(of: notes.notebook) {
+            page = notes.enter(look: look, scale: scale)
+        }
         .onDisappear {
             if let page {
                 notes.leave(page)

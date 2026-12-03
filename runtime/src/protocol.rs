@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 134;
+pub const VERSION: u32 = 135;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -740,6 +740,8 @@ pub enum Command {
     NotesSend {
         #[serde(rename = "requestId")]
         request_id: String,
+        /// The notebook that the page opened, from `notes.state`.
+        notebook: u64,
         frame: String,
     },
     #[serde(rename = "project.show")]
@@ -1714,6 +1716,13 @@ pub enum EventBody {
     },
     #[serde(rename = "notes.frame")]
     NotesFrame { frame: String },
+    /// Names the open notebook, which is of the device and not of the account that is signed in. A
+    /// page starts again when the name changes, and no notebook is open while it is absent.
+    #[serde(rename = "notes.state")]
+    NotesState {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        notebook: Option<u64>,
+    },
     #[serde(rename = "provider.result")]
     ProviderResult {
         request_id: String,
@@ -2468,6 +2477,7 @@ impl EventBody {
             Self::ChatResult { .. } => "chat.result",
             Self::ChatError { .. } => "chat.error",
             Self::NotesFrame { .. } => "notes.frame",
+            Self::NotesState { .. } => "notes.state",
             Self::TerminalBell { .. } => "term.bell",
             Self::TerminalAttention { .. } => "term.attention",
             Self::TerminalNotification { .. } => "term.notification",
