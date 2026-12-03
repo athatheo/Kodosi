@@ -12,7 +12,6 @@ version = "0.1.0"
 dead_code = "warn"
 elided_lifetimes_in_paths = "warn"
 let_underscore_drop = "warn"
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(tokio_unstable)"] }
 unreachable_pub = "warn"
 unsafe_code = "deny"
 unused_lifetimes = "warn"
@@ -131,7 +130,6 @@ xn = { version = "=0.2.15", optional = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
-document = { path = "../documents/crates/document" }
 kodosi-os = { workspace = true, features = ["test-programs"] }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }

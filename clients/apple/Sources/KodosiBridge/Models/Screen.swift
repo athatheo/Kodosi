@@ -11,16 +11,12 @@ public struct ScreenSources: Decodable, Equatable, Sendable {
         public let id: UInt32
         public let width: Double
         public let height: Double
-        public let scale: Double
     }
 
     public struct Window: Decodable, Equatable, Identifiable, Sendable {
         public let id: UInt32
         public let app: String
         public let title: String
-        public let width: Double
-        public let height: Double
-        public let scale: Double
     }
 
     public var displays: [Display] = []
@@ -60,11 +56,6 @@ public enum ScreenSource: Codable, Hashable, Sendable {
 public struct ScreenAccess: Decodable, Equatable, Sendable {
     public let screen: Bool
     public let input: Bool
-
-    public init(screen: Bool, input: Bool) {
-        self.screen = screen
-        self.input = input
-    }
 }
 
 public enum ScreenAway: String, Decodable, Sendable {

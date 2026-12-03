@@ -81,10 +81,6 @@ public enum TerminalDebugLog {
         return "bytes=\(data.count) utf8=\"\(escaped(text, limit: limit))\(suffix)\" hex=\(hex)\(suffix)"
     }
 
-    static func describe(_ range: NSRange) -> String {
-        "{location=\(range.location), length=\(range.length)}"
-    }
-
     static func describe(_ action: ghostty_input_action_e) -> String {
         switch action {
         case GHOSTTY_ACTION_PRESS:

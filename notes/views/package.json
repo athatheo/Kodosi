@@ -13,7 +13,6 @@
   },
   "scripts": {
     "build": "tsc && vite build",
-    "tsc": "tsc",
     "test": "bun test kit",
     "format": "biome check --write .",
     "format:check": "biome check ."

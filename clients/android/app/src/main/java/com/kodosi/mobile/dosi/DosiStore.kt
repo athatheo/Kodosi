@@ -17,7 +17,7 @@ import kotlinx.serialization.json.JsonObject
 data class DosiComputer(val device: String, val name: String)
 
 @Serializable
-data class DosiItem(val id: String, val turn: String, val at: Long, val body: JsonObject, val computer: String? = null)
+data class DosiItem(val id: String, val turn: String, val body: JsonObject, val computer: String? = null)
 
 data class DosiRow(val items: List<DosiItem>) {
     val key: String get() = items.first().id

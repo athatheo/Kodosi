@@ -1981,7 +1981,6 @@ pub struct DeviceReset {
     pub reset_id: String,
     pub device_label: String,
     pub this_device: bool,
-    pub requested_at_ms: i64,
     pub ready_at_ms: i64,
 }
 

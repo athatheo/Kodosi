@@ -54,7 +54,6 @@ struct PendingReset {
     request_id: String,
     device_id: String,
     device_label: String,
-    requested_at_ms: i64,
     ready_at_ms: i64,
     ready: bool,
 }
@@ -133,7 +132,7 @@ impl BackendClient {
         } else {
             Vec::new()
         };
-        let reset = self.pending_reset(&credentials).await?.map(|reset| json!({"resetId":reset.request_id,"deviceLabel":reset.device_label,"thisDevice":reset.device_id == credentials.keys.device_id,"requestedAtMs":reset.requested_at_ms,"readyAtMs":reset.ready_at_ms}));
+        let reset = self.pending_reset(&credentials).await?.map(|reset| json!({"resetId":reset.request_id,"deviceLabel":reset.device_label,"thisDevice":reset.device_id == credentials.keys.device_id,"readyAtMs":reset.ready_at_ms}));
         let mut result = vec![
             json!({"type":"devices.list","selfDeviceId":credentials.keys.device_id,"localDeviceEnrolled":credentials.enrolled,"notice":credentials.notice,"devices":devices,"reset":reset}),
         ];
