@@ -198,7 +198,6 @@ fun App(model: AppModel, openSignIn: (String) -> Unit) {
                     Stage.Onboarding -> OnboardingScreen(model.account, openSignIn, openNotes)
                 }
             }
-            // Over the pages of a phone that nobody is signed in to, which have no bar.
             if (notesShown && notebook != null && !locked && phase == AppModel.Phase.Ready) {
                 BackHandler { notesShown = false }
                 NotesScreen(model) { notesShown = false }

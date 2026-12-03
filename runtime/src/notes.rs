@@ -20,9 +20,7 @@ use crate::{
 };
 
 const FOLDER: &str = "notes";
-/// The notebook that no account owns: the device's own.
 const LOCAL: &str = "local";
-/// The file that names the notebook to open while no account is approved on this device.
 const CURRENT: &str = "current";
 const QUIET: Duration = Duration::from_millis(1500);
 const SAID: usize = 64;
@@ -69,13 +67,10 @@ struct Desk {
     quiet: Duration,
 }
 
-/// Where a notebook's thread finds its files.
 struct Place {
     root: PathBuf,
     name: String,
-    /// A notebook that no account owns any more, whose notes join this one.
     joins: Option<String>,
-    /// Ends when the notebook that was open before has put its last writing away.
     before: Option<oneshot::Receiver<()>>,
 }
 
@@ -207,7 +202,6 @@ impl Desk {
 struct Open {
     name: String,
     desk: Arc<Desk>,
-    /// Ends when the notebook's thread has put its last writing away.
     ended: oneshot::Receiver<()>,
     reach: Reach,
     trade: Option<DropGuard>,
@@ -215,7 +209,6 @@ struct Open {
 
 pub(crate) struct Notebook {
     folder: PathBuf,
-    /// The notebook that stays open while no account is approved on this device.
     kept: Option<String>,
     saying: mpsc::Sender<Said>,
     sayings: mpsc::Receiver<Said>,
@@ -229,7 +222,6 @@ fn named(name: &str) -> bool {
     name == LOCAL || Uuid::parse_str(name).is_ok()
 }
 
-/// The notebook that was open last, or the one that was written last when nothing names it.
 fn kept(folder: &Path) -> Option<String> {
     let current = std::fs::read_to_string(folder.join(CURRENT)).unwrap_or_default();
     if named(current.trim()) && folder.join(current.trim()).is_dir() {
@@ -248,8 +240,6 @@ fn kept(folder: &Path) -> Option<String> {
 }
 
 impl Notebook {
-    /// A computer has a notebook of its own before any account syncs it. A phone has a notebook
-    /// only after an account brought one.
     pub(crate) fn load(data_root: &Path, starts_own: bool) -> Self {
         let folder = data_root.join(FOLDER);
         let kept = kept(&folder).or_else(|| starts_own.then(|| LOCAL.to_owned()));
@@ -266,9 +256,7 @@ impl Notebook {
         }
     }
 
-    /// Opens the notebook of the approved `account` and syncs it, and else keeps the last one open
-    /// without sync. The device's own notes join the first account that syncs here. Returns
-    /// `true` when the open notebook starts to sync.
+    /// Returns `true` when the open notebook starts to sync.
     pub(crate) fn follow(
         &mut self,
         account: Option<Uuid>,
@@ -316,8 +304,7 @@ impl Notebook {
         starts
     }
 
-    /// The open notebook of an `account` that is deleted becomes the device's own, which the next
-    /// account takes. Returns `true` if it was open.
+    /// Returns `true` if the notebook of `account` was open.
     pub(crate) fn orphan(&mut self, account: Uuid) -> bool {
         let Some(open) = self.open.take_if(|open| open.name == account.to_string()) else {
             return false;
@@ -353,7 +340,6 @@ impl Notebook {
         }
     }
 
-    /// Names the open notebook for the apps: a page writes only into the notebook that it opened.
     pub(crate) fn state(&self) -> Option<u64> {
         self.open.as_ref().map(|_| self.generation)
     }
@@ -375,7 +361,6 @@ impl Notebook {
         });
     }
 
-    /// The names of the account's projects, for the notebook that syncs with that account.
     pub(crate) fn suggest(&self, names: Vec<String>) {
         if let Some(open) = self.open.as_ref().filter(|open| open.trade.is_some()) {
             let voice = open.desk.voice.clone();

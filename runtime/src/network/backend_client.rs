@@ -67,7 +67,6 @@ pub(crate) struct Inner {
     identity_settled: AtomicBool,
     update_required: AtomicBool,
     restoring: std::sync::Mutex<Option<crate::protocol::AuthRestoringReason>>,
-    /// The account that this device last saw deleted, for what it keeps of that account.
     deleted: std::sync::Mutex<Option<String>>,
     credential_location: CredentialLocation,
     pub(crate) friends_changed: tokio::sync::Notify,

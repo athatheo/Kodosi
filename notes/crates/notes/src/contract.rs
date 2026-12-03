@@ -16,21 +16,16 @@ pub struct LeafState {
     pub body: Body,
 }
 
-/// Why what the person writes stays on this device for now. The views speak of it only while
-/// some writing waits.
+/// Why what the person writes stays on this device for now.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Reach {
-    /// No account syncs the notebook: it belongs to this device alone.
     Here,
     #[default]
     Synced,
     Offline,
-    /// The notebook's account is not signed in.
     SignIn,
-    /// The account has not approved this device yet.
     Approval,
-    /// This version of the app is too old to sync.
     Update,
 }
 

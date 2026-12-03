@@ -740,7 +740,6 @@ pub enum Command {
     NotesSend {
         #[serde(rename = "requestId")]
         request_id: String,
-        /// The notebook that the page opened, from `notes.state`.
         notebook: u64,
         frame: String,
     },
@@ -1716,8 +1715,7 @@ pub enum EventBody {
     },
     #[serde(rename = "notes.frame")]
     NotesFrame { frame: String },
-    /// Names the open notebook, which is of the device and not of the account that is signed in. A
-    /// page starts again when the name changes, and no notebook is open while it is absent.
+    /// The open notebook is of the device, not of the account. None is open while the name is absent.
     #[serde(rename = "notes.state")]
     NotesState {
         #[serde(default, skip_serializing_if = "Option::is_none")]

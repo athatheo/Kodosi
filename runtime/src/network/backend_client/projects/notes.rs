@@ -80,7 +80,6 @@ impl ProjectCache {
 }
 
 impl BackendClient {
-    /// A notebook syncs only with its own account, also when another has signed in since.
     fn notes_credentials(&self, account: Uuid) -> Result<Credentials> {
         let credentials = self.enrolled_credentials()?;
         if Uuid::parse_str(&credentials.user_id).ok() != Some(account) {

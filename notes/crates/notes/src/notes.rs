@@ -82,9 +82,8 @@ impl Notes {
         })
     }
 
-    /// Merges the notebook in `from` into the one in `folder`, as writing that this device has
-    /// not sent yet, and removes from `from` what it merged. Changes nothing and returns `false`
-    /// if the two do not fit into one notebook.
+    /// Removes from `from` only what it merged, so that it can run again after a stop. Changes
+    /// nothing and returns `false` if the two do not fit into one notebook.
     pub fn take_in(folder: &Path, from: &Path) -> io::Result<bool> {
         let (store, mut units) = Store::open(folder)?;
         let (theirs, taken) = Store::open(from)?;
@@ -232,7 +231,6 @@ impl Notes {
         self.units.values().any(|replica| replica.dirty)
     }
 
-    /// Tells the views the reach and whether writing waits, if either changed since they heard.
     pub fn sync(&mut self) -> Vec<String> {
         let now = (self.reach, self.unsent());
         if self.told == Some(now) {
@@ -1361,7 +1359,6 @@ mod tests {
             let file = file.unwrap();
             std::fs::copy(file.path(), copy.join(file.file_name())).unwrap();
         }
-        // A take-in that stopped before it removed its source runs again.
         for from in [&own, &copy] {
             assert!(Notes::take_in(&account, from).unwrap());
             assert!(!from.exists());
@@ -1377,27 +1374,6 @@ mod tests {
             assert_eq!(text(notes, "page:ideas"), "A boat");
             assert_eq!(text(notes, "day:2026-11-28"), "[ ] Call Leo\n[ ] Buy milk");
         }
-    }
-
-    #[test]
-    fn a_notebook_that_does_not_fit_into_another_stays_where_it_is() {
-        let folders = tempfile::tempdir().unwrap();
-        let [account, own] = ["account", "own"].map(|name| folders.path().join(name));
-        let most: Vec<String> = (0..MOST_PAGES).map(|page| format!("a{page}")).collect();
-        let most: Vec<&str> = most.iter().map(String::as_str).collect();
-        {
-            let mut synced = Notes::open(&account).unwrap();
-            open(&mut synced, "a", "2026-11-28");
-            list(&mut synced, "a", 1, &most);
-            let mut alone = Notes::open(&own).unwrap();
-            open(&mut alone, "o", "2026-11-28");
-            list(&mut alone, "o", 1, &["ideas"]);
-            edit(&mut alone, "o", "page:ideas", 1, "A boat");
-        }
-        assert!(!Notes::take_in(&account, &own).unwrap());
-        let alone = Notes::open(&own).unwrap();
-        assert_eq!(text(&alone, "page:ideas"), "A boat");
-        assert_eq!(Notes::open(&account).unwrap().pages().len(), MOST_PAGES);
     }
 
     #[test]

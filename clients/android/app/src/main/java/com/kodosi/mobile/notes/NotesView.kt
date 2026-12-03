@@ -65,7 +65,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.floatOrNull
 
-/** Opens My notes where the app shows no bar: on a device that kept a notebook while nobody is signed in. */
 @Composable
 fun NotesKey(open: () -> Unit, modifier: Modifier = Modifier) {
     KodosiTextButton(onClick = open, modifier = modifier) {
@@ -146,11 +145,9 @@ internal class NotesPages(
 ) {
     private val pages = mutableSetOf<NotesPage>()
 
-    /** The open notebook as the runtime names it. It is of the device, whoever is signed in. */
     val notebook: StateFlow<Long?>
         field = MutableStateFlow<Long?>(null)
 
-    /** A page shows the notebook that is open now, and the runtime drops what it sends to another. */
     fun open(): NotesPage? {
         val opened = notebook.value ?: return null
         return NotesPage(context, scope, { send(opened, it) }) { pages.remove(it) }.also { pages.add(it) }
@@ -282,7 +279,6 @@ internal class NotesPage(
         }
     }
 
-    /** No notebook is open any more, so the place that shows the page goes with it. */
     fun abandon() {
         lower()
         close()

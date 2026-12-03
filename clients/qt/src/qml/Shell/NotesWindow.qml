@@ -102,7 +102,6 @@ Window {
         onTriggered: page.active = false
     }
     Connections {
-        // A page shows the notebook that it opened, so another notebook gets a new page.
         function onNotebookChanged() {
             if (!page.active)
                 return;

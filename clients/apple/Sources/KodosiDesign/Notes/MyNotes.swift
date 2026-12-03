@@ -6,7 +6,6 @@ import SwiftUI
 @Observable
 public final class MyNotes {
     public private(set) var raised = false
-    /// The open notebook. My notes is there while the device has one, with or without an account.
     public private(set) var notebook: UInt64?
     @ObservationIgnored private let link: NotesLink
     @ObservationIgnored private var page: NotesPage?
@@ -52,7 +51,6 @@ public final class MyNotes {
         turn(to: nil)
     }
 
-    /// A page shows the notebook that it opened, so another notebook gets a new page.
     private func turn(to named: UInt64?) {
         guard named != notebook else { return }
         held = false

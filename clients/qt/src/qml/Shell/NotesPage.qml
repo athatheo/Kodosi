@@ -10,7 +10,6 @@ WebEngineView {
     property bool up: false
     property bool attached: false
     final property bool ready: false
-    // The notebook that was open when the page started. The runtime drops what the page sends to another.
     final property double notebook: 0
 
     readonly property string host: `

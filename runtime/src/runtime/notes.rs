@@ -18,7 +18,6 @@ impl Runtime {
         }
     }
 
-    /// The notes of a deleted account stay on this device, and now belong to it.
     pub(super) fn notes_orphan(&mut self) {
         let deleted = self.network.deleted_account();
         if let Some(account) = deleted.and_then(|account| Uuid::parse_str(&account).ok())
@@ -28,7 +27,6 @@ impl Runtime {
         }
     }
 
-    /// The account that syncs the notebook, and else why the notebook does not sync.
     fn notes_signed(&self) -> (Option<Uuid>, Reach) {
         if let Some(identity) = self.network.identity() {
             return match Uuid::parse_str(&identity.user_id) {

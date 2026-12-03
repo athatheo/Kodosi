@@ -20,7 +20,6 @@ struct NotesPlace: View {
     }
 }
 
-/// Opens My notes where the app shows no bar: while nobody is signed in on a phone that kept a notebook.
 struct NotesKey: View {
     @Environment(AppModel.self) private var model
 
@@ -45,8 +44,7 @@ private struct NotesPresentation: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     let sheet: Bool
-    /// A sheet that is up stays up when the app gets a bar with a key for My notes, as it does when the sign-in
-    /// comes back while the person writes.
+    /// A sheet that is up stays up when the sign-in comes back and the app gets its bar.
     @State private var up = false
 
     private var notes: MyNotes {

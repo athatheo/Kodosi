@@ -32,8 +32,6 @@ struct RootView: View {
         }
     }
 
-    /// My notes is a sheet where the app has no key for it in a bar: before the sign-in is back, and on a phone
-    /// whose bar holds other places.
     private var notesInSheet: Bool {
         screen != .main || (!wide && !layout.keyed.contains(.notes))
     }
