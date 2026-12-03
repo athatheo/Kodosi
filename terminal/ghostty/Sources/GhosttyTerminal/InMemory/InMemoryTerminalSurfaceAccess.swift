@@ -25,6 +25,7 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
     private let write: Write
     private let hostResize: HostResize
     private let restore: Restore
+    private let screenChanged: @Sendable () -> Void
 
     private var surface: ghostty_surface_t?
     private var generation: UInt64 = 0
@@ -35,7 +36,12 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
     private var queuedOperations = 0
     private var discardsWritesUntilReplacement = false
 
-    init(write: @escaping Write, hostResize: @escaping HostResize, restore: @escaping Restore) {
+    init(
+        write: @escaping Write,
+        hostResize: @escaping HostResize,
+        restore: @escaping Restore,
+        screenChanged: @escaping @Sendable () -> Void
+    ) {
         outputQueue = DispatchQueue(
             label: "com.lakr233.libghostty-spm.in-memory-output",
             qos: .userInitiated
@@ -44,6 +50,7 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
         self.write = write
         self.hostResize = hostResize
         self.restore = restore
+        self.screenChanged = screenChanged
     }
 
     func setSurface(_ surface: ghostty_surface_t?) {
@@ -94,6 +101,7 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
                 condition.lock()
                 discardsWritesUntilReplacement = false
                 condition.unlock()
+                screenChanged()
             }
             return accepted
         }
@@ -176,12 +184,14 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
         case let .write(data):
             write(surface, data)
         case let .hostResize(viewport):
-            guard !hostResize(surface, viewport) else { return }
+            guard !hostResize(surface, viewport) else { break }
             condition.lock()
             generation &+= 1
             discardsWritesUntilReplacement = true
             condition.unlock()
+            return
         }
+        screenChanged()
     }
 
     private func takePendingOperations() -> [Operation] {
