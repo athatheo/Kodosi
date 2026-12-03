@@ -78,6 +78,15 @@ Dosi has a canvas on each computer where it runs: the same canvas that a session
 of its own kind. Dosi shows there what reads better than its words, and you open it from Dosi's
 conversation on any of your devices. Dosi's canvas is yours alone.
 
+Dosi remembers you. It keeps short lines about who you are and how you like things done, and the
+limits that you set in your own words, and it has them in every conversation on all your computers.
+You see the lines in Settings and remove any of them, and only you lift a limit. Dosi keeps the
+steps of work that comes again as skills in its folder, and it comes with skills for a morning
+brief, a recap of the day, a review of a session's work, a hand-off to an agent, and a tidy-up of
+your sessions. You have one conversation with Dosi. After a long silence its agent starts fresh
+with that memory and the last messages, so an old conversation is not summarized again and again,
+and Dosi finds earlier words with a search.
+
 On a phone or tablet you can also talk with Dosi: you speak, and it answers aloud, in English. Dosi
 answers when you finished your thought, you can speak over it to stop it, and a short line tells you
 that it works when an answer takes time. A talk needs no look at the screen: it goes on with the

@@ -320,6 +320,7 @@
     <string name="queued_message">Σε αναμονή του υπολογιστή</string>
     <string name="your_answer">Η απάντησή σας</string>
     <string name="thinking">Σκέφτεται</string>
+    <string name="dosi_fresh_start">Νέα αρχή</string>
     <string name="canvas">Canvas</string>
     <string name="files">Αρχεία</string>
     <string name="browser">Browser</string>

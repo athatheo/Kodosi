@@ -347,6 +347,17 @@ of the canvas. On iPhone, iPad and Android, the canvas button is at the top of D
 banner tells you what Dosi just showed. **Ask Dosi about this** puts what you look at into your
 next message to Dosi. Only you see Dosi's canvas.
 
+Dosi remembers what matters about you: who you are, how you like things done, and where things
+are. Tell it a limit in your own words, such as "never close my sessions without asking", and Dosi
+keeps it in every conversation. **Settings › Dosi** on your computer shows each line under
+**Memory**. Remove any line there, or add a limit yourself. Only you remove a limit. The lines
+reach all your computers, encrypted so that only your devices read them. After some hours of
+silence, Dosi starts fresh: it keeps its memory and the last messages, and it searches the earlier
+conversation when you ask about it. A small **Fresh start** mark shows the place.
+
+Dosi comes with skills for common jobs. Ask it for a morning brief, a recap of the day, or a review
+of what a session did, or tell it to hand work to an agent or to tidy up your sessions.
+
 On iPhone, iPad and Android, tap the mic next to Dosi's message field to talk with Dosi: you speak
 in English, and Dosi answers aloud. It answers when you finished your thought, and you can speak
 over it to stop it. The talk goes on with the screen off and while you use another app, so you can

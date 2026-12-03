@@ -384,6 +384,19 @@ scegli il computer in alto nel canvas. Su iPhone, iPad e Android il pulsante del
 alto nella pagina di Dosi, e un banner ti dice cosa ha appena mostrato Dosi. **Chiedi a Dosi**
 inserisce ciò che stai guardando nel tuo prossimo messaggio a Dosi. Solo tu vedi il canvas di Dosi.
 
+Dosi ricorda ciò che conta di te: chi sei, come ti piace che si facciano le cose e dove si trovano.
+Digli un limite con parole tue, come «non chiudere mai le mie sessioni senza chiedere», e Dosi lo
+rispetta in ogni conversazione. **Impostazioni › Dosi** sul tuo computer mostra ogni riga sotto
+**Memoria**. Lì puoi rimuovere qualsiasi riga o aggiungere tu un limite. Solo tu rimuovi un limite.
+Le righe arrivano su tutti i tuoi computer, cifrate in modo che solo i tuoi dispositivi le leggano.
+Dopo qualche ora di silenzio, Dosi ricomincia da zero: conserva la sua memoria e gli ultimi
+messaggi, e cerca nella conversazione precedente quando gli chiedi qualcosa al riguardo. Un piccolo
+segno **Nuovo inizio** indica il punto.
+
+Dosi include skill per i compiti più comuni. Chiedigli un briefing del mattino, un riepilogo della
+giornata o una revisione di ciò che ha fatto una sessione, oppure digli di affidare del lavoro a un
+agente o di mettere in ordine le tue sessioni.
+
 Su iPhone, iPad e Android, tocca il microfono accanto al campo dei messaggi di Dosi per parlare con
 Dosi: tu parli in inglese e Dosi risponde ad alta voce. Risponde quando hai finito il pensiero, e
 puoi parlare sopra la sua voce per fermarlo. La conversazione continua a schermo spento e mentre usi

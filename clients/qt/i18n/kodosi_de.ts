@@ -1972,6 +1972,34 @@
         <translation>Bearbeiten</translation>
     </message>
     <message>
+        <source>Dosi reads these lines in every conversation, on all your computers.</source>
+        <translation>Dosi liest diese Zeilen in jeder Unterhaltung, auf all deinen Computern.</translation>
+    </message>
+    <message>
+        <source>Memory</source>
+        <translation>Gedächtnis</translation>
+    </message>
+    <message>
+        <source>Dosi keeps nothing about you yet.</source>
+        <translation>Dosi hat sich noch nichts über dich gemerkt.</translation>
+    </message>
+    <message>
+        <source>Limit</source>
+        <translation>Grenze</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>A limit for Dosi, in your own words</source>
+        <translation>Eine Grenze für Dosi, in deinen eigenen Worten</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Hinzufügen</translation>
+    </message>
+    <message>
         <source>Dosi&apos;s folder</source>
         <translation>Ordner von Dosi</translation>
     </message>
@@ -2068,6 +2096,10 @@
     <message>
         <source>Stopped</source>
         <translation>Gestoppt</translation>
+    </message>
+    <message>
+        <source>Fresh start</source>
+        <translation>Neuanfang</translation>
     </message>
     <message>
         <source>Dosi needs you to sign in</source>
@@ -2419,6 +2451,38 @@
     <message>
         <source>asking a helper about %1</source>
         <translation>fragt einen Helfer zu %1</translation>
+    </message>
+    <message>
+        <source>remembered</source>
+        <translation>gemerkt</translation>
+    </message>
+    <message>
+        <source>remembered: %1</source>
+        <translation>gemerkt: %1</translation>
+    </message>
+    <message>
+        <source>remembering</source>
+        <translation>merkt sich</translation>
+    </message>
+    <message>
+        <source>remembering: %1</source>
+        <translation>merkt sich: %1</translation>
+    </message>
+    <message>
+        <source>forgot</source>
+        <translation>vergessen</translation>
+    </message>
+    <message>
+        <source>forgot: %1</source>
+        <translation>vergessen: %1</translation>
+    </message>
+    <message>
+        <source>forgetting</source>
+        <translation>vergisst</translation>
+    </message>
+    <message>
+        <source>forgetting: %1</source>
+        <translation>vergisst: %1</translation>
     </message>
     <message>
         <source>used</source>

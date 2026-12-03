@@ -1885,6 +1885,10 @@ impl Runtime {
                     | Command::Look { .. }
             ) {
             Err(Error::Stale)
+        } else if origin != Origin::App && command.changes_dosis_memory_as_the_person() {
+            Err(Error::Invalid(
+                "Only Dosi in the Kodosi app has a memory.".to_owned(),
+            ))
         } else {
             let requester = sharing::Requester {
                 consumer,

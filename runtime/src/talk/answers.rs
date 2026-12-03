@@ -139,16 +139,20 @@ impl Answers {
                 }
             }
             DosiBody::Notice { tone, .. } => {
-                if self.told.insert(item.id.clone()) {
-                    replies.push(match tone {
-                        DosiTone::Stopped => Reply::Stopped { turn: turn() },
-                        DosiTone::Failed | DosiTone::SignIn => Reply::Text {
-                            turn: turn(),
-                            message: item.id.clone(),
-                            more: FAILED.to_owned(),
-                            whole: true,
-                        },
-                    });
+                let reply = match tone {
+                    DosiTone::Stopped => Some(Reply::Stopped { turn: turn() }),
+                    DosiTone::Failed | DosiTone::SignIn => Some(Reply::Text {
+                        turn: turn(),
+                        message: item.id.clone(),
+                        more: FAILED.to_owned(),
+                        whole: true,
+                    }),
+                    DosiTone::Fresh => None,
+                };
+                if let Some(reply) = reply
+                    && self.told.insert(item.id.clone())
+                {
+                    replies.push(reply);
                 }
             }
             DosiBody::Person { .. } | DosiBody::Reasoning { .. } | DosiBody::Tool { .. } => {

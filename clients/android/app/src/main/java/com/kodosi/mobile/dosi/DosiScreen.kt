@@ -432,7 +432,12 @@ private fun DosiItemView(model: AppModel, item: DosiItem) {
 
         "text" -> body.string("text")?.let { SelectionContainer { ChatProse(it, live = body.flag("live")) } }
 
-        "notice" -> body.string("text")?.let { SelectableWords(it) }
+        "notice" ->
+            if (body.string("tone") == "fresh") {
+                Text(stringResource(R.string.dosi_fresh_start), style = KodosiType.caption, color = colors.inkFaint)
+            } else {
+                body.string("text")?.let { SelectableWords(it) }
+            }
 
         "reasoning" -> {
             var expanded by remember { mutableStateOf(false) }

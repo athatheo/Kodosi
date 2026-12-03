@@ -160,6 +160,11 @@ quanto contiene ogni settimana o pagina e quando cambia, ma non cosa dicono. Eli
 vengono eliminate anche loro. Se avvii una nuova identità, il backend le elimina a sua volta, e ogni
 dispositivo che approvi di nuovo riporta le note che ha conservato.
 
+La tua conversazione con Dosi, le istruzioni di Dosi e le righe che Dosi ricorda di te sono
+archiviate allo stesso modo: il backend conserva solo il testo cifrato, e solo i tuoi dispositivi
+approvati possono leggerli. L'agente su cui funziona Dosi, Claude Code o Codex, riceve le righe con
+ogni conversazione, così come riceve i tuoi messaggi.
+
 Le notifiche push mobili transitano tramite APNs di Apple o FCM di Google. Questi provider vedono
 gli ID delle sessioni in attesa, completate o non riuscite insieme al tipo di agente e allo stato,
 mai i nomi o il contenuto delle sessioni.

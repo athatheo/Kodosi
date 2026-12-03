@@ -395,6 +395,19 @@ ist der Canvas-Button oben auf Dosis Seite, und ein Banner sagt dir, was Dosi ge
 **Dosi dazu fragen** übernimmt, was du gerade ansiehst, in deine nächste Nachricht an Dosi. Nur du
 siehst Dosis Canvas.
 
+Dosi merkt sich, was über dich wichtig ist: wer du bist, wie du Dinge gern erledigt hast und wo was
+liegt. Nenne Dosi eine Grenze in deinen eigenen Worten, etwa „schließ meine Sessions nie, ohne zu
+fragen“, und Dosi hält sie in jeder Unterhaltung ein. **Einstellungen › Dosi** auf deinem Computer
+zeigt jede Zeile unter **Gedächtnis**. Dort kannst du jede Zeile entfernen oder selbst eine Grenze
+hinzufügen. Nur du entfernst eine Grenze. Die Zeilen erreichen all deine Computer, so verschlüsselt,
+dass nur deine Geräte sie lesen. Nach einigen Stunden Stille beginnt Dosi neu: Es behält sein
+Gedächtnis und die letzten Nachrichten und durchsucht die frühere Unterhaltung, wenn du danach
+fragst. Eine kleine Markierung **Neuanfang** zeigt die Stelle.
+
+Dosi bringt Skills für häufige Aufgaben mit. Frag es nach einem Morgenbriefing, einer
+Zusammenfassung des Tages oder einer Durchsicht dessen, was eine Session getan hat, oder sag ihm,
+dass es Arbeit an einen Agent übergeben oder deine Sessions aufräumen soll.
+
 Auf iPhone, iPad und Android tippst du auf das Mikrofon neben Dosis Nachrichtenfeld, um mit Dosi zu
 sprechen: Du sprichst Englisch, und Dosi antwortet laut. Dosi antwortet, wenn du deinen Gedanken
 beendet hast, und du kannst über seine Stimme sprechen, um es zu stoppen. Das Gespräch läuft bei

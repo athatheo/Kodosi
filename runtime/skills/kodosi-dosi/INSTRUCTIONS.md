@@ -55,9 +55,10 @@ needs the user.
 
 Your working directory persists across conversations:
 
-- `notes/`: things you learn about the user, their projects, and their preferences.
+- `notes/`: longer things you learn about the user's projects and work.
 - `watching.md`: sessions and projects you're monitoring and why.
-- `skills/`: reusable multi-step workflows, one file each.
+- `skills/<name>/SKILL.md`: the steps of a kind of work that comes again. Kodosi lists your skills
+  in these instructions.
 
 Read these when relevant. Kodosi regenerates `AGENTS.md` and `CLAUDE.md` from Settings, so store
 your own files elsewhere.

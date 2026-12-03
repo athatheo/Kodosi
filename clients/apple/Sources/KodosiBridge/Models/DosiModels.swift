@@ -18,6 +18,13 @@ public struct DosiSnapshot: Decodable, Equatable, Sendable {
     public var queued: [DosiQueued]
     public var asks: [DosiAsk]
     public var last: DosiComputer?
+    public var memory: [DosiMemoryLine]
+}
+
+public struct DosiMemoryLine: Decodable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let text: String
+    public let limit: Bool
 }
 
 public struct DosiComputer: Decodable, Equatable, Hashable, Sendable, Identifiable {
@@ -117,7 +124,8 @@ public enum DosiBody: Decodable, Equatable, Sendable {
 
 public struct DosiTool: Decodable, Equatable, Sendable {
     public enum Action: String, Decodable, Sendable, CaseIterable {
-        case look, read, type, press, start, interrupt, close, show, wait, post, run, write, edit, search, fetch, plan, delegate, other
+        case look, read, type, press, start, interrupt, close, show, wait, post, run, write, edit, search, fetch, plan, delegate, remember,
+             forget, other
     }
 
     public enum Status: String, Decodable, Sendable {
@@ -154,7 +162,7 @@ public struct DosiQuestion: Decodable, Equatable, Sendable {
 
 public struct DosiNotice: Decodable, Equatable, Sendable {
     public enum Tone: String, Decodable, Sendable {
-        case stopped, failed, signIn
+        case stopped, failed, signIn, fresh
     }
 
     public let tone: Tone

@@ -147,6 +147,11 @@ holds, and when that changes, but not what they say. Deleting your account delet
 Starting a fresh identity deletes them from the backend as well, and each device that you approve
 again brings back the notes it kept.
 
+Your conversation with Dosi, Dosi's instructions, and the lines that Dosi remembers about you are
+stored the same way: the backend keeps only ciphertext, and only your approved devices read them.
+The agent that Dosi runs on, Claude Code or Codex, gets the lines with each conversation, as it gets
+your messages.
+
 Mobile push notifications travel through Apple's APNs or Google's FCM. Those providers see the IDs
 of sessions that are waiting, finished, or failed along with their agent type and state, never
 session names or contents.

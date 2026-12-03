@@ -219,6 +219,20 @@ enum DosiAction {
         #[arg(long)]
         session: Option<String>,
     },
+    /// Keep one line about the person for every later conversation, on all their computers. Only Dosi in the Kodosi app keeps lines.
+    Remember {
+        /// A fact in one sentence, as "Their Linux computer is named tower."
+        text: String,
+        /// Keep it as a limit that the person set in their own words. Only the person lifts a limit.
+        #[arg(long)]
+        limit: bool,
+    },
+    /// Remove a line that is no longer true: its ID, the end of its ID, or its words.
+    Forget { line: String },
+    /// List the lines that Dosi keeps about the person, with their IDs.
+    Memory,
+    /// Find earlier words of the person and of Dosi in this conversation: the newest that have every word.
+    Search { words: String },
 }
 #[derive(Subcommand)]
 enum HostAction {
@@ -2366,6 +2380,11 @@ mod tests {
         for document in [
             include_str!("../../skills/kodosi-dosi/INSTRUCTIONS.md"),
             include_str!("../../skills/kodosi-dosi/SKILL.md"),
+            include_str!("../../skills/kodosi-dosi/skills/kodosi-end-of-day/SKILL.md"),
+            include_str!("../../skills/kodosi-dosi/skills/kodosi-hand-off/SKILL.md"),
+            include_str!("../../skills/kodosi-dosi/skills/kodosi-morning-brief/SKILL.md"),
+            include_str!("../../skills/kodosi-dosi/skills/kodosi-review-session/SKILL.md"),
+            include_str!("../../skills/kodosi-dosi/skills/kodosi-tidy-up/SKILL.md"),
             include_str!("../../skills/kodosi/SKILL.md"),
             include_str!("../../skills/kodosi-canvas/SKILL.md"),
             include_str!("../../skills/kodosi-documents/SKILL.md"),

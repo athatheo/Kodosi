@@ -321,6 +321,133 @@ ColumnLayout {
     ListGroup {
         Layout.fillWidth: true
         visible: Models.DesktopState.dosiOn
+        footer: qsTr("Dosi reads these lines in every conversation, on all your computers.")
+
+        ListRow {
+            title: qsTr("Memory")
+            subtitle: (root.details.memory || []).length === 0 ? qsTr("Dosi keeps nothing about you yet.") : ""
+            iconName: "pin"
+            tint: KodosiTheme.tilePurple
+        }
+        Repeater {
+            model: root.details.memory || []
+
+            delegate: Item {
+                id: line
+
+                required property var modelData
+
+                width: parent ? parent.width : implicitWidth
+                implicitHeight: Math.max(44, words.implicitHeight + 18)
+                objectName: "settings.dosi.memory." + line.modelData.id
+                Accessible.id: objectName
+
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    height: 1
+                    color: KodosiTheme.alpha(KodosiTheme.hairline, 0.6)
+                }
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 12
+
+                    Item {
+                        Layout.preferredWidth: 26
+                        Layout.preferredHeight: 26
+
+                        KIcon {
+                            anchors.centerIn: parent
+                            width: KodosiTheme.scaled(14)
+                            height: KodosiTheme.scaled(14)
+                            name: line.modelData.limit === true ? "shield-check" : "pin"
+                            color: line.modelData.limit === true ? KodosiTheme.ready : KodosiTheme.inkFaint
+                            Accessible.name: line.modelData.limit === true ? qsTr("Limit") : ""
+                        }
+                    }
+                    PlainLabel {
+                        id: words
+
+                        Layout.fillWidth: true
+                        text: line.modelData.text
+                        wrapMode: Text.WordWrap
+                    }
+                    KIconButton {
+                        glyph: "minus-circle"
+                        objectName: "settings.dosi.memory.remove." + line.modelData.id
+                        Accessible.id: objectName
+                        Accessible.name: qsTr("Remove")
+                        onClicked: Models.Dosi.forget(line.modelData.id)
+                    }
+                }
+            }
+        }
+        Item {
+            width: parent ? parent.width : implicitWidth
+            implicitHeight: 48
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                height: 1
+                color: KodosiTheme.alpha(KodosiTheme.hairline, 0.6)
+            }
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+                spacing: 12
+
+                Item {
+                    Layout.preferredWidth: 26
+                    Layout.preferredHeight: 26
+
+                    KIcon {
+                        anchors.centerIn: parent
+                        width: KodosiTheme.scaled(14)
+                        height: KodosiTheme.scaled(14)
+                        name: "shield-check"
+                        color: KodosiTheme.inkFaint
+                    }
+                }
+                KTextField {
+                    id: limit
+
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 30
+                    placeholderText: qsTr("A limit for Dosi, in your own words")
+                    objectName: "settings.dosi.memory.limit"
+                    Accessible.id: objectName
+                    Accessible.name: placeholderText
+                    onAccepted: add.clicked()
+                }
+                KButton {
+                    id: add
+
+                    compact: true
+                    text: qsTr("Add")
+                    enabled: limit.text.trim().length > 0
+                    objectName: "settings.dosi.memory.add"
+                    Accessible.id: objectName
+                    onClicked: {
+                        Models.Dosi.rememberLimit(limit.text.trim())
+                        limit.clear()
+                    }
+                }
+            }
+        }
+    }
+    ListGroup {
+        Layout.fillWidth: true
+        visible: Models.DesktopState.dosiOn
 
         ListRow {
             title: qsTr("Dosi's folder")

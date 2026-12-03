@@ -174,6 +174,14 @@ public final class DosiStore {
         _ = try await commands.request("dosi.setup", ["change": change.json])
     }
 
+    public func remember(limit text: String) async throws {
+        _ = try await commands.request("dosi.remember", ["text": .string(text), "limit": .bool(true)])
+    }
+
+    public func forget(_ line: DosiMemoryLine) async throws {
+        _ = try await commands.request("dosi.forget", ["line": .string(line.id)])
+    }
+
     public func instructions() async throws -> DosiInstructions {
         try await commands.request("dosi.instructions.read").value("instructions")
     }

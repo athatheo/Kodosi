@@ -10,6 +10,8 @@ mod engine;
 mod folder;
 mod live;
 #[cfg(feature = "host")]
+mod memory;
+#[cfg(feature = "host")]
 mod process;
 #[cfg(feature = "host")]
 mod receipt;
@@ -25,6 +27,10 @@ pub(crate) use chat::{Failure, Message, Output};
 pub(crate) use engine::{Engine, Installed};
 #[cfg(feature = "host")]
 pub(crate) use folder::SKILL;
+#[cfg(feature = "host")]
+pub use memory::MemoryChange;
+#[cfg(feature = "host")]
+pub(crate) use memory::apply as apply_memory;
 #[cfg(any(all(test, unix), not(feature = "host")))]
 pub(crate) use viewer::Viewer;
 
@@ -38,6 +44,7 @@ pub const MAX_QUESTION_BYTES: usize = 1024;
 pub const MAX_OPTION_BYTES: usize = 200;
 pub const MAX_OPTIONS: usize = 8;
 pub const MAX_ANSWER_BYTES: usize = 1024;
+pub const MAX_MEMORY_LINE_BYTES: usize = 2048;
 pub const TOKEN_VARIABLE: &str = "KODOSI_DOSI_TOKEN";
 
 pub const AGENTS: [Agent; 2] = [Agent::Claude, Agent::Codex];
@@ -78,6 +85,16 @@ pub struct DosiSnapshot {
     pub queued: Vec<DosiQueued>,
     pub asks: Vec<DosiAsk>,
     pub last: Option<DosiComputer>,
+    pub memory: Vec<DosiMemoryLine>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DosiMemoryLine {
+    pub id: String,
+    pub text: String,
+    pub limit: bool,
+    pub at: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -210,6 +227,8 @@ pub enum DosiAction {
     Fetch,
     Plan,
     Delegate,
+    Remember,
+    Forget,
     Other,
 }
 
@@ -326,6 +345,8 @@ impl DosiAction {
             | Self::Fetch
             | Self::Plan
             | Self::Delegate
+            | Self::Remember
+            | Self::Forget
             | Self::Other => "",
         }
     }
@@ -353,6 +374,8 @@ impl DosiAction {
             Self::Fetch => "Reading a web page",
             Self::Plan => "Making a plan",
             Self::Delegate => "Asking a helper agent",
+            Self::Remember => "Keeping that in mind",
+            Self::Forget => "Removing a line from my memory",
             Self::Other => "Working on it",
         }
     }
@@ -378,6 +401,8 @@ impl DosiAction {
             Self::Fetch => "fetched",
             Self::Plan => "made a plan",
             Self::Delegate => "asked a helper agent:",
+            Self::Remember => "remembered",
+            Self::Forget => "forgot",
             Self::Other => "used",
         }
     }
@@ -389,6 +414,15 @@ pub enum DosiTone {
     Stopped,
     Failed,
     SignIn,
+    Fresh,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DosiFound {
+    pub at: i64,
+    pub person: bool,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -459,6 +493,7 @@ pub struct DosiLog {
     pub entries: Vec<DosiEntry>,
     pub sequence: u64,
     pub instructions: Option<SharedInstructions>,
+    pub memory: Option<Vec<DosiMemoryLine>>,
     pub reset: bool,
     pub devices: std::collections::BTreeSet<String>,
 }

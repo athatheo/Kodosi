@@ -308,7 +308,10 @@ impl Content {
                     tracing::warn!(item = %item.id, "a project repository names another address than its own, so Kodosi leaves it out");
                 }
             }
-            Payload::Dosi { .. } | Payload::DosiInstructions { .. } | Payload::Note { .. } => {}
+            Payload::Dosi { .. }
+            | Payload::DosiInstructions { .. }
+            | Payload::DosiMemory { .. }
+            | Payload::Note { .. } => {}
             _ => return Err(invalid("Project content has a different type.")),
         }
         Ok(())
