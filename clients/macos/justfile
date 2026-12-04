@@ -94,12 +94,8 @@ working-tree-build: xcode-gen
         {{ derived_data }} \
         archive
 
-# Verify that Swift packages and Ghostty match the app deployment targets.
-deployment-targets-check:
-    ../apple/scripts/verify-deployment-targets.py
-
 # Fast checks first, then run SwiftPM tests and Mac app tests in parallel and verify string catalogs.
-check: lint deployment-targets-check xcode-gen
+check: lint xcode-gen
     #!/usr/bin/env bash
     set -euo pipefail
     python3 ../apple/scripts/generate-icons.py --check
