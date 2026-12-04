@@ -72,8 +72,8 @@ components:
 The interface is a warm workbench lit from the top left. The sidebar sits on the base ground, a
 single inset frame holds the active workspace, raised controls sit above the surface, and text
 inputs sink into recessed wells. The copper cursor is the sole brand motif: it marks the
-placeholder slot for a new session and is the origin when a new session opens. Screens lead with
-the actual objects of work, keeping copy minimal.
+placeholder slot for a new session. Screens lead with the actual objects of work, keeping copy
+minimal.
 
 ## Colors
 
@@ -117,8 +117,10 @@ two subtle downward-right shadows; recessed wells carry an inner shadow.
 Sheets rise centered over a dimmed window and popovers anchor to their trigger. Clicking outside
 or pressing Escape dismisses either, unless the sheet requires an explicit decision.
 
-My notes rises and leaves as a sheet does, but it is a page: paper in `lifted`, with index tabs
-that hang on its edge, and the tab of the open page joined to the paper.
+The window of My notes has one quiet row at its top, with the window's buttons and the pin and no
+title. Its page is paper in `lifted`. A wide window lays the paper on a desk in `surface`, with
+index tabs that hang on the paper's edge and the tab of the open page joined to the paper. A narrow
+window is all paper, with the tabs along its top.
 
 ## Shapes
 
@@ -213,6 +215,15 @@ session icon or Dosi's face while working. Text and the wordmark stay static, an
 navigation through lists updates immediately without lag. When reduced motion is enabled (in macOS
 or Kodosi Settings) or when the window is hidden, transitions become instant and looping animations
 stop.
+
+- Terminals and what the canvas shows take their new size and place in the frame of a change. The
+  canvas opens, closes and widens in one frame, and so do the single and grid views, a dropped tile
+  and a note under a terminal.
+- A segmented control and a section's tabs move only their thumb. What the choice changes, such as
+  the layout of the stage, shows at once.
+- A page on the canvas keeps its placeholder until it is drawn, and the two change in one fade. A
+  picture or a document that the canvas read before shows in the first frame.
+- The sidebar and the rail show whole: their parts never fade in one after another.
 
 ## Guidelines
 

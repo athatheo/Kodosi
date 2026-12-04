@@ -74,6 +74,10 @@ final class DesktopSettings {
         didSet { defaults.set(keepsTerminalsDark, forKey: Self.keepsTerminalsDarkKey) }
     }
 
+    var notesKeepOnTop = false {
+        didSet { defaults.set(notesKeepOnTop, forKey: Self.notesKeepOnTopKey) }
+    }
+
     var terminalCell: TerminalCell? {
         didSet { defaults.set(try? JSONEncoder().encode(terminalCell), forKey: Self.terminalCellKey) }
     }
@@ -94,6 +98,7 @@ final class DesktopSettings {
     private static let keepRunningChosenKey = "app.keepRunningChosen"
     private static let opensCanvasKey = "canvas.opensItself"
     private static let keepsTerminalsDarkKey = "terminal.keepsDark"
+    private static let notesKeepOnTopKey = "notes.keepOnTop"
     private static let terminalCellKey = "terminal.cell"
     private static let shortcutsKey = "app.shortcuts"
 
@@ -157,6 +162,7 @@ final class DesktopSettings {
         keepRunningChosen = d.bool(forKey: Self.keepRunningChosenKey)
         opensCanvas = d.object(forKey: Self.opensCanvasKey) == nil || d.bool(forKey: Self.opensCanvasKey)
         keepsTerminalsDark = d.bool(forKey: Self.keepsTerminalsDarkKey)
+        notesKeepOnTop = d.bool(forKey: Self.notesKeepOnTopKey)
         terminalCell = d.data(forKey: Self.terminalCellKey).flatMap { try? JSONDecoder().decode(TerminalCell.self, from: $0) }
         shortcuts = d.data(forKey: Self.shortcutsKey).flatMap { try? JSONDecoder().decode(ShortcutTable.self, from: $0) } ?? ShortcutTable()
     }

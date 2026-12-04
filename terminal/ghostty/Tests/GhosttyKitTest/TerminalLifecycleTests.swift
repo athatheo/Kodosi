@@ -72,13 +72,13 @@ struct TerminalLifecycleTests {
         #expect(size.rows == 2)
         let viewportText = session.readViewportText()
         #expect(viewportText?.filter { !$0.isWhitespace }.contains("ALT") == true, "Restored viewport: \(viewportText ?? "nil")")
-        controller.handleWakeup()
+        controller.tick()
         try? await Task.sleep(for: .milliseconds(20))
         #expect(selectionChanges == 1)
 
         let beforeSize = ghostty_surface_size(surface)
         #expect(!session.restoreCheckpointSynchronously(Data("{".utf8), console: false))
-        controller.handleWakeup()
+        controller.tick()
         try? await Task.sleep(for: .milliseconds(20))
         #expect(selectionChanges == 1)
         let afterSize = ghostty_surface_size(surface)
@@ -421,7 +421,7 @@ struct TerminalLifecycleTests {
         let output = { (bytes: String) in
             #expect(session.receive(Data(bytes.utf8)))
             session.waitForPendingOutput()
-            controller.handleWakeup()
+            controller.tick()
         }
 
         output("\u{1B}]52;c;a29kb3NpLWNsaXBib2FyZA==\u{07}")
@@ -676,8 +676,8 @@ struct TerminalLifecycleTests {
         coordinator.setDisplayVisible(false)
         coordinator.setFocus(true)
         coordinator.setDisplayVisible(true)
-        coordinator.setApplicationActive(false)
-        coordinator.setApplicationActive(true)
+        coordinator.setWindowVisible(false)
+        coordinator.setWindowVisible(true)
         #expect(focus == [false, true, false, false, true, false, true])
     }
 
@@ -879,66 +879,6 @@ struct TerminalLifecycleTests {
     }
 
     @Test
-    func `wakeup reaches every renderable surface`() {
-        let controller = TerminalController()
-        let suspended = TerminalCallbackBridge()
-        let first = TerminalCallbackBridge()
-        let second = TerminalCallbackBridge()
-        var firstWakeups = 0
-        var secondWakeups = 0
-
-        suspended.canProcessAppWakeup = { false }
-        suspended.onAppWakeup = { Issue.record("suspended surface received wakeup") }
-        first.canProcessAppWakeup = { true }
-        first.onAppWakeup = { firstWakeups += 1 }
-        second.canProcessAppWakeup = { true }
-        second.onAppWakeup = { secondWakeups += 1 }
-        controller.retain(suspended)
-        controller.retain(first)
-        controller.retain(second)
-
-        controller.handleWakeup()
-
-        #expect(firstWakeups == 1)
-        #expect(secondWakeups == 1)
-    }
-
-    @Test
-    func `wakeup ticks application with no retained surfaces`() {
-        let controller = TerminalController()
-        var ticks = 0
-
-        controller.handleWakeup {
-            ticks += 1
-        }
-
-        #expect(ticks == 1)
-    }
-
-    @Test
-    func `wakeup drains application while every surface is suspended`() {
-        let controller = TerminalController()
-        let first = TerminalCallbackBridge()
-        let second = TerminalCallbackBridge()
-        var appTicks = 0
-        var surfaceWakeups = 0
-
-        first.canProcessAppWakeup = { false }
-        first.onAppWakeup = { surfaceWakeups += 1 }
-        second.canProcessAppWakeup = { false }
-        second.onAppWakeup = { surfaceWakeups += 1 }
-        controller.retain(first)
-        controller.retain(second)
-
-        controller.handleWakeup {
-            appTicks += 1
-        }
-
-        #expect(appTicks == 1)
-        #expect(surfaceWakeups == 0)
-    }
-
-    @Test
     func `retaining the same bridge is idempotent`() {
         let controller = TerminalController()
         let bridge = TerminalCallbackBridge()
@@ -1048,28 +988,6 @@ struct TerminalLifecycleTests {
         #expect(overridden.contains("cursor-style-blink = false"))
         #expect(overridden.contains("foreground = 111111"))
         #expect(overridden.contains("background = 123456"))
-    }
-
-    @Test
-    func `application active state controls immediate ticks`() async {
-        let coordinator = TerminalSurfaceCoordinator()
-        var renders = 0
-
-        coordinator.isAttached = { true }
-        coordinator.onPostRender = {
-            renders += 1
-        }
-
-        coordinator.setApplicationActive(false)
-        coordinator.requestImmediateTick()
-        await Task.yield()
-
-        #expect(renders == 0)
-
-        coordinator.setApplicationActive(true)
-        await Task.yield()
-
-        #expect(renders == 1)
     }
 }
 

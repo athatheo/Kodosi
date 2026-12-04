@@ -50,6 +50,7 @@ extension AppTerminalView {
     override open func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         removeWindowObservers()
+        core.setWindowVisible(startsVisible)
         if window != nil {
             if surface == nil {
                 core.rebuildIfReady()
@@ -57,10 +58,8 @@ extension AppTerminalView {
                 core.synchronizeDisplayID()
                 core.synchronizeMetrics()
             }
-            updateMetalLayerMetrics()
+            updateLayerScale()
             updateColorScheme()
-            core.startRendering()
-            core.requestImmediateTick()
 
             NotificationCenter.default.addObserver(
                 self,
@@ -80,11 +79,35 @@ extension AppTerminalView {
                 name: NSWindow.didChangeScreenNotification,
                 object: window
             )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(windowVisibilityDidChange),
+                name: NSWindow.didChangeOcclusionStateNotification,
+                object: window
+            )
+            for name in [NSApplication.didHideNotification, NSApplication.didUnhideNotification] {
+                NotificationCenter.default.addObserver(
+                    self,
+                    selector: #selector(windowVisibilityDidChange),
+                    name: name,
+                    object: NSApplication.shared
+                )
+            }
         } else {
-            core.stopRendering()
             core.setFocus(false)
             onFocusChange?(false)
         }
+    }
+
+    /// A window that was never on screen reports no occlusion yet. Its terminals draw, so that
+    /// the window appears with their first frame.
+    private var startsVisible: Bool {
+        guard let window, !NSApplication.shared.isHidden, !window.isMiniaturized else { return false }
+        return window.occlusionState.contains(.visible) || !window.isVisible
+    }
+
+    @objc func windowVisibilityDidChange(_: Notification) {
+        core.setWindowVisible(window?.occlusionState.contains(.visible) == true)
     }
 
     @objc func windowDidBecomeKey(_: Notification) {
@@ -109,9 +132,8 @@ extension AppTerminalView {
                   let changedWindow,
                   changedWindow === window
             else { return }
-            updateMetalLayerMetrics()
+            updateLayerScale()
             core.synchronizeMetrics()
-            core.requestImmediateTick()
         }
     }
 
@@ -131,56 +153,44 @@ extension AppTerminalView {
             name: NSWindow.didChangeScreenNotification,
             object: nil
         )
+        NotificationCenter.default.removeObserver(
+            self,
+            name: NSWindow.didChangeOcclusionStateNotification,
+            object: nil
+        )
+        NotificationCenter.default.removeObserver(self, name: NSApplication.didHideNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSApplication.didUnhideNotification, object: nil)
     }
 
     override open func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         core.fitToSize()
-        core.requestImmediateTick()
     }
 
     override open func layout() {
         super.layout()
         core.fitToSize()
-        core.requestImmediateTick()
     }
 
     override open func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         core.synchronizeDisplayID()
-        updateMetalLayerMetrics()
+        updateLayerScale()
         core.fitToSize()
-        core.requestImmediateTick()
     }
 
     public func fitToSize() {
         core.fitToSize()
     }
 
-    func updateMetalLayerMetrics() {
-        guard bounds.width > 0, bounds.height > 0 else { return }
+    /// Ghostty draws one frame on the main thread when its layer's bounds or scale change, so a
+    /// terminal lands at its new size in the frame of the change.
+    func updateLayerScale() {
         let scale = core.scaleFactor()
-        layer?.contentsScale = scale
-        if let metal = layer as? CAMetalLayer {
-            metal.drawableSize = CGSize(
-                width: bounds.width * scale,
-                height: bounds.height * scale
-            )
-        }
-        metalLayer?.contentsScale = scale
-        metalLayer?.drawableSize = CGSize(
-            width: bounds.width * scale,
-            height: bounds.height * scale
-        )
-    }
-
-    func enforceMetalLayerScale() {
-        let scale = core.scaleFactor()
-        if let layer, layer.contentsScale != scale {
-            layer.contentsScale = scale
-        }
-        if let metalLayer, metalLayer.contentsScale != scale {
-            metalLayer.contentsScale = scale
+        guard let layer, layer.contentsScale != scale else { return }
+        layer.contentsScale = scale
+        if surface != nil {
+            layer.setNeedsDisplay()
         }
     }
 

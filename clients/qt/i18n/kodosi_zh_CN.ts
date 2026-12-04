@@ -1416,6 +1416,10 @@
         <source>Nothing matches.</source>
         <translation>没有匹配项。</translation>
     </message>
+    <message>
+        <source>My notes</source>
+        <translation>我的笔记</translation>
+    </message>
 </context>
 <context>
     <name>ContextMeter</name>
@@ -2812,6 +2816,10 @@
         <translation>这些项目将对其中所有人关闭：%1。</translation>
     </message>
     <message>
+        <source>Your notes stay on this device.</source>
+        <translation>笔记会保留在此设备上。</translation>
+    </message>
+    <message>
         <source>The sessions on this computer keep running. You cannot undo this.</source>
         <translation>这台电脑上的会话将继续运行。此操作无法撤销。</translation>
     </message>
@@ -3195,10 +3203,14 @@
     </message>
 </context>
 <context>
-    <name>NotesSheet</name>
+    <name>NotesWindow</name>
     <message>
         <source>My notes</source>
         <translation>我的笔记</translation>
+    </message>
+    <message>
+        <source>Keep on top</source>
+        <translation>置顶显示</translation>
     </message>
 </context>
 <context>
@@ -5600,6 +5612,10 @@
         <source>Quit Kodosi</source>
         <translation>退出 Kodosi</translation>
     </message>
+    <message>
+        <source>My notes</source>
+        <translation>我的笔记</translation>
+    </message>
 </context>
 <context>
     <name>kodosi::DevicesModel</name>
@@ -5900,13 +5916,6 @@
     <message>
         <source>A message takes up to %1 files, %2 MB in all.</source>
         <translation>一条消息最多可包含 %1 个文件，合计不超过 %2 MB。</translation>
-    </message>
-</context>
-<context>
-    <name>kodosi::SessionNotifications</name>
-    <message>
-        <source>Session</source>
-        <translation>会话</translation>
     </message>
 </context>
 <context>

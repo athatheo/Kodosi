@@ -16,6 +16,19 @@ pub struct LeafState {
     pub body: Body,
 }
 
+/// Why what the person writes stays on this device for now.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum Reach {
+    Here,
+    #[default]
+    Synced,
+    Offline,
+    SignIn,
+    Approval,
+    Update,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum ToNotes {
@@ -60,6 +73,8 @@ pub enum ToView {
         suggestions: Vec<String>,
         leaves: Vec<LeafState>,
         full: bool,
+        reach: Reach,
+        unsent: bool,
     },
     Week {
         to: String,
@@ -96,6 +111,10 @@ pub enum ToView {
     },
     Room {
         full: bool,
+    },
+    Sync {
+        reach: Reach,
+        unsent: bool,
     },
 }
 

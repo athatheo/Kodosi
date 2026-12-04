@@ -291,7 +291,7 @@
     <string name="support">サポート</string>
     <string name="delete_account">アカウントを削除…</string>
     <string name="delete_account_title">Kodosi アカウントを削除しますか？</string>
-    <string name="delete_account_message">Kodosiはデバイス、友達、共有を削除します。所有するプロジェクトは全員に対して閉じられます。ほかのプロジェクトに書いた内容は残ります。コンピューターのセッションは動作し続けます。この操作は取り消せません。</string>
+    <string name="delete_account_message">Kodosiはデバイス、友達、共有を削除します。所有するプロジェクトは全員に対して閉じられます。ほかのプロジェクトに書いた内容は残ります。コンピューターのセッションは動作し続けます。ノートはこのデバイスに残ります。この操作は取り消せません。</string>
     <string name="confirm_account_deletion">アカウントページで削除を確定してください。</string>
     <string name="open_page">ページを開く</string>
     <string name="computer">コンピュータ</string>

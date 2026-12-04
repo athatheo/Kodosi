@@ -193,8 +193,10 @@ struct CommandPalette: View {
             actions.append(Item(id: "action.project", group: group, title: String(localized: "New project"), icon: .symbol(.add, TileTint.purple)) {
                 deps.workbench.showsNewProject = true
             })
+        }
+        if deps.notes.notebook != nil {
             actions.append(Item(id: "action.notes", group: group, title: String(localized: "My notes"), icon: .symbol(.notes, TileTint.amber)) {
-                deps.notes.raise(.desk)
+                deps.openNotes()
             })
         }
         actions.append(Item(id: "action.machines", group: group, title: String(localized: "My machines"), icon: .symbol(.machines, TileTint.teal)) {

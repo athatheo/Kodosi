@@ -17,6 +17,7 @@ public:
     ~WindowFrame() override;
 
     void setColor(const QColor& color);
+    void setOnTop(bool onTop);
     bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result) override;
 
 private:

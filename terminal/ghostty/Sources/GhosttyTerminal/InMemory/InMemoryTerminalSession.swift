@@ -6,6 +6,7 @@ public final class InMemoryTerminalSession: @unchecked Sendable {
     private static let slowSurfaceWriteThreshold: Duration = .milliseconds(500)
 
     private let surfaceAccess: InMemoryTerminalSurfaceAccess
+    private let screenChange = ScreenChangeSignal()
     private let shownLock = NSLock()
     private var shownSurface: ghostty_surface_t?
     private let lastResize = Mutex<InMemoryTerminalViewport?>(nil)
@@ -21,7 +22,8 @@ public final class InMemoryTerminalSession: @unchecked Sendable {
         surfaceAccess = InMemoryTerminalSurfaceAccess(
             write: Self.writeToSurface,
             hostResize: Self.resizeSurfaceToHost,
-            restore: Self.restoreSurfaceCheckpoint
+            restore: Self.restoreSurfaceCheckpoint,
+            screenChanged: { [screenChange] in screenChange.signal() }
         )
     }
 
@@ -39,11 +41,16 @@ public final class InMemoryTerminalSession: @unchecked Sendable {
         surfaceAccess = InMemoryTerminalSurfaceAccess(
             write: surfaceWrite,
             hostResize: surfaceHostResize,
-            restore: surfaceRestore
+            restore: surfaceRestore,
+            screenChanged: { [screenChange] in screenChange.signal() }
         )
     }
 
-    func setSurface(_ surface: ghostty_surface_t?) {
+    func setSurface(
+        _ surface: ghostty_surface_t?,
+        onScreenChange: (@MainActor @Sendable () -> Void)? = nil
+    ) {
+        screenChange.setHandler(surface == nil ? nil : onScreenChange)
         surfaceAccess.setSurface(surface)
         shownLock.withLock { shownSurface = surface }
         TerminalDebugLog.log(
@@ -66,6 +73,7 @@ public final class InMemoryTerminalSession: @unchecked Sendable {
                 shownSurface = nil
             }
         }
+        screenChange.setHandler(nil)
         TerminalDebugLog.log(.lifecycle, "in-memory session surface=nil matched")
     }
 
@@ -310,6 +318,35 @@ public final class InMemoryTerminalSession: @unchecked Sendable {
                 buffer.count,
                 !console
             ) == GHOSTTY_RESULT_SUCCESS
+        }
+    }
+}
+
+private final class ScreenChangeSignal: Sendable {
+    private struct State {
+        var handler: (@MainActor @Sendable () -> Void)?
+        var scheduled = false
+    }
+
+    private let state = Mutex(State())
+
+    func setHandler(_ handler: (@MainActor @Sendable () -> Void)?) {
+        state.withLock { $0.handler = handler }
+    }
+
+    func signal() {
+        let schedules = state.withLock { state in
+            guard state.handler != nil, !state.scheduled else { return false }
+            state.scheduled = true
+            return true
+        }
+        guard schedules else { return }
+        DispatchQueue.main.async { [self] in
+            let handler = state.withLock { state in
+                state.scheduled = false
+                return state.handler
+            }
+            MainActor.assumeIsolated { handler?() }
         }
     }
 }

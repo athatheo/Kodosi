@@ -323,18 +323,11 @@ struct ChatNowLine: View {
     let chat: SessionChat
 
     var body: some View {
-        let words = ChatWords.now(chat.now, in: chat)
-        ZStack(alignment: .leading) {
-            Text(verbatim: words).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-                .lineLimit(1).truncationMode(.middle)
-                .id(words)
-                .transition(AnyTransition.roll)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .controlHeight(20)
-        .clipped()
-        .animation(theme.motion.snappy, value: words)
-        .accessibilityIdentifier("chat.live")
+        Text(verbatim: ChatWords.now(chat.now, in: chat)).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+            .lineLimit(1).truncationMode(.middle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .controlHeight(20)
+            .accessibilityIdentifier("chat.live")
     }
 }
 

@@ -257,10 +257,14 @@ int main(int argc, char* argv[])
     kodosi::installTerminalAccessibility();
 
     QObject::connect(&runtime, &kodosi::RuntimeBridge::eventReceived, &app, [&](const QJsonObject& event, quint64 accountEpoch, const QByteArray& payload) {
+        const auto type = event.value(QStringLiteral("type")).toString();
+        if (type.startsWith(QStringLiteral("notes."))) {
+            notes.apply(event);
+            return;
+        }
         presence.apply(event);
         workspace.apply(event, accountEpoch);
         sessionNotifications.apply(event);
-        const auto type = event.value(QStringLiteral("type")).toString();
         if (type == QStringLiteral("system.restart"))
             lifecycle.applyRestart(event.value(QStringLiteral("quiet")).toBool(), event.value(QStringLiteral("stops")).toInt());
         if (type == QStringLiteral("canvas.result") || type == QStringLiteral("canvas.error"))
@@ -269,8 +273,6 @@ int main(int argc, char* argv[])
             documents.apply(event);
         if (type == QStringLiteral("chat.result") || type == QStringLiteral("chat.error"))
             chats.apply(event);
-        if (type == QStringLiteral("notes.frame"))
-            notes.apply(event);
         if (type.startsWith(QStringLiteral("browser.")))
             canvas.applyBrowser(event);
         if (type.startsWith(QStringLiteral("screen.")))
@@ -302,6 +304,7 @@ int main(int argc, char* argv[])
             workspace.reset();
             canvas.reset();
             documents.reset();
+            notes.reset();
             chats.abandonPending({});
             history.reset();
             providerFiles.reset();
@@ -328,17 +331,27 @@ int main(int argc, char* argv[])
     if (engine.rootObjects().isEmpty())
         return EXIT_FAILURE;
     auto* window = qobject_cast<QWindow*>(engine.rootObjects().first());
-    if (!window)
+    auto* notesWindow = window ? window->findChild<QWindow*>(QStringLiteral("window.notes")) : nullptr;
+    if (!notesWindow)
         return EXIT_FAILURE;
 #ifdef Q_OS_WIN
-    if (auto* quick = qobject_cast<QQuickWindow*>(window)) {
-        auto* frame = new kodosi::WindowFrame(*quick);
-        frame->setColor(quick->color());
-        QObject::connect(quick, &QQuickWindow::colorChanged, frame, &kodosi::WindowFrame::setColor);
-    }
+    const auto frame = [](QWindow* framed) {
+        auto* frame = new kodosi::WindowFrame(*framed);
+        if (auto* quick = qobject_cast<QQuickWindow*>(framed)) {
+            frame->setColor(quick->color());
+            QObject::connect(quick, &QQuickWindow::colorChanged, frame, &kodosi::WindowFrame::setColor);
+        }
+        return frame;
+    };
+    frame(window);
+    auto* notesFrame = frame(notesWindow);
+    notesFrame->setOnTop(desktop.notesOnTop());
+    QObject::connect(&desktop, &kodosi::DesktopStateModel::notesOnTopChanged, notesFrame,
+        [notesFrame, &desktop] { notesFrame->setOnTop(desktop.notesOnTop()); });
 #endif
     files.setTransientParent(window);
     desktop.attachWindow(window, windowSize);
+    desktop.attachNotesWindow(notesWindow);
     if (quietly)
         window->showMinimized();
     const auto open = [&](const kodosi::AppActivation& activation) {

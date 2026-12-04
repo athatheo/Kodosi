@@ -94,37 +94,46 @@ export function thinned(points: readonly Point[], tolerance: number): Point[] {
 
 const round = (value: number) => Math.round(value * 10) / 10;
 
-export function outline(points: readonly Point[], width: number): string {
-  const first = points[0];
+// With `from` and `until`, the outline of that stretch of the stroke only, which meets the outline of the next
+// stretch where they share a point.
+export function outline(
+  points: readonly Point[],
+  width: number,
+  from = 0,
+  until = points.length,
+): string {
+  const first = points[from];
   if (!first) return "";
   const half = width / 2;
   if (points.length === 1) {
     return `M${round(first.x - half)} ${round(first.y)}a${half} ${half} 0 1 0 ${width} 0a${half} ${half} 0 1 0 ${-width} 0Z`;
   }
-  const count = points.length;
-  const last = count - 1;
+  const last = points.length - 1;
+  const count = Math.min(until, points.length) - from;
   const left = new Float64Array(count * 2);
   const right = new Float64Array(count * 2);
   for (let at = 0; at < count; at++) {
-    const point = points[at] ?? first;
-    const before = points[at > 0 ? at - 1 : 0] ?? point;
-    const after = points[at < last ? at + 1 : last] ?? point;
+    const index = from + at;
+    const point = points[index] ?? first;
+    const before = points[index > 0 ? index - 1 : 0] ?? point;
+    const after = points[index < last ? index + 1 : last] ?? point;
     const length = Math.hypot(after.x - before.x, after.y - before.y) || 1;
     const [nx, ny] = [-(after.y - before.y) / length, (after.x - before.x) / length];
     const pressed = point.p ? 0.45 + 1.1 * point.p : 1;
-    const end = Math.min(1, 0.55 + 0.45 * Math.min(at, last - at));
+    const end = Math.min(1, 0.55 + 0.45 * Math.min(index, last - index));
     const reach = half * pressed * end;
+    const back = count - 1 - at;
     left[at * 2] = point.x + nx * reach;
     left[at * 2 + 1] = point.y + ny * reach;
-    right[(last - at) * 2] = point.x - nx * reach;
-    right[(last - at) * 2 + 1] = point.y - ny * reach;
+    right[back * 2] = point.x - nx * reach;
+    right[back * 2 + 1] = point.y - ny * reach;
   }
   const through = (side: Float64Array) => {
     let path = "";
     for (let at = 1; at < count; at++) {
       const [x, y] = [side[at * 2] ?? 0, side[at * 2 + 1] ?? 0];
       path +=
-        at < last
+        at < count - 1
           ? `Q${round(x)} ${round(y)} ${round((x + (side[at * 2 + 2] ?? 0)) / 2)} ${round((y + (side[at * 2 + 3] ?? 0)) / 2)}`
           : `L${round(x)} ${round(y)}`;
     }
@@ -142,6 +151,26 @@ export function touches(points: readonly Point[], x: number, y: number, reach: n
 
 export function lowest(ink: Ink): number {
   return Math.max(0, ...ink.strokes.flatMap((stroke) => unpack(stroke).map((point) => point.y)));
+}
+
+/** Whether two sets of drawings are the same. A stroke never changes once it is drawn, so its ID stands for it. */
+export function sameInks(
+  one: Readonly<Record<string, Ink>>,
+  other: Readonly<Record<string, Ink>>,
+): boolean {
+  if (one === other) return true;
+  const ids = Object.keys(one);
+  if (ids.length !== Object.keys(other).length) return false;
+  return ids.every((id) => {
+    const [mine, theirs] = [one[id], other[id]];
+    return (
+      mine !== undefined &&
+      theirs !== undefined &&
+      mine.height === theirs.height &&
+      mine.strokes.length === theirs.strokes.length &&
+      mine.strokes.every((stroke, at) => stroke.id === theirs.strokes[at]?.id)
+    );
+  });
 }
 
 const SVG = "http://www.w3.org/2000/svg";

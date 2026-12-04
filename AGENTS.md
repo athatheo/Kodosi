@@ -40,11 +40,15 @@ changing any client's UI, also read that client's `PRODUCT.md` and `DESIGN.md`.
 - Never reset live databases or touch real provider data, credentials, conversations, memory, or
   working files.
 - Keep dependencies project-local. Run checks through the root `justfile`.
-- Verify changes locally before opening a pull request
-  ([Before a pull request](docs/DEVELOPMENT.md#before-a-pull-request)). Don't rely on CI to catch
-  what your machine can check.
-- While you work, run the check of the part you change, and run `just check` once before the pull
-  request. When a check fails, read its whole output and fix every failure before you run it again.
+- Write the change first. Don't run a check after each edit: while you work, build only what you
+  need to use the app.
+- Validate a change in the running app. A check tells only that the code builds, is formatted and
+  passes its tests, so it is no proof that a feature works. Try the cases that carry the risk, on
+  the platform that the change is about, and stop there.
+- Run `just check` one time, when the work is done and before the pull request
+  ([Before a pull request](docs/DEVELOPMENT.md#before-a-pull-request)). When it fails, read its
+  whole output, fix every failure, and then run only the part that failed. Don't start a full check
+  again for a lint or format fault.
 - Give each check its own turn: don't run a sequence of checks, a script, or a server inside
   `scripts/worktree.py turn`, and don't start a helper agent only to run a check.
 - When `git config kodosi.linux-check` or `kodosi.windows-check` names a computer, run Linux or

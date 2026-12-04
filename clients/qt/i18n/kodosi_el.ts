@@ -1435,6 +1435,10 @@
         <source>Nothing matches.</source>
         <translation>Δεν βρέθηκε τίποτα.</translation>
     </message>
+    <message>
+        <source>My notes</source>
+        <translation>Οι σημειώσεις μου</translation>
+    </message>
 </context>
 <context>
     <name>ContextMeter</name>
@@ -2831,6 +2835,10 @@
         <translation>Αυτά τα έργα κλείνουν για όλους όσους είναι μέσα: %1.</translation>
     </message>
     <message>
+        <source>Your notes stay on this device.</source>
+        <translation>Οι σημειώσεις σας μένουν σε αυτή τη συσκευή.</translation>
+    </message>
+    <message>
         <source>The sessions on this computer keep running. You cannot undo this.</source>
         <translation>Οι συνεδρίες σε αυτόν τον υπολογιστή συνεχίζουν να τρέχουν. Δεν μπορείτε να το αναιρέσετε.</translation>
     </message>
@@ -3215,10 +3223,14 @@
     </message>
 </context>
 <context>
-    <name>NotesSheet</name>
+    <name>NotesWindow</name>
     <message>
         <source>My notes</source>
         <translation>Οι σημειώσεις μου</translation>
+    </message>
+    <message>
+        <source>Keep on top</source>
+        <translation>Διατήρηση σε πρώτο πλάνο</translation>
     </message>
 </context>
 <context>
@@ -5637,6 +5649,10 @@
         <source>Quit Kodosi</source>
         <translation>Έξοδος από το Kodosi</translation>
     </message>
+    <message>
+        <source>My notes</source>
+        <translation>Οι σημειώσεις μου</translation>
+    </message>
 </context>
 <context>
     <name>kodosi::DevicesModel</name>
@@ -5938,13 +5954,6 @@
     <message>
         <source>A message takes up to %1 files, %2 MB in all.</source>
         <translation>Ένα μήνυμα παίρνει έως %1 αρχεία, συνολικά έως %2 MB.</translation>
-    </message>
-</context>
-<context>
-    <name>kodosi::SessionNotifications</name>
-    <message>
-        <source>Session</source>
-        <translation>Συνεδρία</translation>
     </message>
 </context>
 <context>

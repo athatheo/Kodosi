@@ -24,10 +24,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,7 +55,8 @@ data class NavigationItem(val title: String, val symbol: AppSymbol, val count: I
 fun PlacesRail(items: List<NavigationItem>, selection: Int, select: (Int) -> Unit) {
     Column(
         Modifier.widthIn(min = 88.dp, max = 160.dp).width(IntrinsicSize.Max)
-            .fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(top = 20.dp)
+            .fillMaxHeight().verticalScroll(rememberScrollState())
+            .statusBarsPadding().navigationBarsPadding().padding(vertical = 20.dp)
             .selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally

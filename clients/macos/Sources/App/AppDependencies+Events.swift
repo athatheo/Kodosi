@@ -33,8 +33,7 @@ extension AppDependencies {
             dosi.reset()
             projects.reset(userId: event.accountUserId); projectWorkspaces.removeAll()
             approvals.reset()
-            notes.release()
-            freshTerminals.removeAll(); reportedVisible = nil; dosiCanvasViewed = nil
+            reportedVisible = nil; dosiCanvasViewed = nil
             activationTasks.values.forEach { $0.cancel() }; activationTasks.removeAll()
             accountKnown = true
             accountEpoch = event.accountEpoch
@@ -45,6 +44,11 @@ extension AppDependencies {
     }
 
     func receive(_ event: RuntimeEvent) throws {
+        // The notebook is of this computer, so its events come whatever the sign-in does.
+        if event.type.hasPrefix("notes.") {
+            notes.receive(event)
+            return
+        }
         guard acceptAccount(event) else { return }
         let delivery = commandSink.receive(event)
         if event.type.hasSuffix(".error") {
@@ -63,7 +67,6 @@ extension AppDependencies {
         case "project", "projects": try receiveProject(event)
         case "dosi": try receiveDosi(event)
         case "sharing": try approvals.receive(event)
-        case "notes": notes.receive(event)
         case "term", "session", "document": receiveTerminal(event)
         default: break
         }
@@ -79,7 +82,6 @@ extension AppDependencies {
         if workbench.selectedProjectId != nil {
             workbench.selectedProjectId = nil
         }
-        notes.release()
     }
 
     private func receiveDosi(_ event: RuntimeEvent) throws {
@@ -138,7 +140,7 @@ extension AppDependencies {
               let incarnation = event.string("runtimeIncarnationId"),
               let current = session(id), current.kind == .local, current.incarnationId == incarnation
         else { return }
-        sessionNotifications.post(title: event.string("title"), body: event.string("body"), session: current, cue: cue)
+        sessionNotifications.post(heading: event.string("title"), body: event.string("body"), session: current, cue: cue)
     }
 
     func showWindow() {
@@ -146,8 +148,12 @@ extension AppDependencies {
         bringToFront()
     }
 
+    var atWorkbench: Bool {
+        isFront() && !notesFront
+    }
+
     private func showAsked() {
-        if isFront() {
+        if atWorkbench {
             showWindow()
         } else {
             askAttention()
@@ -164,7 +170,6 @@ extension AppDependencies {
         workbench.sharingSessionId = nil
         workbench.reporting = nil
         workbench.blocking = nil
-        notes.lower()
         workbench.section = .sessions
         notified = (session, .now + .seconds(30))
         showNotifiedSession()
@@ -237,7 +242,6 @@ extension AppDependencies {
             consumeDeepLink()
         case "auth.required":
             askRestore()
-            notes.release()
             commandSink.perform("session.list")
         case "auth.restoring":
             askRestore()
@@ -272,7 +276,6 @@ extension AppDependencies {
         let previous = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
         sessions = received
         observeCanvases()
-        freshTerminals.formIntersection(received.map(\.id))
         sessionNotifications.reconcile(sessions: received, accountEpoch: accountEpoch)
         for value in received {
             if let old = previous[value.id], old.incarnationId != value.incarnationId {
@@ -312,7 +315,7 @@ extension AppDependencies {
     }
 
     func reportVisible() {
-        let report = VisibleReport(sessionIds: shownSessionIds, watching: isFront(), onScreen: windowShown())
+        let report = VisibleReport(sessionIds: shownSessionIds, watching: atWorkbench, onScreen: windowShown())
         guard report != reportedVisible, commandSink.transport != nil else { return }
         reportedVisible = report
         commandSink.perform("session.visible", [

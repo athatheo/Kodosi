@@ -21,12 +21,19 @@ final class NotesPage {
         case rescale(Double)
     }
 
+    // A page in a window of its own stays until the person closes the window.
+    #if os(macOS)
+        private static let lowers = false
+    #else
+        private static let lowers = true
+    #endif
+
     private static let boot = """
     window.notesHost = window.notesView.hosted(
       {
-        frame, theme, language, scale,
+        theme, language, scale,
         ready: () => webkit.messageHandlers.ready.postMessage(true),
-        close: () => webkit.messageHandlers.close.postMessage(true),
+        close: lowers ? () => webkit.messageHandlers.close.postMessage(true) : undefined,
         copy: (text) => webkit.messageHandlers.copy.postMessage(text),
       },
       (frame) => webkit.messageHandlers.notes.postMessage(frame),
@@ -34,7 +41,6 @@ final class NotesPage {
     """
 
     @ObservationIgnored let page: WebPage
-    @ObservationIgnored let frame: MyNotes.Frame
     @ObservationIgnored private let messages = NotesMessages()
     @ObservationIgnored private let scripts: WKUserContentController
     @ObservationIgnored private let pause = ReloadPause()
@@ -45,8 +51,7 @@ final class NotesPage {
     @ObservationIgnored private var booted = false
     private(set) var ready = false
 
-    init(frame: MyNotes.Frame, look: [String: String], scale: Double, post: @escaping (String) -> Void, close: @escaping () -> Void) {
-        self.frame = frame
+    init(look: [String: String], scale: Double, post: @escaping (String) -> Void, close: @escaping () -> Void) {
         self.look = look
         self.scale = scale
         var configuration = WebPage.Configuration()
@@ -133,7 +138,7 @@ final class NotesPage {
         case .hide:
             _ = try? await page.callJavaScript("notesHost.hide()", contentWorld: .page)
         case .reopen:
-            _ = try? await page.callJavaScript("notesHost.hide(); notesHost.show()", contentWorld: .page)
+            _ = try? await page.callJavaScript("notesHost.reopen()", contentWorld: .page)
         case let .restyle(look):
             _ = try? await page.callJavaScript("notesHost.restyle(look)", arguments: ["look": look], contentWorld: .page)
         case let .rescale(scale):
@@ -149,7 +154,7 @@ final class NotesPage {
                 for try await _ in page.load(URLRequest(url: start)) {}
                 _ = try await page.callJavaScript(
                     Self.boot,
-                    arguments: ["frame": frame.rawValue, "theme": look, "language": AppLanguage.current, "scale": scale],
+                    arguments: ["theme": look, "language": AppLanguage.current, "scale": scale, "lowers": Self.lowers],
                     contentWorld: .page,
                 )
             } catch {

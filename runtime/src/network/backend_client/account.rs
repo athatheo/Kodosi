@@ -463,6 +463,9 @@ impl BackendClient {
             .map(|credentials| credentials.user_id.clone());
         let secrets = self.inner.state.lock().await.secrets.clone();
         self.retire_account(true).await?;
+        if let Ok(mut deleted) = self.inner.deleted.lock() {
+            deleted.clone_from(&user);
+        }
         if let Some(user) = user {
             secrets
                 .run(CancellationToken::new(), move |store| {

@@ -24,6 +24,8 @@ const ERASER_REACH = 14;
 const TOLERANCE = 1.5;
 const HOLD_MILLIS = 550;
 const HOLD_STRAY = 3;
+/** A stroke under the pencil is drawn in pieces of this many points, so that each frame draws only its last piece. */
+const PIECE = 32;
 
 export function tall(reach: number): number {
   return Math.max(1, Math.ceil((reach + NEW_DRAWING / 2) / NEW_DRAWING)) * NEW_DRAWING;
@@ -64,8 +66,8 @@ export function finished(ink: Ink, points: readonly Point[], nib: Nib, straight:
     }
   }
   const stroke = pack(strokeId(), nib, straight ? points : thinned(points, TOLERANCE));
-  const strokes = [...ink.strokes, stroke];
-  return { height: Math.max(ink.height, tall(lowest({ height: ink.height, strokes }))), strokes };
+  const reach = lowest({ height: ink.height, strokes: [stroke] });
+  return { height: Math.max(ink.height, tall(reach)), strokes: [...ink.strokes, stroke] };
 }
 
 export function capture(
@@ -93,6 +95,9 @@ export function capture(
   grow(points[0]?.y ?? 0);
   const live = nib ? strokePath(pack(0, nib, points)) : undefined;
   if (live && nib) layer(svg, nib.tool).append(live);
+  const pieces: SVGPathElement[] = [];
+  /** The point where the live path starts, and where the finished pieces before it end. */
+  let drawn = 0;
   let ahead: Point[] = [];
   let waiting: (() => void) | undefined;
   let straight = false;
@@ -100,13 +105,31 @@ export function capture(
   let hold: ReturnType<typeof setTimeout> | undefined;
   const draw = () => {
     waiting = undefined;
-    live?.setAttribute("d", outline(straight ? points : [...points, ...ahead], nib?.width ?? 0));
+    if (!live || !nib) return;
+    if (straight) {
+      live.setAttribute("d", outline(points, nib.width));
+      return;
+    }
+    const known = points.length;
+    // A piece's last point bends with the point after it, so a piece is finished once that point is known.
+    while (known - drawn > PIECE + 1) {
+      const piece = live.cloneNode() as SVGPathElement;
+      piece.setAttribute("d", outline(points, nib.width, drawn, drawn + PIECE + 1));
+      live.before(piece);
+      pieces.push(piece);
+      drawn += PIECE;
+    }
+    points.push(...ahead);
+    live.setAttribute("d", outline(points, nib.width, drawn));
+    points.length = known;
   };
   const straighten = () => {
     const line = straightened(points);
     if (!line) return;
     straight = true;
     points.splice(0, points.length, ...line);
+    for (const piece of pieces.splice(0)) piece.remove();
+    drawn = 0;
     draw();
   };
   const rest = (at: Point) => {
@@ -125,8 +148,9 @@ export function capture(
     if (left === strokes) return;
     forget(svg);
     strokes = [...left];
+    const kept = new Set(left.map((stroke) => String(stroke.id)));
     for (const path of svg.querySelectorAll<SVGPathElement>("path[data-stroke]")) {
-      if (!left.some((stroke) => String(stroke.id) === path.dataset.stroke)) path.remove();
+      if (!kept.has(path.dataset.stroke ?? "")) path.remove();
     }
   };
   const move = (event: PointerEvent) => {
@@ -153,6 +177,7 @@ export function capture(
     waiting?.();
     clearTimeout(hold);
     live?.remove();
+    for (const piece of pieces) piece.remove();
   };
   const end = (event: PointerEvent) => {
     if (event.pointerId !== down.pointerId) return;

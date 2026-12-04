@@ -80,8 +80,20 @@ impl ProjectCache {
 }
 
 impl BackendClient {
-    pub(crate) async fn notes_read(&self, heard: Option<(Uuid, u64)>) -> Result<NotesPage> {
+    fn notes_credentials(&self, account: Uuid) -> Result<Credentials> {
         let credentials = self.enrolled_credentials()?;
+        if Uuid::parse_str(&credentials.user_id).ok() != Some(account) {
+            return Err(Error::Stale);
+        }
+        Ok(credentials)
+    }
+
+    pub(crate) async fn notes_read(
+        &self,
+        account: Uuid,
+        heard: Option<(Uuid, u64)>,
+    ) -> Result<NotesPage> {
+        let credentials = self.notes_credentials(account)?;
         let project = self.own_hidden(&credentials, Hidden::Notes).await?;
         let after = heard
             .filter(|(known, _)| *known == project)
@@ -135,12 +147,13 @@ impl BackendClient {
 
     pub(crate) async fn notes_write(
         &self,
+        account: Uuid,
         project: Uuid,
         unit: &str,
         expected: u64,
         bytes: &[u8],
     ) -> Result<NoteWrite> {
-        let credentials = self.enrolled_credentials()?;
+        let credentials = self.notes_credentials(account)?;
         if self.own_hidden(&credentials, Hidden::Notes).await? != project {
             return Ok(NoteWrite::Moved);
         }

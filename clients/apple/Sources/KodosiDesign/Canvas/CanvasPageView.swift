@@ -3,6 +3,7 @@
 #else
     import UIKit
 #endif
+import KodosiBridge
 import KodosiLinks
 import SwiftUI
 import Synchronization
@@ -29,7 +30,6 @@ public struct CanvasPageView: View {
     let otherComputer: String?
     let ask: CanvasAsk?
     @State private var frame: CanvasFrame?
-    @State private var shown = false
 
     public init(key: String, frames: CanvasFrames, content: Data, otherComputer: String?, ask: CanvasAsk? = nil) {
         self.key = key
@@ -40,21 +40,25 @@ public struct CanvasPageView: View {
     }
 
     public var body: some View {
+        let ready = frame?.ready == true
         ZStack {
             if let frame {
                 WebView(frame.page)
                     .webViewLinkPreviews(.disabled)
                     .webViewBackForwardNavigationGestures(.disabled)
-                    .opacity(shown ? 1 : 0)
+                    .opacity(ready ? 1 : 0)
                     .overlay { selectionKey(frame) }
                     .task(id: content) {
                         frame.links.open = openURL
                         frame.links.otherComputer = otherComputer
                         await frame.show(content)
-                        withAnimation(theme.motion.fade) { shown = true }
                     }
             }
+            if !ready {
+                CanvasLoading(kind: .page)
+            }
         }
+        .animation(theme.motion.fade, value: ready)
         .onAppear {
             let frame = frame ?? CanvasFrame()
             self.frame = frame
@@ -174,6 +178,7 @@ final class CanvasFrame {
     @ObservationIgnored let page: WebPage
     @ObservationIgnored let links = CanvasLinks()
     private(set) var selection: CanvasSelection?
+    private(set) var ready = false
     @ObservationIgnored private let document = CanvasDocument()
     @ObservationIgnored private let watcher = SelectionWatcher()
     @ObservationIgnored private let scripts: WKUserContentController
@@ -202,7 +207,7 @@ final class CanvasFrame {
     }
 
     func show(_ content: Data) async {
-        let place = shown > 0 ? try? await page.callJavaScript("return [scrollX, scrollY]", contentWorld: .defaultClient) as? [Double] : nil
+        let place = ready ? try? await page.callJavaScript("return [scrollX, scrollY]", contentWorld: .defaultClient) as? [Double] : nil
         shown += 1
         selection = nil
         let url = document.publish(content, as: shown)
@@ -212,6 +217,7 @@ final class CanvasFrame {
         if let place, place.count == 2 {
             _ = try? await page.callJavaScript("scrollTo(x, y)", arguments: ["x": place[0], "y": place[1]], contentWorld: .defaultClient)
         }
+        ready = true
     }
 
     func selectedWords() async -> String? {

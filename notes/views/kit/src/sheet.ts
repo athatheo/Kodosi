@@ -2,6 +2,7 @@ import {
   type Kind,
   MOST_NAME_CHARS,
   type PageEntry,
+  type Reach,
   type ToNotes,
   type ToView,
 } from "@notes/contract";
@@ -20,7 +21,7 @@ import { Toolbox } from "./toolbox";
 import { Week } from "./week";
 
 interface Host {
-  close(): void;
+  readonly close?: (() => void) | undefined;
   copy(text: string): Promise<void>;
   readonly ink?: InkHost | undefined;
 }
@@ -30,7 +31,26 @@ const ACTS_FOR = 7000;
 const COPIED_FOR = 1200;
 const LOWERS_AFTER = 320;
 const LATE_AFTER = 2500;
-const TURN: KeyframeAnimationOptions = { duration: 180, easing: "cubic-bezier(.23, 1, .32, 1)" };
+const TURNS_FOR = 180;
+const TURN: KeyframeAnimationOptions = {
+  duration: TURNS_FOR,
+  easing: "cubic-bezier(.23, 1, .32, 1)",
+};
+
+function held(reach: Reach | undefined): string {
+  switch (reach) {
+    case "offline":
+      return say("Saved on this device. Your notes sync when Kodosi has connected.");
+    case "signIn":
+      return say("Saved on this device. Sign in to sync your notes.");
+    case "approval":
+      return say("Saved on this device. Your notes sync when you approve this device.");
+    case "update":
+      return say("Saved on this device. Update Kodosi to sync your notes.");
+    default:
+      return "";
+  }
+}
 
 export class Sheet {
   private readonly book: Book;
@@ -51,6 +71,8 @@ export class Sheet {
   private today = dayOf(new Date());
   private day = this.today;
   private shown = "";
+  private turning: Animation | undefined;
+  private turnedAt = -Infinity;
   private written = false;
   private over: Element | null = null;
   private hovered: number | undefined;
@@ -73,6 +95,7 @@ export class Sheet {
       },
       full: () => this.tell(say("This page is full.")),
       room: () => this.rest(),
+      held: () => this.rest(),
     });
     this.editor = new Editor({
       changed: (drew) => this.wrote(drew),
@@ -81,6 +104,7 @@ export class Sheet {
     this.margin = new Margin(this.editor, {
       toggled: (line) => this.editor.toggle(line),
       copied: (text, key) => void this.copy(text, key),
+      offered: () => this.offered(),
     });
     this.tabs = new Tabs({
       picked: (tab) => this.select(tab, this.fine.matches),
@@ -121,8 +145,9 @@ export class Sheet {
 
   show(): void {
     clearTimeout(this.lowering);
-    this.today = dayOf(new Date());
-    this.day = this.today;
+    const today = dayOf(new Date());
+    if (today !== this.today) this.day = today;
+    this.today = today;
     this.book.open(this.today);
     this.desk.inert = false;
     document.documentElement.dataset.shown = "";
@@ -136,6 +161,10 @@ export class Sheet {
       this.rest();
     }, LATE_AFTER);
     this.awaitMidnight();
+  }
+
+  reopen(): void {
+    if (document.documentElement.dataset.shown !== undefined) this.book.reopen(this.today);
   }
 
   hide(): void {
@@ -162,15 +191,18 @@ export class Sheet {
     document.body.append(this.desk, this.tabs.menu, this.toolbox.choices);
     column.addEventListener("pointermove", (event) => this.point(event));
     column.addEventListener("pointerleave", () => this.hover(null));
-    document.addEventListener("selectionchange", () => this.offer());
+    document.addEventListener("selectionchange", () => this.margin.offer());
     document.addEventListener("visibilitychange", () => this.turnDay());
     addEventListener("focus", () => this.turnDay());
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
       if ([this.tabs.menu, this.toolbox.choices].some((open) => open.matches(":popover-open")))
         return;
-      event.preventDefault();
-      if (!this.editor.unchoose()) this.host.close();
+      if (this.editor.unchoose()) event.preventDefault();
+      else if (this.host.close) {
+        event.preventDefault();
+        this.host.close();
+      }
     });
     for (const sign of ["pointerover", "pointerdown"] as const) {
       document.addEventListener(
@@ -189,13 +221,6 @@ export class Sheet {
       if (this.toolbox.root.hidden || !this.editor.writable) return;
       if (fingers === 2) this.editor.undo();
       else if (fingers === 3) this.editor.redo();
-    });
-    document.addEventListener("pointerdown", (event) => {
-      const outside =
-        event.target === this.desk ||
-        event.target === document.body ||
-        event.target === document.documentElement;
-      if (outside && document.documentElement.dataset.frame === "desk") this.host.close();
     });
     new ResizeObserver(() => this.dress()).observe(this.editor.root);
     new ResizeObserver(() => this.editor.reveal()).observe(this.scroll);
@@ -254,12 +279,19 @@ export class Sheet {
     );
     if (leaf !== this.shown) {
       this.scroll.scrollTop = 0;
+      // Pages that turn faster than the fade, as under the arrow keys, show at once.
+      const now = performance.now();
+      const quick = now - this.turnedAt < TURNS_FOR;
+      this.turnedAt = now;
+      this.turning?.cancel();
+      this.turning = undefined;
       if (
         this.shown &&
+        !quick &&
         !this.still.matches &&
         document.documentElement.dataset.motion !== "reduce"
       ) {
-        this.scroll.animate(
+        this.turning = this.scroll.animate(
           [
             { opacity: 0, translate: "0 4px" },
             { opacity: 1, translate: "0 0" },
@@ -374,10 +406,10 @@ export class Sheet {
 
   private rename(written: string): void {
     const name = [...written].slice(0, MOST_NAME_CHARS).join("");
-    this.book.list(
-      this.book.pages.map((page) => (page.id === this.tab ? { ...page, name } : page)),
-    );
-    this.tabs.draw(this.book.pages, this.tab, this.book.suggestions);
+    const pages = this.book.pages.map((page) => (page.id === this.tab ? { ...page, name } : page));
+    if (!this.book.list(pages, true)) return;
+    this.tabs.rename(this.tab, name);
+    this.editor.label = name || say("New page");
   }
 
   private remove(): void {
@@ -411,10 +443,9 @@ export class Sheet {
 
   private dress(): void {
     this.margin.draw(this.kind() === "copy");
-    this.offer();
   }
 
-  private offer(): void {
+  private offered(): number | undefined {
     const kind = this.kind();
     const at = this.hovered ?? this.editor.current();
     const line = at === undefined ? undefined : this.editor.lines[at];
@@ -424,7 +455,7 @@ export class Sheet {
       line?.kind === "text" &&
       line.text.trim() !== "" &&
       !(kind === DAYS && at === 0);
-    this.margin.offer(fits ? at : undefined);
+    return fits ? at : undefined;
   }
 
   private point(event: PointerEvent): void {
@@ -438,7 +469,7 @@ export class Sheet {
     this.over = line;
     const at = line ? this.editor.lineOf(line) : -1;
     this.hovered = at >= 0 ? at : undefined;
-    this.offer();
+    this.margin.offer();
   }
 
   private thing(line: number): string {
@@ -463,12 +494,16 @@ export class Sheet {
         setTimeout(() => delete key.dataset.copied, COPIED_FOR),
       );
     }
-    clearTimeout(this.lowering);
-    this.lowering = setTimeout(() => this.host.close(), LOWERS_AFTER);
+    const { close } = this.host;
+    if (close) {
+      clearTimeout(this.lowering);
+      this.lowering = setTimeout(close, LOWERS_AFTER);
+    }
   }
 
   private tell(words: string, action?: { label: string; run(): void }): void {
     clearTimeout(this.silence);
+    delete this.said.dataset.quiet;
     this.said.replaceChildren(words);
     if (action) {
       const key = button("act", action.label);
@@ -491,11 +526,13 @@ export class Sheet {
 
   private rest(): void {
     if (this.silence !== undefined) return;
-    const words = this.late
+    const asks = this.late
       ? say("Your notes open when Kodosi has connected.")
       : this.book.full
         ? say("Your notes are full and no longer sync. Remove pages that you do not need.")
         : "";
+    const words = asks || held(this.book.held);
+    this.said.toggleAttribute("data-quiet", asks === "");
     if (this.said.textContent !== words) this.said.replaceChildren(words);
   }
 }

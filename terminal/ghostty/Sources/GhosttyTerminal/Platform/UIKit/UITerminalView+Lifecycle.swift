@@ -43,12 +43,11 @@ extension UITerminalView {
             }
             updateSurfaceLayers()
             updateColorScheme()
-            core.startRendering()
-            core.requestImmediateTick()
+            reportCursorRow()
         } else {
             stopMomentumScrolling(sendTerminalEndEvent: false)
             releasePressedKeys()
-            core.stopRendering()
+            core.setWindowVisible(false)
             core.setFocus(false)
             onFocusChange?(false)
         }
@@ -93,7 +92,7 @@ extension UITerminalView {
                 name: UIScene.didEnterBackgroundNotification,
                 object: scene
             )
-            core.setApplicationActive(
+            core.setWindowVisible(
                 scene.activationState == .foregroundActive
                     || scene.activationState == .foregroundInactive
             )
@@ -108,20 +107,21 @@ extension UITerminalView {
         TerminalDebugLog.log(.lifecycle, "scene did activate")
         updateSurfaceLayers()
         updateColorScheme()
-        core.setApplicationActive(true)
+        core.setWindowVisible(true)
     }
 
     @objc func sceneDidEnterBackground(_: Notification) {
         TerminalDebugLog.log(.lifecycle, "scene did enter background")
         stopMomentumScrolling(sendTerminalEndEvent: false)
         releasePressedKeys()
-        core.setApplicationActive(false)
+        core.setWindowVisible(false)
     }
 
     override open func layoutSubviews() {
         super.layoutSubviews()
         updateSurfaceLayers()
         core.fitToSize()
+        reportCursorRow()
     }
 
     public func fitToSize() {
@@ -132,7 +132,6 @@ extension UITerminalView {
         updateSurfaceLayers()
         updateColorScheme()
         core.fitToSize()
-        core.requestImmediateTick()
     }
 
     func updateSurfaceLayers() {
@@ -146,6 +145,7 @@ extension UITerminalView {
             }
             if surfaceLayer.contentsScale != scale {
                 surfaceLayer.contentsScale = scale
+                surfaceLayer.setNeedsDisplay()
             }
         }
     }

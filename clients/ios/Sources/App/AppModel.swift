@@ -281,7 +281,6 @@ final class AppModel {
         dosi.reset()
         dosiTalk.end()
         approvals.reset()
-        notes.release()
         dosiDevice = nil
     }
 
@@ -298,6 +297,11 @@ final class AppModel {
     }
 
     func receive(_ event: RuntimeEvent) throws {
+        // The notebook is of this device, so its events come whatever the sign-in does.
+        if event.type.hasPrefix("notes.") {
+            notes.receive(event)
+            return
+        }
         guard acceptAccount(event) else { return }
         let delivery = commands.receive(event)
         if event.type.hasSuffix(".error") {
@@ -359,7 +363,6 @@ final class AppModel {
             }
         case "talk": try dosiTalk.receive(event)
         case "sharing": try approvals.receive(event)
-        case "notes": notes.receive(event)
         default: break
         }
     }

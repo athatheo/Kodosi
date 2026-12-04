@@ -85,6 +85,13 @@ void WindowFrame::setColor(const QColor& color)
     RedrawWindow(hwnd, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE | RDW_UPDATENOW);
 }
 
+// Qt's own stays-on-top flag sets the window's style again, without the buttons that the constructor adds.
+void WindowFrame::setOnTop(bool onTop)
+{
+    SetWindowPos(static_cast<HWND>(m_handle), onTop ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+}
+
 bool WindowFrame::nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result)
 {
     if (eventType != "windows_generic_MSG")

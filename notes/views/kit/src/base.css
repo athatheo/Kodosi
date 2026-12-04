@@ -13,6 +13,7 @@
 :root {
   color-scheme: light dark;
 
+  --surface: light-dark(#f7f2e8, #181411);
   --raised: light-dark(#fefbf5, #251d19);
   --lifted: light-dark(#fffdf9, #2e241f);
   --ink: light-dark(#25160e, #f1e9e3);
@@ -111,7 +112,7 @@ body {
 
 body {
   overflow: hidden;
-  background: transparent;
+  background: var(--lifted);
   color: var(--ink);
   font: 400 0.8125rem / 1.3 var(--sans);
   cursor: default;
@@ -121,15 +122,6 @@ body {
   -webkit-tap-highlight-color: transparent;
   -webkit-user-select: none;
   user-select: none;
-}
-
-:root[data-frame="fill"] body {
-  background: var(--lifted);
-}
-
-:root[data-frame="fill"] .desk {
-  max-inline-size: 42rem;
-  margin-inline: auto;
 }
 
 button {
@@ -183,47 +175,9 @@ svg {
   position: relative;
   display: flex;
   flex-direction: column;
+  min-inline-size: 0;
   min-block-size: 0;
   container-type: inline-size;
-}
-
-:root[data-frame="desk"] .desk {
-  --around: 1.5rem;
-  padding: calc(var(--around) + var(--kept-top)) calc(var(--around) + var(--kept-right))
-    calc(var(--around) + var(--kept-bottom)) calc(var(--around) + var(--kept-left));
-  opacity: 0;
-  transition:
-    opacity 0.2s var(--out),
-    transform 0.2s var(--out);
-}
-
-:root[data-frame="desk"][data-shown] .desk {
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  :root[data-frame="desk"]:not([data-motion="reduce"]) .desk {
-    transform: translateY(10px) scale(0.985);
-  }
-
-  :root[data-frame="desk"][data-shown] .desk {
-    transform: none;
-  }
-}
-
-:root[data-frame="desk"] .desk::before {
-  content: "";
-  grid-area: 1 / 1 / -1 / -1;
-  z-index: -1;
-  border: 1px solid transparent;
-  border-radius: 1.375rem;
-  background:
-    linear-gradient(var(--lifted), var(--lifted)) padding-box,
-    var(--bevel) border-box,
-    var(--lifted);
-  box-shadow:
-    0 0 0 0.5px var(--edge),
-    var(--shade-high);
 }
 
 .tabs {
@@ -322,37 +276,49 @@ svg {
   stroke-linecap: round;
 }
 
-@media (width >= 52rem) {
-  :root[data-frame="desk"] .desk {
-    --around: 2rem;
-    --paper-block: clamp(20rem, 100dvh - 4rem - var(--kept-top) - var(--kept-bottom), 37.75rem);
-    grid-template: ". paper tabs" auto / minmax(0, 1fr) auto minmax(0, 1fr);
-    align-content: center;
-    padding-inline: 0;
+@media (width >= 42rem) {
+  body {
+    background: var(--surface);
   }
 
-  :root[data-frame="desk"] .desk::before {
+  .desk {
+    grid-template:
+      ". paper tabs" minmax(0, 1fr) / minmax(0.75rem, 1fr) minmax(0, 42rem)
+      minmax(var(--tab-inline), 1fr);
+    padding: calc(0.75rem + var(--kept-top)) var(--kept-right) calc(1.25rem + var(--kept-bottom))
+      var(--kept-left);
+  }
+
+  .desk::before {
+    content: "";
     grid-area: paper;
     z-index: 2;
+    border: 1px solid transparent;
+    border-radius: 1.125rem;
+    background:
+      linear-gradient(var(--lifted), var(--lifted)) padding-box,
+      var(--bevel) border-box,
+      var(--lifted);
+    box-shadow:
+      0 0 0 0.5px var(--edge),
+      var(--shade-low);
   }
 
-  :root[data-frame="desk"] .paper {
+  .paper {
     z-index: 2;
-    inline-size: 37.5rem;
-    block-size: var(--paper-block);
-    border-radius: 1.375rem;
+    border-radius: 1.125rem;
     overflow: hidden;
   }
 
-  :root[data-frame="desk"] .tabs {
+  .tabs {
     flex-direction: column;
     align-items: flex-start;
     align-self: start;
     justify-self: start;
     gap: 0;
     box-sizing: border-box;
-    max-block-size: calc(var(--paper-block) - 4.5rem);
-    margin-block: 3.125rem 0;
+    max-block-size: calc(100% - 3rem);
+    margin-block: 2rem 0;
     margin-inline-start: -0.75rem;
     padding: 0.5rem 1rem 0.75rem 0.75rem;
     overflow: hidden auto;
@@ -363,7 +329,7 @@ svg {
     animation: none;
   }
 
-  :root[data-frame="desk"] .tab {
+  .tab {
     z-index: 1;
     inline-size: var(--tab-inline);
     max-inline-size: none;
@@ -384,12 +350,12 @@ svg {
   }
 
   @media (prefers-reduced-motion: no-preference) and (hover: hover) {
-    :root[data-frame="desk"]:not([data-motion="reduce"]) .tab:hover {
+    :root:not([data-motion="reduce"]) .tab:hover {
       translate: 3px 0;
     }
   }
 
-  :root[data-frame="desk"] .tab[aria-selected="true"] {
+  .tab[aria-selected="true"] {
     z-index: 3;
     inline-size: calc(var(--tab-inline) - 0.6875rem);
     margin-inline-start: -1px;
@@ -404,30 +370,20 @@ svg {
     translate: none;
   }
 
-  :root[data-frame="desk"] .tab[aria-selected="true"]::before {
+  .tab[aria-selected="true"]::before {
     inset-inline-start: 0.375rem;
     block-size: calc(var(--tab-block) - 0.625rem);
   }
 
-  :root[data-frame="desk"] .tab.apart {
+  .tab.apart {
     margin-block-start: 0.75rem;
   }
 
-  @media (pointer: coarse) {
-    :root[data-frame="desk"] .desk {
-      --paper-block: clamp(20rem, 100dvh - 4rem - var(--kept-top) - var(--kept-bottom), 50rem);
-    }
-
-    :root[data-frame="desk"] .paper {
-      inline-size: min(42rem, 100vw - 2 * var(--tab-inline));
-    }
-  }
-
-  :root[data-frame="desk"] .menu {
+  .menu {
     --clear: 0.75rem;
   }
 
-  :root[data-frame="desk"] .tab.add {
+  .tab.add {
     inline-size: 2.375rem;
     padding: 0 0 0 0.75rem;
   }
@@ -1185,6 +1141,12 @@ svg {
 
 .said:not(:empty) {
   opacity: 1;
+}
+
+.said[data-quiet] {
+  background: none;
+  color: var(--ink-soft);
+  font-weight: 400;
 }
 
 .said .act {

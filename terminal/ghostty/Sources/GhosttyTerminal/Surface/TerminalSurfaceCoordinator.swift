@@ -50,46 +50,18 @@ final class TerminalSurfaceCoordinator {
     var onMetricsUpdate: (() -> Void)?
     var onCellSizeDidChange: (() -> Void)?
     var onSurfaceFreed: (() -> Void)?
-
-    var onPostRender: (() -> Void)?
-
-    private static let minimumFrameInterval: Duration = .seconds(1) / 60
+    var onScreenChange: (@MainActor @Sendable () -> Void)?
 
     private var lastMetrics: TerminalViewportMetrics?
     private var isDisplayVisible = true
-    private var isApplicationActive = true
+    private var isWindowVisible = true
     private var isSurfaceFocused = false
-    private var pendingImmediateTick = true
-    private var lastTick: SuspendingClock.Instant?
-    private var tickScheduled = false
     private var pendingRebuild = false
 
     init() {
         bridge.onCellSizeChange = { [weak self] width, height in
             self?.handleCellSizeChange(width: width, height: height)
         }
-        bridge.onRenderRequest = { [weak self] in
-            self?.requestImmediateTick()
-        }
-        bridge.canProcessAppWakeup = { [weak self] in
-            self?.canRenderFrame == true
-        }
-        bridge.onAppWakeup = { [weak self] in
-            self?.requestImmediateTick()
-        }
-    }
-
-    func requestImmediateTick() {
-        pendingImmediateTick = true
-        scheduleTickIfNeeded()
-    }
-
-    func startRendering() {
-        scheduleTickIfNeeded()
-    }
-
-    func stopRendering() {
-        tickScheduled = false
     }
 
     func rebuildIfReady(removingBridgeFrom previousController: TerminalController? = nil) {
@@ -155,7 +127,6 @@ final class TerminalSurfaceCoordinator {
         reportViewport()
         (delegate as? any TerminalSurfaceLifecycleDelegate)?
             .terminalDidAttachSurface(newSurface)
-        requestImmediateTick()
     }
 
     private func applySurfaceConfiguration() {
@@ -169,7 +140,6 @@ final class TerminalSurfaceCoordinator {
             configuration: configuration
         ) else { return }
         synchronizeMetrics()
-        requestImmediateTick()
     }
 
     func synchronizeDisplayID(on target: TerminalSurface? = nil) {
@@ -274,68 +244,37 @@ final class TerminalSurfaceCoordinator {
     func fitToSize() {
         if surface == nil {
             rebuildIfReady()
-        } else if synchronizeMetrics() {
-            requestImmediateTick()
+        } else {
+            synchronizeMetrics()
         }
     }
 
     func setDisplayVisible(_ visible: Bool) {
-        guard isDisplayVisible != visible else {
-            surface?.setOcclusion(effectiveSurfaceVisible)
-            return
-        }
-
+        guard isDisplayVisible != visible else { return }
         isDisplayVisible = visible
-        surface?.setOcclusion(effectiveSurfaceVisible)
-        applyEffectiveFocus()
-
-        if canRenderFrame {
-            requestImmediateTick()
-        } else {
-            stopRendering()
-        }
+        applyVisibility()
     }
 
-    func setApplicationActive(_ active: Bool) {
-        guard isApplicationActive != active else {
-            if active {
-                renderImmediately()
-            } else {
-                stopRendering()
-            }
-            return
-        }
-
-        isApplicationActive = active
-        surface?.setOcclusion(effectiveSurfaceVisible)
-        applyEffectiveFocus()
-
-        if active {
+    func setWindowVisible(_ visible: Bool) {
+        guard isWindowVisible != visible else { return }
+        isWindowVisible = visible
+        if visible {
             synchronizeMetrics()
-            renderImmediately()
-        } else {
-            stopRendering()
         }
-    }
-
-    func tick(at timestamp: SuspendingClock.Instant) {
-        guard shouldRenderFrame(at: timestamp) else {
-            return
-        }
-        pendingImmediateTick = false
-        lastTick = timestamp
-        TerminalDebugLog.log(.render, "tick")
-        surface?.refresh()
-        surface?.draw()
-        onPostRender?()
+        applyVisibility()
     }
 
     func setFocus(_ focused: Bool) {
         isSurfaceFocused = focused
         bridge.hasFocus = focused
-        requestImmediateTick()
         TerminalDebugLog.log(.lifecycle, "focus=\(focused)")
         applyEffectiveFocus()
+    }
+
+    private func applyVisibility() {
+        guard let surface else { return }
+        surface.setOcclusion(effectiveSurfaceVisible)
+        applyFocus(surface, effectiveSurfaceFocused)
     }
 
     private func applyEffectiveFocus() {
@@ -359,7 +298,7 @@ final class TerminalSurfaceCoordinator {
         attachedSession = configuration?.session
         attachedRawSurface = rawSurface
         bridge.session = attachedSession
-        attachedSession?.setSurface(rawSurface)
+        attachedSession?.setSurface(rawSurface, onScreenChange: onScreenChange)
     }
 
     private func detachInMemorySession() {
@@ -372,7 +311,6 @@ final class TerminalSurfaceCoordinator {
     private func tearDownSurface(removingBridgeFrom controller: TerminalController?) {
         TerminalDebugLog.log(.lifecycle, "tear down surface")
         pendingRebuild = false
-        tickScheduled = false
         detachInMemorySession()
         let hadSurface = surface != nil
         surface?.setFocus(false)
@@ -380,8 +318,6 @@ final class TerminalSurfaceCoordinator {
         surface = nil
         bridge.rawSurface = nil
         lastMetrics = nil
-        pendingImmediateTick = true
-        lastTick = nil
         controller?.remove(bridge)
         if hadSurface {
             onSurfaceFreed?()
@@ -396,64 +332,20 @@ final class TerminalSurfaceCoordinator {
             "cell size changed width=\(width) height=\(height)"
         )
         synchronizeMetrics()
-        requestImmediateTick()
         onCellSizeDidChange?()
     }
 
-    private func shouldRenderFrame(at _: SuspendingClock.Instant) -> Bool {
-        guard canRenderFrame else {
-            return false
-        }
-        return pendingImmediateTick || lastTick == nil
-    }
-
-    private func scheduleTickIfNeeded() {
-        guard canRenderFrame else {
-            tickScheduled = false
-            return
-        }
-        guard !tickScheduled else {
-            return
-        }
-        tickScheduled = true
-        TerminalDebugLog.log(.lifecycle, "tick scheduled")
-        let now = SuspendingClock.now
-        let delay = lastTick.map { max(.zero, Self.minimumFrameInterval - $0.duration(to: now)) } ?? .zero
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay / .seconds(1)) { [weak self] in
-            guard let self else { return }
-            tickScheduled = false
-            tick(at: SuspendingClock.now)
-            if pendingImmediateTick {
-                scheduleTickIfNeeded()
-            }
-        }
-    }
-
+    /// An occluded Ghostty surface stops drawing and frees its GPU memory.
     private var effectiveSurfaceVisible: Bool {
-        isDisplayVisible && isApplicationActive
+        isDisplayVisible && isWindowVisible
     }
 
     private var effectiveSurfaceFocused: Bool {
         isSurfaceFocused && effectiveSurfaceVisible
     }
 
-    private var canRenderFrame: Bool {
-        effectiveSurfaceVisible && isAttached()
-    }
-
     private var hasValidViewSize: Bool {
         let size = viewSize()
         return size.width > 0 && size.height > 0
-    }
-
-    private func renderImmediately() {
-        guard canRenderFrame else {
-            tickScheduled = false
-            return
-        }
-
-        pendingImmediateTick = true
-        tickScheduled = false
-        tick(at: SuspendingClock.now)
     }
 }

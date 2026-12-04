@@ -86,6 +86,23 @@ export function iconButton(className: string, name: IconName, text: string): HTM
   return element;
 }
 
+// An element that moves loses the focus, so the children that are in place stay there.
+export function arrange(parent: Element, children: readonly Node[]): void {
+  const kept = new Set<Node>(children);
+  let at = parent.firstChild;
+  const drop = () => {
+    const gone = at;
+    at = at?.nextSibling ?? null;
+    gone?.remove();
+  };
+  for (const child of children) {
+    while (at && !kept.has(at)) drop();
+    if (child === at) at = at.nextSibling;
+    else parent.insertBefore(child, at);
+  }
+  while (at) drop();
+}
+
 export function label(element: HTMLElement, text: string): void {
   if (element.title !== text) element.title = text;
   if (element.getAttribute("aria-label") !== text) element.setAttribute("aria-label", text);

@@ -53,7 +53,7 @@ and ergonomics:
   light, with reverse video and selections as solid ink. Automatic appearance means light, since a
   dark page ghosts more.
 - My notes is paper in the lifted color. On phones the paper fills the screen behind the system
-  bars. On wide windows the app dims behind it as behind a dialog, and the page draws its own
+  bars. On wide windows the paper lies on a desk in the surface color, and the page draws its own
   sheet, shadow, and index tabs instead of a native card. A pen's toolbox is a raised pill like a
   selected tab, with the tool in hand tinted copper and a dot in the pen's color and width. The
   strokes that the app draws while the pen moves have the page's own outline.

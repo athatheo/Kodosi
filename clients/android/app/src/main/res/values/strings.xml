@@ -299,7 +299,7 @@
     <string name="support">Support</string>
     <string name="delete_account">Delete my account</string>
     <string name="delete_account_title">Delete your Kodosi account?</string>
-    <string name="delete_account_message">Kodosi deletes your devices, friends and sharing. Projects you own close for everyone. What you wrote in other projects stays there. Sessions on your computers keep running. You cannot undo this.</string>
+    <string name="delete_account_message">Kodosi deletes your devices, friends and sharing. Projects you own close for everyone. What you wrote in other projects stays there. Sessions on your computers keep running. Your notes stay on this device. You cannot undo this.</string>
     <string name="confirm_account_deletion">Confirm the deletion on the account page.</string>
     <string name="open_page">Open page</string>
     <string name="computer">Computer</string>
