@@ -97,8 +97,8 @@
     <string name="friends">Φίλοι</string>
     <string name="settings">Ρυθμίσεις</string>
     <string name="dosi">Dosi</string>
-    <string name="my_notes">Οι σημειώσεις μου</string>
-    <string name="my_machines">Οι υπολογιστές μου</string>
+    <string name="notes">Σημειώσεις</string>
+    <string name="machines">Υπολογιστές</string>
     <string name="next_to_sessions">Δίπλα στις Συνεδρίες</string>
     <string name="bar_no_place">Κανένα</string>
     <string name="bar_key">Πλήκτρο %1$d</string>
@@ -259,7 +259,7 @@
     <string name="off">Όχι</string>
     <string name="epaper_found">Ενεργό σε αυτό το %1$s</string>
     <string name="boox_fast_pen">Γρήγορη γραφίδα</string>
-    <string name="boox_fast_pen_description">Στις σημειώσεις σας, η οθόνη BOOX σχεδιάζει τις γραμμές σας καθώς γράφετε. Πειραματικό.</string>
+    <string name="boox_fast_pen_description">Στις Σημειώσεις, η οθόνη BOOX σχεδιάζει τις γραμμές σας καθώς γράφετε. Πειραματικό.</string>
     <string name="boox_notifications">Για να λαμβάνετε ειδοποιήσεις σε ένα BOOX, επιτρέψτε στο Kodosi να μένει ενεργό στο παρασκήνιο στη Βελτιστοποίηση εφαρμογών και απενεργοποιήστε το Πάγωμα εφαρμογών.</string>
     <string name="refresh_screen">Ανανέωση οθόνης</string>
     <string name="smaller">Μικρότερο</string>
@@ -328,7 +328,7 @@
     <string name="canvas_empty">Δεν υπάρχει ακόμη κάτι στον καμβά</string>
     <string name="save_copy">Αποθήκευση αντιγράφου…</string>
     <string name="ask_about_this">Ερώτηση γι\' αυτό</string>
-    <string name="save_to_my_notes">Αποθήκευση στις σημειώσεις μου</string>
+    <string name="save_to_notes">Αποθήκευση στις σημειώσεις</string>
     <string name="remove_from_canvas">Αφαίρεση από το canvas</string>
     <string name="remove_all_from_canvas">Αφαίρεση όλων από το canvas</string>
     <string name="move_to_trash">Μετακίνηση στον κάδο</string>

@@ -582,8 +582,8 @@
         <translation>貼り付け</translation>
     </message>
     <message>
-        <source>Save to My notes</source>
-        <translation>マイノートに保存</translation>
+        <source>Save to Notes</source>
+        <translation>ノートに保存</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -1421,8 +1421,8 @@
         <translation>一致するものがありません。</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>マイノート</translation>
+        <source>Notes</source>
+        <translation>ノート</translation>
     </message>
 </context>
 <context>
@@ -3048,8 +3048,8 @@
 <context>
     <name>MachinesSheet</name>
     <message>
-        <source>My machines</source>
-        <translation>マイマシン</translation>
+        <source>Machines</source>
+        <translation>マシン</translation>
     </message>
     <message>
         <source>Close</source>
@@ -3209,8 +3209,8 @@
 <context>
     <name>NotesWindow</name>
     <message>
-        <source>My notes</source>
-        <translation>マイノート</translation>
+        <source>Notes</source>
+        <translation>ノート</translation>
     </message>
     <message>
         <source>Keep on top</source>
@@ -4841,16 +4841,16 @@
 <context>
     <name>SidebarMenu</name>
     <message>
-        <source>Settings and more</source>
-        <translation>設定など</translation>
+        <source>Menu</source>
+        <translation>メニュー</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>マイノート</translation>
+        <source>Notes</source>
+        <translation>ノート</translation>
     </message>
     <message>
-        <source>My machines</source>
-        <translation>マイマシン</translation>
+        <source>Machines</source>
+        <translation>マシン</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -5139,8 +5139,8 @@
 <context>
     <name>UsageMenu</name>
     <message>
-        <source>Provider Usage</source>
-        <translation>プロバイダーの使用量</translation>
+        <source>Usage</source>
+        <translation>使用量</translation>
     </message>
     <message>
         <source>No plan limits to show</source>
@@ -5617,8 +5617,8 @@
         <translation>Kodosi を終了</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>マイノート</translation>
+        <source>Notes</source>
+        <translation>ノート</translation>
     </message>
 </context>
 <context>
@@ -6001,8 +6001,8 @@
         <translation>Dosi を停止</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>マイノート</translation>
+        <source>Notes</source>
+        <translation>ノート</translation>
     </message>
     <message>
         <source>Settings</source>

@@ -582,8 +582,8 @@
         <translation>붙여넣기</translation>
     </message>
     <message>
-        <source>Save to My notes</source>
-        <translation>내 노트에 저장</translation>
+        <source>Save to Notes</source>
+        <translation>노트에 저장</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -1421,8 +1421,8 @@
         <translation>일치하는 항목이 없어요.</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>내 노트</translation>
+        <source>Notes</source>
+        <translation>노트</translation>
     </message>
 </context>
 <context>
@@ -3048,8 +3048,8 @@
 <context>
     <name>MachinesSheet</name>
     <message>
-        <source>My machines</source>
-        <translation>내 컴퓨터</translation>
+        <source>Machines</source>
+        <translation>컴퓨터</translation>
     </message>
     <message>
         <source>Close</source>
@@ -3209,8 +3209,8 @@
 <context>
     <name>NotesWindow</name>
     <message>
-        <source>My notes</source>
-        <translation>내 노트</translation>
+        <source>Notes</source>
+        <translation>노트</translation>
     </message>
     <message>
         <source>Keep on top</source>
@@ -4841,16 +4841,16 @@
 <context>
     <name>SidebarMenu</name>
     <message>
-        <source>Settings and more</source>
-        <translation>설정 및 기타</translation>
+        <source>Menu</source>
+        <translation>메뉴</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>내 노트</translation>
+        <source>Notes</source>
+        <translation>노트</translation>
     </message>
     <message>
-        <source>My machines</source>
-        <translation>내 컴퓨터</translation>
+        <source>Machines</source>
+        <translation>컴퓨터</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -5139,8 +5139,8 @@
 <context>
     <name>UsageMenu</name>
     <message>
-        <source>Provider Usage</source>
-        <translation>제공자 사용량</translation>
+        <source>Usage</source>
+        <translation>사용량</translation>
     </message>
     <message>
         <source>No plan limits to show</source>
@@ -5617,8 +5617,8 @@
         <translation>Kodosi 종료</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>내 노트</translation>
+        <source>Notes</source>
+        <translation>노트</translation>
     </message>
 </context>
 <context>
@@ -6001,8 +6001,8 @@
         <translation>Dosi 중지</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>내 노트</translation>
+        <source>Notes</source>
+        <translation>노트</translation>
     </message>
     <message>
         <source>Settings</source>

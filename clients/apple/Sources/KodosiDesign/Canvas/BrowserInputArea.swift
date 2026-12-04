@@ -113,7 +113,7 @@ struct BrowserInputArea {
                 })
             }
             if let notes {
-                native.addItem(MenuAction.item(String(localized: "Save to My notes", bundle: .module), icon: .notes, enabled: selected) {
+                native.addItem(MenuAction.item(String(localized: "Save to Notes", bundle: .module), icon: .notes, enabled: selected) {
                     feed.send(.choose(menu: menu.id, choice: nil))
                     notes.add(context.selection)
                 })

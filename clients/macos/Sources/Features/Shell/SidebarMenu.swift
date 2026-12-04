@@ -10,6 +10,7 @@ struct SidebarMenu: View {
     @State private var hovered = false
     @State private var signingOut = false
     let selected: Bool
+    var wide = false
     var size: CGFloat = 34
     var alignment: HorizontalAlignment = .trailing
 
@@ -17,15 +18,13 @@ struct SidebarMenu: View {
         let shape = RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
         let lit = hovered || open || selected
         Button { open.toggle() } label: {
-            Image(icon: .settings).font(.system(size: size * 0.4, weight: .semibold))
-                .foregroundStyle(lit ? theme.colors.ink : theme.colors.inkMuted)
-                .frame(width: size, height: size)
+            face(lit: lit)
                 .background { BezelBackground(shape: shape, fill: theme.buttonFace(lit: lit), bezel: .quiet) }
                 .contentShape(shape)
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(scale: wide ? 0.97 : 0.95))
         .overlay(alignment: .topTrailing) {
-            if !deps.people.incoming.isEmpty {
+            if !wide, !deps.people.incoming.isEmpty {
                 CountBadge(count: deps.people.incoming.count).offset(x: 5, y: -5)
                     .allowsHitTesting(false)
                     .transition(AnyTransition.pop)
@@ -34,8 +33,8 @@ struct SidebarMenu: View {
         .onHover { hovered = $0 }
         .animation(theme.motion.hover, value: lit)
         .animation(theme.motion.snappy, value: deps.people.incoming.count)
-        .tip("Settings and more")
-        .accessibilityLabel(Text("Settings and more"))
+        .sidebarMenuTip(shown: !wide)
+        .accessibilityLabel(Text("Menu"))
         .accessibilityIdentifier("sidebar.menu")
         .kodosiPopover(isPresented: $open, arrowEdge: .top, alignment: alignment) {
             SidebarMenuList { signingOut = true }
@@ -53,6 +52,30 @@ struct SidebarMenu: View {
             Text("Sharing ends. Sessions on this Mac keep running.")
         }
     }
+
+    @ContentBuilder
+    private func face(lit: Bool) -> some View {
+        if wide {
+            HStack(spacing: 7) {
+                Image(icon: .appMenu).font(scaled: 13, weight: .bold)
+                    .foregroundStyle(theme.colors.ink)
+                Text("Menu")
+                    .appTextStyle(.subhead).fontWeight(.semibold).lineLimit(1)
+                    .foregroundStyle(theme.colors.ink)
+                Spacer(minLength: 0)
+                if !deps.people.incoming.isEmpty {
+                    CountBadge(count: deps.people.incoming.count)
+                        .transition(AnyTransition.pop)
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity).frame(height: size)
+        } else {
+            Image(icon: .appMenu).font(.system(size: size * 0.44, weight: .semibold))
+                .foregroundStyle(lit ? theme.colors.ink : theme.colors.inkMuted)
+                .frame(width: size, height: size)
+        }
+    }
 }
 
 private struct SidebarMenuList: View {
@@ -64,8 +87,12 @@ private struct SidebarMenuList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
+            PanelMenuRow(Text("Machines"), icon: .symbol(.machines), identifier: "sidebar.machines") {
+                deps.workbench.showMachines()
+            }
+            .closesFlyout($usage)
             if deps.notes.notebook != nil {
-                PanelMenuRow(Text("My notes"), icon: .symbol(.notes), identifier: "sidebar.notes") {
+                PanelMenuRow(Text("Notes"), icon: .symbol(.notes), identifier: "sidebar.notes") {
                     deps.openNotes()
                 } trailing: {
                     Text(verbatim: deps.settings.shortcuts.keys(for: .notes).first?.label ?? "")
@@ -73,17 +100,13 @@ private struct SidebarMenuList: View {
                 }
                 .closesFlyout($usage)
             }
-            PanelMenuRow(Text("My machines"), icon: .symbol(.machines), identifier: "sidebar.machines") {
-                deps.workbench.showMachines()
+            if !deps.launcher.usageAccounts.isEmpty {
+                UsageMenuRow(launcher: deps.launcher, open: $usage)
+                    .kodosiFlyout(isPresented: usage) {
+                        UsagePanel(launcher: deps.launcher, start: start)
+                    }
+                    .transition(.opacity)
             }
-            .closesFlyout($usage)
-            PanelMenuRow(Text("Settings"), icon: .symbol(.settings), identifier: "header.settings") {
-                deps.workbench.section = .settings
-            } trailing: {
-                Text(verbatim: deps.settings.shortcuts.keys(for: .settings).first?.label ?? "")
-                    .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
-            }
-            .closesFlyout($usage)
             PanelMenuRow(Text("Friends"), icon: .symbol(.friends), identifier: "header.people") {
                 deps.workbench.section = .people
             } trailing: {
@@ -92,18 +115,18 @@ private struct SidebarMenuList: View {
                 }
             }
             .closesFlyout($usage)
-            if !deps.launcher.usageAccounts.isEmpty {
-                UsageMenuRow(launcher: deps.launcher, open: $usage)
-                    .kodosiFlyout(isPresented: usage) {
-                        UsagePanel(launcher: deps.launcher, start: start)
-                    }
-                    .transition(.opacity)
-            }
             PanelMenuRow(Text("Resume a conversation"), icon: .symbol(.history), identifier: "sidebar.resume") {
                 deps.workbench.showsHistory = true
             }
             .closesFlyout($usage)
             PanelMenuDivider()
+            PanelMenuRow(Text("Settings"), icon: .symbol(.settings), identifier: "header.settings") {
+                deps.workbench.section = .settings
+            } trailing: {
+                Text(verbatim: deps.settings.shortcuts.keys(for: .settings).first?.label ?? "")
+                    .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
+            }
+            .closesFlyout($usage)
             PanelMenuRow(Text("About Kodosi"), icon: .symbol(.about), identifier: "sidebar.about") {
                 NSApp.orderFrontStandardAboutPanel(nil)
             }
@@ -140,6 +163,15 @@ private struct SidebarMenuList: View {
 }
 
 private extension View {
+    @ContentBuilder
+    func sidebarMenuTip(shown: Bool) -> some View {
+        if shown {
+            tip("Menu")
+        } else {
+            self
+        }
+    }
+
     func closesFlyout(_ flyout: Binding<Bool>) -> some View {
         onHover { inside in
             if inside {

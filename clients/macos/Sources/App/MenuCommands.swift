@@ -27,7 +27,7 @@ struct KodosiCommands: Commands {
             item("Show or Hide Sidebar", .sidebar)
             item("Dosi", .dosi)
             item("Stop Dosi", .stopDosi)
-            item("My notes", .notes)
+            item("Notes", .notes)
         }
         CommandMenu("Navigate") {
             item("Previous Session", .previousTerminal)

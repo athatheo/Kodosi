@@ -583,8 +583,8 @@
         <translation>Coller</translation>
     </message>
     <message>
-        <source>Save to My notes</source>
-        <translation>Enregistrer dans Mes notes</translation>
+        <source>Save to Notes</source>
+        <translation>Enregistrer dans Notes</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -1440,8 +1440,8 @@
         <translation>Aucun résultat.</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Mes notes</translation>
+        <source>Notes</source>
+        <translation>Notes</translation>
     </message>
 </context>
 <context>
@@ -3068,8 +3068,8 @@
 <context>
     <name>MachinesSheet</name>
     <message>
-        <source>My machines</source>
-        <translation>Mes machines</translation>
+        <source>Machines</source>
+        <translation>Machines</translation>
     </message>
     <message>
         <source>Close</source>
@@ -3229,8 +3229,8 @@
 <context>
     <name>NotesWindow</name>
     <message>
-        <source>My notes</source>
-        <translation>Mes notes</translation>
+        <source>Notes</source>
+        <translation>Notes</translation>
     </message>
     <message>
         <source>Keep on top</source>
@@ -4869,16 +4869,16 @@
 <context>
     <name>SidebarMenu</name>
     <message>
-        <source>Settings and more</source>
-        <translation>Réglages et plus</translation>
+        <source>Menu</source>
+        <translation>Menu</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Mes notes</translation>
+        <source>Notes</source>
+        <translation>Notes</translation>
     </message>
     <message>
-        <source>My machines</source>
-        <translation>Mes machines</translation>
+        <source>Machines</source>
+        <translation>Machines</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -5167,8 +5167,8 @@
 <context>
     <name>UsageMenu</name>
     <message>
-        <source>Provider Usage</source>
-        <translation>Utilisation des fournisseurs</translation>
+        <source>Usage</source>
+        <translation>Utilisation</translation>
     </message>
     <message>
         <source>No plan limits to show</source>
@@ -5654,8 +5654,8 @@
         <translation>Quitter Kodosi</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Mes notes</translation>
+        <source>Notes</source>
+        <translation>Notes</translation>
     </message>
 </context>
 <context>
@@ -6039,8 +6039,8 @@
         <translation>Arrêter Dosi</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Mes notes</translation>
+        <source>Notes</source>
+        <translation>Notes</translation>
     </message>
     <message>
         <source>Settings</source>

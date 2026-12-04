@@ -10,6 +10,7 @@ public extension KodosiIcon {
     static let align = KodosiIcon(key: "align")
     static let answered = KodosiIcon(key: "answered")
     static let appBadge = KodosiIcon(key: "app-badge")
+    static let appMenu = KodosiIcon(key: "app-menu")
     static let appearance = KodosiIcon(key: "appearance")
     static let arrowDown = KodosiIcon(key: "arrow-down")
     static let arrowLeft = KodosiIcon(key: "arrow-left")

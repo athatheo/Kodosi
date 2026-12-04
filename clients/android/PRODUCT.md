@@ -141,19 +141,19 @@ it. A device that can't turn speech into text itself shows no mic key in Dosi.
 ## The bar of a phone
 
 The bar of a phone shows icons without names. **Sessions** always has the first key. A setting
-chooses up to three places after it, in your order (My notes, Dosi and Projects at first), and
+chooses up to three places after it, in your order (Notes, Dosi and Projects at first), and
 whether **More** or **Settings** has the last key. The page of the last key lists the places with no
 key, and Back returns to it from each. While a page scrolls down, the bar shrinks to one round key
 at the left with the icon of the place in view; it opens again when the page scrolls up, at the
 end of the page, or at a touch. A tablet or another wide window shows each place with its name in
 its rail and has no More.
 
-## My notes
+## Notes
 
-On a phone, **My notes** is a place of the bar when it has a key there, and else a page from the
+On a phone, **Notes** is a place of the bar when it has a key there, and else a page from the
 list of the bar's last key that fills the screen until Back lowers it. On a tablet or another wide
 window it is a place of the rail. While nobody is signed in, a device that kept a notebook has a
-**My notes** key on the sign-in pages, which opens the notebook over them until Back lowers it. On a device with a pen, the app draws each of the pen's strokes
+**Notes** key on the sign-in pages, which opens the notebook over them until Back lowers it. On a device with a pen, the app draws each of the pen's strokes
 itself while the pen moves, so the ink keeps up with the pen, and a palm that rests on the screen
 while the pen is near does not scroll the page. The marker's see-through strokes stay with the page. On a BOOX, those strokes show in the panel's quick update, and the Fast
 pen setting lets the panel draw them itself instead, which is quicker still. It is off at first
@@ -167,14 +167,14 @@ e-paper look on or off for any device. A terminal shows what the person types at
 program's output a few times a second, waits for a program's synchronized update to finish, and
 shows an animated picture's frame of the moment. Answers that stream into the chat appear in steps.
 The shared browser and a computer's screen show a few pictures a second while you work in them and
-fewer while you watch, always ending on the newest, and other people's pointers move in steps. My notes drops its shadows, bevels, and fades, and its caret stops blinking.
+fewer while you watch, always ending on the newest, and other people's pointers move in steps. Notes drops its shadows, bevels, and fades, and its caret stops blinking.
 A session's menu offers Refresh screen, which clears the ghosts that quick updates leave: on a BOOX
 through its own full refresh, elsewhere with a black and then a white screen. On a BOOX, Settings
 explains which battery settings let notifications arrive.
 
 ## Settings, notifications, and security
 
-**My machines** lists your computers. Each opens a page to wake it, check its wake, put it to sleep
+**Machines** lists your computers. Each opens a page to wake it, check its wake, put it to sleep
 and choose when it stays awake, with the agents on it. The page also opens from Settings.
 
 **Settings** covers linked devices, recovery key management, theme, the e-paper look, terminal

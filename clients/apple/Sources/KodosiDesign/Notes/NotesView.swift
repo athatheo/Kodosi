@@ -87,7 +87,7 @@ public struct NotesView: View {
     }
 }
 
-/// What the page of My notes lies on, also before it has drawn: its paper, or the desk under a wide page.
+/// What the page of Notes lies on, also before it has drawn: its paper, or the desk under a wide page.
 public struct NotesGround: View {
     /// The width from which the page of `notes/views/kit` lays its paper on a desk.
     private static let deskFrom: CGFloat = 672

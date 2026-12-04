@@ -26,7 +26,7 @@ struct NotesKey: View {
     var body: some View {
         if model.notes.notebook != nil {
             Button { model.notes.raise() } label: {
-                Label("My notes", icon: .notes)
+                Label("Notes", icon: .notes)
             }
             .buttonStyle(.kodosi(.ghost, size: .small))
             .accessibilityIdentifier("launch.notes")

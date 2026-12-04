@@ -71,13 +71,13 @@ fun NotesKey(open: () -> Unit, modifier: Modifier = Modifier) {
     KodosiTextButton(onClick = open, modifier = modifier) {
         AppIcon(AppSymbol.NOTES, tint = KodosiTheme.colors.inkMuted)
         Spacer(Modifier.width(6.dp))
-        Text(stringResource(R.string.my_notes))
+        Text(stringResource(R.string.notes))
     }
 }
 
 @Composable
 fun NotesScreen(model: AppModel, lower: () -> Unit) {
-    val title = stringResource(R.string.my_notes)
+    val title = stringResource(R.string.notes)
     val colors = KodosiTheme.colors
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val ground = if (maxWidth >= DESK_FROM) colors.surface else colors.lifted

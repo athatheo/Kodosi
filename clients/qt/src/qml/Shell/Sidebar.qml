@@ -1527,10 +1527,10 @@ Item {
         }
         Column {
             Layout.fillWidth: true
-            Layout.leftMargin: 8
-            Layout.rightMargin: 8
+            Layout.leftMargin: root.accountReady ? 7 : 12
+            Layout.rightMargin: 12
             Layout.topMargin: 8
-            Layout.bottomMargin: 10
+            Layout.bottomMargin: KodosiTheme.frameInset
             spacing: 2
             visible: !root.dosi
             opacity: footArrive.progress
@@ -1542,7 +1542,7 @@ Item {
 
             RowLayout {
                 width: parent.width
-                spacing: 6
+                spacing: root.accountReady ? 4 : 8
 
                 AbstractButton {
                     id: signInButton
@@ -1601,28 +1601,29 @@ Item {
                 AbstractButton {
                     id: account
 
-                    Layout.fillWidth: true
+                    implicitWidth: 34
                     implicitHeight: 34
                     visible: root.accountReady
                     hoverEnabled: true
                     activeFocusOnTab: true
-                    scale: pressed ? 0.98 : 1
+                    scale: pressed ? 0.95 : 1
                     objectName: "sidebar.account"
                     Accessible.id: objectName
                     Accessible.name: qsTr("Account")
                     ToolTip.visible: hovered
-                    ToolTip.text: Accessible.name
+                    ToolTip.text: Identity.selfName
                     ToolTip.delay: Tip.delay
 
                     Behavior on scale { NumberAnimation { duration: KodosiTheme.motionHover; easing.type: Easing.OutCubic } }
 
-                    contentItem: RowLayout {
-                        spacing: 9
-                        PersonAvatar { Layout.leftMargin: 5; name: Identity.selfName; size: 24; isSelf: true }
-                        PlainLabel { Layout.fillWidth: true; text: Identity.selfName; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                    contentItem: Item {
+                        PersonAvatar { anchors.centerIn: parent; name: Identity.selfName; size: 24; isSelf: true }
                         StatusSign {
-                            Layout.rightMargin: 6
+                            anchors.right: parent.right
+                            anchors.top: parent.top
                             session: Models.Devices.requests.length > 0 ? root.approvalSign : null
+                            size: 9
+                            backing: KodosiTheme.ground
                         }
                     }
                     background: Rectangle {
@@ -1634,6 +1635,8 @@ Item {
                     KFocusIndicator { active: account.visualFocus }
                 }
                 SidebarMenu {
+                    Layout.fillWidth: root.accountReady
+                    wide: root.accountReady
                     selected: root.selection === "people" || root.selection === "settings"
                     notesOffered: root.notesOffered
                     onAboutRequested: root.aboutRequested()

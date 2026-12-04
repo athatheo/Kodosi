@@ -823,7 +823,7 @@ Item {
                 KMenuItem {
                     id: save
 
-                    text: qsTr("Save to My notes")
+                    text: qsTr("Save to Notes")
                     iconName: "notes"
                     visible: !!pageMenu.context && Models.Notes.open
                     enabled: !!pageMenu.context && pageMenu.context.selection.length > 0

@@ -12,11 +12,11 @@ control is keyboard-accessible, works with screen readers, and shows visible foc
   use `Ctrl+Shift` paired with the corresponding macOS shortcut key.
 - Updates are handled natively by the system package manager on Linux and App Installer on
   Windows.
-- HTML pages, live document editors, and My notes only load when Chromium's sandbox is available.
+- HTML pages, live document editors, and Notes only load when Chromium's sandbox is available.
   In environments that block the sandbox (such as running as root on Linux), canvas files fall
   back to cards that let you open the file externally or save a copy, and the app doesn't offer
-  My notes.
-- The window of My notes has the system's title bar on Linux, where the window manager's own menu
+  Notes.
+- The window of Notes has the system's title bar on Linux, where the window manager's own menu
   keeps a window above the others. On Windows, Kodosi draws that title bar and gives it the pin.
 - The app shows another computer's screen on the canvas of that computer's sessions, as the Mac
   app does. Settings offer to share this computer's own screen only where the system lets Kodosi

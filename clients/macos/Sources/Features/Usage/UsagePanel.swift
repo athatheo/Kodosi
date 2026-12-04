@@ -19,7 +19,7 @@ struct UsageMenuRow: View {
                 UsageRing(limit: nearest, lineWidth: 1.75, loading: launcher.loadingUsage)
                     .frame(width: 14, height: 14)
                     .frame(width: 18)
-                Text("Provider Usage").font(scaled: 13, weight: .medium).foregroundStyle(theme.colors.ink)
+                Text("Usage").font(scaled: 13, weight: .medium).foregroundStyle(theme.colors.ink)
                 Spacer(minLength: 8)
                 Image(icon: .chevronRight)
                     .font(scaled: 9, weight: .bold)
@@ -40,7 +40,7 @@ struct UsageMenuRow: View {
             }
         }
         .animation(theme.motion.hover, value: lit)
-        .accessibilityLabel(Text("Provider Usage"))
+        .accessibilityLabel(Text("Usage"))
         .accessibilityValue(Text(verbatim: nearest.map { String(localized: "Up to \($0.used)% used") }
                 ?? (launcher.loadingUsage ? String(localized: "Loading") : "")))
         .accessibilityAddTraits(open ? .isSelected : [])
@@ -118,7 +118,7 @@ struct UsagePanel: View {
         .frame(width: 296)
         .animation(theme.motion.spring, value: sections.map(\.id))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Provider Usage"))
+        .accessibilityLabel(Text("Usage"))
         .accessibilityIdentifier("sidebar.usage.panel")
     }
 

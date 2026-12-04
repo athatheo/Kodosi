@@ -45,7 +45,7 @@ fun MachinesScreen(model: AppModel, back: (() -> Unit)?, open: (String) -> Unit)
         return
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        PageHeader(stringResource(R.string.my_machines), back)
+        PageHeader(stringResource(R.string.machines), back)
         if (machines.isEmpty()) {
             EmptyState(
                 stringResource(R.string.no_computer),

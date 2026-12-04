@@ -97,8 +97,8 @@
     <string name="friends">フレンド</string>
     <string name="settings">設定</string>
     <string name="dosi">Dosi</string>
-    <string name="my_notes">マイノート</string>
-    <string name="my_machines">マイマシン</string>
+    <string name="notes">ノート</string>
+    <string name="machines">マシン</string>
     <string name="next_to_sessions">セッションの隣</string>
     <string name="bar_no_place">なし</string>
     <string name="bar_key">%1$d 番目のボタン</string>
@@ -259,7 +259,7 @@
     <string name="off">オフ</string>
     <string name="epaper_found">この %1$s ではオン</string>
     <string name="boox_fast_pen">高速ペン</string>
-    <string name="boox_fast_pen_description">マイノートでは、書いている線を BOOX の画面がそのまま描きます。試験的な機能です。</string>
+    <string name="boox_fast_pen_description">ノートでは、書いている線を BOOX の画面がそのまま描きます。試験的な機能です。</string>
     <string name="boox_notifications">BOOX で通知を受け取るには、アプリの最適化で Kodosi がバックグラウンドで動作し続けられるようにし、アプリのフリーズをオフにしてください。</string>
     <string name="refresh_screen">画面をリフレッシュ</string>
     <string name="smaller">小さく</string>
@@ -328,7 +328,7 @@
     <string name="canvas_empty">キャンバスにはまだ何もありません</string>
     <string name="save_copy">コピーを保存…</string>
     <string name="ask_about_this">これについて質問</string>
-    <string name="save_to_my_notes">マイノートに保存</string>
+    <string name="save_to_notes">ノートに保存</string>
     <string name="remove_from_canvas">キャンバスから削除</string>
     <string name="remove_all_from_canvas">すべてキャンバスから削除</string>
     <string name="move_to_trash">ゴミ箱に移動</string>

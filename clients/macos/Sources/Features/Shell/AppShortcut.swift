@@ -116,7 +116,7 @@ enum AppShortcut: String, CaseIterable, Identifiable {
         case .sidebar: String(localized: "Show or Hide Sidebar")
         case .dosi: String(localized: "Dosi")
         case .stopDosi: String(localized: "Stop Dosi")
-        case .notes: String(localized: "My notes")
+        case .notes: String(localized: "Notes")
         case .settings: String(localized: "Settings")
         case .fullScreen: String(localized: "Full Screen")
         }
