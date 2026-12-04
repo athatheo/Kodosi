@@ -33,22 +33,30 @@ class TerminalKernel : AutoCloseable {
 
     private var handle = nativeCreate()
     private var output = ByteBuffer.allocateDirect(INITIAL_FRAME_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+    private val frames = TerminalFrames()
     private val images = LinkedHashMap<Long, Bitmap>()
     private var imageScale = 1.0
     private var shown: TerminalFrame? = null
-    private var placed: List<TerminalImage>? = null
     private var changed = false
+
+    // Set by the changes that Ghostty does not mark in the rows themselves, so the next frame reads every row.
+    private var whole = true
+
+    // A frame shares its rows with the frames around it, so only the reader that claimed last reads on, and it reads
+    // the next frame only after it drew the last one.
+    private var reader: Any? = null
+
+    @Volatile
     private var animationDue = NO_ANIMATION
     private var look = TerminalLook.DARK
 
     val animationDelay: Long?
-        get() = synchronized(this) {
-            animationDue.takeIf { it != NO_ANIMATION }?.let { (it - SystemClock.uptimeMillis()).coerceAtLeast(0) }
-        }
+        get() = animationDue.takeIf { it != NO_ANIMATION }?.let { (it - SystemClock.uptimeMillis()).coerceAtLeast(0) }
 
     fun install(snapshot: ByteBuffer, nextSequence: Long, rows: Int, cols: Int, console: Boolean): Int =
         synchronized(this) {
             changed = true
+            whole = true
             if (handle == 0L) CLOSED else nativeInstall(handle, snapshot, nextSequence, rows, cols, console)
         }
 
@@ -59,6 +67,7 @@ class TerminalKernel : AutoCloseable {
 
     fun resize(atSequence: Long, rows: Int, cols: Int, cellWidth: Int, cellHeight: Int): Int = synchronized(this) {
         changed = true
+        whole = true
         if (handle == 0L) CLOSED else nativeResize(handle, atSequence, rows, cols, cellWidth, cellHeight)
     }
 
@@ -66,38 +75,52 @@ class TerminalKernel : AutoCloseable {
         if (handle == 0L || look == next) return false
         look = next
         changed = true
+        whole = true
         nativeLook(handle, next == TerminalLook.LIGHT)
         true
     }
 
-    fun frame(holding: Boolean = false): TerminalFrame? = synchronized(this) {
-        if (handle == 0L) return null
+    fun claim(reader: Any): TerminalFrame? = synchronized(this) {
+        this.reader = reader
+        shown
+    }
+
+    fun release(reader: Any) = synchronized(this) {
+        if (this.reader === reader) this.reader = null
+    }
+
+    fun frame(reader: Any, holding: Boolean = false): TerminalFrame? = synchronized(this) {
+        if (handle == 0L || reader !== this.reader) return null
         if (holding && heldFor() in 0 until HOLD_LIMIT_MILLIS) return shown
         val now = SystemClock.uptimeMillis()
         if (!changed && now < animationDue) return shown
         changed = false
-        placed = null
         animationDue = nativeTick(handle, now).let { if (it < 0) NO_ANIMATION else now + it }
-        var written = nativeFrame(handle, output)
+        val previous = shown
+        val every = whole || previous == null
+        val next = read(previous, every) ?: if (every) null else read(previous, every = true)
+        whole = next == null
+        shown = next
+        next
+    }
+
+    private fun read(previous: TerminalFrame?, every: Boolean): TerminalFrame? {
+        var written = nativeFrame(handle, output, every)
         if (written < -FAILURE_CODES) {
             output = ByteBuffer.allocateDirect(-written * 2).order(ByteOrder.LITTLE_ENDIAN)
-            written = nativeFrame(handle, output)
+            written = nativeFrame(handle, output, every)
         }
-        shown = if (written > 0) {
-            output.position(0)
-            output.limit(written)
-            TerminalFrame.read(output)
-        } else {
-            null
-        }
-        shown
+        if (written <= 0) return null
+        output.position(0)
+        output.limit(written)
+        val generation = output.getLong(TerminalFrames.PLACEMENT_GENERATION_AT)
+        val pictures = previous?.images?.takeIf { !every && previous.placementGeneration == generation } ?: pictures()
+        return frames.read(output, previous, pictures)
     }
 
     fun heldFor(): Long = synchronized(this) { if (handle == 0L) -1 else nativeHeldFor(handle) }
 
-    fun images(): List<TerminalImage> = synchronized(this) {
-        if (handle == 0L) return emptyList()
-        placed?.let { return it }
+    private fun pictures(): List<TerminalImage> {
         val placements = nativeImages(handle) ?: return emptyList()
         val unique = placements.indices.step(16).associateBy { placements[it + 1] }
         val visible = unique.keys
@@ -133,7 +156,7 @@ class TerminalKernel : AutoCloseable {
                 )
             )
         }
-        result.sortedWith(compareBy(TerminalImage::layer, TerminalImage::z)).also { placed = it }
+        return result.sortedWith(compareBy(TerminalImage::layer, TerminalImage::z))
     }
 
     fun clipboard(): ByteArray? = synchronized(this) {
@@ -156,6 +179,7 @@ class TerminalKernel : AutoCloseable {
         if (handle != 0L) {
             nativeSelect(handle, column, row, word)
             changed = true
+            whole = true
         }
     }
 
@@ -187,7 +211,10 @@ class TerminalKernel : AutoCloseable {
 
     fun scroll(rows: Int): Boolean = synchronized(this) {
         val moved = handle != 0L && nativeScroll(handle, rows)
-        if (moved) changed = true
+        if (moved) {
+            changed = true
+            whole = true
+        }
         moved
     }
 
@@ -196,7 +223,6 @@ class TerminalKernel : AutoCloseable {
         handle = 0
         images.clear()
         shown = null
-        placed = null
     }
 
     companion object {
@@ -239,7 +265,7 @@ class TerminalKernel : AutoCloseable {
 
         @JvmStatic private external fun nativeLook(handle: Long, light: Boolean)
 
-        @JvmStatic private external fun nativeFrame(handle: Long, output: ByteBuffer): Int
+        @JvmStatic private external fun nativeFrame(handle: Long, output: ByteBuffer, every: Boolean): Int
 
         @JvmStatic
         private external fun nativeEncodeKey(handle: Long, key: Int, modifiers: Int, text: String?): ByteArray?

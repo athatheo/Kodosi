@@ -32,6 +32,12 @@ Inside a terminal, the phone only sets terminal dimensions while focused, clampi
 rows. When screen space is tighter, the viewport follows the bottom rows (or tracks down to the
 cursor when it sits higher up).
 
+A session that you open again soon after leaving it, or that comes back from the background, shows
+its last screen at once and says Reconnecting until it is live again. Until then the screen only
+shows: keys, text, pastes and quick answers do not go to the session, because the session can ask
+something else by now. The phone lets go of a kept screen when its session closes or starts again,
+or when its owner or the account changes.
+
 You can type directly into the terminal (with an accessory row for extra keys) or use the composer
 to send a paste plus Return on tap. While an agent is waiting, quick-answer buttons `1`, `2`, and
 `3` respond without bringing up the soft keyboard, and an agent that a restart stopped in the middle

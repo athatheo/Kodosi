@@ -136,6 +136,7 @@ final class AppModel {
         scene = scenePhase
         if scenePhase == .background {
             sessions.stale()
+            sessions.closeLeft()
         }
         reportPresence()
         reportLifecycle()

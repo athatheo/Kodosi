@@ -223,6 +223,19 @@ public final class TerminalRendererSession: ObservableObject {
 
     #if os(iOS)
         weak var inputView: UITerminalView?
+        private var leftView: TerminalRendererHostedView?
+
+        func takeLeftView() -> TerminalRendererHostedView? {
+            defer { leftView = nil }
+            return leftView
+        }
+
+        func keep(_ view: TerminalRendererHostedView) {
+            if leftView !== view {
+                leftView?.tearDownSurface()
+            }
+            leftView = view
+        }
 
         @discardableResult
         public func sendKeyPress(_ usage: UIKeyboardHIDUsage, modifiers: UIKeyModifierFlags = []) -> Bool {
@@ -237,6 +250,12 @@ public final class TerminalRendererSession: ObservableObject {
             return inputView.pasteText(text)
         }
     #endif
+
+    public func releaseLeftView() {
+        #if os(iOS)
+            takeLeftView()?.tearDownSurface()
+        #endif
+    }
 
     public nonisolated func readViewportText() -> String? {
         backend.readViewportText()

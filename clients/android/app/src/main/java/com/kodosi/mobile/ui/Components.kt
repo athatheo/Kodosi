@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kodosi.mobile.R
 import com.kodosi.mobile.sessions.AgentKind
 import com.kodosi.mobile.sessions.StatusForm
@@ -94,11 +95,12 @@ private fun signsMove(): Boolean = !reducedMotion() && !powerSaving()
 @Composable
 private fun SignSteps(step: (phase: Float) -> Unit) {
     val stepping by rememberUpdatedState(step)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     SideEffect { stepping(signPhaseAt(SystemClock.uptimeMillis(), SIGN_STEP_MILLIS)) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(lifecycle) {
         val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
         val millis = (SIGN_STEP_MILLIS * scale).toLong().coerceAtLeast(1)
-        onMainLooper {
+        lifecycle.whileShown {
             while (true) {
                 delay(millis - SystemClock.uptimeMillis() % millis)
                 displayFrameMillis()
@@ -172,10 +174,11 @@ private fun DrawScope.spinnerArc(color: Color, sweep: Float) {
 
 @Composable
 private fun SpinnerSteps(sign: SignNode) {
-    LaunchedEffect(sign) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(sign, lifecycle) {
         val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
         val period = (SPIN_MILLIS * scale).toLong().coerceAtLeast(1)
-        onMainLooper {
+        lifecycle.whileShown {
             val start = displayFrameMillis()
             while (true) {
                 sign.turn(360f * ((displayFrameMillis() - start) % period) / period)
