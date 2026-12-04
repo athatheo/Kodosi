@@ -29,9 +29,9 @@ agente. Esto protege frente a errores y agentes; quien escribe en una sesión qu
 como tú y puede saltarse esta pregunta.
 
 Cada uno de tus dispositivos aprobados puede controlar todas tus sesiones, elegir con quién las
-compartes, iniciar otras nuevas en tus demás ordenadores que ejecuten Kodosi y escribir a Dosi en
-esos ordenadores (donde Dosi actúa con el mismo acceso local que cuando lo usas directamente).
-Quitar un dispositivo revoca su acceso a las sesiones y a Dosi.
+compartes, iniciar otras nuevas en tus demás ordenadores que ejecuten Kodosi, escribir a Dosi en
+esos ordenadores y usar su lienzo (donde Dosi actúa con el mismo acceso local que cuando lo usas
+directamente). Quitar un dispositivo revoca su acceso a las sesiones y a Dosi.
 
 ### Lienzo y navegador compartido
 
@@ -128,6 +128,17 @@ gestor de contraseñas marca como privado se queda en el ordenador. Cuando la pe
 al ordenador usa su ratón o su teclado, la entrada de quienes miran espera un momento, y una
 pantalla bloqueada sigue bloqueada: quienes miran ven que está bloqueada, no lo que muestra.
 
+### Una llamada que Dosi escucha
+
+En un Mac, solo tú inicias la escucha, en la app Kodosi, después de confirmar que todos en la
+llamada lo saben; los agentes y el comando `kodosi` no pueden iniciarla. El sonido de la llamada y
+de tu micrófono se convierte en texto en el Mac y nunca se guarda ni se envía a ningún sitio. La
+transcripción es un archivo en la carpeta de Dosi en ese Mac, que el agente de Dosi lee como sus
+otros archivos, así que su proveedor recibe el texto cuando Dosi escribe las notas. Escuchar pide a
+macOS el micrófono y el sonido de otras apps, y los programas de tus terminales heredan ambos, como
+heredan los demás permisos de Kodosi. Los modelos de voz llegan de Hugging Face por una conexión
+cifrada, cada uno en una versión fija.
+
 ## Conexiones directas
 
 Cuando dos de tus propios dispositivos pueden comunicarse directamente entre sí, en la misma red
@@ -146,18 +157,27 @@ servidor de retransmisión, de modo que otros usuarios nunca ven tus direcciones
 
 El servidor ve los registros de cuentas y dispositivos, la pertenencia a proyectos, los metadatos
 de proyectos y sesiones, el tipo de agente y el estado comunicado de cada sesión (como
-trabajando o esperando aprobación, nunca el texto del terminal), si ya has visto ese estado, las
-cabeceras de enrutamiento, los tiempos y los tamaños del texto cifrado (salvo en el tráfico que
-sigue una ruta directa punto a punto). También ve el estado de actividad de cada dispositivo (en
-Kodosi, en otra app de escritorio o inactivo) para que las notificaciones lleguen únicamente a un
-dispositivo activo. No ve cómo se reactivan tus ordenadores: sus direcciones de red y sus ajustes de
-reactivación solo viajan entre tus propios dispositivos, cifrados de extremo a extremo.
+trabajando o esperando aprobación, nunca el texto del terminal), qué sesión aloja el lienzo de Dosi,
+si ya has visto ese estado, las cabeceras de enrutamiento, los tiempos y los tamaños del texto
+cifrado (salvo en el tráfico que sigue una ruta directa punto a punto). También ve el estado de
+actividad de cada dispositivo (en Kodosi, en otra app de escritorio o inactivo) para que las
+notificaciones lleguen únicamente a un dispositivo activo. No ve cómo se reactivan tus ordenadores:
+sus direcciones de red y sus ajustes de reactivación solo viajan entre tus propios dispositivos,
+cifrados de extremo a extremo.
 
 Tus notas se guardan igual que el contenido de los proyectos: tus dispositivos las cifran y las
 firman, y el servidor solo conserva el texto cifrado. Aun así, puede saber qué semanas tienen notas,
-cuánto contiene cada semana o página y cuándo cambia, pero no lo que dicen. Al eliminar tu cuenta,
-también se eliminan. Si inicias una identidad nueva, el servidor también las elimina, y cada
-dispositivo que vuelvas a aprobar trae de vuelta las notas que conservó.
+cuánto contiene cada semana o página y cuándo cambia, pero no lo que dicen. Cada dispositivo también
+guarda una copia de tus notas en su propio almacenamiento, y la copia se queda allí cuando cierras
+sesión. Al eliminar tu cuenta, tus notas se eliminan del servidor, y cada dispositivo conserva su
+copia. En el dispositivo donde eliminas la cuenta, esa copia pasa a ser notas sin cuenta, que se
+unen a la cuenta que inicie sesión allí después. Si inicias una identidad nueva, el servidor también
+las elimina, y cada dispositivo que vuelvas a aprobar trae de vuelta las notas que conservó.
+
+Tu conversación con Dosi, las instrucciones de Dosi y las líneas que Dosi recuerda sobre ti se
+guardan de la misma forma: el servidor solo conserva el texto cifrado, y solo tus dispositivos
+aprobados pueden leerlos. El agente con el que funciona Dosi, Claude Code o Codex, recibe las líneas
+con cada conversación, igual que recibe tus mensajes.
 
 Las notificaciones push móviles viajan a través de APNs de Apple o FCM de Google. Esos proveedores
 ven los ID de las sesiones que están esperando, han terminado o han fallado junto con su tipo de

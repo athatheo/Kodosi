@@ -107,11 +107,52 @@ with a mark that makes the host start Dosi's agent with low effort and point it 
 instructions on answers for the ear. A talk needs no look at the screen: sounds and spoken lines say
 what the screen shows, and the app keeps the talk going with the screen off.
 
+### Listening to a call
+
+When the person lets Dosi listen to a call on the Mac, the work splits in two. The Mac app's engine
+([Listen](../clients/macos/Listen)) hears the call: a Core Audio tap takes the sound that one app,
+or every app but Kodosi, plays, and the microphone is the person's own side. A recognizer on each
+side turns the sound into words with their times, between the pauses of the speech, and a speaker
+model follows the voices of the other people on the Neural Engine and gives each of their words a
+number. Both sides count the time of the call from one moment, and silence fills a time in which a
+device gave no sound, as while it changes, so that the words of both sides agree in time. The models
+are a download at fixed versions, from Hugging Face, into Kodosi's folder; for languages that they
+write badly, the engine takes the system's own recognizer.
+
+The runtime keeps the call's core, which is the same for every engine: it puts the words of both
+sides into lines, in the order of their times, removes from the person's side the sound of the call
+that a microphone picks up from loudspeakers, and writes the lines into a Markdown file in Dosi's
+folder, which it shows on Dosi's canvas. An engine gives only words, times and a number for each
+voice, so a recognizer on a server that names the voices itself takes the place of both models with
+no change to the core. A call ends when the person stops it, at its limits of time and size, when
+Dosi turns off, when another account takes Dosi, when the host stops, or when the connection of the
+app that hears it closes, as when the app quits: no words can come after that. A call in which Dosi
+heard no words leaves no file. When the person, a limit or the app's leaving ends a call with words
+and the person asked for notes at its start, the runtime sends Dosi one message in the person's name
+that asks for them. While Dosi listens, the call counts as Dosi's work, so the computer does not
+sleep by itself and no update restarts Kodosi quietly. Only the app starts, feeds and stops a call,
+and no sound is kept.
+
 ## Canvas
 
 The host keeps each session's canvas: the files that the agent shows, a shared browser, and, on a
 computer that shares it, its screen. The canvas syncs with the session's state locally and over the
 session's encrypted channel to other devices.
+
+Dosi's canvas is the canvas of a session of Dosi's own: one on each computer where Dosi is on, with
+a canvas and no terminal. The backend knows which session it is, gives it only to its owner's
+devices, and keeps it out of sharing, projects, and the limit of sessions. It is not in the list of
+sessions: the apps show it with Dosi's conversation. Its channel is the channel of any session, and
+carries what the canvas shows and no terminal picture.
+
+Dosi's conversation, its instructions, and its memory are encrypted items of a hidden project that
+only its owner belongs to, so they reach each of the owner's computers through the backend, which
+cannot read them. The memory is one item: a computer puts its changes on top of the lines that the
+backend has, so lines that two computers add at the same time both stay, and it takes no lines that
+a device wrote which has left the account. A host writes the lines into the instructions of Dosi's
+agent each time it starts the agent. The person has one conversation, and the host decides when the
+agent's own conversation under it starts again: after a long silence the agent starts fresh with
+the memory and the last messages.
 
 ### Live documents
 

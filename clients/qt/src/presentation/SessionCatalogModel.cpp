@@ -168,6 +168,21 @@ QVariantList SessionCatalogModel::listedSessions() const
     return result;
 }
 
+QVariantList SessionCatalogModel::dosiCanvases() const
+{
+    QVariantList result;
+    for (const auto& canvas : m_dosiCanvases) result.append(fields(canvas));
+    return result;
+}
+
+QStringList SessionCatalogModel::canvasOwners() const
+{
+    QStringList ids;
+    for (const auto& session : m_sessions) ids.append(session.id);
+    for (const auto& canvas : m_dosiCanvases) ids.append(canvas.id);
+    return ids;
+}
+
 QStringList SessionCatalogModel::visible() const
 {
     auto ids = m_views.keys();
@@ -297,9 +312,12 @@ QString SessionCatalogModel::computerOf(const Session& session)
 
 std::optional<SessionCatalogModel::Session> SessionCatalogModel::session(const QString& id) const
 {
-    const auto found
-        = std::find_if(m_sessions.cbegin(), m_sessions.cend(), [&](const auto& s) { return s.id == id; });
-    return found == m_sessions.cend() ? std::nullopt : std::optional(*found);
+    for (const auto* held : { &m_sessions, &m_dosiCanvases }) {
+        const auto found = std::find_if(held->cbegin(), held->cend(), [&](const auto& s) { return s.id == id; });
+        if (found != held->cend())
+            return *found;
+    }
+    return std::nullopt;
 }
 std::optional<QString> SessionCatalogModel::ownRestart(const QString& id) const
 {
@@ -382,6 +400,7 @@ QVariantMap SessionCatalogModel::fields(const Session& session) const
         { QStringLiteral("hostDeviceId"), local ? QString {} : s->hostDeviceId },
         { QStringLiteral("sharedWith"), s->sharedWith }, { QStringLiteral("canControl"), p.canType },
         { QStringLiteral("canClose"), p.canType || (!local && p.away) }, { QStringLiteral("hidden"), s->hidden },
+        { QStringLiteral("dosi"), s->dosi }, { QStringLiteral("computerId"), s->hostDeviceId },
         { QStringLiteral("canvas"), s->canvas.isEmpty() ? QVariant {} : QVariant(s->canvas) } };
 }
 std::optional<SessionCatalogModel::Session> SessionCatalogModel::decode(const QJsonObject& o)
@@ -414,6 +433,7 @@ std::optional<SessionCatalogModel::Session> SessionCatalogModel::decode(const QJ
     s.isOwner = o.value(QStringLiteral("isOwner")).toBool();
     s.attention = o.value(QStringLiteral("attention")).toBool();
     s.unread = o.value(QStringLiteral("unread")).toBool();
+    s.dosi = o.value(QStringLiteral("dosi")).toBool();
     const auto hidden = o.value(QStringLiteral("hidden"));
     if (!hidden.isUndefined() && !hidden.isBool())
         return std::nullopt;
@@ -661,6 +681,7 @@ std::optional<QVariantMap> SessionCatalogModel::decodeCanvas(const QJsonValue& v
         const auto problem = browser.value(QStringLiteral("problem"));
         const auto doing = browser.value(QStringLiteral("doing"));
         const auto point = doing.toObject().value(QStringLiteral("point"));
+        const auto highlight = browser.value(QStringLiteral("highlight"));
         if (!browserValue.isObject()
             || !QStringList { QStringLiteral("starting"), QStringLiteral("awake"), QStringLiteral("asleep") }
                     .contains(browser.value(QStringLiteral("state")).toString())
@@ -679,7 +700,16 @@ std::optional<QVariantMap> SessionCatalogModel::decodeCanvas(const QJsonValue& v
                             .contains(doing.toObject().value(QStringLiteral("kind")).toString())
                     || (!point.isUndefined() && !point.isNull()
                         && (!point.isObject() || !count(point.toObject().value(QStringLiteral("x")))
-                            || !count(point.toObject().value(QStringLiteral("y"))))))))
+                            || !count(point.toObject().value(QStringLiteral("y")))))))
+            || (!highlight.isUndefined() && !highlight.isNull()
+                && (!highlight.isObject() || !text(highlight.toObject().value(QStringLiteral("agent")), 512)
+                    || !count(highlight.toObject().value(QStringLiteral("x")))
+                    || !count(highlight.toObject().value(QStringLiteral("y")))
+                    || !count(highlight.toObject().value(QStringLiteral("width")))
+                    || highlight.toObject().value(QStringLiteral("width")).toInteger() <= 0
+                    || !count(highlight.toObject().value(QStringLiteral("height")))
+                    || highlight.toObject().value(QStringLiteral("height")).toInteger() <= 0
+                    || !count(highlight.toObject().value(QStringLiteral("at"))))))
             return std::nullopt;
         for (const auto& entry : tabs.toArray()) {
             const auto tab = entry.toObject();
@@ -749,6 +779,21 @@ void SessionCatalogModel::apply(const QJsonObject& event)
     if (!hidden.isEmpty())
         emit sessionsHidden(hidden);
 }
+void SessionCatalogModel::applyDosiCanvases(const QJsonObject& event)
+{
+    QVector<Session> result;
+    for (const auto& value : event.value(QStringLiteral("canvases")).toArray()) {
+        const auto canvas = decode(value.toObject());
+        if (!canvas) {
+            m_faults.unreadable(QStringLiteral("dosi.canvases"),
+                QStringLiteral("canvas %1 of its list is invalid").arg(result.size()));
+            return;
+        }
+        result.append(*canvas);
+    }
+    m_dosiCanvases = std::move(result);
+    emit dosiCanvasesChanged();
+}
 void SessionCatalogModel::arrange(const QStringList& ids, const QString& request)
 {
     m_arrangedFrom.clear();
@@ -794,11 +839,13 @@ void SessionCatalogModel::resetRuntimeAuthority()
 {
     beginResetModel();
     m_sessions.clear();
+    m_dosiCanvases.clear();
     forgetArrangement();
     m_attention.clear();
     m_unseen.clear();
     endResetModel();
     emit attentionChanged();
+    emit dosiCanvasesChanged();
     m_state = Loading;
     m_error.clear();
     emit countChanged();

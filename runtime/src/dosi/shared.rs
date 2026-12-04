@@ -20,6 +20,15 @@ enum Reading {
     Wanted,
 }
 
+#[cfg(feature = "host")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Keeping {
+    Idle,
+    Running,
+    Again,
+    Wanted,
+}
+
 pub(super) struct Written {
     pub settled: Option<DosiRecord>,
     pub write: Option<DosiRecord>,
@@ -31,6 +40,8 @@ pub(super) struct Again {
     pub sync: Option<u64>,
     #[cfg(feature = "host")]
     pub save: Option<SharedInstructions>,
+    #[cfg(feature = "host")]
+    pub keep: bool,
 }
 
 pub(super) struct Shared {
@@ -51,6 +62,8 @@ pub(super) struct Shared {
     unsaved: Option<SharedInstructions>,
     #[cfg(feature = "host")]
     offer: bool,
+    #[cfg(feature = "host")]
+    keeping: Keeping,
     backoff: Backoff,
 }
 
@@ -70,6 +83,8 @@ impl Shared {
             unsaved: None,
             #[cfg(feature = "host")]
             offer: false,
+            #[cfg(feature = "host")]
+            keeping: Keeping::Idle,
             backoff: Backoff::new(),
         }
     }
@@ -200,11 +215,36 @@ impl Shared {
         self.saving || self.unsaved.is_some()
     }
 
+    /// Tells one time, after the server lost the records, that this computer gives it again what
+    /// it keeps.
     #[cfg(feature = "host")]
-    pub(super) const fn offers(&mut self, found: bool) -> bool {
-        let offer = self.offer && !found && !self.saving();
-        self.offer = false;
-        offer
+    pub(super) const fn offers(&mut self) -> bool {
+        std::mem::replace(&mut self.offer, false)
+    }
+
+    /// Tells whether the memory's changes go to the server now. One write is under way at a time,
+    /// and a change that comes during it goes with the next.
+    #[cfg(feature = "host")]
+    pub(super) const fn keep(&mut self) -> bool {
+        let starts = matches!(self.keeping, Keeping::Idle | Keeping::Wanted);
+        self.keeping = if starts {
+            Keeping::Running
+        } else {
+            Keeping::Again
+        };
+        starts
+    }
+
+    /// The write ended. `waits` tells that it failed and goes again later.
+    #[cfg(feature = "host")]
+    pub(super) const fn kept(&mut self, waits: bool) -> bool {
+        let again = matches!(self.keeping, Keeping::Again);
+        self.keeping = if waits {
+            Keeping::Wanted
+        } else {
+            Keeping::Idle
+        };
+        !waits && again && self.keep()
     }
 
     pub(super) fn retry(&mut self) -> Again {
@@ -217,6 +257,8 @@ impl Shared {
             sync,
             #[cfg(feature = "host")]
             save: self.next_save(),
+            #[cfg(feature = "host")]
+            keep: self.keeping == Keeping::Wanted && self.keep(),
         }
     }
 

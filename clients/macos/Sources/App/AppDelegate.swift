@@ -68,6 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             for await _ in NotificationCenter.default.notifications(named: NSWindow.didChangeOcclusionStateNotification) {
                 dependencies.reportVisible()
                 dependencies.followCanvas()
+                dependencies.viewDosiCanvas()
+                dependencies.followDosiCanvas()
             }
         }
         let stopped = storageBootstrap.defaults.double(forKey: Self.reopensQuietly)
@@ -160,12 +162,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             }
         }
         terminating = true
-        dependencies.shutdownProcess { [weak self] in
-            Task {
-                if stopsHost {
-                    _ = await HostStopResult.stopHost(force: true, update: restarting)
+        Task { [weak self] in
+            guard let self else { return }
+            await dependencies.listener.end(within: .seconds(3))
+            dependencies.shutdownProcess { [weak self] in
+                Task {
+                    if stopsHost {
+                        _ = await HostStopResult.stopHost(force: true, update: restarting)
+                    }
+                    self?.finishTermination(application)
                 }
-                self?.finishTermination(application)
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.shutdownDeadline) { [weak self] in

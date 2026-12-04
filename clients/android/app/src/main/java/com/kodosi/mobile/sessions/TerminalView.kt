@@ -9,6 +9,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.RenderNode
 import android.net.Uri
 import android.os.SystemClock
 import android.text.Html
@@ -30,6 +32,7 @@ import androidx.core.content.FileProvider
 import androidx.core.graphics.withTranslation
 import com.kodosi.mobile.R
 import java.io.File
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.ceil
 import kotlin.math.max
@@ -84,8 +87,81 @@ class TerminalView(
     private val frameQueued = AtomicBoolean()
     private val frameUpdate = Runnable {
         frameQueued.set(false)
-        clipboard()
-        if (epaper) paperUpdate() else postInvalidateOnAnimation()
+        paperUpdate()
+    }
+    private val animate = Runnable { changed() }
+    private val backgrounds = RowNodes("terminal backgrounds", ::drawBackgrounds)
+    private val texts = RowNodes("terminal text", ::drawText)
+    private val picture = RectF()
+
+    @Volatile
+    private var reading: Reading? = null
+    private val shown: TerminalFrame?
+        get() = reading?.frame
+
+    private fun changed() {
+        reading?.ask()
+    }
+
+    // Reads the frames for one attachment of the view, off the main thread, so that a long write of a program never
+    // holds up a draw. The kernel takes the rows of the frame before last for the next frame, so a read waits until
+    // the view drew the last frame. What a read brings after the view detached is dropped.
+    private inner class Reading : Runnable {
+        private var asked = false
+        private var busy = false
+        private var undrawn = false
+        private var ended = false
+
+        @Volatile
+        var frame = connection.kernel.claim(this)
+            private set
+
+        fun ask() {
+            synchronized(this) {
+                asked = true
+                if (busy || undrawn || ended) return
+                busy = true
+            }
+            FRAMES.execute(this)
+        }
+
+        fun drawing(): TerminalFrame? {
+            val next: Boolean
+            val drawn = synchronized(this) {
+                undrawn = false
+                next = asked && !busy
+                if (next) busy = true
+                frame
+            }
+            if (next) FRAMES.execute(this)
+            return drawn
+        }
+
+        fun end() {
+            synchronized(this) { ended = true }
+            connection.kernel.release(this)
+        }
+
+        override fun run() {
+            var again = true
+            while (again) {
+                synchronized(this) { asked = false }
+                val read = connection.kernel.frame(this, holding = epaper)
+                val fresh = synchronized(this) {
+                    if (ended) return
+                    val fresh = read !== frame
+                    if (fresh) {
+                        frame = read
+                        undrawn = read != null
+                    }
+                    again = !fresh && asked
+                    busy = again
+                    fresh
+                }
+                connection.kernel.clipboard(this)?.let { post { clipboard(it) } }
+                if (fresh) postInvalidateOnAnimation()
+            }
+        }
     }
 
     private var paper: PaperInk? = null
@@ -99,7 +175,7 @@ class TerminalView(
                 return
             }
             flushedAt = SystemClock.uptimeMillis()
-            postInvalidateOnAnimation()
+            changed()
         }
     }
 
@@ -119,7 +195,7 @@ class TerminalView(
             override fun onDown(event: MotionEvent) = true
 
             override fun onSingleTapUp(event: MotionEvent): Boolean {
-                val frame = connection.kernel.frame()
+                val frame = shown
                 val column = (event.x / cellWidth).toInt()
                 val row = ((event.y + (frame?.let(::top) ?: 0)) / cellHeight).toInt()
                 if (frame?.mouseTracking == true && event.metaState and KeyEvent.META_SHIFT_ON == 0) {
@@ -137,7 +213,7 @@ class TerminalView(
             }
 
             override fun onLongPress(event: MotionEvent) {
-                val frame = connection.kernel.frame() ?: return
+                val frame = shown ?: return
                 if (frame.mouseTracking && event.metaState and KeyEvent.META_SHIFT_ON == 0) {
                     mouse(0, event, 2)
                     mouse(1, event, 2)
@@ -150,29 +226,29 @@ class TerminalView(
                 )
                 selecting = true
                 showSelection()
-                invalidate()
+                changed()
             }
 
             override fun onScroll(first: MotionEvent?, event: MotionEvent, dx: Float, dy: Float): Boolean {
                 if (selecting) {
-                    val frame = connection.kernel.frame() ?: return true
+                    val frame = shown ?: return true
                     connection.kernel.select(
                         (event.x / cellWidth).toInt(),
                         ((event.y + top(frame)) / cellHeight).toInt(),
                         word = false
                     )
-                    invalidate()
+                    changed()
                     return true
                 }
                 scrolled += dy
                 val rows = (scrolled / cellHeight).toInt()
                 if (rows != 0) {
                     scrolled -= rows * cellHeight
-                    val frame = connection.kernel.frame()
+                    val frame = shown
                     if (frame?.mouseTracking == true && event.metaState and KeyEvent.META_SHIFT_ON == 0) {
                         repeat(kotlin.math.abs(rows).coerceAtMost(32)) { mouse(0, event, if (rows < 0) 4 else 5) }
                     } else if (connection.kernel.scroll(rows)) {
-                        invalidate()
+                        changed()
                     }
                 }
                 return true
@@ -187,7 +263,11 @@ class TerminalView(
         defaultFocusHighlightEnabled = false
         isClickable = true
         connection.onChange = {
-            if (frameQueued.compareAndSet(false, true) && !post(frameUpdate)) frameQueued.set(false)
+            if (!epaper) {
+                changed()
+            } else if (frameQueued.compareAndSet(false, true) && !post(frameUpdate)) {
+                frameQueued.set(false)
+            }
         }
         text.letterSpacing = (cellWidth - text.measureText("M")) / text.textSize
         scope.launch {
@@ -196,6 +276,7 @@ class TerminalView(
     }
 
     fun showKeyboard() {
+        if (connection.showsKeptScreen.value) return
         connection.act()
         requestFocus()
         context.getSystemService(InputMethodManager::class.java)?.showSoftInput(this, 0)
@@ -211,6 +292,8 @@ class TerminalView(
         cellHeight = ceil(text.fontMetrics.descent - text.fontMetrics.ascent).toInt()
         baseline = -text.fontMetrics.ascent
         text.letterSpacing = (cellWidth - text.measureText("M")) / text.textSize
+        backgrounds.forget()
+        texts.forget()
         onSizeChanged(width, height, width, height)
         invalidate()
     }
@@ -219,9 +302,11 @@ class TerminalView(
         val onPaper = epaper && next == TerminalLook.LIGHT
         if (onPaper != (paper != null)) {
             paper = if (onPaper) PaperInk() else null
+            backgrounds.forget()
+            texts.forget()
             invalidate()
         }
-        if (connection.kernel.look(next)) invalidate()
+        if (connection.kernel.look(next)) changed()
     }
 
     fun paste(content: String, enter: Boolean = false): Boolean {
@@ -237,7 +322,7 @@ class TerminalView(
     }
 
     private fun take(clip: ClipData) {
-        if (clip.itemCount == 0) return
+        if (clip.itemCount == 0 || connection.showsKeptScreen.value) return
         val files = (0 until clip.itemCount).mapNotNull { index ->
             clip.getItemAt(index).uri?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
         }
@@ -264,8 +349,7 @@ class TerminalView(
         return true
     }
 
-    private fun clipboard() {
-        val content = connection.kernel.clipboard() ?: return
+    private fun clipboard(content: ByteArray) {
         val kind = content[0].toInt() and 7
         if (kind != 0) clipboardWrites.trySend(content)
         if (content[0].toInt() and 8 != 0) connection.clipboardReader()?.let(onClipboardRead)
@@ -309,15 +393,25 @@ class TerminalView(
     fun selectAll() {
         connection.kernel.select(-1, -1, word = true)
         showSelection()
-        invalidate()
+        changed()
     }
 
     fun endSelection() {
         selection?.finish()
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        reading = Reading().also(Reading::ask)
+    }
+
     override fun onDetachedFromWindow() {
         endSelection()
+        removeCallbacks(animate)
+        reading?.end()
+        reading = null
+        backgrounds.discard()
+        texts.discard()
         super.onDetachedFromWindow()
     }
 
@@ -348,7 +442,7 @@ class TerminalView(
                     selection = null
                     selecting = false
                     connection.kernel.clearSelection()
-                    invalidate()
+                    changed()
                     onSelectionChanged(false)
                 }
             },
@@ -384,7 +478,7 @@ class TerminalView(
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_UP) selecting = false
-        val frame = connection.kernel.frame()
+        val frame = shown
         if (event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE &&
             frame?.mouseTracking == true && event.metaState and KeyEvent.META_SHIFT_ON == 0
         ) {
@@ -409,7 +503,7 @@ class TerminalView(
 
     private fun mouse(action: Int, event: MotionEvent, button: Int) {
         typedAt = SystemClock.uptimeMillis()
-        val frame = connection.kernel.frame() ?: return
+        val frame = shown ?: return
         val modifiers = (if (event.metaState and KeyEvent.META_SHIFT_ON != 0) TerminalKernel.Modifier.SHIFT else 0) or
             (if (event.metaState and KeyEvent.META_CTRL_ON != 0) TerminalKernel.Modifier.CONTROL else 0) or
             (if (event.metaState and KeyEvent.META_ALT_ON != 0) TerminalKernel.Modifier.ALT else 0)
@@ -422,11 +516,11 @@ class TerminalView(
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.actionMasked != MotionEvent.ACTION_SCROLL) return super.onGenericMotionEvent(event)
         val rows = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
-        val frame = connection.kernel.frame() ?: return false
+        val frame = shown ?: return false
         if (frame.mouseTracking) {
             repeat(kotlin.math.abs(rows).toInt().coerceIn(1, 32)) { mouse(0, event, if (rows > 0) 4 else 5) }
         } else if (connection.kernel.scroll((-rows * 3).toInt())) {
-            invalidate()
+            changed()
         }
         return true
     }
@@ -437,23 +531,28 @@ class TerminalView(
     }
 
     override fun onDraw(canvas: Canvas) {
-        val frame = connection.kernel.frame(holding = epaper) ?: return
+        val frame = reading?.drawing() ?: return
         canvas.drawColor(if (paper != null) PaperInk.PAPER else frame.background)
-        val images = connection.kernel.images()
         canvas.withTranslation(0f, -top(frame).toFloat()) {
-            fun pictures(layer: Int) {
-                images.filter { it.layer == layer }.forEach {
-                    drawBitmap(it.bitmap, it.source, it.destination(cellWidth, cellHeight), null)
-                }
-            }
-            pictures(0)
-            for (row in 0 until frame.rows) drawBackgrounds(this, frame, row)
-            pictures(1)
-            for (row in 0 until frame.rows) drawText(this, frame, row)
-            pictures(2)
+            pictures(this, frame, 0)
+            backgrounds.draw(this, frame, cellWidth, cellHeight)
+            pictures(this, frame, 1)
+            texts.draw(this, frame, cellWidth, cellHeight)
+            pictures(this, frame, 2)
             drawCursor(this, frame)
         }
-        if (!epaper) connection.kernel.animationDelay?.let { postInvalidateDelayed(it.coerceAtLeast(8)) }
+        if (!epaper) {
+            removeCallbacks(animate)
+            connection.kernel.animationDelay?.let { postDelayed(animate, it.coerceAtLeast(8)) }
+        }
+    }
+
+    private fun pictures(canvas: Canvas, frame: TerminalFrame, layer: Int) {
+        for (image in frame.images) {
+            if (image.layer != layer) continue
+            image.place(picture, cellWidth, cellHeight)
+            canvas.drawBitmap(image.bitmap, image.source, picture, null)
+        }
     }
 
     private fun top(frame: TerminalFrame): Int {
@@ -463,8 +562,7 @@ class TerminalView(
         return min(hidden, max(0, cursorTop + cellHeight - height))
     }
 
-    private fun drawBackgrounds(canvas: Canvas, frame: TerminalFrame, row: Int) {
-        val y = row * cellHeight
+    private fun drawBackgrounds(canvas: Canvas, frame: TerminalFrame, row: Int, y: Float) {
         var column = 0
         while (column < frame.cols) {
             val color = background(frame, column, row)
@@ -472,21 +570,15 @@ class TerminalView(
             while (end < frame.cols && background(frame, end, row) == color) end++
             if (color != 0) {
                 fill.color = color
-                canvas.drawRect(
-                    (column * cellWidth).toFloat(),
-                    y.toFloat(),
-                    (end * cellWidth).toFloat(),
-                    (y + cellHeight).toFloat(),
-                    fill
-                )
+                canvas.drawRect((column * cellWidth).toFloat(), y, (end * cellWidth).toFloat(), y + cellHeight, fill)
             }
 
             column = end
         }
     }
 
-    private fun drawText(canvas: Canvas, frame: TerminalFrame, row: Int) {
-        val y = row * cellHeight + baseline
+    private fun drawText(canvas: Canvas, frame: TerminalFrame, row: Int, top: Float) {
+        val y = top + baseline
         var column = 0
         while (column < frame.cols) {
             val width = frame.width(column, row)
@@ -515,7 +607,7 @@ class TerminalView(
             val span = ((end - column) * cellWidth).toFloat()
             val left = if (width == 1) x else x + max(0f, (span - text.measureText(run, 0, run.length)) / 2)
             canvas.drawText(run, 0, run.length, left, y, text)
-            decorate(canvas, style, x, span, row * cellHeight.toFloat())
+            decorate(canvas, style, x, span, top)
             column = end
         }
     }
@@ -692,8 +784,52 @@ class TerminalView(
         }
     }
 
+    // A canvas that is not hardware accelerated cannot replay the records of the rows, so it draws every row.
+    private class RowNodes(private val name: String, private val row: (Canvas, TerminalFrame, Int, Float) -> Unit) {
+        private var nodes = arrayOfNulls<RenderNode>(0)
+        private var versions = LongArray(0)
+
+        fun draw(canvas: Canvas, frame: TerminalFrame, cellWidth: Int, cellHeight: Int) {
+            if (!canvas.isHardwareAccelerated) {
+                for (at in 0 until frame.rows) row(canvas, frame, at, (at * cellHeight).toFloat())
+                return
+            }
+            if (nodes.size != frame.rows) {
+                discard()
+                nodes = arrayOfNulls(frame.rows)
+                versions = LongArray(frame.rows)
+            }
+            for (at in 0 until frame.rows) {
+                val node = nodes[at] ?: RenderNode(name).also {
+                    it.setClipToBounds(false)
+                    nodes[at] = it
+                }
+                // The system drops the records of a window that it hides, and those rows record again.
+                if (versions[at] != frame.version(at) || !node.hasDisplayList()) {
+                    node.setPosition(0, at * cellHeight, frame.cols * cellWidth, (at + 1) * cellHeight)
+                    val recording = node.beginRecording()
+                    try {
+                        row(recording, frame, at, 0f)
+                    } finally {
+                        node.endRecording()
+                    }
+                    versions[at] = frame.version(at)
+                }
+                canvas.drawRenderNode(node)
+            }
+        }
+
+        fun forget() = versions.fill(0)
+
+        fun discard() {
+            nodes.forEach { it?.discardDisplayList() }
+            forget()
+        }
+    }
+
     companion object {
         const val MINIMUM_ROWS = 10
+        private val FRAMES = Executors.newSingleThreadExecutor { Thread(it, "Kodosi terminal frames") }
 
         private const val ECHO_MILLIS = 300L
         private const val OUTPUT_MILLIS = 333L

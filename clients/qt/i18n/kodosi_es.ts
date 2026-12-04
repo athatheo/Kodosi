@@ -583,6 +583,10 @@
         <translation>Pegar</translation>
     </message>
     <message>
+        <source>Save to My notes</source>
+        <translation>Guardar en Mis notas</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
@@ -728,6 +732,10 @@
         <translation>Preguntar a %1 sobre esto</translation>
     </message>
     <message>
+        <source>Computer</source>
+        <translation>Ordenador</translation>
+    </message>
+    <message>
         <source>Side by side</source>
         <translation>En paralelo</translation>
     </message>
@@ -750,6 +758,18 @@
     <message>
         <source>Missing</source>
         <translation>No encontrado</translation>
+    </message>
+    <message>
+        <source>The canvas shows nothing.</source>
+        <translation>El lienzo no muestra nada.</translation>
+    </message>
+    <message>
+        <source>%1 is offline</source>
+        <translation>%1 está sin conexión</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Conectando</translation>
     </message>
     <message>
         <source>Save a copy</source>
@@ -1960,6 +1980,34 @@
         <translation>Editar</translation>
     </message>
     <message>
+        <source>Dosi reads these lines in every conversation, on all your computers.</source>
+        <translation>Dosi lee estas líneas en cada conversación, en todos tus ordenadores.</translation>
+    </message>
+    <message>
+        <source>Memory</source>
+        <translation>Memoria</translation>
+    </message>
+    <message>
+        <source>Dosi keeps nothing about you yet.</source>
+        <translation>Dosi aún no guarda nada sobre ti.</translation>
+    </message>
+    <message>
+        <source>Limit</source>
+        <translation>Límite</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>A limit for Dosi, in your own words</source>
+        <translation>Un límite para Dosi, con tus propias palabras</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Añadir</translation>
+    </message>
+    <message>
         <source>Dosi&apos;s folder</source>
         <translation>Carpeta de Dosi</translation>
     </message>
@@ -1998,31 +2046,6 @@
     <message>
         <source>Dosi uses all its agent&apos;s tools without asking.</source>
         <translation>Dosi usa todas las herramientas de su agente sin preguntar.</translation>
-    </message>
-</context>
-<context>
-    <name>DosiShelf</name>
-    <message>
-        <source>New session</source>
-        <translation>Nueva sesión</translation>
-    </message>
-    <message>
-        <source>New project</source>
-        <translation>Nuevo proyecto</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more projects</source>
-        <translation>
-            <numerusform>%n proyecto más</numerusform>
-            <numerusform>%n proyectos más</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more sessions</source>
-        <translation>
-            <numerusform>%n sesión más</numerusform>
-            <numerusform>%n sesiones más</numerusform>
-        </translation>
     </message>
 </context>
 <context>
@@ -2081,6 +2104,10 @@
     <message>
         <source>Stopped</source>
         <translation>Detenido</translation>
+    </message>
+    <message>
+        <source>Fresh start</source>
+        <translation>Nuevo comienzo</translation>
     </message>
     <message>
         <source>Dosi needs you to sign in</source>
@@ -2432,6 +2459,38 @@
     <message>
         <source>asking a helper about %1</source>
         <translation>preguntando a un ayudante sobre %1</translation>
+    </message>
+    <message>
+        <source>remembered</source>
+        <translation>memorizó</translation>
+    </message>
+    <message>
+        <source>remembered: %1</source>
+        <translation>memorizó: %1</translation>
+    </message>
+    <message>
+        <source>remembering</source>
+        <translation>memorizando</translation>
+    </message>
+    <message>
+        <source>remembering: %1</source>
+        <translation>memorizando: %1</translation>
+    </message>
+    <message>
+        <source>forgot</source>
+        <translation>olvidó</translation>
+    </message>
+    <message>
+        <source>forgot: %1</source>
+        <translation>olvidó: %1</translation>
+    </message>
+    <message>
+        <source>forgetting</source>
+        <translation>olvidando</translation>
+    </message>
+    <message>
+        <source>forgetting: %1</source>
+        <translation>olvidando: %1</translation>
     </message>
     <message>
         <source>used</source>
@@ -4677,6 +4736,22 @@
     <message>
         <source>Mark as unread</source>
         <translation>Marcar como no leído</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Atrás</translation>
+    </message>
+    <message>
+        <source>Hide canvas</source>
+        <translation>Ocultar lienzo</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>Lienzo</translation>
+    </message>
+    <message>
+        <source>Something new</source>
+        <translation>Algo nuevo</translation>
     </message>
     <message>
         <source>%1 on %2</source>

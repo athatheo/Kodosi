@@ -302,8 +302,8 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
   les vues modifiables ; clic simple ailleurs ; toucher sur iPhone). Les liens internes vers des
   diapositives ou des cellules y mènent directement.
 - Sélectionnez du texte sur une page ou dans un document, puis cliquez sur **Poser une question**
-  pour envoyer directement le nom du fichier et l'extrait sélectionné dans le terminal afin d'y taper
-  votre question.
+  pour envoyer directement le nom du fichier et l'extrait sélectionné dans le terminal, ou dans
+  votre prochain message en vue Chat, afin d'y taper votre question.
 - Faites un clic droit sur l'onglet d'un fichier (ou un appui long sur mobile) pour enregistrer une
   copie, retirer ce fichier ou tous les fichiers du canvas, ou déplacer le fichier vers la corbeille
   de l'ordinateur hôte.
@@ -313,6 +313,9 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
 - Cliquez et saisissez du texte dans le navigateur partagé comme dans un navigateur ordinaire.
   L'agent voit les mêmes pages et connexions, et la sortie de sa prochaine commande de
   navigateur lui indique que vous avez utilisé le navigateur.
+- Faites un clic droit sur un texte sélectionné dans le navigateur partagé (ou un appui long sur
+  mobile) et choisissez **Enregistrer dans Mes notes** pour l'ajouter à la fin de la page du jour
+  dans Mes notes.
 - Après 10 minutes d'inactivité, le navigateur se met en veille et rouvre sa dernière page dès que
   vous ou l'agent le réutilisez. La toute première fois que vous ouvrez un navigateur partagé sur un
   ordinateur, Kodosi télécharge automatiquement Kodosi Browser, ce qui prend un moment.
@@ -394,6 +397,29 @@ celui qui a répondu en dernier). Les messages envoyés à un ordinateur hors li
 d'attente jusqu'à sa reconnexion, et vous pouvez annuler un message en attente avec **Ne pas
 envoyer**.
 
+Dosi a son propre canvas, le même que celui d'une session. Lorsque Dosi y affiche un fichier, une
+page, un site web ou un écran, l'étape correspondante de sa réponse l'indique : cliquez sur l'étape
+pour l'ouvrir. Le bouton **Canvas** en haut du panneau de Dosi ouvre et masque le canvas, et un
+point sur le bouton signale une nouveauté. Si Dosi fonctionne sur plusieurs de vos ordinateurs,
+choisissez l'ordinateur en haut du canvas. Sur iPhone, iPad et Android, le bouton du canvas se
+trouve en haut de la page de Dosi, et un bandeau vous indique ce que Dosi vient d'afficher.
+**Demander à Dosi à ce sujet** ajoute ce que vous regardez à votre prochain message à Dosi. Le
+canvas de Dosi n'est visible que par vous.
+
+Dosi retient ce qui compte à votre sujet : qui vous êtes, comment vous aimez que les choses soient
+faites et où elles se trouvent. Donnez-lui une limite avec vos propres mots, par exemple « ne ferme
+jamais mes sessions sans demander », et Dosi la garde dans chaque conversation. **Réglages › Dosi**
+sur votre ordinateur affiche chaque ligne sous **Mémoire**. Vous pouvez y retirer n'importe quelle
+ligne ou ajouter vous-même une limite. Vous seul retirez une limite. Les lignes arrivent sur tous
+vos ordinateurs, chiffrées de sorte que seuls vos appareils les lisent. Après quelques heures de
+silence, Dosi repart de zéro : il garde sa mémoire et les derniers messages, et il cherche dans la
+conversation précédente quand vous l'interrogez à son sujet. Un petit repère **Nouveau départ** en
+indique l'endroit.
+
+Dosi est livré avec des skills pour les tâches courantes. Demandez-lui un briefing du matin, un
+récapitulatif de la journée ou un bilan de ce qu'a fait une session, ou dites-lui de confier du
+travail à un agent ou de ranger vos sessions.
+
 Sur iPhone, iPad et Android, touchez le micro à côté du champ de message de Dosi pour parler avec
 Dosi : vous parlez en anglais et Dosi répond à voix haute. Il répond quand vous avez fini votre
 pensée, et vous pouvez parler par-dessus sa voix pour l'arrêter. La conversation continue écran
@@ -409,6 +435,18 @@ réentendre sa réponse et « goodbye » pour terminer la conversation. La conve
 quand vous touchez la touche d'arrêt, quand vous ouvrez une autre page de Kodosi, quand vos
 écouteurs se déconnectent ou quand personne ne parle pendant quelques minutes. La parole devient du
 texte sur votre appareil et la voix de Dosi y est produite : aucun son ne le quitte.
+
+Sur un Mac, Dosi peut écouter un appel et le transcrire. Cliquez sur le bouton d'écoute en haut du
+panneau de Dosi, choisissez l'app de l'appel (les apps qui jouent du son maintenant viennent en
+premier) ou **Tout le son de ce Mac**, et cochez que tout le monde dans l'appel le sait. La première
+fois, Kodosi télécharge les modèles vocaux. La transcription grandit sur le canvas de Dosi pendant
+l'appel, avec **Vous** pour vos paroles et **Intervenant 1**, **Intervenant 2** pour les autres. Une
+barre au-dessus du champ de message de Dosi montre la durée et un bouton **Arrêter**. Quand vous
+arrêtez, Dosi rédige les notes de l'appel, avec les décisions prises et ce qu'il reste à faire, sauf
+si vous avez désactivé **Rédiger des notes à la fin de l’appel**. Dosi arrête aussi d'écouter quand
+votre Mac se met en veille ou quand vous quittez Kodosi. macOS demande une fois le micro et le son
+des autres apps, que Réglages Système affiche sous **Enregistrement des sons du système
+uniquement**. Le son ne quitte jamais votre Mac, et rien n'en est gardé.
 
 La ligne d'état à côté du visage de Dosi indique s'il travaille, s'il a répondu ou s'il attend une
 réponse. Si aucun agent n'est encore installé sur cet ordinateur, elle affiche **Configurer Dosi** et

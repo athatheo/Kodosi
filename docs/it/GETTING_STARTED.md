@@ -292,8 +292,8 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
   normale altrove; tocco su iPhone). I link interni verso slide o celle portano direttamente alla
   destinazione.
 - Evidenzia del testo in una pagina o in un documento e fai clic su **Fai una domanda su questo**
-  per inviare subito nel terminale il nome del file e il testo selezionato, così da scrivere la tua
-  domanda.
+  per inviare subito nel terminale, o nel tuo prossimo messaggio nella vista Chat, il nome del
+  file e il testo selezionato, così da scrivere la tua domanda.
 - Fai clic destro sulla scheda di un file (o tieni premuto su dispositivo mobile) per salvare una
   copia, rimuovere quel file o tutti i file dal canvas, oppure spostare il file nel Cestino del
   computer host.
@@ -303,6 +303,9 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
 - Fai clic e digita nel browser condiviso esattamente come in un browser normale. L'agente vede le
   stesse pagine e gli stessi accessi, e l'output del suo successivo comando del browser gli dice che
   hai usato il browser.
+- Fai clic destro su un testo selezionato nel browser condiviso (o tieni premuto su dispositivo
+  mobile) e scegli **Salva nelle mie note** per aggiungerlo alla fine della pagina di oggi in Le mie
+  note.
 - Dopo 10 minuti di inattività il browser entra in sospensione e riapre l'ultima pagina quando tu o
   l'agente lo usate di nuovo. La prima volta che apri un browser condiviso su un computer, Kodosi
   scarica automaticamente Kodosi Browser, quindi ci vuole qualche istante.
@@ -381,6 +384,27 @@ scegliere a quale computer inviare il messaggio proprio sopra il campo di testo 
 predefinita viene selezionato l'ultimo che ha risposto). I messaggi diretti a un computer offline
 restano in coda finché non torna online, e puoi annullare un messaggio in coda con **Non inviare**.
 
+Dosi ha un canvas tutto suo, lo stesso che ha una sessione. Quando Dosi mostra lì un file, una
+pagina, un sito web o uno schermo, il passaggio corrispondente della sua risposta lo indica: fai
+clic sul passaggio per aprirlo. Il pulsante **Canvas** in alto nel pannello di Dosi apre e nasconde
+il canvas, e un pallino sul pulsante segnala una novità. Se Dosi è attivo su più dei tuoi computer,
+scegli il computer in alto nel canvas. Su iPhone, iPad e Android il pulsante del canvas si trova in
+alto nella pagina di Dosi, e un banner ti dice cosa ha appena mostrato Dosi. **Chiedi a Dosi**
+inserisce ciò che stai guardando nel tuo prossimo messaggio a Dosi. Solo tu vedi il canvas di Dosi.
+
+Dosi ricorda ciò che conta di te: chi sei, come ti piace che si facciano le cose e dove si trovano.
+Digli un limite con parole tue, come «non chiudere mai le mie sessioni senza chiedere», e Dosi lo
+rispetta in ogni conversazione. **Impostazioni › Dosi** sul tuo computer mostra ogni riga sotto
+**Memoria**. Lì puoi rimuovere qualsiasi riga o aggiungere tu un limite. Solo tu rimuovi un limite.
+Le righe arrivano su tutti i tuoi computer, cifrate in modo che solo i tuoi dispositivi le leggano.
+Dopo qualche ora di silenzio, Dosi ricomincia da zero: conserva la sua memoria e gli ultimi
+messaggi, e cerca nella conversazione precedente quando gli chiedi qualcosa al riguardo. Un piccolo
+segno **Nuovo inizio** indica il punto.
+
+Dosi include skill per i compiti più comuni. Chiedigli un briefing del mattino, un riepilogo della
+giornata o una revisione di ciò che ha fatto una sessione, oppure digli di affidare del lavoro a un
+agente o di mettere in ordine le tue sessioni.
+
 Su iPhone, iPad e Android, tocca il microfono accanto al campo dei messaggi di Dosi per parlare con
 Dosi: tu parli in inglese e Dosi risponde ad alta voce. Risponde quando hai finito il pensiero, e
 puoi parlare sopra la sua voce per fermarlo. La conversazione continua a schermo spento e mentre usi
@@ -395,6 +419,18 @@ per riascoltare la risposta e «goodbye» per terminare la conversazione. La con
 anche quando tocchi il tasto di arresto, quando passi a un'altra pagina di Kodosi, quando le cuffie
 si scollegano o quando nessuno parla per qualche minuto. Il parlato diventa testo sul tuo
 dispositivo e la voce di Dosi viene generata lì, quindi nessun audio lo lascia.
+
+Su un Mac, Dosi può ascoltare una chiamata e trascriverla. Fai clic sul pulsante di ascolto in alto
+nel pannello di Dosi, scegli l'app della chiamata (le app che riproducono audio ora sono in cima) o
+**Tutto l’audio di questo Mac**, e spunta che tutti nella chiamata lo sanno. La prima volta, Kodosi
+scarica i modelli vocali. La trascrizione cresce sul canvas di Dosi durante la chiamata, con **Tu**
+per le tue parole e **Persona 1**, **Persona 2** per gli altri. Una barra sopra il campo dei
+messaggi di Dosi mostra il tempo e un pulsante **Interrompi**. Quando interrompi, Dosi scrive le
+note della chiamata, con le decisioni prese e quello che resta da fare, a meno che tu non abbia
+disattivato **Scrivi le note alla fine della chiamata**. Dosi smette di ascoltare anche quando il
+Mac va in stop o quando esci da Kodosi. macOS chiede una volta il microfono e l'audio delle altre
+app, che Impostazioni di Sistema elenca alla voce **Solo registrazione audio di sistema**. L'audio
+non lascia mai il tuo Mac e non ne viene conservato nulla.
 
 La riga di stato accanto al volto di Dosi indica quando sta lavorando, quando ha risposto o quando
 attende una tua risposta. Se su quel computer non è ancora installato alcun agente, mostra

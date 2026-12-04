@@ -111,6 +111,16 @@ public enum DosiWords {
             doing: Phrase(alone: String(localized: "asking a helper", bundle: .module)) { String(localized: "asking a helper about \($0)", bundle: .module) },
             symbol: .agents,
         ),
+        .remember: Deed(
+            done: Phrase(alone: String(localized: "remembered", bundle: .module)) { String(localized: "remembered: \($0)", bundle: .module) },
+            doing: Phrase(alone: String(localized: "remembering", bundle: .module)) { String(localized: "remembering: \($0)", bundle: .module) },
+            symbol: .pin,
+        ),
+        .forget: Deed(
+            done: Phrase(alone: String(localized: "forgot", bundle: .module)) { String(localized: "forgot: \($0)", bundle: .module) },
+            doing: Phrase(alone: String(localized: "forgetting", bundle: .module)) { String(localized: "forgetting: \($0)", bundle: .module) },
+            symbol: .pin,
+        ),
         .other: other,
     ]
 

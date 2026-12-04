@@ -320,6 +320,7 @@
     <string name="queued_message">正在等待其电脑</string>
     <string name="your_answer">你的回答</string>
     <string name="thinking">思考中</string>
+    <string name="dosi_fresh_start">重新开始</string>
     <string name="canvas">画布</string>
     <string name="files">文件</string>
     <string name="browser">浏览器</string>
@@ -327,6 +328,7 @@
     <string name="canvas_empty">画布上暂无内容</string>
     <string name="save_copy">保存副本…</string>
     <string name="ask_about_this">就此提问</string>
+    <string name="save_to_my_notes">保存到我的笔记</string>
     <string name="remove_from_canvas">从画布移除</string>
     <string name="remove_all_from_canvas">全部从画布移除</string>
     <string name="move_to_trash">移到回收站</string>

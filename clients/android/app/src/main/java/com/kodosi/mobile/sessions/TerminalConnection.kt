@@ -53,6 +53,11 @@ class TerminalConnection(
     val state: StateFlow<State>
         field = MutableStateFlow<State>(State.Connecting)
 
+    // The screen is of a stream that ended, so what the person sees can differ from what the session asks now: nothing
+    // goes to the session until the terminal is live again.
+    val showsKeptScreen: StateFlow<Boolean>
+        field = MutableStateFlow(false)
+
     @Volatile
     var onChange: () -> Unit = {}
 
@@ -61,6 +66,10 @@ class TerminalConnection(
 
     @Volatile
     private var incarnation = ""
+    private var owner: String? = null
+
+    @Volatile
+    private var holdsScreen = false
     private var opening: Job? = null
     private var restored = false
     private var focus: String? = null
@@ -100,6 +109,7 @@ class TerminalConnection(
         if (current != null && session.incarnationId != incarnation) {
             leave(current)
         }
+        if (!keepsScreenOf(session)) dropScreen()
         if (link == null && shown && session.isConnected) connect(session)
         if (shown && acceptsFocus && session.canControl && restored && focus == null && !focused) requestFocus()
     }
@@ -124,7 +134,9 @@ class TerminalConnection(
     fun send(bytes: ByteArray): Boolean {
         val current = link ?: return false
         val status = state.value
-        if (bytes.isEmpty() || (status != State.Connecting && status != State.Rendered) || !shown || !current.active) {
+        if (bytes.isEmpty() || (status != State.Connecting && status != State.Rendered) || !shown || !current.active ||
+            showsKeptScreen.value
+        ) {
             return false
         }
         if (input.trySend(Input(bytes, current, incarnation)).isFailure) {
@@ -156,11 +168,30 @@ class TerminalConnection(
         refresh()
     }
 
+    fun keepsScreenOf(session: RuntimeSession): Boolean = holdsScreen &&
+        session.status != RuntimeSession.Status.CLOSING &&
+        session.incarnationId == incarnation &&
+        session.ownerUserId == owner
+
+    fun park() {
+        show(false)
+        link?.let(::leave)
+        onChange = {}
+        acted = true
+        state.value = State.Connecting
+    }
+
     fun close() {
         show(false)
         link?.let(::leave)
         input.close()
         kernel.close()
+        dropScreen()
+    }
+
+    private fun dropScreen() {
+        holdsScreen = false
+        showsKeptScreen.value = false
     }
 
     private fun open() {
@@ -177,6 +208,7 @@ class TerminalConnection(
         val next = Link(UuidV7.generate(), TerminalLink.nextGeneration())
         link = next
         incarnation = session.incarnationId
+        owner = session.ownerUserId
         restored = false
         focused = false
         focus = null
@@ -208,6 +240,7 @@ class TerminalConnection(
         if (link === current) link = null
         restored = false
         resizing?.cancel()
+        showsKeptScreen.value = holdsScreen
     }
 
     private fun fail(failed: Link, message: String) {
@@ -298,7 +331,8 @@ class TerminalConnection(
         when (type) {
             "term.closed" -> {
                 leave(current)
-                state.value = State.Closed(fields.string("reason"))
+                // The app's streams end in the background, and such a terminal connects again when it shows.
+                state.value = if (shown) State.Closed(fields.string("reason")) else State.Connecting
             }
 
             "term.focusApplied", "term.focusRejected" -> {
@@ -330,6 +364,7 @@ class TerminalConnection(
         private fun render() {
             if (link !== this || !active || !checkpointInstalled || !connected) return
             restored = true
+            showsKeptScreen.value = false
             ready.complete(true)
             state.value = State.Rendered
             refresh()
@@ -341,6 +376,7 @@ class TerminalConnection(
                 changed()
             } else {
                 active = false
+                holdsScreen = false
                 scope.launch { fail(this@Link, words.fellBehind) }
             }
         }
@@ -383,6 +419,7 @@ class TerminalConnection(
             if (kernel.install(snapshot, nextSequence, rows, cols, console) != TerminalKernel.OK) {
                 return Ffi.CHECKPOINT_REJECTED
             }
+            holdsScreen = true
             changed()
             scope.launch {
                 checkpointInstalled = true

@@ -28,12 +28,12 @@ class DosiModel final : public QObject {
     Q_PROPERTY(QString liveTurn READ liveTurn NOTIFY changed FINAL)
     Q_PROPERTY(bool pending READ pending NOTIFY changed FINAL)
     Q_PROPERTY(QVariantList rows READ rows NOTIFY changed FINAL)
-    Q_PROPERTY(QVariantMap reading READ reading NOTIFY changed FINAL)
     Q_PROPERTY(QVariantMap terminalQuestions READ terminalQuestions NOTIFY changed FINAL)
     Q_PROPERTY(QVariantMap touches READ touches NOTIFY touchesChanged FINAL)
     Q_PROPERTY(QVariantMap details READ details NOTIFY changed FINAL)
     Q_PROPERTY(QVariantMap instructions READ instructions NOTIFY instructionsChanged FINAL)
     Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged FINAL)
+    Q_PROPERTY(QVariantMap canvas READ canvas NOTIFY canvasChanged FINAL)
 
 public:
     DosiModel(Workspace& workspace, SessionCatalogModel& sessions);
@@ -49,13 +49,13 @@ public:
     QString liveTurn() const;
     bool pending() const;
     QVariantList rows() const { return m_rows; }
-    QVariantMap reading() const;
     QVariantMap terminalQuestions() const { return m_terminalQuestions; }
     QVariantMap touches() const { return m_touches; }
     QVariantMap details() const;
     QVariantMap instructions() const { return m_instructions; }
     QString draft() const { return m_draft; }
     void setDraft(const QString& draft);
+    QVariantMap canvas() const;
 
     Q_INVOKABLE void send(const QString& text = {});
     Q_INVOKABLE void stop();
@@ -67,8 +67,12 @@ public:
     Q_INVOKABLE void loadInstructions();
     Q_INVOKABLE void saveInstructions(const QString& text);
     Q_INVOKABLE void resetInstructions();
+    Q_INVOKABLE void rememberLimit(const QString& text);
+    Q_INVOKABLE void forget(const QString& line);
     Q_INVOKABLE void loadEarlier();
     Q_INVOKABLE void open(const QString& place, const QString& value);
+    Q_INVOKABLE void show(const QString& place, const QString& value, const QString& computer);
+    Q_INVOKABLE void ask(const QString& words);
     Q_INVOKABLE static QString moodLabel(const QString& name);
     QVariantList buildRows(const QDateTime& now) const;
 
@@ -77,6 +81,8 @@ signals:
     void touchesChanged();
     void instructionsChanged();
     void draftChanged();
+    void canvasChanged();
+    void asked();
     void saved();
 
 private:

@@ -5,6 +5,7 @@ import Observation
 @Observable
 public final class DosiStore {
     public private(set) var snapshot: DosiSnapshot?
+    public private(set) var canvases: [RuntimeSession] = []
     public private(set) var items: [DosiItem] = []
     public private(set) var earlier = false
     public private(set) var loadingEarlier = false
@@ -63,6 +64,7 @@ public final class DosiStore {
 
     public func reset() {
         snapshot = nil
+        canvases = []
         items = []
         earlier = false
         loadingEarlier = false
@@ -79,8 +81,23 @@ public final class DosiStore {
         switch event.type {
         case "dosi.snapshot": try apply(event.value("dosi"))
         case "dosi.item": try upsert(event.value("item"))
+        case "dosi.canvases": canvases = try event.value("canvases")
         default: break
         }
+    }
+
+    public func canvas(on device: String?) -> RuntimeSession? {
+        device.flatMap { device in canvases.first { $0.hostDeviceId == device } }
+    }
+
+    public func canvas(showing tool: DosiTool, on computer: String?) -> RuntimeSession? {
+        let there = canvases.filter { $0.otherComputer == computer }
+        return there.first { $0.canvas?.shown(by: tool) != nil } ?? there.first
+    }
+
+    public func ask(about words: String) {
+        let written = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft = written.isEmpty ? words : written + "\n" + words
     }
 
     public func question(forTerminal session: RuntimeSession) -> (DosiItem, DosiQuestion)? {
@@ -155,6 +172,43 @@ public final class DosiStore {
 
     public func choose(_ change: AgentChoiceChange) async throws {
         _ = try await commands.request("dosi.setup", ["change": change.json])
+    }
+
+    /// The person lets Dosi listen to a call. The call's transcript grows in a file on Dosi's canvas.
+    /// The call ends at the latest when this app's connection to the runtime closes.
+    public func listen(to source: String, utcOffsetMinutes: Int, notes: Bool) async throws -> DosiListen {
+        try await commands.request(
+            "dosi.listen.start",
+            ["source": .string(source), "utcOffsetMinutes": .int(Int64(utcOffsetMinutes)), "notes": .bool(notes)],
+        ).value("listen")
+    }
+
+    /// `until` is the time of the call, in milliseconds, up to which this side has no more words.
+    public func hear(call: String, others: Bool, words: [DosiHeardWord], until: Int) {
+        let words = words.map { word -> JSONValue in
+            var fields: [String: JSONValue] = [
+                "text": .string(word.text), "start": .int(Int64(word.start)), "end": .int(Int64(word.end)),
+            ]
+            if let speaker = word.speaker {
+                fields["speaker"] = .int(Int64(speaker))
+            }
+            return .object(fields)
+        }
+        commands.perform("dosi.listen.heard", [
+            "call": .string(call), "side": .string(others ? "others" : "you"), "words": .array(words), "until": .int(Int64(until)),
+        ])
+    }
+
+    public func stopListening(_ call: String) async throws {
+        _ = try await commands.request("dosi.listen.stop", ["call": .string(call)])
+    }
+
+    public func remember(limit text: String) async throws {
+        _ = try await commands.request("dosi.remember", ["text": .string(text), "limit": .bool(true)])
+    }
+
+    public func forget(_ line: DosiMemoryLine) async throws {
+        _ = try await commands.request("dosi.forget", ["line": .string(line.id)])
     }
 
     public func instructions() async throws -> DosiInstructions {

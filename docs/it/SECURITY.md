@@ -30,9 +30,9 @@ agente. Questo protegge da errori e agenti; chi scrive in una sessione che hai c
 te e può aggirare questa domanda.
 
 Ciascuno dei tuoi dispositivi approvati può controllare tutte le tue sessioni, scegliere con chi
-condividerle, avviarne di nuove sugli altri tuoi computer con Kodosi in esecuzione e inviare
-messaggi a Dosi su quei computer (dove Dosi agisce con lo stesso accesso locale di quando lo usi
-direttamente). Rimuovere un dispositivo ne revoca l'accesso alle sessioni e a Dosi.
+condividerle, avviarne di nuove sugli altri tuoi computer con Kodosi in esecuzione, inviare messaggi
+a Dosi su quei computer e usare il suo canvas (dove Dosi agisce con lo stesso accesso locale di
+quando lo usi direttamente). Rimuovere un dispositivo ne revoca l'accesso alle sessioni e a Dosi.
 
 ### Canvas e browser condiviso
 
@@ -128,6 +128,17 @@ password contrassegna come privato resta sul computer. Finché la persona davant
 mouse o la tastiera, l'input di chi guarda attende un momento, e uno schermo bloccato resta
 bloccato: chi guarda vede che è bloccato, non ciò che mostra.
 
+### Una chiamata che Dosi ascolta
+
+Su un Mac, solo tu avvii l'ascolto, nell'app Kodosi, dopo aver confermato che tutti nella chiamata
+lo sanno; gli agenti e il comando `kodosi` non possono avviarlo. L'audio della chiamata e del tuo
+microfono diventa testo sul Mac e non viene mai conservato né inviato da nessuna parte. La
+trascrizione è un file nella cartella di Dosi su quel Mac, che l'agente di Dosi legge come i suoi
+altri file, quindi il suo provider riceve il testo quando Dosi scrive le note. L'ascolto chiede a
+macOS il microfono e l'audio delle altre app, e i programmi nei tuoi terminali li ereditano
+entrambi, come ereditano gli altri permessi di Kodosi. I modelli vocali arrivano da Hugging Face
+tramite una connessione cifrata, ciascuno in una versione fissa.
+
 ## Connessioni dirette
 
 Quando due dei tuoi dispositivi possono raggiungersi direttamente, sulla stessa LAN o tramite
@@ -146,18 +157,27 @@ altri utenti non vedono mai i tuoi indirizzi IP.
 
 Il backend vede i record di account e dispositivi, l'appartenenza ai progetti, i metadati di progetti
 e sessioni, il tipo di agente e lo stato segnalato di ciascuna sessione (ad esempio al lavoro o in
-attesa di approvazione, mai il testo del terminale), se hai già visualizzato quello stato, gli
-header di instradamento, le tempistiche e le dimensioni del testo cifrato (tranne per il traffico
-che segue un percorso peer-to-peer diretto). Vede inoltre lo stato di attività di ciascun
-dispositivo (in Kodosi, in un'altra app desktop o inattivo), così da inviare le notifiche solo a un
-dispositivo attivo. Non vede come si riattivano i tuoi computer: i loro indirizzi di rete e le
-impostazioni di riattivazione viaggiano solo tra i tuoi dispositivi, crittografati end-to-end.
+attesa di approvazione, mai il testo del terminale), quale sessione ospita il canvas di Dosi, se hai
+già visualizzato quello stato, gli header di instradamento, le tempistiche e le dimensioni del testo
+cifrato (tranne per il traffico che segue un percorso peer-to-peer diretto). Vede inoltre lo stato
+di attività di ciascun dispositivo (in Kodosi, in un'altra app desktop o inattivo), così da inviare
+le notifiche solo a un dispositivo attivo. Non vede come si riattivano i tuoi computer: i loro
+indirizzi di rete e le impostazioni di riattivazione viaggiano solo tra i tuoi dispositivi,
+crittografati end-to-end.
 
-Le tue note sono archiviate come i contenuti dei progetti: i tuoi dispositivi le cifrano e le
-firmano, e il backend conserva solo il testo cifrato. Può comunque capire quali settimane hanno note,
-quanto contiene ogni settimana o pagina e quando cambia, ma non cosa dicono. Eliminando il tuo account
-vengono eliminate anche loro. Se avvii una nuova identità, il backend le elimina a sua volta, e ogni
-dispositivo che approvi di nuovo riporta le note che ha conservato.
+Le tue note sono archiviate come i contenuti dei progetti: i tuoi dispositivi le cifrano e le firmano,
+e il backend conserva solo il testo cifrato. Può comunque capire quali settimane hanno note, quanto
+contiene ogni settimana o pagina e quando cambia, ma non cosa dicono. Ogni dispositivo conserva anche
+una copia delle tue note nella propria memoria, e la copia vi rimane dopo l'uscita. Eliminando il tuo
+account, le tue note vengono eliminate dal backend, e ogni dispositivo conserva la sua copia. Sul
+dispositivo da cui elimini l'account, quella copia diventa note senza account, che passano all'account
+che vi accede dopo. Se avvii una nuova identità, il backend le elimina a sua volta, e ogni dispositivo
+che approvi di nuovo riporta le note che ha conservato.
+
+La tua conversazione con Dosi, le istruzioni di Dosi e le righe che Dosi ricorda di te sono
+archiviate allo stesso modo: il backend conserva solo il testo cifrato, e solo i tuoi dispositivi
+approvati possono leggerli. L'agente su cui funziona Dosi, Claude Code o Codex, riceve le righe con
+ogni conversazione, così come riceve i tuoi messaggi.
 
 Le notifiche push mobili transitano tramite APNs di Apple o FCM di Google. Questi provider vedono
 gli ID delle sessioni in attesa, completate o non riuscite insieme al tipo di agente e allo stato,

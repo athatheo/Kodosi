@@ -65,6 +65,7 @@ Item {
         sourceComponent: CanvasPanel {
             sessionId: root.canvasSessionId
             wide: root.zoomed
+            chatting: root.chatting
             onWiden: wide => root.wideChosen(wide)
             onHide: root.hideRequested()
             onAsked: {

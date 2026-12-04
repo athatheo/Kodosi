@@ -291,8 +291,8 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
   vistas editables; clic normal en el resto; toque en el iPhone). Los enlaces internos a
   diapositivas o celdas saltan directamente a ese punto.
 - Selecciona texto en una página o un documento y haz clic en **Preguntar sobre esto** para enviar
-  el nombre del archivo y el texto seleccionado directamente al terminal y escribir allí tu
-  pregunta.
+  el nombre del archivo y el texto seleccionado directamente al terminal, o a tu próximo mensaje en
+  la vista de chat, y escribir allí tu pregunta.
 - Haz clic derecho en la pestaña de un archivo (o mantenla pulsada en el móvil) para guardar una
   copia, quitar ese archivo o todos los archivos del lienzo, o mover el archivo a la papelera del
   ordenador anfitrión.
@@ -302,6 +302,8 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
 - Haz clic y escribe dentro del navegador compartido igual que en un navegador normal. El agente ve
   las mismas páginas y accesos, y la salida de su siguiente comando del navegador le
   indica que has usado el navegador.
+- Haz clic derecho en un texto seleccionado del navegador compartido (o mantenlo pulsado en el
+  móvil) y elige **Guardar en Mis notas** para añadirlo al final de la página de hoy en Mis notas.
 - Tras 10 minutos de inactividad, el navegador pasa a reposo y vuelve a abrir su última página
   cuando tú o el agente lo volvéis a usar. La primera vez que abres un navegador compartido en un
   ordenador, Kodosi descarga Kodosi Browser automáticamente, por lo que tarda un momento.
@@ -380,6 +382,27 @@ elige justo encima del cuadro de texto al Dosi de qué ordenador quieres escribi
 último que respondió). Los mensajes enviados a un ordenador sin conexión quedan en cola hasta que
 vuelva a conectarse, y puedes cancelar un mensaje en cola con **No enviar**.
 
+Dosi tiene su propio lienzo, el mismo que tiene una sesión. Cuando Dosi muestra ahí un archivo, una
+página, un sitio web o una pantalla, el paso correspondiente de su respuesta lo indica: haz clic en
+el paso para abrirlo. El botón **Lienzo** de la parte superior del panel de Dosi abre y oculta el
+lienzo, y un punto en el botón indica que hay algo nuevo. Si Dosi funciona en varios de tus
+ordenadores, elige el ordenador en la parte superior del lienzo. En el iPhone, el iPad y Android, el
+botón del lienzo está en la parte superior de la página de Dosi, y un aviso te dice lo que Dosi
+acaba de mostrar. **Preguntar a Dosi sobre esto** añade lo que estás viendo a tu próximo mensaje a
+Dosi. Solo tú ves el lienzo de Dosi.
+
+Dosi recuerda lo que importa de ti: quién eres, cómo te gusta que se hagan las cosas y dónde está
+cada cosa. Dile un límite con tus propias palabras, como «nunca cierres mis sesiones sin preguntar»,
+y Dosi lo mantiene en cada conversación. **Ajustes › Dosi** en tu ordenador muestra cada línea en
+**Memoria**. Ahí puedes quitar cualquier línea o añadir tú mismo un límite. Solo tú quitas un
+límite. Las líneas llegan a todos tus ordenadores, cifradas para que solo tus dispositivos puedan
+leerlas. Tras unas horas de silencio, Dosi empieza de cero: conserva su memoria y los últimos
+mensajes, y busca en la conversación anterior cuando le preguntas por ella. Una pequeña marca
+**Nuevo comienzo** indica el lugar.
+
+Dosi trae skills para tareas habituales. Pídele un resumen matutino, un repaso del día o una
+revisión de lo que hizo una sesión, o dile que asigne trabajo a un agente o que limpie tus sesiones.
+
 En el iPhone, el iPad y Android, toca el micrófono junto al campo de mensaje de Dosi para hablar con
 Dosi: tú hablas en inglés y Dosi responde en voz alta. Responde cuando terminas tu idea, y puedes
 hablar por encima de su voz para detenerlo. La conversación sigue con la pantalla apagada y mientras
@@ -394,6 +417,18 @@ Dosi, «say that again» para oír de nuevo su respuesta y «goodbye» para term
 conversación también termina cuando tocas la tecla de detener, cuando vas a otra página de Kodosi,
 cuando se desconectan tus auriculares o cuando nadie habla durante unos minutos. La voz se convierte
 en texto en tu dispositivo y la voz de Dosi se genera allí, así que ningún audio sale de él.
+
+En un Mac, Dosi puede escuchar una llamada y transcribirla. Haz clic en el botón de escuchar en la
+parte superior del panel de Dosi, elige la app de la llamada (las apps que reproducen sonido ahora
+aparecen primero) o **Todo el sonido de este Mac**, y marca que todos en la llamada lo saben. La
+primera vez, Kodosi descarga los modelos de voz. La transcripción crece en el lienzo de Dosi durante
+la llamada, con **Tú** para tus palabras y **Persona 1**, **Persona 2** para los demás. Una barra
+sobre el campo de mensaje de Dosi muestra el tiempo y un botón **Detener**. Cuando detienes la
+escucha, Dosi escribe las notas de la llamada, con sus decisiones y lo que queda por hacer, salvo
+que hayas desactivado **Escribir notas cuando termine la llamada**. Dosi también deja de escuchar
+cuando tu Mac entra en reposo o cuando sales de Kodosi. macOS pide una vez el micrófono y el sonido
+de otras apps, que Ajustes del Sistema muestra en **Solo grabación del audio del sistema**. El
+sonido nunca sale de tu Mac y no se guarda nada de él.
 
 La línea de estado junto a la cara de Dosi muestra cuándo está trabajando, cuándo ha respondido o
 cuándo espera respuesta a una pregunta. Si todavía no hay ningún agente instalado en ese ordenador,

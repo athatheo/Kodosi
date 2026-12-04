@@ -328,6 +328,7 @@
     <string name="queued_message">Waiting for its computer</string>
     <string name="your_answer">Your answer</string>
     <string name="thinking">Thinking</string>
+    <string name="dosi_fresh_start">Fresh start</string>
     <string name="canvas">Canvas</string>
     <string name="files">Files</string>
     <string name="browser">Browser</string>
@@ -335,6 +336,7 @@
     <string name="canvas_empty">Nothing on the canvas yet</string>
     <string name="save_copy">Save a copy</string>
     <string name="ask_about_this">Ask about this</string>
+    <string name="save_to_my_notes">Save to My notes</string>
     <string name="remove_from_canvas">Remove from canvas</string>
     <string name="remove_all_from_canvas">Remove all from canvas</string>
     <string name="move_to_trash">Move to trash</string>

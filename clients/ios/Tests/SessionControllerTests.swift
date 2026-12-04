@@ -3,6 +3,7 @@ import Foundation
 import KodosiBridge
 import KodosiKit
 import Testing
+import UIKit
 
 struct SessionControllerTests {
     private let model = AppModel()

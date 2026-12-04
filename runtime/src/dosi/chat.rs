@@ -52,6 +52,12 @@ pub(crate) enum Message {
         result: std::result::Result<(), Failure>,
     },
     #[cfg(feature = "host")]
+    Kept {
+        generation: u64,
+        sent: usize,
+        result: std::result::Result<Vec<super::DosiMemoryLine>, Failure>,
+    },
+    #[cfg(feature = "host")]
     Run(super::engine::Run),
 }
 
@@ -67,6 +73,11 @@ pub(crate) struct Output {
     pub typing: Vec<super::engine::Typing>,
     #[cfg(feature = "host")]
     pub save: Option<SharedInstructions>,
+    #[cfg(feature = "host")]
+    pub keep: bool,
+    /// A file that left Dosi's folder, so that it leaves Dosi's canvas too.
+    #[cfg(feature = "host")]
+    pub gone: Option<std::path::PathBuf>,
 }
 
 impl Output {
@@ -84,10 +95,22 @@ pub(crate) struct Account {
     pub computer: String,
 }
 
+#[cfg_attr(
+    not(feature = "host"),
+    expect(dead_code, reason = "only a computer acts on what the server tells")
+)]
+pub(super) struct Synced {
+    pub heard: Vec<Heard>,
+    pub instructions: Option<SharedInstructions>,
+    pub memory: Option<Vec<super::DosiMemoryLine>>,
+}
+
 pub(super) enum Heard {
     RecordsLost,
     #[cfg(feature = "host")]
     Uninstructed,
+    #[cfg(feature = "host")]
+    Unremembered,
     ConversationReplaced,
     #[cfg_attr(
         not(feature = "host"),
@@ -344,6 +367,14 @@ impl Chat {
 
     pub(super) const fn shared(&self) -> bool {
         matches!(self.log, Log::Shared(_))
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) const fn book(&self) -> Book {
+        match &self.log {
+            Log::Local { .. } => Book::Local,
+            Log::Shared(shared) => Book::Shared(shared.user),
+        }
     }
 
     #[cfg(feature = "host")]
@@ -777,6 +808,10 @@ impl Chat {
         if again.save.is_some() {
             out.save = again.save;
         }
+        #[cfg(feature = "host")]
+        if again.keep {
+            out.keep = true;
+        }
     }
 
     pub(super) fn written(
@@ -832,7 +867,7 @@ impl Chat {
         generation: u64,
         result: std::result::Result<DosiLog, Failure>,
         out: &mut Output,
-    ) -> Option<(Vec<Heard>, Option<SharedInstructions>)> {
+    ) -> Option<Synced> {
         if generation != self.generation {
             return None;
         }
@@ -860,17 +895,26 @@ impl Chat {
             self.asks.clear();
             out.snapshot = true;
             self.request_sync(out);
-            return Some((vec![Heard::RecordsLost], None));
+            return Some(Synced {
+                heard: vec![Heard::RecordsLost],
+                instructions: None,
+                memory: None,
+            });
         }
         let restoring = shared.synced().is_none();
         let known = shared.synced().unwrap_or_default();
         let again = shared.synced_to(log.sequence);
         #[cfg(feature = "host")]
-        let uninstructed = shared.offers(log.instructions.is_some());
+        let offers = shared.offers();
+        #[cfg(feature = "host")]
+        let uninstructed = offers && log.instructions.is_none() && !shared.saving();
+        #[cfg(feature = "host")]
+        let unremembered = offers && log.memory.is_none();
         #[cfg(feature = "host")]
         let instructions = log.instructions.filter(|_| !shared.saving());
         #[cfg(not(feature = "host"))]
         let instructions = None;
+        let memory = log.memory;
         self.devices = Some(log.devices).filter(|devices| devices.contains(&self.device));
         if self
             .last
@@ -899,6 +943,10 @@ impl Chat {
             if uninstructed {
                 heard.push(Heard::Uninstructed);
             }
+            #[cfg(feature = "host")]
+            if unremembered {
+                heard.push(Heard::Unremembered);
+            }
             for entry in entries {
                 heard.extend(chat.record(entry, restoring, out));
             }
@@ -909,7 +957,35 @@ impl Chat {
             self.request_sync(out);
         }
         out.snapshot = true;
-        Some((heard, instructions))
+        Some(Synced {
+            heard,
+            instructions,
+            memory,
+        })
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) const fn keep(&mut self) -> bool {
+        match &mut self.log {
+            Log::Shared(shared) => shared.keep(),
+            Log::Local { .. } => false,
+        }
+    }
+
+    /// The answer to a write of the memory: `Some(true)` when the next write starts at once.
+    #[cfg(feature = "host")]
+    pub(super) fn kept(&mut self, generation: u64, waits: bool) -> Option<bool> {
+        if generation != self.generation {
+            return None;
+        }
+        let Log::Shared(shared) = &mut self.log else {
+            return None;
+        };
+        let next = shared.kept(waits);
+        if waits {
+            self.retry_later();
+        }
+        Some(next)
     }
 
     #[cfg(feature = "host")]

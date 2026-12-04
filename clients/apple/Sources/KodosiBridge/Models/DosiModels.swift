@@ -18,6 +18,37 @@ public struct DosiSnapshot: Decodable, Equatable, Sendable {
     public var queued: [DosiQueued]
     public var asks: [DosiAsk]
     public var last: DosiComputer?
+    public var memory: [DosiMemoryLine]
+    public var listen: DosiListen?
+}
+
+/// A call that Dosi listens to on this computer. Its transcript grows in `file`.
+public struct DosiListen: Decodable, Equatable, Sendable {
+    public let call: String
+    public let since: Int64
+    public let source: String
+    public let file: String
+}
+
+/// A word of a call, with its times in milliseconds from the start of the call.
+public struct DosiHeardWord: Equatable, Sendable {
+    public var text: String
+    public var start: Int
+    public var end: Int
+    public var speaker: Int?
+
+    public init(text: String, start: Int, end: Int, speaker: Int?) {
+        self.text = text
+        self.start = start
+        self.end = end
+        self.speaker = speaker
+    }
+}
+
+public struct DosiMemoryLine: Decodable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let text: String
+    public let limit: Bool
 }
 
 public struct DosiComputer: Decodable, Equatable, Hashable, Sendable, Identifiable {
@@ -117,7 +148,8 @@ public enum DosiBody: Decodable, Equatable, Sendable {
 
 public struct DosiTool: Decodable, Equatable, Sendable {
     public enum Action: String, Decodable, Sendable, CaseIterable {
-        case look, read, type, press, start, interrupt, close, show, wait, post, run, write, edit, search, fetch, plan, delegate, other
+        case look, read, type, press, start, interrupt, close, show, wait, post, run, write, edit, search, fetch, plan, delegate, remember,
+             forget, other
     }
 
     public enum Status: String, Decodable, Sendable {
@@ -154,7 +186,7 @@ public struct DosiQuestion: Decodable, Equatable, Sendable {
 
 public struct DosiNotice: Decodable, Equatable, Sendable {
     public enum Tone: String, Decodable, Sendable {
-        case stopped, failed, signIn
+        case stopped, failed, signIn, fresh
     }
 
     public let tone: Tone

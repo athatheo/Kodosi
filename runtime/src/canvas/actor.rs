@@ -1,5 +1,6 @@
 use std::{
     collections::HashSet,
+    fmt::Write as _,
     path::{Path, PathBuf},
     sync::{Arc, Weak},
     time::Duration,
@@ -97,6 +98,7 @@ enum Job {
     Restarted {
         browser: Weak<Browser>,
     },
+    FocusBrowser,
     Edited {
         path: PathBuf,
     },
@@ -220,6 +222,13 @@ impl CanvasHandle {
         self.ask(|reply| Job::Show { show, reply }).await
     }
 
+    pub(crate) async fn take_off(&self, file: &Path) -> Result<CanvasAnswer, Text> {
+        self.request(CanvasRequest::Remove {
+            keys: vec![key_of(file)],
+        })
+        .await
+    }
+
     pub(crate) async fn browse(
         &self,
         folder: PathBuf,
@@ -320,11 +329,36 @@ impl CanvasHandle {
                 };
             }
         };
+        let created = match &command {
+            Command::New(new) => Some((new.file.clone(), new.from.clone())),
+            _ => None,
+        };
         let edited = match &command {
             Command::Apply(apply) => Some(apply.file.clone()),
             _ => None,
         };
-        let answer = self.documents.run(&viewer, command).await;
+        let mut answer = self.documents.run(&viewer, command).await;
+        if let (Some((path, from)), CanvasAnswer::Text { text, code: 0 }) = (created, &mut answer) {
+            let shown = path.strip_prefix(&folder).unwrap_or(&path).display();
+            if !text.ends_with('\n') {
+                text.push('\n');
+            }
+            let _ = write!(text, "Run `kodosi show {shown}` to open it on the canvas.");
+            if let Some(source) = from {
+                let source_key = key_of(&kodosi_os::fs::canonicalize(&source).unwrap_or(source));
+                let on_canvas = self
+                    .state
+                    .borrow()
+                    .items
+                    .iter()
+                    .find(|item| item.key == source_key)
+                    .map(|item| item.name.clone());
+                if let Some(name) = on_canvas {
+                    let _ = write!(text, " ({name} is still on the canvas.)");
+                }
+            }
+            text.push('\n');
+        }
         if let (Some(path), CanvasAnswer::Text { code: 0, .. }) = (edited, &answer) {
             drop(self.jobs.try_send(Job::Edited { path }));
         }
@@ -545,8 +579,12 @@ impl Actor {
                     return;
                 }
                 let browser = self.browser();
-                self.change = Some(self.mark(BROWSER_PIPE.to_owned()));
-                self.publish();
+                if !browser::is_highlight(&arguments) {
+                    self.change = Some(self.mark(BROWSER_PIPE.to_owned()));
+                    self.publish();
+                } else if starts {
+                    self.publish();
+                }
                 tokio::spawn(async move {
                     drop(reply.send(browser.run(folder, arguments, &session, agent).await));
                 });
@@ -592,6 +630,12 @@ impl Actor {
             }
             Job::LastTabClosed { browser } => self.last_tab_closed(&browser),
             Job::Restarted { browser } => self.restarted(&browser),
+            Job::FocusBrowser => {
+                if self.browser.is_some() {
+                    self.open = Some(self.mark(BROWSER_PIPE.to_owned()));
+                    self.publish();
+                }
+            }
             Job::Edited { path } => {
                 let key = key_of(&kodosi_os::fs::canonicalize(&path).unwrap_or(path));
                 if self.files.contains(&key) {
@@ -664,6 +708,7 @@ impl Actor {
             .partition(|file| can_browse && file.loads.is_some() && file.address().is_some());
         let showing = self.files.show(kept, &self.stamp);
         let mut lines = shown(&showing, &session);
+        lines.extend(also_on_canvas(&showing, &self.files));
         let screen = screen_line.is_some();
         lines.extend(screen_line);
         let mut addresses = Vec::from_iter(address);
@@ -895,6 +940,14 @@ impl Actor {
                         }
                     })
                 },
+                focus: {
+                    let jobs = self.own_jobs.clone();
+                    Box::new(move || {
+                        if let Some(jobs) = jobs.upgrade() {
+                            drop(jobs.try_send(Job::FocusBrowser));
+                        }
+                    })
+                },
             },
             Places::of(&self.data_root, self.agent_browser.clone()),
             self.browsers.clone(),
@@ -996,6 +1049,38 @@ fn shown(showing: &Showing, session: &str) -> Vec<String> {
         ));
     }
     lines
+}
+
+fn also_on_canvas(showing: &Showing, files: &Files) -> Option<String> {
+    const MOST_LISTED_OTHERS: usize = 6;
+    if showing.shown.is_empty() {
+        return None;
+    }
+    let others: Vec<String> = files
+        .items()
+        .into_iter()
+        .filter(|item| !showing.shown.iter().any(|shown| shown.key == item.key))
+        .map(|item| {
+            if item.missing {
+                format!("{} (missing)", item.name)
+            } else {
+                item.name
+            }
+        })
+        .collect();
+    if others.is_empty() {
+        return None;
+    }
+    let listed = if others.len() > MOST_LISTED_OTHERS {
+        format!(
+            "{}, and {} more",
+            others[..MOST_LISTED_OTHERS].join(", "),
+            others.len() - MOST_LISTED_OTHERS
+        )
+    } else {
+        others.join(", ")
+    };
+    Some(format!("Also on the canvas: {listed}."))
 }
 
 pub(crate) fn keep_profiles(data_root: &Path, returning: &HashSet<Uuid>) {

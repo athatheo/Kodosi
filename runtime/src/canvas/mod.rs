@@ -15,20 +15,30 @@ mod page;
 #[cfg(feature = "host")]
 mod pipe;
 #[cfg(feature = "host")]
+mod place;
+#[cfg(feature = "host")]
 mod render;
 #[cfg(feature = "host")]
 mod screen;
 #[cfg(all(test, feature = "host"))]
 mod tests;
+#[cfg(feature = "host")]
+mod viewers;
 
 #[cfg(feature = "host")]
 pub(crate) use actor::{CanvasHandle, CanvasServices, Show, close_left, keep_profiles};
 #[cfg(feature = "host")]
 pub(crate) use browser::{answer_alone, answers_alone};
 #[cfg(feature = "host")]
+pub(crate) use files::MOST_PAGE_SOURCE;
+#[cfg(feature = "host")]
+pub(crate) use place::Place;
+#[cfg(feature = "host")]
 pub(crate) use screen::question as screen_question;
 #[cfg(all(feature = "host", target_os = "macos"))]
 pub use screen::vouch as screen_vouch;
+#[cfg(feature = "host")]
+pub(crate) use viewers::Viewers;
 
 pub const MOST_ITEMS: usize = 20;
 pub const MOST_FILE_BYTES: u64 = 32 * 1024 * 1024;
@@ -141,6 +151,8 @@ pub struct CanvasBrowser {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doing: Option<BrowserDoing>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub highlight: Option<BrowserHighlight>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<BrowserAction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<crate::text::Text>,
@@ -198,6 +210,17 @@ pub enum BrowserDoingKind {
 pub struct BrowserPoint {
     pub x: u32,
     pub y: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BrowserHighlight {
+    pub agent: String,
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    pub at: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -337,6 +360,16 @@ impl CanvasBrowser {
                     && doing
                         .point
                         .is_none_or(|point| point.x <= MOST_SIDE && point.y <= MOST_SIDE)
+            })
+            && self.highlight.as_ref().is_none_or(|highlight| {
+                !highlight.agent.is_empty()
+                    && bounded(&highlight.agent, 64)
+                    && highlight.x <= MOST_SIDE
+                    && highlight.y <= MOST_SIDE
+                    && highlight.width > 0
+                    && highlight.height > 0
+                    && highlight.width <= MOST_SIDE
+                    && highlight.height <= MOST_SIDE
             })
             && self
                 .last

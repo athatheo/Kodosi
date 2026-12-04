@@ -7,9 +7,10 @@ struct DosiHome: View {
     @Environment(\.openRoute) private var openRoute
     @Environment(\.openURL) private var openURL
     let showTab: (MainTab) -> Void
+    @State private var openCanvas: String?
 
     var body: some View {
-        DosiScreen()
+        DosiScreen(openCanvas: $openCanvas)
             .environment(place)
             .navigationDestination(for: SessionRoute.self) { SessionScreen(sessionId: $0.sessionId) }
             .navigationDestination(for: ProjectRoute.self) { ProjectScreen(projectId: $0.projectId) }
@@ -24,10 +25,21 @@ struct DosiHome: View {
             sessions: { model.sessions.entries.filter { !$0.hidden } },
             projects: { model.projects.entries },
             open: open,
+            show: show,
             answer: model.answerDosi,
             send: { model.sendToDosi($0) },
             canSend: { model.dosiConnected && model.dosiComputer != nil },
         )
+    }
+
+    private func show(_ tool: DosiTool, on computer: String?) {
+        guard let canvas = model.dosi.canvas(showing: tool, on: computer) else { return }
+        if let shown = canvas.canvas?.shown(by: tool) {
+            model.sessions.canvas.open(shown, in: canvas)
+        } else {
+            model.sessions.canvas.open(canvas)
+        }
+        openCanvas = canvas.id
     }
 
     private func open(_ target: DosiTarget) {
@@ -57,11 +69,17 @@ struct DosiHome: View {
 private struct DosiScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @FocusState private var composing: Bool
+    @Binding var openCanvas: String?
     @State private var shown = false
     @State private var width: CGFloat = 0
+    @State private var viewing: String?
+    @State private var arrival: CanvasNews?
 
     var body: some View {
+        let canvas = model.dosiCanvas
         DosiThread(listening: composing || model.dosiTalk.shown?.phase == .listening)
             .contentMargins(.horizontal, max(0, (width - 760) / 2), for: .scrollContent)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -70,20 +88,106 @@ private struct DosiScreen: View {
             .background(theme.colors.ground)
             .tabPage("Dosi", inline: true)
             .toolbar {
+                if let canvas, canvas.canvas != nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        CanvasKey(session: canvas, canvas: model.sessions.canvas, identifier: "dosi.canvas") {
+                            model.sessions.canvas.open(canvas)
+                            openCanvas = canvas.id
+                        }
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
                 if !model.dosi.items.isEmpty {
                     ToolbarItem(placement: .primaryAction) { DosiNewChat() }
                         .sharedBackgroundVisibility(.hidden)
                 }
             }
+            .overlay(alignment: .top) {
+                if let arrival, let canvas, canvas.canvas?.shown(arrival.shown.key) != nil {
+                    CanvasBanner(news: arrival) {
+                        model.sessions.canvas.open(arrival.shown, in: canvas)
+                        openCanvas = canvas.id
+                    } dismiss: {
+                        model.sessions.canvas.closeCanvas(canvas.id)
+                        self.arrival = nil
+                    }
+                    .padding(8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(theme.motion.spring, value: arrival)
+            .fullScreenCover(isPresented: Binding { openCanvas != nil } set: { open in
+                if !open {
+                    openCanvas = nil
+                }
+            }) {
+                if let openCanvas {
+                    CanvasScreen(sessionId: openCanvas)
+                }
+            }
             .onAppear {
                 shown = true
                 see()
+                view(canvas, while: true)
+                follow(canvas)
             }
             .onDisappear {
                 shown = false
+                view(canvas, while: false)
                 model.dosiTalk.end()
             }
             .onChange(of: model.dosi.items.last?.id) { see() }
+            .onChange(of: scenePhase) { _, _ in
+                view(canvas, while: shown)
+                follow(canvas)
+            }
+            .onChange(of: model.lock.locked) { _, _ in
+                view(canvas, while: shown)
+                follow(canvas)
+            }
+            .onChange(of: canvas?.id) { _, _ in view(canvas, while: shown) }
+            .onChange(of: canvas?.canvas?.open) { _, _ in follow(canvas) }
+            .onChange(of: canvas?.canvas?.change) { _, _ in follow(canvas) }
+            .onChange(of: openCanvas) { _, open in
+                view(canvas, while: shown)
+                if open != nil {
+                    arrival = nil
+                } else if !model.dosi.draft.isEmpty {
+                    composing = true
+                }
+            }
+            .task(id: arrival) {
+                guard arrival != nil, !voiceOver else { return }
+                try? await Task.sleep(for: CanvasBanner.stay)
+                if !Task.isCancelled {
+                    arrival = nil
+                }
+            }
+    }
+
+    private func view(_ canvas: RuntimeSession?, while shown: Bool) {
+        let active = shown && scenePhase == .active && !model.lock.locked
+        let wanted = active ? openCanvas ?? canvas.flatMap { $0.canOpen ? $0.id : nil } : nil
+        guard wanted != viewing else { return }
+        model.view(dosiCanvas: wanted, insteadOf: viewing)
+        viewing = wanted
+    }
+
+    private func follow(_ canvas: RuntimeSession?) {
+        guard shown, scenePhase == .active, !model.lock.locked, let canvas else { return }
+        let store = model.sessions.canvas
+        for news in store.news(canvas) {
+            switch news {
+            case let .shown(shown) where openCanvas == canvas.id:
+                store.reveal(shown, in: canvas)
+            case .shown:
+                arrival = news
+            case .changed where openCanvas == nil && !store.isShut(canvas.id):
+                arrival = news
+            case .changed:
+                break
+            }
+        }
     }
 
     private func see() {

@@ -8,15 +8,18 @@ use std::{
 
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{
-    AGENTS, DosiAgent, DosiBody, DosiComputer, DosiInstructions, DosiItem, DosiLive, DosiLiveItem,
-    DosiPage, DosiQueued, DosiRecord, DosiSnapshot, DosiState, DosiTone, DosiToolStatus,
+    AGENTS, DosiAgent, DosiBody, DosiComputer, DosiFound, DosiInstructions, DosiItem, DosiListen,
+    DosiLive, DosiLiveItem, DosiMemoryLine, DosiPage, DosiQueued, DosiRecord, DosiSnapshot,
+    DosiState, DosiTone, DosiToolStatus, Ended, ListenSide, ListenWord, Listening, MemoryChange,
     SharedInstructions, TOKEN_VARIABLE,
     adapters::{Adapter, Choice, Event},
     chat::{Account, Chat, Heard, Message, Output},
     context, conversation, folder, live,
+    memory::Memory,
     process::{self, Child, Spawn},
     store::{ProviderConversation, Saved, Store},
 };
@@ -26,6 +29,10 @@ use crate::{
 };
 
 const IDLE_LIFE: Duration = Duration::from_mins(10);
+/// After this silence the person's next message starts a new conversation of the agent, so the
+/// agent does not summarize an old one again and again. Dosi's memory and the last messages go
+/// into the new one.
+const FRESH_AFTER: i64 = 8 * 60 * 60 * 1000;
 const STOP_GRACE: Duration = Duration::from_secs(6);
 const FLUSH_DELAY: Duration = Duration::from_millis(80);
 const BEAT: Duration = Duration::from_mins(3);
@@ -172,6 +179,8 @@ pub(crate) struct Engine {
     restart: bool,
     dirty: Vec<String>,
     told: live::Book,
+    memory: Memory,
+    listening: Option<Listening>,
 }
 
 impl Engine {
@@ -184,7 +193,6 @@ impl Engine {
         let store = Store::open(data_root);
         let engine = Self {
             runners,
-            chat,
             folder: folder::path(home),
             saved: store.load(),
             agents: Vec::new(),
@@ -201,6 +209,9 @@ impl Engine {
             restart: false,
             dirty: Vec::new(),
             told: live::Book::default(),
+            memory: store.memory(chat.book()),
+            listening: None,
+            chat,
             store,
         };
         (engine, receiver)
@@ -228,12 +239,14 @@ impl Engine {
         if !self.chat.differs(account.as_ref()) {
             return;
         }
+        self.hang_up(false, out);
         self.quiet();
         let account = account.map(|account| Account {
             computer: computer(),
             ..account
         });
         self.chat.share(account, out);
+        self.memory = self.store.memory(self.chat.book());
     }
 
     fn quiet(&mut self) {
@@ -325,6 +338,8 @@ impl Engine {
             queued: self.queue.iter().cloned().collect(),
             asks: self.chat.waiting(),
             last: self.chat.last(),
+            memory: self.memory.lines().to_vec(),
+            listen: self.listening.as_ref().map(Listening::state),
         };
         json!({"type":"dosi.snapshot","dosi":snapshot})
     }
@@ -395,6 +410,25 @@ impl Engine {
         self.store.save(&self.saved);
     }
 
+    pub(crate) const fn is_on(&self) -> bool {
+        self.saved.on
+    }
+
+    /// A call that Dosi listens to is work too, so that the computer neither sleeps nor restarts
+    /// for an update during it.
+    pub(crate) fn works(&self) -> bool {
+        self.phase != Phase::Idle || self.listening.is_some()
+    }
+
+    pub(crate) fn folder(&self) -> std::io::Result<PathBuf> {
+        self.prepare_folder()?;
+        Ok(self.folder.clone())
+    }
+
+    fn prepare_folder(&self) -> std::io::Result<()> {
+        folder::prepare(&self.folder, &self.instructions(), &self.memory.section())
+    }
+
     fn instructions(&self) -> String {
         self.store
             .instructions()
@@ -446,6 +480,12 @@ impl Engine {
         parts.extend(context);
         if spoken {
             parts.push(SPOKEN.to_owned());
+        }
+        if let Some(listening) = &self.listening {
+            parts.push(format!(
+                "(The person listens to a call now. Its transcript grows in the file \"{}\" of your folder.)",
+                listening.name()
+            ));
         }
         parts.push(text.to_owned());
         parts.join("\n\n")
@@ -545,9 +585,25 @@ impl Engine {
         let computer = self.chat.computer();
         let conversation = self.chat.current(out);
         let turn = turn.unwrap_or_else(|| Uuid::now_v7().to_string());
+        let fresh = person.is_some()
+            && conversation
+                .quiet_for()
+                .is_some_and(|quiet| quiet >= FRESH_AFTER);
         let closed = conversation.close_questions(false);
+        let fresh = fresh.then(|| {
+            conversation.push(DosiBody::Notice {
+                tone: DosiTone::Fresh,
+                text: None,
+            })
+        });
         let person = conversation.begin(turn.clone(), person);
         let id = conversation.id.clone();
+        if fresh.is_some() {
+            self.saved
+                .conversations
+                .retain(|saved| saved.conversation != id);
+            self.end_process();
+        }
         self.turns += 1;
         self.chat.append(
             DosiRecord::Turn {
@@ -559,7 +615,7 @@ impl Engine {
             },
             out,
         );
-        for item in closed.into_iter().chain(person) {
+        for item in closed.into_iter().chain(fresh).chain(person) {
             out.item(&item);
             self.chat.write(item, out);
         }
@@ -637,6 +693,21 @@ impl Engine {
     }
 
     fn message(&mut self, key: &Key, text: &str) -> String {
+        let stale = self.chat.conversation().is_some_and(|conversation| {
+            self.saved.conversations.iter().any(|saved| {
+                key.matches(saved)
+                    && saved.native_conversation_id.is_some()
+                    && conversation.fresh_after(saved.seen)
+            })
+        });
+        if stale {
+            for saved in &mut self.saved.conversations {
+                if key.matches(saved) {
+                    saved.native_conversation_id = None;
+                }
+            }
+            self.end_process();
+        }
         let Some(conversation) = self.chat.conversation() else {
             return text.to_owned();
         };
@@ -687,7 +758,7 @@ impl Engine {
     }
 
     fn launch(&mut self, key: Key, message: Option<String>, text: String, out: &mut Output) {
-        if let Err(error) = folder::prepare(&self.folder, &self.instructions()) {
+        if let Err(error) = self.prepare_folder() {
             self.finish(
                 true,
                 Some(format!("Dosi's folder is not ready: {error}")),
@@ -819,16 +890,40 @@ impl Engine {
         match message {
             Message::Written { generation, result } => self.chat.written(generation, result, out),
             Message::Synced { generation, result } => {
-                let Some((heard, instructions)) = self.chat.synced(generation, result, out) else {
+                let Some(synced) = self.chat.synced(generation, result, out) else {
                     return;
                 };
-                self.heard(heard, out);
-                if let Some(instructions) = instructions
+                self.heard(synced.heard, out);
+                if let Some(instructions) = synced.instructions
                     && let Err(error) = self.adopt_instructions(instructions.text.as_deref(), out)
                 {
                     tracing::warn!(%error, "Dosi's instructions from another computer were not kept");
                 }
+                if let Some(lines) = synced.memory {
+                    self.adopt_memory(lines, 0, out);
+                }
+                if self.memory.waits() {
+                    out.keep |= self.chat.keep();
+                }
                 self.advance(out);
+            }
+            Message::Kept {
+                generation,
+                sent,
+                result,
+            } => {
+                let waits = result.as_ref().is_err_and(|failure| failure.retry);
+                let Some(next) = self.chat.kept(generation, waits) else {
+                    return;
+                };
+                match result {
+                    Ok(lines) => self.adopt_memory(lines, sent, out),
+                    Err(failure) if !failure.retry => {
+                        tracing::warn!(message = failure.message, "Dosi's memory was not shared");
+                    }
+                    Err(_) => {}
+                }
+                out.keep |= next;
             }
             Message::Saved {
                 generation,
@@ -852,6 +947,11 @@ impl Engine {
                 Heard::Uninstructed => {
                     if let Some(text) = self.store.instructions() {
                         out.save = self.chat.save(SharedInstructions { text: Some(text) });
+                    }
+                }
+                Heard::Unremembered => {
+                    if !self.memory.lines().is_empty() {
+                        out.keep |= self.chat.keep();
                     }
                 }
                 Heard::ConversationReplaced => {
@@ -1321,6 +1421,7 @@ impl Engine {
         self.saved.on = on;
         self.save();
         if !on {
+            self.hang_up(false, out);
             self.queue.clear();
             self.notes.clear();
             self.wake = false;
@@ -1391,10 +1492,184 @@ impl Engine {
         }
         self.store.set_instructions(text)?;
         self.edited = text.is_some();
-        folder::prepare(&self.folder, &self.instructions())?;
+        self.prepare_folder()?;
         self.restart_process();
         out.snapshot = true;
         Ok(())
+    }
+
+    /// Only the person starts it, in the app: everyone in a call must know that it is written down.
+    pub(crate) fn listen(
+        &mut self,
+        source: &str,
+        offset_minutes: i16,
+        notes: bool,
+        app: CancellationToken,
+        out: &mut Output,
+    ) -> Result<DosiListen> {
+        if !self.saved.on {
+            return Err(Error::Refused(text!(
+                "Dosi is off on this computer. Turn it on in Settings."
+            )));
+        }
+        if self.agent().is_none() {
+            return Err(Error::Refused(text!(
+                "Install Claude Code or Codex, then choose it for Dosi in Settings."
+            )));
+        }
+        if self.listening.is_some() {
+            return Err(Error::Refused(text!("Dosi listens to a call already.")));
+        }
+        let folder = self.folder().map_err(Error::Io)?;
+        let listening = Listening::start(
+            &folder,
+            source,
+            conversation::now(),
+            offset_minutes,
+            notes,
+            app,
+        )
+        .map_err(Error::Io)?;
+        let state = listening.state();
+        self.listening = Some(listening);
+        out.snapshot = true;
+        Ok(state)
+    }
+
+    pub(crate) fn hear_call(
+        &mut self,
+        call: &str,
+        side: ListenSide,
+        words: Vec<ListenWord>,
+        until: u32,
+        out: &mut Output,
+    ) -> Result<()> {
+        let Some(listening) = self
+            .listening
+            .as_mut()
+            .filter(|listening| listening.is(call))
+        else {
+            return Ok(());
+        };
+        listening.hear(side, words, until).map_err(Error::Io)?;
+        if listening.is_over(conversation::now()) {
+            self.hang_up(true, out);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn end_call(&mut self, call: &str, out: &mut Output) {
+        if self
+            .listening
+            .as_ref()
+            .is_some_and(|listening| listening.is(call))
+        {
+            self.hang_up(true, out);
+        }
+    }
+
+    pub(crate) fn end_call_without_its_app(&mut self, out: &mut Output) {
+        if self
+            .listening
+            .as_ref()
+            .is_some_and(Listening::has_lost_its_app)
+        {
+            self.hang_up(true, out);
+        }
+    }
+
+    /// With `ask`, Dosi gets the person's request for the notes when they want them and Dosi is on.
+    fn hang_up(&mut self, ask: bool, out: &mut Output) {
+        let Some(listening) = self.listening.take() else {
+            return;
+        };
+        out.snapshot = true;
+        match listening.finish() {
+            Ended::Empty(file) => out.gone = Some(file),
+            Ended::Transcript { name, notes } => {
+                if ask && notes && self.saved.on {
+                    let request = text!("Write the notes of the call from “{file}”.", file = name)
+                        .in_language(crate::text::language());
+                    if let Err(error) = self.send(&request, None, None, false, out) {
+                        tracing::warn!(%error, "Dosi did not get the request for a call's notes");
+                    }
+                }
+            }
+        }
+    }
+
+    pub(crate) fn search(&self, words: &str) -> Vec<DosiFound> {
+        self.chat
+            .conversation()
+            .map_or_default(|conversation| conversation.search(words))
+    }
+
+    /// Dosi adds a line with its token. The person adds one from the app, with no token.
+    pub(crate) fn remember(
+        &mut self,
+        token: Option<&str>,
+        text: &str,
+        limit: bool,
+        out: &mut Output,
+    ) -> Result<DosiMemoryLine> {
+        self.own(token)?;
+        let line = self
+            .memory
+            .add(text, limit, conversation::now(), self.chat.shared())?;
+        self.memory_changed(out);
+        Ok(line)
+    }
+
+    /// Only the person lifts a limit.
+    pub(crate) fn forget(
+        &mut self,
+        token: Option<&str>,
+        line: &str,
+        out: &mut Output,
+    ) -> Result<DosiMemoryLine> {
+        self.own(token)?;
+        let line = self
+            .memory
+            .remove(line, token.is_none(), self.chat.shared())?;
+        self.memory_changed(out);
+        Ok(line)
+    }
+
+    fn own(&self, token: Option<&str>) -> Result<()> {
+        if token.is_some_and(|token| token != self.token) {
+            return Err(Error::Invalid(
+                "Only Dosi in the Kodosi app has a memory.".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The memory's changes that the server does not have, with the lines that they made.
+    pub(crate) fn unshared_memory(&self) -> (Vec<DosiMemoryLine>, Vec<MemoryChange>) {
+        (self.memory.lines().to_vec(), self.memory.unshared())
+    }
+
+    fn memory_changed(&mut self, out: &mut Output) {
+        self.keep_memory(out);
+        out.keep |= self.chat.keep();
+    }
+
+    fn adopt_memory(&mut self, lines: Vec<DosiMemoryLine>, sent: usize, out: &mut Output) {
+        if self.memory.adopt(lines, sent) {
+            self.keep_memory(out);
+        }
+    }
+
+    fn keep_memory(&mut self, out: &mut Output) {
+        if let Err(error) = self
+            .store
+            .set_memory(self.chat.book(), &self.memory)
+            .and_then(|()| self.prepare_folder())
+        {
+            tracing::warn!(%error, "Dosi's memory was not saved");
+        }
+        self.restart_process();
+        out.snapshot = true;
     }
 
     pub(crate) fn page(&self, before: &str) -> DosiPage {
@@ -1415,10 +1690,15 @@ impl Engine {
         }
     }
 
-    pub(crate) fn shutdown(&mut self) {
+    /// Gives the file of a call with no words, which is gone. A call ends with the host and asks
+    /// for no notes, since Dosi's agent ends too.
+    pub(crate) fn shutdown(&mut self) -> Option<PathBuf> {
+        let mut out = Output::default();
+        self.hang_up(false, &mut out);
         if let Some(running) = self.process.take() {
             running.child.end_now();
         }
+        out.gone
     }
 }
 

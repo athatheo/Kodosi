@@ -61,6 +61,11 @@ pub enum ToNotes {
     Close {
         view: String,
     },
+    /// Words from outside the notebook, which go at the end of a day.
+    Add {
+        day: String,
+        text: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

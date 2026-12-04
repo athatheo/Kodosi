@@ -1,0 +1,13 @@
+Speech models that Kodosi downloads when Dosi first listens to a call. They are not part of the app.
+
+Parakeet Ultra
+https://huggingface.co/moondream/parakeet-ultra
+Moondream's post-training of NVIDIA Parakeet TDT 0.6B v3, converted to Core ML by Fluid Inference
+(https://huggingface.co/FluidInference/parakeet-ultra-coreml).
+License: Creative Commons Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/).
+
+Nemotron 3 Diarization
+https://huggingface.co/nvidia/Nemotron-3-Diarization
+Copyright (c) NVIDIA Corporation, converted to Core ML by Fluid Inference
+(https://huggingface.co/FluidInference/nemotron-3-diarization-coreml).
+License: OpenMDW License Agreement, version 1.1 (https://openmdw.ai/license/1-1/).

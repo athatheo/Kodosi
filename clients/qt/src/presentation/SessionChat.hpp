@@ -81,6 +81,7 @@ public:
     [[nodiscard]] QVariantList peers() const { return m_peers; }
     [[nodiscard]] QString draft() const { return m_draft; }
     void setDraft(const QString& draft);
+    Q_INVOKABLE void write(const QString& words);
     [[nodiscard]] QVariantList pictures() const;
     [[nodiscard]] QVariantList files() const;
     [[nodiscard]] int preparing() const { return static_cast<int>(m_waiting.size()); }

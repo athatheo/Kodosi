@@ -11,10 +11,10 @@ import WebKit
 
 public struct CanvasAsk {
     public let title: String
-    public let agent: AgentKind
+    public let agent: AgentKind?
     public let send: (String?) -> Void
 
-    public init(title: String, agent: AgentKind, send: @escaping (String?) -> Void) {
+    public init(title: String, agent: AgentKind?, send: @escaping (String?) -> Void) {
         self.title = title
         self.agent = agent
         self.send = send
@@ -103,7 +103,11 @@ private struct AskKey: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
-                AgentMark(kind: ask.agent, size: 16)
+                if let agent = ask.agent {
+                    AgentMark(kind: agent, size: 16)
+                } else {
+                    DosiFace(mood: .resting, size: 16)
+                }
                 Text(ask.title).appTextStyle(.footnote).fontWeight(.semibold).foregroundStyle(theme.colors.accentStrong)
             }
             .padding(.leading, 6).padding(.trailing, 12).frame(height: 30)
@@ -179,6 +183,9 @@ final class CanvasFrame {
     @ObservationIgnored private let watcher = SelectionWatcher()
     @ObservationIgnored private let scripts: WKUserContentController
     @ObservationIgnored private var shown = 0
+    @ObservationIgnored private var loaded = 0
+    /// Where the person reads, as x, y and whether at the end.
+    @ObservationIgnored private var place: [Double]?
 
     init() {
         var configuration = WebPage.Configuration()
@@ -202,17 +209,26 @@ final class CanvasFrame {
         scripts.removeAllScriptMessageHandlers()
     }
 
+    /// A page that a newer content stopped while it loaded keeps the place of the last whole page.
     func show(_ content: Data) async {
-        let place = ready ? try? await page.callJavaScript("return [scrollX, scrollY]", contentWorld: .defaultClient) as? [Double] : nil
+        if ready, loaded == shown {
+            place = try? await page.callJavaScript(
+                "return [scrollX, scrollY, innerHeight + scrollY >= document.documentElement.scrollHeight - 8 ? 1 : 0]",
+                contentWorld: .defaultClient,
+            ) as? [Double]
+        }
         shown += 1
+        let showing = shown
         selection = nil
         let url = document.publish(content, as: shown)
         do {
             for try await _ in page.load(URLRequest(url: url)) {}
         } catch { return }
-        if let place, place.count == 2 {
-            _ = try? await page.callJavaScript("scrollTo(x, y)", arguments: ["x": place[0], "y": place[1]], contentWorld: .defaultClient)
+        if let place, place.count == 3 {
+            let end = place[2] > 0 ? "document.documentElement.scrollHeight" : "y"
+            _ = try? await page.callJavaScript("scrollTo(x, \(end))", arguments: ["x": place[0], "y": place[1]], contentWorld: .defaultClient)
         }
+        loaded = showing
         ready = true
     }
 

@@ -17,6 +17,10 @@ const LOG: &str = "log.jsonl";
 const SHARED: &str = "shared";
 #[cfg(feature = "host")]
 const INSTRUCTIONS: &str = "instructions.md";
+#[cfg(feature = "host")]
+const MEMORY: &str = "memory.json";
+#[cfg(feature = "host")]
+const MAX_MEMORY_BYTES: u64 = 256 * 1024;
 const MAX_LOG_BYTES: u64 = 8 * 1024 * 1024;
 const COMPACT_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_MARKS: usize = 1024;
@@ -305,6 +309,34 @@ impl Store {
         if let Err(error) = kodosi_os::fs::write_private(&self.path(book), &[]) {
             tracing::warn!(%error, "Dosi's saved conversation was not cleared");
         }
+    }
+
+    #[cfg(feature = "host")]
+    fn memory_path(&self, book: Book) -> PathBuf {
+        match book {
+            Book::Local => self.root.join(MEMORY),
+            Book::Shared(user) => self.root.join(SHARED).join(format!("{user}.{MEMORY}")),
+        }
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) fn memory(&self, book: Book) -> super::memory::Memory {
+        let mut bytes = Vec::new();
+        std::fs::File::open(self.memory_path(book))
+            .and_then(|file| file.take(MAX_MEMORY_BYTES).read_to_end(&mut bytes))
+            .ok()
+            .and_then(|_| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) fn set_memory(
+        &self,
+        book: Book,
+        memory: &super::memory::Memory,
+    ) -> std::io::Result<()> {
+        let bytes = serde_json::to_vec(memory)?;
+        kodosi_os::fs::write_private(&self.memory_path(book), &bytes)
     }
 
     #[cfg(feature = "host")]

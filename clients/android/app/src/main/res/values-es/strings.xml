@@ -320,6 +320,7 @@
     <string name="queued_message">Esperando a su ordenador</string>
     <string name="your_answer">Tu respuesta</string>
     <string name="thinking">Pensando</string>
+    <string name="dosi_fresh_start">Nuevo comienzo</string>
     <string name="canvas">Lienzo</string>
     <string name="files">Archivos</string>
     <string name="browser">Navegador</string>
@@ -327,6 +328,7 @@
     <string name="canvas_empty">Aún no hay nada en el lienzo</string>
     <string name="save_copy">Guardar una copia…</string>
     <string name="ask_about_this">Preguntar sobre esto</string>
+    <string name="save_to_my_notes">Guardar en Mis notas</string>
     <string name="remove_from_canvas">Quitar del lienzo</string>
     <string name="remove_all_from_canvas">Quitar todo del lienzo</string>
     <string name="move_to_trash">Mover a la papelera</string>

@@ -12,6 +12,10 @@ struct View {
 }
 
 async fn view() -> View {
+    view_of(true).await
+}
+
+async fn view_of(terminal: bool) -> View {
     let (host, viewer) = (
         DeviceKeys::generate().unwrap(),
         DeviceKeys::generate().unwrap(),
@@ -29,6 +33,7 @@ async fn view() -> View {
             watch::channel(Path::Relay).1,
             watch::channel(None).1,
         ),
+        terminal,
     ));
     View {
         host,
@@ -177,6 +182,7 @@ async fn a_view_refuses_a_snapshot_that_does_not_end() {
             watch::channel(Path::Relay).1,
             watch::channel(None).1,
         ),
+        true,
     );
     viewer.snapshot_sequence = Some(1);
     viewer.snapshot = vec![0; wire::PACKED_SNAPSHOT_LIMIT - wire::KEYFRAME_PART / 2];

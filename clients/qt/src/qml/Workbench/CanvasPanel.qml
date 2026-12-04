@@ -12,8 +12,10 @@ Item {
 
     required property string sessionId
     property bool wide: false
+    property bool chatting: false
     property var session: Models.Sessions.presentationForSession(sessionId)
-    readonly property Look look: KodosiTheme.lookNamed(session.look)
+    readonly property bool dosi: session.dosi === true
+    readonly property Look look: dosi ? KodosiTheme.look : KodosiTheme.lookNamed(session.look)
     readonly property var canvas: session.canvas || null
     readonly property var files: canvas ? canvas.items || [] : []
     readonly property string currentKey: Models.Canvas.revision >= 0 && canvas ? Models.Canvas.current(sessionId) : ""
@@ -31,6 +33,9 @@ Item {
     readonly property bool hostOffline: session.kind === "remote" && session.status === "offline"
     readonly property bool screenShared: !!canvas && !!canvas.screen && canvas.screen.shared === true
     readonly property bool agent: Models.DesktopSettings.agentOf(session.program || "") !== "shell"
+    readonly property bool asks: session.canControl === true && (dosi || agent)
+    readonly property string askTitle: !asks ? ""
+        : qsTr("Ask %1 about this").arg(dosi ? "Dosi" : Models.DesktopSettings.agentLabel(session.program))
     property string readyKey: ""
     property string placedKey: ""
     property int readyCount: 0
@@ -97,8 +102,14 @@ Item {
             send("");
     }
     function askAbout(key: string, words: string): void {
-        if (Models.SessionActions.input(root.sessionId, Models.Canvas.question(root.sessionId, key, words)))
-            root.asked();
+        const question = Models.Canvas.question(root.sessionId, key, words);
+        if (root.dosi)
+            Models.Dosi.ask(question);
+        else if (root.chatting && !!root.session.face)
+            Models.Chats.chat(root.sessionId).write(question);
+        else if (!Models.SessionActions.input(root.sessionId, question))
+            return;
+        root.asked();
     }
     function size(bytes: real): string {
         return bytes >= 1048576 ? qsTr("%1 MB").arg((bytes / 1048576).toFixed(1))
@@ -202,6 +213,14 @@ Item {
                     : Models.Canvas.show(root.sessionId, section)
                 onAddRequested: Models.DesktopFiles.requestFiles(root.sessionId)
             }
+            KPicker {
+                visible: root.dosi && values.length > 1
+                objectName: "dosi.canvas.computer"
+                Accessible.name: qsTr("Computer")
+                values: root.dosi ? Models.Sessions.dosiCanvases.map(canvas => ({ value: canvas.computerId, label: canvas.hostLabel })) : []
+                current: root.session.computerId || ""
+                onPicked: value => Models.DesktopState.dosiCanvasComputer = value
+            }
             Item { Layout.fillWidth: true }
             Row {
                 spacing: 0
@@ -210,15 +229,16 @@ Item {
                 Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionHover } }
 
                 KIconButton {
-                    visible: !!root.current && root.session.canControl === true && root.agent
+                    visible: !!root.current && root.asks
                     glyph: "message-agent"
                     size: 26
                     terminalLook: root.look
-                    Accessible.name: qsTr("Ask %1 about this").arg(Models.DesktopSettings.agentLabel(root.session.program))
+                    Accessible.name: root.askTitle
                     objectName: "canvas.ask"
                     onClicked: root.ask(root.currentKey)
                 }
                 KIconButton {
+                    visible: !root.dosi
                     glyph: root.wide ? "shrink" : "expand"
                     size: 26
                     terminalLook: root.look
@@ -556,9 +576,29 @@ Item {
                         onLoaded: key = root.currentKey
                     }
                     Spinner {
+                        id: opening
+
                         anchors.centerIn: parent
                         size: 18
                         visible: !root.current && Models.Canvas.revision >= 0 && Models.Canvas.opens(root.sessionId)
+                    }
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 10
+                        visible: root.dosi && !root.current && !opening.visible
+
+                        DosiFace {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            size: 44
+                            mood: root.session.canControl === true ? "resting" : "off"
+                            still: true
+                        }
+                        PlainLabel {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: root.session.canControl === true ? qsTr("The canvas shows nothing.")
+                                : root.hostOffline ? qsTr("%1 is offline").arg(root.session.hostLabel || "") : qsTr("Connecting")
+                            color: KodosiTheme.inkMuted
+                        }
                     }
                 }
             }
@@ -582,9 +622,9 @@ Item {
             onTriggered: Models.DesktopFiles.showInFolder(fileMenu.item.key)
         }
         KMenuItem {
-            text: qsTr("Ask %1 about this").arg(Models.DesktopSettings.agentLabel(root.session.program))
+            text: root.askTitle
             iconName: "message-agent"
-            visible: root.agent && root.session.canControl === true
+            visible: root.asks
             onTriggered: root.ask(fileMenu.item.key)
         }
         KMenuItem {
@@ -620,8 +660,7 @@ Item {
             browser: root.current.browser
             computer: root.session.hostLabel || ""
             offline: root.hostOffline
-            askTitle: root.agent && root.session.canControl === true
-                ? qsTr("Ask %1 about this").arg(Models.DesktopSettings.agentLabel(root.session.program)) : ""
+            askTitle: root.askTitle
             onAsking: words => root.askAbout("browser", words)
         }
     }

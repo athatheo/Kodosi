@@ -299,7 +299,8 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
   normaler Klick sonst, Tippen auf dem iPhone). Interne Links zu Folien oder Zellen springen direkt
   an die jeweilige Stelle.
 - Markiere Text auf einer Seite oder in einem Dokument und klicke auf **Dazu fragen**, um Dateiname
-  und Auswahl direkt in das Terminal zu übernehmen, damit du deine Frage stellen kannst.
+  und Auswahl direkt in das Terminal zu übernehmen, in der Chat-Ansicht in deine nächste Nachricht,
+  damit du deine Frage stellen kannst.
 - Klicke mit der rechten Maustaste auf einen Datei-Tab (oder halte ihn auf Mobilgeräten gedrückt),
   um eine Kopie zu speichern, diese oder alle Dateien vom Canvas zu entfernen oder die Datei in den
   Papierkorb des Host-Computers zu verschieben.
@@ -309,6 +310,9 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
 - Klicke und tippe im geteilten Browser wie in einem normalen Browser. Der Agent sieht dieselben
   Seiten und Anmeldungen, und die Ausgabe seines nächsten Browser-Befehls teilt ihm mit, dass du
   den Browser benutzt hast.
+- Klicke mit der rechten Maustaste auf markierten Text im geteilten Browser (oder halte ihn auf
+  Mobilgeräten gedrückt) und wähle **In Meinen Notizen speichern**, um ihn ans Ende der heutigen
+  Seite in Meinen Notizen zu setzen.
 - Nach 10 Minuten Inaktivität geht der Browser in den Ruhezustand und öffnet die letzte Seite
   wieder, sobald du ihn wieder verwendest oder der Agent darauf zugreift. Wenn du auf einem
   Computer zum ersten Mal einen geteilten Browser öffnest, lädt Kodosi automatisch den Kodosi
@@ -392,6 +396,28 @@ derjenige, der zuletzt geantwortet hat). Nachrichten an einen Computer im Offlin
 in der Warteschlange, bis er wieder online ist; mit **Nicht senden** kannst du eine wartende
 Nachricht abbrechen.
 
+Dosi hat ein eigenes Canvas, dasselbe Canvas, das auch eine Session hat. Zeigt Dosi dort eine Datei,
+eine Seite, eine Website oder einen Bildschirm, steht das im passenden Schritt seiner Antwort:
+Klicke auf den Schritt, um es zu öffnen. Der Button **Canvas** oben in Dosis Bereich blendet das
+Canvas ein und aus, und ein Punkt auf dem Button zeigt, dass es etwas Neues gibt. Läuft Dosi auf
+mehreren deiner Computer, wählst du den Computer oben im Canvas aus. Auf iPhone, iPad und Android
+ist der Canvas-Button oben auf Dosis Seite, und ein Banner sagt dir, was Dosi gerade gezeigt hat.
+**Dosi dazu fragen** übernimmt, was du gerade ansiehst, in deine nächste Nachricht an Dosi. Nur du
+siehst Dosis Canvas.
+
+Dosi merkt sich, was über dich wichtig ist: wer du bist, wie du Dinge gern erledigt hast und wo was
+liegt. Nenne Dosi eine Grenze in deinen eigenen Worten, etwa „schließ meine Sessions nie, ohne zu
+fragen“, und Dosi hält sie in jeder Unterhaltung ein. **Einstellungen › Dosi** auf deinem Computer
+zeigt jede Zeile unter **Gedächtnis**. Dort kannst du jede Zeile entfernen oder selbst eine Grenze
+hinzufügen. Nur du entfernst eine Grenze. Die Zeilen erreichen all deine Computer, so verschlüsselt,
+dass nur deine Geräte sie lesen. Nach einigen Stunden Stille beginnt Dosi neu: Es behält sein
+Gedächtnis und die letzten Nachrichten und durchsucht die frühere Unterhaltung, wenn du danach
+fragst. Eine kleine Markierung **Neuanfang** zeigt die Stelle.
+
+Dosi bringt Skills für häufige Aufgaben mit. Frag es nach einem Morgenbriefing, einer
+Zusammenfassung des Tages oder einer Durchsicht dessen, was eine Session getan hat, oder sag ihm,
+dass es Arbeit an einen Agent übergeben oder deine Sessions aufräumen soll.
+
 Auf iPhone, iPad und Android tippst du auf das Mikrofon neben Dosis Nachrichtenfeld, um mit Dosi zu
 sprechen: Du sprichst Englisch, und Dosi antwortet laut. Dosi antwortet, wenn du deinen Gedanken
 beendet hast, und du kannst über seine Stimme sprechen, um es zu stoppen. Das Gespräch läuft bei
@@ -407,6 +433,18 @@ um die Antwort noch einmal zu hören, und „goodbye“, um das Gespräch zu bee
 auch, wenn du auf die Stopptaste tippst, zu einer anderen Seite von Kodosi wechselst, dein Headset
 getrennt wird oder einige Minuten lang niemand spricht. Sprache wird auf deinem Gerät zu Text, und
 Dosis Stimme entsteht dort, sodass kein Audio das Gerät verlässt.
+
+Auf einem Mac kann Dosi einem Anruf zuhören und ihn mitschreiben. Klicke oben in Dosis Bereich auf
+die Taste zum Zuhören, wähle die App des Anrufs (Apps, die gerade Ton abspielen, stehen oben) oder
+**Der gesamte Ton dieses Mac**, und hake an, dass alle im Anruf es wissen. Beim ersten Mal lädt
+Kodosi die Sprachmodelle. Die Mitschrift wächst während des Anrufs auf Dosis Canvas, mit **Du** für
+deine Worte und **Sprecher 1**, **Sprecher 2** für die anderen. Eine Leiste über Dosis
+Nachrichtenfeld zeigt die Zeit und eine Taste **Stopp**. Wenn du stoppst, schreibt Dosi die Notizen
+des Anrufs mit den Entscheidungen und dem, was zu tun ist, außer du hast **Notizen schreiben, wenn
+der Anruf endet** ausgeschaltet. Dosi hört auch auf zuzuhören, wenn dein Mac in den Ruhezustand geht
+oder wenn du Kodosi beendest. macOS fragt einmal nach dem Mikrofon und nach dem Ton anderer Apps,
+den die Systemeinstellungen unter **Nur Aufnahme von Systemaudio** aufführen. Der Ton verlässt
+deinen Mac nie, und nichts davon wird behalten.
 
 Die Statuszeile neben Dosis Gesicht zeigt, ob Dosi arbeitet, geantwortet hat oder auf eine Antwort
 wartet. Ist auf dem Computer noch kein Agent installiert, steht dort **Dosi einrichten**, und ein

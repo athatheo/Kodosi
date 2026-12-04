@@ -40,6 +40,7 @@ pub(super) struct Power {
     tested: Option<WakeTest>,
     slept: bool,
     agents_work: bool,
+    dosi_works: bool,
     wanted: watch::Sender<Wanted>,
     saver: Saver,
 }
@@ -81,6 +82,7 @@ impl Power {
             tested: saved.tested,
             slept: false,
             agents_work: false,
+            dosi_works: false,
             wanted,
             saver: Saver::file(file, "the power setting"),
         };
@@ -131,10 +133,17 @@ impl Power {
         self.want();
     }
 
+    pub(super) fn dosi_works(&mut self, working: bool) {
+        if self.dosi_works != working {
+            self.dosi_works = working;
+            self.want();
+        }
+    }
+
     fn want(&self) {
         let wanted = match self.keep_awake {
             KeepAwake::Never => Wanted::Off,
-            _ if self.agents_work => Wanted::Awake,
+            _ if self.agents_work || self.dosi_works => Wanted::Awake,
             KeepAwake::Always => Wanted::Plugged,
             KeepAwake::Agents => Wanted::Idle,
         };

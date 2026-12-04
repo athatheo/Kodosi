@@ -196,6 +196,7 @@ impl Notes {
             ToNotes::Close { view } => {
                 self.views.remove(&view);
             }
+            ToNotes::Add { day, text } => self.add(&day, &text, &mut out)?,
         }
         Ok(Answer {
             frames: out
@@ -602,6 +603,27 @@ impl Notes {
         Ok(())
     }
 
+    fn add(&mut self, day: &str, text: &str, out: &mut Vec<ToView>) -> io::Result<()> {
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        let text = text.trim();
+        if !date::is_day(day) || text.is_empty() {
+            return Ok(());
+        }
+        let leaf = format!("day:{day}");
+        let mut body = self.body(&leaf);
+        body.text = if body.text.trim().is_empty() {
+            text.to_owned()
+        } else {
+            format!("{}\n{text}", body.text.trim_end())
+        };
+        body.tidy();
+        if self.put(&leaf, body.clone())? {
+            let rev = self.rev(&leaf);
+            out.push(ToView::Leaf { leaf, rev, body });
+        }
+        Ok(())
+    }
+
     fn list(
         &mut self,
         view: &str,
@@ -865,6 +887,35 @@ mod tests {
         assert_eq!(
             text(&phone, "day:2026-11-28"),
             "Finish the total\n[ ] Ask Leo"
+        );
+    }
+
+    #[test]
+    fn words_from_outside_the_notebook_go_at_the_end_of_their_day_and_to_the_other_devices() {
+        let (one, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (mut mac, mut phone) = (
+            Notes::open(one.path()).unwrap(),
+            Notes::open(other.path()).unwrap(),
+        );
+        let mut kept = BTreeMap::new();
+        open(&mut mac, "m", "2026-11-28");
+        edit(&mut mac, "m", "day:2026-11-28", 1, "Finish the total\n");
+        let message = ToNotes::Add {
+            day: "2026-11-28".to_owned(),
+            text: "  Gift cards\r\nare not coupons \n".to_owned(),
+        };
+        let added = mac
+            .frame(&serde_json::to_string(&message).unwrap())
+            .unwrap();
+        assert!(added.changed);
+        assert!(matches!(
+            &said(&added.frames)[..],
+            [ToView::Leaf { leaf, .. }] if leaf == "day:2026-11-28"
+        ));
+        trade(&mut mac, &mut phone, &mut kept);
+        assert_eq!(
+            text(&phone, "day:2026-11-28"),
+            "Finish the total\nGift cards\nare not coupons"
         );
     }
 

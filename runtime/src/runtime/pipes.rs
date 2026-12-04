@@ -500,8 +500,8 @@ impl Runtime {
     }
 
     fn runs(&self, id: Uuid) -> bool {
-        self.target(id).is_ok()
-            && (self.hosts(&id)
+        self.canvas_target(id).is_ok()
+            && (self.serves(&id)
                 || self.remote_status(id, self.host_online(id)) == SessionStatus::Running)
     }
 
@@ -511,7 +511,7 @@ impl Runtime {
         };
         let opening = self
             .job_capacity()
-            .and_then(|()| self.target(kept.session))
+            .and_then(|()| self.canvas_target(kept.session))
             .map(|target| {
                 let attempt = Uuid::now_v7();
                 let name = if kept.key == crate::canvas::SCREEN_PIPE {

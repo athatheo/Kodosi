@@ -29,9 +29,9 @@ demande, par exemple pour un agent. Cela protège contre les erreurs et les agen
 tape dans une session que vous avez partagée agit en votre nom et peut contourner cette question.
 
 Chacun de vos appareils approuvés peut contrôler toutes vos sessions, choisir avec qui elles sont
-partagées, en lancer de nouvelles sur vos autres ordinateurs exécutant Kodosi et envoyer des messages
-à Dosi sur ces ordinateurs (où Dosi agit avec le même accès local que lorsque vous l'utilisez
-directement). Retirer un appareil révoque son accès aux sessions et à Dosi.
+partagées, en lancer de nouvelles sur vos autres ordinateurs exécutant Kodosi, envoyer des messages
+à Dosi sur ces ordinateurs et utiliser son canvas (où Dosi agit avec le même accès local que lorsque
+vous l'utilisez directement). Retirer un appareil révoque son accès aux sessions et à Dosi.
 
 ### Canvas et navigateur partagé
 
@@ -133,6 +133,17 @@ utilise sa souris ou son clavier, les saisies des personnes qui regardent patien
 un écran verrouillé reste verrouillé : ces personnes voient qu'il est verrouillé, pas ce qu'il
 affiche.
 
+### Un appel que Dosi écoute
+
+Sur un Mac, vous seul lancez l'écoute, dans l'app Kodosi, après avoir confirmé que tout le monde
+dans l'appel le sait ; les agents et la commande `kodosi` ne peuvent pas la lancer. Le son de
+l'appel et de votre micro devient du texte sur le Mac et n'est jamais gardé ni envoyé nulle part. La
+transcription est un fichier du dossier de Dosi sur ce Mac, que l'agent de Dosi lit comme ses autres
+fichiers, si bien que son fournisseur reçoit le texte quand Dosi rédige les notes. L'écoute demande
+à macOS le micro et le son des autres apps, et les programmes de vos terminaux héritent des deux,
+comme ils héritent des autres autorisations de Kodosi. Les modèles vocaux viennent de Hugging Face
+par une connexion chiffrée, chacun dans une version fixe.
+
 ## Connexions directes
 
 Lorsque deux de vos propres appareils peuvent se joindre directement, sur le même réseau local ou
@@ -151,20 +162,28 @@ relais, de sorte que les autres utilisateurs ne voient jamais vos adresses IP.
 
 Le backend voit les enregistrements de comptes et d'appareils, l'appartenance aux projets, les
 métadonnées des projets et des sessions, le type d'agent et l'état signalé de chaque session
-(par exemple en cours ou en attente d'approbation, jamais le texte du terminal), si vous avez déjà
-consulté cet état, les en-têtes de routage, l'horodatage et la taille des textes chiffrés (sauf
-pour le trafic qui emprunte un chemin direct en pair à pair). Il voit également l'état d'activité
-de chaque appareil (dans Kodosi, dans une autre app de bureau ou inactif) afin d'acheminer les
-notifications uniquement vers un appareil actif. Il ne voit pas comment vos ordinateurs se
-réveillent : leurs adresses réseau et leurs réglages de réveil ne circulent qu'entre vos propres
-appareils, chiffrés de bout en bout.
+(par exemple en cours ou en attente d'approbation, jamais le texte du terminal), quelle session
+héberge le canvas de Dosi, si vous avez déjà consulté cet état, les en-têtes de routage,
+l'horodatage et la taille des textes chiffrés (sauf pour le trafic qui emprunte un chemin direct en
+pair à pair). Il voit également l'état d'activité de chaque appareil (dans Kodosi, dans une autre
+app de bureau ou inactif) afin d'acheminer les notifications uniquement vers un appareil actif. Il
+ne voit pas comment vos ordinateurs se réveillent : leurs adresses réseau et leurs réglages de
+réveil ne circulent qu'entre vos propres appareils, chiffrés de bout en bout.
 
 Vos notes sont stockées comme le contenu des projets : vos appareils les chiffrent et les signent,
 et le backend ne conserve que le texte chiffré. Il peut toutefois savoir quelles semaines ont des
-notes, combien contient chaque semaine ou page et quand cela change, mais pas ce qu'elles disent. La
-suppression de votre compte les supprime aussi. Si vous créez une nouvelle identité, le backend les
-supprime également, et chaque appareil que vous approuvez à nouveau rapporte les notes qu'il a
-gardées.
+notes, combien contient chaque semaine ou page et quand cela change, mais pas ce qu'elles disent.
+Chaque appareil garde aussi une copie de vos notes dans son propre stockage, et cette copie y reste
+après la déconnexion. La suppression de votre compte supprime vos notes du backend, et chaque
+appareil garde sa copie. Sur l'appareil où vous supprimez le compte, cette copie devient des notes
+sans compte, qui rejoignent le compte qui s'y connecte ensuite. Si vous créez une nouvelle identité,
+le backend les supprime également, et chaque appareil que vous approuvez à nouveau rapporte les
+notes qu'il a gardées.
+
+Votre conversation avec Dosi, les instructions de Dosi et les lignes que Dosi retient sur vous sont
+stockées de la même façon : le backend ne conserve que le texte chiffré, et seuls vos appareils
+approuvés les lisent. L'agent sur lequel Dosi fonctionne, Claude Code ou Codex, reçoit les lignes
+avec chaque conversation, comme il reçoit vos messages.
 
 Les notifications push mobiles transitent par APNs d'Apple ou FCM de Google. Ces fournisseurs
 voient les identifiants des sessions en attente, terminées ou en échec, ainsi que leur type d'agent

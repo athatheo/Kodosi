@@ -36,6 +36,7 @@ pub(crate) struct Accept {
     pub session_id: Uuid,
     pub incarnation_id: Uuid,
     pub host_device_id: String,
+    pub canvas_only: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

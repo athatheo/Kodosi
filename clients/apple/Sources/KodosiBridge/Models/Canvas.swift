@@ -54,6 +54,17 @@ public struct Canvas: Decodable, Equatable, Sendable {
         shown.first { $0.key == key }
     }
 
+    public func shown(by tool: DosiTool) -> CanvasShown? {
+        guard tool.action == .show, let target = tool.target else { return nil }
+        switch target.kind {
+        case .file: return items.filter { $0.name == target.value }.max { $0.changed < $1.changed }.map(CanvasShown.item)
+        case .url: return browser.map(CanvasShown.browser)
+        case .tool where target.value == CanvasShown.browserKey: return browser.map(CanvasShown.browser)
+        case .tool: return screen == nil ? nil : .screen
+        default: return nil
+        }
+    }
+
     public func opened(by link: String) -> CanvasShown? {
         let link = Array(link.utf8)
         let home = Array(home.utf8)
@@ -179,6 +190,7 @@ public struct CanvasBrowser: Decodable, Equatable, Sendable {
     public let tabs: [BrowserTab]
     public let getting: Int?
     public let doing: BrowserDoing?
+    public let highlight: BrowserHighlight?
     public let problem: String?
     public let ownSignIns: Bool
 
@@ -189,11 +201,12 @@ public struct CanvasBrowser: Decodable, Equatable, Sendable {
         tabs = try container.decodeIfPresent([BrowserTab].self, forKey: .tabs) ?? []
         getting = try container.decodeIfPresent(Int.self, forKey: .getting)
         doing = try container.decodeIfPresent(BrowserDoing.self, forKey: .doing)
+        highlight = try container.decodeIfPresent(BrowserHighlight.self, forKey: .highlight)
         problem = try container.decodeIfPresent(String.self, forKey: .problem)
         ownSignIns = try container.decodeIfPresent(Bool.self, forKey: .ownSignIns) ?? false
     }
 
-    private enum CodingKeys: String, CodingKey { case state, changed, tabs, getting, doing, problem, ownSignIns }
+    private enum CodingKeys: String, CodingKey { case state, changed, tabs, getting, doing, highlight, problem, ownSignIns }
 
     public var activeTab: BrowserTab? {
         tabs.first(where: \.active)
@@ -218,6 +231,15 @@ public struct BrowserDoing: Decodable, Equatable, Sendable {
     public let agent: String
     public let kind: Kind
     public let point: Point?
+}
+
+public struct BrowserHighlight: Decodable, Equatable, Sendable {
+    public let agent: String
+    public let x: Int
+    public let y: Int
+    public let width: Int
+    public let height: Int
+    public let at: UInt64
 }
 
 public struct BrowserStatus: Equatable, Sendable {

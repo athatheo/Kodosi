@@ -582,6 +582,10 @@
         <translation>貼り付け</translation>
     </message>
     <message>
+        <source>Save to My notes</source>
+        <translation>マイノートに保存</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>キャンセル</translation>
     </message>
@@ -727,6 +731,10 @@
         <translation>%1 に質問する</translation>
     </message>
     <message>
+        <source>Computer</source>
+        <translation>コンピュータ</translation>
+    </message>
+    <message>
         <source>Side by side</source>
         <translation>並べて表示</translation>
     </message>
@@ -749,6 +757,18 @@
     <message>
         <source>Missing</source>
         <translation>見つかりません</translation>
+    </message>
+    <message>
+        <source>The canvas shows nothing.</source>
+        <translation>キャンバスには何も表示されていません。</translation>
+    </message>
+    <message>
+        <source>%1 is offline</source>
+        <translation>%1 はオフラインです</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>接続中</translation>
     </message>
     <message>
         <source>Save a copy</source>
@@ -1941,6 +1961,34 @@
         <translation>編集</translation>
     </message>
     <message>
+        <source>Dosi reads these lines in every conversation, on all your computers.</source>
+        <translation>Dosi は毎回の会話でこれらの行を読みます。すべてのコンピュータで共通です。</translation>
+    </message>
+    <message>
+        <source>Memory</source>
+        <translation>記憶</translation>
+    </message>
+    <message>
+        <source>Dosi keeps nothing about you yet.</source>
+        <translation>Dosi はまだあなたについて何も記憶していません。</translation>
+    </message>
+    <message>
+        <source>Limit</source>
+        <translation>制限</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <source>A limit for Dosi, in your own words</source>
+        <translation>Dosi への制限を自分の言葉で入力</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>追加</translation>
+    </message>
+    <message>
         <source>Dosi&apos;s folder</source>
         <translation>Dosi のフォルダ</translation>
     </message>
@@ -1979,29 +2027,6 @@
     <message>
         <source>Dosi uses all its agent&apos;s tools without asking.</source>
         <translation>Dosi は確認なしでエージェントのすべてのツールを使います。</translation>
-    </message>
-</context>
-<context>
-    <name>DosiShelf</name>
-    <message>
-        <source>New session</source>
-        <translation>新しいセッション</translation>
-    </message>
-    <message>
-        <source>New project</source>
-        <translation>新しいプロジェクト</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more projects</source>
-        <translation>
-            <numerusform>ほか %n 件のプロジェクト</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more sessions</source>
-        <translation>
-            <numerusform>ほか %n 件のセッション</numerusform>
-        </translation>
     </message>
 </context>
 <context>
@@ -2060,6 +2085,10 @@
     <message>
         <source>Stopped</source>
         <translation>停止済み</translation>
+    </message>
+    <message>
+        <source>Fresh start</source>
+        <translation>新しいスタート</translation>
     </message>
     <message>
         <source>Dosi needs you to sign in</source>
@@ -2411,6 +2440,38 @@
     <message>
         <source>asking a helper about %1</source>
         <translation>%1 についてサブエージェントに依頼中</translation>
+    </message>
+    <message>
+        <source>remembered</source>
+        <translation>記憶済み</translation>
+    </message>
+    <message>
+        <source>remembered: %1</source>
+        <translation>記憶済み：%1</translation>
+    </message>
+    <message>
+        <source>remembering</source>
+        <translation>記憶中</translation>
+    </message>
+    <message>
+        <source>remembering: %1</source>
+        <translation>記憶中：%1</translation>
+    </message>
+    <message>
+        <source>forgot</source>
+        <translation>記憶から削除済み</translation>
+    </message>
+    <message>
+        <source>forgot: %1</source>
+        <translation>記憶から削除済み：%1</translation>
+    </message>
+    <message>
+        <source>forgetting</source>
+        <translation>記憶から削除中</translation>
+    </message>
+    <message>
+        <source>forgetting: %1</source>
+        <translation>記憶から削除中：%1</translation>
     </message>
     <message>
         <source>used</source>
@@ -4649,6 +4710,22 @@
         <translation>未読にする</translation>
     </message>
     <message>
+        <source>Back</source>
+        <translation>戻る</translation>
+    </message>
+    <message>
+        <source>Hide canvas</source>
+        <translation>キャンバスを非表示</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>キャンバス</translation>
+    </message>
+    <message>
+        <source>Something new</source>
+        <translation>新着あり</translation>
+    </message>
+    <message>
         <source>%1 on %2</source>
         <translation>%2 の %1</translation>
     </message>
@@ -5356,11 +5433,11 @@
     </message>
     <message>
         <source>About %1: </source>
-        <translation>%1 について：</translation>
+        <translation>「%1」について：</translation>
     </message>
     <message>
         <source>About %1: &quot;%2&quot; </source>
-        <translation>%1 について：「%2」</translation>
+        <translation>「%1」について：「%2」</translation>
     </message>
     <message>
         <source>This item kept changing while Kodosi read it.</source>

@@ -320,6 +320,7 @@
     <string name="queued_message">コンピューターを待機中</string>
     <string name="your_answer">自分の回答</string>
     <string name="thinking">思考中</string>
+    <string name="dosi_fresh_start">新しいスタート</string>
     <string name="canvas">キャンバス</string>
     <string name="files">ファイル</string>
     <string name="browser">ブラウザ</string>
@@ -327,6 +328,7 @@
     <string name="canvas_empty">キャンバスにはまだ何もありません</string>
     <string name="save_copy">コピーを保存…</string>
     <string name="ask_about_this">これについて質問</string>
+    <string name="save_to_my_notes">マイノートに保存</string>
     <string name="remove_from_canvas">キャンバスから削除</string>
     <string name="remove_all_from_canvas">すべてキャンバスから削除</string>
     <string name="move_to_trash">ゴミ箱に移動</string>
@@ -432,8 +434,8 @@
     <string name="enable_notifications">通知を有効にする</string>
     <string name="clipboard_request">このターミナルにクリップボードの読み取りを許可しますか？</string>
     <string name="webview_update">ライブドキュメントを開くにはAndroid System WebViewを更新してください。</string>
-    <string name="canvas_question">%1$s について：</string>
-    <string name="canvas_question_words">%1$s について：「%2$s」</string>
+    <string name="canvas_question">「%1$s」について：</string>
+    <string name="canvas_question_words">「%1$s」について：「%2$s」</string>
     <string name="open_in_app">別のアプリで開く</string>
     <string name="previous_page">前のページ</string>
     <string name="next_page">次のページ</string>

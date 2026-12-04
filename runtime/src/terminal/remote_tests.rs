@@ -18,6 +18,7 @@ fn session() -> RemoteSession {
         hidden: false,
         restored_from: None,
         marked_unread: false,
+        dosi: false,
     }
 }
 

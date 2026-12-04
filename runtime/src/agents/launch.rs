@@ -30,6 +30,7 @@ pub struct Launcher {
     state: Mutex<State>,
     writing: Mutex<()>,
     unsaved: AtomicBool,
+    refreshing: AtomicBool,
     usage: usage::Readings,
     quiet: QuietSettings,
     codex_servers: OnceLock<String>,
@@ -128,6 +129,7 @@ impl Launcher {
             }),
             writing: Mutex::new(()),
             unsaved: AtomicBool::new(false),
+            refreshing: AtomicBool::new(false),
             usage: usage::Readings::default(),
             quiet: QuietSettings::load(data_root),
             codex_servers: OnceLock::new(),
@@ -194,7 +196,7 @@ impl Launcher {
         self.state().resolved()
     }
 
-    pub async fn usage(&self) -> Result<AgentUsageReply, String> {
+    pub async fn usage(self: &Arc<Self>) -> Result<AgentUsageReply, String> {
         let catalog = self.known_catalog(false).await?;
         Ok(self.usage.refresh(&catalog, &self.shell, &self.home).await)
     }
@@ -221,7 +223,7 @@ impl Launcher {
         }
     }
 
-    pub(crate) async fn start_like(&self, running: RunningAgent) -> AgentStart {
+    pub(crate) async fn start_like(self: &Arc<Self>, running: RunningAgent) -> AgentStart {
         let catalog = self.known_catalog(false).await.ok();
         let accounts = catalog
             .as_ref()
@@ -370,7 +372,7 @@ impl Launcher {
         drop(tokio::task::spawn_blocking(move || launcher.quiet.release_all()).await);
     }
 
-    pub(crate) async fn account_of(&self, agent: Agent, folder: &Path) -> Option<u8> {
+    pub(crate) async fn account_of(self: &Arc<Self>, agent: Agent, folder: &Path) -> Option<u8> {
         let mut place = None;
         for refresh in [false, true] {
             let catalog = self.known_catalog(refresh).await.ok()?;
@@ -383,14 +385,25 @@ impl Launcher {
         place.map(|place| u8::try_from(place).unwrap_or(u8::MAX))
     }
 
-    async fn known_catalog(&self, refresh: bool) -> Result<AgentCatalog, String> {
-        if !refresh
-            && let Some((at, catalog)) = &self.state().catalog
-            && at.elapsed() < CATALOG_LIFE
-        {
-            return Ok(catalog.clone());
+    /// A start does not wait for the person's shell to list the agents again: an older list serves
+    /// it, and the new one comes in the background.
+    async fn known_catalog(self: &Arc<Self>, refresh: bool) -> Result<AgentCatalog, String> {
+        let known = if refresh {
+            None
+        } else {
+            self.state().catalog.clone()
+        };
+        let Some((at, catalog)) = known else {
+            return self.catalog().await;
+        };
+        if at.elapsed() >= CATALOG_LIFE && !self.refreshing.swap(true, Ordering::AcqRel) {
+            let launcher = Arc::clone(self);
+            tokio::spawn(async move {
+                drop(launcher.catalog().await);
+                launcher.refreshing.store(false, Ordering::Release);
+            });
         }
-        self.catalog().await
+        Ok(catalog)
     }
 
     async fn known_models(&self, agent: Agent, model: Option<&str>) -> AgentModels {
@@ -782,3 +795,7 @@ fn modes(agent: Agent, saved: &AgentPick, start: &AgentStart) -> Result<Modes, S
         fast_words,
     })
 }
+
+#[cfg(test)]
+#[path = "launch_tests.rs"]
+mod tests;

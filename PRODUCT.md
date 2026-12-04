@@ -78,6 +78,19 @@ Dosi is your meta-agent for managing other agents. It sees all your sessions, ag
 projects, acts on them via the `kodosi` CLI, and asks you to pick from clear choices when a
 decision is needed.
 
+Dosi has a canvas on each computer where it runs: the same canvas that a session has, with nothing
+of its own kind. Dosi shows there what reads better than its words, and you open it from Dosi's
+conversation on any of your devices. Dosi's canvas is yours alone.
+
+Dosi remembers you. It keeps short lines about who you are and how you like things done, and the
+limits that you set in your own words, and it has them in every conversation on all your computers.
+You see the lines in Settings and remove any of them, and only you lift a limit. Dosi keeps the
+steps of work that comes again as skills in its folder, and it comes with skills for a morning
+brief, a recap of the day, a review of a session's work, a hand-off to an agent, and a tidy-up of
+your sessions. You have one conversation with Dosi. After a long silence its agent starts fresh
+with that memory and the last messages, so an old conversation is not summarized again and again,
+and Dosi finds earlier words with a search.
+
 On a phone or tablet you can also talk with Dosi: you speak, and it answers aloud, in English. Dosi
 answers when you finished your thought, you can speak over it to stop it, and a short line tells you
 that it works when an answer takes time. A talk needs no look at the screen: it goes on with the
@@ -89,6 +102,13 @@ when the talk ends, and a few plain words end the talk, stop Dosi, or make it sa
 While you talk, Dosi also tells you when one of your sessions starts to wait for you, is done, or
 failed. Your speech turns into text on the device and Dosi's voice is made on it, so no audio leaves
 the device.
+
+On a Mac, Dosi also listens to a call when you ask it to. You pick the app of the call, or all the
+sound of the Mac, and confirm that everyone in the call knows; Dosi cannot start it by itself. Dosi
+writes down what you say and what the other people say, with a number for each of their voices, and
+the transcript grows on Dosi's canvas during the call. When you stop, Dosi writes the notes of the
+call from it, with its decisions and what is to do. The sound turns into text on the Mac and is not
+kept. Listen is on the Mac only.
 
 ### Mobile access
 The iOS and Android apps let you watch, answer, and control sessions running on your computers,

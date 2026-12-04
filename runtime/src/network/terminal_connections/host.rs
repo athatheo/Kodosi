@@ -472,6 +472,7 @@ async fn connect(
         session_id: info.session_id,
         incarnation_id: info.incarnation_id,
         host_device_id: credentials.keys.device_id.clone(),
+        canvas_only: info.dosi,
     });
     if channel.version().is_err() {
         channel.send(&accept).await?;
@@ -513,6 +514,7 @@ async fn connect(
             },
             finder,
             link,
+            !info.dosi,
         );
         (stream.serve().await, stream.channel)
     };
@@ -657,6 +659,7 @@ struct Stream<'a, T> {
     parts: VecDeque<Bytes>,
     waiting: VecDeque<Waiting>,
     waiting_bytes: usize,
+    terminal: bool,
     live: bool,
     exact: Exact,
     next_sequence: u64,
@@ -697,6 +700,7 @@ impl<'a, T: Transport> Stream<'a, T> {
         controller: Controller,
         finder: Finder,
         link: watch::Receiver<Option<Media>>,
+        terminal: bool,
     ) -> Self {
         let (leaving_to, leaving) = mpsc::channel(LEAVING_FRAMES);
         Self {
@@ -709,8 +713,9 @@ impl<'a, T: Transport> Stream<'a, T> {
             parts: VecDeque::new(),
             waiting: VecDeque::new(),
             waiting_bytes: 0,
-            live: false,
-            exact: Exact::Owed,
+            terminal,
+            live: !terminal,
+            exact: if terminal { Exact::Owed } else { Exact::Held },
             next_sequence: 0,
             output_at: tokio::time::Instant::now(),
             heard: tokio::time::Instant::now(),
@@ -1145,6 +1150,9 @@ impl<'a, T: Transport> Stream<'a, T> {
     }
 
     fn behind(&mut self) {
+        if !self.terminal {
+            return;
+        }
         self.live = false;
         self.waiting.clear();
         self.waiting_bytes = 0;
@@ -1241,6 +1249,9 @@ impl<'a, T: Transport> Stream<'a, T> {
             Frame::Ack { received } => self
                 .pacer
                 .acknowledge(received, tokio::time::Instant::now())?,
+            Frame::Refresh if !self.terminal => {
+                return Err(invalid("This session has no terminal to send again."));
+            }
             Frame::Refresh => {
                 if self.exact == Exact::Held {
                     self.exact = Exact::Owed;

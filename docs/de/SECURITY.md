@@ -29,9 +29,10 @@ für einen Agent. Das schützt vor Versehen und vor Agents; wer in einer Session
 geteilt hast, handelt als du und kann diese Frage umgehen.
 
 Jedes deiner freigegebenen Geräte kann alle deine Sessions steuern, bestimmen, mit wem sie geteilt
-sind, neue Sessions auf deinen anderen Computern mit laufendem Kodosi starten und Dosi auf diesen
-Computern schreiben (wo Dosi mit demselben lokalen Zugriff handelt wie bei direkter Nutzung am
-Computer). Das Entfernen eines Geräts entzieht ihm den Zugriff auf deine Sessions und auf Dosi.
+sind, neue Sessions auf deinen anderen Computern mit laufendem Kodosi starten, Dosi auf diesen
+Computern schreiben und sein Canvas nutzen (wo Dosi mit demselben lokalen Zugriff handelt wie bei
+direkter Nutzung am Computer). Das Entfernen eines Geräts entzieht ihm den Zugriff auf deine
+Sessions und auf Dosi.
 
 ### Canvas und geteilter Browser
 
@@ -129,6 +130,17 @@ Passwortmanager als privat markiert, bleibt auf dem Computer. Solange die Person
 Maus oder Tastatur benutzt, warten die Eingaben der Zuschauer einen Moment, und ein gesperrter
 Bildschirm bleibt gesperrt: Zuschauer sehen, dass er gesperrt ist, aber nicht, was er zeigt.
 
+### Ein Anruf, dem Dosi zuhört
+
+Auf einem Mac startest nur du das Zuhören, in der Kodosi-App, nachdem du bestätigt hast, dass alle
+im Anruf es wissen; Agents und der Befehl `kodosi` können es nicht starten. Der Ton des Anrufs und
+deines Mikrofons wird auf dem Mac zu Text und wird nie behalten oder irgendwohin gesendet. Die
+Mitschrift ist eine Datei in Dosis Ordner auf diesem Mac, die Dosis Agent wie seine anderen Dateien
+liest, sodass sein Anbieter den Text bekommt, wenn Dosi die Notizen schreibt. Das Zuhören fragt
+macOS nach dem Mikrofon und nach dem Ton anderer Apps, und die Programme in deinen Terminals erben
+beides, wie sie die anderen Berechtigungen von Kodosi erben. Die Sprachmodelle kommen über eine
+verschlüsselte Verbindung von Hugging Face, jedes in einer festen Version.
+
 ## Direkte Verbindungen
 
 Wenn sich zwei deiner eigenen Geräte direkt erreichen können, im selben lokalen Netzwerk oder per
@@ -147,19 +159,28 @@ sind, laufen immer über den Relay-Server, sodass andere Nutzer deine IP-Adresse
 
 Das Backend sieht Konto- und Gerätedaten, Projektmitgliedschaften, Projekt- und Session-Metadaten,
 den Agent-Typ und den gemeldeten Status jeder Session (etwa ob sie arbeitet oder auf eine Freigabe
-wartet, niemals jedoch Terminaltext), ob du diesen Status bereits gesehen hast, Routing-Header,
-Zeitpunkte sowie die Größen der Chiffretexte (außer bei Datenverkehr über eine direkte
-Peer-to-Peer-Verbindung). Außerdem sieht es den Aktivitätsstatus jedes Geräts (in Kodosi, in einer
-anderen Desktop-App oder inaktiv), damit Mitteilungen nur an ein aktives Gerät gehen. Es sieht
-nicht, wie deine Computer aufwachen: Ihre Netzwerkadressen und Aufweck-Einstellungen gehen nur
-Ende-zu-Ende-verschlüsselt zwischen deinen eigenen Geräten hin und her.
+wartet, niemals jedoch Terminaltext), welche Session Dosis Canvas enthält, ob du diesen Status
+bereits gesehen hast, Routing-Header, Zeitpunkte sowie die Größen der Chiffretexte (außer bei
+Datenverkehr über eine direkte Peer-to-Peer-Verbindung). Außerdem sieht es den Aktivitätsstatus
+jedes Geräts (in Kodosi, in einer anderen Desktop-App oder inaktiv), damit Mitteilungen nur an ein
+aktives Gerät gehen. Es sieht nicht, wie deine Computer aufwachen: Ihre Netzwerkadressen und
+Aufweck-Einstellungen gehen nur Ende-zu-Ende-verschlüsselt zwischen deinen eigenen Geräten hin und
+her.
 
 Deine Notizen werden wie Projektinhalte gespeichert: Deine Geräte verschlüsseln und signieren sie,
 und das Backend bewahrt nur den Chiffretext auf. Es kann dennoch erkennen, für welche Wochen es
 Notizen gibt, wie viel jede Woche oder Seite enthält und wann sich das ändert, aber nicht, was darin
-steht. Wenn du dein Konto löschst, werden auch sie gelöscht. Legst du eine neue Identität an, löscht
-das Backend sie ebenfalls, und jedes Gerät, das du erneut genehmigst, bringt die Notizen zurück, die
-es behalten hat.
+steht. Jedes Gerät bewahrt außerdem eine Kopie deiner Notizen in seinem eigenen Speicher auf, und
+die Kopie bleibt dort, wenn du dich abmeldest. Wenn du dein Konto löschst, werden deine Notizen im
+Backend gelöscht, und jedes Gerät behält seine Kopie. Auf dem Gerät, auf dem du das Konto löschst,
+werden aus dieser Kopie Notizen ohne Konto, die zu dem Konto kommen, das sich dort als Nächstes
+anmeldet. Legst du eine neue Identität an, löscht das Backend sie ebenfalls, und jedes Gerät, das du
+erneut genehmigst, bringt die Notizen zurück, die es behalten hat.
+
+Deine Unterhaltung mit Dosi, die Anweisungen von Dosi und die Zeilen, die sich Dosi über dich merkt,
+werden genauso gespeichert: Das Backend bewahrt nur den Chiffretext auf, und nur deine genehmigten
+Geräte lesen sie. Der Agent, auf dem Dosi läuft, Claude Code oder Codex, bekommt die Zeilen mit
+jeder Unterhaltung, so wie er deine Nachrichten bekommt.
 
 Mobile Push-Mitteilungen laufen über APNs von Apple oder FCM von Google. Diese Anbieter sehen die
 IDs von wartenden, fertigen oder fehlgeschlagenen Sessions sowie deren Agent-Typ und Status,

@@ -87,6 +87,7 @@ private:
     std::optional<std::tuple<QStringList, bool, bool>> m_reportedVisible;
     QString m_terminalLook;
     QString m_reportedLook;
+    QString m_viewedDosiCanvas;
     bool m_hostReady = false;
     bool m_restoreAsked = false;
     QString m_error;
@@ -109,6 +110,8 @@ private:
     void openCanvas(const QString& sessionId, const QString& section);
     [[nodiscard]] bool canvasOpen(const QString& sessionId) const;
     void followCanvas();
+    void viewDosiCanvas();
+    void followDosiCanvas();
     void askRestore();
     void receiveResult(const QString& type, const QJsonObject& event);
     void clearAccountData(bool clearLinks, const QString& userId);

@@ -582,6 +582,10 @@
         <translation>붙여넣기</translation>
     </message>
     <message>
+        <source>Save to My notes</source>
+        <translation>내 노트에 저장</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>취소</translation>
     </message>
@@ -727,6 +731,10 @@
         <translation>%1에게 물어보기</translation>
     </message>
     <message>
+        <source>Computer</source>
+        <translation>컴퓨터</translation>
+    </message>
+    <message>
         <source>Side by side</source>
         <translation>나란히 보기</translation>
     </message>
@@ -749,6 +757,18 @@
     <message>
         <source>Missing</source>
         <translation>찾을 수 없어요</translation>
+    </message>
+    <message>
+        <source>The canvas shows nothing.</source>
+        <translation>캔버스에 표시된 게 없어요.</translation>
+    </message>
+    <message>
+        <source>%1 is offline</source>
+        <translation>%1 오프라인</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>연결 중</translation>
     </message>
     <message>
         <source>Save a copy</source>
@@ -1941,6 +1961,34 @@
         <translation>편집</translation>
     </message>
     <message>
+        <source>Dosi reads these lines in every conversation, on all your computers.</source>
+        <translation>Dosi는 대화할 때마다 이 줄들을 읽어요. 모든 컴퓨터에 적용돼요.</translation>
+    </message>
+    <message>
+        <source>Memory</source>
+        <translation>기억</translation>
+    </message>
+    <message>
+        <source>Dosi keeps nothing about you yet.</source>
+        <translation>Dosi가 아직 나에 대해 기억하는 게 없어요.</translation>
+    </message>
+    <message>
+        <source>Limit</source>
+        <translation>제한</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>제거</translation>
+    </message>
+    <message>
+        <source>A limit for Dosi, in your own words</source>
+        <translation>Dosi에 대한 제한을 내 말로 입력</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>추가</translation>
+    </message>
+    <message>
         <source>Dosi&apos;s folder</source>
         <translation>Dosi 폴더</translation>
     </message>
@@ -1979,29 +2027,6 @@
     <message>
         <source>Dosi uses all its agent&apos;s tools without asking.</source>
         <translation>Dosi는 묻지 않고 에이전트의 모든 도구를 써요.</translation>
-    </message>
-</context>
-<context>
-    <name>DosiShelf</name>
-    <message>
-        <source>New session</source>
-        <translation>새 세션</translation>
-    </message>
-    <message>
-        <source>New project</source>
-        <translation>새 프로젝트</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more projects</source>
-        <translation>
-            <numerusform>프로젝트 %n개 더</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more sessions</source>
-        <translation>
-            <numerusform>세션 %n개 더</numerusform>
-        </translation>
     </message>
 </context>
 <context>
@@ -2060,6 +2085,10 @@
     <message>
         <source>Stopped</source>
         <translation>중지됨</translation>
+    </message>
+    <message>
+        <source>Fresh start</source>
+        <translation>새로 시작</translation>
     </message>
     <message>
         <source>Dosi needs you to sign in</source>
@@ -2411,6 +2440,38 @@
     <message>
         <source>asking a helper about %1</source>
         <translation>%1 관련해 서브에이전트에게 맡기는 중</translation>
+    </message>
+    <message>
+        <source>remembered</source>
+        <translation>기억함</translation>
+    </message>
+    <message>
+        <source>remembered: %1</source>
+        <translation>기억함: %1</translation>
+    </message>
+    <message>
+        <source>remembering</source>
+        <translation>기억하는 중</translation>
+    </message>
+    <message>
+        <source>remembering: %1</source>
+        <translation>기억하는 중: %1</translation>
+    </message>
+    <message>
+        <source>forgot</source>
+        <translation>잊음</translation>
+    </message>
+    <message>
+        <source>forgot: %1</source>
+        <translation>잊음: %1</translation>
+    </message>
+    <message>
+        <source>forgetting</source>
+        <translation>잊는 중</translation>
+    </message>
+    <message>
+        <source>forgetting: %1</source>
+        <translation>잊는 중: %1</translation>
     </message>
     <message>
         <source>used</source>
@@ -4649,6 +4710,22 @@
         <translation>읽지 않음으로 표시</translation>
     </message>
     <message>
+        <source>Back</source>
+        <translation>뒤로</translation>
+    </message>
+    <message>
+        <source>Hide canvas</source>
+        <translation>캔버스 숨기기</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>캔버스</translation>
+    </message>
+    <message>
+        <source>Something new</source>
+        <translation>새 소식</translation>
+    </message>
+    <message>
         <source>%1 on %2</source>
         <translation>%2의 %1</translation>
     </message>
@@ -5356,11 +5433,11 @@
     </message>
     <message>
         <source>About %1: </source>
-        <translation>%1에 대해: </translation>
+        <translation>‘%1’에 대해: </translation>
     </message>
     <message>
         <source>About %1: &quot;%2&quot; </source>
-        <translation>%1에 대해: &quot;%2&quot; </translation>
+        <translation>‘%1’에 대해: &quot;%2&quot; </translation>
     </message>
     <message>
         <source>This item kept changing while Kodosi read it.</source>

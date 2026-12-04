@@ -182,6 +182,7 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
                 },
                 Finder::relay(),
                 watch::channel(None).1,
+                true,
             );
             (stream.serve().await, stream.channel)
         };
@@ -443,7 +444,7 @@ fn published(owner: &str, device: &str, project: Option<Uuid>, listed: &[&str]) 
         "id":Uuid::now_v7(),"incarnationId":Uuid::now_v7(),"name":"Terminal","ownerUserId":owner,"ownerName":"Owner",
         "hostDeviceId":device,"hostName":"Laptop","projectId":project,"projectName":project.map(|_| "Team"),
         "sharedWith":listed,"authorizationRevision":1,"hostOnline":true,
-        "projectSequence":u64::from(project.is_some()),"hidden":false,"markedUnread":false
+        "projectSequence":u64::from(project.is_some()),"hidden":false,"markedUnread":false,"dosi":false
     })
 }
 
@@ -457,6 +458,7 @@ fn publication(published: &Value, chosen: &[&str]) -> (Publication, mpsc::Receiv
         project_sequence: dto.project_sequence,
         shared_with: chosen.iter().map(|&user| user.to_owned()).collect(),
         restored_from: None,
+        dosi: false,
     };
     let (requests, host) = mpsc::channel(1);
     let (_frames, output) = broadcast::channel(1);
@@ -887,4 +889,114 @@ async fn a_person_enters_only_by_the_choice_of_the_owner_and_never_by_the_list_o
         !allowed(&network, &alone, &credentials, "friend").await,
         "outside a project a friend whom only the server lists stays out"
     );
+}
+
+struct CanvasView {
+    viewer: Channel<Pipe>,
+    _place: crate::canvas::Place,
+    _folder: tempfile::TempDir,
+    served: tokio::task::JoinHandle<Result<()>>,
+}
+
+impl CanvasView {
+    async fn next(&mut self) -> Frame {
+        loop {
+            let frame = tokio::time::timeout(Duration::from_secs(5), self.viewer.receive())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap()
+                .0;
+            if !matches!(frame, Frame::Heartbeat { .. }) {
+                return frame;
+            }
+        }
+    }
+
+    async fn ask(&mut self, control: TerminalControl) -> Frame {
+        let request_id = Uuid::now_v7();
+        let asked = Frame::Control {
+            request_id,
+            control,
+        };
+        self.viewer.send(&asked).await.unwrap();
+        loop {
+            match self.next().await {
+                Frame::Metadata(_) => {}
+                answer => return answer,
+            }
+        }
+    }
+}
+
+async fn canvas_view() -> CanvasView {
+    let (keys, viewer) = (
+        DeviceKeys::generate().unwrap(),
+        DeviceKeys::generate().unwrap(),
+    );
+    let (viewer, channel) = pair(&keys, &viewer).await;
+    let folder = tempfile::tempdir().unwrap();
+    let services = crate::canvas::CanvasServices::new(folder.path(), true, watch::channel(None).1);
+    let id = Uuid::now_v7();
+    let canvas = crate::canvas::CanvasHandle::spawn(id, folder.path(), services);
+    let (told, _changes) = mpsc::channel(8);
+    let place = crate::canvas::Place::open(id, folder.path().to_owned(), canvas, told);
+    let (requests, output) = (place.host_requests.clone(), place.output());
+    let connection = Uuid::now_v7();
+    requests
+        .send(HostRequest::ResetPresence {
+            owner: Some("ana".to_owned()),
+        })
+        .await
+        .unwrap();
+    requests
+        .send(HostRequest::Connected {
+            connection_id: connection,
+            user_id: "ana".to_owned(),
+        })
+        .await
+        .unwrap();
+    let served = tokio::spawn(async move {
+        let (result, channel) = {
+            let mut stream = Stream::new(
+                channel,
+                output,
+                &requests,
+                Controller {
+                    connection,
+                    authorization: CancellationToken::new(),
+                },
+                Finder::relay(),
+                watch::channel(None).1,
+                false,
+            );
+            (stream.serve().await, stream.channel)
+        };
+        channel.close().await;
+        result
+    });
+    CanvasView {
+        viewer,
+        _place: place,
+        _folder: folder,
+        served,
+    }
+}
+
+#[tokio::test]
+async fn a_canvas_with_no_terminal_answers_for_its_canvas_and_refuses_the_work_of_a_terminal() {
+    let mut view = canvas_view().await;
+    let removal = TerminalControl::Canvas {
+        request: crate::canvas::CanvasRequest::Remove { keys: Vec::new() },
+    };
+    assert!(matches!(
+        view.ask(removal).await,
+        Frame::ControlValue { .. }
+    ));
+    let Frame::ControlResult(refused) = view.ask(TerminalControl::Interrupt).await else {
+        panic!("an answer to the interrupt");
+    };
+    assert!(!refused.accepted);
+    view.viewer.send(&Frame::Refresh).await.unwrap();
+    assert!(view.served.await.unwrap().is_err());
 }

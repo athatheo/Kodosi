@@ -181,6 +181,7 @@ pub(super) async fn connect(
             updates_tx.clone(),
             finder,
             (late, path, link),
+            !dto.dosi,
         );
         let result = tokio::select! {
             () = cancel.cancelled() => Ok(()),
@@ -267,8 +268,13 @@ async fn open(
                 accept.session_id,
                 accept.incarnation_id,
                 accept.host_device_id.as_str(),
-            ) != (dto.id, dto.incarnation_id, dto.host_device_id.as_str())
-            {
+                accept.canvas_only,
+            ) != (
+                dto.id,
+                dto.incarnation_id,
+                dto.host_device_id.as_str(),
+                dto.dosi,
+            ) {
                 return Err(untrusted("The host answered for another session."));
             }
             Ok((channel, public, paths, id))
@@ -376,6 +382,7 @@ impl<T: Transport> Viewer<T> {
             watch::Receiver<Path>,
             watch::Receiver<Option<Media>>,
         ),
+        terminal: bool,
     ) -> Self {
         Self {
             channel,
@@ -384,7 +391,7 @@ impl<T: Transport> Viewer<T> {
             pending: BTreeMap::new(),
             snapshot: Vec::new(),
             snapshot_sequence: None,
-            started: false,
+            started: !terminal,
             ended: false,
             received: 0,
             acknowledged: 0,

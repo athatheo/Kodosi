@@ -320,6 +320,7 @@
     <string name="queued_message">En attente de son ordinateur</string>
     <string name="your_answer">Votre réponse</string>
     <string name="thinking">Réflexion</string>
+    <string name="dosi_fresh_start">Nouveau départ</string>
     <string name="canvas">Canvas</string>
     <string name="files">Fichiers</string>
     <string name="browser">Navigateur</string>
@@ -327,6 +328,7 @@
     <string name="canvas_empty">Rien sur le canevas pour le moment</string>
     <string name="save_copy">Enregistrer une copie…</string>
     <string name="ask_about_this">Poser une question</string>
+    <string name="save_to_my_notes">Enregistrer dans Mes notes</string>
     <string name="remove_from_canvas">Retirer du canvas</string>
     <string name="remove_all_from_canvas">Tout retirer du canvas</string>
     <string name="move_to_trash">Placer dans la corbeille</string>

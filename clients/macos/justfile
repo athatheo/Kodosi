@@ -21,24 +21,26 @@ xcode-gen: tools-install
     mkdir -p build
     KODOSI_VERSION="{{ version }}" KODOSI_MACOS_DEPLOYMENT_TARGET="$(cat Config/macOSDeploymentTarget)" "{{ xcodegen }}" generate --quiet --use-cache --cache-path build/xcodegen.cache
 
-# Test the shared Swift package in clients/apple.
+# Test the shared Swift package in clients/apple and Listen.
 apple-test:
     swift test \
         --package-path ../apple
+    swift test \
+        --package-path Listen
 
 # Test the Ghostty terminal Swift package.
 ghostty-test:
     swift test \
         --package-path ../../terminal/ghostty
 
-# Format (or lint in CI) and check Swift safety rules for the Mac app and shared Apple package.
+# Format (or lint in CI) and check Swift safety rules for the Mac app, Listen, and shared Apple package.
 lint: tools-install
-    if [ -n "${CI:-}" ]; then "{{ swiftformat }}" Sources Tests ../apple/Sources ../apple/Tests ../apple/Package.swift --lint; else "{{ swiftformat }}" Sources Tests ../apple/Sources ../apple/Tests ../apple/Package.swift --quiet; fi
-    "{{ swiftlint }}" lint --strict --quiet Sources Tests ../apple/Sources ../apple/Tests
+    if [ -n "${CI:-}" ]; then "{{ swiftformat }}" Sources Tests Listen/Sources Listen/Tests Listen/Package.swift ../apple/Sources ../apple/Tests ../apple/Package.swift --lint; else "{{ swiftformat }}" Sources Tests Listen/Sources Listen/Tests Listen/Package.swift ../apple/Sources ../apple/Tests ../apple/Package.swift --quiet; fi
+    "{{ swiftlint }}" lint --strict --quiet Sources Tests Listen/Sources Listen/Tests ../apple/Sources ../apple/Tests
 
 # Format Swift sources for the Mac app and shared Apple package.
 format: tools-install
-    "{{ swiftformat }}" Sources Tests ../apple/Sources ../apple/Tests ../apple/Package.swift
+    "{{ swiftformat }}" Sources Tests Listen/Sources Listen/Tests Listen/Package.swift ../apple/Sources ../apple/Tests ../apple/Package.swift
 
 # Test the shared Swift packages and the Mac app.
 test: xcode-gen apple-test

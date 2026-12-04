@@ -179,6 +179,7 @@ async fn missing_publication_discards_pending_grants_before_reconciliation() {
             project_sequence: 0,
             shared_with: BTreeSet::from([friend.clone()]),
             restored_from: None,
+            dosi: false,
         },
         requests,
         output,
@@ -203,6 +204,7 @@ async fn missing_publication_discards_pending_grants_before_reconciliation() {
             close_request: None,
             restored_from: None,
             marked_unread: false,
+            dosi: false,
         },
     ));
     *publication.pending_shares.lock().await = Some(BTreeSet::from([friend]));
@@ -236,6 +238,7 @@ fn the_people_of_a_project_never_become_the_host_s_own_choice() {
         project_sequence: 5,
         shared_with: BTreeSet::new(),
         restored_from: None,
+        dosi: false,
     };
     let mut dto = SessionDto {
         id,
@@ -257,6 +260,7 @@ fn the_people_of_a_project_never_become_the_host_s_own_choice() {
         close_request: None,
         restored_from: None,
         marked_unread: false,
+        dosi: false,
     };
     let (_, shown) = follow_sharing(&mut info, &dto, None);
     assert_eq!(shown, BTreeSet::from([member.clone()]));

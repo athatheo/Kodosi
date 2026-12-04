@@ -148,11 +148,17 @@ struct DosiNoticeView: View {
     @Environment(\.theme) private var theme
     let notice: DosiNotice
 
+    private func mark(_ words: LocalizedStringKey) -> some View {
+        Text(words, bundle: .module).font(mac: 10, ios: .caption2, design: .monospaced).foregroundStyle(theme.colors.inkFaint)
+            .padding(.horizontal, 8).controlHeight(18).background(theme.colors.surface, in: Capsule())
+    }
+
     var body: some View {
         switch notice.tone {
         case .stopped:
-            Text("Stopped", bundle: .module).font(mac: 10, ios: .caption2, design: .monospaced).foregroundStyle(theme.colors.inkFaint)
-                .padding(.horizontal, 8).controlHeight(18).background(theme.colors.surface, in: Capsule())
+            mark("Stopped")
+        case .fresh:
+            mark("Fresh start").tip(Text("After a long silence, Dosi's agent starts fresh. Dosi keeps its memory.", bundle: .module))
         case .failed, .signIn:
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 8) {

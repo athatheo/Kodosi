@@ -22,6 +22,7 @@ public:
     qulonglong notebook() const { return m_notebook.value_or(0); }
 
     Q_INVOKABLE void send(qulonglong notebook, const QString& frame);
+    Q_INVOKABLE void add(const QString& words);
     void apply(const QJsonObject& event);
     void renew();
     void reset();

@@ -83,6 +83,7 @@ CanvasModel::CanvasModel(CommandDispatcher& commands, SessionCatalogModel& sessi
     , m_started(started)
 {
     connect(&sessions, &SessionCatalogModel::authoritativeSnapshotApplied, this, &CanvasModel::observe);
+    connect(&sessions, &SessionCatalogModel::dosiCanvasesChanged, this, &CanvasModel::observe);
 }
 
 QString CanvasModel::storedId(const QString& sessionId, const QString& key)
@@ -139,8 +140,7 @@ void CanvasModel::observe()
 {
     QSet<QString> ids;
     bool moved = false;
-    for (const auto& value : m_sessions.sessions()) {
-        const auto id = value.toMap().value(QStringLiteral("id")).toString();
+    for (const auto& id : m_sessions.canvasOwners()) {
         ids.insert(id);
         const auto entries = shown(id);
         if (!m_firstSeen.contains(id)) {
@@ -456,6 +456,11 @@ bool CanvasModel::isNew(const QString& sessionId, const QString& key) const
         return false;
     const auto marks = m_marks.value(sessionId);
     return entry->changed > (marks.contains(key) ? marks.value(key) : m_firstSeen.value(sessionId));
+}
+
+bool CanvasModel::hasNews(const QString& sessionId) const
+{
+    return std::ranges::any_of(shown(sessionId), [&](const Shown& entry) { return isNew(sessionId, entry.key); });
 }
 
 void CanvasModel::saw(const QString& sessionId, const QString& key)

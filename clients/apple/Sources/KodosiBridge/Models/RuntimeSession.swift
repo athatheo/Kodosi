@@ -112,6 +112,11 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     public let attention: Bool
     private let unread: Bool?
     public let hidden: Bool
+    private let dosi: Bool?
+
+    public var isDosi: Bool {
+        dosi == true
+    }
 
     public var terminalLook: TerminalLook {
         look ?? .dark

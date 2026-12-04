@@ -259,7 +259,8 @@ impl Notebook {
         }
     }
 
-    /// Returns `true` when the open notebook starts to sync.
+    /// `account` is the account that is signed in, approved or not, and `reach` tells if its
+    /// notebook may sync. Returns `true` when the open notebook starts to sync.
     pub(crate) fn follow(
         &mut self,
         account: Option<Uuid>,
@@ -267,21 +268,32 @@ impl Notebook {
         network: &BackendClient,
     ) -> bool {
         self.open.take_if(|open| open.desk.closed());
-        let wanted = account
-            .map(|user| user.to_string())
-            .or_else(|| self.kept.clone());
+        let syncing = account.filter(|_| matches!(reach, Reach::Synced | Reach::Offline));
+        let wanted = match (syncing, account) {
+            (Some(user), _) => Some(user.to_string()),
+            // An account that may not sync yet writes into no other account's notebook.
+            (None, Some(user))
+                if self
+                    .kept
+                    .as_ref()
+                    .is_some_and(|kept| kept != LOCAL && *kept != user.to_string()) =>
+            {
+                Some(user.to_string())
+            }
+            _ => self.kept.clone(),
+        };
         if self.open.as_ref().map(|open| &open.name) != wanted.as_ref() {
             let before = self.open.take().map(|open| open.ended);
             self.generation += 1;
             if let Some(name) = wanted {
-                let joins = account.map(|_| LOCAL.to_owned());
+                let joins = syncing.map(|_| LOCAL.to_owned());
                 self.open(name, joins, before);
             }
         }
         let Some(open) = &mut self.open else {
             return false;
         };
-        let syncs = account.filter(|user| open.name == user.to_string());
+        let syncs = syncing.filter(|user| open.name == user.to_string());
         let starts = syncs.is_some() && open.trade.is_none();
         if syncs.is_none() && open.trade.is_some() {
             let voice = open.desk.voice.clone();
@@ -307,9 +319,12 @@ impl Notebook {
         starts
     }
 
-    /// Returns `true` if the notebook of `account` was open.
-    pub(crate) fn orphan(&mut self, account: Uuid) -> bool {
-        let Some(open) = self.open.take_if(|open| open.name == account.to_string()) else {
+    /// Returns `true` if the notebook of `account` was open. With no `account`, the saved sign-in
+    /// ended before the device learned whose it was: that account's notebook is the open one.
+    pub(crate) fn orphan(&mut self, account: Option<Uuid>) -> bool {
+        let Some(open) = self.open.take_if(|open| {
+            open.name != LOCAL && account.is_none_or(|account| open.name == account.to_string())
+        }) else {
             return false;
         };
         self.generation += 1;
@@ -460,7 +475,11 @@ impl Trade {
         let file = self.heard_file.clone();
         let Ok(heard) = self
             .desk
-            .work(move |notes| Ok(Heard::kept(&file, notes)))
+            .work(move |notes| {
+                // A trade that stopped while it wrote left its push without an answer.
+                notes.dropped(true)?;
+                Ok(Heard::kept(&file, notes))
+            })
             .await
         else {
             return;
@@ -528,6 +547,9 @@ impl Trade {
                     retry_at = None;
                 }
                 Err(error) => {
+                    if matches!(error, network::Error::UpdateRequired) {
+                        self.network.update_required();
+                    }
                     if failure.new_failure(&error) {
                         tracing::warn!(%error, "the notes wait for the server");
                     }

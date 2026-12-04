@@ -1,5 +1,6 @@
 #include "presentation/Notes.hpp"
 
+#include <QDate>
 #include <QJsonDocument>
 #include <QUuid>
 
@@ -17,6 +18,15 @@ void Notes::send(qulonglong notebook, const QString& frame)
         { QStringLiteral("requestId"), QUuid::createUuidV7().toString(QUuid::WithoutBraces) },
         { QStringLiteral("notebook"), static_cast<qint64>(notebook) }, { QStringLiteral("frame"), frame } };
     (void)m_commands.send(QJsonDocument(command).toJson(QJsonDocument::Compact));
+}
+
+void Notes::add(const QString& words)
+{
+    if (!m_notebook)
+        return;
+    const QJsonObject frame { { QStringLiteral("type"), QStringLiteral("add") },
+        { QStringLiteral("day"), QDate::currentDate().toString(Qt::ISODate) }, { QStringLiteral("text"), words } };
+    send(*m_notebook, QString::fromUtf8(QJsonDocument(frame).toJson(QJsonDocument::Compact)));
 }
 
 void Notes::apply(const QJsonObject& event)

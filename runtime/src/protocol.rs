@@ -32,7 +32,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 135;
+pub const VERSION: u32 = 140;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -1003,6 +1003,60 @@ pub enum Command {
         #[serde(default)]
         terminal: Option<String>,
     },
+    #[serde(rename = "dosi.remember")]
+    DosiRemember {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(default)]
+        token: Option<String>,
+        text: String,
+        #[serde(default)]
+        limit: bool,
+    },
+    #[serde(rename = "dosi.forget")]
+    DosiForget {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(default)]
+        token: Option<String>,
+        line: String,
+    },
+    #[serde(rename = "dosi.search")]
+    DosiSearch {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        words: String,
+    },
+    /// The person lets Dosi listen to a call. The transcript grows in a file on Dosi's canvas, and
+    /// the call ends at the latest when the app that sent this closes.
+    #[serde(rename = "dosi.listen.start")]
+    DosiListenStart {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        /// What Dosi listens to, as the person names it.
+        source: String,
+        #[serde(rename = "utcOffsetMinutes")]
+        utc_offset_minutes: i16,
+        /// Dosi writes the notes of the call when it ends.
+        notes: bool,
+    },
+    /// The words that an engine heard on one side of the call, in the order of their times.
+    #[serde(rename = "dosi.listen.heard")]
+    DosiListenHeard {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        call: String,
+        side: crate::dosi::ListenSide,
+        words: Vec<crate::dosi::ListenWord>,
+        /// The time of the call, in milliseconds, up to which this side has no more words.
+        until: u32,
+    },
+    #[serde(rename = "dosi.listen.stop")]
+    DosiListenStop {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        call: String,
+    },
     #[serde(rename = "dosi.new")]
     DosiNew {
         #[serde(rename = "requestId")]
@@ -1230,6 +1284,71 @@ pub struct SessionEntry {
     pub stopped: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changes: Option<crate::worktree::WorktreeChanges>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dosi: bool,
+}
+
+#[cfg(feature = "host")]
+impl SessionEntry {
+    pub(crate) fn started(
+        id: Uuid,
+        incarnation: Uuid,
+        name: String,
+        folder: &std::path::Path,
+        owner: Option<String>,
+        look: crate::terminal::TerminalLook,
+    ) -> Self {
+        Self {
+            attention: false,
+            unread: false,
+            connected_users: vec![],
+            program: None,
+            program_account: None,
+            program_outside: false,
+            program_note: None,
+            program_settings: None,
+            program_live: None,
+            program_pending: None,
+            prompt: false,
+            repository: false,
+            title: None,
+            title_program: None,
+            program_status: None,
+            working: false,
+            waiting: None,
+            activity: None,
+            context: None,
+            canvas: None,
+            face: None,
+            shown_face: crate::terminal::TerminalFace::Terminal,
+            helpers: 0,
+            look,
+            id: id.to_string(),
+            incarnation_id: incarnation.to_string(),
+            kind: SessionKind::Local,
+            name,
+            working_dir: Some(folder.to_string_lossy().into_owned()),
+            owner_user_id: owner,
+            owner_name: None,
+            host_device_id: None,
+            host_name: None,
+            is_owner: true,
+            status: SessionStatus::Running,
+            connection_state: ConnectionState::Local,
+            stalled: false,
+            direct: false,
+            shows_screen: false,
+            hidden: false,
+            message: None,
+            project_id: None,
+            project_name: None,
+            shared_with: vec![],
+            restored_from: None,
+            stopped: false,
+            changes: None,
+            dosi: false,
+        }
+    }
 }
 
 #[derive(
@@ -1776,6 +1895,8 @@ pub enum EventBody {
     DosiSnapshot { dosi: crate::dosi::DosiSnapshot },
     #[serde(rename = "dosi.item")]
     DosiItem { item: crate::dosi::DosiItem },
+    #[serde(rename = "dosi.canvases")]
+    DosiCanvases { canvases: Vec<SessionEntry> },
     #[serde(rename = "dosi.result")]
     DosiResult {
         request_id: String,
@@ -1788,6 +1909,12 @@ pub enum EventBody {
         live_version: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         live: Option<crate::dosi::DosiLive>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line: Option<crate::dosi::DosiMemoryLine>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        found: Option<Vec<crate::dosi::DosiFound>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        listen: Option<crate::dosi::DosiListen>,
     },
     #[serde(rename = "dosi.error")]
     DosiError {
@@ -2444,6 +2571,7 @@ impl EventBody {
             Self::ProjectShow { .. } => "project.show",
             Self::DosiSnapshot { .. } => "dosi.snapshot",
             Self::DosiItem { .. } => "dosi.item",
+            Self::DosiCanvases { .. } => "dosi.canvases",
             Self::DosiResult { .. } => "dosi.result",
             Self::DosiError { .. } => "dosi.error",
             Self::TalkState { .. } => "talk.state",
@@ -2642,6 +2770,12 @@ impl Command {
             Self::DosiUnqueue { .. } => "dosi.unqueue",
             Self::DosiAnswer { .. } => "dosi.answer",
             Self::DosiAsk { .. } => "dosi.ask",
+            Self::DosiRemember { .. } => "dosi.remember",
+            Self::DosiForget { .. } => "dosi.forget",
+            Self::DosiSearch { .. } => "dosi.search",
+            Self::DosiListenStart { .. } => "dosi.listen.start",
+            Self::DosiListenHeard { .. } => "dosi.listen.heard",
+            Self::DosiListenStop { .. } => "dosi.listen.stop",
             Self::DosiNew { .. } => "dosi.new",
             Self::DosiUse { .. } => "dosi.use",
             Self::DosiConfigure { .. } => "dosi.setup",
@@ -2665,6 +2799,12 @@ impl Command {
                 | Self::DosiUnqueue { .. }
                 | Self::DosiAnswer { .. }
                 | Self::DosiAsk { .. }
+                | Self::DosiRemember { .. }
+                | Self::DosiForget { .. }
+                | Self::DosiSearch { .. }
+                | Self::DosiListenStart { .. }
+                | Self::DosiListenHeard { .. }
+                | Self::DosiListenStop { .. }
                 | Self::DosiNew { .. }
                 | Self::DosiUse { .. }
                 | Self::DosiConfigure { .. }
@@ -2673,6 +2813,25 @@ impl Command {
                 | Self::DosiHistory { .. }
                 | Self::DosiLive { .. }
                 | Self::DosiWarm { .. }
+        )
+    }
+
+    /// A change of Dosi's memory with no token of Dosi comes from the person, in the app.
+    pub const fn changes_dosis_memory_as_the_person(&self) -> bool {
+        matches!(
+            self,
+            Self::DosiRemember { token: None, .. } | Self::DosiForget { token: None, .. }
+        )
+    }
+
+    /// Everyone in a call must know that it is written down, so only the person lets Dosi
+    /// listen, in the app.
+    pub const fn listens_to_a_call(&self) -> bool {
+        matches!(
+            self,
+            Self::DosiListenStart { .. }
+                | Self::DosiListenHeard { .. }
+                | Self::DosiListenStop { .. }
         )
     }
 
@@ -2828,6 +2987,12 @@ impl Command {
             | Self::DosiUnqueue { request_id, .. }
             | Self::DosiAnswer { request_id, .. }
             | Self::DosiAsk { request_id, .. }
+            | Self::DosiRemember { request_id, .. }
+            | Self::DosiForget { request_id, .. }
+            | Self::DosiSearch { request_id, .. }
+            | Self::DosiListenStart { request_id, .. }
+            | Self::DosiListenHeard { request_id, .. }
+            | Self::DosiListenStop { request_id, .. }
             | Self::DosiNew { request_id }
             | Self::DosiUse { request_id, .. }
             | Self::DosiConfigure { request_id, .. }
@@ -3159,8 +3324,8 @@ impl Command {
 
     fn validate_dosi(&self) -> Result<()> {
         use crate::dosi::{
-            MAX_ANSWER_BYTES, MAX_INSTRUCTIONS_BYTES, MAX_MESSAGE_BYTES, MAX_OPTION_BYTES,
-            MAX_OPTIONS, MAX_QUESTION_BYTES,
+            MAX_ANSWER_BYTES, MAX_INSTRUCTIONS_BYTES, MAX_MEMORY_LINE_BYTES, MAX_MESSAGE_BYTES,
+            MAX_OPTION_BYTES, MAX_OPTIONS, MAX_QUESTION_BYTES,
         };
         match self {
             Self::DosiSend {
@@ -3239,6 +3404,48 @@ impl Command {
                 if let Some(terminal) = terminal {
                     text(terminal, "terminal", 128)?;
                 }
+            }
+            Self::DosiRemember {
+                token, text: line, ..
+            }
+            | Self::DosiForget { token, line, .. } => {
+                if let Some(token) = token {
+                    parse_id(token)?;
+                }
+                writing(line, "line", MAX_MEMORY_LINE_BYTES)?;
+            }
+            Self::DosiSearch { words, .. } => text(words, "words", MAX_QUESTION_BYTES)?,
+            Self::DosiListenStart {
+                source,
+                utc_offset_minutes,
+                ..
+            } => {
+                text(source, "source", crate::dosi::MAX_LISTEN_SOURCE_BYTES)?;
+                if source.trim().is_empty() || !(-720..=840).contains(utc_offset_minutes) {
+                    return Err(Error::Invalid(
+                        "Name what Dosi listens to, and a time zone of the world.".to_owned(),
+                    ));
+                }
+            }
+            Self::DosiListenHeard {
+                call, words, until, ..
+            } => {
+                parse_id(call)?;
+                let fits = words.len() <= crate::dosi::MAX_LISTEN_WORDS
+                    && *until <= crate::dosi::MAX_LISTEN_TIME
+                    && words.iter().all(|word| {
+                        word.text.len() <= crate::dosi::MAX_LISTEN_WORD_BYTES
+                            && word.start <= word.end
+                            && word.end <= crate::dosi::MAX_LISTEN_TIME
+                    });
+                if !fits {
+                    return Err(Error::Invalid(
+                        "Give the words of a call in small parts, each with its times.".to_owned(),
+                    ));
+                }
+            }
+            Self::DosiListenStop { call, .. } => {
+                parse_id(call)?;
             }
             Self::DosiWriteInstructions {
                 text: Some(instructions),
@@ -3882,6 +4089,9 @@ pub(crate) mod tests {
             json!({"type":"dosi.instructions.read","requestId":ID}),
             json!({"type":"dosi.instructions.write","requestId":ID,"text":"# Dosi\n\nBe brief."}),
             json!({"type":"dosi.history","requestId":ID,"before":ID}),
+            json!({"type":"dosi.listen.start","requestId":ID,"source":"Zoom","utcOffsetMinutes":120,"notes":true}),
+            json!({"type":"dosi.listen.heard","requestId":ID,"call":ID,"side":"others","words":[{"text":" Hello.","start":0,"end":400,"speaker":0}],"until":400}),
+            json!({"type":"dosi.listen.stop","requestId":ID,"call":ID}),
             json!({"type":"session.focus","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
             json!({"type":"session.blur","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
             json!({"type":"chat.send","requestId":ID,"pipe":ID,"messageId":ID,"text":"What is on it?","pictures":[DIRECTORY]}),

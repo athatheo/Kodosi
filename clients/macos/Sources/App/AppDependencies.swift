@@ -18,6 +18,7 @@ final class AppDependencies {
     let power: PowerStore
     let people: PeopleStore
     let dosi: DosiStore
+    let listener: CallListener
     let canvas: CanvasStore
     let projects: ProjectStore
     let approvals: SharingApprovals
@@ -29,6 +30,7 @@ final class AppDependencies {
     var inviteCopies = 0
     @ObservationIgnored var projectWorkspaces: [String: ProjectWorkspace] = [:]
     var reportedVisible: VisibleReport?
+    @ObservationIgnored var dosiCanvasViewed: String?
     var systemDark = false
     var themePreference = ThemePreference.system
     @ObservationIgnored var reportedLook: TerminalLook?
@@ -84,6 +86,7 @@ final class AppDependencies {
         sessions: { [weak self] in self?.listedSessions ?? [] },
         projects: { [weak self] in self?.projects.entries ?? [] },
         open: { [weak self] in self?.open($0) },
+        show: { [weak self] in self?.show($0, on: $1) },
         answer: { [weak self] in self?.answerDosi($0, $1) },
         send: { [weak self] in self?.sendToDosi($0) },
         canSend: { [weak self] in self?.dosi.state != .unavailable },
@@ -127,6 +130,7 @@ final class AppDependencies {
         power = PowerStore(commands: commands)
         people = PeopleStore(commands: commands)
         dosi = DosiStore(commands: commands)
+        listener = CallListener(dosi: dosi, folder: storageBootstrap.root.appending(path: "listen-models"), defaults: defaults)
         projects = ProjectStore(commands: commands)
         approvals = SharingApprovals(commands: commands)
         notes = MyNotes(commands: commands)
@@ -145,6 +149,11 @@ final class AppDependencies {
         projects.notify = { [weak self] message in self?.errorMessage = message }
         projects.isFront = { [weak self] in self?.atWorkbench == true }
         approvals.notify = { [weak self] message in self?.errorMessage = message }
+        listener.failed = { [weak self] message in self?.errorMessage = message }
+        listener.started = { [weak self] in
+            guard let self else { return }
+            workbench.showDosiCanvas(on: dosi.canvases.first { $0.kind == .local }?.hostDeviceId)
+        }
     }
 
     func start() {
@@ -244,6 +253,7 @@ final class AppDependencies {
             accountKnown = false
             accountEpoch = 0
             reportedVisible = nil
+            dosiCanvasViewed = nil
             account.reset(userId: nil)
             commandSink.setAccount(userId: nil, epoch: 0)
             start()
@@ -264,6 +274,7 @@ final class AppDependencies {
         typeAhead.drop()
         approvals.reset()
         notes.release()
+        listener.drop()
         commandSink.cancelPending()
         commandSink.transport = nil
         otherLaunchers.removeAll()

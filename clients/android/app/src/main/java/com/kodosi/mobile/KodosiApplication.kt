@@ -30,6 +30,7 @@ class KodosiApplication : Application() {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && made.isInitialized()) {
             model.video.trim()
             model.canvas.pictures.clear()
+            model.releaseKeptTerminals()
         }
     }
 }

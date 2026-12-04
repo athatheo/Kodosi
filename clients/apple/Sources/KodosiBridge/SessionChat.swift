@@ -209,6 +209,13 @@ public final class SessionChat {
         return true
     }
 
+    /// Adds the words at the end of the draft, whose field then takes the focus for the rest of the
+    /// message.
+    public func write(_ words: String) {
+        draft = TalkWords.joined(draft, words)
+        drafted += 1
+    }
+
     public func attach(_ load: @escaping () async throws -> Data?) {
         prepare {
             let data = try? await load()

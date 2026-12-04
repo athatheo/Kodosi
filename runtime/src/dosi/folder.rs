@@ -1,4 +1,41 @@
-use std::path::{Path, PathBuf};
+use std::{
+    io::Read as _,
+    path::{Path, PathBuf},
+};
+
+use super::conversation::clip;
+
+/// The skills that come with Kodosi. Each start of the agent writes them again, so a person's own
+/// version of one needs another name.
+const READY_SKILLS: [(&str, &str); 6] = [
+    (
+        "kodosi-call-notes",
+        include_str!("../../skills/kodosi-dosi/skills/kodosi-call-notes/SKILL.md"),
+    ),
+    (
+        "kodosi-end-of-day",
+        include_str!("../../skills/kodosi-dosi/skills/kodosi-end-of-day/SKILL.md"),
+    ),
+    (
+        "kodosi-hand-off",
+        include_str!("../../skills/kodosi-dosi/skills/kodosi-hand-off/SKILL.md"),
+    ),
+    (
+        "kodosi-morning-brief",
+        include_str!("../../skills/kodosi-dosi/skills/kodosi-morning-brief/SKILL.md"),
+    ),
+    (
+        "kodosi-review-session",
+        include_str!("../../skills/kodosi-dosi/skills/kodosi-review-session/SKILL.md"),
+    ),
+    (
+        "kodosi-tidy-up",
+        include_str!("../../skills/kodosi-dosi/skills/kodosi-tidy-up/SKILL.md"),
+    ),
+];
+const MAX_SKILLS: usize = 60;
+const MAX_SKILL_BYTES: u64 = 64 * 1024;
+const MAX_DESCRIPTION_BYTES: usize = 240;
 
 pub(super) const DEFAULT_INSTRUCTIONS: &str =
     include_str!("../../skills/kodosi-dosi/INSTRUCTIONS.md");
@@ -16,11 +53,56 @@ fn reference() -> &'static str {
         .trim_start()
 }
 
-pub(super) fn agents_file(instructions: &str) -> String {
-    format!("{}\n\n{}", instructions.trim_end(), reference())
+/// The `description` line of a skill file's front matter.
+fn description(skill: &str) -> Option<String> {
+    let (matter, _) = skill.strip_prefix("---")?.split_once("\n---")?;
+    let words = matter
+        .lines()
+        .find_map(|line| line.strip_prefix("description:"))?
+        .trim()
+        .trim_matches(['"', '\'']);
+    (!words.is_empty()).then(|| clip(words, MAX_DESCRIPTION_BYTES))
 }
 
-pub(super) fn prepare(folder: &Path, instructions: &str) -> std::io::Result<()> {
+/// The skills in Dosi's folder that say what they are for, as a section of its instructions.
+fn skills(folder: &Path) -> String {
+    let mut skills = std::fs::read_dir(folder.join("skills"))
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name().into_string().ok()?;
+            let mut skill = String::new();
+            std::fs::File::open(folder.join("skills").join(&name).join("SKILL.md"))
+                .ok()?
+                .take(MAX_SKILL_BYTES)
+                .read_to_string(&mut skill)
+                .ok()?;
+            Some((description(&skill)?, name))
+        })
+        .map(|(description, name)| format!("- `skills/{name}/SKILL.md`: {description}"))
+        .collect::<Vec<_>>();
+    if skills.is_empty() {
+        return String::new();
+    }
+    skills.sort();
+    skills.truncate(MAX_SKILLS);
+    format!(
+        "## Your skills\n\nA skill holds the steps of one kind of work. When one fits the work, read its file first. What the user says now wins over a skill.\n\n{}\n\n",
+        skills.join("\n")
+    )
+}
+
+/// `memory` is the section of the lines that Dosi keeps about the person, or nothing.
+pub(super) fn agents_file(folder: &Path, instructions: &str, memory: &str) -> String {
+    format!(
+        "{}\n\n{memory}{}{}",
+        instructions.trim_end(),
+        skills(folder),
+        reference()
+    )
+}
+
+pub(super) fn prepare(folder: &Path, instructions: &str, memory: &str) -> std::io::Result<()> {
     if let Some(parent) = folder.parent() {
         kodosi_os::fs::create_private_dir(parent)?;
     }
@@ -28,11 +110,19 @@ pub(super) fn prepare(folder: &Path, instructions: &str) -> std::io::Result<()> 
     for place in ["notes", "skills", "tools"] {
         kodosi_os::fs::create_private_dir(&folder.join(place))?;
     }
+    for (name, skill) in READY_SKILLS {
+        let place = folder.join("skills").join(name);
+        kodosi_os::fs::create_private_dir(&place)?;
+        write_if_changed(&place.join("SKILL.md"), skill)?;
+    }
     let watching = folder.join("watching.md");
     if !watching.exists() {
         kodosi_os::fs::write_private(&watching, b"")?;
     }
-    write_if_changed(&folder.join("AGENTS.md"), &agents_file(instructions))?;
+    write_if_changed(
+        &folder.join("AGENTS.md"),
+        &agents_file(folder, instructions, memory),
+    )?;
     write_if_changed(&folder.join("CLAUDE.md"), "@AGENTS.md\n")
 }
 

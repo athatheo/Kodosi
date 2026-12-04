@@ -14,6 +14,17 @@ struct RuntimeStorageBootstrap {
         dataRoot != nil
     }
 
+    /// Kodosi's folder of this person, or the test folder that a test run names.
+    var root: URL {
+        dataRoot ?? Self.productionRoot(home: FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL)
+    }
+
+    private static func productionRoot(home: URL) -> URL {
+        home.appending(path: "Library/Application Support", directoryHint: .isDirectory)
+            .appending(path: "kodosi", directoryHint: .isDirectory)
+            .standardizedFileURL
+    }
+
     static func resolve(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         processIdentifier: Int32 = ProcessInfo.processInfo.processIdentifier,
@@ -22,10 +33,7 @@ struct RuntimeStorageBootstrap {
     ) throws -> RuntimeStorageBootstrap {
         let isHostedTest = environment[xctestEnvironmentKey] != nil
         let productionHome = fileManager.homeDirectoryForCurrentUser.standardizedFileURL
-        let productionRoot = productionHome
-            .appending(path: "Library/Application Support", directoryHint: .isDirectory)
-            .appending(path: "kodosi", directoryHint: .isDirectory)
-            .standardizedFileURL
+        let productionRoot = productionRoot(home: productionHome)
         guard let configured = environment[dataRootEnvironmentKey] else {
             guard !isHostedTest else {
                 throw BootstrapError.missingTestDataRoot

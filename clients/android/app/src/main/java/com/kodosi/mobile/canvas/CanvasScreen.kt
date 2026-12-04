@@ -45,6 +45,7 @@ import com.kodosi.mobile.R
 import com.kodosi.mobile.SentFiles
 import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.fields
+import com.kodosi.mobile.sessions.SessionFace
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.DockItem
@@ -71,8 +72,10 @@ import kotlinx.coroutines.withContext
 @Composable
 fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -> Unit, initialKey: String? = null) {
     val catalog by model.sessions.state.collectAsStateWithLifecycle()
+    val dosi by model.dosi.state.collectAsStateWithLifecycle()
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
-    val session = catalog.sessions.firstOrNull { it.id == sessionId }
+    val session =
+        catalog.sessions.firstOrNull { it.id == sessionId } ?: dosi.canvases.firstOrNull { it.id == sessionId }
     val canvas = session?.canvas
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -125,7 +128,7 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
     var selection by remember(item?.key) { mutableStateOf<suspend () -> String?>({ null }) }
 
     fun askAbout(key: String?, words: suspend () -> String?) {
-        val terminal = session ?: return
+        val current = session ?: return
         scope.launch {
             model.runAction {
                 val place = writtenOut(key ?: canvas?.browser?.tabs?.firstOrNull { it.active }?.url.orEmpty())
@@ -135,7 +138,14 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
                 } else {
                     resources.getString(R.string.canvas_question_words, place, line)
                 }
-                model.sessions.act("session.input", terminal, fields("text" to prompt.trimEnd() + " "))
+                val question = prompt.trimEnd() + " "
+                if (current.dosi) {
+                    model.dosi.ask(prompt)
+                } else if (current.shownFace == SessionFace.CHAT && current.face != null) {
+                    model.canvas.chat(current.id).write(question)
+                } else {
+                    model.sessions.act("session.input", current, fields("text" to question))
+                }
                 ask()
             }
         }
@@ -293,9 +303,7 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
                             export.launch(menuItem.name)
                         })
                     }
-                    if (session?.canControl == true && session.agent.isAgent &&
-                        (menuItem != null || (part == "browser" && canvas?.browser != null))
-                    ) {
+                    if (session?.asks == true && (menuItem != null || (part == "browser" && canvas?.browser != null))) {
                         KodosiMenuItem(text = { Text(stringResource(R.string.ask_about_this)) }, onClick = {
                             menu = false
                             val words = if (menuItem == item) selection else ({ null })
@@ -375,7 +383,7 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
                         canvas.browser,
                         session.hostName ?: stringResource(R.string.remote_computer),
                         session.hostOffline,
-                        ask = if (session.canControl && session.agent.isAgent) {
+                        ask = if (session.asks) {
                             { words -> askAbout(null) { words } }
                         } else {
                             null

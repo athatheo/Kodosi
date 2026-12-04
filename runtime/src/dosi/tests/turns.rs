@@ -1,18 +1,20 @@
 use std::{
     collections::BTreeSet,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Duration,
 };
 
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::agents::{Agent, AgentChoiceChange, AgentPick, Runner};
 use crate::dosi::{
-    DosiAgent, DosiBody, DosiComputer, DosiEntry, DosiItem, DosiLog, DosiRecord, DosiTone,
-    DosiToolStatus, Message, Output, SharedInstructions, Viewer,
+    DosiAgent, DosiBody, DosiComputer, DosiEntry, DosiItem, DosiLog, DosiMemoryLine, DosiRecord,
+    DosiTone, DosiToolStatus, ListenSide, ListenWord, Message, Output, SharedInstructions, Viewer,
+    apply_memory,
     engine::{Answer, Engine, Runners},
 };
 
@@ -93,6 +95,7 @@ impl Runners for Stub {
 struct Server {
     records: Vec<(Uuid, DosiRecord)>,
     instructions: Option<SharedInstructions>,
+    memory: Option<Vec<DosiMemoryLine>>,
     devices: BTreeSet<String>,
 }
 
@@ -124,6 +127,7 @@ impl Server {
             sequence: entries.last().map_or(after, |entry| entry.sequence),
             entries,
             instructions: self.instructions.clone(),
+            memory: self.memory.clone(),
             reset: false,
             devices: self.devices.clone(),
         }
@@ -186,7 +190,7 @@ impl Rig {
         }
     }
 
-    fn engine(base: &std::path::Path) -> (Engine, mpsc::Receiver<Message>) {
+    fn engine(base: &Path) -> (Engine, mpsc::Receiver<Message>) {
         let program = base.join("claude");
         if !program.exists() {
             kodosi_os::process::write_program(&program, STUB).unwrap();
@@ -247,7 +251,27 @@ impl Rig {
                     &mut next,
                 );
             }
-            if next.write.is_none() && next.sync.is_none() && next.save.is_none() {
+            if std::mem::take(&mut out.keep) {
+                let (lines, changes) = self.engine.unshared_memory();
+                let mut server = shared.server.lock().unwrap();
+                let kept = server.memory.take().map_or(lines, |mut known| {
+                    for change in &changes {
+                        apply_memory(&mut known, change);
+                    }
+                    known
+                });
+                server.memory = Some(kept.clone());
+                drop(server);
+                self.engine.handle(
+                    Message::Kept {
+                        generation,
+                        sent: changes.len(),
+                        result: Ok(kept),
+                    },
+                    &mut next,
+                );
+            }
+            if next.write.is_none() && next.sync.is_none() && next.save.is_none() && !next.keep {
                 return;
             }
             out = next;
@@ -256,6 +280,34 @@ impl Rig {
 
     fn file(&self, name: &str) -> String {
         std::fs::read_to_string(self.base.join(name)).unwrap_or_default()
+    }
+
+    fn remember(
+        &mut self,
+        token: Option<&str>,
+        text: &str,
+        limit: bool,
+    ) -> crate::Result<DosiMemoryLine> {
+        let mut out = Output::default();
+        let line = self.engine.remember(token, text, limit, &mut out);
+        self.apply(out);
+        line
+    }
+
+    fn forget(&mut self, token: Option<&str>, line: &str) -> crate::Result<DosiMemoryLine> {
+        let mut out = Output::default();
+        let line = self.engine.forget(token, line, &mut out);
+        self.apply(out);
+        line
+    }
+
+    fn memory(&self) -> Vec<String> {
+        self.snapshot()["memory"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|line| line["text"].as_str().unwrap().to_owned())
+            .collect()
     }
 
     fn snapshot(&self) -> Value {
@@ -1008,4 +1060,193 @@ async fn a_message_from_the_phone_reaches_a_resumed_agent_once() {
     studio.nudge();
     studio.idle().await;
     assert_eq!(studio.file("input").matches("And the web?").count(), 1);
+}
+
+#[tokio::test]
+async fn dosi_keeps_lines_about_the_person_for_its_next_conversations() {
+    let mut rig = Rig::new();
+    rig.send("What needs me?");
+    rig.idle().await;
+    let token = rig.file("token");
+    let instructions = |rig: &Rig| rig.file("home/.kodosi/dosi/AGENTS.md");
+
+    assert!(
+        rig.remember(Some("another agent"), "Planted.", false)
+            .is_err()
+    );
+    rig.remember(Some(&token), "Their Linux computer is named tower.", false)
+        .unwrap();
+    let limit = rig
+        .remember(
+            Some(&token),
+            "Never close my sessions without asking.",
+            true,
+        )
+        .unwrap();
+    assert!(instructions(&rig).contains("- Their Linux computer is named tower."));
+    assert!(instructions(&rig).contains("- Never close my sessions without asking."));
+
+    assert!(rig.forget(Some(&token), &limit.id).is_err());
+    rig.forget(Some(&token), "their linux computer is named tower.")
+        .unwrap();
+    assert_eq!(rig.memory(), ["Never close my sessions without asking."]);
+
+    rig.restart("mac");
+    assert_eq!(rig.memory(), ["Never close my sessions without asking."]);
+    rig.forget(None, &limit.id).unwrap();
+    assert!(!instructions(&rig).contains("- Never close my sessions without asking."));
+}
+
+#[tokio::test]
+async fn a_line_that_one_computer_keeps_reaches_the_persons_other_computers() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut mac = Rig::shared(&server, user, "mac");
+    let mut tower = Rig::shared(&server, user, "tower");
+
+    mac.remember(None, "They want answers in short lines.", false)
+        .unwrap();
+    tower
+        .remember(None, "Their Linux computer is named tower.", false)
+        .unwrap();
+    assert_eq!(
+        tower.memory(),
+        [
+            "They want answers in short lines.",
+            "Their Linux computer is named tower."
+        ]
+    );
+    mac.nudge();
+    assert_eq!(mac.memory(), tower.memory());
+    assert!(
+        mac.file("home/.kodosi/dosi/AGENTS.md")
+            .contains("- Their Linux computer is named tower.")
+    );
+
+    let own = Rig::new();
+    assert_eq!(own.memory(), Vec::<String>::new());
+    mac.restart("mac");
+    assert_eq!(mac.memory(), tower.memory());
+}
+
+#[tokio::test]
+async fn the_words_of_a_call_grow_in_a_file_and_its_end_asks_dosi_for_the_notes() {
+    let mut rig = Rig::new();
+    rig.send("Hello.");
+    rig.idle().await;
+    let mut out = Output::default();
+    let listen = rig
+        .engine
+        .listen("Zoom", 60, true, CancellationToken::new(), &mut out)
+        .unwrap();
+    assert!(
+        rig.engine
+            .listen(
+                "Zoom",
+                60,
+                true,
+                CancellationToken::new(),
+                &mut Output::default()
+            )
+            .is_err()
+    );
+    rig.apply(out);
+    assert_eq!(rig.snapshot()["listen"]["call"], listen.call);
+    let word = |text: &str, start: u32, end: u32, speaker: Option<u8>| ListenWord {
+        text: text.to_owned(),
+        start,
+        end,
+        speaker,
+    };
+
+    let mut out = Output::default();
+    rig.engine
+        .hear_call(
+            &listen.call,
+            ListenSide::Others,
+            vec![word(" We ship on Friday.", 0, 1_200, Some(3))],
+            4_000,
+            &mut out,
+        )
+        .unwrap();
+    rig.engine
+        .hear_call(
+            &listen.call,
+            ListenSide::You,
+            vec![word(" Good.", 2_000, 2_400, None)],
+            6_000,
+            &mut out,
+        )
+        .unwrap();
+    rig.engine
+        .hear_call(
+            "another call",
+            ListenSide::You,
+            vec![word(" Not for this call.", 2_500, 2_900, None)],
+            7_000,
+            &mut out,
+        )
+        .unwrap();
+    rig.apply(out);
+    let transcript = std::fs::read_to_string(&listen.file).unwrap();
+    let friday = transcript.find("Speaker 1:** We ship on Friday.").unwrap();
+    assert!(friday < transcript.find("You:** Good.").unwrap());
+    assert!(!transcript.contains("Not for this call."));
+
+    let mut out = Output::default();
+    rig.engine.end_call(&listen.call, &mut out);
+    rig.apply(out);
+    rig.idle().await;
+    assert!(rig.snapshot()["listen"].is_null());
+    assert!(
+        rig.file("input")
+            .lines()
+            .last()
+            .is_some_and(|line| line.contains("Write the notes of the call from “calls/"))
+    );
+}
+
+#[tokio::test]
+async fn a_call_is_work_until_another_account_takes_dosi_which_ends_it_with_no_notes() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let mut rig = Rig::new();
+    rig.send("Hello.");
+    rig.idle().await;
+    let asked = rig.file("input");
+    let mut out = Output::default();
+    let call = rig
+        .engine
+        .listen("Zoom", 60, true, CancellationToken::new(), &mut out)
+        .unwrap();
+    rig.engine
+        .hear_call(
+            &call.call,
+            ListenSide::Others,
+            vec![ListenWord {
+                text: " We ship on Friday.".to_owned(),
+                start: 0,
+                end: 1_200,
+                speaker: Some(0),
+            }],
+            4_000,
+            &mut out,
+        )
+        .unwrap();
+    rig.apply(out);
+    assert!(rig.engine.works());
+
+    rig.shared = Some(Shared {
+        server: Arc::clone(&server),
+        user: Uuid::now_v7(),
+        device: Server::device(&server),
+    });
+    rig.join("Studio");
+    assert!(rig.snapshot()["listen"].is_null());
+    assert!(!rig.engine.works());
+    assert!(
+        std::fs::read_to_string(&call.file)
+            .unwrap()
+            .contains("We ship on Friday.")
+    );
+    assert_eq!(rig.file("input"), asked);
 }

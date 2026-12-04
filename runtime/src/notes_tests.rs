@@ -410,13 +410,48 @@ async fn each_account_has_its_own_notebook_on_a_device_and_a_page_of_one_writes_
 }
 
 #[tokio::test]
+async fn an_account_that_waits_for_approval_writes_into_no_other_accounts_notebook() {
+    let (ana, ben) = (NotesServer::start().await, NotesServer::start().await);
+    let mut mac = Device::sign_in(&ana).await;
+    mac.write("Finish the total").await;
+    until("the server of Ana has her note", || ana.versions() == [1]).await;
+    mac.signed_out();
+
+    let (_storage, network) = ben.device().await;
+    mac.notebook
+        .follow(Some(ben.user()), Reach::Approval, &network);
+    assert_eq!(mac.text().await, "");
+    mac.write("Gift cards are not coupons").await;
+    mac.notebook
+        .follow(Some(ben.user()), Reach::Synced, &network);
+    until("the server of Ben has his note", || ben.versions() == [1]).await;
+
+    mac.signed_in(&ana);
+    assert_eq!(mac.text().await, "Finish the total");
+}
+
+#[tokio::test]
+async fn a_write_that_a_stopped_sync_left_without_an_answer_goes_out_at_the_next_sign_in() {
+    let server = NotesServer::start().await;
+    let mut mac = Device::sign_in(&server).await;
+    until("the Mac read the empty project", || mac.read_the_project()).await;
+    mac.signed_out();
+    mac.write("Finish the total").await;
+    let desk = Arc::clone(&mac.notebook.open.as_ref().unwrap().desk);
+    desk.work(Notes::push).await.unwrap();
+
+    mac.signed_in(&server);
+    until("the server has the note", || server.versions() == [1]).await;
+}
+
+#[tokio::test]
 async fn the_notes_of_a_deleted_account_stay_on_the_device_and_join_the_next_account() {
     let (ana, ben) = (NotesServer::start().await, NotesServer::start().await);
     let mut mac = Device::sign_in(&ana).await;
     mac.write("Finish the total").await;
     until("the server of Ana has her note", || ana.versions() == [1]).await;
 
-    assert!(mac.notebook.orphan(ana.user()));
+    assert!(mac.notebook.orphan(Some(ana.user())));
     mac.signed_out();
     let book = mac.book().await;
     assert_eq!(

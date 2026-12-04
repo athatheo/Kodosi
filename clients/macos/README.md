@@ -39,3 +39,7 @@ Release builds auto-update via [Sparkle](https://sparkle-project.org), configure
 URL and public key in `Config/Release.xcconfig`. Inside `clients/macos/`, `just release-package`
 builds the notarized DMG, `just cask-gen` updates the Homebrew cask, and
 `scripts/release/generate-appcast.sh` generates the signed Sparkle appcast.
+
+`scripts/release/make-dmg.py` draws the DMG's window from Kodosi's colors and arrow icon, gives
+the disk the app's icon, and writes the window's layout without Finder, so packaging opens no
+window and needs no one at the Mac. Packaging needs `uv` to install the script's pinned libraries.

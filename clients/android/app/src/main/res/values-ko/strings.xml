@@ -320,6 +320,7 @@
     <string name="queued_message">컴퓨터를 기다리는 중</string>
     <string name="your_answer">내 답변</string>
     <string name="thinking">생각 중</string>
+    <string name="dosi_fresh_start">새로 시작</string>
     <string name="canvas">캔버스</string>
     <string name="files">파일</string>
     <string name="browser">브라우저</string>
@@ -327,6 +328,7 @@
     <string name="canvas_empty">아직 캔버스에 내용이 없습니다</string>
     <string name="save_copy">사본 저장…</string>
     <string name="ask_about_this">이것에 대해 묻기</string>
+    <string name="save_to_my_notes">내 노트에 저장</string>
     <string name="remove_from_canvas">캔버스에서 제거</string>
     <string name="remove_all_from_canvas">모두 캔버스에서 제거</string>
     <string name="move_to_trash">휴지통으로 이동</string>
@@ -432,8 +434,8 @@
     <string name="enable_notifications">알림 사용</string>
     <string name="clipboard_request">이 터미널이 클립보드를 읽도록 허용할까요?</string>
     <string name="webview_update">실시간 문서를 열려면 Android System WebView를 업데이트하세요.</string>
-    <string name="canvas_question">%1$s에 대해: </string>
-    <string name="canvas_question_words">%1$s에 대해: \"%2$s\" </string>
+    <string name="canvas_question">‘%1$s’에 대해: </string>
+    <string name="canvas_question_words">‘%1$s’에 대해: \"%2$s\" </string>
     <string name="open_in_app">다른 앱에서 열기</string>
     <string name="previous_page">이전 페이지</string>
     <string name="next_page">다음 페이지</string>

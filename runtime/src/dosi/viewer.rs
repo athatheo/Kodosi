@@ -94,7 +94,7 @@ impl Viewer {
                 self.chat.gone(generation, &turn, out);
             }
             #[cfg(feature = "host")]
-            Message::Saved { .. } | Message::Run(_) => {}
+            Message::Saved { .. } | Message::Kept { .. } | Message::Run(_) => {}
         }
     }
 
@@ -120,6 +120,8 @@ impl Viewer {
             queued: Vec::new(),
             asks: self.chat.waiting(),
             last: self.chat.last(),
+            memory: Vec::new(),
+            listen: None,
         };
         json!({"type":"dosi.snapshot","dosi":snapshot})
     }

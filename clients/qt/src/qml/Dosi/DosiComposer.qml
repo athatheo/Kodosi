@@ -20,11 +20,16 @@ Item {
 
     implicitHeight: column.implicitHeight + 16
     objectName: "dosi.composer"
+    onFocusedChanged: Models.DesktopState.dosiComposing = focused
 
     Connections {
         function onDraftChanged() {
             if (field.text !== Models.Dosi.draft)
                 field.text = Models.Dosi.draft
+        }
+        function onAsked() {
+            field.forceActiveFocus()
+            field.cursorPosition = field.length
         }
 
         target: Models.Dosi

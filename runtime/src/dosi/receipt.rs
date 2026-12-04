@@ -160,9 +160,88 @@ fn kodosi(words: &[String]) -> Option<Shown> {
         "session" => session(rest),
         "project" => project(rest),
         "agent" => Some(simple(DosiAction::Look, DosiTargetKind::Agent, None, None)),
-        "dosi" if rest.first() == Some(&"ask") => Some(Shown::Hidden),
+        "show" => canvas(rest),
+        "browser" => browser(rest),
+        "doc" => document(rest),
+        "dosi" => dosi(rest),
         _ => None,
     }
+}
+
+fn dosi(words: &[&str]) -> Option<Shown> {
+    let (verb, rest) = words.split_first()?;
+    let line = || {
+        let line = Parsed::new(rest, &[]).at(0).map(short);
+        Receipt {
+            action: DosiAction::Other,
+            target: None,
+            text: line,
+        }
+    };
+    match *verb {
+        "ask" | "memory" => Some(Shown::Hidden),
+        "remember" => Some(Shown::Receipt(Receipt {
+            action: DosiAction::Remember,
+            ..line()
+        })),
+        "forget" => Some(Shown::Receipt(Receipt {
+            action: DosiAction::Forget,
+            ..line()
+        })),
+        "search" => Some(simple(
+            DosiAction::Search,
+            DosiTargetKind::Query,
+            Parsed::new(rest, &[]).at(0),
+            None,
+        )),
+        _ => None,
+    }
+}
+
+fn canvas(words: &[&str]) -> Option<Shown> {
+    let shown = *words.first()?;
+    let (kind, value) = match shown {
+        "browser" | "screen" | "window" => (DosiTargetKind::Tool, shown),
+        address if crate::canvas::is_address(address) => (DosiTargetKind::Url, address),
+        path => (DosiTargetKind::File, file_name(path)),
+    };
+    Some(simple(DosiAction::Show, kind, Some(value), None))
+}
+
+fn browser(words: &[&str]) -> Option<Shown> {
+    let (verb, rest) = words.split_first()?;
+    let opened = rest.first().filter(|_| *verb == "open");
+    Some(opened.map_or_else(
+        || {
+            simple(
+                DosiAction::Other,
+                DosiTargetKind::Tool,
+                Some("browser"),
+                Some(words.join(" ")),
+            )
+        },
+        |address| simple(DosiAction::Show, DosiTargetKind::Url, Some(address), None),
+    ))
+}
+
+fn document(words: &[&str]) -> Option<Shown> {
+    let (verb, rest) = words.split_first()?;
+    let action = match *verb {
+        "new" | "apply" => DosiAction::Edit,
+        "read" | "check" | "selection" | "render" => DosiAction::Read,
+        _ => return None,
+    };
+    let file = rest.iter().find(|word| !word.starts_with("--"))?;
+    Some(simple(
+        action,
+        DosiTargetKind::File,
+        Some(file_name(file)),
+        None,
+    ))
+}
+
+fn file_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
 fn simple(

@@ -266,7 +266,8 @@ copper dot whenever something is new:
   terminal links (⌘-click or Ctrl-click inside editable views; regular click elsewhere; tap on
   iPhone). Internal links to slides or cells jump straight there.
 - Highlight text on a page or in a document and click **Ask about this** to send the file name and
-  selected text straight into the terminal so you can type your question.
+  selected text straight into the terminal, or into your next message in chat view, so you can type
+  your question.
 - Right-click a file tab (or long-press on mobile) to save a copy, remove that file or all files
   from the canvas, or move the file to the host computer's Trash.
 
@@ -274,6 +275,8 @@ copper dot whenever something is new:
 
 - Click and type inside the shared browser just like a normal browser. The agent sees the same
   pages and logins, and the output of its next browser command tells it that you used the browser.
+- Right-click selected text in the shared browser (or long-press it on mobile) and choose
+  **Save to My notes** to add it at the end of today's page in My notes.
 - After 10 minutes of inactivity, the browser sleeps and reopens its last page when you or the
   agent use it again. The very first time you open a shared browser on a computer, Kodosi
   downloads Kodosi Browser automatically, so it takes a moment.
@@ -345,6 +348,25 @@ computer's Dosi to message right above the input box (defaulting to the one that
 Messages sent to an offline computer queue up until it comes back online, and you can cancel a
 queued message with **Do not send**.
 
+Dosi has a canvas of its own, the same canvas that a session has. When Dosi shows a file, a page,
+a website, or a screen there, the step in its answer names it: click the step to open it. The
+**Canvas** button at the top of Dosi's panel opens and hides the canvas, and a dot on the button
+marks something new. If Dosi runs on more than one of your computers, pick the computer at the top
+of the canvas. On iPhone, iPad and Android, the canvas button is at the top of Dosi's page, and a
+banner tells you what Dosi just showed. **Ask Dosi about this** puts what you look at into your
+next message to Dosi. Only you see Dosi's canvas.
+
+Dosi remembers what matters about you: who you are, how you like things done, and where things
+are. Tell it a limit in your own words, such as "never close my sessions without asking", and Dosi
+keeps it in every conversation. **Settings › Dosi** on your computer shows each line under
+**Memory**. Remove any line there, or add a limit yourself. Only you remove a limit. The lines
+reach all your computers, encrypted so that only your devices read them. After some hours of
+silence, Dosi starts fresh: it keeps its memory and the last messages, and it searches the earlier
+conversation when you ask about it. A small **Fresh start** mark shows the place.
+
+Dosi comes with skills for common jobs. Ask it for a morning brief, a recap of the day, or a review
+of what a session did, or tell it to hand work to an agent or to tidy up your sessions.
+
 On iPhone, iPad and Android, tap the mic next to Dosi's message field to talk with Dosi: you speak
 in English, and Dosi answers aloud. It answers when you finished your thought, and you can speak
 over it to stop it. The talk goes on with the screen off and while you use another app, so you can
@@ -358,6 +380,17 @@ hear its answer again, and "goodbye" to end the talk. The talk also ends when yo
 when you go to another page of Kodosi, when your headset disconnects, or when nobody speaks for a
 few minutes. Speech turns into text on your device and Dosi's voice is made there, so no audio
 leaves it.
+
+On a Mac, Dosi can listen to a call and write it down. Click the Listen button at the top of Dosi's
+panel, pick the app of the call (apps that play sound now come first) or **All sound of this Mac**,
+and tick that everyone in the call knows. The first time, Kodosi downloads the speech models. The
+transcript grows on Dosi's canvas during the call, with **You** for your words and **Speaker 1**,
+**Speaker 2** for the other people. A bar above Dosi's message box shows the time and a **Stop**
+button. When you stop, Dosi writes the notes of the call, with its decisions and what is to do,
+unless you turned off **Write notes when the call ends**. Dosi also stops listening when your Mac
+goes to sleep or when you quit Kodosi. macOS asks once for the microphone and for the sound of other
+apps, which System Settings lists under **System Audio Recording Only**. The sound never leaves your
+Mac, and none of it is kept.
 
 The status line next to Dosi's face shows when it's working, replied, or waiting on a question. If
 no agent is installed on that computer yet, it displays **Set up Dosi** and opens **Settings ›
