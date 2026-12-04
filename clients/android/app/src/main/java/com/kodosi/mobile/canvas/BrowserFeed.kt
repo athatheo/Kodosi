@@ -24,6 +24,12 @@ class BrowserFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, dec
 
     val still: StateFlow<Bitmap?>
         field = MutableStateFlow<Bitmap?>(null)
+    val dismissedHighlight: StateFlow<Long?>
+        field = MutableStateFlow<Long?>(null)
+
+    fun dismissHighlight(at: Long) {
+        dismissedHighlight.value = at
+    }
 
     internal fun keep(picture: Bitmap) {
         still.value = picture

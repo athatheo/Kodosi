@@ -1,15 +1,18 @@
 ---
 name: kodosi-documents
-description: "Read and edit .docx documents, .xlsx spreadsheets, .pptx presentations, PDFs, and text files (.txt, .json, .yaml, .yml, .toml, .xml) live alongside people in a Kodosi session so edits appear immediately under your name without overwriting each other. Always use this instead of scripts or libraries for .docx, .xlsx, .pptx, and .pdf files, and for any text file currently open on the canvas."
+description: "Create .docx, .xlsx, and .pptx files, and read and co-edit them, PDFs, and text files (.txt, .json, .yaml, .yml, .toml, .xml) live alongside people in a Kodosi session so edits appear immediately under your name without overwriting each other. Use when drafting or co-editing a document with the user on the canvas (Markdown and HTML are read-only there), and instead of scripts or libraries for any .docx, .xlsx, .pptx, or .pdf file or any text file currently open on the canvas."
 ---
 
 # Kodosi documents
 
-`kodosi doc` reads and edits live documents. When people have a file open on the canvas, your
-edits appear immediately under your name and you see theirs in real time. Even when no one has it
-open, `kodosi doc` saves edits in place while leaving untouched parts byte-intact. Run
-`kodosi show <file>` to open the file on the canvas, and run it again after edits you want the
-user to see so it comes to the front (another item may be focused).
+`kodosi doc` creates Office files and reads and edits live documents. When people have a file open
+on the canvas, your edits appear immediately under your name and you see theirs in real time; when
+no one has it open, edits save in place while leaving untouched parts byte-intact.
+
+HTML and Markdown are read-only on the canvas, so use them for presenting plans, comparisons, or
+reports to read (or for repo docs that must stay Markdown). When drafting or editing a document
+together with the user, prefer a live `.docx` (or `.xlsx`, `.pptx`, or text file) and open it
+right away with `kodosi show <file>`.
 
 Text files keep their line endings and BOM. If a file exceeds live editing limits (10,000 lines or
 512 KB), `kodosi doc` tells you so you can fall back to normal file tools.
@@ -24,13 +27,13 @@ Text files keep their line endings and BOM. If a file exceeds live editing limit
   Text reads cap at 2,000 lines and truncate lines past 2,000 characters.
 - `kodosi doc guide <docx|xlsx|pptx|pdf|text> [op]`: prints available operations and their JSON
   schemas.
-- `kodosi doc apply <file> --ops '<json>' --base <rev>`: applies a batch of operations atomically
-  (all or nothing). `--ops` also accepts a path to a JSON file. Pass the `rev` from your last
-  read.
-- `--track`: records text edits in `.docx` files as tracked-change suggestions users can accept or
-  reject (other op types apply directly).
-- `kodosi doc check <file>`: reports formula errors, overflowing slide shapes, empty placeholders,
-  tracked changes, and notes. Run this after every edit.
+- `kodosi doc apply <file> --ops '<json>' --base <rev> [--track]`: applies a batch of operations
+  atomically (all or nothing) against `<rev>` from your last `read` or `apply`, returning the new
+  `rev`. `--ops` also accepts a JSON file path. On `.docx`, `--track` records text edits as
+  tracked-change suggestions users can accept or reject (other ops apply directly); prefer it when
+  the user should review your changes.
+- `kodosi doc check <file>`: checks `.xlsx` formula errors, `.pptx` overflowing shapes and empty
+  placeholders, and `.docx`/`.pdf` tracked-change or note counts.
 - `kodosi doc selection <file>`: lists active viewers and their current selections using `read`
   IDs (block ID + text, cell range like `Sheet1!B2:C4`, slide + shape, page + note, or line/column
   + selected text). Useful whenever someone says "this part" or "here".
@@ -52,20 +55,28 @@ Each operation is a JSON object identified by `"op"`:
   Subsequent `read` calls show the evaluated value.
 - Presentations: `{ "op": "addSlide" }`, then run `read` to get the new slide and shape IDs before
   calling `setText`.
-- PDFs: `{ "op": "setField", "name": "Name", "value": "Ana" }`. `redact` permanently removes
-  content from the page and saves immediately.
+- PDFs: `{ "op": "setField", "name": "Name", "value": "Ana" }`. `addNote` places a yellow box note
+  using bottom-left PDF points in the unrotated page within each page's `width` and `height` from
+  `read` (`rotation` tells how `render` turned the page). Its fields are `page`, `x`, `y`, `text`,
+  optional `width`/`height` (defaulting to 24 pt), and `kind` (`Text`, `FreeText`, or `Highlight`,
+  which only changes how other PDF apps show it); `read` returns no text positions, so verify
+  placement with `kodosi doc render`. `redact` permanently removes content in
+  `[left, bottom, right, top]` rects and saves immediately.
 - Text files: `{ "op": "replaceText", "find": "port: 80\n", "with": "port: 8080\n" }` matches
   uniquely (including multi-line strings); include more surrounding context or pass `"all": true`.
-  `insertLines`, `replaceLines`, and `deleteLines` reference line numbers from your last read,
-  with all ops in one batch indexed against that snapshot.
+  `insertLines`, `replaceLines`, and `deleteLines` take line numbers as of your `--base` revision,
+  with all ops in one batch indexed against it.
 
 ## Workflow
 
-1. Run `kodosi doc read` and note the `rev`.
-2. Send small batches with `--base <rev>` so viewers see changes arrive cleanly.
-3. If `apply` reports a concurrent edit or reopen, re-read the file and rebuild your ops against
-   the new state instead of forcing them. Ops targeting a specific cell, shape, note, or form
-   field, plus `replaceText` and appends to the end of a text file, don't conflict on base rev.
-4. Run `kodosi doc check`. After layout changes, also run `kodosi doc render` and inspect the
-   rendered images before finishing. Call `kodosi show <file>` if the user should review it on the
-   canvas.
+1. For a new Office file, run `kodosi doc new <file>` (or `kodosi doc new plan.docx --from plan.md`
+   to turn Markdown into a live document).
+2. Run `kodosi doc read` to get IDs and `rev` (and `kodosi doc selection` if the user refers to
+   their selection), then send small `apply` batches so viewers see changes arrive cleanly.
+3. Unrelated edits merge automatically; `apply` only refuses when someone concurrently changed the
+   same block, cell, shape, note, or field (for text files, line-numbered ops are refused after any
+   edit since `--base`). On a conflict or reopen, re-read and rebuild your ops against the new
+   state instead of forcing them.
+4. When finished, run `kodosi doc check` for spreadsheets or presentations, run `kodosi doc render`
+   and inspect the images after layout or PDF note changes, and re-run `kodosi show <file>` if the
+   user should review it.

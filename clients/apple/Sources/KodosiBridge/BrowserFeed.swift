@@ -22,6 +22,7 @@ public final class BrowserFeed {
     public private(set) var offline = false
     public var still: VideoStill?
     public private(set) var touches = 0
+    public var dismissedHighlight: UInt64?
     @ObservationIgnored public var copied: (String) -> Void = { _ in }
     @ObservationIgnored public var viewSize = CGSize.zero {
         didSet {

@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use base64::Engine as _;
 
 use super::{
-    BrowserAct, BrowserState, Canvas, CanvasAnswer, CanvasHandle, CanvasKind, CanvasOpen,
-    CanvasRequest, MOST_ITEMS, PART_BYTES,
+    BrowserAct, BrowserHighlight, BrowserState, Canvas, CanvasAnswer, CanvasBrowser, CanvasHandle,
+    CanvasKind, CanvasOpen, CanvasRequest, MOST_ITEMS, PART_BYTES,
     browser::{self, Browser, Places, Session},
     engine::BrowserHost,
     files::{Files, Showing, Stamp, examine_all},
@@ -337,6 +337,7 @@ async fn a_browser_ends_at_once_while_kodosi_browser_comes() {
             show: Box::new(|_| {}),
             last_tab_closed: Box::new(|_| {}),
             restarted: Box::new(|_| {}),
+            focus: Box::new(|| {}),
         },
         Places::of(folder.path(), browser::agent_browser()),
         host,
@@ -357,4 +358,178 @@ async fn a_browser_ends_at_once_while_kodosi_browser_comes() {
     waking.abort();
     assert!(waking.await.unwrap_err().is_cancelled());
     drop(download);
+}
+
+#[test]
+fn browser_highlight_classifies_commands_offsets_iframes_and_clamps_bounds() {
+    let words = |arguments: &[&str]| {
+        arguments
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+    };
+    assert!(browser::is_highlight(&words(&["highlight", "@e2"])));
+    assert!(browser::is_highlight(&words(&[
+        "--json",
+        "highlight",
+        "#save"
+    ])));
+    assert!(!browser::is_highlight(&words(&[
+        "open",
+        "https://example.com"
+    ])));
+
+    assert!(browser::is_acting(&words(&["click", "@e2"])));
+    assert!(browser::is_acting(&words(&[
+        "find", "role", "button", "click", "--name", "Submit"
+    ])));
+    assert!(browser::is_acting(&words(&[
+        "find",
+        "label",
+        "Email",
+        "fill",
+        "ana@example.com"
+    ])));
+    assert!(browser::is_acting(&words(&[
+        "find", "nth", "2", ".item", "click"
+    ])));
+    assert!(!browser::is_acting(&words(&[
+        "find", "text", "Hello", "text"
+    ])));
+    assert!(!browser::is_acting(&words(&["snapshot", "-i"])));
+    assert!(!browser::is_acting(&words(&["tab"])));
+    assert!(browser::is_acting(&words(&[
+        "tab",
+        "new",
+        "https://example.com"
+    ])));
+
+    assert_eq!(
+        browser::parse_frame_offset(
+            r#"{"success":true,"data":{"result":{"x":40,"y":120,"crossOrigin":false}}}"#
+        ),
+        browser::FrameOffset::Offset(40.0, 120.0)
+    );
+    assert_eq!(
+        browser::parse_frame_offset(
+            r#"{"success":true,"data":{"result":{"x":0,"y":0,"crossOrigin":true}}}"#
+        ),
+        browser::FrameOffset::CrossOrigin
+    );
+
+    assert_eq!(
+        browser::bounds(
+            r#"{"data":{"x":10.4,"y":20.6,"width":100.2,"height":32.1}}"#,
+            40.0,
+            120.0,
+            1280,
+            720
+        ),
+        Some((50, 140, 101, 33))
+    );
+    assert_eq!(
+        browser::bounds(
+            r#"{"data":{"x":-20,"y":700,"width":80,"height":50}}"#,
+            0.0,
+            0.0,
+            1280,
+            720
+        ),
+        Some((0, 700, 60, 20))
+    );
+    assert_eq!(
+        browser::bounds(
+            r#"{"data":{"x":1300,"y":10,"width":40,"height":20}}"#,
+            0.0,
+            0.0,
+            1280,
+            720
+        ),
+        None
+    );
+    assert_eq!(
+        browser::bounds(
+            r#"{"data":{"x":10,"y":10,"width":0,"height":20}}"#,
+            0.0,
+            0.0,
+            1280,
+            720
+        ),
+        None
+    );
+
+    let mut browser = CanvasBrowser {
+        state: BrowserState::Awake,
+        changed: 1,
+        tabs: Vec::new(),
+        width: 1280,
+        height: 720,
+        getting: None,
+        doing: None,
+        highlight: Some(BrowserHighlight {
+            agent: "Claude".to_owned(),
+            x: 10,
+            y: 20,
+            width: 100,
+            height: 32,
+            at: 1,
+        }),
+        last: None,
+        problem: None,
+        own_sign_ins: false,
+    };
+    assert!(browser.is_valid());
+    browser.highlight.as_mut().unwrap().agent.clear();
+    assert!(!browser.is_valid());
+    browser.highlight.as_mut().unwrap().agent = "Claude".to_owned();
+    browser.highlight.as_mut().unwrap().width = 0;
+    assert!(!browser.is_valid());
+}
+
+#[tokio::test(start_paused = true)]
+async fn browser_highlight_timer_waits_for_a_viewer_within_the_maximum() {
+    use std::time::Duration;
+    use tokio::time::Instant;
+    use tokio_util::sync::CancellationToken;
+
+    let closed = CancellationToken::new();
+
+    // Already watched: expires at 30 s.
+    let (_tx, mut watched) = tokio::sync::watch::channel(true);
+    let start = Instant::now();
+    assert!(browser::highlight_wait(&closed, &mut watched).await);
+    assert_eq!(start.elapsed(), Duration::from_secs(30));
+
+    // Never watched: hits 60 s hard cap.
+    let (_tx, mut watched) = tokio::sync::watch::channel(false);
+    let start = Instant::now();
+    assert!(browser::highlight_wait(&closed, &mut watched).await);
+    assert_eq!(start.elapsed(), Duration::from_secs(60));
+
+    // Watched at 15 s: stays 30 s more -> expires at 45 s.
+    let (tx, mut watched) = tokio::sync::watch::channel(false);
+    let start = Instant::now();
+    let seen_later = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(15)).await;
+        tx.send_replace(true);
+    });
+    assert!(browser::highlight_wait(&closed, &mut watched).await);
+    seen_later.await.unwrap();
+    assert_eq!(start.elapsed(), Duration::from_secs(45));
+
+    // Watched at 45 s: still capped at 60 s total.
+    let (tx, mut watched) = tokio::sync::watch::channel(false);
+    let start = Instant::now();
+    let seen_late = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(45)).await;
+        tx.send_replace(true);
+    });
+    assert!(browser::highlight_wait(&closed, &mut watched).await);
+    seen_late.await.unwrap();
+    assert_eq!(start.elapsed(), Duration::from_secs(60));
+
+    // Cancelled early: returns false immediately.
+    let (_tx, mut watched) = tokio::sync::watch::channel(false);
+    closed.cancel();
+    assert!(!browser::highlight_wait(&closed, &mut watched).await);
 }

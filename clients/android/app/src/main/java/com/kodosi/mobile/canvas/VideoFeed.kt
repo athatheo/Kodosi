@@ -234,7 +234,6 @@ abstract class VideoFeed(
         if (!takesInput) return@execute
         inputAt = System.nanoTime()
         pipes.wake(this)
-        touches.value++
         post(fields("type" to "input", "input" to value))
         if (value.string("kind") == "mouse") {
             when (value.string("action")) {
@@ -243,6 +242,7 @@ abstract class VideoFeed(
                 "release" -> holding = false
             }
         }
+        touches.value++
         sendSize()
     }
 

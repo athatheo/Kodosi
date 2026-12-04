@@ -88,6 +88,7 @@ data class CanvasBrowser(
     val tabs: List<BrowserTab> = emptyList(),
     val getting: Int? = null,
     val doing: JsonObject? = null,
+    val highlight: JsonObject? = null,
     val problem: String? = null,
     val ownSignIns: Boolean = false
 )
