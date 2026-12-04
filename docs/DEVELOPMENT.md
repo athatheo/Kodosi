@@ -8,7 +8,7 @@ Install `just`, Python 3.12+, and only the toolchains you touch (all project-loc
 - **Rust**: [rust-toolchain.toml](../rust-toolchain.toml); `just rust-tools-install` installs `cargo-deny`/`cargo-machete` into `.tools/rust/`. Set `rustc-wrapper = "sccache"` in `~/.cargo/config.toml` (`SCCACHE_ALLOW_INCREMENTAL=1` is set automatically).
 - **.NET / Bun / Maven**: pinned in [backend/global.json](../backend/global.json) (`backend/.tools/dotnet/`), [.bun-version](../.bun-version) (`.tools/bun/`), and `.tools/maven/` (Docker).
 - **Clients**: [macOS](../clients/macos/README.md), [iOS](../clients/ios/README.md), [Android](../clients/android/README.md), [Qt](../clients/qt/README.md). On Windows, run `just` in Git Bash.
-- **Worktrees**: share `.tools/` with isolated build dirs. On macOS APFS, `scripts/worktree.py seed-target` CoW-clones `debug/build` (~1s) and strips local crate dirs so deps start warm with zero staleness. Per-toolchain lanes (`rust`, `apple`, `android`, `backend`) serialize same-toolchain builds across worktrees while letting different toolchains run in parallel. Clean stale caches with `just prune-caches --dry-run`.
+- **Worktrees**: share `.tools/` with isolated build dirs. On macOS APFS, `scripts/worktree.py seed-target` CoW-clones `debug/build` (~1s) and strips local crate dirs so deps start warm with zero staleness. Per-toolchain lanes (`rust`, `mac`, `ios`, `android`, `backend`) serialize same-toolchain builds across worktrees while letting different toolchains run in parallel. Clean stale caches with `just prune-caches --dry-run`.
 
 Override publish-age cooldowns ([.cargo/config.toml](../.cargo/config.toml), `bunfig.toml`, [backend/NuGet.Config](../backend/NuGet.Config)) for urgent security fixes:
 ```sh

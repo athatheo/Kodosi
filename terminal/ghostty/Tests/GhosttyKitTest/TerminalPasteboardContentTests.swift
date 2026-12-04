@@ -3,6 +3,7 @@ import Foundation
 @testable import GhosttyTerminal
 import Testing
 
+@Suite(.serialized)
 struct TerminalPasteboardContentTests {
     @Test
     func `files copied in Finder paste as files, not as their names`() {
