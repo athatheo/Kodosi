@@ -330,9 +330,8 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
   Mac** in **Impostazioni › Generale**; su Linux e Windows, **Consenti ai miei altri dispositivi di
   vedere e controllare questo computer** in **Impostazioni › Account**.
   - Su un Mac, macOS ti chiede allora di consentire a Kodosi di registrare lo schermo e, appena può,
-    di controllarlo. Solo una parte separata di Kodosi riceve queste autorizzazioni, quindi i
-    programmi nei tuoi terminali non le ricevono. Se macOS non te lo chiede, **Consenti…** nelle
-    stesse impostazioni o nel canvas di quel Mac ti mostra dove attivarle.
+    di controllarlo. Se macOS non te lo chiede, **Consenti…** nelle stesse impostazioni o nel canvas
+    di quel Mac ti mostra dove attivarle.
   - Su Linux, la condivisione funziona con KDE Plasma 6 e GNOME su Wayland, e con qualsiasi desktop
     su X11, come Xfce, anche uno che raggiungi tramite RDP o VNC. Su KDE e su X11 basta attivare la
     condivisione; GNOME chiede una sola volta se Kodosi può condividere lo schermo e ricorda la tua

@@ -662,10 +662,15 @@ impl Runtime {
             let own_device = self.network.identity().map(|identity| identity.device_id);
             let local_network_refused =
                 !roused.signaled && roused.refused.is_some() && roused.refused == own_device;
+            let message = if local_network_refused {
+                text!("It did not wake. Kodosi cannot use the local network on this device.")
+            } else {
+                did_not_wake(roused, details, helper.map(String::as_str))
+            };
             self.wakes.failed.insert(
                 device.to_owned(),
                 FailedWake {
-                    message: did_not_wake(roused, details, helper.map(String::as_str)),
+                    message,
                     local_network_refused,
                 },
             );

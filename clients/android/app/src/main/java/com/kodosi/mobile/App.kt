@@ -3,7 +3,6 @@ package com.kodosi.mobile
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -103,7 +102,6 @@ import com.kodosi.mobile.sessions.SessionsScreen
 import com.kodosi.mobile.settings.LicensesScreen
 import com.kodosi.mobile.settings.SettingsScreen
 import com.kodosi.mobile.sharing.SharingQuestion
-import com.kodosi.mobile.ui.ConfirmDialog
 import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiNotice
 import com.kodosi.mobile.ui.KodosiTextButton
@@ -119,6 +117,7 @@ import com.kodosi.mobile.ui.Wordmark
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.groundBackdrop
 import com.kodosi.mobile.ui.raised
+import com.kodosi.mobile.ui.rememberLocalNetworkGate
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -288,8 +287,6 @@ private fun Home(model: AppModel) {
             }
         }
     }
-    var opening by rememberSaveable { mutableStateOf<String?>(null) }
-    var openingTab by rememberSaveable { mutableIntStateOf(0) }
     fun showSession(id: String, at: Int) {
         val destination = Destination("session", id)
         val entries = stacks[at]
@@ -300,57 +297,22 @@ private fun Home(model: AppModel) {
             entries.add(destination)
         }
     }
-    var askingNetwork by rememberSaveable { mutableStateOf(false) }
-    fun showOpening() {
-        opening?.let { id ->
-            if (model.sessions.state.value.sessions.any { it.id == id }) {
-                showSession(id, openingTab)
-            }
-        }
-        opening = null
-    }
-    val network = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (allowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
-            model.preferences.setPermissionBlocked(Manifest.permission.ACCESS_LOCAL_NETWORK, false)
-        }
-        showOpening()
-    }
+    val localNetwork = rememberLocalNetworkGate(
+        model.preferences,
+        R.string.local_network_title,
+        R.string.local_network_reason
+    )
     fun openSession(id: String, at: Int) {
         val own = model.sessions.state.value.sessions.any { it.id == id && it.isOwner }
-        if (opening != null) {
-            opening = id
-            openingTab = at
-        } else if (own && Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
-            !model.preferences.localNetworkAsked &&
-            context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
-        ) {
-            opening = id
-            openingTab = at
-            askingNetwork = true
+        if (own) {
+            localNetwork.run {
+                if (model.sessions.state.value.sessions.any { it.id == id }) {
+                    showSession(id, at)
+                }
+            }
         } else {
             showSession(id, at)
         }
-    }
-    if (askingNetwork) {
-        ConfirmDialog(
-            stringResource(R.string.local_network_title),
-            stringResource(R.string.local_network_reason),
-            stringResource(R.string.local_network_continue),
-            {
-                askingNetwork = false
-                model.preferences.localNetworkAsked()
-                showOpening()
-            },
-            {
-                askingNetwork = false
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
-                    model.preferences.localNetworkAsked()
-                    network.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
-                } else {
-                    showOpening()
-                }
-            }
-        )
     }
     var starting by remember { mutableStateOf<NewSessionRequest?>(null) }
     val waiting = catalog.sessions.count { !it.hidden && it.needsUser && (it.isOwner || it.canControl) }

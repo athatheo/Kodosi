@@ -40,9 +40,9 @@ public final class RuntimeHandle: Sendable {
         return body(snapshot.pointer)
     }
 
-    public static let expectedFFIABIVersion: Int32 = 15
+    public static let expectedFFIABIVersion: Int32 = 16
 
-    public static let expectedProtocolVersion: UInt32 = 141
+    public static let expectedProtocolVersion: UInt32 = 142
 
     public enum StartOutcome: Equatable {
         case started

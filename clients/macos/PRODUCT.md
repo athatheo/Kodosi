@@ -112,11 +112,8 @@ Listening to a call asks for the microphone and for the sound of other apps (Sys
 Recording), a meeting in the room only for the microphone, and neither asks for the screen, so
 programs in terminals inherit those two as well.
 Sharing this Mac's screen with your other devices is off until you turn it on in Settings or on
-the canvas, and a separate part of Kodosi inside the app holds the permissions that it takes, so
-terminals do not gain them. Turning it on brings that part's own question to the front, once for
-each account, and the switch waits for the answer: on **Don't Allow** it goes back off. macOS then
-asks whether that part may record the screen, and once it may, whether it may control it, and the
-canvas of this Mac says what macOS does not allow yet. Turning it off takes back every answer.
+the canvas. macOS then asks whether Kodosi may record the screen, and once it may, whether it may
+control it, and the canvas of this Mac says what macOS does not allow yet.
 
 The app can preview an agent's saved provider conversations read-only without modifying them, and
 resume any conversation in a new session via the provider's CLI.

@@ -49,6 +49,9 @@ class SessionNotifications(private val application: Context, private val prefere
     val notificationsEnabled: Boolean get() = manager.areNotificationsEnabled()
     val waitingChannelEnabled: Boolean
         get() = manager.getNotificationChannel(WAITING)?.importance != NotificationManager.IMPORTANCE_NONE
+    val anyChannelEnabled: Boolean
+        get() = waitingChannelEnabled ||
+            manager.getNotificationChannel(ENDED)?.importance != NotificationManager.IMPORTANCE_NONE
     val allowed: Boolean
         get() = preferences.state.value.notifications && manager.areNotificationsEnabled() &&
             application.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED

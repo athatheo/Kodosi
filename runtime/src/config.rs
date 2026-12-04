@@ -85,24 +85,6 @@ impl Config {
     }
 
     #[cfg(feature = "host")]
-    pub(crate) fn foreign_server(&self) -> Option<String> {
-        let place = |url: &Url| {
-            let host = url.host_str()?;
-            Some(
-                url.port()
-                    .map_or_else(|| host.to_owned(), |port| format!("{host}:{port}")),
-            )
-        };
-        if self.oidc_issuer != BUILT_IN_ISSUER {
-            Url::parse(&self.oidc_issuer).ok().as_ref().and_then(place)
-        } else if Url::parse(BUILT_IN_BACKEND).is_ok_and(|built_in| self.backend_url != built_in) {
-            place(&self.backend_url)
-        } else {
-            None
-        }
-    }
-
-    #[cfg(feature = "host")]
     pub(crate) fn manages_home(&self) -> bool {
         if !self.isolated {
             return true;
@@ -262,23 +244,5 @@ mod tests {
             assert!(validate_isolated(candidate, &production, home).is_err());
         }
         assert!(validate_isolated(Path::new("/tmp/kodosi-test"), &production, home).is_ok());
-    }
-
-    #[cfg(feature = "host")]
-    #[test]
-    fn an_account_of_a_server_that_is_not_kodosis_names_that_server() {
-        let root = tempfile::tempdir().unwrap();
-        let mut config =
-            Config::isolated(&kodosi_os::fs::canonicalize(root.path()).unwrap()).unwrap();
-        config.oidc_issuer = "http://localhost:8284/realms/kodosi".to_owned();
-        assert_eq!(config.foreign_server().as_deref(), Some("localhost:8284"));
-        config.oidc_issuer = BUILT_IN_ISSUER.to_owned();
-        config.backend_url = Url::parse("https://kodosi.example.org/").unwrap();
-        assert_eq!(
-            config.foreign_server().as_deref(),
-            Some("kodosi.example.org")
-        );
-        config.backend_url = Url::parse(BUILT_IN_BACKEND).unwrap();
-        assert_eq!(config.foreign_server(), None);
     }
 }

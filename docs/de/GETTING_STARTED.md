@@ -341,9 +341,8 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
   und steuern lassen** unter **Einstellungen › Allgemein**, auf Linux- und Windows-Computern **Meine
   anderen Geräte diesen Computer sehen und steuern lassen** unter **Einstellungen › Konto**.
   - Auf einem Mac fragt dich macOS dann, ob Kodosi den Bildschirm aufnehmen darf, und sobald es das
-    darf, ob es ihn steuern darf. Nur ein separater Teil von Kodosi bekommt diese Berechtigungen,
-    die Programme in deinen Terminals also nicht. Fragt macOS nicht nach, zeigt **Erlauben…** in
-    denselben Einstellungen oder im Canvas dieses Mac, wo du sie einschaltest.
+    darf, ob es ihn steuern darf. Fragt macOS nicht nach, zeigt **Erlauben…** in denselben
+    Einstellungen oder im Canvas dieses Mac, wo du sie einschaltest.
   - Unter Linux funktioniert das Teilen mit KDE Plasma 6 und GNOME unter Wayland sowie mit jedem
     Desktop unter X11, etwa Xfce, auch einem, den du über RDP oder VNC erreichst. Unter KDE und
     unter X11 genügt es, das Teilen einzuschalten; GNOME fragt einmal, ob Kodosi den Bildschirm

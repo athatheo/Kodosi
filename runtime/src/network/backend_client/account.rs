@@ -174,11 +174,6 @@ impl BackendClient {
                 .and_then(Value::as_str)
                 .unwrap_or("You")
                 .to_owned(),
-            handle: profile
-                .get("handle")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned(),
             token: Zeroizing::new(tokens.access_token.clone()),
             keys,
             enrolled: false,

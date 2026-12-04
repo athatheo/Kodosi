@@ -93,40 +93,30 @@ può riconoscerti nei diversi siti che visiti.
 
 ### Lo schermo di un computer
 
-Attivando la condivisione dello schermo nelle impostazioni di Kodosi di un computer, ognuno dei tuoi
+Attivando la condivisione dello schermo nelle impostazioni di Kodosi su un computer, ciascuno dei tuoi
 dispositivi approvati può vedere e controllare l'intero schermo di quel computer, non solo le sue
 sessioni, dal canvas delle sue sessioni. Gli amici non lo vedono mai, nemmeno in una sessione che
-condividi con loro, e video, input e testo degli appunti viaggiano crittografati end-to-end come le
-sessioni stesse. Una parte separata di Kodosi si occupa della cattura e dell'input. Su un Mac ha le
-autorizzazioni di registrazione dello schermo e di accessibilità necessarie, così i programmi nei
-tuoi terminali non le ottengono. Su Linux il desktop concede la condivisione a Kodosi tramite il
-proprio portale di condivisione dello schermo e mostra un suo avviso finché lo schermo è condiviso.
-Un desktop su X11 non ha questo portale e lascia che ogni programma sul desktop veda e
-controlli lo schermo, quindi lì basta attivare la condivisione in Kodosi. Kodosi condivide solo uno
-schermo del tuo account, mai quello di un altro account sullo stesso computer. Mentre qualcuno
-guarda, la barra dei menu o l'area di notifica del computer, o una notifica su un desktop X11 senza
-area di notifica, indica quali dispositivi stanno guardando; disattivare la condivisione, o premere
-lì **Interrompi la condivisione**, chiude ogni visualizzazione.
+condividi con loro, e video, input e testo degli appunti viaggiano cifrati end-to-end come le
+sessioni stesse. Su Mac richiede le autorizzazioni di Registrazione schermo e Accessibilità, che i
+programmi nei tuoi terminali ereditano come le altre autorizzazioni di Kodosi. Su Linux, il desktop
+concede la condivisione a Kodosi tramite il suo portale di condivisione schermo e mostra il proprio
+avviso mentre lo schermo è condiviso. Un desktop X11 non ha un simile portale e lascia che ogni
+programma sul desktop veda e controlli lo schermo, quindi lì basta attivare la condivisione in
+Kodosi. Kodosi condivide solo uno schermo del tuo account, mai quello di un altro account sullo
+stesso computer. Mentre qualcuno guarda, la barra dei menu o l'area di notifica del computer, o una
+notifica su un desktop X11 senza area di notifica, mostra quali dispositivi stanno guardando;
+disattivare la condivisione o fare clic su **Interrompi condivisione** lì chiude ogni vista.
 
-Su Linux, un account che non ha effettuato l'accesso a nessun desktop non ha bisogno di questa
-impostazione. Quando uno dei tuoi dispositivi approvati apre lo schermo, Kodosi avvia il desktop di
-quell'account su uno schermo virtuale, davanti al quale non c'è nessuno. I tuoi dispositivi possono
-vedere e controllare quel desktop. Questo non dà loro niente di più di quanto già diano i terminali
-di quell'account.
-
-Su un Mac, inoltre, questa parte di Kodosi chiede alla persona davanti al Mac, in un suo avviso,
-prima di servire un account: una volta per ogni account, quando la condivisione viene attivata.
-Nessun programma può far comparire questo avviso: può farlo solo il tuo clic sull'interruttore di
-Kodosi. L'avviso nomina l'account, e il suo server quando non è quello di Kodosi, così un programma
-del Mac che avvia un proprio Kodosi con un altro account non ottiene nulla se la persona lì non
-consente quell'account. Solo questa parte di Kodosi può leggere o cambiare le risposte, che restano
-su quel Mac, e disattivare la condivisione, o **Interrompi la condivisione**, le ritira tutte.
+Su Linux, un account non connesso a un desktop non ha bisogno di questa impostazione. Quando uno dei
+tuoi dispositivi approvati apre lo schermo, Kodosi avvia il desktop di quell'account su uno schermo
+virtuale davanti al quale non c'è nessuno. I tuoi dispositivi possono vedere e controllare quel
+desktop. Questo non dà loro nulla di più di quanto già danno i terminali di quell'account.
 
 Mentre un dispositivo controlla lo schermo, il testo copiato sul computer va a quel dispositivo, e
-incollare su di esso dà al computer il testo di quel dispositivo. Il testo che un gestore di
-password contrassegna come privato resta sul computer. Finché la persona davanti al computer usa il
-mouse o la tastiera, l'input di chi guarda attende un momento, e uno schermo bloccato resta
-bloccato: chi guarda vede che è bloccato, non ciò che mostra.
+incollare su quel dispositivo consegna al computer il testo di quel dispositivo. Il testo che un
+gestore di password marca come privato resta sul computer. Mentre la persona al computer usa mouse o
+tastiera, l'input di chi guarda attende un istante, e uno schermo bloccato resta bloccato: chi guarda
+vede che è bloccato, non cosa mostra.
 
 ### Una chiamata che Dosi ascolta
 

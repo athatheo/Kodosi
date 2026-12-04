@@ -146,6 +146,7 @@ class AppModel(
     private var accountKnown = false
     private var accountEpoch = 0L
     private var inFront = false
+    private var channelLanguage = AppLanguage.tag(application)
     private val network = NetworkWatch(application) { networkChanged() }
 
     init {
@@ -235,9 +236,13 @@ class AppModel(
     }
 
     fun languageChanged() {
-        if (runtime != null) RuntimeHandle.setLanguage(AppLanguage.tag(application))
-        notifications.ensureChannels()
-        DosiTalkService.ensureChannel(application)
+        val current = AppLanguage.tag(application)
+        if (runtime != null) RuntimeHandle.setLanguage(current)
+        if (current != channelLanguage) {
+            channelLanguage = current
+            notifications.ensureChannels()
+            DosiTalkService.ensureChannel(application)
+        }
         DosiTalkStartActivity.offer(application, dosiTalk.available)
     }
 

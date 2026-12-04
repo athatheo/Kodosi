@@ -94,39 +94,30 @@ no puede reconocerte en los distintos sitios que visitas.
 
 ### La pantalla de un ordenador
 
-Si activas compartir la pantalla en los ajustes de Kodosi de un ordenador, cada uno de tus
-dispositivos aprobados puede ver y controlar toda la pantalla de ese ordenador, no solo sus
-sesiones, desde el lienzo de sus sesiones. Tus amigos nunca la ven, ni siquiera en una sesión
-que compartes con ellos, y el vídeo, la entrada y el texto del portapapeles viajan cifrados de
-extremo a extremo como las propias sesiones. Una parte independiente de Kodosi se encarga de la
-captura y de la entrada. En un Mac tiene los permisos de grabación de pantalla y de accesibilidad
-que esto necesita, así que los programas de tus terminales no los obtienen. En Linux, el escritorio
-autoriza a Kodosi a compartir la pantalla mediante su portal de pantalla compartida y muestra su
-propio aviso cuando la pantalla se está compartiendo. Un escritorio en X11 no tiene ese portal y
-deja que cualquier programa del escritorio vea y controle la pantalla, así que allí basta con
-activar la función en Kodosi. Kodosi solo comparte una pantalla de tu propia cuenta, nunca la de
-otra cuenta del mismo ordenador. Mientras alguien mira, la barra de menús o la bandeja del sistema
-del ordenador, o una notificación en un escritorio X11 sin bandeja, indica qué dispositivos están
-mirando; desactivar la función, o pulsar **Dejar de compartir** allí, termina todas las vistas.
+Al activar compartir pantalla en los ajustes de Kodosi de un ordenador, cada uno de tus dispositivos
+aprobados puede ver y controlar la pantalla entera de ese ordenador, no solo sus sesiones, desde el
+lienzo de sus sesiones. Tus amigos nunca la ven, ni siquiera en una sesión que compartes con ellos,
+y el vídeo, las entradas y el texto del portapapeles viajan cifrados de extremo a extremo igual que
+las propias sesiones. En un Mac necesita los permisos de Grabación de pantalla y Accesibilidad, que
+los programas de tus terminales heredan igual que el resto de permisos de Kodosi. En Linux, el
+escritorio concede el uso compartido a Kodosi a través de su portal de pantalla compartida y muestra
+su propio aviso mientras se comparte. Un escritorio X11 no tiene ese portal y permite a cualquier
+programa ver y controlar la pantalla, así que allí basta con activar compartir en Kodosi. Kodosi
+solo comparte una pantalla de tu propia cuenta, nunca la de otra cuenta en el mismo ordenador.
+Mientras alguien mira, la barra de menús o la bandeja del sistema, o una notificación en un
+escritorio X11 sin bandeja, indica qué dispositivos están mirando; desactivar compartir o pulsar
+**Dejar de compartir** allí corta todas las vistas.
 
-En Linux, una cuenta que no ha iniciado sesión en ningún escritorio no necesita este ajuste. Cuando
-uno de tus dispositivos aprobados abre la pantalla, Kodosi inicia el escritorio de esa cuenta en una
-pantalla virtual, frente a la que no hay nadie. Tus dispositivos pueden ver y controlar ese
-escritorio. Esto no les da más de lo que ya les dan los terminales de esa cuenta.
+En Linux, una cuenta sin sesión iniciada en un escritorio no necesita este ajuste. Cuando uno de tus
+dispositivos aprobados abre la pantalla, Kodosi inicia el escritorio de esa cuenta en una pantalla
+virtual frente a la que no hay nadie. Tus dispositivos pueden ver y controlar ese escritorio. Eso no
+les da más de lo que ya dan los terminales de esa cuenta.
 
-En un Mac, esta parte de Kodosi además pregunta a quien está frente al Mac, en un aviso propio,
-antes de atender una cuenta: una vez por cada cuenta, cuando se activa la función. Ningún programa
-puede hacer que aparezca este aviso; solo puede hacerlo tu propio clic en el interruptor de Kodosi.
-El aviso nombra la cuenta, y su servidor cuando no es el de Kodosi, así que un programa del Mac que
-inicie su propio Kodosi con otra cuenta no obtiene nada salvo que esa persona permita esa cuenta.
-Solo esta parte de Kodosi puede leer o cambiar las respuestas, que se quedan en ese Mac, y
-desactivar la función, o pulsar **Dejar de compartir**, las retira todas.
-
-Mientras un dispositivo controla la pantalla, el texto que se copia en el ordenador va a ese
-dispositivo, y al pegar en él, el ordenador recibe el texto de ese dispositivo. El texto que un
-gestor de contraseñas marca como privado se queda en el ordenador. Cuando la persona que está frente
-al ordenador usa su ratón o su teclado, la entrada de quienes miran espera un momento, y una
-pantalla bloqueada sigue bloqueada: quienes miran ven que está bloqueada, no lo que muestra.
+Mientras un dispositivo controla la pantalla, el texto copiado en el ordenador va a ese dispositivo, y
+pegar en él entrega al ordenador el texto de ese dispositivo. El texto que un gestor de contraseñas
+marca como privado se queda en el ordenador. Mientras la persona en el ordenador usa su ratón o su
+teclado, la entrada de los espectadores espera un momento, y una pantalla bloqueada sigue bloqueada:
+los espectadores ven que está bloqueada, no lo que muestra.
 
 ### Una llamada que Dosi escucha
 

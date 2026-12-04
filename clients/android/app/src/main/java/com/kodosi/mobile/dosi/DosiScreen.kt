@@ -340,7 +340,7 @@ fun DosiScreen(
                 )
                 val canAsk = !notificationPermission.granted && !notificationPermission.permanentlyDenied
                 KodosiTextButton(onClick = {
-                    if (canAsk) {
+                    if (!notificationPermission.granted) {
                         model.preferences.notificationPermissionAsked()
                         notificationPermission.request(openSettingsOnSilentReject = true)
                     } else {

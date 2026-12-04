@@ -1,14 +1,17 @@
 package com.kodosi.mobile.ui
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -17,9 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kodosi.mobile.AppPreferences
 import com.kodosi.mobile.KodosiApplication
+import com.kodosi.mobile.R
 
 private const val SILENT_REJECT_MILLIS = 500L
 
@@ -125,8 +130,6 @@ internal fun rememberRuntimePermission(
                     state.blocked = false
                     preferences.setPermissionBlocked(permission, false)
                     currentResult(true)
-                } else if (state.permanentlyDenied) {
-                    context.startActivity(currentSettings(context))
                 } else {
                     hadRationale = showsRationale()
                     launchedAt = SystemClock.elapsedRealtime()
@@ -153,4 +156,74 @@ internal fun rememberRuntimePermission(
     }
 
     return state
+}
+
+@Stable
+internal class LocalNetworkGate(val permission: RuntimePermission?, private val gate: (() -> Unit) -> Unit) {
+    fun run(action: () -> Unit) = gate(action)
+}
+
+@Composable
+internal fun rememberLocalNetworkGate(
+    preferences: AppPreferences,
+    @StringRes title: Int,
+    @StringRes reason: Int,
+    rememberDecline: Boolean = true,
+    onResult: (Boolean) -> Unit = {}
+): LocalNetworkGate {
+    val currentResult by rememberUpdatedState(onResult)
+    var asking by remember { mutableStateOf(false) }
+    var declined by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+        rememberRuntimePermission(Manifest.permission.ACCESS_LOCAL_NETWORK, preferences) { granted ->
+            val action = pending
+            pending = null
+            if (action != null) {
+                action()
+            } else {
+                currentResult(granted)
+            }
+        }
+    } else {
+        null
+    }
+    if (asking) {
+        ConfirmDialog(
+            stringResource(title),
+            stringResource(reason),
+            stringResource(R.string.local_network_continue),
+            {
+                asking = false
+                if (rememberDecline) preferences.localNetworkAsked() else declined = true
+                val action = pending
+                pending = null
+                action?.invoke()
+            },
+            {
+                asking = false
+                if (permission != null) {
+                    preferences.localNetworkAsked()
+                    permission.request()
+                } else {
+                    val action = pending
+                    pending = null
+                    action?.invoke()
+                }
+            }
+        )
+    }
+    return LocalNetworkGate(permission) { action ->
+        if (permission != null &&
+            !permission.granted &&
+            !permission.permanentlyDenied &&
+            !preferences.localNetworkAsked &&
+            !declined
+        ) {
+            pending = action
+            asking = true
+        } else {
+            action()
+        }
+    }
 }

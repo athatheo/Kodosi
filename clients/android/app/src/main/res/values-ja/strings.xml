@@ -434,7 +434,8 @@
     <string name="notifications_ended_description">エージェントが完了または失敗したとき</string>
     <string name="session_notification_title">あなたのセッション</string>
     <string name="notifications_off_system">設定で Kodosi の通知をオンにしてください</string>
-    <string name="notifications_waiting_off">設定で待機中の通知がオフになっています</string>
+    <string name="notifications_waiting_off">「あなたの対応を待っています」が設定でオフになっています</string>
+    <string name="notifications_channels_off">通知カテゴリが設定でオフになっています</string>
     <string name="clipboard_request">このターミナルにクリップボードの読み取りを許可しますか？</string>
     <string name="webview_update">ライブドキュメントを開くにはAndroid System WebViewを更新してください。</string>
     <string name="canvas_question">「%1$s」について：</string>
@@ -687,6 +688,8 @@
     <string name="dosi_talk_start">Dosi と話す</string>
     <string name="local_network_title">コンピュータに直接つなぐ</string>
     <string name="local_network_reason">同じ Wi-Fi では、スマートフォンが自分のコンピュータに直接つながり、より速くなります。Android ではこの権限を「付近のデバイス」と呼びます。</string>
+    <string name="local_network_wake_title">このネットワークでスリープ解除</string>
+    <string name="local_network_wake_reason">スリープ解除のために、スマートフォンがこの Wi-Fi 経由で信号を送ります。Android ではこの権限を「付近のデバイス」と呼びます。</string>
     <string name="local_network_continue">続ける</string>
     <string name="continue_task">続ける</string>
     <string name="show_changes">変更を表示</string>

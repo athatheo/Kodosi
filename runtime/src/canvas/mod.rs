@@ -34,10 +34,6 @@ pub(crate) use files::MOST_PAGE_SOURCE;
 #[cfg(feature = "host")]
 pub(crate) use place::Place;
 #[cfg(feature = "host")]
-pub(crate) use screen::question as screen_question;
-#[cfg(all(feature = "host", target_os = "macos"))]
-pub use screen::vouch as screen_vouch;
-#[cfg(feature = "host")]
 pub(crate) use viewers::Viewers;
 
 pub const MOST_ITEMS: usize = 20;

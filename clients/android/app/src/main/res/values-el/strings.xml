@@ -440,7 +440,8 @@
     <string name="notifications_ended_description">Όταν ένας agent ολοκληρώνει ή αποτυγχάνει</string>
     <string name="session_notification_title">Η συνεδρία σας</string>
     <string name="notifications_off_system">Ενεργοποιήστε τις ειδοποιήσεις για το Kodosi στις Ρυθμίσεις</string>
-    <string name="notifications_waiting_off">Οι ειδοποιήσεις αναμονής είναι απενεργοποιημένες στις Ρυθμίσεις</string>
+    <string name="notifications_waiting_off">Η κατηγορία «Περιμένει εσάς» είναι απενεργοποιημένη στις Ρυθμίσεις</string>
+    <string name="notifications_channels_off">Οι κατηγορίες ειδοποιήσεων είναι απενεργοποιημένες στις Ρυθμίσεις</string>
     <string name="clipboard_request">Να επιτρέπεται σε αυτό το τερματικό να διαβάζει το πρόχειρό σας;</string>
     <string name="webview_update">Ενημερώστε το Android System WebView για να ανοίξετε ζωντανά έγγραφα.</string>
     <string name="canvas_question">Σχετικά με %1$s: </string>
@@ -714,6 +715,8 @@
     <string name="dosi_talk_start">Ομιλία με το Dosi</string>
     <string name="local_network_title">Απευθείας στον υπολογιστή σας</string>
     <string name="local_network_reason">Στο ίδιο Wi-Fi, το τηλέφωνό σας συνδέεται απευθείας με τον δικό σας υπολογιστή, και είναι πιο γρήγορο. Το Android ονομάζει αυτή την άδεια «Συσκευές σε κοντινή απόσταση».</string>
+    <string name="local_network_wake_title">Αφύπνιση σε αυτό το δίκτυο</string>
+    <string name="local_network_wake_reason">Για να τον ξυπνήσει, το τηλέφωνό σας στέλνει ένα σήμα σε αυτό το Wi-Fi. Το Android ονομάζει αυτή την άδεια «Συσκευές σε κοντινή απόσταση».</string>
     <string name="local_network_continue">Συνέχεια</string>
     <string name="continue_task">Συνέχεια</string>
     <string name="show_changes">Εμφάνιση των αλλαγών</string>

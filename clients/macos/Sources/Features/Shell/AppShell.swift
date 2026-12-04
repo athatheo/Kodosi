@@ -64,7 +64,7 @@ struct AppShell: View {
         .buttonStyle(.kodosi(.secondary))
         .textFieldStyle(WellTextFieldStyle()).toggleStyle(KodosiSwitchStyle())
         .environment(\.allowScreen, AllowScreenAction { [theme] grant in
-            PrivacyGuide.shared.show(grant == .recording ? .screenRecording : .accessibility, for: .screen, theme: theme)
+            PrivacyGuide.shared.show(grant == .recording ? .screenRecording : .accessibility, theme: theme)
         })
         .blockConfirmation(item: $workbench.blocking, name: \.name) { target in deps.people.block(handle: target.handle) }
         .onChange(of: workbench.stagedSessionIds) { _, _ in deps.reconcileTerminals() }

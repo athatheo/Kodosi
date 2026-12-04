@@ -446,7 +446,8 @@
     <string name="notifications_ended_description">Cuando un agente termina o falla</string>
     <string name="session_notification_title">Tu sesión</string>
     <string name="notifications_off_system">Activa las notificaciones de Kodosi en Ajustes</string>
-    <string name="notifications_waiting_off">Los avisos en espera están desactivados en Ajustes</string>
+    <string name="notifications_waiting_off">«Esperándote» está desactivado en Ajustes</string>
+    <string name="notifications_channels_off">Las categorías de notificaciones están desactivadas en Ajustes</string>
     <string name="clipboard_request">¿Permitir que este terminal lea el portapapeles?</string>
     <string name="webview_update">Actualiza Android System WebView para abrir documentos en directo.</string>
     <string name="canvas_question">Sobre %1$s: </string>
@@ -741,6 +742,8 @@
     <string name="dosi_talk_start">Hablar con Dosi</string>
     <string name="local_network_title">Conecta directamente con tu ordenador</string>
     <string name="local_network_reason">En la misma red Wi-Fi, tu teléfono se conecta directamente a tu propio ordenador, y es más rápido. Android llama a este permiso «Dispositivos cercanos».</string>
+    <string name="local_network_wake_title">Reactivar en esta red</string>
+    <string name="local_network_wake_reason">Para reactivarlo, tu teléfono envía una señal por esta red Wi-Fi. Android llama a este permiso «Dispositivos cercanos».</string>
     <string name="local_network_continue">Continuar</string>
     <string name="continue_task">Continuar</string>
     <string name="show_changes">Mostrar los cambios</string>

@@ -89,28 +89,22 @@ impl ScreenHost {
         self.available().await && !self.0.virtual_screen.load(Ordering::Relaxed)
     }
 
-    pub(crate) async fn turn_on(
-        &self,
-        question: screen::Question,
-        vouch: Option<String>,
-    ) -> Result<(), Text> {
+    pub(crate) async fn turn_on(&self) -> Result<(), Text> {
         if !self.shares_a_display().await {
             return Err(cannot_share());
         }
         let Some(screens) = self.0.screens.clone() else {
             return Ok(());
         };
-        if screens.allow(question, vouch).await {
-            self.0.set(true);
-            screens.ask().await;
-        }
+        self.0.set(true);
+        screens.ask().await;
         Ok(())
     }
 
     pub(crate) fn turn_off(&self) {
         self.0.set(false);
         if let Some(screens) = self.0.screens.clone() {
-            tokio::spawn(screens.forget());
+            tokio::spawn(screens.stop());
         }
     }
 
@@ -196,37 +190,6 @@ impl Shared {
         {
             tokio::spawn(screens.stop());
         }
-    }
-}
-
-#[cfg(target_os = "macos")]
-const VOUCH_LIFE: std::time::Duration = std::time::Duration::from_mins(1);
-
-#[cfg(target_os = "macos")]
-pub fn vouch() -> std::io::Result<String> {
-    ::screen::handover::vouch(VOUCH_LIFE)
-}
-
-pub(crate) fn question(account: &str, server: Option<&str>) -> screen::Question {
-    let language = crate::text::language();
-    let detail = server.map_or_else(
-        || text!("Kodosi asks once for each account."),
-        |server| {
-            text!(
-                "This account is from {server}. Kodosi asks once for each account.",
-                server = server
-            )
-        },
-    );
-    screen::Question {
-        message: text!(
-            "Let the devices of {account} see and control this Mac?",
-            account = account
-        )
-        .in_language(language),
-        detail: detail.in_language(language),
-        allow: text!("Allow").in_language(language),
-        refuse: text!("Don't Allow").in_language(language),
     }
 }
 

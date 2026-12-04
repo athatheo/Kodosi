@@ -4263,6 +4263,58 @@
         }
       }
     },
+    "Allow Screen & System Audio Recording below. If macOS offers to quit Kodosi, choose Later." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlaube unten „Aufnahme von Bildschirm & Systemaudio“. Wenn macOS anbietet, Kodosi zu beenden, wähle „Später“."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επιτρέψτε παρακάτω την «Εγγραφή οθόνης και ήχου συστήματος». Αν το macOS προτείνει να τερματίσει το Kodosi, επιλέξτε «Αργότερα»."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite abajo «Grabación de pantalla y del audio del sistema». Si macOS ofrece cerrar Kodosi, elige «Más tarde»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorisez « Enregistrement de l’écran et des sons du système » ci-dessous. Si macOS propose de quitter Kodosi, choisissez « Plus tard »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti «Registrazione schermo e audio di sistema» qui sotto. Se macOS propone di chiudere Kodosi, scegli «Più tardi»."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下で「画面収録とシステムオーディオ録音」を許可してください。macOS が Kodosi の終了を求めてきたら「あとで」を選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아래에서 '화면 및 시스템 오디오 녹음'을 허용하세요. macOS가 Kodosi를 종료할지 물으면 '나중에'를 선택하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在下方允许“录屏与系统录音”。如果 macOS 提示退出 Kodosi，请选择“以后”。"
+          }
+        }
+      }
+    },
     "Allow the microphone for Kodosi in System Settings." : {
       "localizations" : {
         "de" : {
@@ -13415,6 +13467,58 @@
         }
       }
     },
+    "If macOS offers to quit Kodosi, choose Later." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn macOS anbietet, Kodosi zu beenden, wähle „Später“."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αν το macOS προτείνει να τερματίσει το Kodosi, επιλέξτε «Αργότερα»."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si macOS ofrece cerrar Kodosi, elige «Más tarde»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si macOS propose de quitter Kodosi, choisissez « Plus tard »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se macOS propone di chiudere Kodosi, scegli «Più tardi»."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS が Kodosi の終了を求めてきたら「あとで」を選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS가 Kodosi를 종료할지 물으면 '나중에'를 선택하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果 macOS 提示退出 Kodosi，请选择“以后”。"
+          }
+        }
+      }
+    },
     "If you lose all your devices" : {
       "localizations" : {
         "de" : {
@@ -15079,106 +15183,106 @@
         }
       }
     },
-    "Kodosi hears no sound from %@ yet. If people speak, allow Kodosi under System Audio Recording Only in System Settings › Privacy & Security." : {
+    "Kodosi hears no sound from %@ yet. If people speak, allow Kodosi under System Audio Recording Only." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi hört noch keinen Ton von %@. Wenn jemand spricht, erlaube Kodosi unter „Nur Aufnahme von Systemaudio“ in Systemeinstellungen › Datenschutz & Sicherheit."
+            "value" : "Kodosi hört noch keinen Ton von %@. Wenn jemand spricht, erlaube Kodosi unter „Nur Aufnahme von Systemaudio“."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi δεν ακούει ακόμη ήχο από το %@. Αν μιλάει κάποιος, επιτρέψτε το Kodosi στην «Εγγραφή ήχου συστήματος μόνο» στις Ρυθμίσεις συστήματος › Απόρρητο και ασφάλεια."
+            "value" : "Το Kodosi δεν ακούει ακόμη ήχο από το %@. Αν μιλάει κάποιος, επιτρέψτε το Kodosi στην «Εγγραφή ήχου συστήματος μόνο»."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi aún no oye ningún sonido de %@. Si alguien habla, permite Kodosi en «Solo grabación del audio del sistema», dentro de Ajustes del Sistema › Privacidad y seguridad."
+            "value" : "Kodosi aún no oye ningún sonido de %@. Si alguien habla, permite Kodosi en «Solo grabación del audio del sistema»."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi n’entend encore aucun son de %@. Si quelqu’un parle, autorisez Kodosi sous « Enregistrement des sons du système uniquement » dans Réglages Système › Confidentialité et sécurité."
+            "value" : "Kodosi n’entend encore aucun son de %@. Si quelqu’un parle, autorisez Kodosi sous « Enregistrement des sons du système uniquement »."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi non sente ancora alcun audio da %@. Se qualcuno parla, consenti Kodosi alla voce «Solo registrazione audio di sistema» in Impostazioni di Sistema › Privacy e sicurezza."
+            "value" : "Kodosi non sente ancora alcun audio da %@. Se qualcuno parla, consenti Kodosi alla voce «Solo registrazione audio di sistema»."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi にはまだ %@ の音が聞こえません。誰かが話している場合は、システム設定 › プライバシーとセキュリティ の「システムオーディオ録音のみ」で Kodosi を許可してください。"
+            "value" : "Kodosi にはまだ %@ の音が聞こえません。誰かが話している場合は、「システムオーディオ録音のみ」で Kodosi を許可してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi가 아직 %@의 소리를 듣지 못했어요. 누군가 말하고 있다면 시스템 설정 › 개인정보 보호 및 보안의 '시스템 오디오 녹음만'에서 Kodosi를 허용하세요."
+            "value" : "Kodosi가 아직 %@의 소리를 듣지 못했어요. 누군가 말하고 있다면 '시스템 오디오 녹음만'에서 Kodosi를 허용하세요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi 还没有听到 %@ 的声音。如果有人在说话，请在“系统设置” › “隐私与安全”的“仅系统录音”中允许 Kodosi。"
+            "value" : "Kodosi 还没有听到 %@ 的声音。如果有人在说话，请在“仅系统录音”中允许 Kodosi。"
           }
         }
       }
     },
-    "Kodosi hears no sound yet. If people speak, allow Kodosi under System Audio Recording Only in System Settings › Privacy & Security." : {
+    "Kodosi hears no sound yet. If people speak, allow Kodosi under System Audio Recording Only." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi hört noch keinen Ton. Wenn jemand spricht, erlaube Kodosi unter „Nur Aufnahme von Systemaudio“ in Systemeinstellungen › Datenschutz & Sicherheit."
+            "value" : "Kodosi hört noch keinen Ton. Wenn jemand spricht, erlaube Kodosi unter „Nur Aufnahme von Systemaudio“."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi δεν ακούει ακόμη ήχο. Αν μιλάει κάποιος, επιτρέψτε το Kodosi στην «Εγγραφή ήχου συστήματος μόνο» στις Ρυθμίσεις συστήματος › Απόρρητο και ασφάλεια."
+            "value" : "Το Kodosi δεν ακούει ακόμη ήχο. Αν μιλάει κάποιος, επιτρέψτε το Kodosi στην «Εγγραφή ήχου συστήματος μόνο»."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi aún no oye ningún sonido. Si alguien habla, permite Kodosi en «Solo grabación del audio del sistema», dentro de Ajustes del Sistema › Privacidad y seguridad."
+            "value" : "Kodosi aún no oye ningún sonido. Si alguien habla, permite Kodosi en «Solo grabación del audio del sistema»."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi n’entend encore aucun son. Si quelqu’un parle, autorisez Kodosi sous « Enregistrement des sons du système uniquement » dans Réglages Système › Confidentialité et sécurité."
+            "value" : "Kodosi n’entend encore aucun son. Si quelqu’un parle, autorisez Kodosi sous « Enregistrement des sons du système uniquement »."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi non sente ancora alcun audio. Se qualcuno parla, consenti Kodosi alla voce «Solo registrazione audio di sistema» in Impostazioni di Sistema › Privacy e sicurezza."
+            "value" : "Kodosi non sente ancora alcun audio. Se qualcuno parla, consenti Kodosi alla voce «Solo registrazione audio di sistema»."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi にはまだ音が聞こえません。誰かが話している場合は、システム設定 › プライバシーとセキュリティ の「システムオーディオ録音のみ」で Kodosi を許可してください。"
+            "value" : "Kodosi にはまだ音が聞こえません。誰かが話している場合は、「システムオーディオ録音のみ」で Kodosi を許可してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi가 아직 소리를 듣지 못했어요. 누군가 말하고 있다면 시스템 설정 › 개인정보 보호 및 보안의 '시스템 오디오 녹음만'에서 Kodosi를 허용하세요."
+            "value" : "Kodosi가 아직 소리를 듣지 못했어요. 누군가 말하고 있다면 '시스템 오디오 녹음만'에서 Kodosi를 허용하세요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi 还没有听到声音。如果有人在说话，请在“系统设置” › “隐私与安全”的“仅系统录音”中允许 Kodosi。"
+            "value" : "Kodosi 还没有听到声音。如果有人在说话，请在“仅系统录音”中允许 Kodosi。"
           }
         }
       }
@@ -15335,6 +15439,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kodosi 将你的登录信息保存在钥匙串中。"
+          }
+        }
+      }
+    },
+    "Kodosi may not use the microphone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi darf das Mikrofon nicht verwenden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Kodosi δεν έχει άδεια να χρησιμοποιεί το μικρόφωνο."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi no puede usar el micrófono."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi n’est pas autorisé à utiliser le micro."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi non può usare il microfono."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi はマイクを使用できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi가 마이크를 사용할 수 없어요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 无法使用麦克风。"
           }
         }
       }
@@ -16223,54 +16379,106 @@
         }
       }
     },
-    "Lets Kodosi control this Mac" : {
+    "Lets Kodosi and programs in your terminals control this Mac" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lässt Kodosi diesen Mac steuern"
+            "value" : "Lässt Kodosi und Programme in deinen Terminals diesen Mac steuern"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Επιτρέπει στο Kodosi να ελέγχει αυτό το Mac"
+            "value" : "Επιτρέπει στο Kodosi και στα προγράμματα στα τερματικά σας να ελέγχουν αυτό το Mac"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Permite a Kodosi controlar este Mac"
+            "value" : "Permite a Kodosi y a los programas de tus terminales controlar este Mac"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Permet à Kodosi de contrôler ce Mac"
+            "value" : "Permet à Kodosi et aux programmes de vos terminaux de contrôler ce Mac"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Permette a Kodosi di controllare questo Mac"
+            "value" : "Permette a Kodosi e ai programmi nei tuoi terminali di controllare questo Mac"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi がこの Mac を操作できるようにします"
+            "value" : "Kodosi とターミナルのプログラムがこの Mac を操作できるようにします"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi가 이 Mac을 제어할 수 있게 해요"
+            "value" : "Kodosi와 터미널의 프로그램이 이 Mac을 제어할 수 있게 해요"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "让 Kodosi 控制这台 Mac"
+            "value" : "让 Kodosi 和终端中的程序控制这台 Mac"
+          }
+        }
+      }
+    },
+    "Lets Kodosi and programs in your terminals see the screen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt Kodosi und Programme in deinen Terminals den Bildschirm sehen"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επιτρέπει στο Kodosi και στα προγράμματα στα τερματικά σας να βλέπουν την οθόνη"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite a Kodosi y a los programas de tus terminales ver la pantalla"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permet à Kodosi et aux programmes de vos terminaux de voir l’écran"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permette a Kodosi e ai programmi nei tuoi terminali di vedere lo schermo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi とターミナルのプログラムが画面を見られるようにします"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi와 터미널의 프로그램이 화면을 볼 수 있게 해요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让 Kodosi 和终端中的程序查看屏幕"
           }
         }
       }
@@ -16379,58 +16587,6 @@
         }
       }
     },
-    "Lets Kodosi see this Mac's screen" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lässt Kodosi den Bildschirm dieses Mac sehen"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Επιτρέπει στο Kodosi να βλέπει την οθόνη αυτού του Mac"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permite a Kodosi ver la pantalla de este Mac"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permet à Kodosi de voir l’écran de ce Mac"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permette a Kodosi di vedere lo schermo di questo Mac"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi がこの Mac の画面を見られるようにします"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi가 이 Mac의 화면을 볼 수 있게 해요"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "让 Kodosi 查看这台 Mac 的屏幕"
-          }
-        }
-      }
-    },
     "Lets programs in your terminals change other apps" : {
       "localizations" : {
         "de" : {
@@ -16479,110 +16635,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "让终端中的程序更改其他 App"
-          }
-        }
-      }
-    },
-    "Lets programs in your terminals control apps" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lässt Programme in deinen Terminals Apps steuern"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Επιτρέπει στα προγράμματα στα τερματικά σας να ελέγχουν εφαρμογές"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permite a los programas de tus terminales controlar apps"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permet aux programmes de vos terminaux de contrôler des apps"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permette ai programmi nei tuoi terminali di controllare le app"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ターミナルのプログラムが App を操作できるようにします"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "터미널의 프로그램이 앱을 제어할 수 있게 해요"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "让终端中的程序控制 App"
-          }
-        }
-      }
-    },
-    "Lets programs in your terminals see the screen" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lässt Programme in deinen Terminals den Bildschirm sehen"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Επιτρέπει στα προγράμματα στα τερματικά σας να βλέπουν την οθόνη"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permite a los programas de tus terminales ver la pantalla"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permet aux programmes de vos terminaux de voir l’écran"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permette ai programmi nei tuoi terminali di vedere lo schermo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ターミナルのプログラムが画面を見られるようにします"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "터미널의 프로그램이 화면을 볼 수 있게 해요"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "让终端中的程序查看屏幕"
           }
         }
       }
@@ -21839,58 +21891,6 @@
         }
       }
     },
-    "Open Settings…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einstellungen öffnen…"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Άνοιγμα Ρυθμίσεων…"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir Ajustes…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvrir Réglages…"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apri Impostazioni…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "設定を開く…"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "설정 열기…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开设置…"
-          }
-        }
-      }
-    },
     "Open System Settings" : {
       "localizations" : {
         "de" : {
@@ -23343,58 +23343,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上一个会话"
-          }
-        }
-      }
-    },
-    "Programs in your terminals do not get these permissions. The menu bar shows who is watching, with a button to stop." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Programme in deinen Terminals bekommen diese Berechtigungen nicht. Die Menüleiste zeigt, wer zusieht, mit einer Taste zum Beenden."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Τα προγράμματα στα τερματικά σας δεν παίρνουν αυτές τις άδειες. Η γραμμή μενού δείχνει ποιος παρακολουθεί, με ένα κουμπί για διακοπή."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los programas de tus terminales no reciben estos permisos. La barra de menús muestra quién está mirando, con un botón para parar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les programmes de vos terminaux n’obtiennent pas ces autorisations. La barre des menus indique qui regarde, avec un bouton pour arrêter."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I programmi nei tuoi terminali non ricevono queste autorizzazioni. La barra dei menu mostra chi sta guardando, con un pulsante per interrompere."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ターミナルのプログラムには、これらのアクセス権は与えられません。見ている人はメニューバーに表示され、停止ボタンもあります。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "터미널의 프로그램은 이 권한을 갖지 않아요. 메뉴 막대에 보고 있는 사람과 중지 버튼이 표시돼요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "终端中的程序不会获得这些权限。菜单栏会显示谁在观看，并提供停止按钮。"
           }
         }
       }
@@ -32189,6 +32137,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本地路径无效。"
+          }
+        }
+      }
+    },
+    "The menu bar shows who is watching, with a button to stop." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Menüleiste zeigt, wer zusieht, mit einer Taste zum Beenden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η γραμμή μενού δείχνει ποιος παρακολουθεί, με ένα κουμπί για διακοπή."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La barra de menús muestra quién está mirando, con un botón para parar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La barre des menus indique qui regarde, avec un bouton pour arrêter."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La barra dei menu mostra chi sta guardando, con un pulsante per interrompere."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "見ている人はメニューバーに表示され、停止ボタンもあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메뉴 막대에 보고 있는 사람과 중지 버튼이 표시돼요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "菜单栏会显示谁在观看，并提供停止按钮。"
           }
         }
       }

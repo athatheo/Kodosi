@@ -1,9 +1,6 @@
-mod alert;
-mod answers;
 mod app;
 mod capture;
 mod clipboard;
-mod gate;
 mod hand;
 mod input;
 mod keys;
@@ -30,25 +27,33 @@ use objc2_foundation::NSError;
 use tokio::sync::oneshot;
 
 pub(crate) fn run() {
-    let (Some(main), Some((link, token))) = (
-        MainThreadMarker::new(),
-        arguments(std::env::args_os().skip(1)),
-    ) else {
-        return;
-    };
-    app::run(main, link, token);
+    match argument(std::env::args_os().skip(1)) {
+        Some(Mode::Access) => session::print_access(),
+        Some(Mode::Serve(token)) => {
+            if let Some(main) = MainThreadMarker::new() {
+                app::run(main, token);
+            }
+        }
+        None => {}
+    }
 }
 
-fn arguments(mut arguments: impl Iterator<Item = OsString>) -> Option<(String, String)> {
-    let (mut link, mut token) = (None, None);
+enum Mode {
+    Access,
+    Serve(String),
+}
+
+fn argument(mut arguments: impl Iterator<Item = OsString>) -> Option<Mode> {
+    let mut token = None;
     while let Some(argument) = arguments.next() {
-        if argument == "--link" {
-            link = arguments.next().and_then(|link| link.into_string().ok());
-        } else if argument == "--token" {
+        if argument == "--access" {
+            return Some(Mode::Access);
+        }
+        if argument == "--token" {
             token = arguments.next().and_then(|token| token.into_string().ok());
         }
     }
-    link.zip(token)
+    token.map(Mode::Serve)
 }
 
 async fn completed(call: impl FnOnce(&DynBlock<dyn Fn(*mut NSError)>)) -> Result<(), String> {

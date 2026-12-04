@@ -32,7 +32,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 141;
+pub const VERSION: u32 = 142;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -683,8 +683,6 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
         allowed: bool,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        vouch: Option<String>,
     },
     #[serde(rename = "document.open")]
     DocumentOpen {

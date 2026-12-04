@@ -1,10 +1,6 @@
-#if os(macOS)
-    import AppKit
-#endif
 import CoreGraphics
 import Foundation
 import ImageIO
-import KodosiKit
 
 public struct ScreenSources: Decodable, Equatable, Sendable {
     public struct Display: Decodable, Equatable, Identifiable, Sendable {
@@ -176,26 +172,7 @@ public extension CommandSink {
         try await ScreenSharing(request("screen.status"))
     }
 
-    /// `true` vouches for the person's own click on the switch, so only that click passes it.
     func shareScreen(_ allowed: Bool) async throws -> ScreenSharing {
-        var fields: [String: JSONValue] = ["allowed": .bool(allowed)]
-        #if os(macOS)
-            if allowed {
-                NSApp.yieldActivation(toApplicationWithBundleIdentifier: "com.kodosi.screen")
-                if let vouch = Self.vouchForClick() {
-                    fields["vouch"] = .string(vouch)
-                }
-            }
-        #endif
-        return try await ScreenSharing(request("screen.allow", fields))
+        try await ScreenSharing(request("screen.allow", ["allowed": .bool(allowed)]))
     }
-
-    #if os(macOS)
-        private static func vouchForClick() -> String? {
-            var bytes = [UInt8](repeating: 0, count: Int(KODOSI_SCREEN_VOUCH_BYTES))
-            let length = kodosi_screen_vouch(&bytes, UInt(bytes.count))
-            guard length > 0, Int(length) <= bytes.count else { return nil }
-            return String(decoding: bytes.prefix(Int(length)), as: UTF8.self)
-        }
-    #endif
 }

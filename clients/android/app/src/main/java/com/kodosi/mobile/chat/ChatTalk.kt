@@ -211,10 +211,6 @@ internal fun rememberTalkStart(permitted: () -> Boolean, denied: () -> Unit, sta
         if (granted) start() else denied()
     }
     return TalkStart(microphone) {
-        when {
-            permitted() || microphone.granted -> start()
-            microphone.permanentlyDenied -> denied()
-            else -> microphone.request()
-        }
+        if (permitted() || microphone.granted) start() else microphone.request()
     }
 }

@@ -448,7 +448,8 @@
     <string name="notifications_ended_description">When an agent finishes or fails</string>
     <string name="session_notification_title">Your session</string>
     <string name="notifications_off_system">Turn on notifications for Kodosi in Settings</string>
-    <string name="notifications_waiting_off">Waiting alerts are off in Settings</string>
+    <string name="notifications_waiting_off">“Waiting for you” is off in Settings</string>
+    <string name="notifications_channels_off">Notification categories are off in Settings</string>
     <string name="clipboard_request">Allow this terminal to read your clipboard?</string>
     <string name="webview_update">Update Android System WebView to open live documents.</string>
     <string name="canvas_question">About %1$s: </string>
@@ -721,6 +722,8 @@
     <string name="dosi_talk_start">Talk with Dosi</string>
     <string name="local_network_title">Reach your computer directly</string>
     <string name="local_network_reason">On the same Wi-Fi, your phone connects straight to your own computer, which is faster. Android calls this permission “nearby devices”.</string>
+    <string name="local_network_wake_title">Wake over this network</string>
+    <string name="local_network_wake_reason">To wake it, your phone sends a signal over this Wi-Fi. Android calls this permission “nearby devices”.</string>
     <string name="local_network_continue">Continue</string>
     <string name="continue_task">Continue</string>
     <string name="show_changes">Show the changes</string>

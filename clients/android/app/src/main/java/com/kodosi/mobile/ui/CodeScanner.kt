@@ -70,7 +70,6 @@ fun CodeScanDialog(words: CodeScanWords, accepts: (String) -> String?, found: (S
     var done by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (!camera.granted && !camera.permanentlyDenied && !asked) {
-            asked = true
             camera.request()
         }
     }
@@ -103,13 +102,7 @@ fun CodeScanDialog(words: CodeScanWords, accepts: (String) -> String?, found: (S
                     )
                     KodosiButton(
                         stringResource(if (explain) R.string.allow_camera else R.string.open_settings),
-                        {
-                            if (explain) {
-                                camera.request(openSettingsOnSilentReject = true)
-                            } else {
-                                camera.openSettings()
-                            }
-                        }
+                        { camera.request(openSettingsOnSilentReject = true) }
                     )
                 }
 

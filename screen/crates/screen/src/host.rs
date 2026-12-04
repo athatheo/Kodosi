@@ -19,18 +19,14 @@ use tokio::{
     sync::{Mutex, mpsc, oneshot, watch},
 };
 
-#[cfg(target_os = "macos")]
-use crate::{handover, signature::Signer};
 use crate::{
-    link::{self, Access, Away, FromHelper, Message, Notice, Question, VERSION},
+    link::{self, Access, Away, FromHelper, Message, Notice, VERSION},
     live::{Calls, Event, Live, Mailbox, Wanted},
     wire::ToScreen,
 };
 
 const EVENTS: usize = 1024;
 const VIEWER_QUEUE: usize = 1024;
-#[cfg(target_os = "macos")]
-const CONNECT_LIMIT: Duration = Duration::from_secs(30);
 const HELLO_LIMIT: Duration = Duration::from_secs(15);
 static SEATS: AtomicU64 = AtomicU64::new(1);
 
@@ -178,7 +174,10 @@ impl Screens {
             .send(Event::Access(reply))
             .await
             .map_err(|_| Error::Stopped)?;
-        access.await.map_err(|_| Error::Stopped)
+        tokio::time::timeout(HELLO_LIMIT, access)
+            .await
+            .map_err(|_| Error::Helper("the screen helper did not answer in time".to_owned()))?
+            .map_err(|_| Error::Stopped)
     }
 
     async fn renew(&self) -> bool {
@@ -206,32 +205,8 @@ impl Screens {
         Ok(())
     }
 
-    pub async fn allow(&self, question: Question, vouch: Option<String>) -> Result<bool, Error> {
-        let events = self.live(Start::Helper).await?;
-        let (reply, answer) = oneshot::channel();
-        events
-            .send(Event::Allow {
-                question,
-                vouch,
-                reply,
-            })
-            .await
-            .map_err(|_| Error::Stopped)?;
-        answer.await.map_err(|_| Error::Stopped)?
-    }
-
-    pub async fn forget(&self) -> Result<(), Error> {
-        self.shared.control_waits.store(false, Ordering::Relaxed);
-        if !cfg!(target_os = "macos") {
-            self.stop().await;
-            return Ok(());
-        }
-        let events = self.live(Start::Helper).await?;
-        self.shared.live.lock().await.linked.take();
-        events.send(Event::Forget).await.map_err(|_| Error::Stopped)
-    }
-
     pub async fn stop(&self) {
+        self.shared.control_waits.store(false, Ordering::Relaxed);
         let (linked, kept) = {
             let mut running = self.shared.live.lock().await;
             (running.linked.take(), running.kept.take())
@@ -403,50 +378,6 @@ pub(crate) struct Started {
     pub(crate) away: Option<Away>,
 }
 
-/// Launch Services opens the helper, so macOS asks for its permissions under the helper's name.
-#[cfg(target_os = "macos")]
-async fn start(
-    settings: &Settings,
-    _running: &mut Running,
-    _owner: Option<&String>,
-    _starting: Start,
-) -> Result<Started, Error> {
-    let token = token()?;
-    let signer = Signer::own()
-        .ok_or_else(|| Error::Helper("the host cannot tell who signed it".to_owned()))?;
-    let name = format!("com.kodosi.screen.{}", &token[..12]);
-    let offer = handover::Offer::new(&name)?;
-    let (link, helper_end) = std::os::unix::net::UnixStream::pair()?;
-    let opened = Command::new("/usr/bin/open")
-        .args(["-g", "-n", "-a"])
-        .arg(&settings.helper)
-        .arg("--args")
-        .arg("--link")
-        .arg(&name)
-        .arg("--token")
-        .arg(&token)
-        .args(&settings.arguments)
-        .status()
-        .await?;
-    if !opened.success() {
-        return Err(Error::Helper(format!("it did not open: {opened}")));
-    }
-    tokio::task::spawn_blocking(move || offer.hand(helper_end.into(), CONNECT_LIMIT, &signer))
-        .await
-        .map_err(|_| Error::Stopped)?
-        .map_err(|error| {
-            if error.kind() == io::ErrorKind::TimedOut {
-                Error::Helper("it did not connect".to_owned())
-            } else {
-                error.into()
-            }
-        })?;
-    link.set_nonblocking(true)?;
-    let (reader, writer) = tokio::net::UnixStream::from_std(link)?.into_split();
-    hello(Box::new(reader), Box::new(writer), None, None, &token).await
-}
-
-#[cfg(not(target_os = "macos"))]
 async fn start(
     settings: &Settings,
     running: &mut Running,

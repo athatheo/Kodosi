@@ -88,28 +88,20 @@ get its cookies there, so it can't recognize you across the sites you visit.
 Turning on screen sharing in a computer's Kodosi settings lets each of your approved devices see
 and control that computer's whole screen, not only its sessions, from the canvas of its sessions.
 Friends never see it, even in a session that you share with them, and the video, the input and the
-clipboard text travel end to end encrypted like the sessions themselves. A separate part of Kodosi
-does the capture and the input. On a Mac it holds the Screen Recording and Accessibility
-permissions that this takes, so the programs in your terminals do not gain them. On Linux the
-desktop grants the sharing to Kodosi through its screen sharing portal and shows its own notice
-while the screen is shared. An X11 desktop has no such portal and lets every program on the desktop
-see and control the screen, so there turning the sharing on in Kodosi is all it takes. Kodosi shares
-only a display of your own account, never one of another account on the same computer. While someone
-watches, the computer's menu bar or system tray, or a notification on an X11 desktop without a tray,
-says which devices watch; turning the sharing off, or **Stop sharing** there, ends every view.
+clipboard text travel end to end encrypted like the sessions themselves. On a Mac it takes Screen
+Recording and Accessibility permissions, which programs in your terminals inherit like Kodosi's other
+permissions. On Linux the desktop grants the sharing to Kodosi through its screen sharing portal
+and shows its own notice while the screen is shared. An X11 desktop has no such portal and lets
+every program on the desktop see and control the screen, so there turning the sharing on in Kodosi
+is all it takes. Kodosi shares only a display of your own account, never one of another account on
+the same computer. While someone watches, the computer's menu bar or system tray, or a notification
+on an X11 desktop without a tray, says which devices watch; turning the sharing off, or **Stop
+sharing** there, ends every view.
 
 On Linux, an account that is not signed in to a desktop does not need this setting. When one of your
 approved devices opens the screen, Kodosi starts the desktop of that account on a virtual screen,
 which nobody sits at. Your devices can see and control that desktop. This gives them no more than
 the terminals of that account already do.
-
-On a Mac, this part of Kodosi also asks the person at the Mac in its own alert before it serves an
-account: once for each account, when the sharing is turned on. No program can make this alert
-appear; only the person's own click on the switch in Kodosi can. The alert names the account, and
-its server when that is not Kodosi's, so a program on the Mac that starts its own Kodosi with
-another account gets nothing unless the person there allows that account. Only this part of Kodosi
-can read or change the answers, which stay on that Mac, and turning the sharing off, or **Stop
-sharing**, takes them all back.
 
 While a device controls the screen, text copied on the computer goes to that device, and a paste on
 it gives the computer that device's text. Text that a password manager marks as private stays on

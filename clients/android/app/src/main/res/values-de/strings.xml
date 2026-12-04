@@ -440,7 +440,8 @@
     <string name="notifications_ended_description">Wenn ein Agent fertig wird oder fehlschlägt</string>
     <string name="session_notification_title">Deine Session</string>
     <string name="notifications_off_system">Schalte Mitteilungen für Kodosi in den Einstellungen ein</string>
-    <string name="notifications_waiting_off">Hinweise für wartende Sessions sind in den Einstellungen aus</string>
+    <string name="notifications_waiting_off">„Wartet auf dich“ ist in den Einstellungen aus</string>
+    <string name="notifications_channels_off">Benachrichtigungskategorien sind in den Einstellungen aus</string>
     <string name="clipboard_request">Darf dieses Terminal deine Zwischenablage lesen?</string>
     <string name="webview_update">Aktualisiere Android System WebView, um Live-Dokumente zu öffnen.</string>
     <string name="canvas_question">Zu %1$s: </string>
@@ -714,6 +715,8 @@
     <string name="dosi_talk_start">Mit Dosi sprechen</string>
     <string name="local_network_title">Direkt zu deinem Computer</string>
     <string name="local_network_reason">Im selben WLAN verbindet sich dein Telefon direkt mit deinem eigenen Computer, und das ist schneller. Android nennt diese Berechtigung „Geräte in der Nähe“.</string>
+    <string name="local_network_wake_title">Über dieses Netzwerk aufwecken</string>
+    <string name="local_network_wake_reason">Zum Aufwecken sendet dein Telefon ein Signal über dieses WLAN. Android nennt diese Berechtigung „Geräte in der Nähe“.</string>
     <string name="local_network_continue">Weiter</string>
     <string name="continue_task">Weiter</string>
     <string name="show_changes">Änderungen zeigen</string>

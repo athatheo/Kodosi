@@ -434,7 +434,8 @@
     <string name="notifications_ended_description">에이전트가 완료 또는 실패 상태가 될 때</string>
     <string name="session_notification_title">내 세션</string>
     <string name="notifications_off_system">설정에서 Kodosi 알림을 켜세요</string>
-    <string name="notifications_waiting_off">설정에서 대기 중 알림이 꺼져 있어요</string>
+    <string name="notifications_waiting_off">“응답을 기다리는 중”이 설정에서 꺼져 있어요</string>
+    <string name="notifications_channels_off">알림 카테고리가 설정에서 꺼져 있어요</string>
     <string name="clipboard_request">이 터미널이 클립보드를 읽도록 허용할까요?</string>
     <string name="webview_update">실시간 문서를 열려면 Android System WebView를 업데이트하세요.</string>
     <string name="canvas_question">‘%1$s’에 대해: </string>
@@ -687,6 +688,8 @@
     <string name="dosi_talk_start">Dosi와 말하기</string>
     <string name="local_network_title">컴퓨터에 바로 연결</string>
     <string name="local_network_reason">같은 Wi-Fi에서는 휴대폰이 내 컴퓨터에 바로 연결되어 더 빨라요. Android에서는 이 권한을 “근처 기기”라고 불러요.</string>
+    <string name="local_network_wake_title">이 네트워크에서 깨우기</string>
+    <string name="local_network_wake_reason">컴퓨터를 깨우기 위해 휴대폰이 이 Wi-Fi로 신호를 보내요. Android에서는 이 권한을 “근처 기기”라고 불러요.</string>
     <string name="local_network_continue">계속</string>
     <string name="continue_task">계속</string>
     <string name="show_changes">변경 사항 보기</string>

@@ -217,12 +217,11 @@ impl Session {
                     desk.put(text).await;
                 }
             }
-            ToHelper::Ask | ToHelper::Forget => {}
-            ToHelper::Owner { .. } => self.tell(FromHelper::Owner { allowed: true }).await,
-            ToHelper::Allow { .. } => {
-                self.tell(FromHelper::Allowed {
-                    allowed: true,
-                    problem: None,
+            ToHelper::Ask => {}
+            ToHelper::Look => {
+                self.access = self.granted();
+                self.tell(FromHelper::Access {
+                    access: self.access,
                 })
                 .await;
             }

@@ -34,12 +34,47 @@ enum Privacy {
         return protected.map { access($0, R_OK) == 0 } ?? false
     }
 
+    private struct HelperAccess: Decodable {
+        let screen: Bool
+    }
+
     static var accessibility: Bool {
         AXIsProcessTrusted()
     }
 
     static var screenRecording: Bool {
         CGPreflightScreenCaptureAccess()
+    }
+
+    /// Reads Screen Recording from a fresh helper child so "Later" updates match without relaunch.
+    static func freshScreenRecording() async -> Bool {
+        let helper = Bundle.main.bundleURL.appending(path: "Contents/Helpers/kodosi-screen")
+        let fallback = screenRecording
+        guard FileManager.default.isExecutableFile(atPath: helper.path(percentEncoded: false)) else {
+            return fallback
+        }
+        let data: Data? = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let process = Process()
+                let pipe = Pipe()
+                process.executableURL = helper
+                process.arguments = ["--access"]
+                process.standardOutput = pipe
+                process.standardError = FileHandle.nullDevice
+                do {
+                    try process.run()
+                    let output = pipe.fileHandleForReading.readDataToEndOfFile()
+                    process.waitUntilExit()
+                    continuation.resume(returning: process.terminationStatus == 0 ? output : nil)
+                } catch {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+        guard let data, let decoded = try? JSONDecoder().decode(HelperAccess.self, from: data) else {
+            return fallback
+        }
+        return decoded.screen
     }
 
     static func ask(for pane: Pane) -> Bool {
@@ -70,59 +105,43 @@ enum Privacy {
     }
 }
 
-enum PrivacyApp {
-    case kodosi
-    case screen
-
-    var url: URL {
-        switch self {
-        case .kodosi: Bundle.main.bundleURL
-        case .screen: Bundle.main.bundleURL.appending(path: "Contents/Helpers/Kodosi.app")
-        }
-    }
-
-    var icon: NSImage {
-        switch self {
-        case .kodosi: NSApp.applicationIconImage
-        case .screen: NSWorkspace.shared.icon(forFile: url.path(percentEncoded: false))
-        }
-    }
-}
-
 final class PrivacyGuide {
     static let shared = PrivacyGuide()
 
     private var panel: GuidePanel?
     private var activation: any NSObjectProtocol?
-    private var macOSAsks = false
+    private var pendingGuide: Task<Void, Never>?
 
     var isShowing: Bool {
         panel != nil
     }
 
-    func show(_ pane: Privacy.Pane, for app: PrivacyApp = .kodosi, theme: AppTheme) {
-        guard app == .kodosi, Privacy.ask(for: pane) else {
-            return guide(pane, for: app, theme: theme)
+    func show(_ pane: Privacy.Pane, theme: AppTheme) {
+        pendingGuide?.cancel()
+        pendingGuide = nil
+        guard Privacy.ask(for: pane) else {
+            return guide(pane, theme: theme)
         }
         // A question of macOS takes the focus from Kodosi, so the guide shows only when macOS asks nothing.
-        macOSAsks = !NSApp.isActive
+        var asked = !NSApp.isActive
         let resigning = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification, object: nil, queue: .main,
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.macOSAsks = true }
+        ) { _ in
+            MainActor.assumeIsolated { asked = true }
         }
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
-            NotificationCenter.default.removeObserver(resigning)
-            guard let self, !macOSAsks else { return }
-            guide(pane, for: app, theme: theme)
+        pendingGuide = Task { [weak self] in
+            defer { NotificationCenter.default.removeObserver(resigning) }
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, let self, !asked else { return }
+            pendingGuide = nil
+            guide(pane, theme: theme)
         }
     }
 
-    private func guide(_ pane: Privacy.Pane, for app: PrivacyApp, theme: AppTheme) {
+    private func guide(_ pane: Privacy.Pane, theme: AppTheme) {
         Privacy.open(pane)
         let panel = panel ?? GuidePanel()
-        let card = PrivacyCard(pane: pane, app: app) { [weak self] in self?.close() }
+        let card = PrivacyCard(pane: pane) { [weak self] in self?.close() }
             .environment(\.theme, theme)
             .environment(\.colorScheme, theme.isDark ? .dark : .light)
         panel.contentView = NSHostingView(rootView: card)
@@ -172,15 +191,14 @@ private final class GuidePanel: NSPanel {
 private struct PrivacyCard: View {
     @Environment(\.theme) private var theme
     let pane: Privacy.Pane
-    let app: PrivacyApp
     let close: () -> Void
 
     private var lines: (title: String, then: String) {
-        switch (app, pane) {
-        case (.kodosi, .fullDiskAccess):
+        switch pane {
+        case .fullDiskAccess:
             (String(localized: "Drag Kodosi into the list"), String(localized: "If Kodosi quits, your sessions stop, and start again when it opens."))
-        case (.kodosi, .screenRecording):
-            (String(localized: "Turn on Kodosi in the list"), String(localized: "If Kodosi quits, your sessions stop, and start again when it opens."))
+        case .screenRecording:
+            (String(localized: "Turn on Kodosi in the list"), String(localized: "If macOS offers to quit Kodosi, choose Later."))
         default:
             (String(localized: "Turn on Kodosi in the list"), String(localized: "If it is not there, drag this icon into the list."))
         }
@@ -188,7 +206,7 @@ private struct PrivacyCard: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            AppIconDrag(app: app).frame(width: 48, height: 48)
+            AppIconDrag().frame(width: 48, height: 48)
                 .help(String(localized: "Drag Kodosi into the list"))
             VStack(alignment: .leading, spacing: 3) {
                 Text(lines.title).appTextStyle(.headline).foregroundStyle(theme.colors.ink)
@@ -215,27 +233,13 @@ private struct PrivacyCard: View {
 }
 
 private struct AppIconDrag: NSViewRepresentable {
-    let app: PrivacyApp
-
     func makeNSView(context _: Context) -> AppIconSource {
-        AppIconSource(app: app)
+        AppIconSource()
     }
 
     func updateNSView(_: AppIconSource, context _: Context) {}
 
     final class AppIconSource: NSView, NSDraggingSource {
-        private let app: PrivacyApp
-
-        init(app: PrivacyApp) {
-            self.app = app
-            super.init(frame: .zero)
-        }
-
-        @available(*, unavailable)
-        required init?(coder _: NSCoder) {
-            nil
-        }
-
         override var mouseDownCanMoveWindow: Bool {
             false
         }
@@ -245,14 +249,14 @@ private struct AppIconDrag: NSViewRepresentable {
         }
 
         override func draw(_: NSRect) {
-            app.icon.draw(in: bounds)
+            NSApp.applicationIconImage.draw(in: bounds)
         }
 
         override func mouseDown(with _: NSEvent) {}
 
         override func mouseDragged(with event: NSEvent) {
-            let item = NSDraggingItem(pasteboardWriter: app.url as NSURL)
-            item.setDraggingFrame(bounds, contents: app.icon)
+            let item = NSDraggingItem(pasteboardWriter: Bundle.main.bundleURL as NSURL)
+            item.setDraggingFrame(bounds, contents: NSApp.applicationIconImage)
             beginDraggingSession(with: [item], event: event, source: self)
         }
 

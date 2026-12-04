@@ -130,6 +130,7 @@ internal fun SettingsScreen(
     var canLock by remember { mutableStateOf(AppLock.canLock(activity)) }
     var notificationsEnabled by remember { mutableStateOf(model.notifications.notificationsEnabled) }
     var waitingChannelEnabled by remember { mutableStateOf(model.notifications.waitingChannelEnabled) }
+    var anyChannelEnabled by remember { mutableStateOf(model.notifications.anyChannelEnabled) }
     val notificationPermission = rememberRuntimePermission(
         Manifest.permission.POST_NOTIFICATIONS,
         model.preferences,
@@ -137,6 +138,7 @@ internal fun SettingsScreen(
     ) {
         notificationsEnabled = model.notifications.notificationsEnabled
         waitingChannelEnabled = model.notifications.waitingChannelEnabled
+        anyChannelEnabled = model.notifications.anyChannelEnabled
         model.updatePush(force = true)
     }
     val localNetworkPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
@@ -145,11 +147,10 @@ internal fun SettingsScreen(
         null
     }
     LifecycleResumeEffect(Unit) {
-        model.lock.settle(activity)
         canLock = AppLock.canLock(activity)
         notificationsEnabled = model.notifications.notificationsEnabled
         waitingChannelEnabled = model.notifications.waitingChannelEnabled
-        model.updatePush()
+        anyChannelEnabled = model.notifications.anyChannelEnabled
         onPauseOrDispose {}
     }
     LaunchedEffect(launchers) {
@@ -542,10 +543,11 @@ internal fun SettingsScreen(
                     val osAllowed = notificationPermission.granted && notificationsEnabled
                     val osBlocked = (!notificationPermission.granted && notificationPermission.permanentlyDenied) ||
                         (notificationPermission.granted && !notificationsEnabled)
-                    val effectiveOn = preferences.notifications && osAllowed && waitingChannelEnabled
+                    val effectiveOn = preferences.notifications && osAllowed && anyChannelEnabled
                     val subtitle = when {
                         notificationIssue != null -> notificationIssue
                         osBlocked -> stringResource(R.string.notifications_off_system)
+                        !anyChannelEnabled -> stringResource(R.string.notifications_channels_off)
                         !waitingChannelEnabled -> stringResource(R.string.notifications_waiting_off)
                         else -> stringResource(R.string.notifications_description)
                     }
@@ -569,7 +571,8 @@ internal fun SettingsScreen(
                                             notificationPermission.request(openSettingsOnSilentReject = true)
                                         }
 
-                                        !notificationsEnabled -> notificationPermission.openSettings()
+                                        !notificationsEnabled || !anyChannelEnabled ->
+                                            notificationPermission.openSettings()
 
                                         !waitingChannelEnabled -> context.startActivity(
                                             notificationSettingsIntent(context, SessionNotifications.WAITING)
@@ -609,15 +612,17 @@ internal fun SettingsScreen(
                             subtitle = subtitle,
                             leading = { IconTile(AppSymbol.COMPUTER, TileTint.teal) }
                         ) {
-                            KodosiTextButton(onClick = {
-                                if (canAsk) {
+                            if (!granted) {
+                                KodosiTextButton(onClick = {
                                     model.preferences.localNetworkAsked()
                                     localNetworkPermission.request(openSettingsOnSilentReject = true)
-                                } else {
-                                    localNetworkPermission.openSettings()
+                                }) {
+                                    Text(
+                                        stringResource(
+                                            if (canAsk) R.string.permission_allow else R.string.open_settings
+                                        )
+                                    )
                                 }
-                            }) {
-                                Text(stringResource(if (canAsk) R.string.permission_allow else R.string.open_settings))
                             }
                         }
                     }

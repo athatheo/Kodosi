@@ -13,7 +13,7 @@ struct DosiPanel: View {
             if deps.listener.busy {
                 DosiListeningBar().transition(AnyTransition.rise)
             } else if deps.listener.refusedMicrophone {
-                CautionNote(message: String(localized: "Allow the microphone for Kodosi in System Settings."), identifier: "dosi.listen.microphone",
+                CautionNote(message: String(localized: "Kodosi may not use the microphone."), identifier: "dosi.listen.microphone",
                             dismiss: { deps.listener.refusedMicrophone = false })
                 {
                     Button("Open System Settings") {

@@ -302,7 +302,6 @@ impl NotesServer {
         let credentials = Credentials {
             user_id: identity.user_id.clone(),
             display_name: "You".to_owned(),
-            handle: String::new(),
             token: Zeroizing::new("token".into()),
             keys: Arc::clone(&self.kept.keys),
             enrolled: true,

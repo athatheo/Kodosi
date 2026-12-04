@@ -1,34 +1,20 @@
 use std::{sync::Arc, time::Duration};
 
 use bytes::Bytes;
-use objc2_core_foundation::CGPoint;
+use objc2_application_services::{AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt};
+use objc2_core_foundation::{CFBoolean, CFDictionary, CFString, CGPoint};
 use objc2_core_graphics::{
-    CGPreflightPostEventAccess, CGPreflightScreenCaptureAccess, CGRequestPostEventAccess,
-    CGRequestScreenCaptureAccess,
+    CGPreflightPostEventAccess, CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess,
 };
-use screen::{
-    handover,
-    link::{self, Access, Away, FromHelper, Message, Question, Source, Sources, ToHelper, VERSION},
-    signature::Signer,
-};
+use screen::link::{self, Access, Away, FromHelper, Message, Source, Sources, ToHelper, VERSION};
 use stream::viewer::{Input, MouseAction};
 use stream_encode::{Encoder, Settings};
-use tokio::{
-    io::AsyncWriteExt as _,
-    net::{
-        UnixStream,
-        unix::{OwnedReadHalf, OwnedWriteHalf},
-    },
-    sync::mpsc,
-};
+use tokio::{io::AsyncWriteExt as _, sync::mpsc};
 
 use super::{
-    alert,
-    answers::Answers,
     app,
     capture::{Capture, Frames, Wanted},
     clipboard::{self, Clipboard},
-    gate::{Gate, Step},
     hand,
     input::Hands,
     power::{self, Power},
@@ -41,35 +27,33 @@ pub(super) const MESSAGES: usize = 64;
 const LOOK_EVERY: Duration = Duration::from_secs(2);
 const RAISING: Duration = Duration::from_millis(50);
 const COPIES_EVERY: Duration = Duration::from_millis(500);
-const HANDOVER_LIMIT: Duration = Duration::from_secs(15);
-const BUNDLE: &str = "com.kodosi.screen";
-const VOUCH_LIMIT: Duration = Duration::from_secs(5);
 
 pub(super) enum Event {
     Stopped,
     Failed(String),
     Copied(String),
     Changed,
-    Answered {
-        alert: u64,
-        answer: Result<bool, String>,
-    },
+}
+
+pub(super) fn print_access() {
+    use std::io::Write as _;
+
+    let current = access();
+    drop(writeln!(
+        std::io::stdout().lock(),
+        "{{\"screen\":{},\"input\":{}}}",
+        current.screen,
+        current.input
+    ));
 }
 
 pub(super) fn serve(
-    link: &str,
     token: String,
     say: mpsc::Sender<Bytes>,
     saying: mpsc::Receiver<Bytes>,
     events: mpsc::UnboundedSender<Event>,
     hearing: mpsc::UnboundedReceiver<Event>,
 ) {
-    let Some(signer) = Signer::own() else {
-        return;
-    };
-    let Ok(link) = handover::take(link, HANDOVER_LIMIT, &signer) else {
-        return;
-    };
     let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -77,31 +61,25 @@ pub(super) fn serve(
         return;
     };
     runtime.block_on(async move {
-        let link = std::os::unix::net::UnixStream::from(link);
-        let Ok(socket) = link
-            .set_nonblocking(true)
-            .and_then(|()| UnixStream::from_std(link))
-        else {
-            return;
-        };
-        let (reader, writer) = socket.into_split();
-        tokio::spawn(write(writer, saying));
-        let mut session = Session::new(say, events, signer);
+        tokio::spawn(write(saying));
+        let mut session = Session::new(say, events);
         session.hello(token).await;
-        session.run(reader, hearing).await;
+        session.run(hearing).await;
     });
 }
 
-async fn write(mut writer: OwnedWriteHalf, mut saying: mpsc::Receiver<Bytes>) {
+async fn write(mut saying: mpsc::Receiver<Bytes>) {
+    let mut output = tokio::io::stdout();
     while let Some(message) = saying.recv().await {
-        if writer.write_all(&message).await.is_err() {
+        if output.write_all(&message).await.is_err() || output.flush().await.is_err() {
             return;
         }
     }
 }
 
-async fn read(mut reader: OwnedReadHalf, heard: mpsc::Sender<ToHelper>) {
-    while let Ok(Some(message)) = link::read::<ToHelper>(&mut reader).await {
+async fn read(heard: mpsc::Sender<ToHelper>) {
+    let mut input = tokio::io::stdin();
+    while let Ok(Some(message)) = link::read::<ToHelper>(&mut input).await {
         if let Message::Said(said) = message
             && heard.send(said).await.is_err()
         {
@@ -113,9 +91,6 @@ async fn read(mut reader: OwnedReadHalf, heard: mpsc::Sender<ToHelper>) {
 struct Session {
     say: mpsc::Sender<Bytes>,
     events: mpsc::UnboundedSender<Event>,
-    gate: Gate,
-    signer: Signer,
-    answers: Option<Answers>,
     access: Access,
     away: Option<Away>,
     slept: bool,
@@ -130,17 +105,10 @@ struct Session {
 }
 
 impl Session {
-    fn new(say: mpsc::Sender<Bytes>, events: mpsc::UnboundedSender<Event>, signer: Signer) -> Self {
-        let answers = match &signer {
-            Signer::Team(team) => Some(Answers::new(&format!("{team}.{BUNDLE}"))),
-            Signer::NoTeam => None,
-        };
+    fn new(say: mpsc::Sender<Bytes>, events: mpsc::UnboundedSender<Event>) -> Self {
         Self {
             say,
             events,
-            gate: Gate::new(answers.is_some()),
-            signer,
-            answers,
             access: Access::default(),
             away: None,
             slept: false,
@@ -170,9 +138,9 @@ impl Session {
         self.look().await;
     }
 
-    async fn run(&mut self, reader: OwnedReadHalf, mut events: mpsc::UnboundedReceiver<Event>) {
+    async fn run(&mut self, mut events: mpsc::UnboundedReceiver<Event>) {
         let (heard, mut hearing) = mpsc::channel(MESSAGES);
-        tokio::spawn(read(reader, heard));
+        tokio::spawn(read(heard));
         let mut looking = tokio::time::interval(LOOK_EVERY);
         looking.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut copies = tokio::time::interval(COPIES_EVERY);
@@ -196,9 +164,6 @@ impl Session {
     }
 
     async fn hear(&mut self, said: ToHelper) -> bool {
-        if !self.gate.admits(&said) {
-            return true;
-        }
         match said {
             ToHelper::Capture {
                 source,
@@ -246,98 +211,22 @@ impl Session {
                 if !self.access.screen {
                     CGRequestScreenCaptureAccess();
                 } else if !self.access.input {
-                    CGRequestPostEventAccess();
+                    ask_control();
                 }
             }
-            ToHelper::Owner { key } => self.own(key).await,
-            ToHelper::Allow { question, vouch } => self.allow(question, vouch.as_deref()).await,
-            ToHelper::Forget => self.forget().await,
+            ToHelper::Look => {
+                let access = access();
+                if access != self.access {
+                    self.access = access;
+                    if self.capture.is_some() {
+                        app::listen(access.input);
+                    }
+                }
+                self.tell(FromHelper::Access { access }).await;
+            }
             ToHelper::Quit => return false,
         }
         true
-    }
-
-    async fn own(&mut self, key: String) {
-        let answers = self.answers.as_ref();
-        let known = |key: &str| answers.is_some_and(|answers| answers.known(key));
-        if let Some(allowed) = self.gate.own(key, known) {
-            self.tell(FromHelper::Owner { allowed }).await;
-            if allowed {
-                self.look().await;
-            }
-        }
-    }
-
-    async fn allow(&mut self, question: Question, vouch: Option<&str>) {
-        let mut unvouched = None;
-        let signer = &self.signer;
-        let vouched = || {
-            let taken = vouch
-                .ok_or_else(|| "no vouch came with the ask".to_owned())
-                .and_then(|vouch| {
-                    handover::vouched(vouch, VOUCH_LIMIT, signer).map_err(|error| error.to_string())
-                });
-            taken
-                .map_err(|problem| {
-                    unvouched = Some(format!(
-                        "Kodosi Screen asks only for a click in Kodosi's app: {problem}"
-                    ));
-                })
-                .is_ok()
-        };
-        match self.gate.ask(vouched) {
-            Step::Answer(allowed) => {
-                self.tell(FromHelper::Allowed {
-                    allowed,
-                    problem: unvouched,
-                })
-                .await;
-            }
-            Step::Join => {}
-            Step::Show(shown) => match alert::intact() {
-                Ok(()) => alert::show(question, shown, self.events.clone()),
-                Err(problem) => self.answer(shown, Err(problem)).await,
-            },
-        }
-    }
-
-    async fn answer(&mut self, shown: u64, answer: Result<bool, String>) {
-        let Some(key) = self.gate.standing(shown) else {
-            return;
-        };
-        let kept = match (answer, &self.answers) {
-            (Ok(true), Some(answers)) => answers.keep(key).map(|()| true),
-            (answer, _) => answer,
-        };
-        let (allowed, problem) = match kept {
-            Ok(allowed) => (allowed, None),
-            Err(problem) => (false, Some(problem)),
-        };
-        for _ in 0..self.gate.settle(allowed) {
-            self.tell(FromHelper::Allowed {
-                allowed,
-                problem: problem.clone(),
-            })
-            .await;
-        }
-        if allowed {
-            self.look().await;
-        }
-    }
-
-    async fn forget(&mut self) {
-        if let Some(answers) = &self.answers {
-            drop(answers.forget());
-        }
-        for _ in 0..self.gate.forget() {
-            self.tell(FromHelper::Allowed {
-                allowed: false,
-                problem: None,
-            })
-            .await;
-        }
-        self.stop().await;
-        app::notice(None);
     }
 
     async fn capture(&mut self, wanted: Wanted, settings: Settings) -> Result<(), String> {
@@ -396,10 +285,10 @@ impl Session {
     async fn event(&mut self, event: Event) {
         match event {
             Event::Stopped => {
-                self.forget().await;
+                self.stop().await;
+                app::notice(None);
                 self.tell(FromHelper::Stopped).await;
             }
-            Event::Answered { alert, answer } => self.answer(alert, answer).await,
             Event::Failed(problem) => {
                 if self.capture.is_some() {
                     self.fail(problem).await;
@@ -463,7 +352,6 @@ impl Session {
         let away = self.away_now();
         if away.is_none()
             && self.access.screen
-            && self.gate.serves()
             && let Ok(content) = Content::now().await
         {
             let sources = content.sources();
@@ -515,6 +403,16 @@ fn same(sources: &Sources, known: &Sources) -> bool {
         windows
     };
     sources.displays == known.displays && by_id(sources) == by_id(known)
+}
+
+fn ask_control() {
+    // SAFETY: `kAXTrustedCheckOptionPrompt` is a static system constant, and `options` is a valid CFDictionary.
+    unsafe {
+        let key: &CFString = kAXTrustedCheckOptionPrompt;
+        let value = CFBoolean::new(true);
+        let options = CFDictionary::from_slices(&[key], &[value]);
+        AXIsProcessTrustedWithOptions(Some(options.as_opaque()));
+    }
 }
 
 fn access() -> Access {
