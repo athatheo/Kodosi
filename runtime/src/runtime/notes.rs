@@ -19,35 +19,37 @@ impl Runtime {
     }
 
     pub(super) fn notes_orphan(&mut self) {
-        let deleted = self.network.deleted_account();
-        if let Some(account) = deleted.and_then(|account| Uuid::parse_str(&account).ok())
-            && self.notes.orphan(account)
-        {
+        let deleted = self
+            .network
+            .deleted_account()
+            .and_then(|account| Uuid::parse_str(&account).ok());
+        if self.notes.orphan(deleted) {
             self.emit(self.notes_state());
         }
     }
 
     fn notes_signed(&self) -> (Option<Uuid>, Reach) {
-        if let Some(identity) = self.network.identity() {
-            return match Uuid::parse_str(&identity.user_id) {
-                Ok(user) if identity.enrolled && self.online => (Some(user), Reach::Synced),
-                Ok(user) if identity.enrolled => (Some(user), Reach::Offline),
-                Ok(_) => (None, Reach::Approval),
-                Err(_) => (None, Reach::SignIn),
-            };
-        }
-        let reach = self
-            .network
-            .restoring_event()
-            .map_or(Reach::SignIn, |restoring| {
-                match restoring["reason"].as_str() {
-                    Some("updateRequired") => Reach::Update,
-                    Some(_) => Reach::Offline,
-                    // The saved sign-in is still on its way, so nothing holds the writing back yet.
-                    None => Reach::Synced,
-                }
-            });
-        (None, reach)
+        let signed = self.network.identity().and_then(|identity| {
+            Some((Uuid::parse_str(&identity.user_id).ok()?, identity.enrolled))
+        });
+        let reach = match signed {
+            _ if self.network.needs_update() => Reach::Update,
+            Some((_, false)) => Reach::Approval,
+            Some(_) if self.online => Reach::Synced,
+            Some(_) => Reach::Offline,
+            None => self
+                .network
+                .restoring_event()
+                .map_or(Reach::SignIn, |restoring| {
+                    if restoring["reason"].is_string() {
+                        Reach::Offline
+                    } else {
+                        // The saved sign-in is still on its way, so nothing holds the writing back yet.
+                        Reach::Synced
+                    }
+                }),
+        };
+        (signed.map(|(user, _)| user), reach)
     }
 
     pub(super) fn notes_state(&self) -> Value {

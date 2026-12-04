@@ -1088,7 +1088,6 @@ Item {
                 TextArea {
                     id: field
 
-                    // Shows a draft that changed outside the field, with the cursor at its end.
                     function show(draft: string): void {
                         if (text === draft)
                             return

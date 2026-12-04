@@ -154,11 +154,14 @@ le notifiche solo a un dispositivo attivo. Non vede come si riattivano i tuoi co
 indirizzi di rete e le impostazioni di riattivazione viaggiano solo tra i tuoi dispositivi,
 crittografati end-to-end.
 
-Le tue note sono archiviate come i contenuti dei progetti: i tuoi dispositivi le cifrano e le
-firmano, e il backend conserva solo il testo cifrato. Può comunque capire quali settimane hanno note,
-quanto contiene ogni settimana o pagina e quando cambia, ma non cosa dicono. Eliminando il tuo account
-vengono eliminate anche loro. Se avvii una nuova identità, il backend le elimina a sua volta, e ogni
-dispositivo che approvi di nuovo riporta le note che ha conservato.
+Le tue note sono archiviate come i contenuti dei progetti: i tuoi dispositivi le cifrano e le firmano,
+e il backend conserva solo il testo cifrato. Può comunque capire quali settimane hanno note, quanto
+contiene ogni settimana o pagina e quando cambia, ma non cosa dicono. Ogni dispositivo conserva anche
+una copia delle tue note nella propria memoria, e la copia vi rimane dopo l'uscita. Eliminando il tuo
+account, le tue note vengono eliminate dal backend, e ogni dispositivo conserva la sua copia. Sul
+dispositivo da cui elimini l'account, quella copia diventa note senza account, che passano all'account
+che vi accede dopo. Se avvii una nuova identità, il backend le elimina a sua volta, e ogni dispositivo
+che approvi di nuovo riporta le note che ha conservato.
 
 La tua conversazione con Dosi, le istruzioni di Dosi e le righe che Dosi ricorda di te sono
 archiviate allo stesso modo: il backend conserva solo il testo cifrato, e solo i tuoi dispositivi

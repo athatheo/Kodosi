@@ -370,7 +370,9 @@ fun SessionScreen(
                     Modifier.fillMaxWidth().navigationBarsPadding().padding(10.dp),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    if (session?.needsUser == true && session.agent.isAgent && !keptScreen) {
+                    if (session?.needsUser == true && session.agent.isAgent &&
+                        state == TerminalConnection.State.Rendered
+                    ) {
                         listOf("1", "2", "3").forEach { answer ->
                             KeyCap(answer, look = look) { view?.paste(answer, enter = true) }
                         }

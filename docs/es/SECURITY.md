@@ -156,9 +156,12 @@ cifrados de extremo a extremo.
 
 Tus notas se guardan igual que el contenido de los proyectos: tus dispositivos las cifran y las
 firman, y el servidor solo conserva el texto cifrado. Aun así, puede saber qué semanas tienen notas,
-cuánto contiene cada semana o página y cuándo cambia, pero no lo que dicen. Al eliminar tu cuenta,
-también se eliminan. Si inicias una identidad nueva, el servidor también las elimina, y cada
-dispositivo que vuelvas a aprobar trae de vuelta las notas que conservó.
+cuánto contiene cada semana o página y cuándo cambia, pero no lo que dicen. Cada dispositivo también
+guarda una copia de tus notas en su propio almacenamiento, y la copia se queda allí cuando cierras
+sesión. Al eliminar tu cuenta, tus notas se eliminan del servidor, y cada dispositivo conserva su
+copia. En el dispositivo donde eliminas la cuenta, esa copia pasa a ser notas sin cuenta, que se
+unen a la cuenta que inicie sesión allí después. Si inicias una identidad nueva, el servidor también
+las elimina, y cada dispositivo que vuelvas a aprobar trae de vuelta las notas que conservó.
 
 Tu conversación con Dosi, las instrucciones de Dosi y las líneas que Dosi recuerda sobre ti se
 guardan de la misma forma: el servidor solo conserva el texto cifrado, y solo tus dispositivos

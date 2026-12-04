@@ -161,10 +161,13 @@ réveil ne circulent qu'entre vos propres appareils, chiffrés de bout en bout.
 
 Vos notes sont stockées comme le contenu des projets : vos appareils les chiffrent et les signent,
 et le backend ne conserve que le texte chiffré. Il peut toutefois savoir quelles semaines ont des
-notes, combien contient chaque semaine ou page et quand cela change, mais pas ce qu'elles disent. La
-suppression de votre compte les supprime aussi. Si vous créez une nouvelle identité, le backend les
-supprime également, et chaque appareil que vous approuvez à nouveau rapporte les notes qu'il a
-gardées.
+notes, combien contient chaque semaine ou page et quand cela change, mais pas ce qu'elles disent.
+Chaque appareil garde aussi une copie de vos notes dans son propre stockage, et cette copie y reste
+après la déconnexion. La suppression de votre compte supprime vos notes du backend, et chaque
+appareil garde sa copie. Sur l'appareil où vous supprimez le compte, cette copie devient des notes
+sans compte, qui rejoignent le compte qui s'y connecte ensuite. Si vous créez une nouvelle identité,
+le backend les supprime également, et chaque appareil que vous approuvez à nouveau rapporte les
+notes qu'il a gardées.
 
 Votre conversation avec Dosi, les instructions de Dosi et les lignes que Dosi retient sur vous sont
 stockées de la même façon : le backend ne conserve que le texte chiffré, et seuls vos appareils

@@ -29,6 +29,7 @@ final class SessionStore {
     @ObservationIgnored let focus: TerminalProcessFocusCoordinator
     @ObservationIgnored let live: TerminalSessionManager
     @ObservationIgnored private var left: (id: String, closing: Task<Void, Never>)?
+    @ObservationIgnored private var shown: [String: Set<UUID>] = [:]
     @ObservationIgnored private var memoryWarning: any NSObjectProtocol?
     private static let leftOpenFor: Duration = .seconds(60)
 
@@ -202,7 +203,15 @@ final class SessionStore {
         commands.perform("session.disconnect", ["sessionId": .string(sessionId)])
     }
 
-    func leave(_ sessionId: String) {
+    func show(_ sessionId: String, on surface: UUID) {
+        shown[sessionId, default: []].insert(surface)
+        guard let left, left.id == sessionId else { return }
+        self.left = nil
+        left.closing.cancel()
+    }
+
+    func leave(_ sessionId: String, from surface: UUID) {
+        guard hide(sessionId, from: surface) else { return }
         closeLeft()
         let closing = Task { [weak self] in
             try? await Task.sleep(for: Self.leftOpenFor)
@@ -212,10 +221,18 @@ final class SessionStore {
         left = (sessionId, closing)
     }
 
-    func comeBack(to sessionId: String) {
-        guard let left, left.id == sessionId else { return }
-        self.left = nil
-        left.closing.cancel()
+    func forget(_ sessionId: String, from surface: UUID) {
+        if hide(sessionId, from: surface) {
+            release(sessionId)
+        }
+    }
+
+    /// Returns `true` when no other surface shows the session.
+    private func hide(_ sessionId: String, from surface: UUID) -> Bool {
+        shown[sessionId]?.remove(surface)
+        guard shown[sessionId]?.isEmpty != false else { return false }
+        shown[sessionId] = nil
+        return true
     }
 
     func closeLeft() {
@@ -225,7 +242,7 @@ final class SessionStore {
         release(left.id)
     }
 
-    func release(_ sessionId: String) {
+    private func release(_ sessionId: String) {
         live.releaseSession(for: sessionId)
         disconnect(sessionId)
     }
