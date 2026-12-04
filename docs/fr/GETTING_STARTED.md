@@ -302,8 +302,8 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
   les vues modifiables ; clic simple ailleurs ; toucher sur iPhone). Les liens internes vers des
   diapositives ou des cellules y mènent directement.
 - Sélectionnez du texte sur une page ou dans un document, puis cliquez sur **Poser une question**
-  pour envoyer directement le nom du fichier et l'extrait sélectionné dans le terminal afin d'y taper
-  votre question.
+  pour envoyer directement le nom du fichier et l'extrait sélectionné dans le terminal, ou dans
+  votre prochain message en vue Chat, afin d'y taper votre question.
 - Faites un clic droit sur l'onglet d'un fichier (ou un appui long sur mobile) pour enregistrer une
   copie, retirer ce fichier ou tous les fichiers du canvas, ou déplacer le fichier vers la corbeille
   de l'ordinateur hôte.

@@ -299,7 +299,8 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
   normaler Klick sonst, Tippen auf dem iPhone). Interne Links zu Folien oder Zellen springen direkt
   an die jeweilige Stelle.
 - Markiere Text auf einer Seite oder in einem Dokument und klicke auf **Dazu fragen**, um Dateiname
-  und Auswahl direkt in das Terminal zu übernehmen, damit du deine Frage stellen kannst.
+  und Auswahl direkt in das Terminal zu übernehmen, in der Chat-Ansicht in deine nächste Nachricht,
+  damit du deine Frage stellen kannst.
 - Klicke mit der rechten Maustaste auf einen Datei-Tab (oder halte ihn auf Mobilgeräten gedrückt),
   um eine Kopie zu speichern, diese oder alle Dateien vom Canvas zu entfernen oder die Datei in den
   Papierkorb des Host-Computers zu verschieben.

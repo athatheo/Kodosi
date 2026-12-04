@@ -45,6 +45,7 @@ import com.kodosi.mobile.R
 import com.kodosi.mobile.SentFiles
 import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.fields
+import com.kodosi.mobile.sessions.SessionFace
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.DockItem
@@ -127,7 +128,7 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
     var selection by remember(item?.key) { mutableStateOf<suspend () -> String?>({ null }) }
 
     fun askAbout(key: String?, words: suspend () -> String?) {
-        val terminal = session ?: return
+        val current = session ?: return
         scope.launch {
             model.runAction {
                 val place = writtenOut(key ?: canvas?.browser?.tabs?.firstOrNull { it.active }?.url.orEmpty())
@@ -137,10 +138,13 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
                 } else {
                     resources.getString(R.string.canvas_question_words, place, line)
                 }
-                if (terminal.dosi) {
+                val question = prompt.trimEnd() + " "
+                if (current.dosi) {
                     model.dosi.ask(prompt)
+                } else if (current.shownFace == SessionFace.CHAT && current.face != null) {
+                    model.canvas.chat(current.id).write(question)
                 } else {
-                    model.sessions.act("session.input", terminal, fields("text" to prompt.trimEnd() + " "))
+                    model.sessions.act("session.input", current, fields("text" to question))
                 }
                 ask()
             }

@@ -168,6 +168,7 @@ struct SessionTileView: View {
                         ChatModelKey(session: session, name: name, effort: effort, open: open)
                     }
                     .chatDrop(chat)
+                    .environment(\.chatTakesKeys, interactionEnabled && stageVisible && tileVisible)
                 }
             }
         }

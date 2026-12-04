@@ -209,6 +209,14 @@ class SessionChatTest {
     }
 
     @Test
+    fun wordsFromOutsideTheComposerWaitForItInTheOrderTheyCame() {
+        chat.write("About plan.md: ")
+        chat.write("About notes.md: ")
+        assertEquals("About plan.md: About notes.md: ", chat.take())
+        assertEquals("", chat.written.value)
+    }
+
+    @Test
     fun theChatShowsThePicturesOfMessagesInTheirStepsAndThoseThatTheAgentShowsInTheirOwnRow() = runTest {
         watch()
         send(

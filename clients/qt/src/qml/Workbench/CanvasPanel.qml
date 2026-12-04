@@ -12,6 +12,7 @@ Item {
 
     required property string sessionId
     property bool wide: false
+    property bool chatting: false
     property var session: Models.Sessions.presentationForSession(sessionId)
     readonly property bool dosi: session.dosi === true
     readonly property Look look: dosi ? KodosiTheme.look : KodosiTheme.lookNamed(session.look)
@@ -104,6 +105,8 @@ Item {
         const question = Models.Canvas.question(root.sessionId, key, words);
         if (root.dosi)
             Models.Dosi.ask(question);
+        else if (root.chatting && !!root.session.face)
+            Models.Chats.chat(root.sessionId).write(question);
         else if (!Models.SessionActions.input(root.sessionId, question))
             return;
         root.asked();
