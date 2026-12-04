@@ -207,6 +207,7 @@ private let picturesSnapshot = #"""
     #expect(chat.drafted == 2)
 }
 
+@MainActor
 @Test func `a file goes with the message as it is, and a copy of one stays until the chat took the message`() async throws {
     let runtime = ChatRuntime()
     let watching = Task { await runtime.chat.watch() }
