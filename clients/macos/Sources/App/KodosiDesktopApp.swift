@@ -111,6 +111,7 @@ struct RootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { GroundBackdrop() }
+        .titleBarDrag()
         .onAppear {
             deps.openMainWindow = { [openWindow] in openWindow(id: AppWindow.main.rawValue) }
             deps.showNotesWindow = { [openWindow] in

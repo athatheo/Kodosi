@@ -38,6 +38,7 @@ struct NotesWindowView: View {
             }
         }
         .ignoresSafeArea()
+        .titleBarDrag()
         .frame(minWidth: 360, minHeight: 420)
         .animation(theme.motion.fade, value: deps.question == .notes)
         .onChange(of: pinned, initial: true) { _, pinned in
