@@ -86,15 +86,17 @@ opens it there, and it opens by itself only while you write to Dosi. If Dosi ask
 specific session, that prompt also appears directly on the session. Settings list the lines that
 Dosi remembers about you: you remove a line there and add a limit in your own words.
 
-A Listen key at the top of Dosi's conversation lets Dosi listen to a call: you pick the app that plays
-the call, with the apps that play sound now first, or all the sound of this Mac, choose whether Dosi
-writes notes when the call ends, and confirm that everyone in the call knows. The first start
-downloads the speech models once. While Dosi listens, a bar above the message box shows the time, how
-loud you and the call are, and a Stop key, and Dosi's row in the sidebar has a red dot. The
-transcript opens on Dosi's canvas, and a page on the canvas that is at its end stays there while its
-file grows. Dosi stops listening when the Mac goes to sleep or Kodosi quits. Kodosi asks for the
-microphone before it downloads the models or starts the call, and it frees the models when the call
-ends.
+A Listen key at the top of Dosi's conversation lets Dosi listen to a call: you pick the app that
+plays the call, with the apps that play sound now first, or all the sound of this Mac, choose
+whether Dosi writes notes when the call ends, and confirm that everyone in the call knows. The first
+start downloads the speech models once. While Dosi listens, a bar above the message box shows the
+time, how loud you and the call are, and a Stop key, and Dosi's row in the sidebar has a red dot.
+When the call starts, the transcript opens on this Mac's Dosi canvas, and a page on the canvas that
+is at its end stays there while its file grows. Dosi stops listening when the Mac goes to sleep,
+when Dosi turns off, or when Kodosi quits, which first gives the last words to the transcript.
+Kodosi asks for the microphone before it downloads the models or starts the call, and it frees the
+models when the call ends. When the call gives no sound for a while, the bar says where System
+Settings allows Kodosi to hear it.
 
 ## Shortcuts, permissions, and trust
 

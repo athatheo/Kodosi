@@ -1,5 +1,23 @@
 import Accelerate
 
+/// Tells speech from the steady noise under it, frame by frame.
+struct SpeechLevel {
+    private static let lowest: Float = 0.004
+    /// Below it a frame is the silence that fills a gap in the sound, which is no noise to follow.
+    private static let filled: Float = 0.000_1
+
+    private var floor: Float = 0.001
+
+    mutating func take(_ frame: [Float]) -> (level: Float, speech: Bool) {
+        var level: Float = 0
+        vDSP_rmsqv(frame, 1, &level, vDSP_Length(frame.count))
+        if level > Self.filled {
+            floor = level < floor ? level : floor * 0.9999 + level * 0.0001
+        }
+        return (level, level > max(floor * 4, Self.lowest))
+    }
+}
+
 /// Cuts the sound of one side into the pieces between pauses, so that a recognizer that takes
 /// whole pieces writes each one when its speaker stops.
 struct Utterances {
@@ -14,7 +32,6 @@ struct Utterances {
     private static let kept = 10
     private static let longest = 700
     private static let cutWindow = 200
-    private static let lowest: Float = 0.004
 
     private var position = 0
     private var rest: [Float] = []
@@ -23,7 +40,7 @@ struct Utterances {
     private var openStart = 0
     private var levels: [Float] = []
     private var quiet = 0
-    private var floor: Float = 0.001
+    private var speechLevel = SpeechLevel()
 
     /// The place in the sound before which every utterance was given out.
     var settled: Int {
@@ -46,7 +63,7 @@ struct Utterances {
     }
 
     mutating func finish() -> Utterance? {
-        let last = open.isEmpty ? nil : Utterance(start: openStart, samples: open)
+        let last = levels.count > quiet ? Utterance(start: openStart, samples: open) : nil
         open = []
         levels = []
         quiet = 0
@@ -54,10 +71,7 @@ struct Utterances {
     }
 
     private mutating func take(frame: [Float]) -> Utterance? {
-        var level: Float = 0
-        vDSP_rmsqv(frame, 1, &level, vDSP_Length(frame.count))
-        floor = level < floor ? level : floor * 0.9999 + level * 0.0001
-        let speech = level > max(floor * 4, Self.lowest)
+        let (level, speech) = speechLevel.take(frame)
         defer { position += Self.frame }
         if open.isEmpty {
             if speech {
@@ -78,8 +92,9 @@ struct Utterances {
         levels.append(level)
         quiet = speech ? 0 : quiet + 1
         if quiet >= Self.pause {
-            let spoken = levels.count - quiet + Self.kept
-            let utterance = Utterance(start: openStart, samples: Array(open.prefix(spoken * Self.frame)))
+            let spoken = levels.count - quiet
+            let utterance = spoken > 0
+                ? Utterance(start: openStart, samples: Array(open.prefix((spoken + Self.kept) * Self.frame))) : nil
             before = Array(open.suffix(Self.kept * Self.frame))
             open = []
             levels = []
@@ -93,6 +108,7 @@ struct Utterances {
         open.removeFirst(cut * Self.frame)
         levels.removeFirst(cut)
         openStart += cut * Self.frame
+        quiet = min(quiet, levels.count)
         return utterance
     }
 }

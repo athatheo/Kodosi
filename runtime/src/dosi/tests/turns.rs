@@ -1872,3 +1872,48 @@ async fn a_call_ends_with_its_app_or_with_dosi_and_only_a_call_with_words_keeps_
     );
     assert_eq!(rig.file("input"), asked);
 }
+
+#[tokio::test]
+async fn a_call_is_work_until_another_account_takes_dosi_which_ends_it_with_no_notes() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let mut rig = Rig::new();
+    rig.send("Hello.");
+    rig.idle().await;
+    let asked = rig.file("input");
+    let mut out = Output::default();
+    let call = rig
+        .engine
+        .listen("Zoom", 60, true, CancellationToken::new(), &mut out)
+        .unwrap();
+    rig.engine
+        .hear_call(
+            &call.call,
+            ListenSide::Others,
+            vec![ListenWord {
+                text: " We ship on Friday.".to_owned(),
+                start: 0,
+                end: 1_200,
+                speaker: Some(0),
+            }],
+            4_000,
+            &mut out,
+        )
+        .unwrap();
+    rig.apply(out);
+    assert!(rig.engine.works());
+
+    rig.shared = Some(Shared {
+        server: Arc::clone(&server),
+        user: Uuid::now_v7(),
+        device: Server::device(&server),
+    });
+    rig.join("Studio");
+    assert!(rig.snapshot()["listen"].is_null());
+    assert!(!rig.engine.works());
+    assert!(
+        std::fs::read_to_string(&call.file)
+            .unwrap()
+            .contains("We ship on Friday.")
+    );
+    assert_eq!(rig.file("input"), asked);
+}

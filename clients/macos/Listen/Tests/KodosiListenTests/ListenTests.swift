@@ -28,6 +28,18 @@ private func sound(_ parts: [(seconds: Double, loud: Bool)]) -> [Float] {
     #expect(abs(Double(total) / 16000 - 30.2) < 0.1)
 }
 
+@Test func `a long speech that ends just before its pause gives no piece of silence`() {
+    var speech = sound([(13.42, true)])
+    for frame in 0 ..< 45 {
+        speech += [Float](repeating: 0.003 - Float(frame) * 0.000_04, count: 320)
+    }
+    var utterances = Utterances()
+    let heard = utterances.take(speech)
+    #expect(heard.map(\.start) == [0])
+    #expect(heard.map { $0.samples.count / 320 } == [684])
+    #expect(utterances.finish() == nil)
+}
+
 @Test func `a word takes the voice that speaks most in its time, or the nearest one`() {
     var timeline = SpeakerTimeline()
     var probabilities = [Float](repeating: 0, count: 300 * 2)

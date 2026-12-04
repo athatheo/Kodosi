@@ -20,6 +20,11 @@ public struct ListenModels: @unchecked Sendable {
     let speakers: Nemotron3Models
     let words: AsrModels?
 
+    /// The bytes that the first call in `language` downloads.
+    public static func size(for language: Locale.Language) -> Int64 {
+        ListenLanguage.usesParakeet(language) ? 830_000_000 : 200_000_000
+    }
+
     /// Tells whether the models for `language` are in `folder`, so that a call starts at once.
     public static func ready(in folder: URL, language: Locale.Language) -> Bool {
         let speakers = folder.appending(path: "nemotron-3-diarization/.fluidaudio-nemotron3-weights")

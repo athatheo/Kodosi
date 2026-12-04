@@ -7,7 +7,6 @@ import SwiftUI
 /// The key at the top of Dosi's panel that lets Dosi listen to a call.
 struct DosiListenKey: View {
     @Environment(AppDependencies.self) private var deps
-    @Environment(\.theme) private var theme
     @State private var choosing = false
 
     var body: some View {
@@ -22,18 +21,9 @@ struct DosiListenKey: View {
                 choosing = true
             }
         }
-        .overlay(alignment: .topTrailing) {
-            if listener.phase == .listening {
-                BreathingDot(color: theme.colors.danger, size: 6).offset(x: -3, y: 3)
-                    .allowsHitTesting(false)
-                    .transition(AnyTransition.pop)
-            }
-        }
-        .animation(theme.motion.snappy, value: listener.phase == .listening)
         .kodosiPopover(isPresented: $choosing, arrowEdge: .bottom, alignment: .trailing) {
             DosiListenStart { source in
                 choosing = false
-                deps.workbench.showDosiCanvas()
                 listener.start(source)
             }
         }
@@ -51,7 +41,9 @@ private struct DosiListenStart: View {
 
     var body: some View {
         @Bindable var listener = deps.listener
-        let choice = chosen ?? sources.first(where: \.playing)?.kind
+        let offered = sources + [.everything]
+        let choice = chosen.flatMap { kind in offered.contains { $0.kind == kind } ? kind : nil }
+            ?? sources.first(where: \.playing)?.kind
         VStack(alignment: .leading, spacing: 10) {
             Text("Listen to a call").appTextStyle(.headline).foregroundStyle(theme.colors.ink)
             VStack(alignment: .leading, spacing: 1) {
@@ -63,7 +55,7 @@ private struct DosiListenStart: View {
             if CallListener.languages.count > 1 {
                 Picker("Language", selection: $listener.language) {
                     ForEach(CallListener.languages, id: \.self) { code in
-                        Text(verbatim: Locale.current.localizedString(forLanguageCode: code)?.localizedCapitalized ?? code).tag(code)
+                        Text(verbatim: Locale.current.localizedString(forIdentifier: code)?.localizedCapitalized ?? code).tag(code)
                     }
                 }
                 .pickerStyle(.menu).fixedSize()
@@ -76,13 +68,13 @@ private struct DosiListenStart: View {
                 .toggleStyle(TickStyle())
                 .accessibilityIdentifier("dosi.listen.known")
             if !listener.modelsReady {
-                Text("The first start downloads the speech models (0.8 GB).")
+                Text("The first start downloads the speech models (\(listener.downloadSize)).")
                     .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Spacer()
                 Button("Start") {
-                    if let choice, let source = (sources + [.everything]).first(where: { $0.kind == choice }) {
+                    if let source = offered.first(where: { $0.kind == choice }) {
                         start(source)
                     }
                 }
@@ -151,15 +143,19 @@ struct DosiListeningBar: View {
                     Text(share < 1 ? "Downloading the speech models" : "Starting").appTextStyle(.footnote)
                         .foregroundStyle(theme.colors.inkMuted)
                 case .listening, .stopping:
-                    BreathingDot(color: theme.colors.danger, size: 7)
+                    if listener.phase == .listening {
+                        BreathingDot(color: theme.colors.danger, size: 7)
+                    } else {
+                        Circle().fill(theme.colors.danger).frame(width: 7, height: 7)
+                    }
                     Text(listener.source.map { $0.kind == .everything ? String(localized: "Listening to this Mac") : String(localized: "Listening to \($0.name)") } ?? "")
                         .appTextStyle(.footnote).fontWeight(.medium).foregroundStyle(theme.colors.ink).lineLimit(1)
-                    if let since = listener.since {
+                    if let since = listener.since, listener.phase == .listening {
                         Text(since, style: .timer).appTextStyle(.footnote).monospacedDigit().foregroundStyle(theme.colors.inkMuted)
                     }
                     Spacer(minLength: 4)
-                    LevelBar(level: listener.levels[.you] ?? 0).tip("You")
-                    LevelBar(level: listener.levels[.others] ?? 0).tip("The call")
+                    LevelBar(level: listener.levels[.you] ?? 0).tip("You").accessibilityLabel(Text("You"))
+                    LevelBar(level: listener.levels[.others] ?? 0).tip("The call").accessibilityLabel(Text("The call"))
                 case .off:
                     EmptyView()
                 }
@@ -171,8 +167,8 @@ struct DosiListeningBar: View {
             }
             if listener.silent, let source = listener.source {
                 Text(source.kind == .everything
-                    ? String(localized: "Kodosi hears no sound. Allow Kodosi in System Settings › Privacy & Security › Screen & System Audio Recording.")
-                    : String(localized: "Kodosi hears no sound from \(source.name). Allow Kodosi in System Settings › Privacy & Security › Screen & System Audio Recording."))
+                    ? String(localized: "Kodosi hears no sound yet. If people speak, allow Kodosi in System Settings › Privacy & Security › Screen & System Audio Recording › System Audio Recording Only.")
+                    : String(localized: "Kodosi hears no sound from \(source.name) yet. If people speak, allow Kodosi in System Settings › Privacy & Security › Screen & System Audio Recording › System Audio Recording Only."))
                     .appTextStyle(.footnote).foregroundStyle(theme.colors.caution).fixedSize(horizontal: false, vertical: true)
             }
         }

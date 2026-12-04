@@ -124,11 +124,14 @@ sides into lines, in the order of their times, removes from the person's side th
 that a microphone picks up from loudspeakers, and writes the lines into a Markdown file in Dosi's
 folder, which it shows on Dosi's canvas. An engine gives only words, times and a number for each
 voice, so a recognizer on a server that names the voices itself takes the place of both models with
-no change to the core. A call ends when the person stops it, at its time limit, when Dosi turns off,
-or when the connection of the app that hears it closes, as when the app quits: no words can come
-after that. A call in which Dosi heard no words leaves no file. When a call with words ends and the
-person asked for notes at its start, the runtime sends Dosi one message in the person's name that
-asks for them. Only the app starts, feeds and stops a call, and no sound is kept.
+no change to the core. A call ends when the person stops it, at its limits of time and size, when
+Dosi turns off, when another account takes Dosi, when the host stops, or when the connection of the
+app that hears it closes, as when the app quits: no words can come after that. A call in which Dosi
+heard no words leaves no file. When the person, a limit or the app's leaving ends a call with words
+and the person asked for notes at its start, the runtime sends Dosi one message in the person's name
+that asks for them. While Dosi listens, the call counts as Dosi's work, so the computer does not
+sleep by itself and no update restarts Kodosi quietly. Only the app starts, feeds and stops a call,
+and no sound is kept.
 
 ## Canvas
 

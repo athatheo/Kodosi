@@ -239,6 +239,7 @@ impl Engine {
         if !self.chat.differs(account.as_ref()) {
             return;
         }
+        self.hang_up(false, out);
         self.quiet();
         let account = account.map(|account| Account {
             computer: computer(),
@@ -413,8 +414,10 @@ impl Engine {
         self.saved.on
     }
 
+    /// A call that Dosi listens to is work too, so that the computer neither sleeps nor restarts
+    /// for an update during it.
     pub(crate) fn works(&self) -> bool {
-        self.phase != Phase::Idle
+        self.phase != Phase::Idle || self.listening.is_some()
     }
 
     pub(crate) fn folder(&self) -> std::io::Result<PathBuf> {
@@ -1418,7 +1421,7 @@ impl Engine {
         self.saved.on = on;
         self.save();
         if !on {
-            self.hang_up(out);
+            self.hang_up(false, out);
             self.queue.clear();
             self.notes.clear();
             self.wake = false;
@@ -1550,7 +1553,7 @@ impl Engine {
         };
         listening.hear(side, words, until).map_err(Error::Io)?;
         if listening.is_over(conversation::now()) {
-            self.hang_up(out);
+            self.hang_up(true, out);
         }
         Ok(())
     }
@@ -1561,7 +1564,7 @@ impl Engine {
             .as_ref()
             .is_some_and(|listening| listening.is(call))
         {
-            self.hang_up(out);
+            self.hang_up(true, out);
         }
     }
 
@@ -1571,12 +1574,12 @@ impl Engine {
             .as_ref()
             .is_some_and(Listening::has_lost_its_app)
         {
-            self.hang_up(out);
+            self.hang_up(true, out);
         }
     }
 
-    /// Dosi gets the person's request for the notes when they want them and Dosi is on.
-    fn hang_up(&mut self, out: &mut Output) {
+    /// With `ask`, Dosi gets the person's request for the notes when they want them and Dosi is on.
+    fn hang_up(&mut self, ask: bool, out: &mut Output) {
         let Some(listening) = self.listening.take() else {
             return;
         };
@@ -1584,7 +1587,7 @@ impl Engine {
         match listening.finish() {
             Ended::Empty(file) => out.gone = Some(file),
             Ended::Transcript { name, notes } => {
-                if notes && self.saved.on {
+                if ask && notes && self.saved.on {
                     let request = text!("Write the notes of the call from “{file}”.", file = name)
                         .in_language(crate::text::language());
                     if let Err(error) = self.send(&request, None, None, false, out) {
@@ -1687,10 +1690,15 @@ impl Engine {
         }
     }
 
-    pub(crate) fn shutdown(&mut self) {
+    /// Gives the file of a call with no words, which is gone. A call ends with the host and asks
+    /// for no notes, since Dosi's agent ends too.
+    pub(crate) fn shutdown(&mut self) -> Option<PathBuf> {
+        let mut out = Output::default();
+        self.hang_up(false, &mut out);
         if let Some(running) = self.process.take() {
             running.child.end_now();
         }
+        out.gone
     }
 }
 

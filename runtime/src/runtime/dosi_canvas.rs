@@ -69,6 +69,13 @@ impl Kept {
         self.shown = shown;
     }
 
+    /// Forgets a file that is gone, also while Dosi's canvas is closed.
+    pub(super) fn forget(&mut self, file: &Path) {
+        let mut shown = self.shown.clone();
+        shown.paths.retain(|path| Path::new(path) != file);
+        self.keep(shown);
+    }
+
     pub(super) async fn saved(&self) {
         self.saver.saved().await;
     }
@@ -117,7 +124,6 @@ impl Runtime {
         }
     }
 
-    /// Puts a file that Kodosi wrote for Dosi where the person sees it grow.
     pub(super) fn show_on_dosis_canvas(&self, file: &Path) {
         let Some(canvas) = &self.dosi_canvas else {
             return;
@@ -139,7 +145,8 @@ impl Runtime {
         });
     }
 
-    pub(super) fn take_off_dosis_canvas(&self, file: PathBuf) {
+    pub(super) fn take_off_dosis_canvas(&mut self, file: PathBuf) {
+        self.dosi_shown.forget(&file);
         let Some(canvas) = &self.dosi_canvas else {
             return;
         };

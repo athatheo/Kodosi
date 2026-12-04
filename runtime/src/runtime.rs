@@ -2679,7 +2679,9 @@ impl Runtime {
         }
         self.connections.clear();
         #[cfg(feature = "host")]
-        self.dosi.shutdown();
+        if let Some(file) = self.dosi.shutdown() {
+            self.dosi_shown.forget(&file);
+        }
         #[cfg(feature = "host")]
         self.save_terminals(self.agent_lines().await);
         #[cfg(feature = "host")]

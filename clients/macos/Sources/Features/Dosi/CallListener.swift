@@ -32,6 +32,8 @@ final class CallListener {
     }
 
     var failed: ((String) -> Void)?
+    /// The call is on the runtime, and its transcript on Dosi's canvas.
+    var started: (() -> Void)?
 
     @ObservationIgnored private let dosi: DosiStore
     @ObservationIgnored private let folder: URL
@@ -59,11 +61,15 @@ final class CallListener {
     }
 
     /// The languages that the person reads, in their order, with English last when it is not one.
+    /// A language keeps its script, as Chinese does.
     static var languages: [String] {
         var codes: [String] = []
         for identifier in Locale.preferredLanguages + ["en"] {
-            if let code = Locale.Language(identifier: identifier).languageCode?.identifier, !codes.contains(code) {
-                codes.append(code)
+            let language = Locale.Language(identifier: identifier)
+            guard let code = language.languageCode?.identifier else { continue }
+            let named = language.script.map { "\(code)-\($0.identifier)" } ?? code
+            if !codes.contains(named) {
+                codes.append(named)
             }
         }
         return codes
@@ -71,6 +77,10 @@ final class CallListener {
 
     var modelsReady: Bool {
         ListenModels.ready(in: folder, language: Locale.Language(identifier: language))
+    }
+
+    var downloadSize: String {
+        ByteCountFormatter.string(fromByteCount: ListenModels.size(for: Locale.Language(identifier: language)), countStyle: .file)
     }
 
     var busy: Bool {
@@ -90,7 +100,11 @@ final class CallListener {
                 self?.take(event)
             }
         }
-        starting = Task { await open(source, events: events) }
+        let before = starting
+        starting = Task {
+            await before?.value
+            await open(source, events: events)
+        }
     }
 
     func stop() {
@@ -108,11 +122,26 @@ final class CallListener {
         }
     }
 
-    /// The engine stops when the runtime ends the call, as at its time limit or when Dosi turns off.
-    func follow(_ listen: DosiListen?) {
-        if let call, listen?.call != call.call {
-            self.call = nil
+    /// The engine stops when the runtime ends the call, as at its time limit, or when Dosi is off.
+    func follow(_ listen: DosiListen?, on: Bool) {
+        if !on || (call != nil && listen?.call != call?.call) {
+            call = nil
             stop()
+        }
+    }
+
+    /// Stops hearing at once, as when the app leaves the runtime, which then ends the call.
+    func drop() {
+        call = nil
+        stop()
+    }
+
+    /// Gives the last words to the runtime before the app quits, for at most `limit`.
+    func end(within limit: Duration) async {
+        stop()
+        let deadline = ContinuousClock.now + limit
+        while phase != .off, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
         }
     }
 
@@ -129,12 +158,15 @@ final class CallListener {
             }
             try Task.checkCancellation()
             let name = source.kind == .everything ? String(localized: "the sound of this Mac") : source.name
-            let call = try await dosi.listen(to: name, utcOffsetMinutes: TimeZone.current.secondsFromGMT() / 60, notes: notes)
+            let (dosi, offset, notes) = (dosi, TimeZone.current.secondsFromGMT() / 60, notes)
+            // A cancelled request would leave its call on the runtime with nobody to end it.
+            let call = try await Task { try await dosi.listen(to: name, utcOffsetMinutes: offset, notes: notes) }.value
             guard !Task.isCancelled else {
-                try? await dosi.stopListening(call.call)
+                Task { try? await dosi.stopListening(call.call) }
                 return
             }
             self.call = call
+            started?()
             let session = try await ListenSession.start(source, language: language, models: models) { events.yield($0) }
             guard !Task.isCancelled else {
                 await session.stop()
@@ -180,11 +212,11 @@ final class CallListener {
         }
         call = nil
         session = nil
-        starting = nil
         events?.finish()
         events = nil
         since = nil
         levels = [:]
+        silent = false
         phase = .off
     }
 
@@ -200,7 +232,9 @@ final class CallListener {
             String(localized: "This Mac has no microphone that Kodosi can use.")
         case .languageUnsupported:
             String(localized: "This Mac cannot write down this language. Choose another language.")
-        case .noSound, nil:
+        case .noSound:
+            String(localized: "macOS gave Kodosi no sound of the call. Try again, or choose All sound of this Mac.")
+        case nil:
             String(localized: "Dosi could not listen to the call: \(error.localizedDescription)")
         }
     }

@@ -58,9 +58,11 @@ struct AudioProcess {
         let objects: [AudioObjectID] = AudioObject.list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList)
         return objects.compactMap { object in
             guard let pid: pid_t = AudioObject.value(object, kAudioProcessPropertyPID) else { return nil }
-            let bundle: CFString? = AudioObject.value(object, kAudioProcessPropertyBundleID)
             let playing: UInt32 = AudioObject.value(object, kAudioProcessPropertyIsRunningOutput) ?? 0
-            return AudioProcess(object: object, pid: pid, bundleID: (bundle as String?) ?? "", playing: playing != 0)
+            return AudioProcess(
+                object: object, pid: pid, bundleID: AudioObject.string(object, kAudioProcessPropertyBundleID) ?? "",
+                playing: playing != 0,
+            )
         }
     }
 
@@ -81,13 +83,23 @@ enum AudioObject {
         )
     }
 
-    static func value<Value>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> Value? {
+    static func value<Value: BitwiseCopyable>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> Value? {
         var address = address(selector)
-        var size = UInt32(MemoryLayout<Value>.size)
-        let value = UnsafeMutablePointer<Value>.allocate(capacity: 1)
+        let wanted = MemoryLayout<Value>.size
+        var size = UInt32(wanted)
+        let value = UnsafeMutableRawPointer.allocate(byteCount: wanted, alignment: MemoryLayout<Value>.alignment)
         defer { value.deallocate() }
-        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, value) == noErr else { return nil }
-        return value.move()
+        value.initializeMemory(as: UInt8.self, repeating: 0, count: wanted)
+        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, value) == noErr, size == wanted else { return nil }
+        return value.load(as: Value.self)
+    }
+
+    static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+        var address = address(selector)
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        var value: Unmanaged<CFString>?
+        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value?.takeRetainedValue() as String?
     }
 
     static func list<Element>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> [Element] {

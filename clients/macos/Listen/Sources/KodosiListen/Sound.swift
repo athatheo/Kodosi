@@ -34,9 +34,7 @@ final class SoundBatcher: @unchecked Sendable {
             from = buffer.format
             converter = AVAudioConverter(from: buffer.format, to: target)
             converter?.primeMethod = .none
-            if buffer.format.channelCount > 1 {
-                converter?.channelMap = [0]
-            }
+            converter?.downmix = true
         }
         guard let converter else { return }
         let due = hostTime > origin ? Int(AVAudioTime.seconds(forHostTime: hostTime - origin) * sampleRate) : 0
@@ -47,11 +45,13 @@ final class SoundBatcher: @unchecked Sendable {
         for piece in Self.pieces(of: buffer) {
             convert(piece, with: converter)
         }
-        while pending.count >= Self.batch {
-            deliver(Array(pending.prefix(Self.batch)))
-            pending.removeFirst(Self.batch)
-            given += Self.batch
+        var delivered = 0
+        while pending.count - delivered >= Self.batch {
+            deliver(Array(pending[delivered ..< delivered + Self.batch]))
+            delivered += Self.batch
         }
+        pending.removeFirst(delivered)
+        given += delivered
     }
 
     private func convert(_ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter) {

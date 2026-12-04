@@ -3424,15 +3424,28 @@ impl Command {
                 writing(line, "line", MAX_MEMORY_LINE_BYTES)?;
             }
             Self::DosiSearch { words, .. } => text(words, "words", MAX_QUESTION_BYTES)?,
-            Self::DosiListenStart { source, .. } => {
+            Self::DosiListenStart {
+                source,
+                utc_offset_minutes,
+                ..
+            } => {
                 text(source, "source", crate::dosi::MAX_LISTEN_SOURCE_BYTES)?;
+                if source.trim().is_empty() || !(-720..=840).contains(utc_offset_minutes) {
+                    return Err(Error::Invalid(
+                        "Name what Dosi listens to, and a time zone of the world.".to_owned(),
+                    ));
+                }
             }
-            Self::DosiListenHeard { call, words, .. } => {
+            Self::DosiListenHeard {
+                call, words, until, ..
+            } => {
                 parse_id(call)?;
                 let fits = words.len() <= crate::dosi::MAX_LISTEN_WORDS
+                    && *until <= crate::dosi::MAX_LISTEN_TIME
                     && words.iter().all(|word| {
                         word.text.len() <= crate::dosi::MAX_LISTEN_WORD_BYTES
                             && word.start <= word.end
+                            && word.end <= crate::dosi::MAX_LISTEN_TIME
                     });
                 if !fits {
                     return Err(Error::Invalid(
@@ -4101,6 +4114,9 @@ pub(crate) mod tests {
             json!({"type":"dosi.instructions.read","requestId":ID}),
             json!({"type":"dosi.instructions.write","requestId":ID,"text":"# Dosi\n\nBe brief."}),
             json!({"type":"dosi.history","requestId":ID,"before":ID}),
+            json!({"type":"dosi.listen.start","requestId":ID,"source":"Zoom","utcOffsetMinutes":120,"notes":true}),
+            json!({"type":"dosi.listen.heard","requestId":ID,"call":ID,"side":"others","words":[{"text":" Hello.","start":0,"end":400,"speaker":0}],"until":400}),
+            json!({"type":"dosi.listen.stop","requestId":ID,"call":ID}),
             json!({"type":"session.focus","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
             json!({"type":"session.blur","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
             json!({"type":"chat.send","requestId":ID,"pipe":ID,"messageId":ID,"text":"What is on it?","pictures":[DIRECTORY]}),

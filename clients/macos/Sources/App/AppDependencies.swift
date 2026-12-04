@@ -150,6 +150,10 @@ final class AppDependencies {
         projects.isFront = { [weak self] in self?.atWorkbench == true }
         approvals.notify = { [weak self] message in self?.errorMessage = message }
         listener.failed = { [weak self] message in self?.errorMessage = message }
+        listener.started = { [weak self] in
+            guard let self else { return }
+            workbench.showDosiCanvas(on: dosi.canvases.first { $0.kind == .local }?.hostDeviceId)
+        }
     }
 
     func start() {
@@ -270,6 +274,7 @@ final class AppDependencies {
         typeAhead.drop()
         approvals.reset()
         notes.release()
+        listener.drop()
         commandSink.cancelPending()
         commandSink.transport = nil
         otherLaunchers.removeAll()

@@ -15027,109 +15027,11 @@
         }
       }
     },
-    "Kodosi hears no sound from %@. Allow Kodosi in System Settings › Privacy & Security › Screen & System Audio Recording." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi hört keinen Ton von %@. Erlaube Kodosi in Systemeinstellungen › Datenschutz & Sicherheit › Aufnahme von Bildschirm & Systemaudio."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Kodosi δεν ακούει ήχο από το %@. Επιτρέψτε το Kodosi στις Ρυθμίσεις συστήματος › Απόρρητο και ασφάλεια › Εγγραφή οθόνης και ήχου συστήματος."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi no oye ningún sonido de %@. Permite Kodosi en Ajustes del Sistema › Privacidad y seguridad › Grabación de pantalla y del audio del sistema."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi n’entend aucun son de %@. Autorisez Kodosi dans Réglages Système › Confidentialité et sécurité › Enregistrement de l’écran et des sons du système."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi non sente alcun audio da %@. Consenti Kodosi in Impostazioni di Sistema › Privacy e sicurezza › Registrazione schermo e audio di sistema."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi には %@ の音が聞こえません。システム設定 › プライバシーとセキュリティ › 画面収録とシステムオーディオ録音 で Kodosi を許可してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi가 %@의 소리를 듣지 못합니다. 시스템 설정 › 개인정보 보호 및 보안 › 화면 및 시스템 오디오 녹음에서 Kodosi를 허용하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 听不到 %@ 的声音。请在“系统设置” › “隐私与安全性” › “录屏与系统录音”中允许 Kodosi。"
-          }
-        }
-      }
+    "Kodosi hears no sound from %@ yet. If people speak, allow Kodosi in System Settings › Privacy & Security › Screen & System Audio Recording › System Audio Recording Only." : {
+
     },
-    "Kodosi hears no sound. Allow Kodosi in System Settings › Privacy & Security › Screen & System Audio Recording." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi hört keinen Ton. Erlaube Kodosi in Systemeinstellungen › Datenschutz & Sicherheit › Aufnahme von Bildschirm & Systemaudio."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Kodosi δεν ακούει ήχο. Επιτρέψτε το Kodosi στις Ρυθμίσεις συστήματος › Απόρρητο και ασφάλεια › Εγγραφή οθόνης και ήχου συστήματος."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi no oye ningún sonido. Permite Kodosi en Ajustes del Sistema › Privacidad y seguridad › Grabación de pantalla y del audio del sistema."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi n’entend aucun son. Autorisez Kodosi dans Réglages Système › Confidentialité et sécurité › Enregistrement de l’écran et des sons du système."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi non sente alcun audio. Consenti Kodosi in Impostazioni di Sistema › Privacy e sicurezza › Registrazione schermo e audio di sistema."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi には音が聞こえません。システム設定 › プライバシーとセキュリティ › 画面収録とシステムオーディオ録音 で Kodosi を許可してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi가 소리를 듣지 못합니다. 시스템 설정 › 개인정보 보호 및 보안 › 화면 및 시스템 오디오 녹음에서 Kodosi를 허용하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 听不到声音。请在“系统设置” › “隐私与安全性” › “录屏与系统录音”中允许 Kodosi。"
-          }
-        }
-      }
+    "Kodosi hears no sound yet. If people speak, allow Kodosi in System Settings › Privacy & Security › Screen & System Audio Recording › System Audio Recording Only." : {
+
     },
     "Kodosi installs updates while nobody is using it." : {
       "localizations" : {
@@ -31569,57 +31471,8 @@
         }
       }
     },
-    "The first start downloads the speech models (0.8 GB)." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Beim ersten Start werden die Sprachmodelle geladen (0,8 GB)."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Η πρώτη έναρξη κατεβάζει τα μοντέλα ομιλίας (0,8 GB)."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El primer inicio descarga los modelos de voz (0,8 GB)."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le premier démarrage télécharge les modèles vocaux (0,8 Go)."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il primo avvio scarica i modelli vocali (0,8 GB)."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最初の開始時に音声モデル（0.8 GB）をダウンロードします。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "처음 시작할 때 음성 모델(0.8GB)을 다운로드합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "首次开始时会下载语音模型（0.8 GB）。"
-          }
-        }
-      }
+    "The first start downloads the speech models (%@)." : {
+
     },
     "The list shows the first 1,000 conversations. Choose a folder to narrow it." : {
       "localizations" : {
@@ -35572,6 +35425,9 @@
           }
         }
       }
+    },
+    "macOS gave Kodosi no sound of the call. Try again, or choose All sound of this Mac." : {
+
     },
     "on all your computers" : {
       "localizations" : {

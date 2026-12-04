@@ -52,6 +52,8 @@ pub const MAX_MEMORY_LINE_BYTES: usize = 2048;
 pub const MAX_LISTEN_SOURCE_BYTES: usize = 200;
 pub const MAX_LISTEN_WORDS: usize = 400;
 pub const MAX_LISTEN_WORD_BYTES: usize = 400;
+/// A day, in milliseconds: no call lasts as long.
+pub const MAX_LISTEN_TIME: u32 = 24 * 60 * 60 * 1000;
 pub const TOKEN_VARIABLE: &str = "KODOSI_DOSI_TOKEN";
 
 pub const AGENTS: [Agent; 2] = [Agent::Claude, Agent::Codex];

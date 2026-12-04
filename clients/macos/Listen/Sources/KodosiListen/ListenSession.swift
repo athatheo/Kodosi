@@ -33,25 +33,35 @@ public final class ListenSession {
         _ source: ListenSource, language: Locale.Language, models: ListenModels,
         events: @escaping @Sendable (ListenEvent) -> Void,
     ) async throws -> ListenSession {
-        let you = try await recognizer(language: language, models: models)
-        let others = try await recognizer(language: language, models: models)
-        let speakers = Speakers(models: models.speakers, config: ListenModels.speakersConfig)
-        let (youSound, youFeed) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(600))
-        let (othersSound, othersFeed) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(600))
-        let origin = mach_absolute_time()
-        let microphone = Microphone(batcher: SoundBatcher(origin: origin) { youFeed.yield($0) })
-        let tap = try CallTap(source: source.kind, batcher: SoundBatcher(origin: origin) { othersFeed.yield($0) })
+        var made: [any Recognizer] = []
         do {
-            try microphone.start { error in events(.ended(error)) }
+            let you = try await recognizer(language: language, models: models)
+            made.append(you)
+            let others = try await recognizer(language: language, models: models)
+            made.append(others)
+            let speakers = Speakers(models: models.speakers, config: ListenModels.speakersConfig)
+            let (youSound, youFeed) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(buffered))
+            let (othersSound, othersFeed) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(buffered))
+            let origin = mach_absolute_time()
+            let microphone = Microphone(batcher: SoundBatcher(origin: origin) { youFeed.yield($0) })
+            let tap = try CallTap(source: source.kind, batcher: SoundBatcher(origin: origin) { othersFeed.yield($0) })
+            do {
+                try microphone.start { error in events(.ended(error)) }
+            } catch {
+                tap.stop()
+                throw error
+            }
+            let sides = [
+                Task.detached { await SideListener(side: .you, recognizer: you, speakers: nil, events: events).run(youSound) },
+                Task.detached { await SideListener(side: .others, recognizer: others, speakers: speakers, events: events).run(othersSound) },
+            ]
+            return ListenSession(microphone: microphone, tap: tap, feeds: [youFeed, othersFeed], sides: sides, events: events)
         } catch {
-            tap.stop()
+            for recognizer in made {
+                _ = try? await recognizer.finish()
+            }
             throw error
         }
-        let sides = [
-            Task.detached { await SideListener(side: .you, recognizer: you, speakers: nil, events: events).run(youSound) },
-            Task.detached { await SideListener(side: .others, recognizer: others, speakers: speakers, events: events).run(othersSound) },
-        ]
-        return ListenSession(microphone: microphone, tap: tap, feeds: [youFeed, othersFeed], sides: sides, events: events)
     }
 
     /// Gives the words of the last sound, then ends.
@@ -71,7 +81,7 @@ public final class ListenSession {
 
     private static func recognizer(language: Locale.Language, models: ListenModels) async throws -> any Recognizer {
         if let words = models.words, ListenLanguage.usesParakeet(language) {
-            return try await ParakeetRecognizer(models: words, language: nil)
+            return try await ParakeetRecognizer(models: words)
         }
         return try await AppleRecognizer(language: language)
     }
@@ -79,6 +89,9 @@ public final class ListenSession {
 
 private let silentFor = 15.0
 private let quietTell = 1.0
+/// Ten minutes of sound in pieces of a tenth of a second: a side's time counts the sound that it
+/// got, so it keeps every piece unless its recognizer stops working.
+private let buffered = 6000
 
 /// Turns the sound of one side into words with times, and tells them as `ListenEvent.heard`.
 struct SideListener {

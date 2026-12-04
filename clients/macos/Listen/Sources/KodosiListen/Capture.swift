@@ -34,7 +34,9 @@ final class CallTap: @unchecked Sendable {
         guard var stream: AudioStreamBasicDescription = AudioObject.value(tap, kAudioTapPropertyFormat),
               let format = AVAudioFormat(streamDescription: &stream)
         else { throw ListenFailure.noSound(kAudioHardwareUnspecifiedError) }
-        var aggregate: [String: Any] = [
+        // The device holds only the tap. An output device in it would add its own input, such as a
+        // headset's microphone, to the buffers, and would bind the tap to that device.
+        let aggregate: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Kodosi",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceIsPrivateKey: true,
@@ -42,10 +44,6 @@ final class CallTap: @unchecked Sendable {
             kAudioAggregateDeviceTapAutoStartKey: true,
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: description.uuid.uuidString]],
         ]
-        if let output = AudioObject.defaultOutputUID() {
-            aggregate[kAudioAggregateDeviceMainSubDeviceKey] = output
-            aggregate[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: output]]
-        }
         try check(AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &device))
         try check(AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { _, input, time, _, _ in
             guard let buffer = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: input, deallocator: nil) else { return }
@@ -58,8 +56,8 @@ final class CallTap: @unchecked Sendable {
         }
     }
 
-    /// An app can start a new program for its sound during a call, as a browser does. The timer
-    /// does not keep the tap, so the tap never ends on the timer's queue.
+    /// An app can start a new program for its sound during a call, as a browser does, and its old
+    /// one can end. The timer does not keep the tap, so the tap never ends on the timer's queue.
     private static func follow(
         _ bundleID: String, tap: AudioObjectID, description: CATapDescription, on queue: DispatchQueue,
     ) -> any DispatchSourceTimer {
@@ -68,8 +66,8 @@ final class CallTap: @unchecked Sendable {
         timer.schedule(deadline: .now() + 3, repeating: 3)
         timer.setEventHandler {
             let now = Set(AudioProcess.objects(of: bundleID))
-            guard !now.isSubset(of: processes) else { return }
-            processes.formUnion(now)
+            guard now != processes else { return }
+            processes = now
             description.processes = Array(processes)
             var address = AudioObject.address(kAudioTapPropertyDescription)
             var changed = Unmanaged.passUnretained(description).toOpaque()
@@ -117,6 +115,7 @@ final class Microphone {
     private let engine = AVAudioEngine()
     private let batcher: SoundBatcher
     private var observer: any NSObjectProtocol?
+    private var stopped = false
 
     init(batcher: SoundBatcher) {
         self.batcher = batcher
@@ -130,7 +129,7 @@ final class Microphone {
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main,
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, !self.stopped else { return }
                 do {
                     self.engine.stop()
                     self.engine.inputNode.removeTap(onBus: 0)
@@ -154,6 +153,7 @@ final class Microphone {
     }
 
     func stop() {
+        stopped = true
         if let observer {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -173,12 +173,5 @@ extension AudioObject {
             AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<pid_t>.size), &pid, &size, &object,
         )
         return status == noErr && object != kAudioObjectUnknown ? object : nil
-    }
-
-    static func defaultOutputUID() -> String? {
-        guard let device: AudioDeviceID = value(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultSystemOutputDevice),
-              let uid: CFString = value(device, kAudioDevicePropertyDeviceUID)
-        else { return nil }
-        return uid as String
     }
 }

@@ -1,6 +1,5 @@
 use std::{
     collections::VecDeque,
-    fmt::Write as _,
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
@@ -14,9 +13,11 @@ use super::{DosiListen, ListenSide, ListenWord};
 use crate::text::language;
 
 const FOLDER: &str = "calls";
-const MOST_BYTES: u64 = 8 * 1024 * 1024;
+/// Dosi's canvas shows the transcript only while it is no larger.
+const MOST_BYTES: u64 = crate::canvas::MOST_PAGE_SOURCE;
 const PAUSE: u32 = 1_500;
 const LONG_LINE: usize = 600;
+const LONGEST_LINE: usize = 1_200;
 const STALLED: u32 = 20_000;
 const ECHO_NEAR: u32 = 700;
 const ECHO_PIECE: usize = 3;
@@ -171,7 +172,7 @@ impl Transcript {
             });
             open.length += word.text.len();
             open.words.push(word);
-            if open.length >= LONG_LINE && ends_sentence {
+            if open.length >= LONGEST_LINE || (open.length >= LONG_LINE && ends_sentence) {
                 heard.close();
             }
         }
@@ -383,6 +384,8 @@ pub(crate) struct Listening {
     transcript: Transcript,
     lines: usize,
     bytes: u64,
+    /// A line did not fit into the transcript.
+    full: bool,
     notes: bool,
     /// The connection of the app that hears the call: no words come after it closes.
     app: CancellationToken,
@@ -419,23 +422,6 @@ impl Listening {
             .chars()
             .filter(|character| !matches!(character, '/' | ':' | '\\') && !character.is_control())
             .collect();
-        let calls = folder.join(FOLDER);
-        fs::create_dir_all(&calls)?;
-        let (mut file, name) = (1..=99)
-            .find_map(|copy| {
-                let name = if copy == 1 {
-                    format!("{stem}.md")
-                } else {
-                    format!("{stem} {copy}.md")
-                };
-                let file = fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(calls.join(&name))
-                    .ok()?;
-                Some((file, name))
-            })
-            .ok_or_else(|| io::Error::other("the folder of calls has no free name"))?;
         let clock = format!("{:02}:{:02}", at.hour(), at.minute());
         let head = format!(
             "# {}\n\n{}\n\n",
@@ -446,7 +432,24 @@ impl Listening {
             )
             .in_language(language()),
         );
-        file.write_all(head.as_bytes())?;
+        let calls = folder.join(FOLDER);
+        let mut free = None;
+        for copy in 1..=99 {
+            let name = if copy == 1 {
+                format!("{stem}.md")
+            } else {
+                format!("{stem} {copy}.md")
+            };
+            match kodosi_os::fs::write_private_new(&calls.join(&name), head.as_bytes()) {
+                Ok(()) => {
+                    free = Some(name);
+                    break;
+                }
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+        }
+        let name = free.ok_or_else(|| io::Error::other("the folder of calls has no free name"))?;
         let path = calls.join(&name);
         Ok(Self {
             call: Uuid::now_v7(),
@@ -458,6 +461,7 @@ impl Listening {
             transcript: Transcript::default(),
             lines: 0,
             bytes: head.len() as u64,
+            full: false,
             notes,
             app,
         })
@@ -485,9 +489,8 @@ impl Listening {
         self.app.is_cancelled()
     }
 
-    /// Tells whether the call has run for as long as a call may.
     pub(crate) const fn is_over(&self, now: i64) -> bool {
-        now.saturating_sub(self.since) >= LONGEST || self.bytes >= MOST_BYTES
+        now.saturating_sub(self.since) >= LONGEST || self.full
     }
 
     pub(crate) fn hear(
@@ -519,10 +522,8 @@ impl Listening {
     }
 
     fn write(&mut self, lines: &[Line]) -> io::Result<()> {
-        if lines.is_empty() || self.bytes >= MOST_BYTES {
-            return Ok(());
-        }
         let mut text = String::new();
+        let mut written = 0;
         for line in lines {
             let voice = match line.voice {
                 Voice::You => text!("You"),
@@ -536,18 +537,26 @@ impl Listening {
                 self.offset,
             );
             let clock = format!("{:02}:{:02}:{:02}", at.hour(), at.minute(), at.second());
-            let _ = write!(
-                text,
+            let entry = format!(
                 "**{clock} {}:** {}\n\n",
                 voice.in_language(language()),
                 line.text
             );
+            if self.bytes + (text.len() + entry.len()) as u64 > MOST_BYTES {
+                self.full = true;
+                break;
+            }
+            text.push_str(&entry);
+            written += 1;
+        }
+        if text.is_empty() {
+            return Ok(());
         }
         fs::OpenOptions::new()
             .append(true)
             .open(&self.path)?
             .write_all(text.as_bytes())?;
-        self.lines += lines.len();
+        self.lines += written;
         self.bytes += text.len() as u64;
         Ok(())
     }
@@ -670,6 +679,15 @@ mod tests {
                 "4500 You: Good, I agree with that.",
             ]
         );
+    }
+
+    #[test]
+    fn speech_with_no_end_of_a_sentence_still_comes_in_lines() {
+        let mut transcript = Transcript::default();
+        let said = vec!["and so on"; 200].join(" ");
+        let lines = transcript.hear(ListenSide::Others, words(&said, 0, Some(0)), 180_000);
+        let lines = [lines, transcript.hear(ListenSide::You, Vec::new(), 180_000)].concat();
+        assert!(!lines.is_empty());
     }
 
     #[test]

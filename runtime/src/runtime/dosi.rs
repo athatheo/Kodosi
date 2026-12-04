@@ -191,7 +191,7 @@ impl Runtime {
         self.emit(answer);
     }
 
-    /// The call belongs to the app's connection `app`, which alone hears it.
+    /// The call ends at the latest when the app's connection `app` closes.
     #[cfg(feature = "host")]
     pub(super) fn dosi_listen(&mut self, command: &Command, app: CancellationToken) -> Result<()> {
         let Command::DosiListenStart {
@@ -207,6 +207,7 @@ impl Runtime {
         let listen = self
             .dosi
             .listen(source, *utc_offset_minutes, *notes, app, &mut out)?;
+        self.keep_dosi_canvas();
         self.show_on_dosis_canvas(std::path::Path::new(&listen.file));
         self.dosi_answer(command, out, Some(json!({"listen":listen})));
         Ok(())

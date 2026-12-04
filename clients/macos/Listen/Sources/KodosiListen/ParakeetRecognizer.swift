@@ -6,13 +6,11 @@ actor ParakeetRecognizer: Recognizer {
     private static let shortest = 16000
 
     private let manager: AsrManager
-    private let language: Language?
     private var utterances = Utterances()
 
-    init(models: AsrModels, language: Language?) async throws {
+    init(models: AsrModels) async throws {
         manager = AsrManager(config: .default)
         try await manager.loadModels(models)
-        self.language = language
     }
 
     func hear(_ samples: [Float]) async throws -> Recognized {
@@ -39,7 +37,7 @@ actor ParakeetRecognizer: Recognizer {
             samples.append(contentsOf: [Float](repeating: 0, count: Self.shortest - samples.count))
         }
         var state = await TdtDecoderState.make(decoderLayers: manager.decoderLayerCount)
-        let result = try await manager.transcribe(samples, decoderState: &state, language: language)
+        let result = try await manager.transcribe(samples, decoderState: &state)
         let start = Double(utterance.start) / sampleRate
         return buildWordTimings(from: result.tokenTimings ?? []).map { word in
             ListenWord(text: " " + word.word, start: start + word.startTime, end: start + word.endTime)

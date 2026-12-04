@@ -106,9 +106,9 @@ the device.
 On a Mac, Dosi also listens to a call when you ask it to. You pick the app of the call, or all the
 sound of the Mac, and confirm that everyone in the call knows; Dosi cannot start it by itself. Dosi
 writes down what you say and what the other people say, with a number for each of their voices, and
-the transcript grows on Dosi's canvas during the call. When you stop, Dosi writes the notes and the
-tasks of the call from it. The sound turns into text on the Mac and is not kept. Listen is on the
-Mac only.
+the transcript grows on Dosi's canvas during the call. When you stop, Dosi writes the notes of the
+call from it, with its decisions and what is to do. The sound turns into text on the Mac and is not
+kept. Listen is on the Mac only.
 
 ### Mobile access
 The iOS and Android apps let you watch, answer, and control sessions running on your computers,
