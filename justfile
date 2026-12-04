@@ -39,13 +39,9 @@ turn +recipes:
 turn-lane lane +recipes:
     @python3 scripts/worktree.py turn --lane {{ lane }} just {{ recipes }}
 
-# Run the checks for touched subsystems (--all-platforms, --list, --no-cache, --verbose, --only).
+# Run checks for touched subsystems in parallel (--list, --verbose, --fail-fast, --only).
 check *arguments:
     @python3 scripts/check.py {{ arguments }}
-
-# Auto-format and sync contracts/strings for the files this branch changed.
-fix:
-    @python3 scripts/fix.py
 
 [private]
 rust-tool-check tool version:
@@ -77,7 +73,6 @@ ghostty-notices-check:
 # Build the development CLI in runtime/target/debug.
 [group('rust')]
 rust-cli-build: conpty-install
-    @python3 scripts/worktree.py seed-target runtime
     cargo build --manifest-path runtime/Cargo.toml --locked --bin kodosi
 
 # Build Kodosi Browser for development into .tools/kodosi-browser; point KODOSI_BROWSER_ENGINE to it.
@@ -95,16 +90,14 @@ agent-browser-build:
 rust-format-check:
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path runtime/Cargo.toml --all -- --check; else cargo fmt --manifest-path runtime/Cargo.toml --all; fi
 
-# Lint the full Rust workspace build with Clippy (lib & bins; -- -D warnings enforces warning-free code without thrashing build-script fingerprints).
+# Lint the full Rust workspace build with Clippy.
 [group('rust')]
 rust-lint:
-    @python3 scripts/worktree.py seed-target runtime
     cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins -- -D warnings
 
-# Lint the viewer library with Clippy (triggered by `just check` when host/talk feature gates change, and always run in CI).
+# Lint the viewer library with Clippy.
 [group('rust')]
 rust-viewer-lint:
-    @python3 scripts/worktree.py seed-target runtime
     cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings
 
 # Check Rust dependency licenses and sources with cargo-deny.
@@ -162,7 +155,6 @@ conpty-install:
 # Run the Rust tests of the full build.
 [group('rust')]
 rust-test: conpty-install
-    @python3 scripts/worktree.py seed-target runtime
     cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests --no-fail-fast
 
 # Lint and run the tests of the viewer build; pull requests run them, and `just check` only after a change to the talk with Dosi.
@@ -181,7 +173,6 @@ rust-viewer-test-steps: rust-viewer-lint
 # Generate protocol/desktop-runtime.json from Rust definitions (verified by tests).
 [group('protocol')]
 protocol-gen:
-    @python3 scripts/worktree.py seed-target runtime
     cargo run --manifest-path runtime/Cargo.toml --locked --bin protocol-gen
 
 # Run Rust formatting, Clippy, and tests.
@@ -194,7 +185,6 @@ documents-check: documents-check-steps
 
 [private]
 documents-check-steps: bun-install
-    @python3 scripts/worktree.py seed-target documents
     cd documents/views && bun ci && bun run build && if [ -n "${CI:-}" ]; then bun run format:check; else bun run format; fi && bun run test
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path documents/Cargo.toml --all -- --check; else cargo fmt --manifest-path documents/Cargo.toml --all; fi
     cargo clippy --manifest-path documents/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
@@ -206,19 +196,17 @@ notes-check: notes-check-steps
 
 [private]
 notes-check-steps: bun-install
-    @python3 scripts/worktree.py seed-target notes
     cd notes/views && bun ci && bun run build && if [ -n "${CI:-}" ]; then bun run format:check; else bun run format; fi && bun run test
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path notes/Cargo.toml --all -- --check; else cargo fmt --manifest-path notes/Cargo.toml --all; fi
     cargo clippy --manifest-path notes/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
     cargo test --manifest-path notes/Cargo.toml --locked --workspace --tests --no-fail-fast
 
-# Build the views, then lint the documents app, which has its own workspace and Cargo.lock.
+# Build the views, then lint the documents app.
 [group('rust')]
 documents-app-check: documents-app-check-steps
 
 [private]
 documents-app-check-steps: bun-install
-    @python3 scripts/worktree.py seed-target documents/app
     cd documents/views && bun ci && bun run build
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path documents/app/Cargo.toml --all -- --check; else cargo fmt --manifest-path documents/app/Cargo.toml --all; fi
     cargo clippy --manifest-path documents/app/Cargo.toml --locked --bins -- {{ test_lints }}
@@ -237,31 +225,28 @@ browser-check: browser-check-steps
 
 [private]
 browser-check-steps:
-    @python3 scripts/worktree.py seed-target browser/crate
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path browser/crate/Cargo.toml --all -- --check; else cargo fmt --manifest-path browser/crate/Cargo.toml --all; fi
     cargo clippy --manifest-path browser/crate/Cargo.toml --locked --lib --bins -- {{ test_lints }}
     cargo clippy --manifest-path browser/crate/Cargo.toml --locked --no-default-features --lib -- {{ test_lints }}
     cargo test --manifest-path browser/crate/Cargo.toml --locked --tests --no-fail-fast
     python3 browser/build/build-engine.py --check
 
-# Lint and test the stream crates: the viewer protocol, flow control and encoders.
+# Lint and test the stream crates.
 [group('rust')]
 stream-check: stream-check-steps
 
 [private]
 stream-check-steps:
-    @python3 scripts/worktree.py seed-target stream
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path stream/Cargo.toml --all -- --check; else cargo fmt --manifest-path stream/Cargo.toml --all; fi
     cargo clippy --manifest-path stream/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
     cargo test --manifest-path stream/Cargo.toml --locked --workspace --tests --no-fail-fast
 
-# Lint and test the screen crates: the host side of screen sharing and the "Kodosi Screen" helper.
+# Lint and test the screen crates.
 [group('rust')]
 screen-check: screen-check-steps
 
 [private]
 screen-check-steps:
-    @python3 scripts/worktree.py seed-target screen
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path screen/Cargo.toml --all -- --check; else cargo fmt --manifest-path screen/Cargo.toml --all; fi
     cargo clippy --manifest-path screen/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
     cargo test --manifest-path screen/Cargo.toml --locked --workspace --tests --no-fail-fast
@@ -366,10 +351,9 @@ ios-device-build: (turn-lane "ios" "--justfile clients/ios/justfile device-build
 ios-rust-targets-install:
     rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 
-# Lint the viewer runtime for iOS devices (simulator is built by ios-check).
+# Lint the viewer runtime for iOS devices.
 [group('ios')]
 ios-rust-lint:
-    @python3 scripts/worktree.py seed-target runtime aarch64-apple-ios
     cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib --target aarch64-apple-ios -- -D warnings
 
 # Install the Rust target for Android devices and cargo-ndk in .tools/rust.

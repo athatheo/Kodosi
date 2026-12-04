@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
-
-# Xcode runs scripts that import this module with its own Python 3.9.
+# Xcode runs scripts that import this module with Python 3.9.
 from __future__ import annotations
 
 import contextlib
 import errno
-import glob
-import json
 import os
-import re
 import shutil
 import signal
 import subprocess
@@ -24,32 +20,25 @@ TURN = "KODOSI_CHECK_TURN"
 def shared_root(root: Path) -> Path:
     resolved = root.resolve()
     try:
-        result = subprocess.run(
+        out = subprocess.run(
             ["git", "-C", str(resolved), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return resolved
-    common = Path(result.stdout.strip())
-    if common.name == ".git" and common.parent.is_dir():
-        return common.parent
-    return resolved
+    common = Path(out)
+    return common.parent if common.name == ".git" and common.parent.is_dir() else resolved
 
 
 def _lock_handle(handle: IO[bytes], *, shared: bool = False) -> bool:
     try:
         if sys.platform == "win32":
             import msvcrt
-
             handle.seek(0)
             msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             import fcntl
-
-            mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
-            fcntl.flock(handle.fileno(), mode | fcntl.LOCK_NB)
+            fcntl.flock(handle.fileno(), (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
     except OSError as error:
         if error.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES):
             return False
@@ -60,12 +49,10 @@ def _lock_handle(handle: IO[bytes], *, shared: bool = False) -> bool:
 def _unlock_handle(handle: IO[bytes]) -> None:
     if sys.platform == "win32":
         import msvcrt
-
         handle.seek(0)
         msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
     else:
         import fcntl
-
         fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
@@ -112,8 +99,7 @@ def _descendant_pids(root_pids: Iterable[int]) -> list[int]:
     stack = list(root_pids)
     seen = set(stack)
     while stack:
-        pid = stack.pop()
-        for child in children.get(pid, ()):
+        for child in children.get(stack.pop(), ()):
             if child not in seen:
                 seen.add(child)
                 ordered.append(child)
@@ -132,6 +118,14 @@ def _pid_alive(pid: int) -> bool:
         return True
 
 
+def _kill_pids(pids: Iterable[int], sig: int) -> None:
+    for pid in pids:
+        try:
+            os.kill(pid, sig)
+        except OSError:
+            pass
+
+
 class _Terminated(BaseException):
     def __init__(self, signum: int) -> None:
         super().__init__(signum)
@@ -139,85 +133,55 @@ class _Terminated(BaseException):
 
 
 def terminate_tree(procs: Iterable[subprocess.Popen[Any]], *, timeout: float = 2.0) -> None:
-    """Terminate child processes and all descendants (deepest first) before returning."""
-    active = [proc for proc in procs if proc.returncode is None]
+    active = [p for p in procs if p.returncode is None]
     if not active:
         return
     if sys.platform == "win32":
-        for proc in active:
-            try:
-                proc.terminate()
-            except OSError:
-                pass
+        for p in active:
+            p.terminate()
         deadline = time.monotonic() + timeout
-        for proc in active:
+        for p in active:
             try:
-                proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+                p.wait(timeout=max(0.0, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
-                try:
-                    proc.kill()
-                except OSError:
-                    pass
+                p.kill()
         return
 
-    # Terminate deepest descendants before direct children so lane locks stay held until builds stop.
-    descendants = _descendant_pids(proc.pid for proc in active)
-    for pid in descendants:
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except OSError:
-            pass
-    for proc in active:
-        try:
-            os.kill(proc.pid, signal.SIGTERM)
-        except OSError:
-            pass
-
+    descendants = _descendant_pids(p.pid for p in active)
+    _kill_pids(descendants, signal.SIGTERM)
+    _kill_pids((p.pid for p in active), signal.SIGTERM)
     deadline = time.monotonic() + timeout
-    for proc in active:
+    for p in active:
         try:
-            proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+            p.wait(timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             pass
     while time.monotonic() < deadline and any(_pid_alive(pid) for pid in descendants):
         time.sleep(0.05)
-
-    for pid in _descendant_pids(proc.pid for proc in active) + descendants:
-        try:
-            os.kill(pid, signal.SIGKILL)
-        except OSError:
-            pass
-    for proc in active:
-        if proc.returncode is None:
+    _kill_pids(_descendant_pids(p.pid for p in active) + descendants, signal.SIGKILL)
+    for p in active:
+        if p.returncode is None:
+            _kill_pids([p.pid], signal.SIGKILL)
             try:
-                os.kill(proc.pid, signal.SIGKILL)
-                proc.wait(timeout=1.0)
-            except (OSError, subprocess.TimeoutExpired):
+                p.wait(timeout=1.0)
+            except subprocess.TimeoutExpired:
                 pass
 
 
 def _run_forwarded(command: list[str], env: dict[str, str] | None = None) -> int:
     proc = subprocess.Popen(command, env=env)
-    previous: dict[int, Any] = {}
-    signals = [signal.SIGINT, signal.SIGTERM]
-    if hasattr(signal, "SIGHUP"):
-        signals.append(signal.SIGHUP)
-
-    def handle(signum: int, _frame: object) -> None:
-        raise _Terminated(signum)
-
-    for sig in signals:
-        previous[sig] = signal.signal(sig, handle)
+    sigs = [signal.SIGINT, signal.SIGTERM] + ([signal.SIGHUP] if hasattr(signal, "SIGHUP") else [])
+    prev = {s: signal.signal(s, lambda signum, _f: (_ for _ in ()).throw(_Terminated(signum))) for s in sigs}
     try:
         return proc.wait()
     except _Terminated as exc:
-        for sig in signals:
-            signal.signal(sig, signal.SIG_IGN)
+        for s in sigs:
+            signal.signal(s, signal.SIG_IGN)
         terminate_tree([proc])
         return 128 + exc.signum
     finally:
-        for sig, prev in previous.items():
-            signal.signal(sig, prev)
+        for s, handler in prev.items():
+            signal.signal(s, handler)
 
 
 def take_turn(command: list[str], lane: str = "turn") -> int:
@@ -226,296 +190,66 @@ def take_turn(command: list[str], lane: str = "turn") -> int:
     tools = shared_root(Path(__file__).resolve().parents[1]) / ".tools"
     lock_name = "check.turn" if lane == "turn" else f"check.{lane}.turn"
     holder = tools / f"{lock_name}.holder"
-
-    def waiting() -> None:
-        running = holder.read_text(encoding="utf-8").strip() if holder.is_file() else "another check"
-        print(f"[*] Waiting for {lane} lane. Running now: {running}", file=sys.stderr, flush=True)
-
-    with file_lock(tools / lock_name, waiting):
-        holder.write_text(f"{' '.join(command)} in {Path.cwd()} (process {os.getpid()})\n", encoding="utf-8")
+    with file_lock(tools / lock_name, lambda: print(f"[*] Waiting for {lane} lane...", file=sys.stderr, flush=True)):
+        holder.write_text(f"{' '.join(command)} in {Path.cwd()} (pid {os.getpid()})\n", encoding="utf-8")
         return _run_forwarded(command, env={**os.environ, TURN: lane})
 
 
 def clone_or_copy(source: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name(f".{destination.name}.tmp.{os.getpid()}")
+    tmp = destination.with_name(f".{destination.name}.tmp.{os.getpid()}")
     try:
-        if sys.platform == "darwin":
-            cloned = subprocess.run(
-                ["/bin/cp", "-c", str(source), str(temporary)],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            )
-            if cloned.returncode == 0:
-                os.replace(temporary, destination)
-                return
-        shutil.copy2(source, temporary)
-        os.replace(temporary, destination)
+        if sys.platform == "darwin" and subprocess.run(
+            ["/bin/cp", "-c", str(source), str(tmp)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
+        ).returncode == 0:
+            os.replace(tmp, destination)
+            return
+        shutil.copy2(source, tmp)
+        os.replace(tmp, destination)
     finally:
-        if temporary.exists():
-            temporary.unlink()
-
-
-def _parse_manifest_names_and_refs(manifest: Path) -> tuple[str | None, list[Path]]:
-    """Python 3.9-compatible Cargo.toml scanner returning (package_name, referenced_dirs)."""
-    text = manifest.read_text(encoding="utf-8", errors="replace")
-    pkg_name: str | None = None
-    refs: list[Path] = []
-    folder = manifest.parent
-
-    # Package name inside [package] section
-    pkg_match = re.search(r"(?m)^\[package\]\s*(.*?)(?=^\[|\Z)", text, re.S)
-    if pkg_match:
-        name_match = re.search(r'(?m)^\s*name\s*=\s*"([^"]+)"', pkg_match.group(1))
-        if name_match:
-            pkg_name = name_match.group(1)
-
-    # Workspace members (with glob support like "crates/*")
-    ws_match = re.search(r"(?m)^\[workspace\]\s*(.*?)(?=^\[|\Z)", text, re.S)
-    if ws_match:
-        members_match = re.search(r"members\s*=\s*\[(.*?)\]", ws_match.group(1), re.S)
-        if members_match:
-            for raw in re.findall(r'"([^"]+)"', members_match.group(1)):
-                if any(ch in raw for ch in "*?["):
-                    for expanded in glob.glob(str(folder / raw)):
-                        refs.append(Path(expanded).resolve())
-                else:
-                    refs.append((folder / raw).resolve())
-
-    # Local path dependencies anywhere in the manifest
-    for raw_path in re.findall(r'\bpath\s*=\s*"([^"]+)"', text):
-        candidate = (folder / raw_path).resolve()
-        if (candidate / "Cargo.toml").is_file():
-            refs.append(candidate)
-
-    return pkg_name, refs
-
-
-def _local_package_names(workspace_dir: Path) -> set[str]:
-    """Return all workspace member and local path-dependency package names (hyphen & underscore forms).
-    Works under Python 3.9+ (Xcode) as well as Python 3.12+."""
-    names: set[str] = set()
-
-    # Fast authoritative path: cargo metadata when available
-    cargo = shutil.which("cargo") or str(Path.home() / ".cargo/bin/cargo")
-    manifest = workspace_dir / "Cargo.toml"
-    if manifest.is_file() and Path(cargo).is_file():
-        meta = subprocess.run(
-            [cargo, "metadata", "--manifest-path", str(manifest), "--format-version", "1", "--no-deps"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if meta.returncode == 0:
-            try:
-                data = json.loads(meta.stdout)
-                for pkg in data.get("packages", ()):
-                    name = pkg.get("name")
-                    if isinstance(name, str):
-                        names.add(name)
-                        names.add(name.replace("-", "_"))
-            except Exception:
-                pass
-
-    # Always also walk local path dependencies recursively (cargo metadata --no-deps omits external-workspace path deps)
-    visited: set[Path] = set()
-    queue = [workspace_dir.resolve()]
-    while queue:
-        folder = queue.pop()
-        if folder in visited:
-            continue
-        visited.add(folder)
-        m = folder / "Cargo.toml"
-        if not m.is_file():
-            continue
-        pkg, refs = _parse_manifest_names_and_refs(m)
-        if pkg:
-            names.add(pkg)
-            names.add(pkg.replace("-", "_"))
-        queue.extend(refs)
-    return names
-
-
-def _strip_local_artifacts(build_dir: Path, local_names: set[str]) -> bool:
-    """Strip workspace-member build dirs (Cargo 1.100 build/<pkg>/) and legacy .fingerprint/<pkg>-*.
-    Returns True only if verified clean (fail closed)."""
-    if not local_names:
-        return False
-
-    # Cargo 1.100 layout: <profile>/build/<pkg>/<hash>/{fingerprint,out}
-    for entry in list(build_dir.iterdir()):
-        if not entry.is_dir():
-            continue
-        if entry.name in local_names or entry.name.replace("-", "_") in local_names:
-            shutil.rmtree(entry, ignore_errors=True)
-
-    # Legacy Cargo layout: <profile>/.fingerprint/<pkg>-<hash>
-    fp_dir = build_dir.parent / ".fingerprint"
-    if fp_dir.is_dir():
-        for entry in list(fp_dir.iterdir()):
-            crate_prefix = entry.name.rsplit("-", 1)[0]
-            if crate_prefix in local_names or crate_prefix.replace("-", "_") in local_names:
-                shutil.rmtree(entry, ignore_errors=True)
-
-    # Fail closed: verify zero local crate directories remain
-    for entry in build_dir.iterdir():
-        if entry.is_dir() and (entry.name in local_names or entry.name.replace("-", "_") in local_names):
-            return False
-    return True
-
-
-def _candidate_sources(main: Path, repo: Path, workspace_rel: str, subdir: Path) -> list[Path]:
-    """Return candidate worktree target dirs ordered by most recently modified build dir."""
-    roots: list[Path] = [main]
-    listed = subprocess.run(
-        ["git", "-C", str(main), "worktree", "list", "--porcelain"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if listed.returncode == 0:
-        for line in listed.stdout.splitlines():
-            if line.startswith("worktree "):
-                wt = Path(line.removeprefix("worktree ")).resolve()
-                if wt != repo and wt not in roots and wt.is_dir():
-                    roots.append(wt)
-    candidates: list[tuple[float, Path]] = []
-    for root in roots:
-        target = root / workspace_rel / "target"
-        src_build = target / subdir
-        if src_build.is_dir():
-            try:
-                mtime = src_build.stat().st_mtime
-            except OSError:
-                continue
-            candidates.append((mtime, target))
-    candidates.sort(key=lambda item: item[0], reverse=True)
-    return [target for _, target in candidates]
-
-
-def _seed_subdir(main: Path, repo: Path, workspace_rel: str, subdir: Path, local_names: set[str]) -> None:
-    dst_target = repo / workspace_rel / "target"
-    dst_build = dst_target / subdir
-    if dst_build.is_dir():
-        return
-
-    for src_target in _candidate_sources(main, repo, workspace_rel, subdir):
-        src_build = src_target / subdir
-        # Acquire a non-blocking shared lock on Cargo's profile lockfile so we never clone mid-compile.
-        lock_file = src_build.parent / ".cargo-build-lock"
-        if not lock_file.exists():
-            lock_file = src_build.parent / ".cargo-lock"
-        with try_file_lock(lock_file, shared=True) as locked:
-            if not locked:
-                continue
-            dst_build.parent.mkdir(parents=True, exist_ok=True)
-            tmp = dst_build.with_name(f".build.seed.{os.getpid()}")
-            try:
-                cloned = subprocess.run(
-                    ["/bin/cp", "-c", "-R", str(src_build), str(tmp)],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    check=False,
-                )
-                if cloned.returncode != 0:
-                    continue
-                if not _strip_local_artifacts(tmp, local_names):
-                    continue
-                try:
-                    os.replace(tmp, dst_build)
-                    return
-                except OSError:
-                    # Another process in this worktree seeded first.
-                    return
-            finally:
-                if tmp.exists():
-                    shutil.rmtree(tmp, ignore_errors=True)
-
-
-def seed_target(workspace_rel: str, triple: str | None = None) -> None:
-    """Seed a fresh linked worktree's Cargo debug/build dir via APFS CoW clone (~1.8s),
-    stripping all local workspace/path-dep crate build dirs so only this worktree's code compiles.
-    Fails closed (cleans up and lets Cargo build cold) if stripping cannot be verified."""
-    if sys.platform != "darwin" or os.environ.get("GITHUB_ACTIONS"):
-        return
-    repo = Path(__file__).resolve().parents[1].resolve()
-    main = shared_root(repo)
-    if repo == main:
-        return
-
-    local_names = _local_package_names(repo / workspace_rel)
-    if not local_names:
-        return
-
-    # Always seed host debug/build (used for proc-macros and build scripts even on cross targets).
-    _seed_subdir(main, repo, workspace_rel, Path("debug/build"), local_names)
-    if triple:
-        _seed_subdir(main, repo, workspace_rel, Path(triple) / "debug/build", local_names)
+        tmp.unlink(missing_ok=True)
 
 
 def own_stack(stack: str, action: str) -> None:
-    """Guard shared fixed-port local Docker stacks (e.g. kodosi-local backend on :5180)
-    so a second worktree cannot silently overwrite or stop another worktree's running stack."""
     repo = Path(__file__).resolve().parents[1].resolve()
     tools = shared_root(repo) / ".tools"
-    owner_file = tools / f"stack.{stack}.owner"
-    lock_file = tools / f"stack.{stack}.lock"
+    owner = tools / f"stack.{stack}.owner"
 
-    def stack_running() -> bool:
-        if stack == "backend":
-            ps = subprocess.run(
-                ["docker", "compose", "-p", "kodosi-local", "ps", "-q"],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            return bool(ps.stdout.strip())
-        return False
+    def running() -> bool:
+        return stack == "backend" and bool(
+            subprocess.run(["docker", "compose", "-p", "kodosi-local", "ps", "-q"], capture_output=True, text=True, check=False).stdout.strip()
+        )
 
-    with file_lock(lock_file):
-        current = owner_file.read_text(encoding="utf-8").strip() if owner_file.is_file() else ""
-        owner_alive = bool(current) and Path(current).is_dir()
+    with file_lock(tools / f"stack.{stack}.lock"):
+        current = owner.read_text(encoding="utf-8").strip() if owner.is_file() else ""
+        other_alive = bool(current) and current != str(repo) and Path(current).is_dir() and running()
         if action == "claim":
-            if owner_alive and current != str(repo) and stack_running():
-                raise SystemExit(
-                    f"[!] Local {stack} stack is already running and owned by {current}.\n"
-                    f"    Stop it there first (just backend-docker-stop) or use a separate port."
-                )
-            owner_file.parent.mkdir(parents=True, exist_ok=True)
-            owner_file.write_text(f"{repo}\n", encoding="utf-8")
+            if other_alive:
+                raise SystemExit(f"Local {stack} stack is already owned by {current}.")
+            owner.write_text(f"{repo}\n", encoding="utf-8")
         elif action == "release":
-            if owner_alive and current != str(repo) and stack_running():
-                raise SystemExit(
-                    f"[!] Refusing to stop local {stack} stack owned by {current}."
-                )
-            owner_file.unlink(missing_ok=True)
+            if other_alive:
+                raise SystemExit(f"Refusing to stop {stack} stack owned by {current}.")
+            owner.unlink(missing_ok=True)
 
 
 def main() -> None:
-    if sys.argv[1:] == ["root"]:
+    args = sys.argv[1:]
+    if args == ["root"]:
         print(shared_root(Path(__file__).resolve().parents[1]).as_posix())
-        return
-    if len(sys.argv) in (3, 4) and sys.argv[1] == "seed-target":
-        seed_target(sys.argv[2], sys.argv[3] if len(sys.argv) == 4 else None)
-        return
-    if len(sys.argv) == 4 and sys.argv[1] == "own":
-        own_stack(sys.argv[2], sys.argv[3])
-        return
-    if len(sys.argv) > 2 and sys.argv[1] == "turn":
-        args = sys.argv[2:]
+    elif len(args) == 3 and args[0] == "own":
+        own_stack(args[1], args[2])
+    elif len(args) >= 2 and args[0] == "turn":
         lane = "turn"
-        if len(args) >= 3 and args[0] == "--lane":
-            lane = args[1]
-            args = args[2:]
-        sys.exit(take_turn(args, lane=lane))
-    if len(sys.argv) < 4 or sys.argv[1] != "lock":
-        raise SystemExit(
-            "usage: worktree.py root | seed-target <workspace> [triple] | own <stack> <claim|release> "
-            "| turn [--lane <name>] <command> ... | lock <lock-file> <command> ..."
-        )
-    with file_lock(Path(sys.argv[2])):
-        sys.exit(_run_forwarded(sys.argv[3:]))
+        rest = args[1:]
+        if len(rest) >= 3 and rest[0] == "--lane":
+            lane, rest = rest[1], rest[2:]
+        sys.exit(take_turn(rest, lane=lane))
+    elif len(args) >= 3 and args[0] == "lock":
+        with file_lock(Path(args[1])):
+            sys.exit(_run_forwarded(args[2:]))
+    else:
+        raise SystemExit("usage: worktree.py root | own <stack> <claim|release> | turn [--lane <name>] <cmd>... | lock <file> <cmd>...")
 
 
 if __name__ == "__main__":

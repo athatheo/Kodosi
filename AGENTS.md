@@ -19,11 +19,7 @@ Native app for people and coding agents sharing terminals, canvas, and projects.
 - Terminology: `session` = Kodosi session, `terminal` = its screen/process, `conversation` = provider session, `device session` = device sign-in.
 - Keep code self-explanatory (comment only platform bugs or security invariants). Delete unused code, settings, strings, assets, scripts, and tests.
 - Keep tests only for security, encryption, consent, auth/sharing boundaries, protocol/FFI contracts, provider-data safety, or data loss. No smoke drivers, constant/default/mock tests, or slow timing tests.
-
-## Checks & docs
-
-- Keep dependencies project-local; write the full change first and validate in the running app on the target platform.
-- Run `just check` once before PR in the foreground with max timeout (never poll or redirect). It auto-formats locally, runs only touched subsystems on this platform (`--all-platforms` for cross-platform lints/fan-out), caches unchanged passes, and prints compact diagnostics. Run `just fix` to sync protocol/Apple strings.
-- Never wrap scripts/servers in `scripts/worktree.py turn` or spawn subagents just to run checks. Stop simulators/emulators/containers you start; remove worktrees after merge.
-- Write English while iterating (`translations-check` is advisory locally, enforced in CI); translate new user-facing strings into all 8 languages before merge ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#texts-and-languages)).
-- State each doc fact once without implementation walkthroughs or changelogs: user docs + `docs/<lang>/` (`README.md`, `docs/GETTING_STARTED.md`, `docs/SECURITY.md`), design (`PRODUCT.md`, client `PRODUCT.md`/`DESIGN.md`, `docs/ARCHITECTURE.md`, `docs/CRYPTOGRAPHY.md`), dev (`docs/DEVELOPMENT.md`, `docs/SELF-HOSTING.md`, subproject `README.md`).
+- Keep dependencies project-local. Validate changes in the running app on the target platform, then run `just check` once before PR (it auto-formats locally and runs checks for touched subsystems in parallel).
+- Translate new user-facing strings into all 8 languages before merge ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#texts-and-languages)); run `just translations-check` when ready.
+- Stop simulators/emulators/containers you start; remove worktrees after merge.
+- State each doc fact once without walkthroughs or changelogs: user docs + `docs/<lang>/` (`README.md`, `docs/GETTING_STARTED.md`, `docs/SECURITY.md`), design (`PRODUCT.md`, client `PRODUCT.md`/`DESIGN.md`, `docs/ARCHITECTURE.md`, `docs/CRYPTOGRAPHY.md`), dev (`docs/DEVELOPMENT.md`, `docs/SELF-HOSTING.md`, subproject `README.md`).

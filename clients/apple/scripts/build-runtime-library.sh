@@ -44,11 +44,6 @@ elif [[ -n $xcode_developer_dir ]] && ! xcrun --sdk "$1" --show-sdk-path >/dev/n
 fi
 export PATH="$HOME/.cargo/bin:$PATH"
 export SCCACHE_ALLOW_INCREMENTAL="${SCCACHE_ALLOW_INCREMENTAL:-1}"
-if [[ $1 == macosx ]]; then
-    python3 "$repository/scripts/worktree.py" seed-target runtime
-else
-    python3 "$repository/scripts/worktree.py" seed-target runtime "$KODOSI_RUST_TARGET"
-fi
 folder=$(python3 "$repository/scripts/build-runtime-library.py" \
     --manifest "$repository/runtime/Cargo.toml" \
     --output-dir "$repository/runtime/target/runtime-library" \

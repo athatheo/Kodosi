@@ -21,9 +21,6 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
-from worktree import seed_target
-
 WORKSPACE = ROOT / "screen"
 APP = "Kodosi"
 APP_ID = "com.kodosi.screen"
@@ -49,7 +46,6 @@ def main() -> None:
     mac = arguments.target.endswith("-apple-darwin")
     profile = "debug" if arguments.debug else "release"
     use_host_dir = arguments.debug and arguments.target == host_target()
-    seed_target("screen", None if use_host_dir else arguments.target)
     target_dir = WORKSPACE / "target"
     command = [
         "cargo", "build", "--locked", "--quiet",
