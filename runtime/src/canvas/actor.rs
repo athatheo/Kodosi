@@ -222,6 +222,13 @@ impl CanvasHandle {
         self.ask(|reply| Job::Show { show, reply }).await
     }
 
+    pub(crate) async fn take_off(&self, file: &Path) -> Result<CanvasAnswer, Text> {
+        self.request(CanvasRequest::Remove {
+            keys: vec![key_of(file)],
+        })
+        .await
+    }
+
     pub(crate) async fn browse(
         &self,
         folder: PathBuf,

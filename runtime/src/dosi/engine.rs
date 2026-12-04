@@ -8,12 +8,14 @@ use std::{
 
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{
-    AGENTS, DosiAgent, DosiBody, DosiComputer, DosiFound, DosiInstructions, DosiItem, DosiLive,
-    DosiLiveItem, DosiMemoryLine, DosiPage, DosiQueued, DosiRecord, DosiSnapshot, DosiState,
-    DosiTone, DosiToolStatus, MemoryChange, SharedInstructions, TOKEN_VARIABLE,
+    AGENTS, DosiAgent, DosiBody, DosiComputer, DosiFound, DosiInstructions, DosiItem, DosiListen,
+    DosiLive, DosiLiveItem, DosiMemoryLine, DosiPage, DosiQueued, DosiRecord, DosiSnapshot,
+    DosiState, DosiTone, DosiToolStatus, Ended, ListenSide, ListenWord, Listening, MemoryChange,
+    SharedInstructions, TOKEN_VARIABLE,
     adapters::{Adapter, Choice, Event},
     chat::{Account, Chat, Heard, Message, Output},
     context, conversation, folder, live,
@@ -178,6 +180,7 @@ pub(crate) struct Engine {
     dirty: Vec<String>,
     told: live::Book,
     memory: Memory,
+    listening: Option<Listening>,
 }
 
 impl Engine {
@@ -207,6 +210,7 @@ impl Engine {
             dirty: Vec::new(),
             told: live::Book::default(),
             memory: store.memory(chat.book()),
+            listening: None,
             chat,
             store,
         };
@@ -235,6 +239,7 @@ impl Engine {
         if !self.chat.differs(account.as_ref()) {
             return;
         }
+        self.hang_up(false, out);
         self.quiet();
         let account = account.map(|account| Account {
             computer: computer(),
@@ -334,6 +339,7 @@ impl Engine {
             asks: self.chat.waiting(),
             last: self.chat.last(),
             memory: self.memory.lines().to_vec(),
+            listen: self.listening.as_ref().map(Listening::state),
         };
         json!({"type":"dosi.snapshot","dosi":snapshot})
     }
@@ -408,8 +414,10 @@ impl Engine {
         self.saved.on
     }
 
+    /// A call that Dosi listens to is work too, so that the computer neither sleeps nor restarts
+    /// for an update during it.
     pub(crate) fn works(&self) -> bool {
-        self.phase != Phase::Idle
+        self.phase != Phase::Idle || self.listening.is_some()
     }
 
     pub(crate) fn folder(&self) -> std::io::Result<PathBuf> {
@@ -472,6 +480,12 @@ impl Engine {
         parts.extend(context);
         if spoken {
             parts.push(SPOKEN.to_owned());
+        }
+        if let Some(listening) = &self.listening {
+            parts.push(format!(
+                "(The person listens to a call now. Its transcript grows in the file \"{}\" of your folder.)",
+                listening.name()
+            ));
         }
         parts.push(text.to_owned());
         parts.join("\n\n")
@@ -1407,6 +1421,7 @@ impl Engine {
         self.saved.on = on;
         self.save();
         if !on {
+            self.hang_up(false, out);
             self.queue.clear();
             self.notes.clear();
             self.wake = false;
@@ -1481,6 +1496,106 @@ impl Engine {
         self.restart_process();
         out.snapshot = true;
         Ok(())
+    }
+
+    /// Only the person starts it, in the app: everyone in a call must know that it is written down.
+    pub(crate) fn listen(
+        &mut self,
+        source: &str,
+        offset_minutes: i16,
+        notes: bool,
+        app: CancellationToken,
+        out: &mut Output,
+    ) -> Result<DosiListen> {
+        if !self.saved.on {
+            return Err(Error::Refused(text!(
+                "Dosi is off on this computer. Turn it on in Settings."
+            )));
+        }
+        if self.agent().is_none() {
+            return Err(Error::Refused(text!(
+                "Install Claude Code or Codex, then choose it for Dosi in Settings."
+            )));
+        }
+        if self.listening.is_some() {
+            return Err(Error::Refused(text!("Dosi listens to a call already.")));
+        }
+        let folder = self.folder().map_err(Error::Io)?;
+        let listening = Listening::start(
+            &folder,
+            source,
+            conversation::now(),
+            offset_minutes,
+            notes,
+            app,
+        )
+        .map_err(Error::Io)?;
+        let state = listening.state();
+        self.listening = Some(listening);
+        out.snapshot = true;
+        Ok(state)
+    }
+
+    pub(crate) fn hear_call(
+        &mut self,
+        call: &str,
+        side: ListenSide,
+        words: Vec<ListenWord>,
+        until: u32,
+        out: &mut Output,
+    ) -> Result<()> {
+        let Some(listening) = self
+            .listening
+            .as_mut()
+            .filter(|listening| listening.is(call))
+        else {
+            return Ok(());
+        };
+        listening.hear(side, words, until).map_err(Error::Io)?;
+        if listening.is_over(conversation::now()) {
+            self.hang_up(true, out);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn end_call(&mut self, call: &str, out: &mut Output) {
+        if self
+            .listening
+            .as_ref()
+            .is_some_and(|listening| listening.is(call))
+        {
+            self.hang_up(true, out);
+        }
+    }
+
+    pub(crate) fn end_call_without_its_app(&mut self, out: &mut Output) {
+        if self
+            .listening
+            .as_ref()
+            .is_some_and(Listening::has_lost_its_app)
+        {
+            self.hang_up(true, out);
+        }
+    }
+
+    /// With `ask`, Dosi gets the person's request for the notes when they want them and Dosi is on.
+    fn hang_up(&mut self, ask: bool, out: &mut Output) {
+        let Some(listening) = self.listening.take() else {
+            return;
+        };
+        out.snapshot = true;
+        match listening.finish() {
+            Ended::Empty(file) => out.gone = Some(file),
+            Ended::Transcript { name, notes } => {
+                if ask && notes && self.saved.on {
+                    let request = text!("Write the notes of the call from “{file}”.", file = name)
+                        .in_language(crate::text::language());
+                    if let Err(error) = self.send(&request, None, None, false, out) {
+                        tracing::warn!(%error, "Dosi did not get the request for a call's notes");
+                    }
+                }
+            }
+        }
     }
 
     pub(crate) fn search(&self, words: &str) -> Vec<DosiFound> {
@@ -1575,10 +1690,15 @@ impl Engine {
         }
     }
 
-    pub(crate) fn shutdown(&mut self) {
+    /// Gives the file of a call with no words, which is gone. A call ends with the host and asks
+    /// for no notes, since Dosi's agent ends too.
+    pub(crate) fn shutdown(&mut self) -> Option<PathBuf> {
+        let mut out = Output::default();
+        self.hang_up(false, &mut out);
         if let Some(running) = self.process.take() {
             running.child.end_now();
         }
+        out.gone
     }
 }
 

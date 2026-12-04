@@ -10,6 +10,7 @@ REPOSITORY = Path(__file__).resolve().parents[3]
 MACOS_TARGET = "clients/macos/Config/macOSDeploymentTarget"
 IOS_TARGET = "clients/apple/Config/iOSDeploymentTarget"
 APPLE_PACKAGE = "clients/apple/Package.swift"
+LISTEN_PACKAGE = "clients/macos/Listen/Package.swift"
 GHOSTTY_PACKAGE = "terminal/ghostty/Package.swift"
 NATIVE_BUILD = "terminal/ghostty/NativeBuild.env"
 VERSION = r"[0-9]+\.[0-9]+(?:\.[0-9]+)?"
@@ -58,6 +59,8 @@ def main() -> None:
         fail("this verifier accepts no arguments")
     macos = record(MACOS_TARGET)
     ios = record(IOS_TARGET)
+    if (listen := package_version(LISTEN_PACKAGE, "macOS")) != macos:
+        fail(f"{LISTEN_PACKAGE} gives macOS {listen}, but {MACOS_TARGET} gives {macos}")
     ghostty = {}
     for platform, expected, source, key, system in (
         ("macOS", macos, MACOS_TARGET, "GHOSTTY_BUILD_MACOS_TARGET", "macos"),

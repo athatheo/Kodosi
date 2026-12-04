@@ -126,11 +126,15 @@ private struct DosiSign: View {
         ZStack {
             if !deps.dosi.openQuestions.isEmpty {
                 StatusSign(form: .question, size: size).transition(AnyTransition.pop)
+            } else if deps.listener.phase == .listening {
+                BreathingDot(color: theme.colors.danger, size: size * 0.7).transition(AnyTransition.pop)
+                    .accessibilityLabel(Text("Dosi listens to a call"))
             } else if deps.dosi.unseen {
                 NewDot().transition(AnyTransition.pop)
             }
         }
         .animation(theme.motion.snappy, value: deps.dosi.openQuestions.isEmpty)
+        .animation(theme.motion.snappy, value: deps.listener.phase == .listening)
         .animation(theme.motion.snappy, value: deps.dosi.unseen)
     }
 }

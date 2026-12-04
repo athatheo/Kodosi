@@ -15,6 +15,8 @@ configs:
 packages:
   KodosiApple:
     path: ../apple
+  KodosiListen:
+    path: Listen
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.10.1
@@ -114,6 +116,7 @@ targets:
         product: KodosiTerminal
       - package: KodosiApple
         product: KodosiTerminalSessions
+      - package: KodosiListen
       - package: Sparkle
     preBuildScripts:
       - name: Enforce Build Variant

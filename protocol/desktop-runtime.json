@@ -12011,6 +12011,206 @@
               }
             ]
           },
+          "notes": {
+            "type": "boolean"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "const": "dosi.listen.start"
+          },
+          "utcOffsetMinutes": {
+            "format": "i16",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "source",
+          "utcOffsetMinutes",
+          "notes"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "call": {
+            "type": "string"
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "side": {
+            "oneOf": [
+              {
+                "const": "you"
+              },
+              {
+                "const": "others"
+              }
+            ]
+          },
+          "type": {
+            "const": "dosi.listen.heard"
+          },
+          "until": {
+            "format": "u32",
+            "type": "integer"
+          },
+          "words": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "end": {
+                  "format": "u32",
+                  "type": "integer"
+                },
+                "speaker": {
+                  "anyOf": [
+                    {
+                      "format": "u8",
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "start": {
+                  "format": "u32",
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text",
+                "start",
+                "end"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "call",
+          "side",
+          "words",
+          "until"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "call": {
+            "type": "string"
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "dosi.listen.stop"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "call"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "requestId": {
             "type": "string"
           },
@@ -20788,6 +20988,38 @@
                   }
                 ]
               },
+              "listen": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "call": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "since": {
+                        "format": "i64",
+                        "type": "integer"
+                      },
+                      "source": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "call",
+                      "since",
+                      "source",
+                      "file"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "memory": {
                 "items": {
                   "additionalProperties": false,
@@ -21068,7 +21300,8 @@
               "queued",
               "asks",
               "last",
-              "memory"
+              "memory",
+              "listen"
             ],
             "type": "object"
           },
@@ -22762,6 +22995,38 @@
               }
             ]
           },
+          "listen": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "call": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "format": "i64",
+                    "type": "integer"
+                  },
+                  "source": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "call",
+                  "since",
+                  "source",
+                  "file"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "live": {
             "anyOf": [
               {
@@ -23971,7 +24236,7 @@
     ]
   },
   "ffiAbiVersion": 15,
-  "protocolVersion": 139,
+  "protocolVersion": 140,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

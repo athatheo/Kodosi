@@ -31,7 +31,7 @@
     <key>NSAppleEventsUsageDescription</key>
     <string>A program in a Kodosi terminal wants to control another app.</string>
     <key>NSAudioCaptureUsageDescription</key>
-    <string>A program in a Kodosi terminal wants to record the sound of this Mac.</string>
+    <string>Dosi listens to a call when you ask it to. Programs in Kodosi's terminals can record the sound of this Mac too.</string>
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>A program in a Kodosi terminal wants to use Bluetooth.</string>
     <key>NSCalendarsUsageDescription</key>
@@ -43,7 +43,7 @@
     <key>NSLocationUsageDescription</key>
     <string>A program in a Kodosi terminal wants to know where this Mac is.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Kodosi listens when you talk in a chat, and turns your words into a message on this Mac. Programs in its terminals can use the microphone too.</string>
+    <string>Kodosi listens when you talk in a chat or let Dosi listen to a call, and it turns the words into text on this Mac. Programs in its terminals can use the microphone too.</string>
     <key>NSMotionUsageDescription</key>
     <string>A program in a Kodosi terminal wants to use motion data.</string>
     <key>NSPhotoLibraryUsageDescription</key>

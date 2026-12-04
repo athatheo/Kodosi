@@ -116,6 +116,17 @@ it gives the computer that device's text. Text that a password manager marks as 
 the computer. While the person at the computer uses its mouse or keyboard, viewers' input waits a
 moment, and a locked screen stays locked: viewers see that it is locked, not what it shows.
 
+### A call that Dosi listens to
+
+On a Mac, only you start a listen, in the Kodosi app, after you confirm that everyone in the call
+knows; agents and the `kodosi` command cannot start one. The sound of the call and of your
+microphone turns into text on the Mac and is never kept or sent anywhere. The transcript is a file
+in Dosi's folder on that Mac, which Dosi's agent reads like its other files, so its provider gets
+the text when Dosi writes the notes. Listening asks macOS for the microphone and for the sound of
+other apps, and the programs in your terminals inherit both, as they inherit Kodosi's other
+permissions. The speech models come from Hugging Face over an encrypted connection, each at a fixed
+version.
+
 ## Direct connections
 
 When two of your own devices can reach each other directly, on the same LAN or through NAT

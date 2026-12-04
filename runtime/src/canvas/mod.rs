@@ -30,6 +30,8 @@ pub(crate) use actor::{CanvasHandle, CanvasServices, Show, close_left, keep_prof
 #[cfg(feature = "host")]
 pub(crate) use browser::{answer_alone, answers_alone};
 #[cfg(feature = "host")]
+pub(crate) use files::MOST_PAGE_SOURCE;
+#[cfg(feature = "host")]
 pub(crate) use place::Place;
 #[cfg(feature = "host")]
 pub(crate) use screen::question as screen_question;

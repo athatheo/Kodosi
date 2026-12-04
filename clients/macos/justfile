@@ -21,21 +21,23 @@ xcode-gen: tools-install
     mkdir -p build
     KODOSI_VERSION="{{ version }}" KODOSI_MACOS_DEPLOYMENT_TARGET="$(cat Config/macOSDeploymentTarget)" "{{ xcodegen }}" generate --quiet --use-cache --cache-path build/xcodegen.cache
 
-# Test the shared Swift package in clients/apple and the terminal view in terminal/ghostty.
+# Test the shared Swift package in clients/apple, the terminal view in terminal/ghostty and Listen.
 apple-test:
     swift test \
         --package-path ../apple
     swift test \
         --package-path ../../terminal/ghostty
+    swift test \
+        --package-path Listen
 
 # Lint Swift sources for the Mac app and shared Apple package.
 lint: tools-install
-    "{{ swiftformat }}" Sources Tests ../apple/Sources ../apple/Tests ../apple/Package.swift --lint
-    "{{ swiftlint }}" lint --strict --quiet Sources Tests ../apple/Sources ../apple/Tests
+    "{{ swiftformat }}" Sources Tests Listen/Sources Listen/Tests Listen/Package.swift ../apple/Sources ../apple/Tests ../apple/Package.swift --lint
+    "{{ swiftlint }}" lint --strict --quiet Sources Tests Listen/Sources Listen/Tests ../apple/Sources ../apple/Tests
 
 # Format Swift sources for the Mac app and shared Apple package.
 format: tools-install
-    "{{ swiftformat }}" Sources Tests ../apple/Sources ../apple/Tests ../apple/Package.swift
+    "{{ swiftformat }}" Sources Tests Listen/Sources Listen/Tests Listen/Package.swift ../apple/Sources ../apple/Tests ../apple/Package.swift
 
 # Test the shared Swift packages and the Mac app.
 test: xcode-gen apple-test

@@ -75,6 +75,9 @@ pub(crate) struct Output {
     pub save: Option<SharedInstructions>,
     #[cfg(feature = "host")]
     pub keep: bool,
+    /// A file that left Dosi's folder, so that it leaves Dosi's canvas too.
+    #[cfg(feature = "host")]
+    pub gone: Option<std::path::PathBuf>,
 }
 
 impl Output {

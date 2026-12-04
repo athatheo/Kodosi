@@ -16,7 +16,7 @@ use super::{
 };
 use crate::text::Text;
 
-const MOST_PAGE_SOURCE: u64 = 8 * 1024 * 1024;
+pub(crate) const MOST_PAGE_SOURCE: u64 = 8 * 1024 * 1024;
 const NAME_CHARACTERS: usize = 128;
 const SNAPSHOT_KEPT: std::time::Duration = std::time::Duration::from_mins(1);
 

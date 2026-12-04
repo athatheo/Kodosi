@@ -1890,6 +1890,10 @@ impl Runtime {
             Err(Error::Invalid(
                 "Only Dosi in the Kodosi app has a memory.".to_owned(),
             ))
+        } else if origin != Origin::App && command.listens_to_a_call() {
+            Err(Error::Invalid(
+                "Only the user lets Dosi listen to a call, in the Kodosi app.".to_owned(),
+            ))
         } else {
             let requester = sharing::Requester {
                 consumer,
@@ -1945,6 +1949,13 @@ impl Runtime {
             }
             Err(error) => tracing::error!(%error, "invalid runtime event"),
         }
+    }
+
+    fn consumer_left(&mut self) {
+        self.consumers
+            .retain(|_, joined| !joined.lifetime.is_cancelled());
+        #[cfg(feature = "host")]
+        self.end_call_without_its_app();
     }
 
     fn know_consumer(&mut self, consumer: Uuid, origin: Origin, lifetime: &CancellationToken) {
@@ -2616,7 +2627,7 @@ impl Runtime {
                         None => {},
                     }
                 }
-                Some(()) = self.leaving.next() => self.consumers.retain(|_, joined| !joined.lifetime.is_cancelled()),
+                Some(()) = self.leaving.next() => self.consumer_left(),
                 Some(sign_in) = sign_ins.recv() => self.sign_in_asked(sign_in),
                 Ok(()) = link.changed() => {}
                 () = &mut timer, if due.is_some() => {}
@@ -2668,7 +2679,9 @@ impl Runtime {
         }
         self.connections.clear();
         #[cfg(feature = "host")]
-        self.dosi.shutdown();
+        if let Some(file) = self.dosi.shutdown() {
+            self.dosi_shown.forget(&file);
+        }
         #[cfg(feature = "host")]
         self.save_terminals(self.agent_lines().await);
         #[cfg(feature = "host")]

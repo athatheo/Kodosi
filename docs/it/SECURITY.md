@@ -128,6 +128,17 @@ password contrassegna come privato resta sul computer. Finché la persona davant
 mouse o la tastiera, l'input di chi guarda attende un momento, e uno schermo bloccato resta
 bloccato: chi guarda vede che è bloccato, non ciò che mostra.
 
+### Una chiamata che Dosi ascolta
+
+Su un Mac, solo tu avvii l'ascolto, nell'app Kodosi, dopo aver confermato che tutti nella chiamata
+lo sanno; gli agenti e il comando `kodosi` non possono avviarlo. L'audio della chiamata e del tuo
+microfono diventa testo sul Mac e non viene mai conservato né inviato da nessuna parte. La
+trascrizione è un file nella cartella di Dosi su quel Mac, che l'agente di Dosi legge come i suoi
+altri file, quindi il suo provider riceve il testo quando Dosi scrive le note. L'ascolto chiede a
+macOS il microfono e l'audio delle altre app, e i programmi nei tuoi terminali li ereditano
+entrambi, come ereditano gli altri permessi di Kodosi. I modelli vocali arrivano da Hugging Face
+tramite una connessione cifrata, ciascuno in una versione fissa.
+
 ## Connessioni dirette
 
 Quando due dei tuoi dispositivi possono raggiungersi direttamente, sulla stessa LAN o tramite
