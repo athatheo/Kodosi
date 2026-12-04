@@ -2761,7 +2761,7 @@ async fn create_session(
         ));
     }
     let chat_handle = chat.handle.clone();
-    let line = async {
+    let planned = async {
         let agent = match like {
             Some(running) => Some(launcher.start_like(running).await),
             None => agent.clone(),
@@ -2776,7 +2776,7 @@ async fn create_session(
         )
         .await
     };
-    let opened = async {
+    let opened = Box::pin(async {
         let (program, arguments) = session_program(&config, &directory, resume.as_ref()).await?;
         let worktree = match branch {
             Some(branch) => Some(
@@ -2822,9 +2822,9 @@ async fn create_session(
                 Err(error)
             }
         }
-    };
+    });
     // The person's shell starts while the agent's line is made, which can ask that shell too.
-    let (start, opened) = tokio::join!(line, opened);
+    let (start, opened) = tokio::join!(planned, opened);
     let (terminal, worktree, directory) = opened?;
     let start = match start {
         Ok(start) => start,
