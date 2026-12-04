@@ -18,10 +18,10 @@ data class TerminalImage(
     val height: Int,
     val source: Rect
 ) {
-    fun destination(cellWidth: Int, cellHeight: Int): RectF {
+    fun place(destination: RectF, cellWidth: Int, cellHeight: Int) {
         val x = column.toFloat() * cellWidth + offsetX
         val y = row.toFloat() * cellHeight + offsetY
-        return RectF(x, y, x + width, y + height)
+        destination.set(x, y, x + width, y + height)
     }
 
     companion object {

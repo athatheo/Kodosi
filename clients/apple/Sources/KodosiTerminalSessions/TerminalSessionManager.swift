@@ -169,6 +169,7 @@ public final class TerminalSessionManager {
 
     private func replaceSession(sessionId: String) -> ManagedTerminalSession {
         let previous = sessions.removeValue(forKey: sessionId)
+        previous?.renderer.releaseLeftView()
         previous?.pendingResize?.cancel()
         previous?.controls.close()
         previous?.controlTask?.cancel()
@@ -205,6 +206,7 @@ public final class TerminalSessionManager {
 
     public func releaseSession(for sessionId: String) {
         let existing = sessions.removeValue(forKey: sessionId)
+        existing?.renderer.releaseLeftView()
         existing?.pendingResize?.cancel()
         existing?.controls.close()
         existing?.controlTask?.cancel()

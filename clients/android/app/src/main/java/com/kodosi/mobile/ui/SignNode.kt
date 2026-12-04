@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlin.coroutines.resume
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -97,9 +99,10 @@ internal fun Modifier.sign(sign: SignNode, reach: Dp = 0.dp, draw: DrawScope.() 
     }
 }
 
-// AndroidUiDispatcher does not implement Delay, so delays under it are not timed on the main looper.
-internal suspend fun onMainLooper(steps: suspend CoroutineScope.() -> Unit) =
-    withContext(Dispatchers.Main.immediate, steps)
+// AndroidUiDispatcher does not implement Delay, so delays under it are not timed on the main looper. That looper goes
+// on in the background, where Compose's frame clock stops, so the steps run only while the window is started.
+internal suspend fun Lifecycle.whileShown(steps: suspend CoroutineScope.() -> Unit) =
+    repeatOnLifecycle(Lifecycle.State.STARTED) { withContext(Dispatchers.Main.immediate, steps) }
 
 internal suspend fun displayFrameMillis(): Long = suspendCancellableCoroutine { waiting ->
     val choreographer = Choreographer.getInstance()

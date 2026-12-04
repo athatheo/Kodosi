@@ -3,6 +3,7 @@ import Foundation
 import KodosiBridge
 import KodosiKit
 import Testing
+import UIKit
 
 struct SessionControllerTests {
     private let model = AppModel()
@@ -20,16 +21,24 @@ struct SessionControllerTests {
         log.clear()
     }
 
-    @Test func `opening announces the view and leaving disconnects it`() async {
-        let controller = SessionController(sessionId: "s1", store: model.sessions, lock: model.lock)
-        controller.appear(active: true)
+    @Test func `the session left last stays open until another is left or memory runs short`() async throws {
+        try deliver("sessions.snapshot", ["sessions": [sessionEntry("s1", state: "working"), sessionEntry("s2", state: "working")]])
+        let first = SessionController(sessionId: "s1", store: model.sessions, lock: model.lock)
+        first.appear(active: true)
         await log.waitFor("session.openRemote")
         #expect(log.fields(of: "session.openRemote").map { $0["sessionId"] as? String } == ["s1"])
         #expect(model.sessions.watchingSessionId == "s1")
-        controller.disappear()
-        #expect(log.fields(of: "session.disconnect").map { $0["sessionId"] as? String } == ["s1"])
+        first.disappear()
         #expect(model.sessions.watchingSessionId == nil)
-        #expect(!controller.opening)
+        #expect(!first.opening)
+        #expect(log.fields(of: "session.disconnect").isEmpty)
+
+        let second = SessionController(sessionId: "s2", store: model.sessions, lock: model.lock)
+        second.appear(active: true)
+        second.disappear()
+        #expect(log.fields(of: "session.disconnect").map { $0["sessionId"] as? String } == ["s1"])
+        NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+        #expect(log.fields(of: "session.disconnect").map { $0["sessionId"] as? String } == ["s1", "s2"])
     }
 
     @Test func `an open session moves to the session that its computer started again`() async throws {
