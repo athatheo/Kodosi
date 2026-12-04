@@ -89,9 +89,9 @@ Dosi remembers about you: you remove a line there and add a limit in your own wo
 A Listen key at the top of Dosi's conversation lets Dosi listen to a call or a meeting: you pick the
 app that plays the call, with the apps that play sound now first, all the sound of this Mac, or the
 people in this room, whom only the microphone hears; choose whether Dosi writes notes at the end;
-and confirm that everyone who speaks knows. While the popover is open, the speech models of the
-chosen language download in the background, unless the Mac is on a hotspot or in Low Data Mode, and
-the start waits for that download or makes it. While Dosi listens, a bar above the message box shows
+and confirm that everyone who speaks knows. Opening the popover starts the download of the speech
+models of the chosen language in the background, unless the Mac is on a hotspot or in Low Data Mode;
+the download goes on when the popover closes, and the start waits for it or makes it. While Dosi listens, a bar above the message box shows
 the time, how loud you and the call are, or the room, and a Stop key, and Dosi's row in the sidebar
 has a red dot.
 When the call starts, the transcript opens on this Mac's Dosi canvas, and a page on the canvas that
