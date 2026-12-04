@@ -37,6 +37,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_BUILD_WARNINGS: deny
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

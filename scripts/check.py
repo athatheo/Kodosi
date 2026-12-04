@@ -21,7 +21,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from worktree import file_lock
+from worktree import file_lock, terminate_tree
 
 ROOT = Path(__file__).resolve().parents[1]
 SYSTEM = platform.system()
@@ -143,6 +143,7 @@ ERROR_RE = re.compile(
     r"FAIL:|serious violation|Format check failed|violation:|ktlint)"
 )
 WARNING_RE = re.compile(r"(?:^warning:|:\d+(?::\d+)?: warning:)", re.IGNORECASE)
+CARGO_WARNING_RE = re.compile(r"^warning: `[^`]+` \([^)]+\) generated \d+ warning", re.MULTILINE)
 SSH_UNREACHABLE_RE = re.compile(
     r"ssh: connect to host .* (?:Network is unreachable|No route to host|Operation timed out|Connection refused|Connection timed out)|Could not resolve hostname",
     re.IGNORECASE,
@@ -192,7 +193,11 @@ def touches(patterns: Iterable[str], names: list[str]) -> bool:
 
 
 def _mobile_rust_lints(names: list[str]) -> list[str]:
-    rust_files = [n for n in names if n.startswith(("runtime/", "notes/crates/", "stream/crates/", "browser/crate/")) and n.endswith(".rs")]
+    rust_files = [
+        n for n in names
+        if n.startswith(("runtime/", "notes/crates/", "stream/crates/", "browser/crate/"))
+        and (n.endswith(".rs") or n.endswith("/Cargo.toml"))
+    ]
     if not rust_files:
         return []
     found: list[str] = []
@@ -201,12 +206,20 @@ def _mobile_rust_lints(names: list[str]) -> list[str]:
     if SYSTEM == "Darwin" and any("/ios" in n or n.endswith("ios.rs") for n in rust_files):
         found.append("ios-rust-lint")
     if len(found) < (2 if SYSTEM == "Darwin" else 1):
-        diff = git("diff", "-U0", "--no-renames", base(), "--", *rust_files)
-        if "android-rust-lint" not in found and 'target_os = "android"' in diff:
+        text = git("diff", "--function-context", "--no-renames", base(), "--", *rust_files)
+        untracked = set(git("ls-files", "--others", "--exclude-standard").splitlines())
+        for name in rust_files:
+            if name in untracked and (ROOT / name).is_file():
+                text += "\n" + (ROOT / name).read_text(encoding="utf-8", errors="replace")
+        if "android-rust-lint" not in found and 'target_os = "android"' in text:
             found.append("android-rust-lint")
-        if SYSTEM == "Darwin" and "ios-rust-lint" not in found and 'target_os = "ios"' in diff:
+        if SYSTEM == "Darwin" and "ios-rust-lint" not in found and 'target_os = "ios"' in text:
             found.append("ios-rust-lint")
     return found
+
+
+def has_rust_warnings(text: str) -> bool:
+    return CARGO_WARNING_RE.search(text) is not None
 
 
 def chosen(names: list[str], *, all_platforms: bool = False) -> tuple[list[str], list[str]]:
@@ -324,24 +337,19 @@ def is_remote_run(recipe: str) -> bool:
 def _terminate_active_procs() -> None:
     with _ACTIVE_PROCS_LOCK:
         procs = list(_ACTIVE_PROCS)
-    for proc in procs:
+    terminate_tree(procs)
+    if hasattr(os, "killpg") and os.getpgrp() == os.getpid():
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         try:
-            proc.terminate()
+            os.killpg(0, signal.SIGTERM)
         except OSError:
             pass
-    deadline = time.monotonic() + 2.0
-    for proc in procs:
-        try:
-            proc.wait(timeout=max(0.0, deadline - time.monotonic()))
-        except subprocess.TimeoutExpired:
-            try:
-                proc.kill()
-            except OSError:
-                pass
 
 
 def _install_signal_handlers() -> None:
     def handle(signum: int, _frame: object) -> None:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, signal.SIG_IGN)
         _terminate_active_procs()
         sys.exit(128 + signum)
 
@@ -434,6 +442,17 @@ def main() -> None:
     def record(recipe: str, rc: int, elapsed: float, log_file: Path) -> None:
         with lock:
             if rc == 0:
+                if (
+                    _lane_of(recipe) in ("rust", "libs")
+                    and not arguments.verbose
+                    and log_file.is_file()
+                    and has_rust_warnings(log_file.read_text(encoding="utf-8", errors="replace"))
+                ):
+                    failures.append((recipe, elapsed, log_file))
+                    print(f"FAIL {recipe} (Rust warnings, {elapsed:.1f}s)  log: {log_file}", flush=True)
+                    if arguments.fail_fast:
+                        stop.set()
+                    return
                 passed.append(recipe)
                 # Cache only when inputs did not change mid-run (prevents caching unchecked edits).
                 if fingerprint(recipe, names) == fingerprints[recipe]:

@@ -115,6 +115,44 @@ class CheckSelection(unittest.TestCase):
         with_rust_test = check.fingerprint("mac-check", ["clients/macos/Sources/App.swift", "runtime/src/runtime/tests.rs"])
         self.assertEqual(base_key, with_rust_test)
 
+    def test_has_rust_warnings_catches_local_crate_test_warnings(self) -> None:
+        self.assertTrue(
+            check.has_rust_warnings(
+                "warning: unused variable: `x`\nwarning: `kodosi-runtime` (lib test) generated 1 warning\n"
+            )
+        )
+        self.assertFalse(check.has_rust_warnings("test result: ok. 500 passed; 0 failed; 0 ignored\n"))
+
+    @unittest.skipIf(sys.platform == "win32", "POSIX process tree test")
+    def test_terminate_tree_kills_grandchild_and_holds_lock_until_stopped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pid_file = Path(tmp) / "grandchild.pid"
+            lock_file = Path(tmp) / "lane.lock"
+            script = (
+                "import os, subprocess, sys, time\n"
+                "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+                f"open({str(pid_file)!r}, 'w').write(str(child.pid))\n"
+                "child.wait()\n"
+            )
+            proc = subprocess.Popen(
+                [sys.executable, str(SCRIPTS_DIR / "worktree.py"), "lock", str(lock_file), sys.executable, "-c", script]
+            )
+            try:
+                deadline = time.monotonic() + 5.0
+                while not pid_file.is_file() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue(pid_file.is_file())
+                grandchild_pid = int(pid_file.read_text(encoding="utf-8").strip())
+                self.assertTrue(worktree._pid_alive(grandchild_pid))
+
+                proc.terminate()
+                proc.wait(timeout=5.0)
+                time.sleep(0.1)
+                self.assertFalse(worktree._pid_alive(grandchild_pid))
+            finally:
+                if proc.poll() is None:
+                    worktree.terminate_tree([proc])
+
 
 class WorktreeSeeding(unittest.TestCase):
     def test_strip_local_artifacts_fails_closed_on_empty_names(self) -> None:

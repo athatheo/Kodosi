@@ -10,12 +10,13 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 TURN = "KODOSI_CHECK_TURN"
 
@@ -96,9 +97,132 @@ def try_file_lock(path: Path, *, shared: bool = False) -> Iterator[bool]:
             _unlock_handle(handle)
 
 
+def _descendant_pids(root_pids: Iterable[int]) -> list[int]:
+    if sys.platform == "win32":
+        return []
+    ps = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True, check=False)
+    if ps.returncode != 0:
+        return []
+    children: dict[int, list[int]] = {}
+    for line in ps.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            children.setdefault(int(parts[1]), []).append(int(parts[0]))
+    ordered: list[int] = []
+    stack = list(root_pids)
+    seen = set(stack)
+    while stack:
+        pid = stack.pop()
+        for child in children.get(pid, ()):
+            if child not in seen:
+                seen.add(child)
+                ordered.append(child)
+                stack.append(child)
+    ordered.reverse()
+    return ordered
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+class _Terminated(BaseException):
+    def __init__(self, signum: int) -> None:
+        super().__init__(signum)
+        self.signum = signum
+
+
+def terminate_tree(procs: Iterable[subprocess.Popen[Any]], *, timeout: float = 2.0) -> None:
+    """Terminate child processes and all descendants (deepest first) before returning."""
+    active = [proc for proc in procs if proc.returncode is None]
+    if not active:
+        return
+    if sys.platform == "win32":
+        for proc in active:
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+        deadline = time.monotonic() + timeout
+        for proc in active:
+            try:
+                proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+        return
+
+    # Terminate deepest descendants before direct children so lane locks stay held until builds stop.
+    descendants = _descendant_pids(proc.pid for proc in active)
+    for pid in descendants:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    for proc in active:
+        try:
+            os.kill(proc.pid, signal.SIGTERM)
+        except OSError:
+            pass
+
+    deadline = time.monotonic() + timeout
+    for proc in active:
+        try:
+            proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            pass
+    while time.monotonic() < deadline and any(_pid_alive(pid) for pid in descendants):
+        time.sleep(0.05)
+
+    for pid in _descendant_pids(proc.pid for proc in active) + descendants:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    for proc in active:
+        if proc.returncode is None:
+            try:
+                os.kill(proc.pid, signal.SIGKILL)
+                proc.wait(timeout=1.0)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+
+
+def _run_forwarded(command: list[str], env: dict[str, str] | None = None) -> int:
+    proc = subprocess.Popen(command, env=env)
+    previous: dict[int, Any] = {}
+    signals = [signal.SIGINT, signal.SIGTERM]
+    if hasattr(signal, "SIGHUP"):
+        signals.append(signal.SIGHUP)
+
+    def handle(signum: int, _frame: object) -> None:
+        raise _Terminated(signum)
+
+    for sig in signals:
+        previous[sig] = signal.signal(sig, handle)
+    try:
+        return proc.wait()
+    except _Terminated as exc:
+        for sig in signals:
+            signal.signal(sig, signal.SIG_IGN)
+        terminate_tree([proc])
+        return 128 + exc.signum
+    finally:
+        for sig, prev in previous.items():
+            signal.signal(sig, prev)
+
+
 def take_turn(command: list[str], lane: str = "turn") -> int:
     if os.environ.get(TURN) == lane or os.environ.get("KODOSI_NO_TURN") == "1":
-        return subprocess.run(command, check=False).returncode
+        return _run_forwarded(command)
     tools = shared_root(Path(__file__).resolve().parents[1]) / ".tools"
     lock_name = "check.turn" if lane == "turn" else f"check.{lane}.turn"
     holder = tools / f"{lock_name}.holder"
@@ -109,7 +233,7 @@ def take_turn(command: list[str], lane: str = "turn") -> int:
 
     with file_lock(tools / lock_name, waiting):
         holder.write_text(f"{' '.join(command)} in {Path.cwd()} (process {os.getpid()})\n", encoding="utf-8")
-        return subprocess.run(command, env={**os.environ, TURN: lane}, check=False).returncode
+        return _run_forwarded(command, env={**os.environ, TURN: lane})
 
 
 def clone_or_copy(source: Path, destination: Path) -> None:
@@ -391,7 +515,7 @@ def main() -> None:
             "| turn [--lane <name>] <command> ... | lock <lock-file> <command> ..."
         )
     with file_lock(Path(sys.argv[2])):
-        sys.exit(subprocess.run(sys.argv[3:], check=False).returncode)
+        sys.exit(_run_forwarded(sys.argv[3:]))
 
 
 if __name__ == "__main__":
