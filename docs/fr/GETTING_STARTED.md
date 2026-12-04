@@ -313,6 +313,9 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
 - Cliquez et saisissez du texte dans le navigateur partagé comme dans un navigateur ordinaire.
   L'agent voit les mêmes pages et connexions, et la sortie de sa prochaine commande de
   navigateur lui indique que vous avez utilisé le navigateur.
+- Faites un clic droit sur un texte sélectionné dans le navigateur partagé (ou un appui long sur
+  mobile) et choisissez **Enregistrer dans Mes notes** pour l'ajouter à la fin de la page du jour
+  dans Mes notes.
 - Après 10 minutes d'inactivité, le navigateur se met en veille et rouvre sa dernière page dès que
   vous ou l'agent le réutilisez. La toute première fois que vous ouvrez un navigateur partagé sur un
   ordinateur, Kodosi télécharge automatiquement Kodosi Browser, ce qui prend un moment.

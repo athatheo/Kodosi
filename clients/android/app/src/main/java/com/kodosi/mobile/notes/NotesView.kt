@@ -52,6 +52,7 @@ import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.ViewHost
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.reducedMotion
+import java.time.LocalDate
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -158,6 +159,12 @@ internal class NotesPages(
             "notes.frame" -> event.string("frame")?.let { frame -> pages.toList().forEach { it.deliver(frame) } }
             "notes.state" -> turn(event.payload.number("notebook"))
         }
+    }
+
+    /** Puts the words at the end of today's page. */
+    fun add(words: String) {
+        val opened = notebook.value ?: return
+        send(opened, fields("type" to "add", "day" to LocalDate.now().toString(), "text" to words).toString())
     }
 
     fun renewAfterLoss() = pages.toList().forEach(NotesPage::renew)

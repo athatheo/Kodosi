@@ -583,6 +583,10 @@
         <translation>Coller</translation>
     </message>
     <message>
+        <source>Save to My notes</source>
+        <translation>Enregistrer dans Mes notes</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
     </message>

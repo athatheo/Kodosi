@@ -11,6 +11,7 @@ struct KodosiDesktopApp: App {
             RootView()
                 .frame(minWidth: AppDelegate.minimumWindowSize.width, minHeight: AppDelegate.minimumWindowSize.height)
                 .environment(appDelegate.dependencies)
+                .environment(appDelegate.dependencies.notes)
                 .kodosiTheme()
                 .defaultAppStorage(appDelegate.storageBootstrap.defaults)
         }

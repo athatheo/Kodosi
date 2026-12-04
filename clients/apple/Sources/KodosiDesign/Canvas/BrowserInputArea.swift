@@ -2,6 +2,7 @@ import KodosiBridge
 import SwiftUI
 
 struct BrowserInputArea {
+    @Environment(MyNotes.self) private var notes: MyNotes?
     let feed: BrowserFeed
     let typing: Bool
     let ask: CanvasAsk?
@@ -18,6 +19,7 @@ struct BrowserInputArea {
         func updateNSView(_ view: BrowserInputView, context _: Context) {
             view.feed = feed
             view.ask = ask
+            view.notes = notes
             view.show(shape: feed.window.shape)
             view.show(menu: feed.window.menu)
         }
@@ -26,6 +28,7 @@ struct BrowserInputArea {
     final class BrowserInputView: NSView {
         var feed: BrowserFeed
         var ask: CanvasAsk?
+        var notes: MyNotes?
         private var shape = ""
         private var pageMenu: BrowserWindow.Menu?
         private var shownMenu: NSMenu?
@@ -84,24 +87,35 @@ struct BrowserInputArea {
             let native = NSMenu()
             native.autoenablesItems = false
             let feed = feed
-            native.addItem(MenuAction.item(String(localized: "Copy", bundle: .module), enabled: !context.selection.isEmpty) {
+            let selected = !context.selection.isEmpty
+            native.addItem(MenuAction.item(String(localized: "Copy", bundle: .module), icon: .copy, enabled: selected) {
                 feed.send(.choose(menu: menu.id, choice: BrowserWindow.MenuContext.copySelection))
             })
             if context.link != nil {
-                native.addItem(MenuAction.item(String(localized: "Copy Link", bundle: .module)) {
+                native.addItem(MenuAction.item(String(localized: "Copy Link", bundle: .module), icon: .link) {
                     feed.send(.choose(menu: menu.id, choice: BrowserWindow.MenuContext.copyLink))
                 })
             }
             let paste = NSMenuItem(title: String(localized: "Paste", bundle: .module), action: #selector(paste(_:)), keyEquivalent: "")
+            paste.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: nil)
             paste.target = self
             paste.representedObject = menu.id
             paste.isEnabled = NSPasteboard.general.availableType(from: [.string]) != nil
             native.addItem(paste)
-            if let ask {
+            let notes = notes.flatMap { $0.notebook == nil ? nil : $0 }
+            if ask != nil || notes != nil {
                 native.addItem(.separator())
-                native.addItem(MenuAction.item(ask.title) {
+            }
+            if let ask {
+                native.addItem(MenuAction.item(ask.title, icon: .messageAgent) {
                     feed.send(.choose(menu: menu.id, choice: nil))
                     ask.send(context.words)
+                })
+            }
+            if let notes {
+                native.addItem(MenuAction.item(String(localized: "Save to My notes", bundle: .module), icon: .notes, enabled: selected) {
+                    feed.send(.choose(menu: menu.id, choice: nil))
+                    notes.add(context.selection)
                 })
             }
             return native
@@ -281,9 +295,10 @@ struct BrowserInputArea {
             run()
         }
 
-        static func item(_ title: String, enabled: Bool = true, run: @escaping () -> Void) -> NSMenuItem {
+        static func item(_ title: String, icon: KodosiIcon? = nil, enabled: Bool = true, run: @escaping () -> Void) -> NSMenuItem {
             let action = MenuAction(run)
             let item = NSMenuItem(title: title, action: #selector(choose), keyEquivalent: "")
+            item.image = icon.flatMap { NSImage(symbolName: $0.name, bundle: .module, variableValue: 1) }
             item.target = action
             item.representedObject = action
             item.isEnabled = enabled

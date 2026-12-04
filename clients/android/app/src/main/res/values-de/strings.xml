@@ -328,6 +328,7 @@
     <string name="canvas_empty">Noch nichts auf der Arbeitsfläche</string>
     <string name="save_copy">Kopie speichern…</string>
     <string name="ask_about_this">Dazu fragen</string>
+    <string name="save_to_my_notes">In Meinen Notizen speichern</string>
     <string name="remove_from_canvas">Aus dem Canvas entfernen</string>
     <string name="remove_all_from_canvas">Alle aus dem Canvas entfernen</string>
     <string name="move_to_trash">In den Papierkorb verschieben</string>

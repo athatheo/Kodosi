@@ -583,6 +583,10 @@
         <translation>Επικόλληση</translation>
     </message>
     <message>
+        <source>Save to My notes</source>
+        <translation>Αποθήκευση στις σημειώσεις μου</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>Ακύρωση</translation>
     </message>

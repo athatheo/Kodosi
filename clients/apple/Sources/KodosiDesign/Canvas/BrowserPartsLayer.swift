@@ -3,6 +3,7 @@ import SwiftUI
 
 struct BrowserPartsLayer: View {
     @Environment(\.theme) private var theme
+    @Environment(MyNotes.self) private var notes: MyNotes?
     let feed: BrowserFeed
     let ask: CanvasAsk?
     @State private var typed = ""
@@ -88,6 +89,14 @@ struct BrowserPartsLayer: View {
                 row(MenuRow(title: ask.title, symbol: .messageAgent)) {
                     feed.send(.choose(menu: menu.id, choice: nil))
                     ask.send(context.words)
+                }
+            }
+            if let notes, notes.notebook != nil {
+                row(MenuRow(title: String(localized: "Save to My notes", bundle: .module), symbol: .notes),
+                    enabled: !context.selection.isEmpty)
+                {
+                    feed.send(.choose(menu: menu.id, choice: nil))
+                    notes.add(context.selection)
                 }
             }
         }
