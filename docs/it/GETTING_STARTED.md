@@ -418,15 +418,16 @@ si scollegano o quando nessuno parla per qualche minuto. Il parlato diventa test
 dispositivo e la voce di Dosi viene generata lì, quindi nessun audio lo lascia.
 
 Su un Mac, Dosi può ascoltare una chiamata e trascriverla. Fai clic sul pulsante di ascolto in alto
-nel pannello di Dosi, scegli l’app della chiamata (le app che riproducono audio ora sono in cima) o
+nel pannello di Dosi, scegli l'app della chiamata (le app che riproducono audio ora sono in cima) o
 **Tutto l’audio di questo Mac**, e spunta che tutti nella chiamata lo sanno. La prima volta, Kodosi
-scarica i modelli vocali (0,8 GB). La trascrizione cresce sulla canvas di Dosi durante la chiamata,
-con **Tu** per le tue parole e **Persona 1**, **Persona 2** per gli altri. Una barra sopra il campo
-dei messaggi di Dosi mostra il tempo e un pulsante **Stop**. Quando ti fermi, Dosi scrive le note e
-le attività della chiamata, a meno che tu non abbia disattivato **Scrivi le note alla fine della
-chiamata**. Dosi smette di ascoltare anche quando il Mac va in stop o quando esci da Kodosi. macOS
-chiede una volta il microfono e la **Registrazione schermo e audio di sistema**, che qui registra
-solo l’audio. L’audio non lascia mai il tuo Mac e non ne viene conservato nulla.
+scarica i modelli vocali. La trascrizione cresce sul canvas di Dosi durante la chiamata, con **Tu**
+per le tue parole e **Persona 1**, **Persona 2** per gli altri. Una barra sopra il campo dei
+messaggi di Dosi mostra il tempo e un pulsante **Interrompi**. Quando interrompi, Dosi scrive le
+note della chiamata, con le decisioni prese e quello che resta da fare, a meno che tu non abbia
+disattivato **Scrivi le note alla fine della chiamata**. Dosi smette di ascoltare anche quando il
+Mac va in stop o quando esci da Kodosi. macOS chiede una volta il microfono e l'audio delle altre
+app, che Impostazioni di Sistema elenca alla voce **Solo registrazione audio di sistema**. L'audio
+non lascia mai il tuo Mac e non ne viene conservato nulla.
 
 La riga di stato accanto al volto di Dosi indica quando sta lavorando, quando ha risposto o quando
 attende una tua risposta. Se su quel computer non è ancora installato alcun agente, mostra

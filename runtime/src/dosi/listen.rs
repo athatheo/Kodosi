@@ -687,7 +687,11 @@ mod tests {
         let said = vec!["and so on"; 200].join(" ");
         let lines = transcript.hear(ListenSide::Others, words(&said, 0, Some(0)), 180_000);
         let lines = [lines, transcript.hear(ListenSide::You, Vec::new(), 180_000)].concat();
-        assert!(!lines.is_empty());
+        assert!(
+            lines
+                .first()
+                .is_some_and(|line| line.text.starts_with("and so on"))
+        );
     }
 
     #[test]

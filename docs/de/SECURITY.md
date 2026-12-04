@@ -133,12 +133,13 @@ Bildschirm bleibt gesperrt: Zuschauer sehen, dass er gesperrt ist, aber nicht, w
 ### Ein Anruf, dem Dosi zuhört
 
 Auf einem Mac startest nur du das Zuhören, in der Kodosi-App, nachdem du bestätigt hast, dass alle
-im Anruf es wissen; kein Programm und kein Agent kann es starten. Der Ton des Anrufs und deines
-Mikrofons wird auf dem Mac zu Text und wird nie behalten oder irgendwohin gesendet. Die Mitschrift
-ist eine Datei in Dosis Ordner auf diesem Mac, die Dosis Agent wie seine anderen Dateien liest. Das
-Zuhören fragt macOS nach dem Mikrofon und nach dem Ton anderer Apps, und die Programme in deinen
-Terminals erben beides, wie sie die anderen Berechtigungen von Kodosi erben. Die Sprachmodelle
-kommen über eine verschlüsselte Verbindung von Hugging Face, jedes in einer festen Version.
+im Anruf es wissen; Agents und der Befehl `kodosi` können es nicht starten. Der Ton des Anrufs und
+deines Mikrofons wird auf dem Mac zu Text und wird nie behalten oder irgendwohin gesendet. Die
+Mitschrift ist eine Datei in Dosis Ordner auf diesem Mac, die Dosis Agent wie seine anderen Dateien
+liest, sodass sein Anbieter den Text bekommt, wenn Dosi die Notizen schreibt. Das Zuhören fragt
+macOS nach dem Mikrofon und nach dem Ton anderer Apps, und die Programme in deinen Terminals erben
+beides, wie sie die anderen Berechtigungen von Kodosi erben. Die Sprachmodelle kommen über eine
+verschlüsselte Verbindung von Hugging Face, jedes in einer festen Version.
 
 ## Direkte Verbindungen
 

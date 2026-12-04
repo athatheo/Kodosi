@@ -4164,7 +4164,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der gesamte Ton dieses Macs"
+            "value" : "Der gesamte Ton dieses Mac"
           }
         },
         "el" : {
@@ -10136,7 +10136,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi n’a pas pu écouter l’appel : %@"
+            "value" : "Dosi n’a pas pu écouter l’appel : %@"
           }
         },
         "it" : {
@@ -10148,13 +10148,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi は通話を聞けませんでした: %@"
+            "value" : "Dosi は通話を聞けませんでした：%@"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi가 통화를 들을 수 없었습니다: %@"
+            "value" : "Dosi가 통화를 듣지 못했어요: %@"
           }
         },
         "zh-Hans" : {
@@ -10518,7 +10518,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi가 통화를 듣고 있습니다"
+            "value" : "Dosi가 통화를 듣고 있어요"
           }
         },
         "zh-Hans" : {
@@ -11350,7 +11350,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "통화 참가자 모두가 Dosi가 기록한다는 것을 알고 있습니다"
+            "value" : "통화 참가자 모두가 Dosi가 기록한다는 것을 알고 있어요"
           }
         },
         "zh-Hans" : {
@@ -15027,11 +15027,109 @@
         }
       }
     },
-    "Kodosi hears no sound from %@ yet. If people speak, allow Kodosi in System Settings › Privacy & Security › Screen & System Audio Recording › System Audio Recording Only." : {
-
+    "Kodosi hears no sound from %@ yet. If people speak, allow Kodosi under System Audio Recording Only in System Settings › Privacy & Security." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi hört noch keinen Ton von %@. Wenn jemand spricht, erlaube Kodosi unter „Nur Aufnahme von Systemaudio“ in Systemeinstellungen › Datenschutz & Sicherheit."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Kodosi δεν ακούει ακόμη ήχο από το %@. Αν μιλάει κάποιος, επιτρέψτε το Kodosi στην «Εγγραφή ήχου συστήματος μόνο» στις Ρυθμίσεις συστήματος › Απόρρητο και ασφάλεια."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi aún no oye ningún sonido de %@. Si alguien habla, permite Kodosi en «Solo grabación del audio del sistema», dentro de Ajustes del Sistema › Privacidad y seguridad."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi n’entend encore aucun son de %@. Si quelqu’un parle, autorisez Kodosi sous « Enregistrement des sons du système uniquement » dans Réglages Système › Confidentialité et sécurité."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi non sente ancora alcun audio da %@. Se qualcuno parla, consenti Kodosi alla voce «Solo registrazione audio di sistema» in Impostazioni di Sistema › Privacy e sicurezza."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi にはまだ %@ の音が聞こえません。誰かが話している場合は、システム設定 › プライバシーとセキュリティ の「システムオーディオ録音のみ」で Kodosi を許可してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi가 아직 %@의 소리를 듣지 못했어요. 누군가 말하고 있다면 시스템 설정 › 개인정보 보호 및 보안의 '시스템 오디오 녹음만'에서 Kodosi를 허용하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 还没有听到 %@ 的声音。如果有人在说话，请在“系统设置” › “隐私与安全”的“仅系统录音”中允许 Kodosi。"
+          }
+        }
+      }
     },
-    "Kodosi hears no sound yet. If people speak, allow Kodosi in System Settings › Privacy & Security › Screen & System Audio Recording › System Audio Recording Only." : {
-
+    "Kodosi hears no sound yet. If people speak, allow Kodosi under System Audio Recording Only in System Settings › Privacy & Security." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi hört noch keinen Ton. Wenn jemand spricht, erlaube Kodosi unter „Nur Aufnahme von Systemaudio“ in Systemeinstellungen › Datenschutz & Sicherheit."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Kodosi δεν ακούει ακόμη ήχο. Αν μιλάει κάποιος, επιτρέψτε το Kodosi στην «Εγγραφή ήχου συστήματος μόνο» στις Ρυθμίσεις συστήματος › Απόρρητο και ασφάλεια."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi aún no oye ningún sonido. Si alguien habla, permite Kodosi en «Solo grabación del audio del sistema», dentro de Ajustes del Sistema › Privacidad y seguridad."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi n’entend encore aucun son. Si quelqu’un parle, autorisez Kodosi sous « Enregistrement des sons du système uniquement » dans Réglages Système › Confidentialité et sécurité."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi non sente ancora alcun audio. Se qualcuno parla, consenti Kodosi alla voce «Solo registrazione audio di sistema» in Impostazioni di Sistema › Privacy e sicurezza."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi にはまだ音が聞こえません。誰かが話している場合は、システム設定 › プライバシーとセキュリティ の「システムオーディオ録音のみ」で Kodosi を許可してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi가 아직 소리를 듣지 못했어요. 누군가 말하고 있다면 시스템 설정 › 개인정보 보호 및 보안의 '시스템 오디오 녹음만'에서 Kodosi를 허용하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 还没有听到声音。如果有人在说话，请在“系统设置” › “隐私与安全”的“仅系统录音”中允许 Kodosi。"
+          }
+        }
+      }
     },
     "Kodosi installs updates while nobody is using it." : {
       "localizations" : {
@@ -30492,7 +30590,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "聞くのをやめる"
+            "value" : "聞き取りを停止"
           }
         },
         "ko" : {
@@ -31472,7 +31570,56 @@
       }
     },
     "The first start downloads the speech models (%@)." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim ersten Start werden die Sprachmodelle geladen (%@)."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η πρώτη έναρξη κατεβάζει τα μοντέλα ομιλίας (%@)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El primer inicio descarga los modelos de voz (%@)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le premier démarrage télécharge les modèles vocaux (%@)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il primo avvio scarica i modelli vocali (%@)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "初回の開始時に音声モデル（%@）をダウンロードします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "처음 시작할 때 음성 모델(%@)을 다운로드해요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "首次开始时会下载语音模型（%@）。"
+          }
+        }
+      }
     },
     "The list shows the first 1,000 conversations. Choose a folder to narrow it." : {
       "localizations" : {
@@ -32087,7 +32234,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 Mac은 이 언어를 받아쓸 수 없습니다. 다른 언어를 선택하세요."
+            "value" : "이 Mac은 이 언어를 받아쓸 수 없어요. 다른 언어를 선택하세요."
           }
         },
         "zh-Hans" : {
@@ -32139,7 +32286,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 Mac에는 Kodosi가 사용할 수 있는 마이크가 없습니다."
+            "value" : "이 Mac에는 Kodosi가 사용할 수 있는 마이크가 없어요."
           }
         },
         "zh-Hans" : {
@@ -35427,7 +35574,56 @@
       }
     },
     "macOS gave Kodosi no sound of the call. Try again, or choose All sound of this Mac." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hat Kodosi keinen Ton des Anrufs gegeben. Versuche es erneut, oder wähle „Der gesamte Ton dieses Mac“."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το macOS δεν έδωσε στο Kodosi ήχο της κλήσης. Δοκιμάστε ξανά ή επιλέξτε «Όλος ο ήχος αυτού του Mac»."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS no dio a Kodosi ningún sonido de la llamada. Inténtalo de nuevo o elige «Todo el sonido de este Mac»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS n’a donné à Kodosi aucun son de l’appel. Réessayez, ou choisissez « Tout le son de ce Mac »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS non ha dato a Kodosi alcun audio della chiamata. Riprova o scegli «Tutto l’audio di questo Mac»."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS から Kodosi に通話の音が届きませんでした。もう一度試すか、「この Mac のすべての音」を選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS가 Kodosi에 통화 소리를 전달하지 않았어요. 다시 시도하거나 '이 Mac의 모든 소리'를 선택하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 没有向 Kodosi 提供通话的声音。请重试，或选择“这台 Mac 的所有声音”。"
+          }
+        }
+      }
     },
     "on all your computers" : {
       "localizations" : {
@@ -35538,7 +35734,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "dem Ton dieses Macs"
+            "value" : "dem Ton dieses Mac"
           }
         },
         "el" : {
