@@ -1,7 +1,6 @@
 import FluidAudio
 import Foundation
 
-/// Writes the words of each piece between two pauses with Parakeet on the Neural Engine.
 actor ParakeetRecognizer: Recognizer {
     private static let shortest = 16000
 

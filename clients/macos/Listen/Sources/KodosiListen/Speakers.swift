@@ -1,11 +1,9 @@
 import FluidAudio
 
-/// Which of the other people speaks at each moment of the call, in steps of 10 ms.
 struct SpeakerTimeline {
     private static let step = 0.01
     private static let near = 100
 
-    /// One bit for each voice that speaks in the frame.
     private(set) var frames: [UInt8] = []
 
     var covered: Double {
@@ -23,7 +21,6 @@ struct SpeakerTimeline {
         }
     }
 
-    /// The voice that speaks most between two times, or the nearest one when none speaks there.
     func speaker(from start: Double, to end: Double) -> Int? {
         guard !frames.isEmpty else { return nil }
         let first = min(max(Int(start / Self.step), 0), frames.count - 1)
@@ -46,7 +43,6 @@ struct SpeakerTimeline {
     }
 }
 
-/// Follows the voices of the other people's sound with NVIDIA's Nemotron 3 on the Neural Engine.
 actor Speakers {
     private let diarizer: Nemotron3Diarizer
     private var timeline = SpeakerTimeline()

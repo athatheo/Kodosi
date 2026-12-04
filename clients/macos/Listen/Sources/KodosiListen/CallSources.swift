@@ -1,8 +1,6 @@
 import AppKit
 import CoreAudio
 
-/// What Kodosi can listen to: one app that plays sound, all the sound of this Mac, or the people in
-/// this room, whom only the microphone hears.
 public struct ListenSource: Identifiable, Hashable, Sendable {
     public enum Kind: Hashable, Sendable {
         case app(bundleID: String)
@@ -12,7 +10,6 @@ public struct ListenSource: Identifiable, Hashable, Sendable {
 
     public let kind: Kind
     public let name: String
-    /// The app's place on disk, for its icon.
     public let bundle: URL?
     public let playing: Bool
 
@@ -25,7 +22,6 @@ public struct ListenSource: Identifiable, Hashable, Sendable {
 }
 
 public enum CallSources {
-    /// The apps that have the sound output open, with those that play now first.
     @MainActor
     public static func apps() -> [ListenSource] {
         let processes = AudioProcess.all()
@@ -45,14 +41,12 @@ public enum CallSources {
     }
 }
 
-/// A program that Core Audio knows as a source of sound.
 struct AudioProcess {
     let object: AudioObjectID
     let pid: pid_t
     let bundleID: String
     let playing: Bool
 
-    /// A browser plays its sound from helper programs that carry its bundle name at their start.
     func belongs(to app: pid_t, bundleID appBundle: String) -> Bool {
         pid == app || bundleID == appBundle || bundleID.hasPrefix(appBundle + ".")
     }

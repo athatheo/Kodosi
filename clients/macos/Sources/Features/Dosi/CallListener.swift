@@ -4,14 +4,11 @@ import KodosiListen
 import Network
 import Observation
 
-/// Lets Dosi listen to a call, or to a meeting in the room, on this Mac. The engine hears it here,
-/// and the runtime keeps its transcript on Dosi's canvas and gives it to Dosi when it ends.
 @MainActor
 @Observable
 final class CallListener {
     enum Phase: Equatable {
         case off
-        /// The speech models download, with the share that is done.
         case preparing(Double)
         case listening
         case stopping
@@ -21,12 +18,8 @@ final class CallListener {
     private(set) var source: ListenSource?
     private(set) var since: Date?
     private(set) var levels: [ListenSide: Double] = [:]
-    /// The call's side gives only silence, as when macOS lets Kodosi record no sound or when nobody
-    /// in the call speaks yet.
     private(set) var silent = false
-    /// Whether the models of the chosen language are on this Mac, once Kodosi has looked.
     private(set) var modelsReady: Bool?
-    /// The share of the models that a download before the start has, while it runs.
     private(set) var downloading: Double?
     var notes: Bool {
         didSet { defaults.set(notes, forKey: Self.notesKey) }
@@ -37,7 +30,6 @@ final class CallListener {
     }
 
     var failed: ((String) -> Void)?
-    /// The call is on the runtime, and its transcript on Dosi's canvas.
     var started: (() -> Void)?
 
     @ObservationIgnored private let dosi: DosiStore
@@ -50,7 +42,6 @@ final class CallListener {
     @ObservationIgnored private var sleeps: any NSObjectProtocol?
     @ObservationIgnored private var download: Task<Void, Never>?
     @ObservationIgnored private let network = NWPathMonitor()
-    /// The network costs money or saves data, as a phone's hotspot or Low Data Mode does.
     @ObservationIgnored private var thrifty = false
 
     private static let notesKey = "listen.notes"
@@ -73,8 +64,6 @@ final class CallListener {
         network.start(queue: .main)
     }
 
-    /// The languages that the person reads, in their order, with English last when it is not one.
-    /// A language keeps its script, as Chinese does.
     static var languages: [String] {
         var codes: [String] = []
         for identifier in Locale.preferredLanguages + ["en"] {
@@ -96,8 +85,6 @@ final class CallListener {
         phase != .off
     }
 
-    /// Downloads the models of the chosen language while the person picks the call, so that it
-    /// starts at once. On a network that costs money or saves data, the download waits for the start.
     func prepare() async {
         await download?.value
         let chosen = Locale.Language(identifier: language)
@@ -158,7 +145,6 @@ final class CallListener {
         }
     }
 
-    /// The engine stops when the runtime ends the call, as at its time limit, or when Dosi is off.
     func follow(_ listen: DosiListen?, on: Bool) {
         if !on || (call != nil && listen?.call != call?.call) {
             call = nil
@@ -166,13 +152,11 @@ final class CallListener {
         }
     }
 
-    /// Stops hearing at once, as when the app leaves the runtime, which then ends the call.
     func drop() {
         call = nil
         stop()
     }
 
-    /// Gives the last words to the runtime before the app quits, for at most `limit`.
     func end(within limit: Duration) async {
         stop()
         let deadline = ContinuousClock.now + limit
