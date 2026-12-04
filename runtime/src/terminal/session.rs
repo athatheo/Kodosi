@@ -250,8 +250,7 @@ impl TerminalSession {
             typed_line: None,
             output_at: None,
             prompt: false,
-            viewers: HashMap::new(),
-            owner: None,
+            viewers: crate::canvas::Viewers::of(canvas.clone()),
             local_view: false,
             working_directory: launch_directory,
             observed_directory: None,
@@ -661,26 +660,6 @@ fn command_path() -> Option<String> {
     )
 }
 
-fn not_the_owner() -> Text {
-    text!("Only the devices of this computer's owner watch its screen.")
-}
-
-pub(crate) async fn pipe(
-    canvas: &CanvasHandle,
-    chat: &ChatHandle,
-    key: &str,
-    view: String,
-    person: String,
-    name: String,
-    local: bool,
-) -> std::result::Result<crate::canvas::PipeEnds, Text> {
-    if key == crate::chat::CHAT_PIPE {
-        chat.attach(person, name).await
-    } else {
-        canvas.document(key, view, person, name, local).await
-    }
-}
-
 fn kodosi_variables(
     id: Uuid,
     notes: Option<&Path>,
@@ -787,8 +766,7 @@ struct LocalActor {
     typed_line: Option<TypedLine>,
     output_at: Option<tokio::time::Instant>,
     prompt: bool,
-    viewers: HashMap<Uuid, String>,
-    owner: Option<String>,
+    viewers: crate::canvas::Viewers,
     local_view: bool,
     working_directory: PathBuf,
     observed_directory: Option<PathBuf>,
@@ -828,8 +806,8 @@ struct SavedFile {
 impl LocalActor {
     fn connected_users(&self) -> Vec<String> {
         self.viewers
-            .values()
-            .chain(self.owner.iter().filter(|_| self.local_view))
+            .users()
+            .chain(self.viewers.owner().filter(|_| self.local_view))
             .cloned()
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
@@ -841,7 +819,7 @@ impl LocalActor {
         let showing = self.subscribers.has_active();
         if showing != self.local_view {
             self.local_view = showing;
-            if self.owner.is_some() {
+            if self.viewers.owner().is_some() {
                 self.publish_presence();
             }
         }
@@ -1960,8 +1938,7 @@ impl LocalActor {
                 }
             }
             HostRequest::ResetPresence { owner } => {
-                self.viewers.clear();
-                self.owner = owner;
+                self.viewers.reset(owner);
                 self.local_view = self.subscribers.has_active();
                 self.publish_presence();
             }
@@ -1969,10 +1946,7 @@ impl LocalActor {
                 connection_id,
                 user_id,
             } => {
-                if self.viewers.len() < crate::protocol::TERMINAL_VIEWERS_MOST
-                    || self.viewers.contains_key(&connection_id)
-                {
-                    self.viewers.insert(connection_id, user_id);
+                if self.viewers.connect(connection_id, user_id) {
                     self.publish_presence();
                 }
             }
@@ -1983,7 +1957,7 @@ impl LocalActor {
                 reply,
             } => self.document(connection_id, key, name, reply),
             HostRequest::Disconnected { connection_id } => {
-                self.viewers.remove(&connection_id);
+                self.viewers.disconnect(connection_id);
                 self.publish_presence();
                 return self.release(Controller::Remote(connection_id)).await;
             }
@@ -2049,14 +2023,7 @@ impl LocalActor {
                 });
             }
             (HostFile::Whole(file), FileUse::Canvas | FileUse::Page) => {
-                let canvas = self.canvas.clone();
-                tokio::spawn(async move {
-                    let attached = canvas
-                        .attach(file, to == FileUse::Page)
-                        .await
-                        .map(|key| serde_json::json!({ "key": key }));
-                    drop(reply.send(attached));
-                });
+                self.viewers.take(file, to == FileUse::Page, reply);
             }
             (HostFile::Known { .. }, FileUse::Canvas | FileUse::Page) => {
                 drop(reply.send(Ok(serde_json::json!({"missing": true}))));
@@ -2071,20 +2038,13 @@ impl LocalActor {
         name: String,
         reply: oneshot::Sender<std::result::Result<crate::canvas::PipeEnds, Text>>,
     ) {
-        if key == crate::canvas::SCREEN_PIPE && !self.owns(connection_id) {
-            drop(reply.send(Err(not_the_owner())));
+        if key != crate::chat::CHAT_PIPE {
+            self.viewers.open(connection_id, key, name, reply);
             return;
         }
-        let (canvas, chat) = (self.canvas.clone(), self.chat.clone());
-        let view = connection_id.to_string();
-        let person = self
-            .viewers
-            .get(&connection_id)
-            .cloned()
-            .unwrap_or_else(|| view.clone());
+        let (chat, person) = (self.chat.clone(), self.viewers.person(connection_id));
         tokio::spawn(async move {
-            let ends = pipe(&canvas, &chat, &key, view, person, name, false).await;
-            drop(reply.send(ends));
+            drop(reply.send(chat.attach(person, name).await));
         });
     }
 
@@ -2159,24 +2119,6 @@ impl LocalActor {
             }
             Err(error) => completion.send(Err(error)),
         }
-    }
-
-    fn owns(&self, connection_id: Uuid) -> bool {
-        self.owner.is_some() && self.viewers.get(&connection_id) == self.owner.as_ref()
-    }
-
-    fn ask_canvas(
-        &self,
-        request: crate::canvas::CanvasRequest,
-        reply: oneshot::Sender<std::result::Result<serde_json::Value, Text>>,
-    ) {
-        let canvas = self.canvas.clone();
-        tokio::spawn(async move {
-            let answer = canvas.request(request).await.and_then(|answer| {
-                serde_json::to_value(answer).map_err(|error| Text::plain(error.to_string()))
-            });
-            drop(reply.send(answer));
-        });
     }
 
     async fn host_control(
@@ -2272,17 +2214,12 @@ impl LocalActor {
                 return Some(text!("The session was closed."));
             }
             TerminalControl::Canvas { request } => {
-                if request == crate::canvas::CanvasRequest::ShowScreen && !self.owns(connection_id)
-                {
-                    drop(reply.send(Err(not_the_owner())));
-                } else {
-                    self.ask_canvas(request, reply);
-                }
+                self.viewers.ask(connection_id, request, reply);
                 return None;
             }
             TerminalControl::Agent { change } => self.change_agent(*change),
             TerminalControl::Seen => {
-                if self.owns(connection_id) {
+                if self.viewers.owns(connection_id) {
                     drop(self.changes.try_send(SessionChange::Seen { id: self.id }));
                 }
                 Ok(())

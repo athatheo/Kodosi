@@ -522,6 +522,8 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
         &config.home,
         &commands::shell(&config),
     ));
+    #[cfg(feature = "host")]
+    let dosi_shown = dosi_canvas::Kept::load(&config.data_root);
     (
         Runtime {
             pipes: HashMap::new(),
@@ -587,6 +589,11 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
             inputs: 0,
             unsent: HashMap::new(),
             details: session_details::Details::new(watch::channel(0).0),
+            #[cfg(feature = "host")]
+            dosi_canvas: None,
+            #[cfg(feature = "host")]
+            dosi_shown,
+            dosi_canvases_told: Vec::new(),
             dosi_watch: dosi::Watch::default(),
             #[cfg(feature = "host")]
             dosi_live: watch::channel(0).0,
@@ -651,6 +658,7 @@ fn remote_session(id: Uuid, incarnation_id: Uuid) -> RemoteSession {
         hidden: false,
         restored_from: None,
         marked_unread: false,
+        dosi: false,
     }
 }
 
@@ -8942,4 +8950,82 @@ async fn a_device_tells_its_views_what_another_device_wrote_in_the_notes() {
         (Some("leaf"), Some("Finish the total"))
     );
     looping.abort();
+}
+
+#[cfg(feature = "host")]
+#[tokio::test]
+async fn an_app_that_asks_for_the_list_gets_the_canvases_of_dosi_again() {
+    let (mut runtime, _root) = registry_fixture();
+    runtime.keep_dosi_canvas();
+    let mut events = runtime.events.subscribe();
+    let list = as_client(
+        &runtime,
+        Command::ListSessions {
+            request_id: Uuid::now_v7().to_string(),
+        },
+    );
+    runtime.command(&list, Uuid::now_v7(), CancellationToken::new(), Origin::App);
+    let kinds: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
+        .map(|event| event.event.kind())
+        .collect();
+    assert!(kinds.contains(&"dosi.canvases"), "{kinds:?}");
+}
+
+#[cfg(feature = "host")]
+#[tokio::test]
+async fn dosis_canvas_is_no_session_and_the_canvas_of_dosi_takes_what_dosi_shows() {
+    let (mut runtime, root) = registry_fixture();
+    let mut changes = changes_of(&mut runtime);
+    runtime.keep_dosi_canvas();
+    let here = runtime.dosi_canvases();
+    let [canvas] = &here[..] else {
+        panic!("this computer keeps one canvas for Dosi");
+    };
+    let id = Uuid::parse_str(&canvas.id).unwrap();
+    assert!(canvas.dosi && runtime.entries().is_empty());
+    assert!(runtime.canvas_target(id).is_ok() && runtime.target(id).is_err());
+
+    let page = root.path().join("overnight.md");
+    std::fs::write(&page, "# Overnight\n").unwrap();
+    let shows = as_client(
+        &runtime,
+        Command::CanvasShow {
+            request_id: Uuid::now_v7().to_string(),
+            session_id: canvas.id.clone(),
+            paths: vec![page.to_string_lossy().into_owned()],
+            address: None,
+            browser: false,
+            screen: None,
+            folder: root.path().to_string_lossy().into_owned(),
+        },
+    );
+    runtime.command(
+        &shows,
+        Uuid::now_v7(),
+        CancellationToken::new(),
+        Origin::Command,
+    );
+    complete_next_job(&mut runtime).await;
+    let told = timeout(Duration::from_secs(5), changes.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    runtime.change(told);
+    let on_canvas = runtime.dosi_canvases().remove(0).canvas.expect("canvas");
+    assert_eq!(on_canvas.items[0].name, "overnight.md");
+
+    let mut elsewhere = remote_session(Uuid::now_v7(), Uuid::now_v7());
+    elsewhere.dosi = true;
+    let session = remote_session(Uuid::now_v7(), Uuid::now_v7());
+    runtime.replace_remotes(vec![elsewhere, session.clone()]);
+    let listed = runtime.entries();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, session.id.to_string());
+    assert_eq!(runtime.dosi_canvases().len(), 2);
+
+    let mut out = crate::dosi::Output::default();
+    runtime.dosi.turn(false, &mut out);
+    runtime.keep_dosi_canvas();
+    assert_eq!(runtime.dosi_canvases().len(), 1);
+    assert!(runtime.canvas_target(id).is_err());
 }

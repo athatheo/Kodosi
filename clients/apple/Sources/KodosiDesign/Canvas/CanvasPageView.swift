@@ -11,10 +11,10 @@ import WebKit
 
 public struct CanvasAsk {
     public let title: String
-    public let agent: AgentKind
+    public let agent: AgentKind?
     public let send: (String?) -> Void
 
-    public init(title: String, agent: AgentKind, send: @escaping (String?) -> Void) {
+    public init(title: String, agent: AgentKind?, send: @escaping (String?) -> Void) {
         self.title = title
         self.agent = agent
         self.send = send
@@ -103,7 +103,11 @@ private struct AskKey: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
-                AgentMark(kind: ask.agent, size: 16)
+                if let agent = ask.agent {
+                    AgentMark(kind: agent, size: 16)
+                } else {
+                    DosiFace(mood: .resting, size: 16)
+                }
                 Text(ask.title).appTextStyle(.footnote).fontWeight(.semibold).foregroundStyle(theme.colors.accentStrong)
             }
             .padding(.leading, 6).padding(.trailing, 12).frame(height: 30)

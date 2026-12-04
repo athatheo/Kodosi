@@ -73,9 +73,17 @@ public enum CanvasSymbol {
 }
 
 public extension RuntimeSession {
+    var asked: AgentKind? {
+        isDosi ? nil : AgentKind(program: program)
+    }
+
+    var asks: Bool {
+        isDosi ? isConnected : canControl && AgentKind(program: program).isAgent
+    }
+
     var askTitle: String {
-        let agent = AgentKind(program: program)
-        return agent.isAgent ? String(localized: "Ask \(agent.label) about this", bundle: .module)
+        let name = isDosi ? "Dosi" : AgentKind(program: program).label
+        return isDosi || AgentKind(program: program).isAgent ? String(localized: "Ask \(name) about this", bundle: .module)
             : String(localized: "Ask about this", bundle: .module)
     }
 }

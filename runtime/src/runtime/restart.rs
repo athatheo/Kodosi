@@ -136,7 +136,7 @@ impl Runtime {
                 .map(|local| &local.entry),
             self.scope.user.as_deref(),
         );
-        let used = used || self.services.screen.keeps_a_desktop();
+        let used = used || self.services.screen.keeps_a_desktop() || self.dosi.works();
         let quiet = if stopping == 0 && !used && self.attention.away() {
             let since = *self.restart.quiet_since.get_or_insert(now);
             now.duration_since(since) >= QUIET_FOR

@@ -27,7 +27,10 @@ final class WorkbenchState {
 
     static let sidebarWidths: ClosedRange<CGFloat> = 220 ... 380
     static let dosiWidths: ClosedRange<CGFloat> = 340 ... 640
-    var section: Section = .sessions
+    var section: Section = .sessions {
+        didSet { dosiCanvasShown = false }
+    }
+
     var settingsSection: SettingsSection = .terminal
     private(set) var selectedSessionId: String?
 
@@ -88,13 +91,13 @@ final class WorkbenchState {
     }
 
     var dosiOpen = false {
-        didSet {
-            defaults.set(dosiOpen, forKey: "dosi.open")
-            if dosiOpen != oldValue {
-                fold()
-            }
-        }
+        didSet { defaults.set(dosiOpen, forKey: "dosi.open") }
     }
+
+    var dosiCanvasShown = false
+    var dosiCanvasComputer: String?
+    var dosiComposing = false
+    private(set) var dosiAsked = 0
 
     var dosiOn = true {
         didSet {
@@ -138,7 +141,7 @@ final class WorkbenchState {
     }
 
     var foldPlace: FoldPlace {
-        sidebarCollapsed ? .rail : dosiOpen ? .slot : .row
+        sidebarCollapsed ? .rail : .row
     }
 
     func showsChat(_ session: RuntimeSession) -> Bool {
@@ -264,6 +267,8 @@ final class WorkbenchState {
         dismissedNotes = [:]
         approvalNoticeDismissed = false
         focusesDeviceCode = false
+        dosiCanvasShown = false
+        dosiCanvasComputer = nil
     }
 
     func reconcile(_ sessions: [RuntimeSession]) -> [String] {
@@ -430,5 +435,19 @@ extension WorkbenchState {
     func showDosiSettings() {
         settingsSection = .dosi
         section = .settings
+    }
+
+    func showDosiCanvas(on computer: String? = nil) {
+        guard dosiOn else { return }
+        openDosi()
+        if let computer {
+            dosiCanvasComputer = computer
+        }
+        dosiCanvasShown = true
+    }
+
+    func askDosi() {
+        openDosi()
+        dosiAsked += 1
     }
 }

@@ -381,6 +381,14 @@ scegliere a quale computer inviare il messaggio proprio sopra il campo di testo 
 predefinita viene selezionato l'ultimo che ha risposto). I messaggi diretti a un computer offline
 restano in coda finché non torna online, e puoi annullare un messaggio in coda con **Non inviare**.
 
+Dosi ha un canvas tutto suo, lo stesso che ha una sessione. Quando Dosi mostra lì un file, una
+pagina, un sito web o uno schermo, il passaggio corrispondente della sua risposta lo indica: fai
+clic sul passaggio per aprirlo. Il pulsante **Canvas** in alto nel pannello di Dosi apre e nasconde
+il canvas, e un pallino sul pulsante segnala una novità. Se Dosi è attivo su più dei tuoi computer,
+scegli il computer in alto nel canvas. Su iPhone, iPad e Android il pulsante del canvas si trova in
+alto nella pagina di Dosi, e un banner ti dice cosa ha appena mostrato Dosi. **Chiedi a Dosi**
+inserisce ciò che stai guardando nel tuo prossimo messaggio a Dosi. Solo tu vedi il canvas di Dosi.
+
 Su iPhone, iPad e Android, tocca il microfono accanto al campo dei messaggi di Dosi per parlare con
 Dosi: tu parli in inglese e Dosi risponde ad alta voce. Risponde quando hai finito il pensiero, e
 puoi parlare sopra la sua voce per fermarlo. La conversazione continua a schermo spento e mentre usi

@@ -5,6 +5,7 @@ import Observation
 @Observable
 public final class DosiStore {
     public private(set) var snapshot: DosiSnapshot?
+    public private(set) var canvases: [RuntimeSession] = []
     public private(set) var items: [DosiItem] = []
     public private(set) var earlier = false
     public private(set) var loadingEarlier = false
@@ -63,6 +64,7 @@ public final class DosiStore {
 
     public func reset() {
         snapshot = nil
+        canvases = []
         items = []
         earlier = false
         loadingEarlier = false
@@ -79,8 +81,23 @@ public final class DosiStore {
         switch event.type {
         case "dosi.snapshot": try apply(event.value("dosi"))
         case "dosi.item": try upsert(event.value("item"))
+        case "dosi.canvases": canvases = try event.value("canvases")
         default: break
         }
+    }
+
+    public func canvas(on device: String?) -> RuntimeSession? {
+        device.flatMap { device in canvases.first { $0.hostDeviceId == device } }
+    }
+
+    public func canvas(showing tool: DosiTool, on computer: String?) -> RuntimeSession? {
+        let there = canvases.filter { $0.otherComputer == computer }
+        return there.first { $0.canvas?.shown(by: tool) != nil } ?? there.first
+    }
+
+    public func ask(about words: String) {
+        let written = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft = written.isEmpty ? words : written + "\n" + words
     }
 
     public func question(forTerminal session: RuntimeSession) -> (DosiItem, DosiQuestion)? {

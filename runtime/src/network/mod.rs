@@ -316,8 +316,13 @@ pub(crate) struct LocalPublication {
     pub project_sequence: u64,
     pub shared_with: std::collections::BTreeSet<String>,
     pub restored_from: Option<Uuid>,
+    pub dosi: bool,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the server's facts of a session"
+)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RemoteSession {
@@ -336,6 +341,7 @@ pub(crate) struct RemoteSession {
     pub hidden: bool,
     pub restored_from: Option<Uuid>,
     pub marked_unread: bool,
+    pub dosi: bool,
 }
 
 /// The relay server reads this metadata, so it carries no terminal or program text.

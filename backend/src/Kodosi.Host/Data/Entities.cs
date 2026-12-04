@@ -121,6 +121,7 @@ public sealed class Session
     public string? CloseDeviceId { get; set; }
     public byte[]? CloseSignature { get; set; }
     public long AuthorizationRevision { get; set; } = 1;
+    public bool Dosi { get; set; }
     public bool Ended { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }

@@ -894,6 +894,10 @@ impl RemoteActor {
     }
 
     async fn add_capture(&mut self, reply: CaptureReply) -> Result<()> {
+        if self.connection.session.dosi {
+            reply.reject(Error::NotFound);
+            return Ok(());
+        }
         if self.pending.len() >= 32 {
             reply.reject(Error::Busy);
             return Ok(());
@@ -1663,7 +1667,8 @@ impl RemoteActor {
     }
 
     async fn next_file(&mut self) {
-        if self.sending.is_some() || self.next_sequence.is_none() {
+        let open = self.connection.session.dosi || self.next_sequence.is_some();
+        if self.sending.is_some() || !open {
             return;
         }
         let Some(file) = self.files.pop_front() else {

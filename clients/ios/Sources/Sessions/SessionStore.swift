@@ -12,6 +12,7 @@ final class SessionStore {
     private(set) var listed = false
     @ObservationIgnored private(set) var fresh = false
     @ObservationIgnored private var listing: String?
+    @ObservationIgnored private var dosiCanvases: [RuntimeSession] = []
     private(set) var revision = 0
     var watchingSessionId: String? {
         didSet {
@@ -51,6 +52,7 @@ final class SessionStore {
         releaseLive()
         self.userId = userId
         entries = []
+        dosiCanvases = []
         canvas.observe([])
         loaded = false
         listed = false
@@ -127,7 +129,7 @@ final class SessionStore {
         let before = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
         let ids = Set(received.map(\.id))
         entries = received
-        canvas.observe(received)
+        canvas.observe(received + dosiCanvases)
         loaded = true
         for value in received {
             if let old = before[value.id], old.incarnationId != value.incarnationId {
@@ -138,6 +140,11 @@ final class SessionStore {
             focus.releaseSession(sessionId: id)
         }
         live.reconcile(with: received)
+    }
+
+    func observe(dosiCanvases canvases: [RuntimeSession]) {
+        dosiCanvases = canvases
+        canvas.observe(entries + canvases)
     }
 
     func list() {

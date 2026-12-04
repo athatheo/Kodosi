@@ -15,20 +15,28 @@ mod page;
 #[cfg(feature = "host")]
 mod pipe;
 #[cfg(feature = "host")]
+mod place;
+#[cfg(feature = "host")]
 mod render;
 #[cfg(feature = "host")]
 mod screen;
 #[cfg(all(test, feature = "host"))]
 mod tests;
+#[cfg(feature = "host")]
+mod viewers;
 
 #[cfg(feature = "host")]
 pub(crate) use actor::{CanvasHandle, CanvasServices, Show, close_left, keep_profiles};
 #[cfg(feature = "host")]
 pub(crate) use browser::{answer_alone, answers_alone};
 #[cfg(feature = "host")]
+pub(crate) use place::Place;
+#[cfg(feature = "host")]
 pub(crate) use screen::question as screen_question;
 #[cfg(all(feature = "host", target_os = "macos"))]
 pub use screen::vouch as screen_vouch;
+#[cfg(feature = "host")]
+pub(crate) use viewers::Viewers;
 
 pub const MOST_ITEMS: usize = 20;
 pub const MOST_FILE_BYTES: u64 = 32 * 1024 * 1024;

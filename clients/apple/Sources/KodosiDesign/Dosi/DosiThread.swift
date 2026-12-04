@@ -191,7 +191,7 @@ struct DosiRowView: View {
     let live: String?
 
     var body: some View {
-        content.environment(\.openURL, OpenURLAction { url in
+        content.environment(\.dosiComputer, row.computer).environment(\.openURL, OpenURLAction { url in
             let clicked = ClickedLink(url.written, otherComputer: row.computer)
             if case let .open(target) = clicked.decision {
                 return .systemAction(target)

@@ -21,6 +21,7 @@ class SessionCatalogModel final : public QAbstractListModel {
     Q_PROPERTY(QVariantMap sending READ sending NOTIFY sendingChanged FINAL)
     Q_PROPERTY(AuthorityState authorityState READ authorityState NOTIFY authorityStateChanged FINAL)
     Q_PROPERTY(QString authorityError READ authorityError NOTIFY authorityStateChanged FINAL)
+    Q_PROPERTY(QVariantList dosiCanvases READ dosiCanvases NOTIFY dosiCanvasesChanged FINAL)
 public:
     enum AuthorityState { Loading, Loaded, Failed };
     Q_ENUM(AuthorityState)
@@ -75,6 +76,7 @@ public:
         bool attention = false;
         bool unread = false;
         bool hidden = false;
+        bool dosi = false;
     };
     struct PresentationSession {
         QString id;
@@ -93,6 +95,8 @@ public:
     [[nodiscard]] QVariantList folderGroups() const;
     [[nodiscard]] QVariantList sessions() const;
     [[nodiscard]] QVariantList listedSessions() const;
+    [[nodiscard]] QVariantList dosiCanvases() const;
+    [[nodiscard]] QStringList canvasOwners() const;
     [[nodiscard]] QStringList attention() const { return m_attention; }
     [[nodiscard]] QStringList unseen() const { return m_unseen; }
     [[nodiscard]] QVariantMap sending() const { return m_sending; }
@@ -116,6 +120,7 @@ public:
     [[nodiscard]] std::optional<PresentationSession> presentationSession(const QString& id) const;
     [[nodiscard]] std::optional<QString> incarnationForSession(const QString& id) const;
     void apply(const QJsonObject& event);
+    void applyDosiCanvases(const QJsonObject& event);
     void arrange(const QStringList& ids, const QString& request);
     void answered(const QString& request, bool refused);
     void forgetArrangement();
@@ -127,6 +132,7 @@ signals:
     void countChanged();
     void authorityStateChanged();
     void authoritativeSnapshotApplied();
+    void dosiCanvasesChanged();
     void attentionChanged();
     void visibleChanged();
     void sendingChanged();
@@ -135,6 +141,7 @@ signals:
 
 private:
     QVector<Session> m_sessions;
+    QVector<Session> m_dosiCanvases;
     QStringList m_arrangement;
     QStringList m_arrangedFrom;
     QString m_arrangementRequest;

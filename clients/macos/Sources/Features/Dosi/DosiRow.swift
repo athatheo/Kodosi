@@ -137,25 +137,40 @@ private struct DosiSign: View {
 
 struct DosiBackButton: View {
     @Environment(AppDependencies.self) private var deps
-    @Environment(\.theme) private var theme
-    @State private var hovered = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
         Button { deps.workbench.closeDosi() } label: {
-            Image(icon: .chevronLeft).font(.system(size: 11, weight: .bold))
-                .foregroundStyle(hovered ? theme.colors.ink : theme.colors.inkMuted)
-                .offset(x: -0.5)
-                .frame(width: 26, height: 26)
-                .background { BezelBackground(shape: shape, fill: theme.buttonFace(lit: hovered), bezel: .quiet) }
-                .contentShape(shape)
+            HStack(spacing: 5) {
+                Image(icon: .chevronLeft).font(scaled: 10, weight: .bold)
+                Text("Back")
+            }
         }
-        .buttonStyle(PressScaleStyle())
-        .onHover { hovered = $0 }
-        .animation(theme.motion.hover, value: hovered)
+        .buttonStyle(.kodosi(.secondary, size: .small))
         .tip("Back to sessions and projects")
         .accessibilityLabel(Text("Back to sessions and projects"))
         .accessibilityIdentifier("dosi.close")
+    }
+}
+
+struct DosiCanvasKey: View {
+    @Environment(AppDependencies.self) private var deps
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let shown = deps.showsDosiCanvas
+        let news = !shown && deps.dosiCanvasNews
+        IconButton(title: shown ? "Hide canvas" : "Canvas", symbol: .canvas, identifier: "dosi.canvas", active: shown) {
+            deps.toggleDosiCanvas()
+        }
+        .overlay(alignment: .topTrailing) {
+            if news {
+                BreathingDot(color: theme.colors.glowOrange, size: 6).offset(x: -3, y: 3)
+                    .allowsHitTesting(false)
+                    .transition(AnyTransition.pop)
+            }
+        }
+        .animation(theme.motion.snappy, value: news)
+        .accessibilityValue(news ? Text("Something new") : Text(verbatim: ""))
     }
 }
 

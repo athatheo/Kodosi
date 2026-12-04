@@ -62,8 +62,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -72,12 +74,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import com.kodosi.mobile.R
+import com.kodosi.mobile.sessions.RuntimeSession
+import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.Elevation
 import com.kodosi.mobile.ui.FileIcon
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
+import com.kodosi.mobile.ui.ListButton
+import com.kodosi.mobile.ui.ListLine
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.reducedMotion
@@ -441,3 +447,36 @@ private fun shelfPreview(content: ByteArray, kind: String, directory: File): She
         else -> null
     }
 }.getOrNull()
+
+@Composable
+fun CanvasNotice(session: RuntimeSession, key: String, open: () -> Unit, dismiss: () -> Unit) {
+    val colors = KodosiTheme.colors
+    val item = session.canvas?.items?.firstOrNull { it.key == key }
+    val browser = session.canvas?.browser?.tabs?.firstOrNull { it.active }
+    val title = when {
+        key == "screen" -> stringResource(R.string.screen)
+        item != null -> item.name
+        else -> browser?.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.browser)
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
+            .raised(colors, RoundedCornerShape(Radius.lg))
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ListButton(open, Modifier.weight(1f)) {
+            ListLine(title, subtitle = stringResource(R.string.canvas), leading = {
+                if (item != null) {
+                    FileIcon(item.name, item.kind, 26.dp)
+                } else {
+                    AppIcon(
+                        if (key == "screen") AppSymbol.DISPLAY else AppSymbol.BROWSER,
+                        Modifier.size(24.dp),
+                        tint = colors.accent
+                    )
+                }
+            })
+        }
+        ActionIcon(AppSymbol.CLOSE, R.string.close, dismiss)
+    }
+}

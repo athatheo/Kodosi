@@ -395,6 +395,19 @@ impl Engine {
         self.store.save(&self.saved);
     }
 
+    pub(crate) const fn is_on(&self) -> bool {
+        self.saved.on
+    }
+
+    pub(crate) fn works(&self) -> bool {
+        self.phase != Phase::Idle
+    }
+
+    pub(crate) fn folder(&self) -> std::io::Result<PathBuf> {
+        folder::prepare(&self.folder, &self.instructions())?;
+        Ok(self.folder.clone())
+    }
+
     fn instructions(&self) -> String {
         self.store
             .instructions()
