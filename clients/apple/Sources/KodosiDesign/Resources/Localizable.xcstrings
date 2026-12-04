@@ -11226,54 +11226,54 @@
         }
       }
     },
-    "Save to My notes" : {
+    "Save to Notes" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In Meinen Notizen speichern"
+            "value" : "In Notizen speichern"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Αποθήκευση στις σημειώσεις μου"
+            "value" : "Αποθήκευση στις σημειώσεις"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Guardar en Mis notas"
+            "value" : "Guardar en Notas"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enregistrer dans Mes notes"
+            "value" : "Enregistrer dans Notes"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Salva nelle mie note"
+            "value" : "Salva in Note"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "マイノートに保存"
+            "value" : "ノートに保存"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "내 노트에 저장"
+            "value" : "노트에 저장"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保存到我的笔记"
+            "value" : "保存到笔记"
           }
         }
       }

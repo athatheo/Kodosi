@@ -57,7 +57,7 @@ KPopover {
                 Layout.fillWidth: true
                 font.pixelSize: KodosiTheme.fontTitle
                 font.weight: Font.DemiBold
-                text: qsTr("My machines")
+                text: qsTr("Machines")
             }
             KIconButton {
                 Accessible.id: objectName
@@ -84,7 +84,7 @@ KPopover {
                 visible: root.listed
                 radius: KodosiTheme.radiusXl
                 Accessible.role: Accessible.List
-                Accessible.name: qsTr("My machines")
+                Accessible.name: qsTr("Machines")
 
                 SelectionPill {
                     readonly property Item row: items.count > root.index ? items.itemAt(root.index) : null

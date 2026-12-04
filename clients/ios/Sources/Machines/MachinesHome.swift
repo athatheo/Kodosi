@@ -41,7 +41,7 @@ struct MachinesHome: View {
                 .accessibilityIdentifier("machines.empty")
             }
         }
-        .tabPage("My machines")
+        .tabPage("Machines")
         .animation(theme.motion.spring, value: computers)
         .refreshable { await model.account.refreshDevices() }
     }

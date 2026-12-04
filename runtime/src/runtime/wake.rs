@@ -208,11 +208,6 @@ fn nobody_there() -> Text {
 }
 
 impl Runtime {
-    #[cfg(test)]
-    pub(super) const fn wakes_asked(&self) -> u64 {
-        self.wakes.asked
-    }
-
     pub(super) fn power_event(&self) -> Value {
         #[cfg_attr(
             not(feature = "host"),

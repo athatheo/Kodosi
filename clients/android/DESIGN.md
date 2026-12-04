@@ -22,7 +22,7 @@ and ergonomics:
   (scaled by the terminal font setting rather than system font scale). Accessory keys above the
   keyboard render as small raised caps in the terminal's theme. A session's chat follows the app's
   theme.
-- The places (**Sessions**, **Projects**, **Dosi**, **My machines**, and **Settings**) maintain
+- The places (**Sessions**, **Projects**, **Dosi**, **Machines**, and **Settings**) maintain
   independent back stacks via Navigation3 with predictive back. **Friends** lives under Settings
   with a pending-request count. Navigation sits on the base ground with copper active icons (no
   Material pill indicator): a compact bar shows icons alone, and a wide rail names each place. A
@@ -52,7 +52,7 @@ and ergonomics:
   than the host computer's, and their colors are mapped so text stays dark and backgrounds stay
   light, with reverse video and selections as solid ink. Automatic appearance means light, since a
   dark page ghosts more.
-- My notes is paper in the lifted color. On phones the paper fills the screen behind the system
+- Notes is paper in the lifted color. On phones the paper fills the screen behind the system
   bars. On wide windows the paper lies on a desk in the surface color, and the page draws its own
   sheet, shadow, and index tabs instead of a native card. A pen's toolbox is a raised pill like a
   selected tab, with the tool in hand tinted copper and a dot in the pen's color and width. The

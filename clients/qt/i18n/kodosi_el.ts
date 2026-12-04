@@ -583,8 +583,8 @@
         <translation>Επικόλληση</translation>
     </message>
     <message>
-        <source>Save to My notes</source>
-        <translation>Αποθήκευση στις σημειώσεις μου</translation>
+        <source>Save to Notes</source>
+        <translation>Αποθήκευση στις σημειώσεις</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -1440,8 +1440,8 @@
         <translation>Δεν βρέθηκε τίποτα.</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Οι σημειώσεις μου</translation>
+        <source>Notes</source>
+        <translation>Σημειώσεις</translation>
     </message>
 </context>
 <context>
@@ -3068,8 +3068,8 @@
 <context>
     <name>MachinesSheet</name>
     <message>
-        <source>My machines</source>
-        <translation>Οι υπολογιστές μου</translation>
+        <source>Machines</source>
+        <translation>Υπολογιστές</translation>
     </message>
     <message>
         <source>Close</source>
@@ -3229,8 +3229,8 @@
 <context>
     <name>NotesWindow</name>
     <message>
-        <source>My notes</source>
-        <translation>Οι σημειώσεις μου</translation>
+        <source>Notes</source>
+        <translation>Σημειώσεις</translation>
     </message>
     <message>
         <source>Keep on top</source>
@@ -4869,16 +4869,16 @@
 <context>
     <name>SidebarMenu</name>
     <message>
-        <source>Settings and more</source>
-        <translation>Ρυθμίσεις και άλλα</translation>
+        <source>Menu</source>
+        <translation>Μενού</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Οι σημειώσεις μου</translation>
+        <source>Notes</source>
+        <translation>Σημειώσεις</translation>
     </message>
     <message>
-        <source>My machines</source>
-        <translation>Οι υπολογιστές μου</translation>
+        <source>Machines</source>
+        <translation>Υπολογιστές</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -5167,8 +5167,8 @@
 <context>
     <name>UsageMenu</name>
     <message>
-        <source>Provider Usage</source>
-        <translation>Χρήση παρόχου</translation>
+        <source>Usage</source>
+        <translation>Χρήση</translation>
     </message>
     <message>
         <source>No plan limits to show</source>
@@ -5654,8 +5654,8 @@
         <translation>Έξοδος από το Kodosi</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Οι σημειώσεις μου</translation>
+        <source>Notes</source>
+        <translation>Σημειώσεις</translation>
     </message>
 </context>
 <context>
@@ -6039,8 +6039,8 @@
         <translation>Διακοπή του Dosi</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Οι σημειώσεις μου</translation>
+        <source>Notes</source>
+        <translation>Σημειώσεις</translation>
     </message>
     <message>
         <source>Settings</source>

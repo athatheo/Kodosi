@@ -583,8 +583,8 @@
         <translation>Einfügen</translation>
     </message>
     <message>
-        <source>Save to My notes</source>
-        <translation>In Meinen Notizen speichern</translation>
+        <source>Save to Notes</source>
+        <translation>In Notizen speichern</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -1440,8 +1440,8 @@
         <translation>Keine Treffer.</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Meine Notizen</translation>
+        <source>Notes</source>
+        <translation>Notizen</translation>
     </message>
 </context>
 <context>
@@ -3068,8 +3068,8 @@
 <context>
     <name>MachinesSheet</name>
     <message>
-        <source>My machines</source>
-        <translation>Meine Rechner</translation>
+        <source>Machines</source>
+        <translation>Rechner</translation>
     </message>
     <message>
         <source>Close</source>
@@ -3229,8 +3229,8 @@
 <context>
     <name>NotesWindow</name>
     <message>
-        <source>My notes</source>
-        <translation>Meine Notizen</translation>
+        <source>Notes</source>
+        <translation>Notizen</translation>
     </message>
     <message>
         <source>Keep on top</source>
@@ -4869,16 +4869,16 @@
 <context>
     <name>SidebarMenu</name>
     <message>
-        <source>Settings and more</source>
-        <translation>Einstellungen und mehr</translation>
+        <source>Menu</source>
+        <translation>Menü</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Meine Notizen</translation>
+        <source>Notes</source>
+        <translation>Notizen</translation>
     </message>
     <message>
-        <source>My machines</source>
-        <translation>Meine Rechner</translation>
+        <source>Machines</source>
+        <translation>Rechner</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -5167,8 +5167,8 @@
 <context>
     <name>UsageMenu</name>
     <message>
-        <source>Provider Usage</source>
-        <translation>Nutzung beim Anbieter</translation>
+        <source>Usage</source>
+        <translation>Nutzung</translation>
     </message>
     <message>
         <source>No plan limits to show</source>
@@ -5654,8 +5654,8 @@
         <translation>Kodosi beenden</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Meine Notizen</translation>
+        <source>Notes</source>
+        <translation>Notizen</translation>
     </message>
 </context>
 <context>
@@ -6039,8 +6039,8 @@
         <translation>Dosi stoppen</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Meine Notizen</translation>
+        <source>Notes</source>
+        <translation>Notizen</translation>
     </message>
     <message>
         <source>Settings</source>

@@ -97,8 +97,8 @@
     <string name="friends">친구</string>
     <string name="settings">설정</string>
     <string name="dosi">Dosi</string>
-    <string name="my_notes">내 노트</string>
-    <string name="my_machines">내 컴퓨터</string>
+    <string name="notes">노트</string>
+    <string name="machines">컴퓨터</string>
     <string name="next_to_sessions">세션 옆</string>
     <string name="bar_no_place">없음</string>
     <string name="bar_key">%1$d번째 버튼</string>
@@ -261,7 +261,7 @@
     <string name="off">끔</string>
     <string name="epaper_found">이 %1$s에서 켜짐</string>
     <string name="boox_fast_pen">빠른 펜</string>
-    <string name="boox_fast_pen_description">내 노트에서 쓰는 동안 BOOX 화면이 획을 바로 그립니다. 실험적 기능입니다.</string>
+    <string name="boox_fast_pen_description">노트에서 쓰는 동안 BOOX 화면이 획을 바로 그립니다. 실험적 기능입니다.</string>
     <string name="boox_notifications">BOOX에서 알림을 받으려면 앱 최적화에서 Kodosi가 백그라운드에서 계속 실행되게 하고 앱 동결을 끄세요.</string>
     <string name="refresh_screen">화면 새로고침</string>
     <string name="smaller">작게</string>
@@ -330,7 +330,7 @@
     <string name="canvas_empty">아직 캔버스에 내용이 없습니다</string>
     <string name="save_copy">사본 저장…</string>
     <string name="ask_about_this">이것에 대해 묻기</string>
-    <string name="save_to_my_notes">내 노트에 저장</string>
+    <string name="save_to_notes">노트에 저장</string>
     <string name="remove_from_canvas">캔버스에서 제거</string>
     <string name="remove_all_from_canvas">모두 캔버스에서 제거</string>
     <string name="move_to_trash">휴지통으로 이동</string>

@@ -583,8 +583,8 @@
         <translation>Pegar</translation>
     </message>
     <message>
-        <source>Save to My notes</source>
-        <translation>Guardar en Mis notas</translation>
+        <source>Save to Notes</source>
+        <translation>Guardar en Notas</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -1440,8 +1440,8 @@
         <translation>No hay coincidencias.</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Mis notas</translation>
+        <source>Notes</source>
+        <translation>Notas</translation>
     </message>
 </context>
 <context>
@@ -3068,8 +3068,8 @@
 <context>
     <name>MachinesSheet</name>
     <message>
-        <source>My machines</source>
-        <translation>Mis equipos</translation>
+        <source>Machines</source>
+        <translation>Equipos</translation>
     </message>
     <message>
         <source>Close</source>
@@ -3229,8 +3229,8 @@
 <context>
     <name>NotesWindow</name>
     <message>
-        <source>My notes</source>
-        <translation>Mis notas</translation>
+        <source>Notes</source>
+        <translation>Notas</translation>
     </message>
     <message>
         <source>Keep on top</source>
@@ -4869,16 +4869,16 @@
 <context>
     <name>SidebarMenu</name>
     <message>
-        <source>Settings and more</source>
-        <translation>Ajustes y más</translation>
+        <source>Menu</source>
+        <translation>Menú</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Mis notas</translation>
+        <source>Notes</source>
+        <translation>Notas</translation>
     </message>
     <message>
-        <source>My machines</source>
-        <translation>Mis equipos</translation>
+        <source>Machines</source>
+        <translation>Equipos</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -5167,8 +5167,8 @@
 <context>
     <name>UsageMenu</name>
     <message>
-        <source>Provider Usage</source>
-        <translation>Uso del proveedor</translation>
+        <source>Usage</source>
+        <translation>Uso</translation>
     </message>
     <message>
         <source>No plan limits to show</source>
@@ -5654,8 +5654,8 @@
         <translation>Salir de Kodosi</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Mis notas</translation>
+        <source>Notes</source>
+        <translation>Notas</translation>
     </message>
 </context>
 <context>
@@ -6039,8 +6039,8 @@
         <translation>Detener a Dosi</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>Mis notas</translation>
+        <source>Notes</source>
+        <translation>Notas</translation>
     </message>
     <message>
         <source>Settings</source>

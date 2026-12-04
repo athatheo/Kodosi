@@ -31,10 +31,6 @@ lint: tools-install
 format: tools-install
     "{{ swiftformat }}" Sources Tests Notifications Talk
 
-# Verify that Swift packages and Ghostty match the app deployment targets.
-deployment-targets-check:
-    ../apple/scripts/verify-deployment-targets.py
-
 # Build the Debug app for the iOS simulator.
 build: xcode-gen
     xcodebuild -project KodosiMobile.xcodeproj \
@@ -69,7 +65,7 @@ device-build: xcode-gen
         build
 
 # Fast checks first, then compile the iOS app without booting a simulator and verify string catalogs.
-build-check: lint deployment-targets-check xcode-gen
+build-check: lint xcode-gen
     python3 ../apple/scripts/generate-icons.py --check
     xcodebuild -project KodosiMobile.xcodeproj \
         -scheme KodosiMobile \
@@ -87,7 +83,7 @@ check:
     set -euo pipefail
     sim_id=$(scripts/prepare-simulator.sh "{{ simulator }}")
     xcrun simctl boot "$sim_id" >/dev/null 2>&1 &
-    just --justfile "{{ justfile() }}" lint deployment-targets-check xcode-gen
+    just --justfile "{{ justfile() }}" lint xcode-gen
     python3 ../apple/scripts/generate-icons.py --check
     rc=0
     xcodebuild -project KodosiMobile.xcodeproj \

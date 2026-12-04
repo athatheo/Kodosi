@@ -4,7 +4,6 @@ import KodosiDesign
 import KodosiListen
 import SwiftUI
 
-/// The key at the top of Dosi's panel that lets Dosi listen to a call or a meeting.
 struct DosiListenKey: View {
     @Environment(AppDependencies.self) private var deps
     @State private var choosing = false
@@ -30,7 +29,6 @@ struct DosiListenKey: View {
     }
 }
 
-/// Where the person picks the call or the room and confirms that its people know.
 private struct DosiListenStart: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
@@ -151,7 +149,6 @@ private struct DosiListenStart: View {
     }
 }
 
-/// Shows above Dosi's message box while Dosi listens, with the time and the stop key.
 struct DosiListeningBar: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme

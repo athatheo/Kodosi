@@ -92,7 +92,7 @@ struct BrowserPartsLayer: View {
                 }
             }
             if let notes, notes.notebook != nil {
-                row(MenuRow(title: String(localized: "Save to My notes", bundle: .module), symbol: .notes),
+                row(MenuRow(title: String(localized: "Save to Notes", bundle: .module), symbol: .notes),
                     enabled: !context.selection.isEmpty)
                 {
                     feed.send(.choose(menu: menu.id, choice: nil))

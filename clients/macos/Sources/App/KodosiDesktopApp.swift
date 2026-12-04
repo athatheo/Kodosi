@@ -20,7 +20,7 @@ struct KodosiDesktopApp: App {
         .defaultSize(width: 1280, height: 820)
         .defaultLaunchBehavior(.presented)
         .commands { KodosiCommands(dependencies: appDelegate.dependencies) }
-        Window("My notes", id: AppWindow.notes.rawValue) {
+        Window("Notes", id: AppWindow.notes.rawValue) {
             NotesWindowView()
                 .environment(\.appWindow, .notes)
                 .environment(appDelegate.dependencies)
@@ -31,7 +31,7 @@ struct KodosiDesktopApp: App {
         .windowResizability(.contentMinSize)
         .defaultSize(width: 780, height: 720)
         .defaultLaunchBehavior(.suppressed)
-        // The menu's own My notes item opens this window, and only while a notebook is open.
+        // The menu's own Notes item opens this window, and only while a notebook is open.
         .commandsRemoved()
         MenuBarExtra(isInserted: .constant(appDelegate.dependencies.settings.keepRunning)) {
             MenuBarMenu(dependencies: appDelegate.dependencies)
@@ -47,7 +47,7 @@ private struct MenuBarMenu: View {
     var body: some View {
         Button("Open Kodosi") { dependencies.showWindow() }
         if dependencies.notes.notebook != nil {
-            Button("My notes") { dependencies.openNotes() }
+            Button("Notes") { dependencies.openNotes() }
         }
         Divider()
         Button("Quit Kodosi") { NSApp.terminate(nil) }
@@ -111,6 +111,7 @@ struct RootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { GroundBackdrop() }
+        .titleBarDrag()
         .onAppear {
             deps.openMainWindow = { [openWindow] in openWindow(id: AppWindow.main.rawValue) }
             deps.showNotesWindow = { [openWindow] in

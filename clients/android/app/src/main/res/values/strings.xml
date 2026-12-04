@@ -105,8 +105,8 @@
     <string name="friends">Friends</string>
     <string name="settings">Settings</string>
     <string name="dosi">Dosi</string>
-    <string name="my_notes">My notes</string>
-    <string name="my_machines">My machines</string>
+    <string name="notes">Notes</string>
+    <string name="machines">Machines</string>
     <string name="next_to_sessions">Next to Sessions</string>
     <string name="bar_no_place">None</string>
     <string name="bar_key">Key %1$d</string>
@@ -269,7 +269,7 @@
     <string name="off">Off</string>
     <string name="epaper_found">On for this %1$s</string>
     <string name="boox_fast_pen">Fast pen</string>
-    <string name="boox_fast_pen_description">In My notes, the BOOX screen draws your strokes as you write. Experimental.</string>
+    <string name="boox_fast_pen_description">In Notes, the BOOX screen draws your strokes as you write. Experimental.</string>
     <string name="boox_notifications">For notifications on a BOOX, let Kodosi stay active in the background under App Optimization, and turn App Freeze off.</string>
     <string name="refresh_screen">Refresh screen</string>
     <string name="smaller">Smaller</string>
@@ -338,7 +338,7 @@
     <string name="canvas_empty">Nothing on the canvas yet</string>
     <string name="save_copy">Save a copy</string>
     <string name="ask_about_this">Ask about this</string>
-    <string name="save_to_my_notes">Save to My notes</string>
+    <string name="save_to_notes">Save to Notes</string>
     <string name="remove_from_canvas">Remove from canvas</string>
     <string name="remove_all_from_canvas">Remove all from canvas</string>
     <string name="move_to_trash">Move to trash</string>

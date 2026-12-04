@@ -3,12 +3,14 @@ pragma ComponentBehavior: Bound
 import Kodosi 1.0
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Layouts
 import Kodosi.Models 1.0 as Models
 
 AbstractButton {
     id: root
 
     property bool selected: false
+    property bool wide: false
     property bool notesOffered: false
     property int size: 34
     property bool opensRight: false
@@ -28,15 +30,15 @@ AbstractButton {
         root.startRequested()
     }
 
-    implicitWidth: size
+    implicitWidth: wide ? 120 : size
     implicitHeight: size
     hoverEnabled: true
     activeFocusOnTab: true
-    scale: pressed ? 0.95 : 1
+    scale: pressed ? (wide ? 0.97 : 0.95) : 1
     objectName: "sidebar.menu"
     Accessible.id: objectName
-    Accessible.name: qsTr("Settings and more")
-    ToolTip.visible: hovered && !menu.visible
+    Accessible.name: qsTr("Menu")
+    ToolTip.visible: !wide && hovered && !menu.visible
     ToolTip.text: Accessible.name
     ToolTip.delay: Tip.delay
     onClicked: {
@@ -57,14 +59,41 @@ AbstractButton {
     contentItem: Item {
         KIcon {
             anchors.centerIn: parent
-            width: 16
-            height: 16
-            name: "settings"
+            visible: !root.wide
+            width: 17
+            height: 17
+            name: "app-menu"
             color: root.lit ? KodosiTheme.ink : KodosiTheme.inkMuted
+        }
+        RowLayout {
+            anchors.fill: parent
+            visible: root.wide
+            spacing: 7
+
+            KIcon {
+                Layout.leftMargin: 12
+                Layout.preferredWidth: KodosiTheme.scaled(14)
+                Layout.preferredHeight: KodosiTheme.scaled(14)
+                name: "app-menu"
+                color: KodosiTheme.ink
+            }
+            PlainLabel {
+                Layout.fillWidth: true
+                Layout.rightMargin: Models.People.incoming.length > 0 ? 0 : 10
+                text: qsTr("Menu")
+                color: KodosiTheme.ink
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
+            }
+            CountBadge {
+                Layout.rightMargin: 10
+                count: Models.People.incoming.length
+            }
         }
     }
 
     CountBadge {
+        visible: !root.wide && Models.People.incoming.length > 0
         x: parent.width - width + 5
         y: -5
         count: Models.People.incoming.length
@@ -86,26 +115,22 @@ AbstractButton {
         }
 
         KMenuItem {
-            visible: root.notesOffered
-            height: visible ? implicitHeight : 0
-            text: qsTr("My notes")
-            iconName: "notes"
-            hint: Models.Shortcuts.hints.notes
-            objectName: "sidebar.notes"
-            onTriggered: root.notesRequested()
-        }
-        KMenuItem {
-            text: qsTr("My machines")
+            text: qsTr("Machines")
             iconName: "machines"
             objectName: "sidebar.machines"
             onTriggered: root.machinesRequested()
         }
         KMenuItem {
-            text: qsTr("Settings")
-            iconName: "settings"
-            hint: Models.Shortcuts.hints.settings
-            objectName: "sidebar.settings"
-            onTriggered: Models.DesktopState.activeView = Models.DesktopState.Settings
+            visible: root.notesOffered
+            height: visible ? implicitHeight : 0
+            text: qsTr("Notes")
+            iconName: "notes"
+            hint: Models.Shortcuts.hints.notes
+            objectName: "sidebar.notes"
+            onTriggered: root.notesRequested()
+        }
+        UsageMenu {
+            onStartRequested: (agent, account) => root.start(agent, account)
         }
         KMenuItem {
             text: qsTr("Friends")
@@ -114,9 +139,6 @@ AbstractButton {
             objectName: "sidebar.people"
             onTriggered: Models.DesktopState.activeView = Models.DesktopState.People
         }
-        UsageMenu {
-            onStartRequested: (agent, account) => root.start(agent, account)
-        }
         KMenuItem {
             text: qsTr("Resume a conversation")
             iconName: "history"
@@ -124,6 +146,13 @@ AbstractButton {
             onTriggered: root.resumeRequested()
         }
         MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: KodosiTheme.hairline } }
+        KMenuItem {
+            text: qsTr("Settings")
+            iconName: "settings"
+            hint: Models.Shortcuts.hints.settings
+            objectName: "sidebar.settings"
+            onTriggered: Models.DesktopState.activeView = Models.DesktopState.Settings
+        }
         KMenuItem {
             text: qsTr("About Kodosi")
             iconName: "about"

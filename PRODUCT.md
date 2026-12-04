@@ -58,7 +58,7 @@ screen that nobody sits at. Only the owner's devices ever see the screen, even i
 with friends. A computer that does not let Kodosi control it never passes for a plain video: every
 device says so beside the picture, with where the person at the computer allows control.
 
-### My notes
+### Notes
 Everyone has a notebook of their own: a page for each day with what the day is for and its tasks,
 pages they name themselves, and pages of prompts ready to copy into a session. On a computer it has
 a window of its own, which stays open beside the work until the person closes it, and on a phone or

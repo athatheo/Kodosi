@@ -61,16 +61,16 @@ sharp one again once it cools down.
 
 ### The bar of a narrow screen
 A narrow bar shows icons without names. Sessions always has the first key. A setting chooses up to
-three places after it, in your order (My notes, Dosi and Projects at first), and whether More or
+three places after it, in your order (Notes, Dosi and Projects at first), and whether More or
 Settings has the last key. The page of the last key lists the places with no key. A wide iPad screen
 shows each place as a tab with its name and has no More.
 
-### My notes
-On a narrow screen, My notes is a place of the bar when it has a key there, and else a sheet that
+### Notes
+On a narrow screen, Notes is a place of the bar when it has a key there, and else a sheet that
 opens from the page of the bar's last key. On a wide iPad screen it is one of the tabs, and an
 Apple Pencil draws wherever the page is empty. A copy from the page, or Escape, lowers it, and the
 place then gives way to Sessions, where a copied prompt is going. While nobody is signed in, a
-device that kept a notebook has a **My notes** key on the sign-in pages, which opens the notebook as
+device that kept a notebook has a **Notes** key on the sign-in pages, which opens the notebook as
 a sheet that stays up when the sign-in comes back.
 
 ### Remote Dosi
@@ -96,7 +96,7 @@ nobody speaks for some minutes. Speech turns into text on the device and Dosi's 
 so no audio leaves it. A device that can't turn English speech into text shows no mic key in Dosi.
 
 ### Waking a computer
-My machines lists your computers. Each has a page, which also opens from Settings and from its name
+Machines lists your computers. Each has a page, which also opens from Settings and from its name
 in the Sessions list, to wake it, check its wake, put it to sleep and choose when it stays awake. The page also shows what the
 computer runs and the agents on it. iOS lets only apps with a special entitlement send the wake
 signal, so an iPhone or iPad never sends it. It asks one of your awake computers on the network of
@@ -113,5 +113,5 @@ only enroll a new device; approving another device always starts inside Kodosi.
 
 ### App lock
 When enabled, app lock requires Face ID, Touch ID, or the device passcode and conceals app content
-in the app switcher while backgrounded. It covers My notes too while nobody is signed in. A device
+in the app switcher while backgrounded. It covers Notes too while nobody is signed in. A device
 without a passcode turns the lock off.

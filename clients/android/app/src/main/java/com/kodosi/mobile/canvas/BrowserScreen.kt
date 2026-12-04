@@ -527,7 +527,7 @@ fun BrowserScreen(
                                 model.notes.add(selection)
                             }, enabled = selection.isNotEmpty()) {
                                 AppIcon(AppSymbol.NOTES, Modifier.padding(end = 6.dp))
-                                Text(stringResource(R.string.save_to_my_notes))
+                                Text(stringResource(R.string.save_to_notes))
                             }
                         }
                     }

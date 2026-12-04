@@ -2,10 +2,7 @@ import CoreML
 import FluidAudio
 import Foundation
 
-/// The models that hear a call. They are downloaded one time into a folder that Kodosi names,
-/// each from one fixed version of its source.
 public struct ListenModels: @unchecked Sendable {
-    /// Share of the download that is done, from 0 to 1.
     public typealias Progress = @Sendable (Double) -> Void
 
     private static let versions = [
@@ -13,7 +10,6 @@ public struct ListenModels: @unchecked Sendable {
         "FluidInference/parakeet-ultra-coreml": "95eaa59a39d4394f047a4dc5cce480388a60d1b6",
     ]
     private static let wordsShare = 0.8
-    /// The speaker model's share of the download for a language that the system's recognizer writes.
     private static let systemShare = 0.5
 
     static let speakersConfig = Nemotron3Config.fast
@@ -22,12 +18,10 @@ public struct ListenModels: @unchecked Sendable {
     let speakers: Nemotron3Models
     let words: AsrModels?
 
-    /// The bytes that the first call in `language` downloads.
     public static func size(for language: Locale.Language) -> Int64 {
         ListenLanguage.usesParakeet(language) ? 830_000_000 : 200_000_000
     }
 
-    /// Tells whether the models for `language` are on this Mac, so that a call starts at once.
     public static func ready(in folder: URL, language: Locale.Language) async -> Bool {
         let speakers = folder.appending(path: "nemotron-3-diarization/.fluidaudio-nemotron3-weights")
         guard FileManager.default.fileExists(atPath: speakers.path) else { return false }
@@ -37,8 +31,6 @@ public struct ListenModels: @unchecked Sendable {
         return await AppleRecognizer.installed(language)
     }
 
-    /// Downloads the models for `language` and readies them for this Mac, as the first `load` does,
-    /// and frees them again.
     public static func download(in folder: URL, language: Locale.Language, progress: Progress? = nil) async throws {
         _ = try await load(in: folder, language: language, progress: progress)
     }
@@ -69,8 +61,6 @@ public struct ListenModels: @unchecked Sendable {
     }
 }
 
-/// Which engine writes the words of a language. Parakeet Ultra is the better one for the
-/// languages in this list; Apple's recognizer has the others.
 public enum ListenLanguage {
     private static let parakeet: Set<String> = ["en", "de", "fr", "es", "it", "pt", "nl", "pl", "ru"]
 

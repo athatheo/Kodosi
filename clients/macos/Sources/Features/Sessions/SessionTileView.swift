@@ -33,6 +33,7 @@ struct SessionTileView: View {
     @State private var joined: AvatarStack.Person?
     @State private var joinCount = 0
     @State private var renaming = false
+    @State private var inTitleBar = false
 
     private var isSelected: Bool {
         deps.workbench.selectedSessionId == session.id
@@ -51,7 +52,7 @@ struct SessionTileView: View {
         let viewers = deps.viewers(of: session)
         VStack(spacing: 0) {
             SessionTileHeader(
-                session: session, isFocused: isFocused, projectEmbedded: projectEmbedded,
+                session: session, isFocused: isFocused, projectEmbedded: projectEmbedded, inTitleBar: inTitleBar,
                 showsActions: hovered || lit && !joinsCanvas, viewers: viewers, isClosing: isClosing,
                 renaming: $renaming, select: select, close: askToClose,
             )
@@ -61,8 +62,7 @@ struct SessionTileView: View {
                         .fill(theme.colors.band.mix(with: theme.colors.terminal, by: lit ? 0.15 : 0.5))
                 }
             }
-            .contentShape(Rectangle()).onTapGesture(perform: select)
-            .sessionDrag(session, when: !projectEmbedded)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { inTitleBar = $0 < Metrics.titleBarHeight }
             terminal.frame(maxWidth: .infinity, maxHeight: .infinity).padding(Self.terminalInsets)
         }
         .sessionTile(radius: radius, selected: lit && !projectEmbedded && !alone, shown: !joinsCanvas,

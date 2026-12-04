@@ -190,7 +190,7 @@ viewers, flow control, and encoders chosen at run time from what the computer ha
 what it decodes, and a stream uses HEVC only while every viewer decodes it in hardware, and H.264
 otherwise. The viewer's runtime keeps the rules for frames, so the apps only decode and draw.
 
-## My notes
+## Notes
 
 [notes/](../notes/) is a standalone library for one person's notebook. Every device keeps the whole
 notebook, and the runtime syncs it in small units through the backend rather than through a

@@ -280,7 +280,8 @@ struct SidebarView: View {
     }
 
     private var footer: some View {
-        VStack(spacing: 2) {
+        let signedIn = deps.signInPrompt == nil
+        return VStack(spacing: 2) {
             if deps.updater.waiting {
                 SidebarNavRow(title: "Restart to Update", symbol: .download, identifier: "sidebar.update",
                               badge: 0, selected: false, pill: pill,
@@ -288,14 +289,16 @@ struct SidebarView: View {
                 {
                     deps.updater.restart()
                 }
+                .padding(.horizontal, 8)
             }
-            HStack(spacing: 6) {
+            HStack(spacing: signedIn ? 4 : 8) {
                 AccountCapsule()
-                SidebarMenu(selected: selection == .people || selection == .settings)
+                SidebarMenu(selected: selection == .people || selection == .settings, wide: signedIn)
             }
+            .padding(.leading, signedIn ? 7 : 12).padding(.trailing, 12)
             .padding(.top, 6)
         }
-        .padding(.horizontal, 8).padding(.top, 2).padding(.bottom, 10)
+        .padding(.top, 2).padding(.bottom, Metrics.frameInset)
     }
 }
 
@@ -422,20 +425,19 @@ struct AccountCapsule: View {
             .accessibilityIdentifier("header.signIn")
         } else {
             Button { deps.workbench.showAccount() } label: {
-                HStack(spacing: 9) {
-                    PersonAvatar(name: deps.account.selfName, size: 24, isSelf: true)
-                    Text(deps.account.selfName).appTextStyle(.subhead).foregroundStyle(theme.colors.ink).lineLimit(1)
-                    Spacer(minLength: 0)
-                    if !deps.account.deviceRequests.isEmpty || deps.account.otherDeviceReset != nil {
-                        StatusSign(form: .hand).transition(AnyTransition.pop)
+                PersonAvatar(name: deps.account.selfName, size: 24, isSelf: true)
+                    .overlay(alignment: .topTrailing) {
+                        if !deps.account.deviceRequests.isEmpty || deps.account.otherDeviceReset != nil {
+                            StatusSign(form: .hand, size: 9, backing: theme.colors.ground).offset(x: 5, y: -5)
+                                .transition(AnyTransition.pop)
+                        }
                     }
-                }
-                .padding(.horizontal, 5).frame(height: 34)
-                .hoverRow()
-                .animation(theme.motion.snappy, value: deps.account.deviceRequests.isEmpty && deps.account.otherDeviceReset == nil)
+                    .animation(theme.motion.snappy, value: deps.account.deviceRequests.isEmpty && deps.account.otherDeviceReset == nil)
+                    .frame(width: 34, height: 34)
+                    .hoverRow()
             }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
-            .tip("Account").accessibilityLabel(Text("Account"))
+            .buttonStyle(PressScaleStyle())
+            .tip(verbatim: deps.account.selfName).accessibilityLabel(Text("Account"))
             .accessibilityIdentifier("sidebar.account")
         }
     }

@@ -1,12 +1,8 @@
 import Accelerate
 import AVFoundation
 
-/// Turns the buffers of a sound device into 16 kHz mono in pieces of a tenth of a second. Each
-/// side of a call counts its time from the same moment, and silence fills a time in which its
-/// device gave no sound, as while the device changes: so the times of both sides agree.
 final class SoundBatcher: @unchecked Sendable {
     private static let batch = 1600
-    /// A shorter lack of sound is the uneven timing of a device's buffers.
     private static let gap = 3200
     /// The converter takes at most 4096 frames at a time and keeps the rest of a longer buffer
     /// for later, which delays the times and can read a device's buffer after it changed.
@@ -20,14 +16,12 @@ final class SoundBatcher: @unchecked Sendable {
     private var pending: [Float] = []
     private var given = 0
 
-    /// `origin` is the host time at which the call's time starts.
     init(origin: UInt64, deliver: @escaping @Sendable ([Float]) -> Void) {
         self.origin = origin
         self.deliver = deliver
         target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false)!
     }
 
-    /// Call from one queue only. `hostTime` is the time of the buffer's first sample.
     func take(_ buffer: AVAudioPCMBuffer, at hostTime: UInt64) {
         guard buffer.frameLength > 0 else { return }
         if from != buffer.format {

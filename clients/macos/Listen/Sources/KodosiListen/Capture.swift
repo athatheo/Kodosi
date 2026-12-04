@@ -1,8 +1,6 @@
 import AVFoundation
 import CoreAudio
 
-/// Takes the sound of one app, or of all apps but Kodosi, as the macOS output plays it. macOS asks
-/// the person for "System Audio Recording" the first time; the sound is never played anew.
 final class CallTap: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.kodosi.listen.tap")
     private let description: CATapDescription
@@ -12,7 +10,6 @@ final class CallTap: @unchecked Sendable {
     private var proc: AudioDeviceIOProcID?
     private var refresh: any DispatchSourceTimer?
 
-    /// With no `bundleID`, the tap takes the sound of every app but Kodosi.
     init(app bundleID: String?, batcher: SoundBatcher) throws {
         if let bundleID {
             description = CATapDescription(monoMixdownOfProcesses: AudioProcess.objects(of: bundleID))
@@ -55,8 +52,7 @@ final class CallTap: @unchecked Sendable {
         }
     }
 
-    /// An app can start a new program for its sound during a call, as a browser does, and its old
-    /// one can end. The timer does not keep the tap, so the tap never ends on the timer's queue.
+    /// The timer does not keep the tap, so the tap never ends on the timer's queue.
     private static func follow(
         _ bundleID: String, tap: AudioObjectID, description: CATapDescription, on queue: DispatchQueue,
     ) -> any DispatchSourceTimer {
@@ -108,7 +104,6 @@ final class CallTap: @unchecked Sendable {
     }
 }
 
-/// The person's microphone, through the default input of this Mac.
 @MainActor
 final class Microphone {
     private let engine = AVAudioEngine()

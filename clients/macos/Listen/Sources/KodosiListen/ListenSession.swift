@@ -1,10 +1,6 @@
 import AVFoundation
 import Foundation
 
-/// Listens to a call: the person's microphone is one side, the sound of the call app is the other.
-/// Each side gets its own recognizer; the other people's side also gets the speaker model, which
-/// tells their voices apart. In a room the microphone is the only side, the others', and the speaker
-/// model tells all voices apart. Words leave a side in the order of their times.
 @MainActor
 public final class ListenSession {
     private let microphone: Microphone
@@ -25,7 +21,6 @@ public final class ListenSession {
         self.events = events
     }
 
-    /// macOS asks the person the first time and remembers the answer. Ask before `start`.
     public static func allowMicrophone() async throws {
         guard await AVAudioApplication.requestRecordPermission() else { throw ListenFailure.microphoneDenied }
     }
@@ -78,7 +73,6 @@ public final class ListenSession {
         }
     }
 
-    /// Gives the words of the last sound, then ends.
     public func stop() async {
         guard !stopped else { return }
         stopped = true
@@ -103,11 +97,8 @@ public final class ListenSession {
 
 private let silentFor = 15.0
 private let quietTell = 1.0
-/// Ten minutes of sound in pieces of a tenth of a second: a side's time counts the sound that it
-/// got, so it keeps every piece unless its recognizer stops working.
 private let buffered = 6000
 
-/// Turns the sound of one side into words with times, and tells them as `ListenEvent.heard`.
 struct SideListener {
     let side: ListenSide
     let recognizer: any Recognizer
@@ -148,7 +139,6 @@ struct SideListener {
         }
     }
 
-    /// The words that the speaker model has reached, each with the voice that said it.
     private func release(_ pending: inout [ListenWord], all: Bool) async -> [ListenWord] {
         guard let speakers else {
             defer { pending = [] }

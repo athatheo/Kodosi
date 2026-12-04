@@ -50,7 +50,7 @@ struct MachinesSheet: View {
         let listed = machines.count > 1
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Text("My machines").appTextStyle(.title).foregroundStyle(theme.colors.ink)
+                Text("Machines").appTextStyle(.title).foregroundStyle(theme.colors.ink)
                 Spacer()
                 IconButton(title: "Close", symbol: .close, identifier: "panel.machines.close") { dismiss() }
                     .keyboardShortcut(.cancelAction)

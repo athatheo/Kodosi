@@ -14,7 +14,7 @@ enum BarPlace: String, CaseIterable {
     }
 
     var title: String {
-        place?.title ?? String(localized: "My notes")
+        place?.title ?? String(localized: "Notes")
     }
 
     var symbol: KodosiIcon {

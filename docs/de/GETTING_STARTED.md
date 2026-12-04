@@ -115,9 +115,9 @@ Werkzeuge wie Claude Code (mit `/theme` auf Auto) automatisch anpassen. Wenn du 
 bevorzugst, während Kodosi selbst im hellen Modus läuft, aktiviere **Terminals dunkel lassen**
 unter **Einstellungen › Terminal**.
 
-### Meine Notizen
+### Notizen
 
-Mit ⌘P oder über **Meine Notizen** im Menü neben deinem Konto öffnest du dein eigenes Notizbuch
+Mit ⌘P oder über **Notizen** im Menü neben deinem Konto öffnest du dein eigenes Notizbuch
 in einem eigenen Fenster. Es bleibt neben deinen Sessions offen, bis du es
 schließt, und auf einem Mac oder Windows-Computer hält die Stecknadel oben im Fenster es über deinen
 anderen Fenstern. Auf einem Smartphone hat es ein eigenes Symbol in der Leiste; unter
@@ -312,7 +312,7 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
   Seiten und Anmeldungen, und die Ausgabe seines nächsten Browser-Befehls teilt ihm mit, dass du
   den Browser benutzt hast.
 - Klicke mit der rechten Maustaste auf markierten Text im geteilten Browser (oder halte ihn auf
-  Mobilgeräten gedrückt) und wähle **In Meinen Notizen speichern**, um ihn ans Ende der heutigen
+  Mobilgeräten gedrückt) und wähle **In Notizen speichern**, um ihn ans Ende der heutigen
   Seite in Meinen Notizen zu setzen.
 - Nach 10 Minuten Inaktivität geht der Browser in den Ruhezustand und öffnet die letzte Seite
   wieder, sobald du ihn wieder verwendest oder der Agent darauf zugreift. Wenn du auf einem
@@ -483,22 +483,22 @@ du sie ab, läuft der Verkehr ersatzweise über den Relay-Server.
 Ein Computer geht nicht von selbst in den Ruhezustand, während ein Agent in einer seiner Sessions
 arbeitet, und er kann einige Minuten nach dem Ende seiner Agenten wieder in den Ruhezustand gehen.
 Ein Agent, der auf deine Antwort wartet, hält ihn nicht wach. Um das zu ändern, wähle im Menü neben
-deinem Konto **Meine Rechner**, wähle den Computer und stelle **Wach bleiben** ein:
+deinem Konto **Rechner**, wähle den Computer und stelle **Wach bleiben** ein:
 **Während Agenten arbeiten**, **Immer** oder **Nie**. Ein Rechtsklick auf einen Computer in der
-Seitenleiste bietet **Rechner-Einstellungen** an, was **Meine Rechner** bei diesem Computer öffnet.
-Auf einem Smartphone öffnest du **Meine Rechner** unter **Mehr** oder über sein Symbol in der
+Seitenleiste bietet **Rechner-Einstellungen** an, was **Rechner** bei diesem Computer öffnet.
+Auf einem Smartphone öffnest du **Rechner** unter **Mehr** oder über sein Symbol in der
 Leiste; tippe dann auf einen Computer, um seine Seite zu öffnen. **Immer** hält einen Computer nur
 wach, solange er am Strom hängt; im Akkubetrieb bleibt er wach, während Agenten arbeiten. Du kannst
 einen Computer weiterhin selbst in den Ruhezustand versetzen.
 
-Um einen anderen deiner Computer in den Ruhezustand zu versetzen, klicke in **Meine Rechner** bei
+Um einen anderen deiner Computer in den Ruhezustand zu versetzen, klicke in **Rechner** bei
 ihm auf **Ruhezustand…** (auf einem Smartphone auf seiner Seite). Seine Sessions pausieren, bis er
 wieder aufwacht. Wenn ihn danach nichts mehr wecken könnte, sagt Kodosi es dir vorher. **Meine
 Rechner** zeigt auch die Agenten, die jeder Computer hat.
 
 ### Einen Computer aufwecken
 
-Um einen Computer aus dem Ruhezustand aufzuwecken, klicke in **Meine Rechner** bei ihm (auf einem
+Um einen Computer aus dem Ruhezustand aufzuwecken, klicke in **Rechner** bei ihm (auf einem
 Smartphone auf seiner Seite), in einer seiner Sessions oder in der Computerliste einer neuen
 Session auf **Aufwecken**. Das Wecksignal muss aus dem Netzwerk des schlafenden Computers kommen.
 Kodosi sendet es von dem Gerät, das du gerade benutzt, wenn es im selben Netzwerk ist, und sonst von
@@ -506,14 +506,14 @@ einem anderen deiner Computer dort, der wach ist. Ein iPhone oder iPad bittet im
 Computer darum.
 
 Ein Computer wacht über ein Netzwerkkabel auf, nicht über WLAN, und nur mit aktiviertem Wake-on-LAN.
-**Meine Rechner** zeigt, ob Kodosi jeden Computer aufwecken kann.
+**Rechner** zeigt, ob Kodosi jeden Computer aufwecken kann.
 
 Ein Mac sendet das Wecksignal nur, wenn Kodosi das lokale Netzwerk nutzen darf. Erlaube es in den
 Systemeinstellungen unter **Datenschutz & Sicherheit**. Ab Android 17 braucht ein Telefon oder
 Tablet dasselbe: Schalte in den **Einstellungen** von Kodosi **Lokales Netzwerk** ein, das Android
 „Geräte in der Nähe“ nennt.
 
-Um sicherzugehen, klicke in **Meine Rechner** bei einem wachen Computer neben **Aufwecken aus dem
+Um sicherzugehen, klicke in **Rechner** bei einem wachen Computer neben **Aufwecken aus dem
 Ruhezustand** auf **Prüfen…** (auf einem Smartphone auf seiner Seite). Kodosi versetzt ihn in den
 Ruhezustand, weckt ihn auf und merkt sich das Ergebnis: Nach einem erfolgreichen Aufwecken steht
 dort ein Häkchen. Bleib bei der ersten Prüfung in der Nähe des Computers: Wenn er nicht aufwacht,

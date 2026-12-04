@@ -117,7 +117,7 @@ two subtle downward-right shadows; recessed wells carry an inner shadow.
 Sheets rise centered over a dimmed window and popovers anchor to their trigger. Clicking outside
 or pressing Escape dismisses either, unless the sheet requires an explicit decision.
 
-The window of My notes has one quiet row at its top, with the window's buttons and the pin and no
+The window of Notes has one quiet row at its top, with the window's buttons and the pin and no
 title. Its page is paper in `lifted`. A wide window lays the paper on a desk in `surface`, with
 index tabs that hang on the paper's edge and the tab of the open page joined to the paper. A narrow
 window is all paper, with the tabs along its top.
@@ -147,6 +147,8 @@ icon without any outer glow. A pulsing copper dot marks unread updates out of vi
 Buttons are flat rounded rectangles lit from the top left: copper for primary actions and subtle
 neutral fills for secondary ones. Icon-only buttons turn copper only when toggled on and show a
 tooltip after a brief hover delay. The sidebar's New key shows its shortcut only under the pointer.
+At the sidebar's foot your avatar opens your account and a wide Menu key opens your places and
+Kodosi's own items; signed out, Sign in takes the width and Menu shrinks to its icon.
 
 Selected rows use a raised pill with a copper indicator bar. Segmented controls and tabs animate a
 sliding raised thumb inside a recessed track.
