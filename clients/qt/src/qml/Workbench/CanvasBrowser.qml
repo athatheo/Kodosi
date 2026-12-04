@@ -657,7 +657,7 @@ Item {
                     }
                 }
                 MenuSeparator {
-                    visible: ask.visible
+                    visible: ask.visible || save.visible
                     height: visible ? implicitHeight : 0
                     contentItem: Rectangle { implicitHeight: 1; color: KodosiTheme.hairline }
                 }
@@ -671,6 +671,19 @@ Item {
                         const words = pageMenu.context.selection || pageMenu.context.link || "";
                         pageMenu.choose();
                         root.asking(words);
+                    }
+                }
+                KMenuItem {
+                    id: save
+
+                    text: qsTr("Save to My notes")
+                    iconName: "notes"
+                    visible: !!pageMenu.context && Models.Notes.open
+                    enabled: !!pageMenu.context && pageMenu.context.selection.length > 0
+                    onTriggered: {
+                        const words = pageMenu.context.selection;
+                        pageMenu.choose();
+                        Models.Notes.add(words);
                     }
                 }
             }

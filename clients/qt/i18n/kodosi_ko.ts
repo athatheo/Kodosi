@@ -582,6 +582,10 @@
         <translation>붙여넣기</translation>
     </message>
     <message>
+        <source>Save to My notes</source>
+        <translation>내 노트에 저장</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>취소</translation>
     </message>

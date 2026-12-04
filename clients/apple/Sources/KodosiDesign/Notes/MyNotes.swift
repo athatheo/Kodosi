@@ -51,6 +51,14 @@ public final class MyNotes {
         turn(to: nil)
     }
 
+    /// Puts the words at the end of today's page.
+    public func add(_ words: String) {
+        guard let notebook else { return }
+        let day = Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+        guard let frame = try? JSONEncoder().encode(["type": "add", "day": day, "text": words]) else { return }
+        link.send(String(decoding: frame, as: UTF8.self), to: notebook)
+    }
+
     private func turn(to named: UInt64?) {
         guard named != notebook else { return }
         held = false

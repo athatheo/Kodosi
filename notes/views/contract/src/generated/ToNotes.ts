@@ -2,4 +2,4 @@
 import type { Ink } from "./Ink";
 import type { PageEntry } from "./PageEntry";
 
-export type ToNotes = { "type": "open", view: string, today: string, } | { "type": "week", view: string, monday: string, } | { "type": "edit", view: string, leaf: string, seq: number, base: number, was?: string, text: string, ink?: { [key in string]: Ink }, } | { "type": "pages", view: string, base: number, pages: Array<PageEntry>, } | { "type": "close", view: string, };
+export type ToNotes = { "type": "open", view: string, today: string, } | { "type": "week", view: string, monday: string, } | { "type": "edit", view: string, leaf: string, seq: number, base: number, was?: string, text: string, ink?: { [key in string]: Ink }, } | { "type": "pages", view: string, base: number, pages: Array<PageEntry>, } | { "type": "close", view: string, } | { "type": "add", day: string, text: string, };

@@ -302,6 +302,8 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
 - Haz clic y escribe dentro del navegador compartido igual que en un navegador normal. El agente ve
   las mismas páginas y accesos, y la salida de su siguiente comando del navegador le
   indica que has usado el navegador.
+- Haz clic derecho en un texto seleccionado del navegador compartido (o mantenlo pulsado en el
+  móvil) y elige **Guardar en Mis notas** para añadirlo al final de la página de hoy en Mis notas.
 - Tras 10 minutos de inactividad, el navegador pasa a reposo y vuelve a abrir su última página
   cuando tú o el agente lo volvéis a usar. La primera vez que abres un navegador compartido en un
   ordenador, Kodosi descarga Kodosi Browser automáticamente, por lo que tarda un momento.

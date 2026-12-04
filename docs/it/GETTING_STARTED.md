@@ -303,6 +303,9 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
 - Fai clic e digita nel browser condiviso esattamente come in un browser normale. L'agente vede le
   stesse pagine e gli stessi accessi, e l'output del suo successivo comando del browser gli dice che
   hai usato il browser.
+- Fai clic destro su un testo selezionato nel browser condiviso (o tieni premuto su dispositivo
+  mobile) e scegli **Salva nelle mie note** per aggiungerlo alla fine della pagina di oggi in Le mie
+  note.
 - Dopo 10 minuti di inattività il browser entra in sospensione e riapre l'ultima pagina quando tu o
   l'agente lo usate di nuovo. La prima volta che apri un browser condiviso su un computer, Kodosi
   scarica automaticamente Kodosi Browser, quindi ci vuole qualche istante.
