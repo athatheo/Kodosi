@@ -171,7 +171,12 @@ rust-viewer-test: (turn-lane "rust" "rust-viewer-test-steps")
 
 [private]
 rust-viewer-test-steps: rust-viewer-lint
-    cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests --no-fail-fast
+    if [ -n "${CI:-}" ]; then \
+        cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests --no-fail-fast; \
+    else \
+        cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-ffi-c --no-default-features --features talk --tests --no-fail-fast && \
+        cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime --no-default-features --features talk --lib talk:: --no-fail-fast; \
+    fi
 
 # Generate protocol/desktop-runtime.json from Rust definitions (verified by tests).
 [group('protocol')]

@@ -21,12 +21,18 @@ xcode-gen: tools-install
     mkdir -p build
     KODOSI_VERSION="{{ version }}" KODOSI_MACOS_DEPLOYMENT_TARGET="$(cat Config/macOSDeploymentTarget)" "{{ xcodegen }}" generate --quiet --use-cache --cache-path build/xcodegen.cache
 
-# Test the shared Swift package in clients/apple and Listen.
+# Test the shared Swift package in clients/apple and Listen in parallel.
 apple-test:
-    swift test \
-        --package-path ../apple
-    swift test \
-        --package-path Listen
+    #!/usr/bin/env bash
+    set -euo pipefail
+    swift test --package-path ../apple &
+    p1=$!
+    swift test --package-path Listen &
+    p2=$!
+    rc=0
+    wait "$p1" || rc=1
+    wait "$p2" || rc=1
+    exit "$rc"
 
 # Test the Ghostty terminal Swift package.
 ghostty-test:
@@ -42,8 +48,8 @@ lint: tools-install
 format: tools-install
     "{{ swiftformat }}" Sources Tests Listen/Sources Listen/Tests Listen/Package.swift ../apple/Sources ../apple/Tests ../apple/Package.swift
 
-# Test the shared Swift packages and the Mac app.
-test: xcode-gen apple-test
+# Test the Mac app only (without SwiftPM packages; used by check to overlap with apple-test).
+app-test: xcode-gen
     xcodebuild -project KodosiDesktop.xcodeproj \
         -scheme KodosiDesktop \
         -configuration Debug \
@@ -52,6 +58,9 @@ test: xcode-gen apple-test
         COMPILER_INDEX_STORE_ENABLE=NO \
         {{ derived_data }} \
         test
+
+# Test the shared Swift packages and the Mac app.
+test: xcode-gen apple-test app-test
 
 # Build the Debug Mac app.
 build: xcode-gen
@@ -89,13 +98,16 @@ working-tree-build: xcode-gen
 deployment-targets-check:
     ../apple/scripts/verify-deployment-targets.py
 
-# Fast checks first, then build/test the Mac app and verify string catalogs (even if tests fail after a successful build).
-check: lint deployment-targets-check
+# Fast checks first, then run SwiftPM tests and Mac app tests in parallel and verify string catalogs.
+check: lint deployment-targets-check xcode-gen
     #!/usr/bin/env bash
     set -euo pipefail
     python3 ../apple/scripts/generate-icons.py --check
     rc=0
-    just --justfile "{{ justfile() }}" test || rc=$?
+    just --justfile "{{ justfile() }}" apple-test &
+    p_pkg=$!
+    just --justfile "{{ justfile() }}" app-test || rc=$?
+    wait "$p_pkg" || rc=1
     if [[ "$rc" -eq 0 ]] || find build/DerivedData/Build/Intermediates.noindex -name '*.stringsdata' -print -quit 2>/dev/null | grep -q .; then
         python3 ../apple/scripts/sync-string-catalogs.py --check || rc=1
     fi

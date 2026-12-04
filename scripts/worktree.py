@@ -18,8 +18,6 @@ from pathlib import Path
 from typing import IO
 
 TURN = "KODOSI_CHECK_TURN"
-SLOT_ENV = "KODOSI_HEAVY_SLOT"
-HEAVY_SLOTS = int(os.environ.get("KODOSI_HEAVY_SLOTS", "2"))
 
 
 def shared_root(root: Path) -> Path:
@@ -98,41 +96,6 @@ def try_file_lock(path: Path, *, shared: bool = False) -> Iterator[bool]:
             _unlock_handle(handle)
 
 
-@contextlib.contextmanager
-def heavy_slot(tools: Path, label: str) -> Iterator[str | None]:
-    """Limit total concurrent heavy toolchains across all worktrees to HEAVY_SLOTS (default 2)
-    so 5-10 parallel agents do not swap on a 24 GB machine. Nested calls inherit their slot."""
-    if os.environ.get(SLOT_ENV) or HEAVY_SLOTS <= 0:
-        yield os.environ.get(SLOT_ENV)
-        return
-    tools.mkdir(parents=True, exist_ok=True)
-    notified = False
-    while True:
-        for slot in range(HEAVY_SLOTS):
-            lock_path = tools / f"check.heavy.slot.{slot}"
-            handle = lock_path.open("a+b")
-            if _lock_handle(handle):
-                holder = tools / f"check.heavy.slot.{slot}.holder"
-                holder.write_text(f"{label} in {Path.cwd()} (pid {os.getpid()})\n", encoding="utf-8")
-                try:
-                    yield str(slot)
-                finally:
-                    _unlock_handle(handle)
-                    handle.close()
-                return
-            handle.close()
-        if not notified:
-            holders = []
-            for slot in range(HEAVY_SLOTS):
-                hp = tools / f"check.heavy.slot.{slot}.holder"
-                if hp.is_file():
-                    holders.append(hp.read_text(encoding="utf-8", errors="replace").strip())
-            summary = "; ".join(holders) or "other heavy builds"
-            print(f"[*] Waiting for a build slot ({HEAVY_SLOTS} max). Active: {summary}", file=sys.stderr, flush=True)
-            notified = True
-        time.sleep(0.3)
-
-
 def take_turn(command: list[str], lane: str = "turn") -> int:
     if os.environ.get(TURN) == lane or os.environ.get("KODOSI_NO_TURN") == "1":
         return subprocess.run(command, check=False).returncode
@@ -145,12 +108,8 @@ def take_turn(command: list[str], lane: str = "turn") -> int:
         print(f"[*] Waiting for {lane} lane. Running now: {running}", file=sys.stderr, flush=True)
 
     with file_lock(tools / lock_name, waiting):
-        with heavy_slot(tools, f"{lane}: {' '.join(command)}") as slot:
-            holder.write_text(f"{' '.join(command)} in {Path.cwd()} (process {os.getpid()})\n", encoding="utf-8")
-            env = {**os.environ, TURN: lane}
-            if slot is not None:
-                env[SLOT_ENV] = slot
-            return subprocess.run(command, env=env, check=False).returncode
+        holder.write_text(f"{' '.join(command)} in {Path.cwd()} (process {os.getpid()})\n", encoding="utf-8")
+        return subprocess.run(command, env={**os.environ, TURN: lane}, check=False).returncode
 
 
 def clone_or_copy(source: Path, destination: Path) -> None:

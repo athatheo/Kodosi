@@ -81,13 +81,23 @@ build-check: lint deployment-targets-check xcode-gen
         build
     python3 ../apple/scripts/sync-string-catalogs.py --check
 
-# Fast checks first, then test the iOS app and verify string catalogs (even if tests fail after a successful build).
-check: lint deployment-targets-check
+# Pre-boot the check simulator in parallel with lint/build, then test and verify string catalogs.
+check:
     #!/usr/bin/env bash
     set -euo pipefail
+    sim_id=$(scripts/prepare-simulator.sh "{{ simulator }}")
+    xcrun simctl boot "$sim_id" >/dev/null 2>&1 &
+    just --justfile "{{ justfile() }}" lint deployment-targets-check xcode-gen
     python3 ../apple/scripts/generate-icons.py --check
     rc=0
-    just --justfile "{{ justfile() }}" test || rc=$?
+    xcodebuild -project KodosiMobile.xcodeproj \
+        -scheme KodosiMobile \
+        -configuration Debug \
+        -destination "id=$sim_id" \
+        -quiet \
+        COMPILER_INDEX_STORE_ENABLE=NO \
+        {{ derived_data }} \
+        test || rc=$?
     if [[ "$rc" -eq 0 ]] || find build/DerivedData/Build/Intermediates.noindex -name '*.stringsdata' -print -quit 2>/dev/null | grep -q .; then
         python3 ../apple/scripts/sync-string-catalogs.py --check || rc=1
     fi

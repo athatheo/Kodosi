@@ -112,7 +112,7 @@ public sealed class UdpRelayTests : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await stop.CancelAsync();
-        await running;
+        try { await running; } catch (OperationCanceledException) { }
         server.Dispose();
         stop.Dispose();
     }

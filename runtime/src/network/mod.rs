@@ -225,8 +225,14 @@ pub(crate) struct Backoff {
 }
 
 impl Backoff {
+    #[cfg(not(test))]
     const FIRST: Duration = Duration::from_secs(2);
+    #[cfg(test)]
+    const FIRST: Duration = Duration::from_millis(20);
+    #[cfg(not(test))]
     const LONGEST: Duration = Duration::from_mins(1);
+    #[cfg(test)]
+    const LONGEST: Duration = Duration::from_millis(200);
 
     pub(crate) const fn new() -> Self {
         Self { delay: Self::FIRST }
