@@ -477,15 +477,6 @@ impl Link {
         self.shared.lock().ok()?.down_since
     }
 
-    #[cfg(test)]
-    pub(crate) fn note_connected(&self) {
-        if let Ok(mut shared) = self.shared.lock() {
-            shared.down_since = None;
-        }
-        self.connects.fetch_add(1, Ordering::AcqRel);
-        self.ups_and_downs.send_replace(());
-    }
-
     fn disconnected(&self) {
         if let Ok(mut shared) = self.shared.lock() {
             shared.outgoing = None;

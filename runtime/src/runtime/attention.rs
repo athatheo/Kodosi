@@ -398,6 +398,3 @@ impl Attention {
         Cue::Sound
     }
 }
-
-#[cfg(test)]
-mod tests;

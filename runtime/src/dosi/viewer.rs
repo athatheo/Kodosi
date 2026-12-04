@@ -43,6 +43,10 @@ impl Viewer {
         }
     }
 
+    #[cfg_attr(
+        feature = "host",
+        expect(dead_code, reason = "a computer runs the engine")
+    )]
     pub(crate) fn watched(&self) -> Option<(String, String)> {
         self.chat.watched()
     }
@@ -67,6 +71,10 @@ impl Viewer {
         self.chat.take_back_turn(turn, out)
     }
 
+    #[cfg_attr(
+        feature = "host",
+        expect(dead_code, reason = "a computer runs the engine")
+    )]
     pub(crate) fn live(&mut self, live: DosiLive, out: &mut Output) -> bool {
         self.chat.live(live, out)
     }

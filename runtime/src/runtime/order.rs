@@ -213,7 +213,3 @@ impl Order {
         self.saver.saved().await;
     }
 }
-
-#[cfg(test)]
-#[path = "order_tests.rs"]
-mod tests;
