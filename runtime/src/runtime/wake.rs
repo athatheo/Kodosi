@@ -99,16 +99,6 @@ impl Wakes {
     fn is_online(&self, device: &str) -> bool {
         self.online.borrow().contains(device)
     }
-
-    #[cfg(test)]
-    pub(super) fn unreported(&self, user: &str, device: &str) -> Option<WakeTest> {
-        self.accounts.get(user)?.get(device)?.unreported.clone()
-    }
-
-    #[cfg(test)]
-    pub(super) fn waking(&mut self, device: &str) {
-        self.busy.insert(device.to_owned(), PowerBusy::Waking);
-    }
 }
 
 #[cfg(feature = "host")]

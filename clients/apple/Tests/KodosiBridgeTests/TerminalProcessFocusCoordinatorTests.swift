@@ -2,6 +2,7 @@ import Foundation
 import KodosiTerminalSessions
 import Testing
 
+@MainActor
 @Test
 func `rejected focus retries once then revokes only the current lease`() {
     var requests: [(TerminalProcessFocusLease, String)] = []
@@ -26,6 +27,7 @@ func `rejected focus retries once then revokes only the current lease`() {
     #expect(requests.count == 3)
 }
 
+@MainActor
 @Test
 func `retired incarnation blur retries cannot refocus replacement incarnation`() {
     var focusLeases: [TerminalProcessFocusLease] = []
@@ -64,6 +66,7 @@ func `retired incarnation blur retries cannot refocus replacement incarnation`()
     #expect(blurCalls.map(\.0.lease.runtimeIncarnationId) == ["old", "old", "replacement"])
 }
 
+@MainActor
 @Test
 func `a focus that comes back goes again as a person's act when they act on its view`() {
     var focuses: [(request: String, returning: Bool)] = []

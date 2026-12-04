@@ -2549,10 +2549,6 @@ impl Runtime {
     }
 
     #[cfg(not(feature = "host"))]
-    #[expect(
-        clippy::unused_self,
-        reason = "only a computer that hosts terminals brings them back"
-    )]
     const fn note_stop(&self, _update: bool) {}
 
     async fn stop(&mut self) {
@@ -3534,7 +3530,6 @@ impl Runtime {
     }
 
     #[cfg(not(feature = "host"))]
-    #[expect(clippy::unused_self, reason = "a viewer hosts no terminals")]
     const fn hosts(&self, _id: &Uuid) -> bool {
         false
     }

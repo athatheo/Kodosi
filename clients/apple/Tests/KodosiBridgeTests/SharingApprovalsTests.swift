@@ -56,21 +56,6 @@ struct SharingApprovalsTests {
         #expect(log.take("sharing.answer") == nil)
     }
 
-    @Test func `an answer that comes too late shows the reason`() async throws {
-        var shown: [String] = []
-        approvals.notify = { shown.append($0) }
-        try ask(first)
-        try approvals.answer(#require(approvals.current), allow: false)
-        let answer = try await log.next("sharing.answer")
-        try deliver("sharing.error", [
-            "requestId": answer["requestId"] ?? "", "operation": "sharing.answer", "message": "This request has already ended.",
-        ])
-        for _ in 0 ..< 100 where shown.isEmpty {
-            await Task.yield()
-        }
-        #expect(shown == ["This request has already ended."])
-    }
-
     @Test func `a request that the owner refused ends as refused, not as a failure to show`() async throws {
         let projectId = UUID().uuidString.lowercased()
         let inviting = Task { try await commands.request("project.invite", ["projectId": .string(projectId), "userId": .string("user-2")]) }

@@ -14,7 +14,6 @@ using Xunit;
 
 namespace Kodosi.HostTests;
 
-[Collection("PostgreSQL")]
 public sealed partial class ContractTests(PostgresFixture postgres)
 {
     private static readonly HashSet<string> SignInOnly =

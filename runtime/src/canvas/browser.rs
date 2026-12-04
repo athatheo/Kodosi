@@ -811,11 +811,6 @@ pub(super) fn doing(arguments: &[String]) -> Option<(BrowserDoingKind, Option<St
     })
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "the point is checked to be inside the browser's view"
-)]
 pub(super) fn middle(output: &str, width: u32, height: u32) -> Option<BrowserPoint> {
     let found = serde_json::from_str::<Value>(output.trim()).ok()?;
     let side = |name: &str| {

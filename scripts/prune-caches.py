@@ -191,6 +191,20 @@ def main() -> None:
     for folder in (tools / "agent-browser", *sorted((tools / "views").glob("*")), downloads.parent, downloads):
         reclaimed += prune_leftovers(folder, arguments.dry_run)
 
+    # Prune old Cargo incremental caches (>7 days) and interrupted seed dirs across active checkouts.
+    stale_inc = time.time() - 7 * 24 * 60 * 60
+    for checkout in pinning:
+        for ws in ("runtime", "documents", "documents/app", "notes", "browser/crate", "stream", "screen"):
+            target = checkout / ws / "target"
+            if not target.is_dir():
+                continue
+            for inc in target.glob("**/incremental"):
+                if inc.is_dir() and inc.stat().st_mtime < stale_inc:
+                    reclaimed += prune_path(inc, "stale Cargo incremental cache (>7d)", arguments.dry_run)
+            for seed in target.glob("**/.build.seed.*"):
+                if seed.is_dir() and seed.stat().st_mtime < time.time() - LEFTOVER_AGE:
+                    reclaimed += prune_path(seed, "left by an interrupted target seed", arguments.dry_run)
+
     verb = "Reclaimable" if arguments.dry_run else "Reclaimed"
     print(f"{verb}: {format_size(reclaimed)}")
 

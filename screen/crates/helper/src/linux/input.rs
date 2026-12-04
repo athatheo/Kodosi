@@ -76,10 +76,6 @@ impl Drop for Hands {
     }
 }
 
-#[expect(
-    clippy::future_not_send,
-    reason = "libei's connection stays on the helper's thread"
-)]
 async fn run(
     eis: OwnedFd,
     mut taken: mpsc::UnboundedReceiver<(Input, (f64, f64))>,
@@ -261,10 +257,6 @@ impl Played {
         device.device().frame(self.connection.serial(), now());
     }
 
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a desktop's logical pixels fit a 32-bit float"
-    )]
     fn point(&mut self, x: f64, y: f64) {
         let at = (x as f32, y as f32);
         if self.at == Some(at) && self.hand.showed((x, y)) {
@@ -312,10 +304,6 @@ impl Played {
         }
     }
 
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a scroll's pixels fit a 32-bit float"
-    )]
     fn scroll(&self, delta_x: f64, delta_y: f64) {
         let Some(device) = self.device(DeviceCapability::Scroll) else {
             return;

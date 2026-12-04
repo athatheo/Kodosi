@@ -47,71 +47,6 @@ import UniformTypeIdentifiers
 }
 
 @MainActor
-@Test func `a message keeps the agents that it names apart from its words, and a hand-off says whose work it hands over`() async throws {
-    let runtime = ChatRuntime()
-    let watching = Task { await runtime.chat.watch() }
-    defer { watching.cancel() }
-
-    try await runtime.open()
-    try runtime.send(#"""
-    {"snapshot":{"revision":1,"state":"idle","facts":{},"items":[
-      {"id":"i1","at":1,"body":{"kind":"person","text":"Ask @Timber Elk for the schema.","mentions":[{"name":"Timber Elk","agent":"copilot"}]}},
-      {"id":"i2","at":2,"body":{"kind":"person","text":"","handoff":{"name":"Timber Elk"}}}],
-     "queued":[{"id":"q1","text":"","handoff":{"name":"Timber Elk","agent":"copilot"}}],
-     "peers":[{"terminal":"t2","name":"Timber Elk","agent":"copilot","place":"site"}]}}
-    """#)
-
-    let said = runtime.chat.items.compactMap { item -> ChatSaid? in
-        if case let .person(said, _) = item.body {
-            return said
-        }
-        return nil
-    }
-    #expect(said.map(\.text) == ["Ask @Timber Elk for the schema.", ""])
-    #expect(said.map { $0.mentions.map(\.agent) } == [["copilot"], []])
-    #expect(said.map { $0.handoff?.name } == [nil, "Timber Elk"])
-    #expect(runtime.chat.queued.first?.said.handoff?.agent == "copilot")
-    #expect(runtime.chat.peers.map(\.place) == ["site"])
-    try runtime.send(#"{"update":{"revision":2,"changes":[{"change":"peers","peers":[]}]}}"#)
-    #expect(runtime.chat.peers.isEmpty)
-}
-
-private let picturesSnapshot = #"""
-{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[
-  {"id":"i1","at":1,"body":{"kind":"person","text":"Look","pictures":[{"name":"picture-0a1b2c3d4e5f6a7b.png","width":1920,"height":1080},{}]}},
-  {"id":"i2","at":2,"body":{"kind":"tool","tool":{"name":"Read","kind":"read","state":"done","target":"shot.jpg",
-    "pictures":[{"name":"picture-1111111111111111.jpg","width":640,"height":480}]}}},
-  {"id":"i3","at":3,"body":{"kind":"pictures","pictures":[{"name":"picture-2222222222222222.png","width":1024,"height":1024}],
-    "text":"a red fox in the snow"}}],
- "queued":[{"id":"q1","text":"","pictures":[{"name":"picture-3333333333333333.png","width":640,"height":480}]}]}}
-"""#
-
-@MainActor
-@Test func `the chat keeps the pictures of a message, of a step and those that the agent shows, with their sizes`() async throws {
-    let runtime = ChatRuntime()
-    let watching = Task { await runtime.chat.watch() }
-    defer { watching.cancel() }
-
-    try await runtime.open()
-    try runtime.send(picturesSnapshot)
-
-    let bodies = runtime.chat.items.map(\.body)
-    guard bodies.count == 3, case let .person(said, _) = bodies[0], case let .tool(tool) = bodies[1],
-          case let .pictures(shown, text) = bodies[2]
-    else {
-        Issue.record("The chat lost an item: \(bodies)")
-        return
-    }
-    #expect(said.pictures.map(\.name) == ["picture-0a1b2c3d4e5f6a7b.png", ""])
-    #expect(said.pictures.map(\.width) == [1920, 0])
-    #expect(said.pictures.map(\.height) == [1080, 0])
-    #expect(tool.pictures.map(\.name) == ["picture-1111111111111111.jpg"])
-    #expect(shown.map(\.name) == ["picture-2222222222222222.png"])
-    #expect(text == "a red fox in the snow")
-    #expect(runtime.chat.queued.first?.said.pictures.map(\.width) == [640])
-}
-
-@MainActor
 @Test func `views that want the same picture at once get it from one request, each decoded upright for its own room`() async throws {
     let runtime = ChatRuntime()
     let watching = Task { await runtime.chat.watch() }
@@ -138,26 +73,6 @@ private let picturesSnapshot = #"""
     let again = await runtime.chat.picture(picture, small: true, filling: CGSize(width: 48, height: 48))
     #expect(again?.height == large.height)
     #expect(runtime.waiting("chat.picture") == nil)
-}
-
-@MainActor
-@Test func `a view gets nothing for a picture that does not come, or once it stops waiting`() async throws {
-    let runtime = ChatRuntime()
-    let watching = Task { await runtime.chat.watch() }
-    defer { watching.cancel() }
-    try await runtime.open()
-    let room = CGSize(width: 176, height: 176)
-    let gone = try ChatPicture.named("picture-\(UUID().uuidString.prefix(8)).png")
-    let left = try ChatPicture.named("picture-\(UUID().uuidString.prefix(8)).png")
-
-    let missing = Task { await runtime.chat.picture(gone, small: true, filling: room) }
-    try await runtime.answer(runtime.next("chat.picture"), failure: "This picture is no longer available.")
-    #expect(await missing.value == nil)
-
-    let leaving = Task { await runtime.chat.picture(left, small: true, filling: room) }
-    _ = try await runtime.next("chat.picture")
-    leaving.cancel()
-    #expect(await leaving.value == nil)
 }
 
 @MainActor

@@ -466,11 +466,6 @@ fn eye(size: usize, ink: u8) -> Vec<u8> {
             let lens = (x.hypot(y - offset) - radius).max(x.hypot(y + offset) - radius);
             let shape = (lens.abs() - stroke / 2.0).min(x.hypot(y) - pupil);
             let cover = shape.mul_add(-half, 0.5).clamp(0.0, 1.0);
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "the cover lies between 0 and 1"
-            )]
             let alpha = (cover * 255.0).round() as u8;
             pixels.extend_from_slice(&[ink, ink, ink, alpha]);
         }

@@ -69,10 +69,6 @@ struct Pool {
     height: usize,
 }
 
-#[expect(
-    clippy::non_send_fields_in_send_ty,
-    reason = "Core Foundation types are thread safe, but objc2 marks them all as !Send"
-)]
 // SAFETY: Core Video retains and releases pools atomically, and one thread uses a pool at a time.
 unsafe impl Send for Pool {}
 

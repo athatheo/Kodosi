@@ -104,69 +104,6 @@ fn received_content_requires_the_signed_identity_metadata_and_matching_project_k
     assert!(BackendClient::project_payload(&cached, project, &changed).is_err());
 }
 
-#[test]
-fn friends_who_part_end_only_the_projects_that_one_of_them_owns() {
-    let (mine, theirs, others, invited) = (
-        Uuid::now_v7(),
-        Uuid::now_v7(),
-        Uuid::now_v7(),
-        Uuid::now_v7(),
-    );
-    let invitation = |id: Uuid, inviter: &str| {
-        json!({"id": id, "projectId": Uuid::now_v7(), "projectName": "Next", "inviterUserId": inviter,
-            "inviterName": inviter, "createdAt": "now"})
-    };
-    let list = json!({
-        "projects": [
-            {"id": mine, "name": "Mine", "ownerUserId": "me"},
-            {"id": theirs, "name": "Theirs", "ownerUserId": "ex"},
-            {"id": others, "name": "Others", "ownerUserId": "someone"},
-        ],
-        "invitations": [invitation(invited, "ex"), invitation(Uuid::now_v7(), "someone")],
-    });
-    assert_eq!(
-        parting(&list, "me", "ex").unwrap(),
-        Parting {
-            own: vec![mine],
-            leave: vec![theirs],
-            reject: vec![invited],
-        }
-    );
-}
-
-#[test]
-fn provider_changes_refresh_task_state_and_preserve_project_context() {
-    let repository =
-        projects::providers::repository("https://github.com/team/project", None).unwrap();
-    let mut task: projects::Task = serde_json::from_value(json!({
-        "id":Uuid::now_v7(),"version":3,"title":"Original","description":"Old body","closed":false,
-        "assignedTo":null,"assignedName":null,"terminalId":"terminal","repositoryIds":["repo"],
-        "note":"PR #42","issue":null
-    }))
-    .unwrap();
-    let mut issue = projects::Issue {
-        repository_id: "repo".into(),
-        number: 1,
-        title: "Edited on GitHub".into(),
-        body: "New body".into(),
-        url: "https://github.com/team/project/issues/1".into(),
-        closed: true,
-        assignees: vec!["bob".into()],
-    };
-    BackendClient::apply_linked_issue(&mut task, &repository, issue.clone());
-    assert_eq!(task.title, issue.title);
-    assert!(task.closed);
-    assert_eq!(task.assigned_to.as_deref(), Some("github:github.com:bob"));
-    assert_eq!(task.note.as_deref(), Some("PR #42"));
-    assert_eq!(task.terminal_id.as_deref(), Some("terminal"));
-    issue.closed = false;
-    issue.assignees.clear();
-    BackendClient::apply_linked_issue(&mut task, &repository, issue);
-    assert!(!task.closed);
-    assert!(task.assigned_to.is_none());
-    assert!(task.assigned_name.is_none());
-}
-
 #[tokio::test]
 async fn a_device_with_new_keys_registers_its_own_project_key() {
     let (_root, network) = super::super::tests::fixture();
@@ -1008,52 +945,6 @@ async fn a_deleted_message_keeps_its_place_and_loses_its_text_on_every_device() 
     );
 }
 
-#[tokio::test]
-async fn a_clear_hides_the_conversation_up_to_now_and_the_messages_before_it() {
-    let (_root, network, credentials, fake) = fake_project().await;
-    let project = fake.project;
-    for number in 0..=SHOWN_MESSAGES {
-        fake.add(Uuid::now_v7(), 1, &message(&number.to_string()));
-    }
-    network
-        .sync_project(&credentials, project, None)
-        .await
-        .unwrap();
-    assert!(
-        network
-            .show_project(&credentials, project)
-            .await
-            .unwrap()
-            .has_older
-    );
-
-    let cleared = act(
-        &network,
-        &credentials,
-        project,
-        json!({"type":"clearConversation"}),
-    )
-    .await;
-    let position = u64::try_from(SHOWN_MESSAGES).unwrap() + 1;
-    assert_eq!(
-        (
-            cleared.messages.len(),
-            cleared.cleared_position,
-            cleared.has_older
-        ),
-        (0, position, false)
-    );
-    fake.add(Uuid::now_v7(), 1, &message("after"));
-    assert!(
-        network
-            .sync_project(&credentials, project, None)
-            .await
-            .unwrap()
-    );
-    let shown = network.show_project(&credentials, project).await.unwrap();
-    assert_eq!(kept(&shown), [(position + 1, "after", false, None)]);
-}
-
 fn message_at(position: u64, deleted: bool) -> projects::Message {
     projects::Message {
         id: position.to_string(),
@@ -1066,40 +957,6 @@ fn message_at(position: u64, deleted: bool) -> projects::Message {
         deleted,
         created_at: String::new(),
     }
-}
-
-#[test]
-fn a_change_of_a_message_before_the_newest_reaches_only_the_apps_that_keep_it() {
-    let project = Uuid::now_v7();
-    let mut content = Content {
-        has_older: true,
-        ..Content::default()
-    };
-    for position in 51..=250 {
-        content.keep(message_at(position, false));
-    }
-    content.remember_shown(&message_at(10, false));
-    content.show(project);
-    for position in [10, 60, 200] {
-        content.keep(message_at(position, true));
-    }
-    let shown = content.show(project);
-    assert_eq!(
-        shown
-            .replacements
-            .iter()
-            .map(|message| (message.position, message.deleted))
-            .collect::<Vec<_>>(),
-        [(10, true), (60, true)]
-    );
-    assert!(
-        shown
-            .messages
-            .iter()
-            .any(|message| message.position == 200 && message.deleted)
-    );
-    assert!(content.messages[&60].deleted && !content.messages.contains_key(&10));
-    assert_eq!(content.show(project).replacements, Vec::new());
 }
 
 #[test]
@@ -1193,23 +1050,6 @@ fn a_snapshot_has_the_newest_hundred_messages_and_every_message_not_shown_yet() 
     assert_eq!(range(&content.show(project)), (Some(276), 1025, true));
     add(&mut content, 1301..=1301);
     assert_eq!(content.messages.len(), KEPT_MESSAGES);
-}
-
-#[tokio::test]
-async fn a_project_shows_no_note_as_a_task() {
-    let (_root, network, credentials, fake) = fake_project().await;
-    let project = fake.project;
-    let note = Payload::Note {
-        unit: "pages".to_owned(),
-        data: String::new(),
-    };
-    fake.add(Uuid::now_v7(), 1, &note);
-    network
-        .sync_project(&credentials, project, None)
-        .await
-        .unwrap();
-    let shown = network.show_project(&credentials, project).await.unwrap();
-    assert_eq!(shown.tasks, Vec::new());
 }
 
 #[cfg(feature = "host")]

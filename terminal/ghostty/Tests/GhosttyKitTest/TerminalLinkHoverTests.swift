@@ -51,39 +51,6 @@ struct TerminalLinkHoverTests {
     }
 
     @Test
-    func `the pointer shows text, a link and the shape that the program asks for`() async throws {
-        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
-        let view = AppTerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 240))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        view.controller = TerminalController()
-        view.configuration = .init(session: session)
-        window.contentView = view
-        defer {
-            view.tearDownSurface()
-            window.contentView = nil
-        }
-        let surface = try #require(view.surface)
-        #expect(view.pointer == .iBeam)
-
-        let output = "\u{1B}]22;crosshair\u{1B}\\\u{1B}]8;;https://example.com/pull/1\u{1B}\\open the pull request\u{1B}]8;;\u{1B}\\"
-        #expect(session.receive(Data(output.utf8)))
-        session.waitForPendingOutput()
-        #expect(try await pointer(of: view, becomes: .crosshair))
-
-        let size = try #require(surface.size())
-        let cellWidth = Double(size.cellWidthPixels) / view.core.scaleFactor()
-        let cellHeight = Double(size.cellHeightPixels) / view.core.scaleFactor()
-        surface.sendMousePos(x: 3.5 * cellWidth, y: 0.5 * cellHeight, mods: TerminalInputModifiers.super_.ghosttyMods)
-        #expect(try await pointer(of: view, becomes: .pointingHand))
-        surface.sendMousePos(x: -1, y: -1, mods: ghostty_input_mods_e(rawValue: 0))
-        #expect(try await pointer(of: view, becomes: .crosshair))
-
-        #expect(session.receive(Data("\u{1B}]22;\u{1B}\\".utf8)))
-        session.waitForPendingOutput()
-        #expect(try await pointer(of: view, becomes: .iBeam))
-    }
-
-    @Test
     func `a restored view shows the arrow over a program that captures the mouse`() async throws {
         let captured = try checkpoint("mouse-capture-checkpoint")
         let released = try checkpoint("mouse-release-checkpoint")

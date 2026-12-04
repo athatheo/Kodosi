@@ -665,11 +665,6 @@ impl RemoteControl {
         }
     }
 
-    #[expect(
-        clippy::unused_async,
-        clippy::unused_async_trait_impl,
-        reason = "shares the remote command handle's async API without waiting on transport capacity"
-    )]
     pub(crate) async fn request_checkpoint(&self) -> Result<()> {
         if self.cancellation.is_cancelled() {
             return Err(Error::Closed);

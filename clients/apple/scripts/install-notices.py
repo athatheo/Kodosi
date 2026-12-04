@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import filecmp
+import hashlib
 import json
 import os
 import shutil
@@ -127,6 +128,15 @@ def install(platform: str, configuration: str, resources: Path) -> None:
     ghostty = Path(os.environ.get("KODOSI_GHOSTTY_DIR") or repository_root() / "terminal/ghostty")
     files = notice_files(platform, ghostty)
     resources.mkdir(parents=True, exist_ok=True)
+    stamp_file = Path(tempfile.gettempdir()) / f"kodosi-notices-{hashlib.sha256(str(resources.resolve()).encode()).hexdigest()[:16]}.stamp"
+    if configuration == "Debug":
+        key = "\n".join(
+            f"{name}:{source.stat().st_mtime_ns}:{source.stat().st_size}"
+            for name, source in sorted(files.items())
+            if source.is_file()
+        )
+        if stamp_file.is_file() and stamp_file.read_text(encoding="utf-8") == key and all((resources / name).is_file() for name in files):
+            return
     with tempfile.TemporaryDirectory(prefix="kodosi-rust-notices-") as rust:
         if configuration != "Debug":
             files.update(rust_notices(platform, Path(rust)))
@@ -157,6 +167,8 @@ def install(platform: str, configuration: str, resources: Path) -> None:
                     dir_path = folder_path / dir_name
                     if dir_path.is_dir() and not any(dir_path.iterdir()):
                         dir_path.rmdir()
+    if configuration == "Debug":
+        stamp_file.write_text(key, encoding="utf-8")
     print(f"[*] Installed {len(files)} notice files ({updated} updated) for {platform} in {resources}")
 
 

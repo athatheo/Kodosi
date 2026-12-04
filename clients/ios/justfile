@@ -1,6 +1,6 @@
 main_checkout := `python3 ../../scripts/worktree.py root`
 derived_data := if main_checkout != `cd ../.. && pwd -P` { "-derivedDataPath build/DerivedData COMPILATION_CACHE_CAS_PATH=" + home_directory() + "/Library/Developer/Xcode/DerivedData/CompilationCache.noindex" } else { "" }
-simulator := env('KODOSI_IOS_SIMULATOR', 'Kodosi iPhone 17 Pro')
+simulator := env('KODOSI_IOS_SIMULATOR', 'Kodosi iPhone 17 Pro Check')
 build_number := env('KODOSI_BUILD', '1')
 tools_dir := main_checkout + "/clients/apple/.tools"
 swiftlint_version := trim(`sed -n 's/^SWIFTLINT_VERSION=//p' ../apple/Tools.env`)
@@ -22,9 +22,9 @@ xcode-gen: tools-install
     mkdir -p build
     KODOSI_VERSION="$(cat ../../VERSION)" KODOSI_BUILD="{{ build_number }}" KODOSI_IOS_DEPLOYMENT_TARGET="$(cat ../apple/Config/iOSDeploymentTarget)" "{{ xcodegen }}" generate --quiet --use-cache --cache-path build/xcodegen.cache
 
-# Lint Swift sources for the iOS app and its extensions.
+# Format (or lint in CI) and check Swift safety rules for the iOS app and its extensions.
 lint: tools-install
-    "{{ swiftformat }}" Sources Tests Notifications Talk --lint
+    if [ -n "${CI:-}" ]; then "{{ swiftformat }}" Sources Tests Notifications Talk --lint; else "{{ swiftformat }}" Sources Tests Notifications Talk --quiet; fi
     "{{ swiftlint }}" lint --strict --quiet Sources Tests Notifications Talk
 
 # Format Swift sources for the iOS app and its extensions.
@@ -53,6 +53,8 @@ test: xcode-gen
         -scheme KodosiMobile \
         -configuration Debug \
         -destination "id=$id" \
+        -quiet \
+        COMPILER_INDEX_STORE_ENABLE=NO \
         {{ derived_data }} \
         test
 
@@ -66,7 +68,27 @@ device-build: xcode-gen
         {{ derived_data }} \
         build
 
-# Lint and test the iOS app, and check its icons and string catalogs.
-check: lint deployment-targets-check test
+# Fast checks first, then compile the iOS app without booting a simulator and verify string catalogs.
+build-check: lint deployment-targets-check xcode-gen
     python3 ../apple/scripts/generate-icons.py --check
+    xcodebuild -project KodosiMobile.xcodeproj \
+        -scheme KodosiMobile \
+        -configuration Debug \
+        -destination 'generic/platform=iOS Simulator' \
+        -quiet \
+        COMPILER_INDEX_STORE_ENABLE=NO \
+        {{ derived_data }} \
+        build
     python3 ../apple/scripts/sync-string-catalogs.py --check
+
+# Fast checks first, then test the iOS app and verify string catalogs (even if tests fail after a successful build).
+check: lint deployment-targets-check
+    #!/usr/bin/env bash
+    set -euo pipefail
+    python3 ../apple/scripts/generate-icons.py --check
+    rc=0
+    just --justfile "{{ justfile() }}" test || rc=$?
+    if [[ "$rc" -eq 0 ]] || find build/DerivedData/Build/Intermediates.noindex -name '*.stringsdata' -print -quit 2>/dev/null | grep -q .; then
+        python3 ../apple/scripts/sync-string-catalogs.py --check || rc=1
+    fi
+    exit "$rc"

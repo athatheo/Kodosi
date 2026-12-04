@@ -60,10 +60,6 @@ impl Endpoint {
     }
 }
 
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "the Unix form reads the system's folder of temporary files, and both forms share one signature"
-)]
 pub(super) fn private_dir(namespace: &str) -> io::Result<PathBuf> {
     Ok(std::env::temp_dir().join(format!("kodosi-{namespace}")))
 }

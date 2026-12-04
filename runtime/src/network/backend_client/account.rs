@@ -2,7 +2,10 @@ use super::*;
 use crate::protocol::AuthRestoringReason;
 
 const ENROLLMENT_CHECK_MS: u64 = 5 * 60 * 1000;
+#[cfg(not(test))]
 const DELETION_POLL: Duration = Duration::from_secs(3);
+#[cfg(test)]
+const DELETION_POLL: Duration = Duration::from_millis(50);
 pub(crate) const DELETION_LIFE: Duration = Duration::from_mins(15);
 
 enum Deletion {

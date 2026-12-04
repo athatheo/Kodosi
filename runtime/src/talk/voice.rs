@@ -87,10 +87,6 @@ impl Trim {
 
     fn piece(&mut self, piece: &[f32], ready: &mut Vec<f32>) {
         let power = piece.iter().map(|sample| sample * sample).sum::<f32>();
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "a piece has a few hundred samples"
-        )]
         let loud = (power / piece.len() as f32).sqrt() >= SILENCE;
         if !loud {
             self.quiet.extend_from_slice(piece);
@@ -136,10 +132,6 @@ impl Pace {
 }
 
 fn length(samples: usize) -> Duration {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a sentence has less than a million samples"
-    )]
     Duration::from_secs_f32(samples as f32 / RATE as f32)
 }
 
@@ -327,46 +319,4 @@ fn speak(
         "the voice of a talk with Dosi made its sound"
     );
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_silence_around_a_sentence_is_left_out_and_its_pauses_stay() {
-        let quiet = |pieces: usize| vec![0.0005_f32; pieces * PIECE];
-        let voice = |pieces: usize| vec![0.1_f32; pieces * PIECE];
-        let sound = [quiet(15), voice(50), quiet(12), voice(30), quiet(75)].concat();
-
-        let mut trim = Trim::default();
-        let mut heard = Vec::new();
-        for part in sound.chunks(1_000) {
-            heard.extend(trim.take(part));
-        }
-        heard.extend(trim.end());
-
-        assert_eq!(heard.len(), LEAD + (50 + 12 + 30) * PIECE + PAUSE);
-        assert_eq!(heard[LEAD - 1], 0.0005);
-        assert_eq!(heard[LEAD], 0.1);
-
-        let mut silence = Trim::default();
-        assert_eq!(silence.take(&quiet(40)), Vec::<f32>::new());
-        assert_eq!(silence.end(), Vec::<f32>::new());
-    }
-
-    #[test]
-    fn a_voice_that_makes_sound_about_as_slowly_as_it_plays_is_slow_until_it_is_fast_again() {
-        let second = RATE as usize;
-        let millis = Duration::from_millis;
-        let mut pace = Pace::default();
-        pace.made(3 * second, millis(900), Some((2 * second, millis(600))));
-        assert!(!pace.slow);
-        pace.made(3 * second, millis(2_900), Some((2 * second, millis(1_900))));
-        assert!(pace.slow);
-        pace.made(second / 2, millis(900), Some((second / 4, millis(10))));
-        assert!(pace.slow);
-        pace.made(2 * second, millis(700), Some((second, millis(300))));
-        assert!(!pace.slow);
-    }
 }

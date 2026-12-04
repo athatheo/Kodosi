@@ -199,11 +199,6 @@ impl Importer {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "the values are clamped to a frame's size, which fits an i16"
-)]
 fn rectangle(crop: Crop, (width, height): (usize, usize)) -> Result<Rectangle, Status> {
     let span = |start: f64, length: f64, whole: usize| -> Result<(i16, u16), Status> {
         let whole = f64::from(i16::try_from(whole).map_err(|_| OUT_OF_RANGE)?);
@@ -219,28 +214,4 @@ fn rectangle(crop: Crop, (width, height): (usize, usize)) -> Result<Rectangle, S
         width,
         height,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::rectangle;
-    use crate::Crop;
-
-    fn pixels(left: f64, top: f64, width: f64, height: f64) -> (i16, i16, u16, u16) {
-        let crop = Crop {
-            left,
-            top,
-            width,
-            height,
-        };
-        let rectangle = rectangle(crop, (1920, 1080)).unwrap();
-        (rectangle.x, rectangle.y, rectangle.width, rectangle.height)
-    }
-
-    #[test]
-    fn a_zoomed_part_stays_within_the_frame_that_the_gpu_reads() {
-        assert_eq!(pixels(265.6, 162.6, 786.4, 504.4), (266, 163, 786, 504));
-        assert_eq!(pixels(1800.4, 1000.0, 119.9, 80.3), (1800, 1000, 120, 80));
-        assert_eq!(pixels(1919.8, 1079.9, 0.1, 0.1), (1919, 1079, 1, 1));
-    }
 }

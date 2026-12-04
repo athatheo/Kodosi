@@ -223,10 +223,6 @@ async fn ask(shell: &Path, family: Family, interactive: bool) -> Option<Facts> {
 }
 
 #[cfg(windows)]
-#[expect(
-    clippy::unused_async,
-    reason = "Unix asks the shell, which Windows terminals do not need"
-)]
 async fn probe(_shell: &Path) -> Facts {
     Facts {
         variables: Agent::ALL

@@ -664,10 +664,6 @@ impl ChatCredits {
     }
 }
 
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde gives the field by reference"
-)]
 const fn is_zero(count: &u32) -> bool {
     *count == 0
 }
@@ -695,11 +691,6 @@ impl ChatContext {
 }
 
 #[cfg(feature = "host")]
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "the share is clamped to 0 through 100 first"
-)]
 fn filled(part: f64, whole: f64) -> (u8, crate::agents::UsageLevel) {
     use crate::agents::UsageLevel;
 

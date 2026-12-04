@@ -145,7 +145,6 @@ pub(crate) struct TerminalSession {
 }
 
 impl TerminalSession {
-    #[expect(clippy::too_many_arguments, reason = "the parts of one new terminal")]
     pub(crate) async fn spawn(
         id: Uuid,
         incarnation_id: Uuid,
@@ -751,10 +750,6 @@ fn clear_line_keys(shell: &Path) -> &'static str {
     }
 }
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each flag is a separate fact about one terminal"
-)]
 struct LocalActor {
     id: Uuid,
     incarnation: Uuid,

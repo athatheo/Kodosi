@@ -28,7 +28,7 @@ pub(super) fn conversation(root: &Path, group: u32, folder: Option<&Path>) -> Op
     )
 }
 
-pub(super) fn shown(root: &Path, held: Vec<PathBuf>, folder: Option<&Path>) -> Option<String> {
+fn shown(root: &Path, held: Vec<PathBuf>, folder: Option<&Path>) -> Option<String> {
     let (sessions, locks) = (root.join(SESSIONS), root.join(WRITER_LOCKS));
     let held = held
         .into_iter()

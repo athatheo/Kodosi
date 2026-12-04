@@ -93,10 +93,6 @@ pub(crate) fn live_of(
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each flag is a separate fact about what the agent does while it runs"
-)]
 pub struct AgentLive {
     pub model: bool,
     pub effort: bool,

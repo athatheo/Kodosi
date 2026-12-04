@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
 import shutil
@@ -9,11 +10,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from worktree import file_lock, shared_root
+from worktree import shared_root, try_file_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 COPIED = ".tools/copied-files"
-SSH = ["ssh", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4"]
+SSH = ["ssh", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4"]
 PREPARE = """mkdir -p {folder} && cd {folder} || exit
 here=$(pwd -P) home=$(cd && pwd -P)
 case "$home/" in "${{here%/}}"/*) echo "it is your home folder or holds it"; exit 3 ;; esac
@@ -101,7 +102,14 @@ def main() -> None:
     files = [name for name, path in paths if path.is_file() and not path.is_symlink()]
     links = [name for name, path in paths if path.is_symlink()]
     copied = b"\0".join(files + links)
-    with file_lock(shared_root(ROOT) / ".tools" / f"{recipe}.elsewhere.lock"):
+    lock_path = shared_root(ROOT) / ".tools" / f"{recipe}.elsewhere.lock"
+    holder_path = shared_root(ROOT) / ".tools" / f"{recipe}.elsewhere.holder"
+    with try_file_lock(lock_path) as acquired:
+        if not acquired:
+            holder = holder_path.read_text(encoding="utf-8", errors="replace").strip() if holder_path.is_file() else "another worktree"
+            print(f"Remote host busy ({holder}); skipping {recipe}.", file=sys.stderr)
+            sys.exit(75)
+        holder_path.write_text(f"{ROOT} (pid {os.getpid()})\n", encoding="utf-8")
         folder, before = prepare(recipe, computer, folder)
         remote = shlex.quote(folder)
         gone = b"\0".join(sorted(set(before) - {*files, *links, b""}))

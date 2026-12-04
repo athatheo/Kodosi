@@ -122,10 +122,6 @@ pub(crate) fn owned_by_user(handle: HANDLE, kind: SE_OBJECT_TYPE) -> io::Result<
 
 pub(crate) struct Descriptor(Local);
 
-#[expect(
-    clippy::non_send_fields_in_send_ty,
-    reason = "the pointer is an owned, immutable LocalAlloc block"
-)]
 unsafe impl Send for Descriptor {}
 unsafe impl Sync for Descriptor {}
 

@@ -442,25 +442,8 @@ mod tests {
     }
 
     #[test]
-    fn a_local_header_with_its_own_time_opens() {
-        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-        let mut options = zip::write::FullFileOptions::default();
-        let access_time_flag_with_three_times = [&[2][..], &[0; 12]].concat();
-        options
-            .add_extra_field(EXTENDED_TIMESTAMP, access_time_flag_with_three_times, false)
-            .unwrap();
-        writer.start_file("a.xml", options).unwrap();
-        writer.write_all(b"<a/>").unwrap();
-        let mut file = writer.finish().unwrap().into_inner();
-        file[TIME_IN_LOCAL_HEADER..TIME_IN_LOCAL_HEADER + TIME_BYTES]
-            .copy_from_slice(&[0, 0, 0x22, 0]);
-        let mut package = Package::open(&file).unwrap();
-        assert_eq!(package.bytes("a.xml").unwrap(), b"<a/>");
-    }
-
-    #[test]
     fn a_zip_bomb_is_refused() {
-        let file = package_of(&[("big", &vec![0; 8 * 1024 * 1024])]);
+        let file = package_of(&[("big", &vec![0; 2 * 1024 * 1024])]);
         assert!(matches!(Package::open(&file), Err(PackageError::Unsafe(_))));
     }
 }

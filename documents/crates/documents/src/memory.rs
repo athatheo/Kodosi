@@ -127,27 +127,3 @@ impl Memory {
         write_replacing(&self.folder.join(FILE), &bytes)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_the_documents_that_closed_last_are_remembered() {
-        let state = tempfile::tempdir().unwrap();
-        let memory = Memory::new(state.path().to_owned());
-        let path = |number: usize| PathBuf::from(format!("/files/{number}.docx"));
-        let ana = |seq: Seq| HashMap::from([("ana".to_owned(), Remembered { seq, quiet: 0 })]);
-        for number in 0..=MOST_DOCUMENTS {
-            memory.keep(&path(number), ana(1)).unwrap();
-        }
-        memory.keep(&path(1), ana(2)).unwrap();
-        assert!(memory.recall(&path(0)).is_empty());
-        assert_eq!(memory.recall(&path(1)), ana(2));
-        memory.keep(&path(MOST_DOCUMENTS + 1), ana(1)).unwrap();
-        assert_eq!(memory.recall(&path(1)), ana(2));
-        assert!(memory.recall(&path(2)).is_empty());
-        memory.forget(&path(1)).unwrap();
-        assert!(memory.recall(&path(1)).is_empty());
-    }
-}

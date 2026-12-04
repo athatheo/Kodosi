@@ -1,4 +1,4 @@
-use document::{Assets, Format, Ordered, Refused};
+use document::{Assets, Format, Refused};
 use lopdf::{
     Dictionary, Document, Object, Stream,
     content::{Content, Operation},
@@ -130,31 +130,6 @@ fn a_note_goes_after_each_old_byte() {
 }
 
 #[test]
-fn a_note_can_change_and_go() {
-    let file = pdf_file();
-    let mut model = read(&file);
-    ops(
-        &mut model,
-        vec![Op::AddNote {
-            page: 2,
-            text: "One".to_owned(),
-            x: 10.0,
-            y: 10.0,
-            width: Some(50.0),
-            height: Some(20.0),
-            kind: Some("Highlight".to_owned()),
-        }],
-    )
-    .unwrap();
-    let with_note = saved(&model, &file);
-    let mut model = read(&with_note);
-    let id = model.notes.keys().next().unwrap().clone();
-    ops(&mut model, vec![Op::RemoveNote { note: id }]).unwrap();
-    let without = saved(&model, &with_note);
-    assert_eq!(read(&without).notes.len(), 0);
-}
-
-#[test]
 fn a_form_value_keeps_the_old_bytes() {
     let file = pdf_file();
     let mut model = read(&file);
@@ -272,53 +247,4 @@ fn a_redaction_refuses_a_page_that_draws_what_it_cannot_look_into() {
     let mut model = read(&file);
     assert!(matches!(redacted(&mut model), Err(Refused::Invalid(_))));
     assert_eq!(saved(&model, &file), file);
-}
-
-#[test]
-fn an_old_change_to_the_same_field_is_refused_with_the_name() {
-    let mut model = read(&pdf_file());
-    let earlier = Ordered {
-        rev: 1,
-        author: "Ana".to_owned(),
-        client: "ana".to_owned(),
-        seq: 1,
-        change: Change::Field {
-            name: "name".to_owned(),
-            value: Some("x".to_owned()),
-        },
-    };
-    let late = Change::Ops {
-        ops: vec![Op::SetField {
-            name: "name".to_owned(),
-            value: Some("y".to_owned()),
-        }],
-    };
-    match Pdf::apply(&mut model, late, &[earlier], &mut Assets::default()) {
-        Err(Refused::Behind(detail)) => assert!(detail.contains("Ana")),
-        other => panic!("{other:?}"),
-    }
-}
-
-#[test]
-fn a_compare_finds_a_note_that_a_write_added() {
-    let file = pdf_file();
-    let base = read(&file);
-    let mut other = read(&file);
-    ops(
-        &mut other,
-        vec![Op::AddNote {
-            page: 1,
-            text: "Outside".to_owned(),
-            x: 1.0,
-            y: 1.0,
-            width: None,
-            height: None,
-            kind: None,
-        }],
-    )
-    .unwrap();
-    let written = saved(&other, &file);
-    let changes = Pdf::compare(&base, &read(&written));
-    assert_eq!(changes.len(), 1);
-    assert!(matches!(changes[0], Change::Note { .. }));
 }

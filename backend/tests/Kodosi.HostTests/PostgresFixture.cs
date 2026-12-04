@@ -4,15 +4,17 @@ using Npgsql;
 using Testcontainers.PostgreSql;
 using Xunit;
 
-namespace Kodosi.HostTests;
+[assembly: AssemblyFixture(typeof(Kodosi.HostTests.PostgresFixture))]
 
-[CollectionDefinition("PostgreSQL")]
-public sealed class PostgresCollection : ICollectionFixture<PostgresFixture>;
+namespace Kodosi.HostTests;
 
 public sealed class PostgresFixture : IAsyncLifetime
 {
     private const string Migrated = "migrated";
-    private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:19.0-alpine@sha256:8b0ff4cdf221f0c53d7fcda681d3b461be725c492cd881c5ec9c0ad25023f188").Build();
+    private readonly SemaphoreSlim createLock = new(1, 1);
+    private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:19.0-alpine@sha256:8b0ff4cdf221f0c53d7fcda681d3b461be725c492cd881c5ec9c0ad25023f188")
+        .WithCommand("-c", "max_connections=300")
+        .Build();
 
     public async ValueTask InitializeAsync()
     {
@@ -33,7 +35,11 @@ public sealed class PostgresFixture : IAsyncLifetime
         }
     }
 
-    public ValueTask DisposeAsync() => container.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        createLock.Dispose();
+        await container.DisposeAsync();
+    }
 
     public Task<string> CreateDatabaseAsync(CancellationToken ct) => CreateAsync($"TEMPLATE {Migrated}", ct);
 
@@ -42,7 +48,9 @@ public sealed class PostgresFixture : IAsyncLifetime
     private async Task<string> CreateAsync(string options, CancellationToken ct)
     {
         var name = "test_" + Guid.NewGuid().ToString("N");
-        await ExecuteAsync($"CREATE DATABASE {name} {options}", ct);
+        await createLock.WaitAsync(ct);
+        try { await ExecuteAsync($"CREATE DATABASE {name} {options}", ct); }
+        finally { createLock.Release(); }
         return ConnectionTo(name);
     }
 
@@ -54,7 +62,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         await command.ExecuteNonQueryAsync(ct);
     }
 
-    private string ConnectionTo(string database) => new NpgsqlConnectionStringBuilder(container.GetConnectionString()) { Database = database }.ConnectionString;
+    private string ConnectionTo(string database) => new NpgsqlConnectionStringBuilder(container.GetConnectionString()) { Database = database, MaxPoolSize = 4 }.ConnectionString;
 
     public static KodosiDbContext Context(string connection) => new(new DbContextOptionsBuilder<KodosiDbContext>().UseNpgsql(connection).Options);
 }

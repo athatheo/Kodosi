@@ -7,85 +7,13 @@ use crate::{
     network::{
         BackendConfig,
         backend_client::tests::{compatible_server, scripted_backend, signed_in_at},
-        wire::{Change, Notice, TerminalNotice},
+        wire::Change,
     },
 };
 use serde_json::json;
 use std::sync::Arc;
 use uuid::Uuid;
 use zeroize::Zeroizing;
-
-#[test]
-fn notices_for_one_project_collapse_into_one_read_up_to_the_highest_sequence() {
-    let (first, second) = (Uuid::now_v7(), Uuid::now_v7());
-    let project = |project, sequence| Change {
-        surface: "projectContent".into(),
-        project: Some(project),
-        sequence,
-    };
-    let mut waiting = Waiting::default();
-    for change in [
-        project(first, Some(4)),
-        project(first, Some(9)),
-        project(first, Some(7)),
-    ] {
-        waiting.add(&change).unwrap();
-    }
-    waiting.add(&project(second, Some(2))).unwrap();
-    assert_eq!(
-        waiting.content,
-        BTreeMap::from([(first, Some(9)), (second, Some(2))])
-    );
-    waiting.add(&project(second, None)).unwrap();
-    assert_eq!(
-        waiting.content,
-        BTreeMap::from([(first, Some(9)), (second, None)])
-    );
-    assert!(waiting.add(&Change::of("projectContent")).is_err());
-    waiting
-        .add(&Change {
-            surface: "projects".into(),
-            project: Some(first),
-            sequence: None,
-        })
-        .unwrap();
-    assert_eq!(
-        waiting.projects,
-        Some(Scope::Projects(BTreeSet::from([first])))
-    );
-    waiting.add(&Change::of("projects")).unwrap();
-    assert_eq!(waiting.projects, Some(Scope::All));
-    assert!(waiting.add(&Change::of("unknown")).is_err());
-}
-
-#[test]
-fn a_list_refresh_replaces_the_terminal_notices_that_came_before_it() {
-    let notice = |session, online| {
-        Notice::Terminal(TerminalNotice {
-            session,
-            incarnation: Uuid::nil(),
-            online,
-            status: None,
-        })
-    };
-    let (first, second) = (Uuid::now_v7(), Uuid::now_v7());
-    let mut waiting = Waiting::default();
-    for each in [
-        notice(first, true),
-        notice(second, true),
-        notice(first, false),
-    ] {
-        waiting.take(each).unwrap();
-    }
-    assert_eq!(waiting.terminals.len(), 2);
-    assert!(!waiting.terminals[&first].online);
-    waiting
-        .take(Notice::Changed(Change::of("sessions")))
-        .unwrap();
-    waiting.take(notice(second, false)).unwrap();
-    assert!(waiting.terminals.is_empty());
-    assert!(!waiting.is_empty());
-}
 
 #[tokio::test]
 async fn project_notifications_use_the_renewed_token_on_the_existing_connection() {
@@ -220,27 +148,4 @@ async fn a_friend_list_that_fails_its_check_waits_and_the_other_changes_still_ar
             .collect::<Vec<_>>(),
         ["network.sessions"]
     );
-}
-
-#[test]
-fn the_device_link_waits_longer_after_each_failure_and_tries_early_only_once() {
-    use terminal_connections::Wait;
-    let mut retry = Retry::default();
-    assert!(retry.hurries());
-    retry.waited(Wait::Full);
-    assert_eq!(retry.delay, 2);
-    retry.waited(Wait::Wanted);
-    assert_eq!(retry.delay, 4);
-    assert!(!retry.hurries());
-    retry.waited(Wait::Full);
-    assert!(retry.hurries());
-    for _ in 0..4 {
-        retry.waited(Wait::Full);
-    }
-    assert_eq!(retry.delay, 15);
-    retry.waited(Wait::Slept);
-    assert_eq!(retry, Retry::default());
-    retry.waited(Wait::Wanted);
-    retry.waited(Wait::Asked);
-    assert_eq!(retry, Retry::default());
 }

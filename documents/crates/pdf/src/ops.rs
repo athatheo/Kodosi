@@ -117,7 +117,6 @@ pub(crate) fn guide() -> Guide {
     }
 }
 
-#[expect(clippy::needless_pass_by_value, reason = "it maps errors")]
 fn pdf_failed(error: lopdf::Error) -> Refused {
     Refused::Invalid(error.to_string())
 }

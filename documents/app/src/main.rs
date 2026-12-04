@@ -319,10 +319,6 @@ async fn open(
 }
 
 #[tauri::command]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Tauri gives a command its arguments by value"
-)]
 fn send(window: WebviewWindow, app: State<'_, App>, request: Request<'_>) -> Result<(), String> {
     let InvokeBody::Raw(frame) = request.body() else {
         return Err("A frame comes as bytes.".to_owned());

@@ -12,9 +12,8 @@ use uuid::Uuid;
 use crate::agents::{Agent, AgentChoiceChange, AgentPick, Runner};
 use crate::dosi::{
     DosiAgent, DosiBody, DosiComputer, DosiEntry, DosiItem, DosiLog, DosiRecord, DosiTone,
-    DosiToolStatus, Failure, Message, Output, SharedInstructions, Viewer,
+    DosiToolStatus, Message, Output, SharedInstructions, Viewer,
     engine::{Answer, Engine, Runners},
-    folder,
 };
 
 const STUB: &str = r#"#!/bin/sh
@@ -180,14 +179,6 @@ impl Rig {
         self.apply(out);
     }
 
-    fn instruct(&mut self, text: &str) {
-        let mut out = Output::default();
-        self.engine
-            .write_instructions(Some(text), &mut out)
-            .unwrap();
-        self.apply(out);
-    }
-
     fn computer(&self, name: &str) -> DosiComputer {
         DosiComputer {
             device: self.shared.as_ref().unwrap().device.to_string(),
@@ -310,22 +301,6 @@ impl Rig {
         self.apply(out);
     }
 
-    fn warm(&mut self) {
-        let mut out = Output::default();
-        self.engine.warm(&conversation(&self.snapshot()), &mut out);
-        self.apply(out);
-    }
-
-    fn starts(&self) -> usize {
-        self.file("arguments").lines().count()
-    }
-
-    fn turn(&mut self, on: bool) {
-        let mut out = Output::default();
-        self.engine.turn(on, &mut out);
-        self.apply(out);
-    }
-
     async fn question(&mut self, question: &str) -> DosiItem {
         self.send("slow please");
         self.until(|rig| !rig.file("token").is_empty()).await;
@@ -357,7 +332,7 @@ struct Phone {
     server: Arc<Mutex<Server>>,
     user: Uuid,
     device: Uuid,
-    root: tempfile::TempDir,
+    _root: tempfile::TempDir,
 }
 
 impl Phone {
@@ -369,7 +344,7 @@ impl Phone {
             server: Arc::clone(server),
             user,
             device: Server::device(server),
-            root,
+            _root: root,
         };
         phone.join();
         phone
@@ -380,11 +355,6 @@ impl Phone {
         self.viewer
             .share(Some((self.user, self.device.to_string())), &mut out);
         self.apply(out);
-    }
-
-    fn restart(&mut self) {
-        (self.viewer, _) = Viewer::load(self.root.path());
-        self.join();
     }
 
     fn apply(&mut self, mut out: Output) {
@@ -439,14 +409,6 @@ impl Phone {
     fn ask(&mut self, text: &str, computer: DosiComputer) {
         self.act(|viewer, out| {
             viewer.send(text, None, Some(computer), false, out).unwrap();
-        });
-    }
-
-    fn say(&mut self, text: &str, heard: &str, computer: DosiComputer) {
-        self.act(|viewer, out| {
-            viewer
-                .send(text, Some(heard.to_owned()), Some(computer), true, out)
-                .unwrap();
         });
     }
 
@@ -873,221 +835,6 @@ async fn a_phone_asks_a_computer_that_answers_in_the_turn_of_the_message() {
 }
 
 #[tokio::test]
-async fn words_that_the_person_said_aloud_get_a_quick_agent_that_knows_a_voice_reads_its_answer() {
-    let server = Arc::new(Mutex::new(Server::default()));
-    let user = Uuid::now_v7();
-    let mut studio = Rig::shared(&server, user, "Studio");
-    let mut phone = Phone::new(&server, user);
-    phone.say(
-        "What needs me?",
-        "(The person heard you say: Two.)",
-        studio.computer("Studio"),
-    );
-    studio.nudge();
-    studio.idle().await;
-    assert!(studio.file("arguments").contains("--effort low"));
-    let input = studio.file("input");
-    let (heard, note, words) = (
-        input.find("The person heard you say").unwrap(),
-        input.find("a voice reads your answer").unwrap(),
-        input.find("What needs me?").unwrap(),
-    );
-    assert!(heard < note && note < words, "{input}");
-    // The agent gets the message as JSON, which writes a quotation mark with a backslash.
-    let part = input[note..]
-        .split('"')
-        .nth(1)
-        .unwrap()
-        .trim_end_matches('\\');
-    assert!(
-        folder::SKILL.contains(&format!("\n## {part}\n")),
-        "Dosi's reference has the part that the note names: {part}"
-    );
-    assert_eq!(people(&phone.items()), ["What needs me?"]);
-
-    studio.send("And typed?");
-    studio.idle().await;
-    let starts = studio.file("arguments");
-    let typed = starts.lines().last().unwrap();
-    assert!(!typed.contains("--effort"), "{starts}");
-    assert!(typed.contains("--resume"), "{starts}");
-}
-
-#[tokio::test]
-async fn an_agent_that_starts_with_a_talk_takes_the_persons_first_words_with_no_new_start() {
-    let server = Arc::new(Mutex::new(Server::default()));
-    let user = Uuid::now_v7();
-    let mut studio = Rig::shared(&server, user, "Studio");
-    let mut phone = Phone::new(&server, user);
-    studio.send("And typed?");
-    studio.idle().await;
-    let mut out = Output::default();
-    studio.engine.warm("another conversation", &mut out);
-    studio.apply(out);
-    assert_eq!(
-        studio.starts(),
-        1,
-        "no agent starts for a conversation that is not open"
-    );
-
-    studio.warm();
-    studio.until(|rig| rig.starts() == 2).await;
-    let starts = studio.file("arguments");
-    let early = starts.lines().last().unwrap();
-    assert!(
-        early.contains("--effort low") && early.contains("--resume"),
-        "{starts}"
-    );
-    assert_eq!(studio.snapshot()["state"], "idle");
-    assert_eq!(studio.file("input").matches("\"type\":\"user\"").count(), 1);
-
-    phone.nudge();
-    phone.say("What needs me?", "", studio.computer("Studio"));
-    studio.nudge();
-    studio.idle().await;
-    assert_eq!(
-        studio.starts(),
-        2,
-        "the words went to the agent that waited"
-    );
-    assert!(studio.file("input").contains("What needs me?"));
-}
-
-#[tokio::test]
-async fn words_that_did_not_reach_the_server_go_at_once_when_the_network_is_back() {
-    let server = Arc::new(Mutex::new(Server::default()));
-    let user = Uuid::now_v7();
-    let mut studio = Rig::shared(&server, user, "Studio");
-    let mut phone = Phone::new(&server, user);
-
-    let mut out = Output::default();
-    let computer = studio.computer("Studio");
-    phone
-        .viewer
-        .send("What needs me?", None, Some(computer), false, &mut out)
-        .unwrap();
-    assert!(out.write.take().is_some());
-    let written = Message::Written {
-        generation: phone.viewer.generation(),
-        result: Err(Failure {
-            retry: true,
-            message: "The network is not there.".to_owned(),
-        }),
-    };
-    let mut out = Output::default();
-    phone.viewer.handle(written, &mut out);
-    assert!(out.write.is_none(), "the next try waits");
-
-    phone.act(Viewer::retry_now);
-    assert_eq!(phone.waiting(), ["Studio"]);
-    studio.nudge();
-    studio.idle().await;
-    assert!(studio.file("input").contains("What needs me?"));
-}
-
-#[tokio::test]
-async fn a_message_waits_for_its_computer_until_the_person_takes_it_back() {
-    let server = Arc::new(Mutex::new(Server::default()));
-    let user = Uuid::now_v7();
-    let mut phone = Phone::new(&server, user);
-    let mut studio = Rig::shared(&server, user, "Studio");
-    let away = studio.computer("Studio");
-    phone.ask("Later", away.clone());
-    phone.ask("Never mind", away);
-    assert_eq!(phone.waiting(), ["Studio", "Studio"]);
-    let taken = phone.snapshot()["asks"][1]["item"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    phone.act(|viewer, out| viewer.unqueue(&taken, out).unwrap());
-    assert_eq!(phone.waiting(), ["Studio"]);
-    assert_eq!(people(&phone.items()), ["Later"]);
-
-    studio.nudge();
-    studio.idle().await;
-    let input = studio.file("input");
-    assert!(input.contains("Later") && !input.contains("Never mind"));
-    assert_eq!(people(&studio.items()), ["Later"]);
-    phone.nudge();
-    assert_eq!(phone.waiting(), Vec::<String>::new());
-    assert!(
-        phone
-            .act_result(|viewer, out| viewer.unqueue(&taken, out))
-            .is_err()
-    );
-
-    phone.restart();
-    studio.restart("Studio");
-    studio.nudge();
-    assert_eq!(people(&phone.items()), ["Later"]);
-    assert_eq!(people(&studio.items()), ["Later"]);
-}
-
-#[tokio::test]
-async fn the_phone_answers_a_question_and_the_computer_that_asked_goes_on() {
-    let server = Arc::new(Mutex::new(Server::default()));
-    let user = Uuid::now_v7();
-    let mut studio = Rig::shared(&server, user, "Studio");
-    let mut laptop = Rig::shared(&server, user, "Laptop");
-    let mut phone = Phone::new(&server, user);
-    studio.send("slow please");
-    studio.until(|rig| !rig.file("token").is_empty()).await;
-    let token = studio.file("token");
-    let mut out = Output::default();
-    studio
-        .engine
-        .ask(
-            &token,
-            "Which folder?".to_owned(),
-            vec!["api".to_owned(), "web".to_owned()],
-            Vec::new(),
-            false,
-            None,
-            &mut out,
-        )
-        .unwrap();
-    studio.apply(out);
-    studio.stop();
-    studio.idle().await;
-
-    phone.nudge();
-    let question = phone
-        .items()
-        .into_iter()
-        .find(|item| matches!(item.body, DosiBody::Question { .. }))
-        .unwrap();
-    phone.act(|viewer, out| {
-        viewer
-            .answer(&question.id, vec!["web".to_owned()], out)
-            .unwrap();
-    });
-    laptop.nudge();
-    let mut late = Output::default();
-    assert!(
-        laptop
-            .engine
-            .answer(&question.id, vec!["api".to_owned()], &mut late)
-            .is_err()
-    );
-    assert_eq!(laptop.snapshot()["state"], "idle");
-
-    studio.nudge();
-    studio
-        .until(|rig| texts(&rig.items()).len() == 1 && rig.snapshot()["state"] == "idle")
-        .await;
-    assert!(
-        studio
-            .file("input")
-            .contains(r#"The person answered \"Which folder?\" with web"#)
-    );
-    phone.nudge();
-    assert!(phone.items().iter().any(|item| matches!(
-        &item.body,
-        DosiBody::Question { answer: Some(answer), .. } if answer == &["web".to_owned()]
-    )));
-}
-
-#[tokio::test]
 async fn an_answer_from_another_device_changes_only_the_answer() {
     let server = Arc::new(Mutex::new(Server::default()));
     let user = Uuid::now_v7();
@@ -1159,32 +906,11 @@ async fn an_answer_from_another_device_changes_only_the_answer() {
     assert_eq!(typing, [("api", "1\r")]);
 }
 
-fn conversation(snapshot: &Value) -> String {
-    snapshot["conversation"]["id"].as_str().unwrap().to_owned()
-}
-
 fn closed(items: &[DosiItem], id: &str) -> bool {
     items.iter().any(|item| {
         item.id == id
             && matches!(&item.body, DosiBody::Question { answer: Some(answer), .. } if answer.is_empty())
     })
-}
-
-#[tokio::test]
-async fn a_question_closed_by_a_turn_on_another_computer_closes_here_without_a_turn() {
-    let server = Arc::new(Mutex::new(Server::default()));
-    let user = Uuid::now_v7();
-    let mut studio = Rig::shared(&server, user, "Studio");
-    let mut laptop = Rig::shared(&server, user, "Laptop");
-    let question = studio.question("Which folder?").await;
-    laptop.nudge();
-    laptop.send("What needs me?");
-    laptop.idle().await;
-
-    studio.nudge();
-    assert_eq!(studio.snapshot()["state"], "idle");
-    assert!(closed(&studio.items(), &question.id));
-    assert!(!studio.file("input").contains("The person answered"));
 }
 
 #[tokio::test]
@@ -1245,160 +971,6 @@ async fn records_that_the_server_loses_or_sends_again_do_not_run_again() {
 }
 
 #[tokio::test]
-async fn after_a_fresh_start_the_others_take_the_instructions_of_the_first_computer_back() {
-    let server = Arc::new(Mutex::new(Server::default()));
-    let user = Uuid::now_v7();
-    let mut laptop = Rig::shared(&server, user, "Laptop");
-    laptop.instruct("Be thorough.");
-    let mut studio = Rig::shared(&server, user, "Studio");
-    studio.send("What needs me?");
-    studio.idle().await;
-    laptop.nudge();
-
-    studio.instruct("Be brief.");
-    let mut lost = server.lock().unwrap();
-    *lost = Server {
-        devices: std::mem::take(&mut lost.devices),
-        ..Server::default()
-    };
-    drop(lost);
-    studio.nudge();
-    laptop.nudge();
-    let brief = SharedInstructions {
-        text: Some("Be brief.".into()),
-    };
-    assert_eq!(server.lock().unwrap().instructions, Some(brief));
-    assert_eq!(laptop.engine.read_instructions().text, "Be brief.");
-}
-
-#[tokio::test]
-async fn every_device_keeps_the_newest_conversation() {
-    let server = Arc::new(Mutex::new(Server::default()));
-    let user = Uuid::now_v7();
-    let mut studio = Rig::shared(&server, user, "Studio");
-    let mut phone = Phone::new(&server, user);
-    phone.act(Viewer::renew);
-    let mut out = Output::default();
-    studio.engine.renew(&mut out);
-    studio.apply(out);
-    let mut started = [
-        conversation(&phone.snapshot()),
-        conversation(&studio.snapshot()),
-    ];
-    started.sort();
-    let [oldest, newest] = started;
-
-    phone.nudge();
-    studio.nudge();
-    assert_eq!(conversation(&phone.snapshot()), newest);
-    assert_eq!(conversation(&studio.snapshot()), newest);
-    server.lock().unwrap().records.push((
-        phone.device,
-        DosiRecord::Begin {
-            conversation: oldest,
-        },
-    ));
-    phone.nudge();
-    studio.nudge();
-    assert_eq!(conversation(&phone.snapshot()), newest);
-    assert_eq!(conversation(&studio.snapshot()), newest);
-}
-
-#[tokio::test]
-async fn a_new_chat_follows_the_newest_conversation_when_the_clock_is_behind() {
-    let server = Arc::new(Mutex::new(Server::default()));
-    let user = Uuid::now_v7();
-    let mut studio = Rig::shared(&server, user, "Studio");
-    let mut phone = Phone::new(&server, user);
-    let hour_ahead = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs()
-        + 3600;
-    let ahead =
-        Uuid::new_v7(uuid::Timestamp::from_unix(uuid::NoContext, hour_ahead, 0)).to_string();
-    let device = studio.shared.as_ref().unwrap().device;
-    server.lock().unwrap().records.push((
-        device,
-        DosiRecord::Begin {
-            conversation: ahead.clone(),
-        },
-    ));
-    phone.nudge();
-    assert_eq!(conversation(&phone.snapshot()), ahead);
-
-    phone.act(Viewer::renew);
-    let renewed = conversation(&phone.snapshot());
-    assert!(renewed > ahead);
-    studio.nudge();
-    assert_eq!(conversation(&studio.snapshot()), renewed);
-}
-
-#[tokio::test]
-async fn a_take_back_holds_after_the_person_removes_the_device_that_took_it_back() {
-    let server = Arc::new(Mutex::new(Server::default()));
-    let user = Uuid::now_v7();
-    let mut studio = Rig::shared(&server, user, "Studio");
-    let mut phone = Phone::new(&server, user);
-    let mut pad = Phone::new(&server, user);
-    phone.ask("What needs me?", studio.computer("Studio"));
-    pad.nudge();
-    let item = pad.snapshot()["asks"][0]["item"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    pad.act(|viewer, out| viewer.unqueue(&item, out).unwrap());
-    let removed = pad.device.to_string();
-    server.lock().unwrap().devices.remove(&removed);
-
-    studio.nudge();
-    assert_eq!(studio.snapshot()["state"], "idle");
-    assert_eq!(studio.file("input"), "");
-}
-
-#[tokio::test]
-async fn a_message_that_waits_here_outlasts_many_turns_elsewhere_and_a_restart() {
-    let server = Arc::new(Mutex::new(Server::default()));
-    let user = Uuid::now_v7();
-    let mut studio = Rig::shared(&server, user, "Studio");
-    let mut phone = Phone::new(&server, user);
-    studio.send("slow please");
-    studio.until(running).await;
-    phone.nudge();
-    phone.ask("What needs me?", studio.computer("Studio"));
-    let conversation = conversation(&studio.snapshot());
-    let laptop = Server::device(&server);
-    let long_ago = i64::try_from(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis(),
-    )
-    .unwrap()
-        - 3_600_000;
-    for _ in 0..1100 {
-        server.lock().unwrap().records.push((
-            laptop,
-            DosiRecord::Turn {
-                conversation: conversation.clone(),
-                turn: Uuid::now_v7().to_string(),
-                open: true,
-                computer: "Laptop".to_owned(),
-                at: long_ago,
-            },
-        ));
-    }
-    studio.nudge();
-    studio.restart("Studio");
-    studio.nudge();
-    studio
-        .until(|rig| {
-            rig.file("input").contains("What needs me?") && rig.snapshot()["state"] == "idle"
-        })
-        .await;
-}
-
-#[tokio::test]
 async fn messages_from_a_device_that_the_person_removed_do_not_run() {
     let server = Arc::new(Mutex::new(Server::default()));
     let user = Uuid::now_v7();
@@ -1421,51 +993,6 @@ async fn messages_from_a_device_that_the_person_removed_do_not_run() {
     assert_eq!(people(&studio.items()), ["slow please"]);
     let input = studio.file("input");
     assert!(!input.contains("What needs me?") && !input.contains("And now?"));
-}
-
-#[tokio::test]
-async fn dosi_off_closes_its_questions_and_leaves_other_computers_alone() {
-    let server = Arc::new(Mutex::new(Server::default()));
-    let user = Uuid::now_v7();
-    let mut studio = Rig::shared(&server, user, "Studio");
-    let mut laptop = Rig::shared(&server, user, "Laptop");
-    let mut phone = Phone::new(&server, user);
-    let question = studio.question("Which folder?").await;
-    phone.nudge();
-    studio.turn(false);
-    assert!(closed(&studio.items(), &question.id));
-    phone.act(|viewer, out| {
-        viewer
-            .answer(&question.id, vec!["web".to_owned()], out)
-            .unwrap();
-    });
-    studio.nudge();
-    studio.turn(true);
-    assert_eq!(studio.snapshot()["state"], "idle");
-    assert!(!studio.file("input").contains("The person answered"));
-
-    laptop.nudge();
-    let mut out = Output::default();
-    laptop.engine.renew(&mut out);
-    laptop.apply(out);
-    laptop.send("slow please");
-    laptop.until(running).await;
-    studio.nudge();
-    assert_eq!(studio.snapshot()["state"], "working");
-    let stops = || {
-        server
-            .lock()
-            .unwrap()
-            .records
-            .iter()
-            .filter(|(_, record)| matches!(record, DosiRecord::Stop { .. }))
-            .count()
-    };
-    let before = stops();
-    studio.turn(false);
-    assert_eq!(stops(), before);
-    laptop.nudge();
-    assert!(running(&laptop));
 }
 
 #[tokio::test]

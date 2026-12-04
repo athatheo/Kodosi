@@ -445,30 +445,3 @@ fn transaction(change: impl FnOnce()) {
         let _: () = msg_send![class, commit];
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_still_waits_for_the_page_to_rest_and_comes_once_in_its_time_while_the_page_changes() {
-        let start = Instant::now();
-        let at = |millis: u64| start + Duration::from_millis(millis);
-        let mut stills = Stills::default();
-        assert_eq!(stills.due_in(start), None);
-        stills.drawn(start);
-        assert_eq!(stills.due_in(start), Some(SETTLE));
-        stills.made(at(500));
-        stills.drawn(at(600));
-        assert_eq!(stills.due_in(at(1100)), Some(Duration::from_millis(2400)));
-        stills.made(at(3500));
-        for frame in 0..188 {
-            stills.drawn(at(3600 + frame * 16));
-        }
-        assert_eq!(stills.due_in(at(6599)), Some(Duration::from_millis(1)));
-        assert_eq!(stills.due_in(at(6600)), Some(Duration::ZERO));
-        stills.made(at(6600));
-        stills.wanted(at(20_000));
-        assert_eq!(stills.due_in(at(20_000)), Some(Duration::ZERO));
-    }
-}

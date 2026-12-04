@@ -81,11 +81,6 @@ fn color_of(document: &Document, dictionary: &Dictionary) -> Option<String> {
     };
     let mut hex = String::with_capacity(6);
     for part in [red, green, blue] {
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "clamped"
-        )]
         let byte = (part.clamp(0.0, 1.0) * 255.0).round() as u8;
         let _ = write!(hex, "{byte:02X}");
     }

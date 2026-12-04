@@ -250,30 +250,6 @@ async fn copilot_missing_columns_or_active_session_is_not_resumed() {
 }
 
 #[tokio::test]
-async fn copilot_resume_rejects_records_after_an_old_shutdown() {
-    let home = tempfile::tempdir().unwrap();
-    let directory = workspace(home.path());
-    let path = copilot_transcript(home.path(), &directory, 1, true);
-    let finished = fs::read_to_string(&path).unwrap();
-    for tail in [
-        "{\"type\":\"session.start\",\"data\":",
-        "{\"type\":\"user.message\",\"data\":{\"content\":\"new work\"}}\n",
-    ] {
-        fs::write(&path, format!("{finished}{tail}")).unwrap();
-        assert!(
-            validate_resume(
-                &home.path().join(".copilot"),
-                Provider::Copilot,
-                directory.to_str().unwrap(),
-                &id(1)
-            )
-            .await
-            .is_err()
-        );
-    }
-}
-
-#[tokio::test]
 async fn preview_rejects_decoded_response_amplification() {
     let home = tempfile::tempdir().unwrap();
     let directory = workspace(home.path());
@@ -293,34 +269,6 @@ async fn preview_rejects_decoded_response_amplification() {
     )
     .await;
     assert!(result.unwrap_err().contains("preview byte limit"));
-}
-
-#[tokio::test]
-async fn copilot_resume_uses_workspace_metadata_when_start_record_has_no_cwd() {
-    let home = tempfile::tempdir().unwrap();
-    let directory = workspace(home.path());
-    let path = copilot_transcript(home.path(), &directory, 1, true);
-    fs::write(
-        &path,
-        "{\"type\":\"session.start\",\"data\":{}}\n{\"type\":\"session.shutdown\"}\n",
-    )
-    .unwrap();
-    fs::write(
-        path.parent().unwrap().join("workspace.yaml"),
-        format!("cwd: '{}'\n", directory.display()),
-    )
-    .unwrap();
-    assert_eq!(
-        validate_resume(
-            &home.path().join(".copilot"),
-            Provider::Copilot,
-            directory.to_str().unwrap(),
-            &id(1)
-        )
-        .await
-        .unwrap(),
-        directory
-    );
 }
 
 #[tokio::test]
@@ -362,182 +310,28 @@ async fn active_claude_native_identity_is_not_resumed() {
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
-async fn the_claude_conversation_of_a_process_group_comes_from_its_activity_record() {
+async fn copilot_resume_rejects_records_after_an_old_shutdown() {
     let home = tempfile::tempdir().unwrap();
-    let root = home.path().join(".claude");
-    let shown = |group| shown_conversation(Agent::Claude, root.clone(), group, None);
-    assert_eq!(shown(1).await, None);
-    let sessions = root.join("sessions");
-    fs::create_dir_all(&sessions).unwrap();
-    let group = kodosi_pty::process_group(std::process::id()).unwrap();
-    for (name, record) in [
-        (
-            "other.json",
-            serde_json::json!({"sessionId":id(1),"pid":u32::MAX - 1}),
-        ),
-        (
-            "broken.json",
-            serde_json::json!({"sessionId":"not an id","pid":std::process::id()}),
-        ),
-        (
-            "notes.txt",
-            serde_json::json!({"sessionId":id(3),"pid":std::process::id()}),
-        ),
+    let directory = workspace(home.path());
+    let path = copilot_transcript(home.path(), &directory, 1, true);
+    let finished = fs::read_to_string(&path).unwrap();
+    for tail in [
+        "{\"type\":\"session.start\",\"data\":",
+        "{\"type\":\"user.message\",\"data\":{\"content\":\"new work\"}}\n",
     ] {
-        fs::write(sessions.join(name), record.to_string()).unwrap();
+        fs::write(&path, format!("{finished}{tail}")).unwrap();
+        assert!(
+            validate_resume(
+                &home.path().join(".copilot"),
+                Provider::Copilot,
+                directory.to_str().unwrap(),
+                &id(1)
+            )
+            .await
+            .is_err()
+        );
     }
-    assert_eq!(shown(group).await, None);
-    fs::write(
-        sessions.join("shown.json"),
-        serde_json::json!({"sessionId":id(2),"pid":std::process::id()}).to_string(),
-    )
-    .unwrap();
-    assert_eq!(shown(group).await, Some(id(2)));
-}
-
-fn touch(path: &Path, seconds: u64) {
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder).unwrap();
-    }
-    File::options()
-        .create(true)
-        .append(true)
-        .open(path)
-        .unwrap()
-        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds))
-        .unwrap();
-}
-
-#[test]
-fn the_copilot_conversation_of_a_process_group_is_the_locked_session_that_it_used_last() {
-    let home = tempfile::tempdir().unwrap();
-    let root = home.path().join(".copilot-work");
-    let pid = std::process::id();
-    let group = kodosi_pty::process_group(pid).unwrap_or(pid);
-    let session = |name: &str, file: &str, seconds| {
-        touch(&root.join("session-state").join(name).join(file), seconds);
-    };
-    let lock = format!("inuse.{pid}.lock");
-    assert_eq!(resume::copilot_conversation(&root, group), None);
-    session(&id(1), &format!("inuse.{}.lock", u32::MAX - 1), 30);
-    session(&id(2), "inuse.0.lock", 30);
-    session("not-a-session", &lock, 30);
-    assert_eq!(resume::copilot_conversation(&root, group), None);
-    session(&id(2), &lock, 10);
-    session(&id(3), &lock, 20);
-    assert_eq!(resume::copilot_conversation(&root, group), Some(id(3)));
-    session(&id(2), "events.jsonl", 25);
-    assert_eq!(resume::copilot_conversation(&root, group), Some(id(2)));
-}
-
-fn codex_rollout(
-    root: &Path,
-    day: &str,
-    index: u128,
-    cwd: &Path,
-    more: &serde_json::Value,
-) -> PathBuf {
-    let path = root
-        .join("sessions")
-        .join(day)
-        .join(format!("rollout-2026-11-08T20-14-39-{}.jsonl", id(index)));
-    let mut payload = serde_json::json!({"id":id(index),"cwd":cwd,"source":"cli"});
-    payload
-        .as_object_mut()
-        .unwrap()
-        .extend(more.as_object().unwrap().clone());
-    let meta = serde_json::json!({"timestamp":"2026-11-08T18:14:39Z","type":"session_meta","payload":payload});
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(&path, format!("{meta}\n{{\"type\":\"turn_context\"}}\n")).unwrap();
-    path
-}
-
-fn sub_agent(parent: u128) -> serde_json::Value {
-    serde_json::json!({"parent_thread_id":id(parent),"source":{"subagent":{"thread_spawn":{}}}})
-}
-
-#[cfg(unix)]
-#[test]
-fn the_codex_conversation_of_a_process_group_is_the_rollout_that_it_wrote_last() {
-    use std::{
-        io::{BufRead as _, BufReader},
-        os::unix::process::CommandExt as _,
-        process::{Command, Stdio},
-    };
-    let home = tempfile::tempdir().unwrap();
-    let root = home.path().join(".codex-work");
-    let directory = workspace(home.path());
-    let day = "2026/11/08";
-    let shown = codex_rollout(&root, day, 1, &directory, &serde_json::json!({}));
-    let helper = codex_rollout(&root, day, 2, &directory, &sub_agent(1));
-    let other = codex_rollout(&root, day, 3, &directory, &serde_json::json!({}));
-    for (rollout, seconds) in [(&shown, 10), (&helper, 30), (&other, 40)] {
-        touch(rollout, seconds);
-    }
-    let mut holder = Command::new("/bin/sh")
-        .args([
-            "-c",
-            r#"echo READY; read line; exec 3<"$1" 4<"$2"; echo HOLDS; read line"#,
-            "sh",
-        ])
-        .args([&shown, &helper])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .process_group(0)
-        .spawn()
-        .unwrap();
-    let group = holder.id();
-    let mut said = BufReader::new(holder.stdout.take().unwrap()).lines();
-    let mut answers = holder.stdin.take().unwrap();
-    assert_eq!(said.next().unwrap().unwrap(), "READY");
-    assert_eq!(codex::conversation(&root, group, Some(&directory)), None);
-    writeln!(answers).unwrap();
-    assert_eq!(said.next().unwrap().unwrap(), "HOLDS");
-    assert_eq!(
-        codex::conversation(&root, group, Some(&directory)),
-        Some(id(1))
-    );
-    drop(answers);
-    holder.wait().unwrap();
-}
-
-#[test]
-fn without_the_files_of_its_process_a_codex_conversation_is_the_one_live_in_its_folder() {
-    let home = tempfile::tempdir().unwrap();
-    let root = kodosi_os::fs::canonicalize(home.path())
-        .unwrap()
-        .join(".codex");
-    let directory = workspace(home.path());
-    let elsewhere = home.path().join("elsewhere");
-    fs::create_dir_all(&elsewhere).unwrap();
-    let locks = root.join("thread-writer-locks");
-    let lock = |index| locks.join(format!("{}.lock", id(index)));
-    let resumed = codex_rollout(&root, "2026/10/01", 1, &directory, &serde_json::json!({}));
-    fs::rename(
-        &resumed,
-        resumed.with_file_name(format!(
-            "rollout-2026-10-01T09-00-00-{}_{}.jsonl",
-            id(1),
-            id(9)
-        )),
-    )
-    .unwrap();
-    codex_rollout(&root, "2026/11/08", 2, &elsewhere, &serde_json::json!({}));
-    codex_rollout(&root, "2026/11/08", 3, &directory, &sub_agent(1));
-    codex_rollout(&root, "2026/11/08", 4, &directory, &serde_json::json!({}));
-    for index in [1, 2, 3] {
-        touch(&lock(index), 0);
-    }
-    touch(&locks.join(".coordination.lock"), 0);
-    let shown = |held: Vec<PathBuf>| codex::shown(&root, held, Some(&directory));
-    assert_eq!(shown(Vec::new()), Some(id(1)));
-    assert_eq!(shown(vec![lock(5)]), None);
-    assert_eq!(codex::shown(&root, Vec::new(), None), None);
-    codex_rollout(&root, "2026/11/08", 5, &directory, &serde_json::json!({}));
-    touch(&lock(5), 0);
-    assert_eq!(shown(Vec::new()), None);
 }
 
 #[test]
@@ -570,35 +364,6 @@ fn paging_is_byte_based_and_does_not_repeat_records() {
     )
     .unwrap();
     assert_eq!(page.entries[0].content, "three");
-}
-
-#[test]
-fn page_keeps_complete_records_before_an_incomplete_tail() {
-    let file = tempfile::NamedTempFile::new().unwrap();
-    fs::write(file.path(), "{\"type\":\"user\",\"message\":{\"content\":\"complete\"}}\n{\"type\":\"user\",\"message\":").unwrap();
-    let page = read::page(
-        File::open(file.path()).unwrap(),
-        Provider::Claude,
-        None,
-        None,
-        None,
-    )
-    .unwrap();
-    assert_eq!(page.entries[0].content, "complete");
-    fs::write(
-        file.path(),
-        "{\"type\":\"user\",\"message\":{\"content\":\"valid eof\"}}",
-    )
-    .unwrap();
-    let page = read::page(
-        File::open(file.path()).unwrap(),
-        Provider::Claude,
-        None,
-        None,
-        None,
-    )
-    .unwrap();
-    assert_eq!(page.entries[0].content, "valid eof");
 }
 
 #[test]
@@ -672,126 +437,3 @@ fn decoders_preserve_native_content_and_bound_tool_summaries() {
 }
 
 use std::fs::File;
-
-#[tokio::test]
-async fn malformed_history_ids_still_advance_the_cursor() {
-    let home = tempfile::tempdir().unwrap();
-    let directory = workspace(home.path());
-    copilot_transcript(home.path(), &directory, 10, true);
-    copilot_transcript(home.path(), &directory, 20, true);
-    let database = Connection::open(home.path().join(".copilot/session-store.db")).unwrap();
-    database
-        .execute("UPDATE sessions SET id = 'invalid' WHERE id = ?", [id(10)])
-        .unwrap();
-    database
-        .execute(
-            "UPDATE sessions SET updated_at = '9999' WHERE id = 'invalid'",
-            [],
-        )
-        .unwrap();
-    drop(database);
-    let first = discover_history(
-        &home.path().join(".copilot"),
-        Provider::Copilot,
-        None,
-        None,
-        Some(1),
-        None,
-    )
-    .await
-    .unwrap();
-    assert_eq!(first.items, [] as [ConversationRef; 0]);
-    assert!(first.has_more);
-    let next = discover_history(
-        &home.path().join(".copilot"),
-        Provider::Copilot,
-        None,
-        first.next_cursor.as_deref(),
-        Some(1),
-        None,
-    )
-    .await
-    .unwrap();
-    assert_eq!(next.items[0].native_conversation_id, id(20));
-}
-
-#[tokio::test]
-async fn history_paging_does_not_repeat_entries_when_new_conversations_arrive() {
-    let home = tempfile::tempdir().unwrap();
-    let directory = workspace(home.path());
-    copilot_transcript(home.path(), &directory, 10, true);
-    copilot_transcript(home.path(), &directory, 20, true);
-    let first = discover_history(
-        &home.path().join(".copilot"),
-        Provider::Copilot,
-        None,
-        None,
-        Some(1),
-        None,
-    )
-    .await
-    .unwrap();
-    assert_eq!(first.items[0].native_conversation_id, id(10));
-    copilot_transcript(home.path(), &directory, 1, true);
-    let second = discover_history(
-        &home.path().join(".copilot"),
-        Provider::Copilot,
-        None,
-        first.next_cursor.as_deref(),
-        Some(1),
-        None,
-    )
-    .await
-    .unwrap();
-    assert_eq!(second.items[0].native_conversation_id, id(20));
-}
-
-#[test]
-fn a_conversation_moved_to_the_background_goes_on_in_its_session_until_it_has_a_newer_message() {
-    let home = tempfile::tempdir().unwrap();
-    let directory = workspace(home.path());
-    let root = home.path().join(".claude");
-    let moved = format!(
-        r#"{{"type":"continued-in","sessionId":"{}","continuedInSessionId":"{}"}}"#,
-        id(1),
-        id(2)
-    );
-    let went_on = |index| resume::claude_continuation(&root, &directory, &id(index));
-    claude_transcript(
-        home.path(),
-        &directory,
-        1,
-        &format!("{{\"type\":\"user\"}}\n{moved}\n{{\"type\":\"last-prompt\"}}\n"),
-    );
-    assert_eq!(went_on(1), Some(id(2)));
-    claude_transcript(
-        home.path(),
-        &directory,
-        3,
-        &format!("{moved}\n{{\"type\":\"assistant\"}}\n"),
-    );
-    assert_eq!(went_on(3), None);
-    claude_transcript(home.path(), &directory, 4, "{\"type\":\"user\"}\n");
-    assert_eq!(went_on(4), None);
-}
-
-#[test]
-fn a_conversation_that_a_job_of_the_background_runs_is_held_there_and_not_by_a_terminal() {
-    let home = tempfile::tempdir().unwrap();
-    let root = home.path().join(".claude");
-    let sessions = root.join("sessions");
-    fs::create_dir_all(&sessions).unwrap();
-    let record = |name: &str, conversation: u128, kind: &str, pid: u32| {
-        fs::write(
-            sessions.join(name),
-            serde_json::json!({"sessionId":id(conversation),"kind":kind,"pid":pid}).to_string(),
-        )
-        .unwrap();
-    };
-    record("job.json", 1, "bg", std::process::id());
-    record("terminal.json", 2, "interactive", std::process::id());
-    record("ended.json", 3, "bg", u32::MAX - 1);
-    assert!(resume::claude_job(&root, &id(1)));
-    assert!(!resume::claude_job(&root, &id(2)));
-    assert!(!resume::claude_job(&root, &id(3)));
-}

@@ -14,10 +14,6 @@ use uuid::Uuid;
 
 const INPUT_WINDOW: usize = 16;
 
-#[expect(
-    clippy::future_not_send,
-    reason = "Ghostty remains on the CLI main thread"
-)]
 pub(super) async fn attach(root: &Path, session: Uuid) -> Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(Error::Invalid(

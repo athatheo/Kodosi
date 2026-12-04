@@ -1181,10 +1181,6 @@ pub struct AgentCatalog {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each flag is a separate fact about one agent"
-)]
 pub struct AgentInfo {
     pub agent: Agent,
     pub program: String,

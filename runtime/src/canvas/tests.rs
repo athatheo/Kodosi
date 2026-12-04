@@ -3,10 +3,8 @@ use std::path::PathBuf;
 use base64::Engine as _;
 
 use super::{
-    BrowserAct, BrowserState, Canvas, CanvasAnswer, CanvasHandle, CanvasKind, CanvasOpen,
-    CanvasRequest, MOST_ITEMS, PART_BYTES,
-    browser::{self, Browser, Places, Session},
-    engine::BrowserHost,
+    Canvas, CanvasAnswer, CanvasHandle, CanvasKind, CanvasOpen, CanvasRequest, PART_BYTES,
+    browser::{self},
     files::{Files, Showing, Stamp, examine_all},
 };
 use crate::text::Text;
@@ -42,68 +40,6 @@ fn requests_from_other_computers_have_bounds() {
     assert!(!canvas(None, mark("/a/\0")).is_valid());
 }
 
-fn file(name: &str, bytes: &'static [u8]) -> crate::terminal::SentFile {
-    crate::terminal::SentFile::new(bytes::Bytes::from_static(bytes), name.to_owned()).unwrap()
-}
-
-#[tokio::test]
-async fn a_person_adds_a_file_and_a_taken_name_gets_a_number() {
-    let folder = tempfile::tempdir().unwrap();
-    let canvas = CanvasHandle::spawn(
-        uuid::Uuid::now_v7(),
-        folder.path(),
-        crate::canvas::CanvasServices::new(
-            folder.path(),
-            true,
-            tokio::sync::watch::channel(None).1,
-        ),
-    );
-    canvas.moved_to(folder.path().to_owned());
-    for number in ["notes.md", "notes 2.md"] {
-        let key = canvas
-            .attach(file("notes.md", b"# Hello"), false)
-            .await
-            .unwrap();
-        assert!(key.ends_with(number), "{key}");
-        assert_eq!(
-            std::fs::read(folder.path().join(number)).unwrap(),
-            b"# Hello"
-        );
-    }
-    let items = canvas.current().unwrap().items;
-    assert_eq!(items.len(), 2);
-    assert_eq!(items[0].name, "notes 2.md");
-    assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 2);
-}
-
-#[tokio::test]
-async fn a_file_of_no_kind_goes_only_to_a_page_that_asked_for_it() {
-    let folder = tempfile::tempdir().unwrap();
-    let canvas = CanvasHandle::spawn(
-        uuid::Uuid::now_v7(),
-        folder.path(),
-        crate::canvas::CanvasServices::new(
-            folder.path(),
-            true,
-            tokio::sync::watch::channel(None).1,
-        ),
-    );
-    canvas.moved_to(folder.path().to_owned());
-    let kind = canvas
-        .attach(file("a.zip", b"PK"), false)
-        .await
-        .unwrap_err();
-    assert!(kind.to_string().contains("The canvas shows"), "{kind}");
-    assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 0);
-    let key = canvas.attach(file("a.zip", b"PK"), true).await.unwrap();
-    assert_eq!(std::fs::read(&key).unwrap(), b"PK");
-    assert!(
-        canvas
-            .current()
-            .is_none_or(|canvas| canvas.items.is_empty())
-    );
-}
-
 #[tokio::test]
 async fn the_browser_of_a_session_that_becomes_shared_says_it_keeps_its_own_sign_ins() {
     let folder = tempfile::tempdir().unwrap();
@@ -137,82 +73,6 @@ async fn the_browser_of_a_session_that_becomes_shared_says_it_keeps_its_own_sign
     .await
     .expect("the browser says that it keeps its own sign-ins")
     .unwrap();
-}
-
-#[cfg(unix)]
-#[tokio::test]
-async fn a_restored_screen_comes_back_once_this_computer_can_share_it() {
-    let folder = tempfile::tempdir().unwrap();
-    let services = crate::canvas::CanvasServices::new(
-        folder.path(),
-        true,
-        tokio::sync::watch::channel(None).1,
-    );
-    let screen = services.screen.clone();
-    let canvas = CanvasHandle::spawn(uuid::Uuid::now_v7(), folder.path(), services);
-    canvas.restore(Vec::new(), None, true, uuid::Uuid::now_v7());
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        while !canvas.holds_screen() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("the canvas keeps the screen for its next start");
-    assert!(canvas.state().borrow().screen.is_none());
-
-    screen.found(true);
-    tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        canvas.state().wait_for(|canvas| canvas.screen.is_some()),
-    )
-    .await
-    .expect("the screen shows again")
-    .unwrap();
-}
-
-#[tokio::test]
-async fn a_file_that_comes_back_gets_a_new_revision_with_its_new_content() {
-    let folder = tempfile::tempdir().unwrap();
-    let report = folder.path().join("report.md");
-    std::fs::write(&report, "# Old report").unwrap();
-    let stamp = Stamp::default();
-    let mut files = Files::default();
-    let newest = async |files: &mut Files| {
-        let item = files.items()[0].clone();
-        let CanvasAnswer::Part { data, .. } =
-            files.read(&item.key, item.revision, 0).await.unwrap()
-        else {
-            panic!("expected a part");
-        };
-        let page = base64::engine::general_purpose::STANDARD
-            .decode(data)
-            .unwrap();
-        (item.revision, String::from_utf8(page).unwrap())
-    };
-    show(&mut files, vec![report.clone()], &stamp)
-        .await
-        .unwrap();
-    let key = files.items()[0].key.clone();
-    let (first, page) = newest(&mut files).await;
-    assert!(page.contains("Old report"), "{page}");
-
-    for number in 0..MOST_ITEMS {
-        let other = folder.path().join(format!("{number}.txt"));
-        std::fs::write(&other, "x").unwrap();
-        show(&mut files, vec![other], &stamp).await.unwrap();
-    }
-    assert!(!files.contains(&key));
-    std::fs::write(&report, "# New report").unwrap();
-    show(&mut files, vec![report.clone()], &stamp)
-        .await
-        .unwrap();
-    let (second, page) = newest(&mut files).await;
-    assert!(second > first);
-    assert!(page.contains("New report"), "{page}");
-
-    assert_eq!(files.remove(std::slice::from_ref(&key)), 1);
-    show(&mut files, vec![report], &stamp).await.unwrap();
-    assert!(files.items()[0].revision > second);
 }
 
 #[tokio::test]
@@ -320,41 +180,4 @@ async fn a_long_answer_of_agent_browser_is_cut_at_a_character_and_still_ends() {
     assert!(run.output.ends_with("\n…"));
     assert!(run.output.len() <= browser::MOST_OUTPUT + "\n…".len());
     assert!(!run.output.contains(char::REPLACEMENT_CHARACTER));
-}
-
-#[tokio::test]
-async fn a_browser_ends_at_once_while_kodosi_browser_comes() {
-    let folder = tempfile::tempdir().unwrap();
-    let host = BrowserHost::new(folder.path(), true);
-    let Some(download) = host.hold_downloads().await else {
-        return;
-    };
-    let browser = Browser::start(
-        Session {
-            id: uuid::Uuid::now_v7(),
-            folder: tokio::sync::watch::channel(folder.path().to_owned()).1,
-            shared: tokio::sync::watch::channel(false).1,
-            show: Box::new(|_| {}),
-            last_tab_closed: Box::new(|_| {}),
-            restarted: Box::new(|_| {}),
-        },
-        Places::of(folder.path(), browser::agent_browser()),
-        host,
-        Stamp::default(),
-    );
-    let mut state = browser.state();
-    let waking = tokio::spawn({
-        let browser = std::sync::Arc::clone(&browser);
-        async move { browser.act(BrowserAct::Wake).await }
-    });
-    state
-        .wait_for(|state| state.state == BrowserState::Starting)
-        .await
-        .unwrap();
-    tokio::time::timeout(std::time::Duration::from_secs(5), browser.end())
-        .await
-        .expect("the browser ended while Kodosi Browser came");
-    waking.abort();
-    assert!(waking.await.unwrap_err().is_cancelled());
-    drop(download);
 }

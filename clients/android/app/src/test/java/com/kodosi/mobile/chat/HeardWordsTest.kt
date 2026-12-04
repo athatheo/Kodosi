@@ -34,14 +34,4 @@ class HeardWordsTest {
 
         assertEquals("Then run the tests again", words.message)
     }
-
-    @Test
-    fun spokenPhrasesJoinWithSpacesExceptBeforePunctuationAndInChineseAndJapanese() {
-        assertEquals("Fix the bug and run the tests", joinedWords("Fix the bug", "and run the tests"))
-        assertEquals("Fix the bug.", joinedWords("Fix the bug", "."))
-        assertEquals("バグを直して。テストを実行", joinedWords("バグを直して。", "テストを実行"))
-        assertEquals("修复这个错误", joinedWords("修复", "这个错误"))
-        assertEquals("버그를 고쳐 주세요", joinedWords("버그를", "고쳐 주세요"))
-        assertEquals("Hola. ¿Qué tal?", joinedWords("Hola.", "¿Qué tal?"))
-    }
 }

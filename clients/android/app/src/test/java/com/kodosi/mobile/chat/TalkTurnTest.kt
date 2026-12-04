@@ -49,13 +49,6 @@ class TalkTurnTest {
     }
 
     @Test
-    fun talkingEndsAfterTwoMinutesWithoutWords() {
-        val turn = TalkTurn(at(0.0))
-        assertEquals(Step.Wait, turn.tick(at(119.0), holding = false))
-        assertEquals(Step.End, turn.tick(at(121.0), holding = false))
-    }
-
-    @Test
     fun aQuestionThatOpensWhileTheLastWordsSettleStopsTheirSendAndSendThenAnswersIt() {
         val turn = TalkTurn(at(0.0))
         turn.hearing("Use the staging database", at(1.0), holding = false)

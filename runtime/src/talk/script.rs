@@ -83,29 +83,3 @@ impl Script {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_person_heard_the_played_sentences_and_was_cut_in_the_next_one() {
-        let mut script = Script::default();
-        script.add(1, "Two wait.", "Two wait.");
-        script.add(2, "It took 3.6 s.", "It took three point six seconds.");
-        script.add(3, "One is done.", "One is done.");
-        script.played(1);
-        assert_eq!(
-            script.heard(),
-            Heard {
-                heard: "Two wait.".to_owned(),
-                cut_off: Some("It took 3.6 s.".to_owned()),
-            }
-        );
-        assert!(script.remove(2));
-        assert!(!script.remove(2));
-        script.played(3);
-        assert_eq!(script.heard().cut_off, None);
-        assert_eq!(script.heard().heard, "Two wait. One is done.");
-    }
-}

@@ -40,10 +40,6 @@ pub(super) fn cards() -> BTreeMap<String, Card> {
                 .as_ref()
                 .and_then(|mask| mask.as_sockaddr_in())
                 .map_or(Ipv4Addr::BROADCAST, nix::sys::socket::SockaddrIn::ip);
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "a mask has at most 32 ones"
-            )]
             let prefix = mask.to_bits().leading_ones() as u8;
             card.address = Some((internet.ip(), prefix));
         }

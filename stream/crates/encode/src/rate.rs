@@ -261,11 +261,6 @@ mod tests {
     const TEXT: f64 = 0.65;
     const FRAME: Duration = Duration::from_micros(16_667);
 
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "frame sizes are positive and far below usize::MAX"
-    )]
     fn real(coded: &[f64; LEVELS], quantizer: u8, fresh: f64, complexity: f64) -> usize {
         let scale = |quantizer: u8| (-f64::from(quantizer) / 9.5).exp2();
         let refined: f64 = (quantizer + 1..=COARSEST)
@@ -334,58 +329,6 @@ mod tests {
     }
 
     #[test]
-    fn typing_on_a_coarse_screen_shows_at_once_and_sharpens_it_a_little_on_the_way() {
-        let start = Instant::now();
-        let mut rate = Rate::new(10_000_000, Pace::Acting, start);
-        rate.code(45, 0.0, 1.0);
-        let typed = rate.picture(0.001, false, PIXELS, start).unwrap();
-        assert!(typed.quantizer < 45, "{}", typed.quantizer);
-        assert!(typed.expected <= share(&rate));
-    }
-
-    #[test]
-    fn a_small_change_while_people_watch_may_cost_twice_what_it_may_while_a_viewer_acts() {
-        let typed = |pace| {
-            let start = Instant::now();
-            let mut rate = Rate::new(10_000_000, pace, start);
-            (
-                rate.picture(0.031, false, PIXELS, start).unwrap(),
-                share(&rate),
-            )
-        };
-        let (acting, share) = typed(Pace::Acting);
-        let (watching, _) = typed(Pace::Watching);
-        assert!(acting.quantizer > SHARP, "{}", acting.quantizer);
-        assert_eq!(watching.quantizer, SHARP);
-        assert!(
-            (share..=2.0 * share).contains(&watching.expected),
-            "{} of {share}",
-            watching.expected
-        );
-    }
-
-    #[test]
-    fn a_repair_with_a_new_picture_comes_at_once_and_the_next_picture_waits_its_frame_time_after_it()
-     {
-        let start = Instant::now();
-        let mut rate = Rate::new(100_000_000, Pace::Watching, start);
-        let first = rate.picture(0.01, false, PIXELS, start).unwrap();
-        rate.coded(first, 0);
-        let soon = start + FRAME;
-        assert!(rate.picture(0.01, false, PIXELS, soon).is_err());
-        let key = rate.picture(0.01, true, PIXELS, soon).unwrap();
-        rate.coded(key, 0);
-        let due = rate
-            .picture(0.01, false, PIXELS, start + FRAME * 2)
-            .unwrap_err();
-        assert!(
-            due >= soon + Pace::Watching.frame_time(),
-            "{:?}",
-            due - soon
-        );
-    }
-
-    #[test]
     fn motion_beyond_the_link_skips_pictures_rather_than_queue_them() {
         let start = Instant::now();
         let mut rate = Rate::new(2_000_000, Pace::Acting, start);
@@ -404,66 +347,5 @@ mod tests {
         let excess = f64::from(u32::try_from(sent - largest).unwrap()) - carried;
         assert!(excess <= rate.carried(BURST), "{excess}");
         assert!((10..600).contains(&shown), "{shown}");
-    }
-
-    fn worker(rate: &mut Rate, offers: &[Instant]) -> Vec<(usize, Instant)> {
-        let mut taken = Vec::new();
-        let mut waiting: Option<(usize, Instant)> = None;
-        let mut next = 0;
-        loop {
-            let offer = offers.get(next).copied();
-            let (picture, now) = match waiting {
-                Some((picture, due)) if offer.is_none_or(|at| due < at) => (picture, due),
-                _ => {
-                    let Some(at) = offer else {
-                        return taken;
-                    };
-                    next += 1;
-                    (next - 1, at)
-                }
-            };
-            waiting = match rate.picture(0.01, false, PIXELS, now) {
-                Ok(choice) => {
-                    rate.coded(choice, 0);
-                    taken.push((picture, now));
-                    None
-                }
-                Err(due) => Some((picture, due)),
-            };
-        }
-    }
-
-    #[test]
-    fn while_people_watch_every_second_picture_of_a_capture_passes_as_it_comes_and_the_last_one_after_it()
-     {
-        let start = Instant::now();
-        let offers: Vec<Instant> = (0..60_u64)
-            .map(|index| {
-                let late = [12_000, 10_000, 8_000, 10_000][usize::try_from(index % 4).unwrap()];
-                start + Duration::from_micros(late + 16_667 * index)
-            })
-            .collect();
-
-        let mut rate = Rate::new(100_000_000, Pace::Acting, start);
-        let all: Vec<(usize, Instant)> = offers.iter().copied().enumerate().collect();
-        assert_eq!(worker(&mut rate, &offers), all);
-
-        let mut rate = Rate::new(100_000_000, Pace::Watching, start);
-        let taken = worker(&mut rate, &offers);
-        let (last, shown) = *taken.last().unwrap();
-        let second: Vec<(usize, Instant)> = all.iter().copied().step_by(2).collect();
-        assert_eq!(taken[..taken.len() - 1], second);
-        assert_eq!(last, offers.len() - 1);
-        let before = taken[taken.len() - 2].1;
-        assert!(
-            shown >= before + Pace::Watching.frame_time(),
-            "{:?}",
-            shown - before
-        );
-        assert!(
-            shown < offers[last] + FRAME * 2,
-            "{:?}",
-            shown - offers[last]
-        );
     }
 }

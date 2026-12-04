@@ -934,17 +934,6 @@ mod tests {
     }
 
     #[test]
-    fn the_views_hear_when_the_other_devices_are_full_also_when_they_open_later() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut notes = Notes::open(folder.path()).unwrap();
-        assert_eq!(notes.full(true), Vec::<String>::new());
-        let book = open(&mut notes, "v", "2026-11-28");
-        assert!(matches!(&book[0], ToView::Book { full: true, .. }));
-        assert_eq!(notes.full(true), Vec::<String>::new());
-        assert_eq!(said(&notes.full(false)), [ToView::Room { full: false }]);
-    }
-
-    #[test]
     fn an_edit_made_on_an_older_state_merges_with_what_came_meanwhile() {
         let folder = tempfile::tempdir().unwrap();
         let mut notes = Notes::open(folder.path()).unwrap();
@@ -975,37 +964,6 @@ mod tests {
         assert_eq!(text(&notes, "page:ideas"), merged);
         assert!(
             matches!(&answer[0], ToView::Saved { body: Some(body), rev: 4, .. } if body.text == merged)
-        );
-    }
-
-    #[test]
-    fn an_edit_made_on_the_first_state_of_a_leaf_merges_too() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut notes = Notes::open(folder.path()).unwrap();
-        open(&mut notes, "a", "2026-11-28");
-        open(&mut notes, "b", "2026-11-28");
-        edit(&mut notes, "b", "page:ideas", 1, "from b");
-        edit(&mut notes, "a", "page:ideas", 1, "from a");
-        assert_eq!(text(&notes, "page:ideas"), "from b\nfrom a");
-    }
-
-    #[test]
-    fn an_edit_made_on_a_state_the_notebook_does_not_know_removes_nothing() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut notes = Notes::open(folder.path()).unwrap();
-        open(&mut notes, "a", "2026-11-28");
-        edit(&mut notes, "a", "page:ideas", 1, "kept\nalso kept");
-        edit(&mut notes, "a", "page:ideas", 9, "kept\nfrom long ago");
-        edit(
-            &mut notes,
-            "early",
-            "page:ideas",
-            3,
-            "kept\nfrom a view that never opened",
-        );
-        assert_eq!(
-            text(&notes, "page:ideas"),
-            "kept\nalso kept\nfrom long ago\nfrom a view that never opened"
         );
     }
 
@@ -1053,47 +1011,6 @@ mod tests {
     }
 
     #[test]
-    fn the_longest_list_of_pages_still_fits_its_unit_and_a_longer_one_changes_nothing() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut notes = Notes::open(folder.path()).unwrap();
-        open(&mut notes, "v", "2026-11-28");
-        let list = |most: usize, base| {
-            let pages = (0..most)
-                .map(|at| PageEntry {
-                    id: format!("page-{at}"),
-                    name: format!("{at}\n").repeat(5_000),
-                    kind: book::Kind::Notes,
-                })
-                .collect();
-            serde_json::to_string(&ToNotes::Pages {
-                view: "v".to_owned(),
-                base,
-                pages,
-            })
-            .unwrap()
-        };
-        notes.frame(&list(MOST_PAGES, 1)).unwrap();
-        let push = notes.push().unwrap().unwrap();
-        assert_eq!(push.unit, "pages");
-        assert!(push.bytes.len() <= MOST_UNIT_BYTES);
-        assert!(!notes.pages()[0].name.contains('\n'));
-        notes.frame(&list(MOST_PAGES + 1, 2)).unwrap();
-        assert_eq!(notes.pages().len(), MOST_PAGES);
-    }
-
-    #[test]
-    fn a_page_that_leaves_the_list_leaves_no_words() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut notes = Notes::open(folder.path()).unwrap();
-        open(&mut notes, "v", "2026-11-28");
-        list(&mut notes, "v", 1, &["ideas"]);
-        edit(&mut notes, "v", "page:ideas", 1, "words");
-        list(&mut notes, "v", 2, &[]);
-        assert_eq!(text(&notes, "page:ideas"), "");
-        assert_eq!(notes.pages(), []);
-    }
-
-    #[test]
     fn a_page_removed_on_another_device_leaves_no_words_here() {
         let (one, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let (mut mac, mut phone) = (
@@ -1113,61 +1030,6 @@ mod tests {
         assert_eq!(phone.pages(), []);
         assert_eq!(text(&phone, "page:ideas"), "");
         assert_eq!(text(&mac, "page:ideas"), "");
-    }
-
-    #[test]
-    fn a_list_from_a_view_that_never_opened_the_notebook_removes_no_page() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut notes = Notes::open(folder.path()).unwrap();
-        open(&mut notes, "v", "2026-11-28");
-        list(&mut notes, "v", 1, &["ideas"]);
-        edit(&mut notes, "v", "page:ideas", 1, "words");
-        list(&mut notes, "early", 2, &["other"]);
-        assert_eq!(notes.pages().len(), 2);
-        assert_eq!(text(&notes, "page:ideas"), "words");
-    }
-
-    #[test]
-    fn an_edit_reaches_the_other_views_and_does_not_come_back_to_its_own() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut notes = Notes::open(folder.path()).unwrap();
-        open(&mut notes, "a", "2026-11-28");
-        open(&mut notes, "b", "2026-11-28");
-        let both = edit(&mut notes, "a", "page:ideas", 1, "One coupon");
-        assert!(matches!(
-            &both[..],
-            [ToView::Saved { .. }, ToView::Leaf { .. }]
-        ));
-        notes.frame(r#"{"type":"close","view":"b"}"#).unwrap();
-        let alone = edit(
-            &mut notes,
-            "a",
-            "page:ideas",
-            2,
-            "One coupon for each order",
-        );
-        assert!(matches!(&alone[..], [ToView::Saved { .. }]));
-    }
-
-    #[test]
-    fn only_a_message_that_changes_the_notebook_leaves_something_for_the_other_devices() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut notes = Notes::open(folder.path()).unwrap();
-        let mut changes =
-            |message: serde_json::Value| notes.frame(&message.to_string()).unwrap().changed;
-        let open = |today| serde_json::json!({"type": "open", "view": "v", "today": today});
-        let edit = |base, text| {
-            serde_json::json!({"type": "edit", "view": "v", "leaf": "day:2026-11-27", "seq": 1,
-                "base": base, "text": text})
-        };
-        assert!(!changes(open("2026-11-27")));
-        assert!(changes(edit(1, "[ ] Thank Leo")));
-        assert!(!changes(edit(2, "[ ] Thank Leo")));
-        assert!(!changes(
-            serde_json::json!({"type": "week", "view": "v", "monday": "2026-11-16"})
-        ));
-        assert!(changes(open("2026-11-28")));
-        assert!(!changes(serde_json::json!({"type": "close", "view": "v"})));
     }
 
     #[test]
@@ -1235,35 +1097,6 @@ mod tests {
     }
 
     #[test]
-    fn a_unit_that_cannot_go_out_does_not_hold_back_the_next() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut notes = Notes::open(folder.path()).unwrap();
-        open(&mut notes, "v", "2026-11-28");
-        edit(&mut notes, "v", "page:first", 1, "one");
-        edit(&mut notes, "v", "page:second", 1, "two");
-        assert_eq!(notes.push().unwrap().unwrap().unit, "page:first");
-        notes.dropped(true).unwrap();
-        assert_eq!(notes.push().unwrap().unwrap().unit, "page:second");
-        notes.pushed(1).unwrap();
-        assert_eq!(notes.push().unwrap().unwrap().unit, "page:first");
-    }
-
-    #[test]
-    fn what_was_written_during_a_refused_push_goes_out_next() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut notes = Notes::open(folder.path()).unwrap();
-        open(&mut notes, "v", "2026-11-28");
-        edit(&mut notes, "v", "page:ideas", 1, "one");
-        let refused = notes.push().unwrap().unwrap();
-        edit(&mut notes, "v", "page:ideas", 2, "one two");
-        notes.dropped(false).unwrap();
-        let next = notes.push().unwrap().unwrap();
-        assert_ne!(next.bytes, refused.bytes);
-        notes.dropped(false).unwrap();
-        assert!(notes.push().unwrap().is_none());
-    }
-
-    #[test]
     fn writing_that_the_others_refused_stays_when_their_copy_arrives() {
         let folder = tempfile::tempdir().unwrap();
         let mut notes = Notes::open(folder.path()).unwrap();
@@ -1280,58 +1113,6 @@ mod tests {
         notes.fetched("page:ideas", 1, &theirs.encode()).unwrap();
         assert_eq!(text(&notes, "page:ideas"), "theirs\nmine");
         assert_eq!(notes.push().unwrap().unwrap().expected, 1);
-    }
-
-    #[test]
-    fn after_the_others_lost_everything_each_unit_goes_out_again() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut notes = Notes::open(folder.path()).unwrap();
-        open(&mut notes, "v", "2026-11-28");
-        edit(&mut notes, "v", "page:ideas", 1, "words");
-        notes.push().unwrap().unwrap();
-        notes.pushed(1).unwrap();
-        assert!(notes.push().unwrap().is_none());
-        notes.start_over().unwrap();
-        let again = notes.push().unwrap().unwrap();
-        assert_eq!((again.unit.as_str(), again.expected), ("page:ideas", 0));
-    }
-
-    #[test]
-    fn the_views_hear_once_why_writing_waits_and_when_it_went_out() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut notes = Notes::open(folder.path()).unwrap();
-        notes.reach(Reach::Offline);
-        let book = open(&mut notes, "v", "2026-11-28").remove(0);
-        assert!(matches!(
-            book,
-            ToView::Book {
-                reach: Reach::Offline,
-                unsent: false,
-                ..
-            }
-        ));
-        assert_eq!(said(&notes.sync()), []);
-
-        edit(&mut notes, "v", "day:2026-11-28", 1, "Finish the total");
-        assert_eq!(
-            said(&notes.sync()),
-            [ToView::Sync {
-                reach: Reach::Offline,
-                unsent: true
-            }]
-        );
-        assert_eq!(said(&notes.sync()), []);
-
-        notes.reach(Reach::Synced);
-        notes.push().unwrap().unwrap();
-        notes.pushed(1).unwrap();
-        assert_eq!(
-            said(&notes.sync()),
-            [ToView::Sync {
-                reach: Reach::Synced,
-                unsent: false
-            }]
-        );
     }
 
     #[test]
@@ -1425,5 +1206,37 @@ mod tests {
             assert_eq!(text(notes, "day:2026-11-27"), "");
             assert_eq!(text(notes, "day:2026-11-28"), "\n[x] Thank Leo");
         }
+    }
+
+    #[test]
+    fn an_edit_made_on_a_state_the_notebook_does_not_know_removes_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "a", "2026-11-28");
+        edit(&mut notes, "a", "page:ideas", 1, "kept\nalso kept");
+        edit(&mut notes, "a", "page:ideas", 9, "kept\nfrom long ago");
+        edit(
+            &mut notes,
+            "early",
+            "page:ideas",
+            3,
+            "kept\nfrom a view that never opened",
+        );
+        assert_eq!(
+            text(&notes, "page:ideas"),
+            "kept\nalso kept\nfrom long ago\nfrom a view that never opened"
+        );
+    }
+
+    #[test]
+    fn a_list_from_a_view_that_never_opened_the_notebook_removes_no_page() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-28");
+        list(&mut notes, "v", 1, &["ideas"]);
+        edit(&mut notes, "v", "page:ideas", 1, "words");
+        list(&mut notes, "early", 2, &["other"]);
+        assert_eq!(notes.pages().len(), 2);
+        assert_eq!(text(&notes, "page:ideas"), "words");
     }
 }

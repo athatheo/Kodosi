@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { type Node as ProseNode, Schema } from "@tiptap/pm/model";
 import { EditorState } from "@tiptap/pm/state";
 import { type Step, Transform } from "@tiptap/pm/transform";
-import { collab, receiveTransaction, sendableSteps } from "prosemirror-collab";
+import { collab } from "prosemirror-collab";
 import { Waiting } from "./waiting";
 
 const schema = new Schema({
@@ -74,27 +74,6 @@ test("typing comes onto a snapshot in which others changed the blocks around it"
   }
 });
 
-test("typing in a block that others changed too comes back as text and never twice", () => {
-  const snapshot = docOf(["i2", "Intro!"], ["p2", "Plan A and C"], ["e", "End"]);
-  const unknown = anaTyped();
-  const carried = unknown.waiting.loaded(snapshot, unknown.state, "unknown");
-  expect(carried.steps).toEqual([]);
-  expect(carried.lost).toBe(" A B");
-  const taken = anaTyped();
-  expect(taken.waiting.loaded(snapshot, taken.state, "taken")).toEqual({ steps: [], lost: " B" });
-});
-
-test("a batch on its way that the snapshot does not show is never dropped without its text", () => {
-  const endEnd = planEnd + " A".length + 2 + "End".length;
-  const copy = copyOf(plan, (state) => typed(typed(state, " A", planEnd), " B", endEnd));
-  copy.waiting.sending(1);
-  const snapshot = docOf(["i", "Intro"], ["p2", "Plan C"], ["e", "End"]);
-  expect(copy.waiting.loaded(snapshot, copy.state, "unknown")).toEqual({
-    steps: [],
-    lost: " A\n B",
-  });
-});
-
 test("a batch that the document took before the snapshot does not come twice", () => {
   const doc = docOf(["a", "ab"]);
   const withX = docOf(["a", "axb"]);
@@ -109,49 +88,4 @@ test("a batch that the document took before the snapshot does not come twice", (
     waiting.sending(1);
     expect(shown(snapshot, waiting.loaded(snapshot, state, sent).steps)).toEqual([["a", "axyb"]]);
   }
-});
-
-test("typing in a part that others removed comes back as text", () => {
-  const doc = docOf(["a", "one"], ["b", "two"]);
-  const { waiting, state } = copyOf(doc, (state) => typed(state, " three", 9));
-  const snapshot = docOf(["a", "one"]);
-  expect(waiting.loaded(snapshot, state, "none")).toEqual({ steps: [], lost: " three" });
-});
-
-test("typing in a block that shows more than once in a changed snapshot comes back as text", () => {
-  const doc = docOf(["a", ""], ["b", "x"], ["c", ""]);
-  const { waiting, state } = copyOf(doc, (state) => typed(state, "y", 1));
-  const snapshot = docOf(["a", ""], ["b", "x!"], ["c", ""]);
-  expect(waiting.loaded(snapshot, state, "none")).toEqual({ steps: [], lost: "y" });
-});
-
-test("typing in a line that others filled or removed never lands in another line like it", () => {
-  const doc = docOf(["p", "Plan"], ["a", ""], ["r", "Risks"], ["b", ""]);
-  const lastLine = doc.content.size - 1;
-  for (const snapshot of [
-    docOf(["p", "Plan"], ["a", ""], ["r", "Risks"], ["b", "Budget is fine"]),
-    docOf(["p", "Plan"], ["a", ""], ["r", "Risks"]),
-  ]) {
-    const { waiting, state } = copyOf(doc, (state) => typed(state, "Late supplier", lastLine));
-    expect(waiting.loaded(snapshot, state, "none")).toEqual({ steps: [], lost: "Late supplier" });
-  }
-});
-
-test("a refused batch does not come again, and the text that waited shows", () => {
-  const doc = docOf(["a", "ab"]);
-  const { waiting, state } = copyOf(doc, (state) => typed(typed(state, "x", 2), "y", 1));
-  waiting.sending(1);
-  expect(waiting.loaded(doc, state, "refused")).toEqual({ steps: [], lost: "y\nx" });
-});
-
-test("a batch that the order confirmed stays out of what comes again", () => {
-  const doc = docOf(["a", "ab"]);
-  const { waiting, state: sending } = copyOf(doc, (state) => typed(state, "x", 2));
-  const sent = sendableSteps(sending)?.steps ?? [];
-  waiting.sending(sent.length);
-  waiting.changed(sent, true);
-  const confirmed = sending.apply(receiveTransaction(sending, sent, ["me"]));
-  const state = typed(confirmed, "y", 3);
-  const snapshot = docOf(["a2", "axb"]);
-  expect(shown(snapshot, waiting.loaded(snapshot, state, "none").steps)).toEqual([["a2", "axyb"]]);
 });

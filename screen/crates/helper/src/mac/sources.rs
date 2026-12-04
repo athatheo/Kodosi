@@ -20,10 +20,6 @@ const APP_LAYER: isize = 0;
 
 pub(super) struct Content(Retained<SCShareableContent>);
 
-#[expect(
-    clippy::non_send_fields_in_send_ty,
-    reason = "objc2 marks every Objective-C object as !Send"
-)]
 // SAFETY: shareable content is an immutable snapshot once `ScreenCaptureKit` creates it.
 unsafe impl Send for Content {}
 

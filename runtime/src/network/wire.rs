@@ -9,16 +9,16 @@ use crate::terminal::{
 
 mod frame;
 mod packing;
+#[cfg(any(feature = "host", test))]
+pub(crate) use frame::KEYFRAME_PART;
 pub(crate) use frame::MOST_DIRECT_ADDRESSES;
 #[cfg(feature = "host")]
 pub(crate) use frame::answer_fits;
 #[cfg(feature = "host")]
-pub(crate) use frame::{Accept, OUTPUT_FRAME, Refuse};
+pub(crate) use frame::{Accept, End, OUTPUT_FRAME, Refuse};
 pub(crate) use frame::{
     ControlResult, FILE_PART, FileArrival, FileOffer, FileStep, FileUse, Frame, PIPE_PART,
 };
-#[cfg(any(feature = "host", test))]
-pub(crate) use frame::{End, KEYFRAME_PART};
 
 pub(crate) const RAW_CHUNK_LIMIT: usize = 64 * 1024;
 pub(crate) const RAW_BATCH_LIMIT: usize = 128;

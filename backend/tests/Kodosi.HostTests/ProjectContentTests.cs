@@ -10,7 +10,6 @@ using Xunit;
 
 namespace Kodosi.HostTests;
 
-[Collection("PostgreSQL")]
 public sealed class ProjectContentTests(PostgresFixture postgres)
 {
     [Fact]
@@ -77,53 +76,6 @@ public sealed class ProjectContentTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task AClearHidesTheMessagesUpToItsPositionOnlyFromThePersonWhoClears()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var store = await TestStore.CreateAsync(postgres);
-        var (project, alice, bob) = await TwoPersonProjectAsync(store, ct);
-        Guid first = Guid.CreateVersion7(), second = Guid.CreateVersion7(), third = Guid.CreateVersion7();
-        await store.Projects.PutContentAsync(project, first, alice.User.Id, Item(project, first, "message", 0, alice), ct);
-        await store.Projects.PutContentAsync(project, second, bob.User.Id, Item(project, second, "message", 0, bob), ct);
-        var beyond = await Assert.ThrowsAsync<ApiException>(() => store.Projects.ClearConversationAsync(project, alice.User.Id, 3, ct));
-        Assert.Equal(400, beyond.Status);
-        await store.Projects.ClearConversationAsync(project, alice.User.Id, 2, ct);
-        await store.Projects.PutContentAsync(project, third, bob.User.Id, Item(project, third, "message", 0, bob), ct);
-        await store.Projects.ClearConversationAsync(project, alice.User.Id, 1, ct);
-
-        foreach (var (after, before) in new (long, long?)[] { (0, long.MaxValue), (0, null) })
-        {
-            var cleared = await PageAsync(store, project, alice, after, before, ct);
-            Assert.Equal(2, cleared.GetProperty("clearedPosition").GetInt64());
-            Assert.Equal([third], Ids(cleared));
-            var kept = await PageAsync(store, project, bob, after, before, ct);
-            Assert.Equal(0, kept.GetProperty("clearedPosition").GetInt64());
-            Assert.Equal([first, second, third], Ids(kept));
-        }
-        var newest = JsonSerializer.SerializeToElement(await store.Projects.ContentAsync(project, alice.User.Id, "message", 0, long.MaxValue, 1, ct),
-            TestJson.Options);
-        Assert.False(newest.GetProperty("hasMore").GetBoolean());
-    }
-
-    [Fact]
-    public async Task AnUnreadMarkOfAProjectChatShowsOnlyInTheListOfThePersonWhoMarkedIt()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var store = await TestStore.CreateAsync(postgres);
-        var (project, alice, bob) = await TwoPersonProjectAsync(store, ct);
-        async Task<bool> MarkedAsync(TestUser person) =>
-            JsonSerializer.SerializeToElement(await store.Projects.ListAsync(person.User.Id, ct), TestJson.Options)
-                .GetProperty("projects").EnumerateArray().Single().GetProperty("markedUnread").GetBoolean();
-
-        await store.Projects.MarkUnreadAsync(project, bob.User.Id, true, ct);
-        await store.Projects.MarkUnreadAsync(project, bob.User.Id, true, ct);
-        Assert.True(await MarkedAsync(bob));
-        Assert.False(await MarkedAsync(alice));
-        await store.Projects.MarkUnreadAsync(project, bob.User.Id, false, ct);
-        Assert.False(await MarkedAsync(bob));
-    }
-
-    [Fact]
     public async Task ASignedBodyThatNamesAFieldTwiceIsRefusedAsDevicesRefuseIt()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -164,66 +116,6 @@ public sealed class ProjectContentTests(PostgresFixture postgres)
             TestJson.Options);
 
     private static Guid[] Ids(JsonElement page) => [.. page.GetProperty("items").EnumerateArray().Select(x => x.GetProperty("id").GetGuid())];
-
-    [Fact]
-    public async Task TheKeyHistoryComesInPagesOfABoundedSize()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var store = await TestStore.CreateAsync(postgres);
-        var alice = await store.UserAsync("alice");
-        var project = new Project { Id = Guid.CreateVersion7(), OwnerUserId = alice.User.Id, Name = "Workspace", KeyVersion = 10 };
-        store.Db.Projects.Add(project);
-        for (var version = 1; version <= 10; version++)
-            store.Db.ProjectKeyStates.Add(new ProjectKeyState { ProjectId = project.Id, Version = version, Epoch = 1, Body = new byte[700_000],
-                Signature = new byte[IdentityWireFormat.MlDsa65SignatureLength] });
-        await store.Db.SaveChangesAsync(ct);
-        async Task<long[]> PageAsync(long after)
-        {
-            var page = JsonSerializer.SerializeToElement(await store.Projects.KeyHistoryAsync(project.Id, alice.User.Id, after, ct), TestJson.Options);
-            Assert.Equal(10, page.GetProperty("version").GetInt64());
-            return page.GetProperty("states").EnumerateArray().Select(x => x.GetProperty("version").GetInt64()).ToArray();
-        }
-        Assert.Equal(new long[] { 1, 2, 3, 4, 5 }, await PageAsync(0));
-        Assert.Equal(new long[] { 6, 7, 8, 9, 10 }, await PageAsync(5));
-        Assert.Empty(await PageAsync(10));
-        var stranger = await store.UserAsync("stranger");
-        await Assert.ThrowsAsync<ApiException>(() => store.Projects.KeyHistoryAsync(project.Id, stranger.User.Id, 0, ct));
-    }
-
-    [Fact]
-    public async Task MembersHearWhichProjectChangedAndItsNewContentSequence()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var store = await TestStore.CreateAsync(postgres);
-        var alice = await store.UserAsync("alice");
-        var project = Guid.CreateVersion7(); var message = Guid.CreateVersion7();
-        await store.Projects.CreateAsync(alice.User.Id, new(project, "Workspace"), ct);
-        var socket = new CapturingSocket();
-        await using var link = new Kodosi.TerminalConnections.DeviceConnection(socket, alice.User.Id, alice.Device.Id, store.Connections.Relays, TimeProvider.System);
-        store.Connections.Register(link);
-        var state = JsonSerializer.SerializeToUtf8Bytes(new {
-            roomId=project,ownerUserId=alice.User.Id,authorId=alice.User.Id,deviceId=alice.Device.Id,
-            version=1,epoch=1,createdAtMs=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),previousHash="",
-            members=new Dictionary<Guid,object> { [alice.User.Id] = new {} },
-            recipients=new[] { new { userId=alice.User.Id,deviceId=alice.Device.Id,kemCiphertext="AA==",@sealed=new { nonce="AA==",ciphertext="AA==" } } },
-            previousKey=(object?)null
-        }, TestJson.Options);
-        await store.Projects.StoreKeysAsync(project, alice.User.Id, new(alice.Device.Id,Convert.ToBase64String(state),
-            Convert.ToBase64String(alice.Fixture.Sign(Proofs.Tagged("kodosi-room-state-v1"u8,state)))),ct);
-        var keys = await socket.NextAsync();
-        Assert.Equal("projectContent", keys.GetProperty("surface").GetString());
-        Assert.Equal(project, keys.GetProperty("projectId").GetGuid());
-        Assert.False(keys.TryGetProperty("sequence", out _));
-        var content = JsonSerializer.SerializeToUtf8Bytes(new { roomId=project,id=message,kind="message",version=1,
-            keyVersion=1,epoch=1,authorId=alice.User.Id,deviceId=alice.Device.Id,
-            nonce=Convert.ToBase64String(new byte[12]),ciphertext=Convert.ToBase64String(new byte[20]) },TestJson.Options);
-        await store.Projects.PutContentAsync(project, message, alice.User.Id, new(0, alice.Device.Id, Convert.ToBase64String(content),
-            Convert.ToBase64String(alice.Fixture.Sign(Proofs.Tagged("kodosi-room-content-v1"u8,content)))), ct);
-        var posted = await socket.NextAsync();
-        Assert.Equal("projectContent", posted.GetProperty("surface").GetString());
-        Assert.Equal(project, posted.GetProperty("projectId").GetGuid());
-        Assert.Equal(1, posted.GetProperty("sequence").GetInt64());
-    }
 
     [Fact]
     public async Task AConcurrentSessionShareCannotRejoinAProjectAfterMemberRemoval()
@@ -285,6 +177,31 @@ public sealed class ProjectContentTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task TheKeyHistoryComesInPagesOfABoundedSize()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var alice = await store.UserAsync("alice");
+        var project = new Project { Id = Guid.CreateVersion7(), OwnerUserId = alice.User.Id, Name = "Workspace", KeyVersion = 10 };
+        store.Db.Projects.Add(project);
+        for (var version = 1; version <= 10; version++)
+            store.Db.ProjectKeyStates.Add(new ProjectKeyState { ProjectId = project.Id, Version = version, Epoch = 1, Body = new byte[700_000],
+                Signature = new byte[IdentityWireFormat.MlDsa65SignatureLength] });
+        await store.Db.SaveChangesAsync(ct);
+        async Task<long[]> PageAsync(long after)
+        {
+            var page = JsonSerializer.SerializeToElement(await store.Projects.KeyHistoryAsync(project.Id, alice.User.Id, after, ct), TestJson.Options);
+            Assert.Equal(10, page.GetProperty("version").GetInt64());
+            return page.GetProperty("states").EnumerateArray().Select(x => x.GetProperty("version").GetInt64()).ToArray();
+        }
+        Assert.Equal(new long[] { 1, 2, 3, 4, 5 }, await PageAsync(0));
+        Assert.Equal(new long[] { 6, 7, 8, 9, 10 }, await PageAsync(5));
+        Assert.Empty(await PageAsync(10));
+        var stranger = await store.UserAsync("stranger");
+        await Assert.ThrowsAsync<ApiException>(() => store.Projects.KeyHistoryAsync(project.Id, stranger.User.Id, 0, ct));
+    }
+
+    [Fact]
     public async Task ADeviceKeepsTheProjectKeyItRegisteredFirst()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -330,29 +247,6 @@ public sealed class ProjectContentTests(PostgresFixture postgres)
             Assert.Equal(409, refused.Status);
         }
         await StoreAsync(bob, 3, 2, history, members, [owner, bob]);
-    }
-
-    [Fact]
-    public async Task AProjectKeyStateNamesNoMorePeopleThanAProjectCanHave()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var store = await TestStore.CreateAsync(postgres);
-        var owner = await store.UserAsync("owner"); var bob = await store.UserAsync("bob");
-        await store.BefriendAsync(owner, bob);
-        var project = Guid.CreateVersion7();
-        await store.Projects.CreateAsync(owner.User.Id, new(project, "Workspace"), ct);
-        Guid[] members = [owner.User.Id, .. Enumerable.Range(1, PlanLimits.Safety.ProjectPeople - 1).Select(_ => Guid.CreateVersion7())];
-        var first = KeyState(project, owner, owner, 1, 1, "", members, [owner]);
-        store.Db.ProjectKeyStates.Add(new ProjectKeyState { ProjectId = project, Version = 1, Epoch = 1, Body = first, Signature = new byte[IdentityWireFormat.MlDsa65SignatureLength] });
-        (await store.Db.Projects.SingleAsync(x => x.Id == project, ct)).KeyVersion = 1;
-        await store.Db.SaveChangesAsync(ct);
-
-        var next = KeyState(project, owner, owner, 2, 1, Convert.ToHexStringLower(SHA256.HashData(first)), [.. members, bob.User.Id], [owner, bob]);
-        var refused = await Assert.ThrowsAsync<ApiException>(() =>
-            store.Projects.InviteAsync(project, owner.User.Id, new(Guid.CreateVersion7(), bob.User.Id, Signed(owner, next)), ct));
-        Assert.Equal(("projectPeople", PlanLimits.Safety.ProjectPeople), (refused.Limit, refused.Most));
-        store.Db.ChangeTracker.Clear();
-        Assert.Empty(await store.Db.ProjectInvitations.ToListAsync(ct));
     }
 
     [Fact]

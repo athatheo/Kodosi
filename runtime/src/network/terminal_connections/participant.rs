@@ -968,10 +968,6 @@ impl<T: Transport> Viewer<T> {
             .await
     }
 
-    #[expect(
-        clippy::needless_pass_by_ref_mut,
-        reason = "exclusive borrow keeps the viewer future Send across the await"
-    )]
     async fn update(&mut self, update: RemoteUpdate) -> Result<()> {
         self.updates.send(update).await.map_err(|_| Error::Closed)
     }

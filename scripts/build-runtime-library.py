@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import filecmp
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -24,6 +25,14 @@ def program_name(target: str) -> str:
     return "kodosi.exe" if target.endswith("-windows-msvc") else "kodosi"
 
 
+def host_target() -> str:
+    out = subprocess.run(["rustc", "-vV"], check=True, capture_output=True, text=True).stdout
+    for line in out.splitlines():
+        if line.startswith("host: "):
+            return line.split("host: ", 1)[1].strip()
+    return ""
+
+
 def build(
     manifest: Path,
     output: Path,
@@ -37,15 +46,20 @@ def build(
     bundle = output.resolve() / target / profile
     cargo = cargo_target_dir.resolve() if cargo_target_dir else output.resolve() / "cargo"
     command = ["cargo", "build", "--locked", "--manifest-path", str(manifest),
-        "--target-dir", str(cargo), "--target", target, "--profile", profile,
+        "--target-dir", str(cargo), "--profile", profile,
         "-p", "kodosi-ffi-c", "--message-format=json-render-diagnostics"]
+    if not (profile == "dev" and target == host_target()):
+        command += ["--target", target]
     if program:
         command += ["-p", "kodosi-runtime", "--lib", "--bin", "kodosi"]
     if not default_features:
         command.append("--no-default-features")
     if features:
         command += ["--features", features]
-    process = subprocess.Popen(command, cwd=manifest.parent, stdout=subprocess.PIPE, text=True)
+    env = os.environ.copy()
+    if profile == "dev":
+        env.setdefault("SCCACHE_ALLOW_INCREMENTAL", "1")
+    process = subprocess.Popen(command, cwd=manifest.parent, env=env, stdout=subprocess.PIPE, text=True)
     assert process.stdout is not None
     archives: dict[str, Path] = {}
     out_dirs: dict[str, Path] = {}

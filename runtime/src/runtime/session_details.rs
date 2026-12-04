@@ -63,7 +63,6 @@ impl Runtime {
     }
 
     #[cfg(not(feature = "host"))]
-    #[expect(clippy::unused_self, reason = "a viewer hosts no sessions")]
     pub(super) const fn session_details(&self) -> Vec<SessionDetail> {
         Vec::new()
     }

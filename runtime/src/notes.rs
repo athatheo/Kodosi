@@ -22,7 +22,10 @@ use crate::{
 const FOLDER: &str = "notes";
 const LOCAL: &str = "local";
 const CURRENT: &str = "current";
+#[cfg(not(test))]
 const QUIET: Duration = Duration::from_millis(1500);
+#[cfg(test)]
+const QUIET: Duration = Duration::from_millis(25);
 const SAID: usize = 64;
 
 struct Said {

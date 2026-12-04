@@ -4,6 +4,7 @@
 --check changes nothing and fails when a catalog lacks texts of the last builds."""
 
 import json
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -22,16 +23,31 @@ def intermediates(folder: str, project: str, scheme: str) -> list[Path]:
     if not (CLIENTS / folder / project / "project.pbxproj").exists():
         return []
     roots: list[Path] = []
-    local_derived = CLIENTS / folder / "build/DerivedData"
-    candidates = [[]]
-    if local_derived.is_dir():
-        candidates.insert(0, ["-derivedDataPath", str(local_derived)])
-    for extra in candidates:
-        command = ["xcodebuild", "-project", project, "-scheme", scheme, "-showBuildSettings", "-json", *extra]
-        output = subprocess.run(command, cwd=CLIENTS / folder, capture_output=True, text=True, check=True)
-        root = Path(json.loads(output.stdout)[0]["buildSettings"]["OBJROOT"])
-        if root.is_dir() and root not in roots:
-            roots.append(root)
+    local_intermediates = CLIENTS / folder / "build/DerivedData/Build/Intermediates.noindex"
+    if local_intermediates.is_dir():
+        roots.append(local_intermediates)
+        return roots
+    default_dd = Path.home() / "Library/Developer/Xcode/DerivedData"
+    if default_dd.is_dir():
+        expected_workspace = (CLIENTS / folder / project).resolve()
+        prefix = f"{project.removesuffix('.xcodeproj')}-"
+        for dd_dir in sorted(default_dd.glob(f"{prefix}*"), key=lambda p: p.stat().st_mtime, reverse=True):
+            info_plist = dd_dir / "info.plist"
+            candidate = dd_dir / "Build/Intermediates.noindex"
+            if not (info_plist.is_file() and candidate.is_dir()):
+                continue
+            try:
+                workspace = plistlib.loads(info_plist.read_bytes()).get("WorkspacePath")
+            except Exception:
+                continue
+            if workspace and Path(workspace).resolve() == expected_workspace:
+                roots.append(candidate)
+                return roots
+    command = ["xcodebuild", "-project", project, "-scheme", scheme, "-showBuildSettings", "-json"]
+    output = subprocess.run(command, cwd=CLIENTS / folder, capture_output=True, text=True, check=True)
+    root = Path(json.loads(output.stdout)[0]["buildSettings"]["OBJROOT"])
+    if root.is_dir() and root not in roots:
+        roots.append(root)
     return roots
 
 

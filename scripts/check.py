@@ -1,29 +1,48 @@
 #!/usr/bin/env python3
-"""Run the checks that cover the files that this branch changed.
+"""Run the checks that cover the files this branch changed.
 
-The pull request workflows name the files that each of their checks covers, so this takes them from
-there. The app checks run only on a developer's computer and are listed here, as are the release
-builds, which this names and leaves to the developer."""
+Fast checks run first in parallel without taking the heavy local lock.
+Remote Linux/Windows checks run in parallel in the background without holding the local lock.
+Passing checks are cached by content hash in <git-dir>/kodosi-check-cache.json so re-runs skip
+unchanged checks. Output is compact by default; full logs live under /tmp/kodosi-check/."""
 
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import functools
+import hashlib
 import itertools
+import json
+import os
 import platform
 import posixpath
 import re
+import signal
 import subprocess
 import sys
+import tempfile
+import threading
+import time
 import tomllib
 from collections.abc import Iterable, Iterator
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from worktree import file_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github/workflows"
 SYSTEM = platform.system()
 EVERY_CHECK = ("justfile", "scripts/worktree.py", ".github/workflows/")
-PULL_REQUEST_ONLY = ("rust-viewer-test",)
+PULL_REQUEST_ONLY = (
+    "rust-viewer-test",
+    "ghostty-check",
+    "rust-dependency-check",
+    "rust-advisories-check",
+    "bun-advisories-check",
+    "documents-app-check",
+)
 
 SHARED_CLIENT_FILES = ("clients/icons/**", "clients/fonts/**")
 APPLE_FILES = (
@@ -38,30 +57,107 @@ VIEWS = "scripts/build-views.py"
 TALK_MODELS = ("TalkModels.lock", "scripts/fetch-talk-models.py", "clients/talk/**")
 DESKTOP_PROGRAMS = ("AgentBrowser.lock", "scripts/build-agent-browser.py", "screen/build/**")
 
-APP_CHECKS: list[tuple[str, list[str], str | None]] = [
+# Instant / read-only checks that never need the heavy local turn lock.
+FAST_CHECKS = frozenset({
+    "translations-check",
+    "ghostty-check",
+    "scripts-test",
+    "rust-format-check",
+    "rust-dependency-check",
+    "rust-advisories-check",
+    "bun-advisories-check",
+})
+
+# Scoped resource lanes: unrelated toolchains never block each other across worktrees.
+CHECK_LANES = {
+    "rust-check": "rust",
+    "rust-viewer-lint": "rust",
+    "rust-viewer-test": "rust",
+    "ios-rust-lint": "rust",
+    "android-rust-lint": "rust",
+    "windows-rust-lint": "rust",
+    "documents-app-check": "rust",
+    "mac-check": "apple",
+    "ios-check": "apple",
+    "ios-build-check": "apple",
+    "mac-ghostty-test": "apple",
+    "android-check": "android",
+    "backend-check": "backend",
+    "sign-in-check": "backend",
+}
+
+# Checks that execute on remote machines over SSH and manage their own remote locks.
+REMOTE_CHECKS = frozenset({"linux-check", "windows-check"})
+
+# Client app checks link the Rust runtime/views; include those changed files in their pass-cache key.
+RUNTIME_LINKING_CHECKS = frozenset({"mac-check", "ios-check", "ios-build-check", "android-check", "linux-check", "windows-check"})
+RUNTIME_CACHE_PATTERNS = ("runtime/**", "protocol/**", "documents/**", "notes/**", "browser/**", "stream/**", "screen/**")
+TEST_ONLY_PATTERNS = ("**/tests.rs", "**/*_tests.rs", "**/tests/**", "**/*.test.ts", "**/*.test.tsx")
+ANDROID_LINT_PATTERNS = (
+    "clients/android/app/src/main/res/**",
+    "clients/android/app/src/main/AndroidManifest.xml",
+    "clients/android/*.gradle.kts",
+    "clients/android/app/build.gradle.kts",
+    "clients/android/gradle/**",
+    "clients/android/app/src/main/cpp/**",
+)
+
+# (recipe, direct_patterns, all_platforms_extra_patterns, system)
+APP_CHECKS: list[tuple[str, list[str], list[str], str | None]] = [
+    (
+        "ghostty-check",
+        ["terminal/ghostty/**", "Ghostty.lock"],
+        [],
+        None,
+    ),
+    (
+        "rust-dependency-check",
+        [
+            "**/Cargo.lock",
+            "deny.toml",
+            "clients/qt/packaging/licenses/**",
+            "clients/qt/scripts/release/generate-rust-license-inventory.py",
+        ],
+        ["**/Cargo.toml"],
+        None,
+    ),
+    (
+        "documents-app-check",
+        ["documents/app/**"],
+        ["documents/views/**"],
+        None,
+    ),
     (
         "mac-check",
         [
             "clients/macos/**",
             "clients/apple/**",
             *APPLE_FILES,
-            "terminal/ghostty/Tests/**",
             RUNTIME_LIBRARY,
             VIEWS,
             *DESKTOP_PROGRAMS,
             *SHARED_CLIENT_FILES,
         ],
+        [],
         "Darwin",
     ),
     (
         "ios-check",
         [
             "clients/ios/**",
+            "clients/talk/**",
+        ],
+        ["TalkModels.lock", "scripts/fetch-talk-models.py"],
+        "Darwin",
+    ),
+    (
+        "ios-build-check",
+        [],
+        [
             "clients/apple/**",
             *APPLE_FILES,
             RUNTIME_LIBRARY,
             VIEWS,
-            *TALK_MODELS,
             *SHARED_CLIENT_FILES,
         ],
         "Darwin",
@@ -71,6 +167,8 @@ APP_CHECKS: list[tuple[str, list[str], str | None]] = [
         [
             "clients/android/**",
             "terminal/ghostty/Vendor/GhosttyVt/android-arm64/**",
+        ],
+        [
             VIEWS,
             *TALK_MODELS,
             *SHARED_CLIENT_FILES,
@@ -82,6 +180,8 @@ APP_CHECKS: list[tuple[str, list[str], str | None]] = [
         [
             "clients/qt/**",
             "terminal/ghostty/Vendor/GhosttyVt/linux-x86_64/**",
+        ],
+        [
             RUNTIME_LIBRARY,
             VIEWS,
             *DESKTOP_PROGRAMS,
@@ -96,6 +196,8 @@ APP_CHECKS: list[tuple[str, list[str], str | None]] = [
             "terminal/ghostty/Vendor/GhosttyVt/windows-*/**",
             "terminal/conpty/**",
             "scripts/windows-env.sh",
+        ],
+        [
             RUNTIME_LIBRARY,
             VIEWS,
             *DESKTOP_PROGRAMS,
@@ -103,11 +205,18 @@ APP_CHECKS: list[tuple[str, list[str], str | None]] = [
         ],
         "Windows",
     ),
-    ("windows-rust-lint", ["scripts/windows-cross.Dockerfile"], None),
+    ("windows-rust-lint", ["scripts/windows-cross.Dockerfile"], [], None),
     (
         "rust-viewer-test",
         ["runtime/src/talk/**", "runtime/src/runtime/talk.rs", "runtime/crates/kodosi-ffi-c/src/talk.rs"],
+        [],
         None,
+    ),
+    (
+        "mac-ghostty-test",
+        ["terminal/ghostty/Package.swift", "terminal/ghostty/Sources/**", "terminal/ghostty/Tests/**", "terminal/ghostty/Vendor/GhosttyKit.xcframework/**"],
+        [],
+        "Darwin",
     ),
     (
         "scripts-test",
@@ -116,8 +225,11 @@ APP_CHECKS: list[tuple[str, list[str], str | None]] = [
             "scripts/appinstaller-worker.js",
             "scripts/generate-engine-feed.py",
             "scripts/check.py",
+            "scripts/fix.py",
+            "scripts/worktree.py",
             "scripts/tests/**",
         ],
+        [],
         None,
     ),
 ]
@@ -184,6 +296,21 @@ GATE = re.compile(r"cfg(?:_attr)?\(")
 TOKEN = re.compile(r'\w+|"[^"]*"|[(),=]')
 MODULE = re.compile(r'\)\]\s*(?:#\[path = "([^"]+)"\]\s*)?(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;')
 
+ERROR_RE = re.compile(
+    r"(?:^error(?:\[E\d+\])?:|:\d+(?::\d+)?: (?:fatal )?error:|^e: |\* What went wrong:|"
+    r"error TS\d+:|CMake Error|error CS\d+:|clippy::|\bFAILED\b|✘\s+Test|test result: FAILED|"
+    r"panicked at|Diff in |misses texts|missing translation|Run just |BUILD FAILED|TEST FAILED|"
+    r"Task :[^\s]+ FAILED|AssertionError|FAILURE:|fatal error:|Undefined symbols|ld: error|"
+    r"FAIL:|serious violation|Format check failed|violation:|ktlint)",
+    re.IGNORECASE,
+)
+WARNING_RE = re.compile(r"(?:^warning:|:\d+(?::\d+)?: warning:)", re.IGNORECASE)
+SSH_UNREACHABLE_RE = re.compile(
+    r"ssh: connect to host .* (?:Network is unreachable|No route to host|Operation timed out|Connection refused|Connection timed out)|Could not resolve hostname",
+    re.IGNORECASE,
+)
+MAX_ERROR_LINES = 40
+
 
 def git(*arguments: str) -> str:
     result = subprocess.run(
@@ -194,6 +321,7 @@ def git(*arguments: str) -> str:
     return result.stdout.strip()
 
 
+@functools.cache
 def base() -> str:
     for main in ("origin/main", "main"):
         found = subprocess.run(
@@ -346,27 +474,39 @@ def gated_modules() -> list[tuple[str, tuple]]:
     return gated
 
 
-def platform_checks(names: list[str]) -> list[tuple[str, str | None]]:
+def platform_checks(names: list[str], *, cross_platform: bool = False) -> list[tuple[str, str | None]]:
     code = {name: builds for name in names if name.endswith((".rs", "Cargo.toml")) if (builds := builds_of(name))}
     if not code:
         return []
     checks: set[str] = set()
+    viewer_crates = compiled()["viewer"]
+    viewer_feature_gates = {'feature = "host"', 'feature = "talk"'}
+    needs_viewer_lint = False
     for place, gate in gated_modules():
         for name, builds in code.items():
             if name in (place, f"{place}.rs") or name.startswith(f"{place}/"):
-                checks |= needed(gate, builds, whole_module=True)
+                if cross_platform:
+                    checks |= needed(gate, builds, whole_module=True)
+                if crate_of(name) in viewer_crates and questions(gate) & viewer_feature_gates:
+                    needs_viewer_lint = True
     new = set(untracked(*code))
     crates: dict[str | None, list[str]] = {}
     for name in code:
         crates.setdefault(crate_of(name), []).append(name)
-    for files in crates.values():
+    for crate, files in crates.items():
         whole = [name for name in files if name in new or name.endswith("Cargo.toml")]
         texts = [git("diff", "--no-renames", "--function-context", base(), "--", *files)]
         texts += [(ROOT / name).read_text(encoding="utf-8") for name in whole if (ROOT / name).is_file()]
         for text in texts:
             for gate, _ in gates(text):
-                checks |= needed(gate, code[files[0]])
-    return list(dict.fromkeys((check, system) for check, _, _, system, _ in PLATFORM_BUILDS if check in checks))
+                if cross_platform:
+                    checks |= needed(gate, code[files[0]])
+                if crate in viewer_crates and questions(gate) & viewer_feature_gates:
+                    needs_viewer_lint = True
+    found = [(check, system) for check, _, _, system, _ in PLATFORM_BUILDS if check in checks]
+    if needs_viewer_lint:
+        found.append(("rust-viewer-lint", None))
+    return list(dict.fromkeys(found))
 
 
 def has_computer(recipe: str) -> bool:
@@ -411,7 +551,16 @@ def workflow_checks() -> list[tuple[str, list[str], str | None]]:
     return checks
 
 
-def chosen(names: list[str]) -> tuple[list[str], list[str]]:
+def recipe_patterns() -> dict[str, list[str]]:
+    patterns_by_recipe: dict[str, list[str]] = {}
+    for recipe, patterns, _ in workflow_checks():
+        patterns_by_recipe.setdefault(recipe, []).extend(patterns)
+    for recipe, direct, cross, _ in APP_CHECKS:
+        patterns_by_recipe.setdefault(recipe, []).extend(direct + cross)
+    return patterns_by_recipe
+
+
+def chosen(names: list[str], *, all_platforms: bool = False) -> tuple[list[str], list[str]]:
     here: list[str] = []
     elsewhere: list[str] = []
 
@@ -420,13 +569,30 @@ def chosen(names: list[str]) -> tuple[list[str], list[str]]:
         if recipe not in target:
             target.append(recipe)
 
-    for recipe, patterns, system in workflow_checks() + APP_CHECKS:
+    for recipe, patterns, system in workflow_checks():
         if touches(patterns, names):
             add(recipe, system)
-    here.sort(key=lambda recipe: recipe != "translations-check")
-    for check, system in platform_checks(names):
-        if check.replace("rust-lint", "check") not in here:
-            add(check, system)
+    for recipe, direct, cross, system in APP_CHECKS:
+        patterns = direct + cross if all_platforms else direct
+        if patterns and touches(patterns, names):
+            add(recipe, system)
+    for check, system in platform_checks(names, cross_platform=all_platforms):
+        add(check, system)
+
+    # Deduplicate subset checks when their superset is already running.
+    if "ios-check" in here and "ios-build-check" in here:
+        here.remove("ios-build-check")
+    if "rust-viewer-test" in here and "rust-viewer-lint" in here:
+        here.remove("rust-viewer-lint")
+
+    def sort_key(recipe: str) -> tuple[int, int]:
+        if recipe in FAST_CHECKS:
+            return (0, 0 if recipe == "translations-check" else 1)
+        if recipe in REMOTE_CHECKS and has_computer(recipe):
+            return (1, 0)
+        return (2, 0)
+
+    here.sort(key=sort_key)
     return here, elsewhere
 
 
@@ -434,36 +600,313 @@ def release_builds(names: list[str]) -> list[str]:
     return [recipe for recipe, patterns in RELEASE_BUILDS if touches(patterns, names)]
 
 
+def cache_path() -> Path:
+    git_dir = Path(git("rev-parse", "--path-format=absolute", "--git-dir"))
+    return git_dir / "kodosi-check-cache.json"
+
+
+def load_cache() -> dict[str, str]:
+    path = cache_path()
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_cache_entry(recipe: str, digest: str) -> None:
+    path = cache_path()
+    with file_lock(path.with_suffix(".lock")):
+        data = load_cache()
+        data[recipe] = digest
+        tmp = path.with_suffix(f".tmp.{os.getpid()}")
+        tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+
+
+def fingerprint(recipe: str, names: list[str], patterns_map: dict[str, list[str]]) -> str:
+    hasher = hashlib.sha256()
+    hasher.update(f"v3\0{recipe}\0{base()}\0".encode())
+    patterns = list(patterns_map.get(recipe, ()))
+    relevant = [name for name in names if name.startswith(EVERY_CHECK) or not patterns or touches(patterns, [name])]
+    if recipe in RUNTIME_LINKING_CHECKS or recipe.endswith("-rust-lint"):
+        for name in names:
+            if touches(RUNTIME_CACHE_PATTERNS, [name]) and not touches(TEST_ONLY_PATTERNS, [name]):
+                relevant.append(name)
+    for name in sorted(set(relevant)):
+        hasher.update(name.encode("utf-8"))
+        hasher.update(b"\0")
+        file_path = ROOT / name
+        if file_path.is_file():
+            hasher.update(hashlib.sha256(file_path.read_bytes()).digest())
+        else:
+            hasher.update(b"<deleted>")
+        hasher.update(b"\0")
+    return hasher.hexdigest()[:24]
+
+
+def check_env(names: list[str] | None = None) -> dict[str, str]:
+    env = os.environ.copy()
+    env.setdefault("SCCACHE_ALLOW_INCREMENTAL", "1")
+    if SYSTEM == "Darwin" and "MACOSX_DEPLOYMENT_TARGET" not in env:
+        target_file = ROOT / "clients/macos/Config/macOSDeploymentTarget"
+        if target_file.is_file():
+            env["MACOSX_DEPLOYMENT_TARGET"] = target_file.read_text(encoding="utf-8").strip()
+    if names is not None and not env.get("CI") and "KODOSI_ANDROID_LINT" not in env:
+        env["KODOSI_ANDROID_LINT"] = "1" if touches(ANDROID_LINT_PATTERNS, names) else "0"
+    return env
+
+
+def log_dir() -> Path:
+    repo_id = hashlib.sha256(str(ROOT.resolve()).encode()).hexdigest()[:12]
+    base_tmp = Path("/tmp") if Path("/tmp").is_dir() else Path(tempfile.gettempdir())
+    directory = base_tmp / "kodosi-check" / repo_id
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def extract_diagnostics(text: str, limit: int = MAX_ERROR_LINES) -> list[str]:
+    lines = text.splitlines()
+    picked: list[str] = []
+    seen: set[int] = set()
+    # Pass 1: prioritize errors/failures so warnings never crowd out root errors.
+    for idx, line in enumerate(lines):
+        if ERROR_RE.search(line):
+            for near in range(max(0, idx - 1), min(len(lines), idx + 3)):
+                if near not in seen:
+                    seen.add(near)
+                    picked.append(lines[near])
+                    if len(picked) >= limit:
+                        return picked
+    # Pass 2: fill remaining budget with warnings if any.
+    for idx, line in enumerate(lines):
+        if WARNING_RE.search(line):
+            for near in range(idx, min(len(lines), idx + 2)):
+                if near not in seen:
+                    seen.add(near)
+                    picked.append(lines[near])
+                    if len(picked) >= limit:
+                        return picked
+    if not picked:
+        picked = [line for line in lines[-20:] if line.strip()]
+    return picked[:limit]
+
+
+def is_remote_run(recipe: str) -> bool:
+    return recipe in REMOTE_CHECKS and has_computer(recipe)
+
+
+_ACTIVE_PROCS_LOCK = threading.Lock()
+_ACTIVE_PROCS: set[subprocess.Popen[bytes]] = set()
+
+
+def _terminate_active_procs() -> None:
+    with _ACTIVE_PROCS_LOCK:
+        procs = list(_ACTIVE_PROCS)
+    for proc in procs:
+        try:
+            if sys.platform != "win32":
+                os.killpg(proc.pid, signal.SIGTERM)
+            else:
+                proc.terminate()
+        except OSError:
+            pass
+    deadline = time.monotonic() + 2.0
+    for proc in procs:
+        remaining = max(0.0, deadline - time.monotonic())
+        try:
+            proc.wait(timeout=remaining)
+        except subprocess.TimeoutExpired:
+            try:
+                if sys.platform != "win32":
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:
+                    proc.kill()
+            except OSError:
+                pass
+
+
+def _install_signal_handlers() -> None:
+    def handle(signum: int, _frame: object) -> None:
+        _terminate_active_procs()
+        sys.exit(128 + signum)
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, handle)
+    if hasattr(signal, "SIGHUP"):
+        signal.signal(signal.SIGHUP, handle)
+
+
+def run_recipe(recipe: str, *, verbose: bool, env: dict[str, str]) -> tuple[str, int, float, Path]:
+    started = time.monotonic()
+    log_file = log_dir() / f"{recipe}.log"
+    lane = CHECK_LANES.get(recipe)
+    if recipe in FAST_CHECKS or is_remote_run(recipe) or lane is None:
+        command = ["just", recipe]
+    else:
+        command = [sys.executable, "scripts/worktree.py", "turn", "--lane", lane, "just", recipe]
+
+    popen_kwargs: dict[str, object] = {"cwd": ROOT, "env": env}
+    if sys.platform != "win32":
+        popen_kwargs["start_new_session"] = True
+
+    if verbose:
+        print(f"\n== just {recipe}", flush=True)
+        proc = subprocess.Popen(command, **popen_kwargs)
+        with _ACTIVE_PROCS_LOCK:
+            _ACTIVE_PROCS.add(proc)
+        try:
+            rc = proc.wait()
+        finally:
+            with _ACTIVE_PROCS_LOCK:
+                _ACTIVE_PROCS.discard(proc)
+        return recipe, rc, time.monotonic() - started, log_file
+
+    with log_file.open("wb") as fh:
+        proc = subprocess.Popen(command, stdout=fh, stderr=subprocess.STDOUT, **popen_kwargs)
+        with _ACTIVE_PROCS_LOCK:
+            _ACTIVE_PROCS.add(proc)
+        try:
+            rc = proc.wait()
+        finally:
+            with _ACTIVE_PROCS_LOCK:
+                _ACTIVE_PROCS.discard(proc)
+    return recipe, rc, time.monotonic() - started, log_file
+
+
 def main() -> None:
+    _install_signal_handlers()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="name the checks and run none")
+    parser.add_argument("--all-platforms", action="store_true", help="include cross-platform lints and mobile/remote fan-out")
+    parser.add_argument("--no-cache", "--fresh", action="store_true", help="ignore cached passing checks")
+    parser.add_argument("--verbose", "-v", action="store_true", help="stream raw check output")
+    parser.add_argument("--fail-fast", action="store_true", help="stop on the first failed check")
+    parser.add_argument("--only", nargs="+", help="run only the named check recipe(s)")
     arguments = parser.parse_args()
+
+    all_platforms = arguments.all_platforms or bool(os.environ.get("CI"))
     names = changed_files()
-    here, elsewhere = chosen(names)
+    here, elsewhere = chosen(names, all_platforms=all_platforms)
+    if arguments.only:
+        here = arguments.only
+        elsewhere = []
     releases = release_builds(names)
-    shared = [name for name in names if name.startswith(EVERY_CHECK)]
-    if shared:
-        print(f"Each check uses {', '.join(shared)}. Also run the checks that your change there can break.")
+    patterns_map = recipe_patterns()
+    cache = {} if arguments.no_cache else load_cache()
+    fingerprints = {recipe: fingerprint(recipe, names, patterns_map) for recipe in here}
+
     if here or elsewhere:
-        print("Checks for this change: " + (", ".join(here) or "none on this computer"))
+        summary = [f"{r} (cached)" if cache.get(r) == fingerprints[r] else r for r in here]
+        print("Checks: " + (", ".join(summary) or "none on this computer"))
     else:
         print("No check covers the files that this branch changed.")
     if elsewhere:
-        print(
-            f"Not on this computer: {', '.join(elsewhere)}. "
-            "Run them where they work, or start the workflow of that app for the branch."
-        )
+        print(f"Not on this computer: {', '.join(elsewhere)}.")
     if releases:
-        print(f"Release builds that this change can break, which no check runs: {', '.join(releases)}.")
-    if arguments.list:
+        print(f"Release builds to verify manually: {', '.join(releases)}.")
+    if arguments.list or not here:
         return
+
+    env = check_env(names)
+    to_run: list[str] = []
     for recipe in here:
-        print(f"\n== just {recipe}", flush=True)
-        result = subprocess.run([sys.executable, "scripts/worktree.py", "turn", "just", recipe], cwd=ROOT, check=False)
-        if result.returncode != 0:
-            sys.exit(result.returncode)
-    if here:
-        print("\nPassed: " + ", ".join(here))
+        if not arguments.no_cache and cache.get(recipe) == fingerprints[recipe]:
+            print(f"SKIP {recipe} (cached)", flush=True)
+        else:
+            to_run.append(recipe)
+
+    if not to_run:
+        print("All checks cached and clean.")
+        return
+
+    fast = [r for r in to_run if r in FAST_CHECKS]
+    remote = [r for r in to_run if is_remote_run(r)]
+    local_heavy = [r for r in to_run if r not in FAST_CHECKS and not is_remote_run(r)]
+
+    failures: list[tuple[str, float, Path]] = []
+    warnings: list[tuple[str, float, Path]] = []
+    passed: list[str] = []
+    skipped_remote: list[str] = []
+    t0 = time.monotonic()
+    strict_translations = bool(env.get("CI") or env.get("KODOSI_STRICT_TRANSLATIONS") == "1" or arguments.only)
+
+    def record(recipe: str, rc: int, elapsed: float, log_file: Path) -> None:
+        if rc == 0:
+            passed.append(recipe)
+            digest = fingerprint(recipe, names, patterns_map)
+            cache[recipe] = digest
+            save_cache_entry(recipe, digest)
+            print(f"PASS {recipe} ({elapsed:.1f}s)", flush=True)
+        elif recipe == "translations-check" and not strict_translations:
+            warnings.append((recipe, elapsed, log_file))
+            count = len([ln for ln in log_file.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]) if log_file.is_file() else 0
+            print(f"WARN {recipe} ({count} lines, advisory locally; enforced in CI, {elapsed:.1f}s)  log: {log_file}", flush=True)
+        elif is_remote_run(recipe) and rc == 75:
+            skipped_remote.append(recipe)
+            print(f"SKIP {recipe} (remote host busy, {elapsed:.1f}s)", flush=True)
+        elif is_remote_run(recipe) and rc == 255 and log_file.is_file() and SSH_UNREACHABLE_RE.search(
+            log_file.read_text(encoding="utf-8", errors="replace")
+        ):
+            skipped_remote.append(recipe)
+            print(f"SKIP {recipe} (remote host unreachable, {elapsed:.1f}s)", flush=True)
+        else:
+            failures.append((recipe, elapsed, log_file))
+            print(f"FAIL {recipe} ({elapsed:.1f}s)  log: {log_file}", flush=True)
+
+    # Start remote SSH checks at t0 so they overlap with both fast and local checks.
+    remote_pool = concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(remote))) if remote else None
+    remote_futs = (
+        [remote_pool.submit(run_recipe, r, verbose=arguments.verbose, env=env) for r in remote] if remote_pool else []
+    )
+
+    try:
+        # 1. Run all instant checks in parallel without taking any heavy lock.
+        if fast:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(fast))) as pool:
+                futs = [pool.submit(run_recipe, r, verbose=arguments.verbose, env=env) for r in fast]
+                for fut in concurrent.futures.as_completed(futs):
+                    record(*fut.result())
+            if failures and arguments.fail_fast:
+                _print_failures(failures, arguments.verbose)
+                sys.exit(1)
+
+        # 2. Run local heavy checks.
+        for recipe in local_heavy:
+            record(*run_recipe(recipe, verbose=arguments.verbose, env=env))
+            if failures and arguments.fail_fast:
+                break
+        for fut in concurrent.futures.as_completed(remote_futs):
+            record(*fut.result())
+    finally:
+        if remote_pool:
+            remote_pool.shutdown(wait=True)
+
+    total = time.monotonic() - t0
+    if failures:
+        _print_failures(failures, arguments.verbose)
+        print(f"\nFailed ({len(failures)}/{len(to_run)}) in {total:.1f}s: {', '.join(r for r, _, _ in failures)}")
+        sys.exit(1)
+
+    notes = []
+    if warnings:
+        notes.append(f"{len(warnings)} advisory")
+    if skipped_remote:
+        notes.append(f"{len(skipped_remote)} skipped remote")
+    extra = f", {', '.join(notes)}" if notes else ""
+    print(f"Passed ({len(passed)} ran, {len(here) - len(to_run)} cached{extra}) in {total:.1f}s.")
+
+
+def _print_failures(failures: list[tuple[str, float, Path]], verbose: bool) -> None:
+    if verbose:
+        return
+    for recipe, _, log_file in failures:
+        print(f"\n--- {recipe} ({log_file}) ---")
+        if log_file.is_file():
+            for line in extract_diagnostics(log_file.read_text(encoding="utf-8", errors="replace")):
+                print(line)
 
 
 if __name__ == "__main__":

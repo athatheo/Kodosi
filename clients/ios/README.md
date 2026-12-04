@@ -16,14 +16,14 @@ just ios-build
 ```
 
 Then run the `KodosiMobile` scheme in Xcode. Debug builds target a
-[local backend](../../docs/DEVELOPMENT.md#run-the-backend) at `127.0.0.1:5180` with the
+[local backend](../../docs/DEVELOPMENT.md#local-backend--isolated-validation) at `127.0.0.1:5180` with the
 disposable Keycloak from `sign-in/keycloak.sh` at `localhost:8284` (override via
 `KODOSI__AUTH__ISSUER`). Note that the iOS Simulator can reach loopback addresses, while a
 physical device cannot.
 
 ## Checks and distribution
 
-`just ios-check` runs linters and unit tests on the `Kodosi iPhone 17 Pro` simulator (override with
+`just ios-check` runs linters and unit tests on the `Kodosi iPhone 17 Pro Check` simulator (override with
 `KODOSI_IOS_SIMULATOR`). `just ios-device-build` builds the Release app for devices, as a release
 does.
 

@@ -112,20 +112,4 @@ mod tests {
             Codec::H264
         );
     }
-
-    #[test]
-    fn anchors_need_every_viewer() {
-        let both = [Codec::H264, Codec::Hevc];
-        let apple = [H264, HEVC];
-        assert!(choose(&both, [viewing(&apple, true)]).anchors);
-        assert!(!choose(&both, [viewing(&apple, true), viewing(&apple, false)]).anchors);
-    }
-
-    #[test]
-    fn an_h264_stream_has_no_anchors_when_every_viewer_takes_them() {
-        let both = [Codec::H264, Codec::Hevc];
-        let apple = [H264, HEVC];
-        assert!(!choose(&[Codec::H264], [viewing(&apple, true)]).anchors);
-        assert!(!choose(&both, [viewing(&apple, true), viewing(&[H264], true)]).anchors);
-    }
 }

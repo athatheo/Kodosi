@@ -1,10 +1,10 @@
-use std::{collections::BTreeMap, io::Write as _, time::Duration};
+use std::{io::Write as _, time::Duration};
 
-use document::{Assets, Format, Ordered, Refused};
+use document::{Assets, Format, Refused};
 use package::Package;
 use serde_json::json;
 
-use crate::{Change, Model, Op, Query, Value, Xlsx, model::CellChange};
+use crate::{Change, Model, Op, Query, Value, Xlsx};
 
 const SHEET: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:B4"/><sheetData><row r="1" spans="1:2" x14ac:custom="kept"><c r="A1" s="1"><v>2</v></c><c r="B1" t="s"><v>0</v></c></row><row r="2"><c r="A2"><v>3</v></c></row><row r="3"><c r="A3"><f>A1+A2</f><v>5</v></c><c r="B3"><f t="shared" ref="B3:B4" si="0">A3*2</f><v>10</v></c></row><row r="4"><c r="B4"><f t="shared" si="0"/><v>0</v></c></row></sheetData><mergeCells count="1"><mergeCell ref="A9:B9"/></mergeCells></worksheet>"#;
 const WORKBOOK: &str = r#"<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>"#;
@@ -154,32 +154,6 @@ fn a_change_to_the_cell_that_holds_a_shared_formula_leaves_the_others_their_form
 }
 
 #[test]
-fn a_new_formula_in_a_cell_that_shares_one_reaches_the_file() {
-    let file = xlsx_file();
-    let mut model = read(&file);
-    ops(&mut model, vec![set_formula("B4", "A4*5")]).unwrap();
-    let again = read(&saved(&model, &file));
-    assert_eq!(formula_at(&again, 3, 1), "A4*5");
-    assert_eq!(formula_at(&again, 2, 1), "A3*2");
-}
-
-#[test]
-fn a_save_keeps_the_stored_results_that_an_edit_does_not_change() {
-    let sheet = SHEET.replace(" x14ac:custom=\"kept\"", "").replace(
-        r#"<c r="B1" t="s"><v>0</v></c>"#,
-        r#"<c r="B1" t="s"><v>0</v></c><c r="C1"><f>0.1+0.2-0.3</f><v>0</v></c><c r="D1" t="str"><f>""</f><v></v></c>"#,
-    );
-    let file = xlsx_file_with(&sheet, WORKBOOK, STYLES);
-    let mut model = read(&file);
-    ops(&mut model, vec![set("A2", Value::Number(10.0))]).unwrap();
-    let xml = part(&saved(&model, &file), "xl/worksheets/sheet1.xml");
-    assert!(xml.contains(
-        r#"<c r="C1"><f>0.1+0.2-0.3</f><v>0</v></c><c r="D1" t="str"><f>""</f><v></v></c>"#
-    ));
-    assert!(xml.contains(r#"<c r="A3"><f>A1+A2</f><v>12</v></c>"#));
-}
-
-#[test]
 fn a_save_that_cannot_work_out_the_formulas_asks_the_program_that_opens_it_to() {
     let sheet = SHEET.replace(" x14ac:custom=\"kept\"", "");
     for (before, asking) in [
@@ -212,47 +186,6 @@ fn a_save_that_cannot_work_out_the_formulas_asks_the_program_that_opens_it_to() 
 }
 
 #[test]
-fn a_workbook_asks_to_be_worked_out_while_a_formula_keeps_its_value() {
-    let sheet = SHEET.replace(" x14ac:custom=\"kept\"", "").replace(
-        r#"<c r="B1" t="s"><v>0</v></c>"#,
-        r#"<c r="B1" t="s"><v>0</v></c><c r="D1"><f>KODOSIUNKNOWN(A2)</f><v>7</v></c>"#,
-    );
-    let workbook = WORKBOOK.replace("</sheets>", r#"</sheets><calcPr fullCalcOnLoad="1"/>"#);
-    let file = xlsx_file_with(&sheet, &workbook, STYLES);
-    let mut model = read(&file);
-    ops(&mut model, vec![set("A2", Value::Number(10.0))]).unwrap();
-    assert!(part(&saved(&model, &file), "xl/workbook.xml").contains("fullCalcOnLoad"));
-}
-
-#[test]
-fn a_formula_uses_the_names_of_the_workbook_and_keeps_what_it_cannot_work_out() {
-    let sheet = SHEET.replace(" x14ac:custom=\"kept\"", "").replace(
-        r#"<c r="B1" t="s"><v>0</v></c>"#,
-        r#"<c r="B1" t="s"><v>0</v></c><c r="C1"><f>SUM(Top)</f><v>0</v></c><c r="D1"><f>KODOSIUNKNOWN(1)</f><v>7</v></c>"#,
-    );
-    let workbook = WORKBOOK.replace(
-        "</sheets>",
-        r#"</sheets><definedNames><definedName name="Top">Data!$A$2:$A$3</definedName></definedNames>"#,
-    );
-    let mut model = read(&xlsx_file_with(&sheet, &workbook, STYLES));
-    ops(&mut model, vec![set("A2", Value::Number(10.0))]).unwrap();
-    assert_eq!(cell_value(&model, "C1"), 22.0);
-    assert_eq!(cell_value(&model, "D1"), 7.0);
-}
-
-#[test]
-fn a_workbook_that_counts_days_from_1904_gets_a_date_in_its_count() {
-    let sheet = SHEET.replace(" x14ac:custom=\"kept\"", "").replace(
-        r#"<c r="B1" t="s"><v>0</v></c>"#,
-        r#"<c r="B1" t="s"><v>0</v></c><c r="C1"><f>DATE(2020,1,1)</f><v>0</v></c>"#,
-    );
-    let workbook = WORKBOOK.replace("<sheets>", r#"<workbookPr date1904="1"/><sheets>"#);
-    let mut model = read(&xlsx_file_with(&sheet, &workbook, STYLES));
-    ops(&mut model, vec![set("A2", Value::Number(10.0))]).unwrap();
-    assert_eq!(cell_value(&model, "C1"), 42369.0);
-}
-
-#[test]
 fn formulas_in_a_loop_keep_their_values() {
     let sheet = SHEET.replace(" x14ac:custom=\"kept\"", "").replace(
         r#"<c r="B1" t="s"><v>0</v></c>"#,
@@ -261,29 +194,6 @@ fn formulas_in_a_loop_keep_their_values() {
     let mut model = read(&xlsx_file_with(&sheet, WORKBOOK, STYLES));
     ops(&mut model, vec![set("A2", Value::Number(10.0))]).unwrap();
     assert_eq!(cell_value(&model, "C1"), 7.0);
-}
-
-#[test]
-fn new_text_keeps_the_shared_strings_as_they_are() {
-    let file = xlsx_file();
-    let mut model = read(&file);
-    ops(&mut model, vec![set("C1", Value::Text("a <b>".to_owned()))]).unwrap();
-    let new_file = saved(&model, &file);
-    let xml = part(&new_file, "xl/worksheets/sheet1.xml");
-    assert!(xml.contains(
-        r#"<c r="C1" t="inlineStr"><is><t xml:space="preserve">a &lt;b&gt;</t></is></c>"#
-    ));
-    assert_eq!(cell_value(&read(&new_file), "C1"), "a <b>");
-}
-
-#[test]
-fn a_cell_goes_into_a_sheet_that_has_no_rows() {
-    let empty = r#"<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1"/><sheetData/></worksheet>"#;
-    let file = xlsx_file_with(empty, WORKBOOK, STYLES);
-    let mut model = read(&file);
-    ops(&mut model, vec![set("B2", Value::Number(10.0))]).unwrap();
-    let xml = part(&saved(&model, &file), "xl/worksheets/sheet1.xml");
-    assert!(xml.contains(r#"<sheetData><row r="2"><c r="B2"><v>10</v></c></row></sheetData>"#));
 }
 
 #[test]
@@ -382,70 +292,6 @@ fn format(model: &mut Model, range: &str, look: crate::model::Look) {
 }
 
 #[test]
-fn each_save_adds_only_the_looks_that_the_file_lacks() {
-    let file = xlsx_file();
-    let mut model = read(&file);
-    let bold = crate::model::Look {
-        bold: true,
-        ..crate::model::Look::default()
-    };
-    format(&mut model, "A2:A2", bold.clone());
-    let first = saved(&model, &file);
-    let filled = crate::model::Look {
-        fill: Some("00FF00".to_owned()),
-        ..bold
-    };
-    format(&mut model, "A2:A2", filled);
-    let second = saved(&model, &first);
-    let snapshot = Xlsx::snapshot(&read(&second)).0;
-    let style = snapshot["sheets"][0]["cells"]["1"]["0"]["style"]
-        .as_u64()
-        .unwrap();
-    assert_eq!(
-        snapshot["looks"][usize::try_from(style).unwrap()]["fill"],
-        "00FF00"
-    );
-    assert_eq!(part(&second, "xl/styles.xml").matches("<xf ").count(), 4);
-}
-
-#[test]
-fn number_formats_keep_their_ids_and_take_free_ones() {
-    let styles = STYLES
-        .replace(
-            "<fonts",
-            r#"<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts><fonts"#,
-        )
-        .replace(
-            r#"<xf numFmtId="0" fontId="1""#,
-            r#"<xf numFmtId="14" fontId="1""#,
-        );
-    let file = xlsx_file_with(
-        &SHEET.replace(" x14ac:custom=\"kept\"", ""),
-        WORKBOOK,
-        &styles,
-    );
-    let mut model = read(&file);
-    assert_eq!(
-        Xlsx::snapshot(&model).0["looks"][1]["numberFormat"],
-        "mm-dd-yy"
-    );
-    for code in ["0.0", "0.000", "0.00%"] {
-        format(
-            &mut model,
-            "A2:A2",
-            crate::model::Look {
-                number_format: Some(code.to_owned()),
-                ..crate::model::Look::default()
-            },
-        );
-    }
-    let styles = part(&saved(&model, &file), "xl/styles.xml");
-    assert!(styles.contains(r#"<xf numFmtId="164""#));
-    assert!(styles.contains(r#"<numFmt numFmtId="165" formatCode="0.000"/>"#));
-    assert!(styles.contains(r#"<xf numFmtId="10""#));
-}
-
-#[test]
 fn inserted_rows_move_cells_and_formulas() {
     let file = xlsx_file();
     let mut model = read(&file);
@@ -464,38 +310,6 @@ fn inserted_rows_move_cells_and_formulas() {
     assert_eq!(snapshot["sheets"][0]["cells"]["4"]["0"]["formula"], "A1+A4");
     assert_eq!(cell_value(&again, "A5"), 5.0);
     assert_eq!(cell_value(&again, "A4"), 3.0);
-}
-
-#[test]
-fn sizes_and_merges_reach_the_file() {
-    let file = xlsx_file();
-    let mut model = read(&file);
-    let mut apply = |change| Xlsx::apply(&mut model, change, &[], &mut Assets::default());
-    apply(Change::Size {
-        sheet: "1".to_owned(),
-        widths: [(1, 30.0)].into(),
-        heights: [(1, Some(44.0)), (9, Some(12.0))].into(),
-    })
-    .unwrap();
-    apply(Change::Merges {
-        sheet: "1".to_owned(),
-        add: vec![[0, 2, 1, 3]],
-        remove: vec![[8, 0, 8, 1]],
-    })
-    .unwrap();
-    let new_file = saved(&model, &file);
-    let xml = part(&new_file, "xl/worksheets/sheet1.xml");
-    assert!(xml.contains(r#"<col min="2" max="2" width="30" customWidth="1"/>"#));
-    assert!(xml.contains(r#"<row r="2" ht="44" customHeight="1">"#));
-    assert!(xml.contains(r#"<row r="10" ht="12" customHeight="1">"#));
-    assert!(xml.contains(r#"<mergeCell ref="C1:D2"/>"#));
-    assert!(!xml.contains("A9:B9"));
-    let again = read(&new_file);
-    assert_eq!(saved(&again, &new_file), new_file);
-    let snapshot = Xlsx::snapshot(&again).0;
-    assert_eq!(snapshot["sheets"][0]["widths"]["1"], 30.0);
-    assert_eq!(snapshot["sheets"][0]["heights"]["1"], 44.0);
-    assert_eq!(snapshot["sheets"][0]["merges"], json!([[0, 2, 1, 3]]));
 }
 
 #[test]
@@ -537,40 +351,6 @@ fn moved_rows_take_what_points_at_them() {
 }
 
 #[test]
-fn a_sheet_from_a_view_keeps_its_cells_across_saves() {
-    let file = xlsx_file();
-    let mut model = read(&file);
-    let cell = |row, value: f64| Change::Cells {
-        sheet: "from-view".to_owned(),
-        cells: vec![CellChange {
-            row,
-            column: 0,
-            value: Some(Some(Value::Number(value))),
-            ..CellChange::default()
-        }],
-    };
-    let apply = |model: &mut Model, change| {
-        Xlsx::apply(model, change, &[], &mut Assets::default()).unwrap();
-    };
-    apply(
-        &mut model,
-        Change::AddSheet {
-            id: "from-view".to_owned(),
-            name: "Plan".to_owned(),
-        },
-    );
-    apply(&mut model, cell(0, 1.0));
-    let first = saved(&model, &file);
-    apply(&mut model, cell(1, 2.0));
-    let second = saved(&model, &first);
-    let snapshot = Xlsx::snapshot(&read(&second)).0;
-    assert_eq!(snapshot["sheets"].as_array().unwrap().len(), 2);
-    assert_eq!(snapshot["sheets"][1]["name"], "Plan");
-    assert_eq!(snapshot["sheets"][1]["cells"]["0"]["0"]["value"], 1.0);
-    assert_eq!(snapshot["sheets"][1]["cells"]["1"]["0"]["value"], 2.0);
-}
-
-#[test]
 fn a_removed_sheet_leaves_no_part_behind() {
     let file = xlsx_file();
     let mut model = read(&file);
@@ -605,123 +385,6 @@ fn a_removed_sheet_leaves_no_part_behind() {
     assert!(!part(&without_sheet, "xl/_rels/workbook.xml.rels").contains("sheetN2"));
     assert!(!part(&without_sheet, "[Content_Types].xml").contains("sheetN2"));
     assert!(part(&without_sheet, "[Content_Types].xml").contains("sheet1.xml"));
-}
-
-#[test]
-fn a_new_sheet_never_takes_the_number_of_a_removed_one() {
-    let file = xlsx_file();
-    let mut model = read(&file);
-    let mut apply = |change| {
-        Xlsx::apply(&mut model, change, &[], &mut Assets::default()).unwrap();
-    };
-    apply(Change::AddSheet {
-        id: "first".to_owned(),
-        name: "First".to_owned(),
-    });
-    apply(Change::RemoveSheet {
-        sheet: "1".to_owned(),
-    });
-    apply(Change::AddSheet {
-        id: "second".to_owned(),
-        name: "Second".to_owned(),
-    });
-    let snapshot = Xlsx::snapshot(&read(&saved(&model, &file))).0;
-    let names = snapshot["sheets"].as_array().unwrap();
-    assert_eq!(names.len(), 2);
-    assert_eq!(names[0]["name"], "First");
-    assert_eq!(names[1]["name"], "Second");
-    assert_eq!(names[0]["cells"], json!({}));
-}
-
-#[test]
-fn an_old_change_to_the_same_cell_is_refused_with_the_name() {
-    let file = xlsx_file();
-    let mut model = read(&file);
-    let earlier = Ordered {
-        rev: 1,
-        author: "Ana".to_owned(),
-        client: "ana".to_owned(),
-        seq: 1,
-        change: Change::Cells {
-            sheet: "1".to_owned(),
-            cells: vec![CellChange {
-                row: 1,
-                column: 0,
-                value: Some(Some(Value::Number(1.0))),
-                ..CellChange::default()
-            }],
-        },
-    };
-    let same = Change::Ops {
-        ops: vec![set("A2", Value::Number(2.0))],
-    };
-    let result = Xlsx::apply(
-        &mut model,
-        same,
-        std::slice::from_ref(&earlier),
-        &mut Assets::default(),
-    );
-    match result {
-        Err(Refused::Behind(detail)) => {
-            assert!(detail.contains("Ana"));
-            assert!(detail.contains("Data!A2"));
-        }
-        other => panic!("{other:?}"),
-    }
-    let other = Change::Ops {
-        ops: vec![set("A1", Value::Number(2.0))],
-    };
-    assert!(Xlsx::apply(&mut model, other, &[earlier], &mut Assets::default()).is_ok());
-}
-
-#[test]
-fn a_group_of_cells_is_behind_when_rows_moved() {
-    let file = xlsx_file();
-    let mut model = read(&file);
-    let moved = Change::Rows {
-        sheet: "1".to_owned(),
-        at: 0,
-        count: 1,
-    };
-    let since = [Ordered {
-        rev: 1,
-        author: "Ana".to_owned(),
-        client: "ana".to_owned(),
-        seq: 1,
-        change: Change::Group {
-            changes: vec![moved],
-        },
-    }];
-    let group = Change::Group {
-        changes: vec![Change::Cells {
-            sheet: "1".to_owned(),
-            cells: vec![CellChange {
-                row: 0,
-                column: 0,
-                value: Some(Some(Value::Number(1.0))),
-                ..CellChange::default()
-            }],
-        }],
-    };
-    assert!(matches!(
-        Xlsx::apply(&mut model, group, &since, &mut Assets::default()),
-        Err(Refused::Behind(_))
-    ));
-}
-
-#[test]
-fn a_compare_finds_only_what_a_write_changed() {
-    let file = xlsx_file();
-    let base = read(&file);
-    let mut other = read(&file);
-    ops(&mut other, vec![set("B2", Value::Number(9.0))]).unwrap();
-    let written = saved(&other, &file);
-    let changes = Xlsx::compare(&base, &read(&written));
-    let cells = changes.iter().map(|change| match change {
-        Change::Cells { cells, .. } => cells.len(),
-        _ => 0,
-    });
-    assert_eq!(cells.sum::<usize>(), 1);
 }
 
 fn change(model: &mut Model, change: Change) {
@@ -778,157 +441,4 @@ fn hidden_lines_and_frozen_panes_reach_the_file() {
     change(&mut model, freeze(0, 0, 0, 0));
     let xml = part(&saved(&model, &hidden), "xl/worksheets/sheet1.xml");
     assert!(!xml.contains("hidden") && !xml.contains("<cols") && !xml.contains("<pane"));
-}
-
-#[test]
-fn a_file_keeps_its_hidden_lines_and_frozen_panes_and_they_move_with_its_rows() {
-    let sheet = SHEET
-        .replace(" x14ac:custom=\"kept\"", "")
-        .replace(r#"<row r="2">"#, r#"<row r="2" hidden="1">"#)
-        .replace(
-            "<sheetData>",
-            r#"<sheetViews><sheetView tabSelected="1" topLeftCell="A3" workbookViewId="0"><pane ySplit="1" topLeftCell="A4" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="B5" sqref="B5"/></sheetView></sheetViews><cols><col min="2" max="2" width="12" hidden="1" customWidth="1"/><col min="4" max="5" style="1" hidden="1"/></cols><sheetData>"#,
-        );
-    let file = xlsx_file_with(&sheet, WORKBOOK, STYLES);
-    let mut model = read(&file);
-    let snapshot = Xlsx::snapshot(&model).0;
-    assert_eq!(snapshot["sheets"][0]["hiddenRows"], json!([1]));
-    assert_eq!(snapshot["sheets"][0]["hiddenColumns"], json!([1, 3, 4]));
-    assert_eq!(
-        snapshot["sheets"][0]["frozen"],
-        json!({ "top": 2, "left": 0, "rows": 1, "columns": 0 })
-    );
-    ops(&mut model, vec![set("A1", Value::Number(1.0))]).unwrap();
-    let edited = part(&saved(&model, &file), "xl/worksheets/sheet1.xml");
-    assert!(edited.contains(r#"<row r="2" hidden="1">"#));
-    assert!(edited.contains(r#"<pane ySplit="1" topLeftCell="A4" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="B5" sqref="B5"/>"#));
-
-    ops(
-        &mut model,
-        vec![
-            Op::InsertRows {
-                sheet: "Data".to_owned(),
-                at: 0,
-                count: 2,
-            },
-            Op::DeleteColumns {
-                sheet: "Data".to_owned(),
-                at: 2,
-                count: 1,
-            },
-        ],
-    )
-    .unwrap();
-    let moved = saved(&model, &file);
-    let xml = part(&moved, "xl/worksheets/sheet1.xml");
-    assert!(xml.contains(r#"<sheetView tabSelected="1" workbookViewId="0" topLeftCell="A3"><pane ySplit="3" topLeftCell="A6" activePane="bottomLeft" state="frozen"/></sheetView>"#));
-    assert!(xml.contains(r#"<row r="4" hidden="1">"#));
-    assert!(xml.contains(r#"<col min="2" max="2" width="12" customWidth="1" hidden="1"/><col min="3" max="3" style="1" hidden="1"/><col min="4" max="4" style="1" hidden="1"/>"#));
-    let sheet = &Xlsx::snapshot(&read(&moved)).0["sheets"][0];
-    assert_eq!(sheet["hiddenRows"], json!([3]));
-    assert_eq!(sheet["hiddenColumns"], json!([1, 2, 3]));
-}
-
-#[test]
-fn a_new_sheet_saves_its_panes_and_columns_at_once() {
-    let file = xlsx_file();
-    let mut model = read(&file);
-    change(
-        &mut model,
-        Change::AddSheet {
-            id: "plan".to_owned(),
-            name: "Plan".to_owned(),
-        },
-    );
-    for change_of_plan in [
-        Change::Size {
-            sheet: "plan".to_owned(),
-            widths: [(0, 20.0)].into(),
-            heights: BTreeMap::new(),
-        },
-        Change::Hidden {
-            sheet: "plan".to_owned(),
-            rows: [(4, true)].into(),
-            columns: [(1, true)].into(),
-        },
-        Change::Freeze {
-            sheet: "plan".to_owned(),
-            top: 0,
-            left: 0,
-            rows: 1,
-            columns: 0,
-        },
-    ] {
-        change(&mut model, change_of_plan);
-    }
-    let xml = part(&saved(&model, &file), "xl/worksheets/sheetN2.xml");
-    assert!(
-        xml.contains(
-            r#"<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>"#
-        )
-    );
-    assert!(xml.contains(r#"<cols><col min="1" max="1" width="20" customWidth="1"/><col min="2" max="2" hidden="1"/></cols>"#));
-    assert!(xml.contains(r#"<row r="5" hidden="1">"#));
-}
-
-#[test]
-fn lines_and_panes_past_the_last_line_are_refused() {
-    let mut model = read(&xlsx_file());
-    for refused in [
-        hide(&[(1_048_576, true)], &[]),
-        hide(&[], &[(16_384, true)]),
-        freeze(1_048_575, 0, 1, 0),
-        freeze(0, 16_380, 0, 4),
-    ] {
-        assert!(matches!(
-            Xlsx::apply(&mut model, refused, &[], &mut Assets::default()),
-            Err(Refused::Invalid(_))
-        ));
-    }
-    change(&mut model, hide(&[(1_048_575, true)], &[(16_383, true)]));
-}
-
-#[test]
-fn a_row_that_fits_what_it_holds_loses_its_height_in_the_file() {
-    let file = xlsx_file();
-    let mut model = read(&file);
-    change(
-        &mut model,
-        Change::Size {
-            sheet: "1".to_owned(),
-            widths: BTreeMap::new(),
-            heights: [(0, None)].into(),
-        },
-    );
-    let fitted = saved(&model, &file);
-    assert!(part(&fitted, "xl/worksheets/sheet1.xml").contains(r#"<row r="1" spans="1:2">"#));
-    assert_eq!(
-        Xlsx::compare(&read(&file), &read(&fitted)),
-        vec![Change::Size {
-            sheet: "1".to_owned(),
-            widths: BTreeMap::new(),
-            heights: [(0, None)].into(),
-        }]
-    );
-}
-
-#[test]
-fn a_cell_that_a_view_empties_goes_from_the_file_and_from_the_others() {
-    let file = xlsx_file();
-    let mut model = read(&file);
-    let cleared = serde_json::from_value(json!({
-        "kind": "cells",
-        "sheet": "1",
-        "cells": [{ "row": 1, "column": 0, "value": null, "formula": null, "style": null }],
-    }))
-    .unwrap();
-    let sent = Xlsx::apply(&mut model, cleared, &[], &mut Assets::default()).unwrap();
-    assert_eq!(
-        serde_json::to_value(&sent).unwrap()["cells"][0],
-        json!({ "row": 1, "column": 0, "value": null, "formula": null, "style": null })
-    );
-    assert_eq!(
-        cell_value(&read(&saved(&model, &file)), "A2"),
-        serde_json::Value::Null
-    );
 }

@@ -159,13 +159,6 @@ impl ScreenHost {
     }
 }
 
-#[cfg(all(test, unix))]
-impl ScreenHost {
-    pub(crate) fn found(&self, available: bool) {
-        self.0.found(available.then_some(Sharing::Display));
-    }
-}
-
 impl Shared {
     fn found(&self, sharing: Option<Sharing>) -> bool {
         self.virtual_screen

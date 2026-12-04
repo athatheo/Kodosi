@@ -50,7 +50,6 @@ fn truth(value: Option<&str>) -> bool {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[expect(clippy::struct_excessive_bools, reason = "each is one mark of a run")]
 pub(crate) struct RunLook {
     pub bold: bool,
     pub italic: bool,
@@ -250,10 +249,6 @@ pub(crate) fn empty_paragraph() -> Result<Node, text::Failed> {
     Node::new(schema(), kind, None, Fragment::default(), Vec::new())
 }
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "each call builds its attributes here"
-)]
 fn node(name: &str, attrs: Value, content: Vec<Node>) -> Result<Node, text::Failed> {
     let kind = schema().node_id(name).unwrap_or_default();
     Node::new(

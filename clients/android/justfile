@@ -14,6 +14,7 @@ export ANDROID_NDK_HOME := env('ANDROID_NDK_HOME', android_home + "/ndk/" + ndk_
 export JAVA_HOME := env('JAVA_HOME', if os() == "macos" { `brew --prefix openjdk@21 2>/dev/null | sed 's#$#/libexec/openjdk.jdk/Contents/Home#'` } else { root + "/.tools/java" })
 export GRADLE_USER_HOME := env('GRADLE_USER_HOME', main_checkout + "/clients/android/.tools/gradle")
 export PATH := cargo_ndk + "/bin:" + env('PATH')
+export SCCACHE_ALLOW_INCREMENTAL := env('SCCACHE_ALLOW_INCREMENTAL', '1')
 
 [private]
 default: build
@@ -29,14 +30,16 @@ cargo-ndk-check:
 
 # Build the viewer runtime for Android as a shared library in app/build/runtime/<profile>.
 runtime-build profile="dev": cargo-ndk-check
-    cd "{{ root }}/runtime" && CARGO_INCREMENTAL=0 {{ if profile == "dist" { 'CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=~"' } else if profile == "dev" { "" } else { error("Use the dev or the dist profile.") } }} \
+    @python3 "{{ root }}/scripts/worktree.py" seed-target runtime aarch64-linux-android
+    cd "{{ root }}/runtime" && {{ if profile == "dist" { 'CARGO_INCREMENTAL=0 CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=~"' } else if profile == "dev" { "" } else { error("Use the dev or the dist profile.") } }} \
         cargo ndk --target arm64-v8a --platform {{ min_sdk }} \
         --output-dir "{{ justfile_directory() }}/app/build/runtime/{{ if profile == "dist" { "release" } else { profile } }}" \
         {{ runtime_rustc }} --profile {{ profile }} -- -C link-arg=-Wl,-soname,libkodosi_ffi_c.so
 
 # Lint the viewer runtime for Android.
 rust-lint: cargo-ndk-check
-    cd "{{ root }}/runtime" && CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 \
+    @python3 "{{ root }}/scripts/worktree.py" seed-target runtime aarch64-linux-android
+    cd "{{ root }}/runtime" && CARGO_BUILD_WARNINGS=deny \
         cargo ndk --target arm64-v8a --platform {{ min_sdk }} \
         clippy --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings
 
@@ -45,11 +48,11 @@ build: runtime-build views-build notices-build talk-models-build
     ./gradlew --quiet assembleDebug
 
 # Build the release APK (signed if signing env vars are set).
-release-build: (runtime-build "dist") views-build notices-build talk-models-build
+release-build: (runtime-build "dist") views-build (notices-build "dist") talk-models-build
     ./gradlew --quiet assembleRelease
 
 # Build the release Android App Bundle (signed if signing env vars are set).
-bundle-build: (runtime-build "dist") views-build notices-build talk-models-build
+bundle-build: (runtime-build "dist") views-build (notices-build "dist") talk-models-build
     ./gradlew --quiet bundleRelease
 
 [private]
@@ -65,12 +68,21 @@ talk-models-build:
     python3 "{{ root }}/scripts/fetch-talk-models.py" \
         --output-dir "{{ justfile_directory() }}/app/build/talk-models/talk" >/dev/null
 
-# Collect the licenses of the viewer runtime's dependencies.
-notices-build:
+# Collect the licenses of the viewer runtime's dependencies (stamped for dev; always fresh for dist).
+notices-build profile="dev":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="{{ justfile_directory() }}/app/build/rust-notices"
+    stamp="$out/.cargo-lock.sha256"
+    key=$(shasum -a 256 "{{ root }}/runtime/Cargo.lock" "{{ root }}/runtime/Cargo.toml" "{{ root }}"/runtime/crates/*/Cargo.toml "{{ root }}/clients/qt/scripts/release/generate-rust-license-inventory.py" | awk '{print $1}' | paste -sd: -)
+    if [[ "{{ profile }}" != "dist" && -f "$stamp" && "$(<"$stamp")" == "$key" ]]; then
+        exit 0
+    fi
     python3 "{{ root }}/clients/qt/scripts/release/generate-rust-license-inventory.py" \
         --manifest "{{ root }}/runtime/Cargo.toml" --target aarch64-linux-android \
         --no-default-features --features kodosi-ffi-c/talk \
-        --output-dir "{{ justfile_directory() }}/app/build/rust-notices"
+        --output-dir "$out"
+    printf '%s\n' "$key" > "$stamp"
 
 # Install and launch the Debug app on the connected adb device or emulator.
 run: build
@@ -97,6 +109,19 @@ device-test-build: build
 device-test: device-test-build
     ./gradlew --quiet connectedDebugAndroidTest
 
-# Lint and test the app, build it, then check its icons.
-check: build lint test
+# Format (or check in CI), test, and build the app in a single Gradle invocation, then check its icons.
+# Set KODOSI_ANDROID_LINT=1 to include lintDebug locally (always on in CI).
+check: runtime-build views-build notices-build talk-models-build
+    #!/usr/bin/env bash
+    set -euo pipefail
     python3 scripts/generate-icons.py --check
+    if [[ -n "${CI:-}" ]]; then
+        tasks=(ktlintCheck testDebugUnitTest lintDebug assembleDebug)
+    else
+        tasks=(ktlintFormat testDebugUnitTest)
+        if [[ "${KODOSI_ANDROID_LINT:-0}" == "1" ]]; then
+            tasks+=(lintDebug)
+        fi
+        tasks+=(assembleDebug)
+    fi
+    ./gradlew --quiet --continue "${tasks[@]}"

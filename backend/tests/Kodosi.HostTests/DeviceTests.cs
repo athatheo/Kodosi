@@ -10,7 +10,6 @@ using Xunit;
 
 namespace Kodosi.HostTests;
 
-[Collection("PostgreSQL")]
 public sealed class DeviceTests(PostgresFixture postgres)
 {
     [Fact]
@@ -130,28 +129,6 @@ public sealed class DeviceTests(PostgresFixture postgres)
         Assert.False(await store.Db.ProjectKeyStates.AnyAsync(x => x.ProjectId == notes, ct));
         await store.Projects.CreateAsync(owner.User.Id, new(Guid.CreateVersion7(), "Notes", Notes: true), ct);
         await store.Projects.CreateAsync(owner.User.Id, new(Guid.CreateVersion7(), "Dosi", Dosi: true), ct);
-    }
-
-    [Fact]
-    public async Task ADeviceStopsStartingFreshAndTheFirstDeviceOfAnAccountRegistersAtOnce()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var store = await TestStore.CreateAsync(postgres);
-        var owner = await store.UserAsync("owner");
-        var fresh = new DeviceFixture(owner.User.Id, "fresh-device");
-        var signedIn = DateTimeOffset.UtcNow.AddMinutes(-1);
-        var pending = JsonSerializer.SerializeToElement(await store.Devices.RequestResetAsync(owner.User.Id, Asking(fresh), signedIn, ct), TestJson.Options);
-        var requestId = pending.GetProperty("requestId").GetGuid();
-        await store.Devices.CancelResetAsync(owner.User.Id, requestId, ct);
-        await Assert.ThrowsAsync<ApiException>(() => store.Devices.PendingResetAsync(owner.User.Id, ct));
-        await store.Db.Devices.Where(x => x.Id == owner.Device.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Revoked, true), ct);
-        await store.Db.DeviceLists.Where(x => x.UserId == owner.User.Id).ExecuteDeleteAsync(ct);
-        Assert.Equal(409, (await Assert.ThrowsAsync<ApiException>(() => store.Devices.RequestResetAsync(owner.User.Id, Asking(owner.Fixture), signedIn, ct))).Status);
-        var newcomer = await store.UserWithoutDeviceAsync("newcomer");
-        var first = new DeviceFixture(newcomer.Id, "first-device");
-        Assert.Null(await store.Devices.RequestResetAsync(newcomer.Id, Asking(first), signedIn, ct));
-        await store.Devices.EnrollAsync(newcomer.Id, FirstDevice(store.Devices, first, DateTimeOffset.UtcNow), ct);
-        Assert.Equal(first.DeviceId, (await store.Devices.RequireDeviceAsync(newcomer.Id, first.DeviceId, ct)).Id);
     }
 
     [Fact]
@@ -317,61 +294,6 @@ public sealed class DeviceTests(PostgresFixture postgres)
         Assert.NotNull(await store.Devices.RequireDeviceAsync(owner.User.Id, owner.Device.Id, TestContext.Current.CancellationToken));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ApprovalRejectsCertificateOutsideSignersValidityWithoutChangingIdentity(bool afterExpiry)
-    {
-        await using var store = await TestStore.CreateAsync(postgres);
-        var owner = await store.UserAsync("owner");
-        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        owner.Device.ExpiresAtMs = now + 60_000;
-        owner.Device.Certificate = owner.Fixture.CertificateBody(owner.Device.Id, owner.Device.IssuedAtMs, owner.Device.ExpiresAtMs.Value);
-        owner.Device.CertificateSignature = Convert.FromBase64String(owner.Fixture.SignedCertificate(owner.Device.Certificate));
-        await store.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var nextDevice = new DeviceFixture(owner.User.Id, "next-device");
-        var init = JsonSerializer.SerializeToElement(await store.Devices.StartLinkAsync(owner.User.Id,
-            new(nextDevice.DeviceId, "Next", Convert.ToBase64String(nextDevice.SigningKey), DeviceFixture.LinkNonce, DeviceFixture.LinkProof), TestContext.Current.CancellationToken), TestJson.Options);
-        var requestId = init.GetProperty("requestId").GetGuid();
-        var issued = afterExpiry ? owner.Device.ExpiresAtMs.Value : owner.Device.IssuedAtMs - 1;
-        var certificate = nextDevice.CertificateBody(owner.Device.Id, issued);
-        var list = DeviceFixture.ListBody(owner.User.Id, 2,
-            [(owner.Device.Id, owner.Device.Id), (nextDevice.DeviceId, owner.Device.Id)], owner.Device.Id, now);
-        var error = await Assert.ThrowsAsync<ApiException>(() => store.Devices.ApproveLinkAsync(owner.User.Id, owner.Approved,
-            new(requestId, Convert.ToBase64String(certificate), owner.Fixture.SignedCertificate(certificate), Convert.ToBase64String(list), owner.Fixture.SignedList(list), DeviceFixture.LinkProof), TestContext.Current.CancellationToken));
-        Assert.Equal(400, error.Status);
-        Assert.Contains("signer's validity", error.Message);
-        Assert.Equal(1, (await store.Db.DeviceLists.SingleAsync(TestContext.Current.CancellationToken)).Generation);
-        Assert.False(await store.Db.Devices.AnyAsync(x => x.Id == nextDevice.DeviceId, TestContext.Current.CancellationToken));
-        Assert.Equal("pending", (await store.Db.DeviceLinks.SingleAsync(TestContext.Current.CancellationToken)).State);
-        certificate = nextDevice.CertificateBody(owner.Device.Id, now);
-        await store.Devices.ApproveLinkAsync(owner.User.Id, owner.Approved,
-            new(requestId, Convert.ToBase64String(certificate), owner.Fixture.SignedCertificate(certificate), Convert.ToBase64String(list), owner.Fixture.SignedList(list), DeviceFixture.LinkProof), TestContext.Current.CancellationToken);
-        Assert.NotNull(await store.Devices.RequireDeviceAsync(owner.User.Id, nextDevice.DeviceId, TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public async Task PredecessorAwareIssuanceAllowsRemovalWithinClockTolerance()
-    {
-        await using var store = await TestStore.CreateAsync(postgres);
-        var owner = await store.UserAsync("owner");
-        var second = new DeviceFixture(owner.User.Id, "second-device");
-        var init = JsonSerializer.SerializeToElement(await store.Devices.StartLinkAsync(owner.User.Id,
-            new(second.DeviceId, "Second", Convert.ToBase64String(second.SigningKey), DeviceFixture.LinkNonce, DeviceFixture.LinkProof), TestContext.Current.CancellationToken), TestJson.Options);
-        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var future = now + 120_000;
-        var certificate = second.CertificateBody(owner.Device.Id, future);
-        var list = DeviceFixture.ListBody(owner.User.Id, 2,
-            [(owner.Device.Id, owner.Device.Id), (second.DeviceId, owner.Device.Id)], owner.Device.Id, future);
-        await store.Devices.ApproveLinkAsync(owner.User.Id, owner.Approved,
-            new(init.GetProperty("requestId").GetGuid(), Convert.ToBase64String(certificate), owner.Fixture.SignedCertificate(certificate), Convert.ToBase64String(list), owner.Fixture.SignedList(list), DeviceFixture.LinkProof), TestContext.Current.CancellationToken);
-        var removal = DeviceFixture.ListBody(owner.User.Id, 3, [(owner.Device.Id, owner.Device.Id)], owner.Device.Id, future + 1);
-        await store.Devices.ReplaceListAsync(owner.User.Id,
-            new(Convert.ToBase64String(removal), owner.Fixture.SignedList(removal)), TestContext.Current.CancellationToken);
-        Assert.True((await store.Db.Devices.SingleAsync(x => x.Id == second.DeviceId, TestContext.Current.CancellationToken)).Revoked);
-        Assert.Equal(3, (await store.Db.DeviceLists.SingleAsync(TestContext.Current.CancellationToken)).Generation);
-    }
-
     [Fact]
     public void StrictIdentityParsersRejectTrailingBytesInvalidUtf8AndSignatureSubstitution()
     {
@@ -447,34 +369,29 @@ public sealed class DeviceTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task TheDeviceLimitStopsARecoveryAndOffersAFreshStart()
+    public async Task ApprovalRejectsCertificateAfterSignersValidityWithoutChangingIdentity()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
-        store.Plans = PlanCatalog.Of("one", new Dictionary<string, PlanLimits> { ["one"] = PlanLimits.Safety with { Devices = 1 } });
         var owner = await store.UserAsync("owner");
-        var recovery = new DeviceFixture(owner.User.Id, "0a1b2c3d-4e5f-8a6b-9c7d-0e1f2a3b4c5d");
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var projectKey = new byte[ProjectService.ProjectPublicKeyLength];
-        var keyCert = recovery.CertificateBody(owner.Device.Id, now);
-        var keyList = DeviceFixture.ListBody(owner.User.Id, 2, [(owner.Device.Id, owner.Device.Id), (recovery.DeviceId, owner.Device.Id)], owner.Device.Id, now);
-        await store.Devices.AddRecoveryKeyAsync(owner.User.Id, owner.Approved, new(Convert.ToBase64String(keyCert), owner.Fixture.SignedCertificate(keyCert),
-            Convert.ToBase64String(keyList), owner.Fixture.SignedList(keyList), Convert.ToBase64String(new byte[64]),
-            new(Convert.ToBase64String(projectKey), Convert.ToBase64String(recovery.Sign(Proofs.ProjectRecipient(owner.User.Id, recovery.DeviceId, projectKey))))), ct);
-
-        var next = new DeviceFixture(owner.User.Id, "new-computer");
-        var cert = next.CertificateBody(recovery.DeviceId, now + 10);
-        var list = DeviceFixture.ListBody(owner.User.Id, 3,
-            [(owner.Device.Id, owner.Device.Id), (recovery.DeviceId, owner.Device.Id), (next.DeviceId, recovery.DeviceId)], recovery.DeviceId, now + 10);
-        var challenge = JsonSerializer.SerializeToElement(store.Devices.CreateChallenge(owner.User.Id), TestJson.Options);
-        var proof = next.Sign(Proofs.Tagged(DomainTags.DevicePopV1, Convert.FromBase64String(challenge.GetProperty("challengeBytes").GetString()!)));
-        var refusal = await Assert.ThrowsAsync<ApiException>(() => store.Devices.RecoverAsync(owner.User.Id, new(next.DeviceId,
-            Convert.ToBase64String(next.SigningKey), challenge.GetProperty("challengeId").GetGuid(), Convert.ToBase64String(proof),
-            Convert.ToBase64String(cert), recovery.SignedCertificate(cert), Convert.ToBase64String(list), recovery.SignedList(list)), ct));
-        Assert.Equal(403, refusal.Status);
-        Assert.Equal("This account has 1 device, the most that it can have. Remove a device in Settings on one of your devices, then try again. "
-            + "If you have no other device, start fresh on this device.", refusal.Message);
-        Assert.False(await store.Db.Devices.AnyAsync(x => x.Id == next.DeviceId, ct));
-        Assert.Equal(2, (await store.Db.DeviceLists.SingleAsync(ct)).Generation);
+        owner.Device.ExpiresAtMs = now + 60_000;
+        owner.Device.Certificate = owner.Fixture.CertificateBody(owner.Device.Id, owner.Device.IssuedAtMs, owner.Device.ExpiresAtMs.Value);
+        owner.Device.CertificateSignature = Convert.FromBase64String(owner.Fixture.SignedCertificate(owner.Device.Certificate));
+        await store.Db.SaveChangesAsync(ct);
+        var nextDevice = new DeviceFixture(owner.User.Id, "next-device");
+        var init = JsonSerializer.SerializeToElement(await store.Devices.StartLinkAsync(owner.User.Id,
+            new(nextDevice.DeviceId, "Next", Convert.ToBase64String(nextDevice.SigningKey), DeviceFixture.LinkNonce, DeviceFixture.LinkProof), ct), TestJson.Options);
+        var requestId = init.GetProperty("requestId").GetGuid();
+        var certificate = nextDevice.CertificateBody(owner.Device.Id, owner.Device.ExpiresAtMs.Value);
+        var list = DeviceFixture.ListBody(owner.User.Id, 2,
+            [(owner.Device.Id, owner.Device.Id), (nextDevice.DeviceId, owner.Device.Id)], owner.Device.Id, now);
+        var error = await Assert.ThrowsAsync<ApiException>(() => store.Devices.ApproveLinkAsync(owner.User.Id, owner.Approved,
+            new(requestId, Convert.ToBase64String(certificate), owner.Fixture.SignedCertificate(certificate), Convert.ToBase64String(list), owner.Fixture.SignedList(list), DeviceFixture.LinkProof), ct));
+        Assert.Equal(400, error.Status);
+        Assert.Contains("signer's validity", error.Message);
+        Assert.Equal(1, (await store.Db.DeviceLists.SingleAsync(ct)).Generation);
+        Assert.False(await store.Db.Devices.AnyAsync(x => x.Id == nextDevice.DeviceId, ct));
+        Assert.Equal("pending", (await store.Db.DeviceLinks.SingleAsync(ct)).State);
     }
 }

@@ -146,18 +146,10 @@ pub(super) fn prepare_private_parent(parent: &Path) -> io::Result<()> {
     Ok(())
 }
 
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "matches the Unix version, which sets permissions"
-)]
 pub(super) const fn restrict_file(_file: &File) -> io::Result<()> {
     Ok(())
 }
 
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "matches the Unix version, which flushes the folder"
-)]
 pub(super) const fn sync_dir(_path: &Path) -> io::Result<()> {
     Ok(())
 }
@@ -268,10 +260,6 @@ pub(super) fn open_beneath(parent: &File, name: &str, directory: bool) -> io::Re
     Ok(File::from(unsafe { OwnedHandle::from_raw_handle(handle) }))
 }
 
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "the Unix form refuses the folders of other computers, and both forms share one signature"
-)]
 pub(super) fn path_from_file_url(host: &str, path: &str) -> Option<PathBuf> {
     let bytes = path.as_bytes();
     let path = path.replace('/', "\\");

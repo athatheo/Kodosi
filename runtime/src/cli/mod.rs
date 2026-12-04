@@ -564,10 +564,6 @@ enum ProviderAction {
     },
 }
 
-#[expect(
-    clippy::future_not_send,
-    reason = "CLI execution keeps the Ghostty mirror on the main thread"
-)]
 pub async fn run_with(invocation: Vec<OsString>) -> u8 {
     let (result, json_output) = if let Some(internal) = Internal::of(&invocation) {
         (internal.run().await, false)
@@ -822,10 +818,6 @@ fn agy_session_start(in_kodosi: bool) -> String {
     .to_string()
 }
 
-#[expect(
-    clippy::future_not_send,
-    reason = "session attach runs the Ghostty mirror on the main thread"
-)]
 async fn dispatch(args: Arguments) -> Result<u8> {
     if let Action::Acp {
         model,
@@ -1059,7 +1051,6 @@ async fn command(
     })
 }
 
-#[expect(clippy::too_many_arguments, reason = "the choices of one new session")]
 async fn start_command(
     request: &str,
     client: &mut local_host::Client,
@@ -1753,10 +1744,6 @@ async fn run_host(config: Config, json_output: bool) -> Result<()> {
     result
 }
 
-#[expect(
-    clippy::future_not_send,
-    reason = "the CLI mirror remains on its main thread"
-)]
 async fn attach_with_demand(
     root: &Path,
     session: Uuid,

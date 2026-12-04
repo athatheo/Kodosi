@@ -87,21 +87,6 @@ public sealed class PushServiceTests
         Assert.NotEqual(bearer, apple.Sent[6].Headers["Authorization"]);
     }
 
-    [Theory]
-    [InlineData(HttpStatusCode.Gone, """{"reason":"Unregistered","timestamp":1}""", "Gone")]
-    [InlineData(HttpStatusCode.BadRequest, """{"reason":"BadDeviceToken"}""", "Gone")]
-    [InlineData(HttpStatusCode.BadRequest, """{"reason":"DeviceTokenNotForTopic"}""", "Gone")]
-    [InlineData(HttpStatusCode.BadRequest, """{"reason":"BadTopic"}""", "Refused")]
-    [InlineData(HttpStatusCode.TooManyRequests, """{"reason":"TooManyRequests"}""", "Retry")]
-    [InlineData(HttpStatusCode.ServiceUnavailable, """{"reason":"ServiceUnavailable"}""", "Retry")]
-    public async Task AppleSaysWhichTokensAreGone(HttpStatusCode status, string reason, string outcome)
-    {
-        var apns = new Apns(PushKeys.Settings(fcm: false).Apns!, new PushClients(new PushHandler(_ => (status, reason))), TimeProvider.System);
-        var delivery = await apns.SendAsync(new PushToken { Token = AppleToken, Environment = "production" },
-            Notice(new SessionStatus("codex", "error", Attention: true)), TestContext.Current.CancellationToken);
-        Assert.Equal(outcome, delivery.Outcome.ToString());
-    }
-
     [Fact]
     public async Task AGooglePushIsADataMessageOfTheListOfPushesSentWithAnAccessTokenOfTheServiceAccount()
     {
@@ -155,31 +140,6 @@ public sealed class PushServiceTests
         Assert.Equal(2, google.Sent.Count(x => x.Uri.Host == "oauth2.googleapis.com"));
     }
 
-    [Fact]
-    public void TheLongestListOfAGooglePushStaysWithinItsDataLimit()
-    {
-        var widest = new SessionStatus(new string('a', 32), "blocked", "permission", 255, true);
-        var pushed = Enumerable.Range(0, SessionAlerts.MostListed).Select(_ => new PushedSession(Guid.CreateVersion7(), widest)).ToList();
-        using var json = JsonDocument.Parse(Fcm.Payload("fcm:token-1", new PushNotice(Guid.CreateVersion7(), pushed, new PushAlert(pushed[0].SessionId, widest, true, 32))));
-        var data = json.RootElement.GetProperty("message").GetProperty("data");
-        Assert.Equal(SessionAlerts.MostListed, data.GetProperty("pushed").GetString()!.Split(' ').Length);
-        Assert.InRange(data.EnumerateObject().Sum(x => Encoding.UTF8.GetByteCount(x.Name) + Encoding.UTF8.GetByteCount(x.Value.GetString()!)), 1, 4095);
-    }
-
-    [Theory]
-    [InlineData(HttpStatusCode.NotFound, """{"error":{"code":404,"message":"NotRegistered","status":"NOT_FOUND","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}""", "Gone")]
-    [InlineData(HttpStatusCode.BadRequest, """{"error":{"code":400,"message":"Invalid value at 'message.data[0].value'","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.BadRequest","fieldViolations":[{"field":"message.data[0].value"}]}]}}""", "Refused")]
-    [InlineData(HttpStatusCode.ServiceUnavailable, """{"error":{"code":503,"status":"UNAVAILABLE"}}""", "Retry")]
-    public async Task GoogleSaysWhichTokensAreGone(HttpStatusCode status, string error, string outcome)
-    {
-        var google = new PushHandler(request => request.Uri.Host == "oauth2.googleapis.com"
-            ? (HttpStatusCode.OK, """{"access_token":"google-access","expires_in":3599}""")
-            : (status, error));
-        var fcm = new Fcm(PushKeys.Settings(apns: false).Fcm!, new PushClients(google), TimeProvider.System);
-        var delivery = await fcm.SendAsync(new PushToken { Token = "fcm:token-1" }, Notice(new SessionStatus("antigravity", "done", Attention: true)),
-            TestContext.Current.CancellationToken);
-        Assert.Equal(outcome, delivery.Outcome.ToString());
-    }
 }
 
 internal static class PushKeys

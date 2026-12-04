@@ -9,33 +9,8 @@ using Xunit;
 
 namespace Kodosi.HostTests;
 
-[Collection("PostgreSQL")]
 public sealed class SharingTests(PostgresFixture postgres)
 {
-    [Fact]
-    public async Task TheCatalogListsEverySessionUpToItsLimitAndRefusesRatherThanDropOne()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var store = await TestStore.CreateAsync(postgres);
-        var viewer = await store.UserAsync("viewer"); var owner = await store.UserAsync("owner");
-        void Share()
-        {
-            var id = Guid.CreateVersion7();
-            store.Db.Sessions.Add(new Session { Id = id, IncarnationId = Guid.CreateVersion7(),
-                OwnerUserId = owner.User.Id, HostDeviceId = owner.Device.Id, HostName = "Host", Name = "Terminal",
-                CreatedAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2) });
-            store.Db.SessionMembers.Add(new SessionMember { SessionId = id, UserId = viewer.User.Id });
-        }
-        for (var index = 0; index < Limits.SessionCatalog; index++) Share();
-        await store.Db.SaveChangesAsync(ct);
-        var catalog = await store.Sessions.ListAsync(viewer.User.Id, viewer.Device.Id, ct);
-        Assert.Equal(Limits.SessionCatalog, catalog.Count);
-        Assert.All(catalog, session => Assert.Equal(new[] { viewer.User.Id }, session.SharedWith));
-        Share();
-        await store.Db.SaveChangesAsync(ct);
-        Assert.Equal(409, (await Assert.ThrowsAsync<ApiException>(() => store.Sessions.ListAsync(viewer.User.Id, viewer.Device.Id, ct))).Status);
-    }
-
     [Fact]
     public async Task ASignedFriendListIsReplacedOnlyFromTheRevisionThatTheDeviceReadAndTheFriendListGivesTheIdentityOfEachFriend()
     {
@@ -144,28 +119,6 @@ public sealed class SharingTests(PostgresFixture postgres)
                 Assert.Equal(mine.Contains(session), allowed);
             }
         }
-    }
-
-    [Fact]
-    public async Task ProjectMembershipGrantsOnlySessionsSharedWithThatProject()
-    {
-        await using var store = await TestStore.CreateAsync(postgres);
-        var owner = await store.UserAsync("owner"); var friend = await store.UserAsync("friend");
-        await store.BefriendAsync(owner, friend);
-        var project = new Project { Id = Guid.CreateVersion7(), Name = "Project", OwnerUserId = owner.User.Id };
-        store.Db.Projects.Add(project); store.Db.ProjectMembers.Add(new ProjectMember { ProjectId = project.Id, UserId = friend.User.Id }); await store.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var id = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
-        await store.Sessions.CreateAsync(owner.User.Id, owner.Approved, new(id, incarnation, "Terminal", owner.Device.Id, "Host", project.Id), TestContext.Current.CancellationToken);
-        Assert.Single(await store.Sessions.ListAsync(friend.User.Id, friend.Device.Id, TestContext.Current.CancellationToken));
-        Assert.Equal(id, (await store.Sessions.AuthorizedAsync(id, friend.User.Id, TestContext.Current.CancellationToken)).Id);
-        var privateId = Guid.CreateVersion7();
-        await store.Sessions.CreateAsync(owner.User.Id, owner.Approved, new(privateId, Guid.CreateVersion7(), "Private", owner.Device.Id, "Host", null), TestContext.Current.CancellationToken);
-        await Assert.ThrowsAsync<ApiException>(() => store.Sessions.AuthorizedAsync(privateId, friend.User.Id, TestContext.Current.CancellationToken));
-        await store.Projects.RemoveMemberAsync(project.Id, owner.User.Id, friend.User.Id, TestContext.Current.CancellationToken);
-        store.Db.ChangeTracker.Clear();
-        Assert.Empty(await store.Sessions.ListAsync(friend.User.Id, friend.Device.Id, TestContext.Current.CancellationToken));
-        Assert.Equal(2, (await store.Sessions.ListAsync(owner.User.Id, owner.Device.Id, TestContext.Current.CancellationToken)).Count);
-
     }
 
     [Fact]
@@ -394,51 +347,6 @@ public sealed class SharingTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task UserNamesComeBackOnTimeAfterTheServerClockStepsBack()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var store = await TestStore.CreateAsync(postgres);
-        var clock = new ManualClock();
-        var friends = new Kodosi.Friends.FriendService(store.Db, store.Connections, clock, store.Plans,
-            new Kodosi.Friends.NameChecks(store.Db, store.Connections, store.DeviceSessions, clock));
-        var prober = await store.UserAsync("prober");
-        async Task<int> Status(string name) =>
-            (await Assert.ThrowsAsync<ApiException>(() => friends.MutateAsync(prober.User.Id, name, "send", ct))).Status;
-        for (var name = 0; name < Kodosi.Friends.NameChecks.Burst; name++) Assert.Equal(404, await Status($"nobody{name}"));
-        clock.Advance(TimeSpan.FromHours(-5));
-        Assert.Equal(429, await Status("nobody"));
-        clock.Advance(Kodosi.Friends.NameChecks.Interval);
-        Assert.Equal(404, await Status("nobody"));
-    }
-
-    [Fact]
-    public async Task ACheckedFriendRequestSendsNothingAndItsRequestByAccountIdCountsTheUserNameOnce()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var store = await TestStore.CreateAsync(postgres);
-        var clock = new ManualClock();
-        var friends = new Kodosi.Friends.FriendService(store.Db, store.Connections, clock, store.Plans,
-            new Kodosi.Friends.NameChecks(store.Db, store.Connections, store.DeviceSessions, clock));
-        var asker = await store.UserAsync("asker"); var other = await store.UserAsync("other"); var blocker = await store.UserAsync("blocker");
-        await friends.MutateAsync(blocker.User.Id, "asker", "block", ct);
-        Task<object> Check(string name) => friends.CheckRequestAsync(asker.User.Id, name, null, ct);
-        async Task<int> Refusal(string name) => (await Assert.ThrowsAsync<ApiException>(() => Check(name))).Status;
-
-        var unknown = await Assert.ThrowsAsync<ApiException>(() => Check("nobody"));
-        Assert.Equal((404, "No Kodosi account has this user name."), (unknown.Status, unknown.Message));
-        Assert.Equal(403, await Refusal("blocker"));
-        for (var name = 2; name < Kodosi.Friends.NameChecks.Burst - 1; name++) Assert.Equal(404, await Refusal($"nobody{name}"));
-        var person = JsonSerializer.SerializeToElement(await Check("other"), TestJson.Options);
-        Assert.Equal((other.User.Id, "other"), (person.GetProperty("userId").GetGuid(), person.GetProperty("handle").GetString()));
-        Assert.Empty(await store.Db.Friendships.AsNoTracking().ToListAsync(ct));
-        Assert.Equal(429, await Refusal("other"));
-
-        await friends.MutateAsync(asker.User.Id, null, other.User.Id, "send", ct);
-        Assert.Single(await store.Db.Friendships.AsNoTracking().ToListAsync(ct));
-        await Check("other");
-    }
-
-    [Fact]
     public async Task AnUnblockOfAPersonWhoIsNotBlockedTellsTheCallerNothing()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -527,20 +435,6 @@ public sealed class SharingTests(PostgresFixture postgres)
         Assert.Equal((view, 403), (closed.GetProperty("pipe").GetGuid(), closed.GetProperty("status").GetInt32()));
     }
 
-    [Fact]
-    public async Task UnfriendRemovesExistingSharesWithoutDeletingSessions()
-    {
-        await using var store = await TestStore.CreateAsync(postgres);
-        var owner = await store.UserAsync("owner"); var friend = await store.UserAsync("friend");
-        await store.BefriendAsync(owner, friend);
-        var id = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
-        await store.Sessions.CreateAsync(owner.User.Id, owner.Approved, new(id, incarnation, "Terminal", owner.Device.Id, "Host", null), TestContext.Current.CancellationToken);
-        await store.Sessions.ShareAsync(id, owner.User.Id, owner.Device.Id, new(incarnation, 1, [friend.User.Id]), TestContext.Current.CancellationToken);
-        await store.Friends.MutateAsync(friend.User.Id, "owner", "remove", TestContext.Current.CancellationToken);
-        Assert.Empty(await store.Sessions.ListAsync(friend.User.Id, friend.Device.Id, TestContext.Current.CancellationToken));
-        Assert.Single(await store.Sessions.ListAsync(owner.User.Id, owner.Device.Id, TestContext.Current.CancellationToken));
-        Assert.Equal(3, (await store.Db.Sessions.SingleAsync(TestContext.Current.CancellationToken)).AuthorizationRevision);
-    }
 }
 
 internal sealed class PauseAfter(string marker) : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor

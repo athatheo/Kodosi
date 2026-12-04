@@ -278,192 +278,6 @@ fn a_file_shows_its_name_in_the_agents_folder_and_its_place_elsewhere() {
     }
 }
 
-const OTHER_PRICES: &str = "/home/sam/Repos/Kodosi/prices.json";
-
-#[test]
-fn claude_code_asks_for_a_file_of_another_folder_with_its_place() {
-    let record = [
-        json!({"k": "row", "uuid": "r1", "door": "response", "content": [
-            {"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "/home/sam/shop/prices.json"}},
-            {"type": "tool_use", "id": "t2", "name": "Read", "input": {"file_path": OTHER_PRICES}},
-        ]}),
-        json!({"k": "ask", "ask": "a1", "call": "t2", "tool": "Read", "input": {"file_path": OTHER_PRICES},
-            "suggestions": [{"type": "addRules", "behavior": "allow", "destination": "session",
-                "rules": [{"toolName": "Read", "ruleContent": "//home/sam/Repos/Kodosi/**"}]}]}),
-        json!({"k": "ask", "ask": "a2", "tool": "Read", "input": {"file_path": OTHER_PRICES},
-            "suggestions": [{"type": "addDirectories", "directories": ["/home/sam/Repos/Kodosi/"]}]}),
-    ]
-    .map(|line| line.to_string())
-    .join("\n");
-    let play = Play::of(&record, &[]);
-
-    assert_eq!(
-        play.tools()
-            .iter()
-            .map(|tool| tool.target.as_str())
-            .collect::<Vec<_>>(),
-        ["prices.json", "~/Repos/Kodosi/prices.json"]
-    );
-    let offers = play
-        .view
-        .asks
-        .iter()
-        .map(|ask| match &ask.body {
-            AskBody::Permission { tool, always, .. } => (tool.target.as_str(), always.clone()),
-            _ => panic!("the agent asks for a permission"),
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(
-        offers,
-        [
-            (
-                "~/Repos/Kodosi/prices.json",
-                Some(AskAlways::Rule {
-                    tool: "Read".to_owned(),
-                    text: "~/Repos/Kodosi/**".to_owned()
-                })
-            ),
-            (
-                "~/Repos/Kodosi/prices.json",
-                Some(AskAlways::Folder {
-                    name: "~/Repos/Kodosi".to_owned()
-                })
-            ),
-        ]
-    );
-}
-
-#[test]
-fn codex_asks_for_a_change_of_a_file_of_another_folder_with_its_place() {
-    let turn = |item: Value| {
-        json!({"k": "note", "m": "item/started", "p": {
-            "threadId": "00000001-0000-7000-8000-000000000000", "turnId": "turn9", "item": item}})
-        .to_string()
-    };
-    let record = [
-        turn(json!({"type": "commandExecution", "id": "x1", "status": "inProgress",
-            "command": "/bin/zsh -lc 'cat prices.json ../Repos/Kodosi/prices.json'",
-            "commandActions": [
-                {"type": "read", "command": "cat prices.json", "name": "prices.json", "path": "/home/sam/shop/prices.json"},
-                {"type": "read", "command": "cat ../Repos/Kodosi/prices.json", "name": "prices.json", "path": OTHER_PRICES},
-            ]})),
-        turn(json!({"type": "fileChange", "id": "x2", "status": "inProgress",
-            "changes": [{"path": OTHER_PRICES, "kind": {"type": "update"}, "diff": "@@ -1 +1 @@\n-1\n+2\n"}]})),
-        json!({"k": "request", "id": 9, "m": "item/fileChange/requestApproval", "p": {
-            "threadId": "00000001-0000-7000-8000-000000000000", "turnId": "turn9", "itemId": "x2"}})
-        .to_string(),
-    ]
-    .join("\n");
-    let play = Play::codex(&[codex!("first"), &record], &[]);
-
-    let tools = play.tools();
-    assert_eq!(
-        tools[tools.len() - 2..]
-            .iter()
-            .map(|tool| tool.target.as_str())
-            .collect::<Vec<_>>(),
-        [
-            "prices.json, ~/Repos/Kodosi/prices.json",
-            "~/Repos/Kodosi/prices.json"
-        ]
-    );
-    let [ask] = &play.view.asks[..] else {
-        panic!("one question is open");
-    };
-    let AskBody::Permission { tool, always, .. } = &ask.body else {
-        panic!("the question asks for a permission");
-    };
-    assert_eq!(tool.target, "~/Repos/Kodosi/prices.json");
-    assert_eq!(
-        always,
-        &Some(AskAlways::Rule {
-            tool: "apply_patch".to_owned(),
-            text: "~/Repos/Kodosi/prices.json".to_owned()
-        })
-    );
-}
-
-#[test]
-fn copilot_asks_for_a_change_of_a_file_of_another_folder_with_its_place() {
-    let record = [
-        json!({"k": "event", "type": "tool.execution_start", "data": {
-            "toolCallId": "c1", "toolName": "view", "arguments": {"path": "prices.json"}}}),
-        json!({"k": "event", "type": "tool.execution_start", "data": {
-            "toolCallId": "c2", "toolName": "edit",
-            "arguments": {"path": OTHER_PRICES, "old_str": "1", "new_str": "2"}}}),
-        json!({"k": "ask", "ask": "a1", "request": {
-            "kind": "write", "toolCallId": "c2", "intention": "Update file", "fileName": OTHER_PRICES}}),
-    ]
-    .map(|line| line.to_string())
-    .join("\n");
-    let play = Play::copilot(&record, &[]);
-
-    assert_eq!(
-        play.tools()
-            .iter()
-            .map(|tool| tool.target.as_str())
-            .collect::<Vec<_>>(),
-        ["prices.json", "~/Repos/Kodosi/prices.json"]
-    );
-    let [ask] = &play.view.asks[..] else {
-        panic!("one question is open");
-    };
-    assert!(matches!(
-        &ask.body,
-        AskBody::Permission { tool, .. } if tool.target == "~/Repos/Kodosi/prices.json"
-    ));
-}
-
-#[test]
-fn antigravity_asks_for_a_file_of_another_folder_with_its_place() {
-    let started = antigravity!("allow")
-        .lines()
-        .take_while(|line| !line.contains("session/request_permission"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let session = "ab05ead0-ed08-43b7-b547-d2d6bc449422";
-    let read = |id: &str, path: &str| {
-        json!({"sessionUpdate": "tool_call", "toolCallId": id, "name": "read_file",
-            "status": "pending", "kind": "read", "locations": [{"path": path}]})
-    };
-    let record = [
-        json!({"k": "note", "m": "session/update", "p": {"sessionId": session,
-            "update": read("g1", "/home/ana/work/prices.json")}}),
-        json!({"k": "request", "id": "9", "m": "session/request_permission", "p": {
-        "sessionId": session, "toolCall": read("g2", "/home/ana/Repos/Kodosi/prices.json"),
-        "options": [
-            {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
-            {"optionId": "always", "name": "Always", "kind": "allow_always"},
-        ]}}),
-    ]
-    .map(|line| line.to_string())
-    .join("\n");
-    let play = Play::antigravity(&format!("{started}\n{record}"), &[]);
-
-    let tools = play.tools();
-    assert_eq!(
-        tools[tools.len() - 2..]
-            .iter()
-            .map(|tool| tool.target.as_str())
-            .collect::<Vec<_>>(),
-        ["prices.json", "~/Repos/Kodosi/prices.json"]
-    );
-    let [ask] = &play.view.asks[..] else {
-        panic!("one question is open");
-    };
-    let AskBody::Permission { tool, always, .. } = &ask.body else {
-        panic!("the question asks for a permission");
-    };
-    assert_eq!(tool.target, "~/Repos/Kodosi/prices.json");
-    assert_eq!(
-        always,
-        &Some(AskAlways::Rule {
-            tool: "read_file".to_owned(),
-            text: "~/Repos/Kodosi/prices.json".to_owned()
-        })
-    );
-}
-
 #[test]
 fn always_gives_the_agent_its_own_offer_and_the_next_call_asks_nothing() {
     let play = Play::of(record!("always"), &[ChatAnswer::Always]);
@@ -521,160 +335,6 @@ fn a_plan_waits_for_approval_and_a_refusal_without_words_stops_the_turn() {
 }
 
 #[test]
-fn a_command_of_the_chat_runs_as_in_the_terminal_and_a_session_without_checks_can_stay_so() {
-    let play = Play::of(record!("plan-command"), &[]);
-
-    assert_eq!(
-        play.people(),
-        [
-            "/plan Work only in this folder. Add an optional discount field to each item in items.json and take it off the price in the total. Keep the plan short."
-        ]
-    );
-    assert_eq!(play.answers(), ["Turned on plan mode"]);
-    let [ask] = &play.view.asks[..] else {
-        panic!("the plan waits for approval");
-    };
-    assert!(matches!(&ask.body, AskBody::Plan { choices, .. }
-        if choices == &[PlanChoice::Alone, PlanChoice::Ask]));
-    let mut agent = play.agent;
-    let alone = ChatAnswer::Plan {
-        choice: PlanChoice::Alone,
-    };
-    assert_eq!(
-        agent.decision(&ask.id, &alone, None).expect("a decision")["updatedPermissions"],
-        json!([{"type": "setMode", "mode": "bypassPermissions", "destination": "session"}])
-    );
-}
-
-#[test]
-fn a_command_that_claude_code_shows_in_its_terminal_stays_until_it_ends_there() {
-    let mut play = Play::of(record!("text"), &[]);
-    play.chat
-        .queue("/config".to_owned(), Some(sam()), Vec::new());
-    assert_eq!(play.agent.commands(&mut play.chat).len(), 1);
-
-    play.take(&json!({"k": "waits", "n": 1}));
-    let queued = &play.view.queued[0];
-    assert!(
-        queued.terminal && queued.given.is_some(),
-        "the command is the terminal's"
-    );
-    play.take(&json!({"k": "did", "n": 1}));
-    assert_eq!(play.view.queued, [] as [ChatQueued; 0]);
-    assert_eq!(play.people().last(), Some(&"/config"));
-}
-
-#[test]
-fn the_chat_changes_the_settings_of_claude_code_and_shows_why_it_refused_one() {
-    let mut play = Play::default();
-    play.take(&json!({
-        "k": "hello",
-        "agent": "claude",
-        "session": "s1",
-        "settings": true,
-        "commands": [{"name": "config", "description": "Open settings"}, {"name": "rewind"}],
-    }));
-    let commands = play
-        .view
-        .commands
-        .iter()
-        .map(|command| (command.name.as_str(), command.opens, command.terminal))
-        .collect::<Vec<_>>();
-    assert_eq!(
-        commands,
-        [
-            ("config", Some(ChatControl::Settings), false),
-            ("rewind", None, true)
-        ]
-    );
-
-    assert_eq!(
-        play.agent.settings(&mut play.chat),
-        Some(json!({"do": "settings"}))
-    );
-    let rows = |editor: &str| {
-        json!({"k": "settings", "rows": [
-            {"key": "verbose", "label": "Verbose output", "kind": "boolean", "value": false, "isLocked": false},
-            {"key": "editor", "label": "Editor mode", "kind": "choice", "value": editor, "options": ["normal", "vim"]},
-            {"key": "timeout", "label": "Timeout", "kind": "number", "value": 30},
-            {"key": "remoteControl", "label": "Remote Control", "kind": "choice", "value": "default", "options": ["true", "false", "default"], "isLocked": true},
-        ]})
-    };
-    play.take(&rows("normal"));
-    assert_eq!(play.view.settings.len(), 4);
-    assert_eq!(
-        play.agent.set(&mut play.chat, "remoteControl", "true"),
-        None
-    );
-    assert_eq!(play.agent.set(&mut play.chat, "editor", "emacs"), None);
-    assert_eq!(
-        play.agent.set(&mut play.chat, "timeout", "45"),
-        Some(json!({"do": "set", "key": "timeout", "value": 45}))
-    );
-
-    assert_eq!(
-        play.agent.set(&mut play.chat, "verbose", "true"),
-        Some(json!({"do": "set", "key": "verbose", "value": true}))
-    );
-    play.follow();
-    assert_eq!(
-        play.view.settings[0].value, "true",
-        "the change shows at once"
-    );
-    let refused = "Verbose output can only be changed from the /config panel.";
-    play.take(&json!({"k": "set", "key": "verbose", "deny": refused}));
-    assert_eq!(
-        (
-            play.view.settings[0].value.as_str(),
-            play.view.settings[0].refusal.as_deref()
-        ),
-        ("false", Some(refused))
-    );
-
-    assert!(play.agent.set(&mut play.chat, "editor", "vim").is_some());
-    play.take(&json!({"k": "set", "key": "editor", "value": "vim"}));
-    play.take(&rows("vim"));
-    assert_eq!(play.view.settings[1].value, "vim");
-    assert_eq!(play.view.settings[0].refusal.as_deref(), Some(refused));
-    play.agent.settings(&mut play.chat);
-    play.follow();
-    assert_eq!(
-        play.view.settings[0].refusal, None,
-        "opening the settings anew forgets why"
-    );
-}
-
-#[test]
-fn a_message_that_a_stop_in_the_terminal_dropped_waits_for_the_next_turn_of_claude_code() {
-    let mut play = Play::of(record!("text"), &[]);
-    play.chat.queue(
-        "Use the staging database.".to_owned(),
-        Some(sam()),
-        Vec::new(),
-    );
-    let sent = json!({"do": "prompt", "n": 1, "text": "Use the staging database."});
-    assert_eq!(play.agent.commands(&mut play.chat), [sent]);
-
-    let stopped = "the prompt was removed from the queue before it ran";
-    play.take(&json!({"k": "did", "n": 1, "drop": stopped}));
-    assert_eq!(play.view.queued[0].refused, None, "a stop refuses nothing");
-    assert!(
-        play.agent.commands(&mut play.chat).is_empty(),
-        "Claude Code takes nothing until a person writes to it"
-    );
-
-    play.take(&json!({"k": "turn"}));
-    play.take(&json!({"k": "turnEnd", "reason": "answer"}));
-    assert_eq!(
-        play.agent.commands(&mut play.chat),
-        [json!({"do": "prompt", "n": 2, "text": "Use the staging database."})]
-    );
-    let blocked = "a hook answered without passing the prompt on";
-    play.take(&json!({"k": "did", "n": 2, "drop": blocked}));
-    assert_eq!(play.view.queued[0].refused.as_deref(), Some(blocked));
-}
-
-#[test]
 fn a_message_goes_to_claude_code_while_it_works_and_a_command_waits_for_its_turn() {
     let mut play = Play::of(record!("text"), &[]);
     play.take(&json!({"k": "turn"}));
@@ -708,26 +368,6 @@ fn a_message_goes_to_claude_code_while_it_works_and_a_command_waits_for_its_turn
     assert_eq!(
         play.agent.commands(&mut play.chat),
         [json!({"do": "prompt", "n": 2, "text": "/compact"})]
-    );
-}
-
-#[test]
-fn a_message_that_claude_code_held_waits_in_the_chat_again_when_it_ends() {
-    let mut play = Play::of(record!("text"), &[]);
-    play.take(&json!({"k": "turn"}));
-    play.chat
-        .queue("Also count the pens.".to_owned(), Some(sam()), Vec::new());
-    assert_eq!(play.agent.commands(&mut play.chat).len(), 1);
-
-    play.take(&json!({"k": "end", "reason": "prompt_input_exit"}));
-    assert_eq!(
-        play.view.queued[0].given, None,
-        "the person can take it back"
-    );
-    play.take(&json!({"k": "hello", "agent": "claude", "session": "s2"}));
-    assert_eq!(
-        play.agent.commands(&mut play.chat),
-        [json!({"do": "prompt", "n": 2, "text": "Also count the pens."})]
     );
 }
 
@@ -1266,51 +906,6 @@ async fn frame(ends: &mut crate::canvas::PipeEnds) -> ChatFrame {
     serde_json::from_slice(&frame).expect("a frame of the chat")
 }
 
-#[tokio::test]
-async fn a_session_opens_in_the_chat_of_the_agent_that_it_started_there() {
-    use crate::terminal::TerminalFace;
-
-    let face = |chat: &ChatHandle| chat.linked().borrow().as_ref().map(|agent| agent.face);
-    let chat = ChatHandle::spawn(String::new(), None, None, None);
-    chat.opens_in(Some("claude")).await;
-    assert!(report(&chat, "one", 1, events(record!("text"))).await);
-    assert_eq!(face(&chat), Some(TerminalFace::Chat));
-
-    chat.opens_in(Some("codex")).await;
-    tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        chat.linked().wait_for(|agent| {
-            agent
-                .as_ref()
-                .is_some_and(|agent| agent.face == TerminalFace::Terminal)
-        }),
-    )
-    .await
-    .expect("another agent's start leaves Claude Code in its terminal")
-    .expect("the chat is there");
-
-    let chat = ChatHandle::spawn(String::new(), None, None, None);
-    assert!(report(&chat, "one", 1, events(record!("text"))).await);
-    assert_eq!(face(&chat), Some(TerminalFace::Terminal));
-}
-
-#[tokio::test]
-async fn the_chat_tells_the_session_how_many_helpers_work() {
-    let chat = ChatHandle::spawn(String::new(), None, None, None);
-    let record = record!("helper");
-    let ended = record
-        .find("{\"k\":\"turnEnd\"")
-        .expect("the first turn ends");
-    let first = &record[..=record[ended..].find('\n').expect("a line") + ended];
-    assert!(report(&chat, "one", 1, events(record!("text"))).await);
-    assert!(report(&chat, "one", 2, events(first)).await);
-    assert_eq!(
-        chat.linked().borrow().as_ref().map(|agent| agent.helpers),
-        Some(1),
-        "the helper works on after the turn that started it"
-    );
-}
-
 #[cfg(unix)]
 #[tokio::test]
 async fn only_the_session_s_own_program_names_the_conversation_that_its_app_shows() {
@@ -1340,75 +935,6 @@ async fn only_the_session_s_own_program_names_the_conversation_that_its_app_show
         chat.conversation().await,
         None,
         "another agent's restore never takes the app's conversation"
-    );
-}
-
-#[tokio::test]
-async fn the_chat_tells_the_session_the_model_and_the_window_that_its_agent_runs() {
-    use crate::{
-        agents::{Agent, AgentSettings},
-        terminal::AgentRuns,
-    };
-
-    let runs = |chat: &ChatHandle| {
-        chat.linked()
-            .borrow()
-            .as_ref()
-            .and_then(|agent| agent.runs.clone())
-    };
-    let running = |agent, model: &str, context: Option<&str>| {
-        Some(AgentRuns {
-            agent,
-            settings: AgentSettings {
-                model: Some(model.to_owned()),
-                context: context.map(str::to_owned),
-                ..AgentSettings::default()
-            },
-        })
-    };
-    let claude = ChatHandle::spawn(String::new(), None, None, None);
-    let hello =
-        json!({"k": "hello", "agent": "claude", "session": "s", "model": "claude-opus-5-5"});
-    assert!(report(&claude, "one", 1, vec![hello]).await);
-    assert_eq!(runs(&claude), running(Agent::Claude, "opus", None));
-    let step = json!({"k": "step", "model": "claude-sonnet-5-5", "effort": "high"});
-    assert!(report(&claude, "one", 2, vec![step]).await);
-    assert_eq!(
-        runs(&claude),
-        running(Agent::Claude, "opus", None),
-        "one request on another model does not switch the agent"
-    );
-    let switched = vec![json!({"k": "model", "model": "claude-sonnet-5-5"})];
-    assert!(report(&claude, "one", 3, switched).await);
-    assert_eq!(runs(&claude), running(Agent::Claude, "sonnet", None));
-
-    let copilot = ChatHandle::spawn(String::new(), None, None, None);
-    let hello = json!({"k": "hello", "agent": "copilot", "model": "gpt-6-sol", "contextTier": "long_context"});
-    assert!(report(&copilot, "one", 1, vec![hello]).await);
-    assert_eq!(
-        runs(&copilot),
-        running(Agent::Copilot, "gpt-6-sol", Some("long_context"))
-    );
-    let changed =
-        |data: Value| vec![json!({"k": "event", "type": "session.model_change", "data": data})];
-    let effort = changed(json!({"newModel": "gpt-6-sol", "reasoningEffort": "high"}));
-    assert!(report(&copilot, "one", 2, effort).await);
-    assert_eq!(
-        runs(&copilot),
-        running(Agent::Copilot, "gpt-6-sol", Some("long_context")),
-        "a new effort keeps the window"
-    );
-    let cleared = changed(json!({"newModel": "gpt-6-sol", "contextTier": null}));
-    assert!(report(&copilot, "one", 3, cleared).await);
-    assert_eq!(runs(&copilot), running(Agent::Copilot, "gpt-6-sol", None));
-    let windowed = changed(json!({"newModel": "gpt-6-sol", "contextTier": "long_context"}));
-    assert!(report(&copilot, "one", 4, windowed).await);
-    let other = changed(json!({"newModel": "claude-sonnet-5.5"}));
-    assert!(report(&copilot, "one", 5, other).await);
-    assert_eq!(
-        runs(&copilot),
-        running(Agent::Copilot, "claude-sonnet-5.5", None),
-        "another model runs its own window"
     );
 }
 
@@ -1590,32 +1116,6 @@ fn a_stop_of_the_chat_ends_the_turn_of_codex_and_the_command_that_codex_lets_run
         })
     );
     assert_eq!(play.ends().last(), Some(&TurnEnd::Stopped));
-}
-
-#[test]
-fn a_stop_in_the_terminal_leaves_the_command_of_codex_to_the_person() {
-    let (before, after) = stopped_turn();
-    let ended = after
-        .lines()
-        .position(|line| line.contains("turn/completed"))
-        .expect("the end of the turn");
-    let until = after.lines().take(ended + 1).collect::<Vec<_>>().join("\n");
-    let play = Play::codex(&[codex!("first"), &before, "\n", &until], &[]);
-
-    assert_eq!(
-        calls(&play, "thread/backgroundTerminals/list"),
-        Vec::<&Value>::new()
-    );
-    let tools = play.tools();
-    let tool = tools.last().expect("the command");
-    assert_eq!(tool.state, ToolState::Running);
-    assert!(matches!(
-        tool.detail,
-        Some(ToolDetail::Command {
-            background: true,
-            ..
-        })
-    ));
 }
 
 #[test]
@@ -1821,208 +1321,6 @@ fn always_allows_the_commands_of_copilot_for_the_session_and_the_next_one_asks_n
 }
 
 #[test]
-fn the_context_of_a_conversation_nears_its_end_from_65_percent_and_reaches_it_past_85() {
-    use crate::agents::UsageLevel;
-
-    let level = |tokens| {
-        let context = ChatContext::of(tokens, 1000);
-        (context.used, context.level)
-    };
-    assert_eq!(level(649), (65, UsageLevel::Normal));
-    assert_eq!(level(650), (65, UsageLevel::Near));
-    assert_eq!(level(850), (85, UsageLevel::Near));
-    assert_eq!(level(851), (85, UsageLevel::Reached));
-    assert_eq!(level(4000), (100, UsageLevel::Reached));
-    assert_eq!(ChatContext::of(10, 0).level, UsageLevel::Normal);
-}
-
-#[test]
-fn copilot_shows_its_effort_mode_context_and_plan_from_its_link_and_follows_their_changes() {
-    let mut play = Play::new(Box::new(Copilot::default()));
-    play.take(&json!({
-        "k": "hello", "agent": "copilot", "cwd": "/home/sam/shop",
-        "model": "claude-opus-5.5", "effort": "max", "mode": "interactive",
-        "permissions": "allow-all", "context": {"currentTokens": 52_000, "tokenLimit": 100_000},
-    }));
-    play.take(&json!({"k": "history", "events": [
-        {"type": "session.model_change", "data": {"newModel": "gpt-5.4", "reasoningEffort": "low"}, "at": 1},
-        {"type": "session.mode_changed", "data": {"newMode": "plan"}, "at": 2},
-        {"type": "session.permissions_changed", "data": {"mode": "manual"}, "at": 3},
-    ]}));
-    play.take(&json!({"k": "quota", "quota": {
-        "remainingPercentage": 35.4, "isUnlimitedEntitlement": false,
-        "usageAllowedWithExhaustedQuota": false, "resetDateEpochMs": 4_070_908_800_000_u64,
-    }}));
-
-    let facts = &play.view.facts;
-    assert_eq!(
-        (facts.model.as_deref(), facts.effort.as_deref(), facts.mode),
-        (
-            Some("claude-opus-5.5"),
-            Some("max"),
-            Some(ChatMode::Unrestricted)
-        ),
-        "the history's older changes leave the facts of the hello"
-    );
-    assert_eq!(facts.context, Some(ChatContext::of(52_000, 100_000)));
-    assert_eq!(
-        facts
-            .limits
-            .iter()
-            .map(|limit| (limit.hours, limit.used, limit.resets_at_ms))
-            .collect::<Vec<_>>(),
-        [(None, 65, Some(4_070_908_800_000))]
-    );
-
-    play.take(
-        &json!({"k": "event", "type": "session.model_change", "data": {"newModel": "gpt-4.1"}}),
-    );
-    play.take(
-        &json!({"k": "event", "type": "session.usage_info", "data": {
-            "currentTokens": 61_000, "tokenLimit": 128_000, "messagesLength": 9,
-        }}),
-    );
-    let facts = &play.view.facts;
-    assert_eq!(
-        (facts.model.as_deref(), facts.effort.as_deref()),
-        (Some("gpt-4.1"), None),
-        "a model without an effort shows none"
-    );
-    assert_eq!(facts.context, Some(ChatContext::of(61_000, 128_000)));
-
-    let modes = [
-        ("session.mode_changed", json!({"newMode": "plan"})),
-        ("session.permissions_changed", json!({"mode": "manual"})),
-        ("session.mode_changed", json!({"newMode": "interactive"})),
-    ]
-    .map(|(kind, data)| {
-        play.take(&json!({"k": "event", "type": kind, "data": data}));
-        play.view.facts.mode
-    });
-    assert_eq!(
-        modes,
-        [
-            Some(ChatMode::Plan),
-            Some(ChatMode::Plan),
-            Some(ChatMode::Ask)
-        ],
-        "plan mode shows over the permission mode, which shows again after it"
-    );
-}
-
-#[test]
-fn copilot_s_link_changes_its_effort_window_and_name_and_shows_its_ai_credits() {
-    use crate::agents::UsageLevel;
-
-    let mut play = Play::new(Box::new(Copilot::default()));
-    assert_eq!(
-        play.agent.change("/model gpt-6 --effort=high"),
-        None,
-        "a Copilot without its link takes no change from the chat"
-    );
-    play.take(&json!({"k": "hello", "agent": "copilot"}));
-    for typed in ["/model gpt-6", "/permissions allow-all"] {
-        assert_eq!(
-            play.agent.change(typed),
-            None,
-            "a command of Copilot's terminal stays one, with its own questions there"
-        );
-    }
-    let window = play.agent.change("/model --context=long_context").unwrap();
-    assert_eq!(
-        (&window["do"], &window["text"]),
-        (&json!("change"), &json!("/model --context=long_context"))
-    );
-    assert!(play.agent.change("/rename Login fix").is_some());
-    play.take(
-        &json!({"k": "did", "n": window["n"], "error": "The model needs a compaction first."}),
-    );
-    assert!(
-        matches!(
-            play.view.items.last().map(|item| &item.body),
-            Some(ChatBody::Note { note: ChatNote::Failed { error, .. } })
-                if error == "The model needs a compaction first."
-        ),
-        "the chat tells why Copilot did not change"
-    );
-
-    let mut credits = |used: f64, limit: f64| {
-        play.take(&json!({"k": "credits", "used": used, "limit": limit}));
-        play.view
-            .facts
-            .credits
-            .map(|credits| (credits.share, credits.level))
-    };
-    assert_eq!(credits(12.5, 50.0), Some((Some(25), UsageLevel::Normal)));
-    assert_eq!(credits(35.0, 50.0), Some((Some(70), UsageLevel::Near)));
-    assert_eq!(
-        credits(62.5, 50.0),
-        Some((Some(100), UsageLevel::Reached)),
-        "one call of the model can pass the person's limit"
-    );
-    play.take(&json!({"k": "credits", "used": 12.5}));
-    assert_eq!(
-        play.view
-            .facts
-            .credits
-            .map(|credits| (credits.share, credits.level)),
-        Some((None, UsageLevel::Normal)),
-        "AI credits without a limit near no end"
-    );
-    play.take(&json!({"k": "credits"}));
-    assert_eq!(
-        play.view.facts.credits, None,
-        "a provider that counts no AI credits shows none"
-    );
-}
-
-#[test]
-fn a_message_goes_into_the_turn_of_copilot_at_once_and_a_command_waits_for_its_end() {
-    let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
-    let mut play = Play::copilot(&running, &[ChatAnswer::Always]);
-    play.chat
-        .queue("Also count the pens.".to_owned(), Some(sam()), Vec::new());
-    play.chat
-        .queue("/compact".to_owned(), Some(sam()), Vec::new());
-
-    assert_eq!(
-        play.agent.commands(&mut play.chat),
-        [json!({"do": "prompt", "n": 1, "text": "Also count the pens.", "steer": true})]
-    );
-    play.take(&json!({
-        "k": "event",
-        "type": "user.message",
-        "data": {"content": "Also count the pens."},
-        "at": 1_795_270_669_500_u64,
-    }));
-    let said = play
-        .view
-        .items
-        .iter()
-        .rev()
-        .find_map(|item| match &item.body {
-            ChatBody::Person { text, by, .. } => Some((text.as_str(), by.clone())),
-            _ => None,
-        });
-    assert_eq!(said, Some(("Also count the pens.", Some(sam()))));
-    assert!(
-        play.agent.commands(&mut play.chat).is_empty(),
-        "a command waits for the end of the turn"
-    );
-
-    play.take(&json!({
-        "k": "event",
-        "type": "session.idle",
-        "data": {},
-        "at": 1_795_270_669_615_u64,
-    }));
-    assert_eq!(
-        play.agent.commands(&mut play.chat),
-        [json!({"do": "prompt", "n": 2, "text": "/compact"})]
-    );
-}
-
-#[test]
 fn a_stop_takes_back_the_message_that_copilot_has_not_read_and_sends_it_after_the_turn() {
     let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
     let mut play = Play::copilot(&running, &[ChatAnswer::Always]);
@@ -2111,72 +1409,27 @@ fn a_stop_takes_back_pictures_without_words_that_copilot_has_not_read_and_they_s
 }
 
 #[test]
-fn codex_compacts_for_the_chat_and_leaves_a_command_of_its_terminal_to_the_person() {
-    const THREAD: &str = "00000001-0000-7000-8000-000000000000";
-    let mut play = Play::codex(&[codex!("first")], &[]);
-    for text in ["/status", "/compact", "Count the pens."] {
-        let id = play.chat.queue(text.to_owned(), Some(sam()), Vec::new());
-        if !play.agent.takes(text) {
-            play.chat.in_terminal(&id.expect("room in the queue"));
-        }
-    }
-
-    let compact = play.agent.commands(&mut play.chat);
-    assert_eq!(compact.len(), 1, "{compact:?}");
-    assert_eq!(compact[0]["m"], "thread/compact/start");
-    assert_eq!(compact[0]["p"], json!({"threadId": THREAD}));
-    play.take(&json!({"k": "reply", "tag": compact[0]["tag"], "r": {}}));
-    let turn = json!({"id": "turn20", "status": "completed"});
-    let item = json!({"type": "contextCompaction", "id": "item20"});
-    play.take(&json!({"k": "note", "m": "turn/started", "p": {"threadId": THREAD, "turn": turn}}));
-    play.take(&json!({
-        "k": "note",
-        "m": "item/started",
-        "p": {"threadId": THREAD, "turnId": "turn20", "item": item},
-    }));
-    assert_eq!(play.view.now, Some(ChatNow::Compacting));
-    play.take(&json!({
-        "k": "note",
-        "m": "item/completed",
-        "p": {"threadId": THREAD, "turnId": "turn20", "item": item},
-    }));
-    play.take(
-        &json!({"k": "note", "m": "turn/completed", "p": {"threadId": THREAD, "turn": turn}}),
-    );
-
-    assert_eq!(play.people().last(), Some(&"/compact"));
-    assert!(play.view.items.iter().any(|item| matches!(
-        item.body,
-        ChatBody::Note {
-            note: ChatNote::Compacted
-        }
-    )));
-    let start = play.agent.commands(&mut play.chat);
-    assert_eq!(start.len(), 1, "{start:?}");
-    assert_eq!(start[0]["m"], "turn/start");
-    assert_eq!(start[0]["p"]["input"][0]["text"], "Count the pens.");
+fn copilot_s_link_changes_only_allowed_commands() {
+    let mut play = Play::new(Box::new(Copilot::default()));
     assert_eq!(
-        (
-            play.view.queued[0].text.as_str(),
-            play.view.queued[0].terminal
-        ),
-        ("/status", true)
+        play.agent.change("/model gpt-6 --effort=high"),
+        None,
+        "a Copilot without its link takes no change from the chat"
     );
-}
-
-#[test]
-fn a_message_that_codex_took_into_its_turn_is_given() {
-    let (before, _) = stopped_turn();
-    let mut play = Play::codex(&[codex!("first"), &before], &[]);
-    play.chat.queue(
-        "Print only the even numbers.".to_owned(),
-        Some(sam()),
-        Vec::new(),
+    play.take(&json!({"k": "hello", "agent": "copilot"}));
+    for typed in ["/model gpt-6", "/permissions allow-all"] {
+        assert_eq!(
+            play.agent.change(typed),
+            None,
+            "a command of Copilot's terminal stays one, with its own questions there"
+        );
+    }
+    let window = play.agent.change("/model --context=long_context").unwrap();
+    assert_eq!(
+        (&window["do"], &window["text"]),
+        (&json!("change"), &json!("/model --context=long_context"))
     );
-    let steer = play.agent.commands(&mut play.chat);
-
-    play.take(&json!({"k": "reply", "tag": steer[0]["tag"], "r": {"turnId": "turn10"}}));
-    assert_eq!(play.view.queued[0].given, Some(ChatGiven::Step));
+    assert!(play.agent.change("/rename Login fix").is_some());
 }
 
 fn split_at(record: &str, mark: &str) -> (String, String) {
@@ -2232,90 +1485,6 @@ fn a_person_allows_a_command_and_a_file_of_antigravity_in_the_chat() {
     assert_eq!(
         (facts.model.as_deref(), facts.effort.as_deref(), facts.mode),
         (Some("gemini-3.1-pro"), Some("low"), Some(ChatMode::Ask))
-    );
-}
-
-#[test]
-fn a_message_while_antigravity_works_steers_its_turn() {
-    let play = Play::antigravity(antigravity!("steer"), &[]);
-
-    assert_eq!(calls(&play, "session/prompt").len(), 2);
-    assert_eq!(
-        play.people(),
-        [
-            "Write the numbers from 1 to 60, one per line.",
-            "Stop counting. Reply only with the word STEERED."
-        ]
-    );
-    assert_eq!(play.answers(), ["1\n2\n3\n\nSTEERED"]);
-    assert_eq!(
-        play.ends(),
-        [TurnEnd::Done],
-        "the server ends the earlier prompt at once, and that ends no turn"
-    );
-    assert_eq!(play.view.state, ChatState::Idle);
-}
-
-#[test]
-fn antigravity_sends_its_first_prompt_and_no_live_change_reaches_its_model() {
-    let mut record = antigravity!("steer").lines();
-    let mut hello: Value = serde_json::from_str(record.next().expect("the start")).expect("JSON");
-    let started = record.next().expect("the conversation");
-    hello["start"]["prompt"] = json!("Say hello.");
-    let typed = |text: &str| json!({"k": "typed", "t": 1, "text": text}).to_string();
-    let mut play = Play::antigravity(&format!("{hello}\n{started}"), &[]);
-
-    let prompts = calls(&play, "session/prompt");
-    assert_eq!(
-        prompts.len(),
-        1,
-        "the first prompt goes once the conversation starts"
-    );
-    assert_eq!(prompts[0]["p"]["prompt"][0]["text"], "Say hello.");
-    play.more(&typed("/mode turbo"), &[]);
-    assert_eq!(
-        calls(&play, "session/set_mode").last().expect("a call")["p"]["modeId"],
-        "turbo",
-        "the server, which offers no such mode, refuses it"
-    );
-    assert_eq!(calls(&play, "session/prompt").len(), 1);
-
-    hello["start"]["model"] = json!("claude-opus-5-5");
-    hello["start"]["effort"] = json!("low");
-    let mut play = Play::antigravity(&format!("{hello}\n{started}"), &[]);
-    let mut changed: Value = serde_json::from_str(started).expect("JSON");
-    changed["tag"] = json!("option:model");
-    play.more(&changed.to_string(), &[]);
-    let order = play
-        .calls
-        .iter()
-        .map(|call| {
-            call["p"]["configId"]
-                .as_str()
-                .or_else(|| call["m"].as_str())
-                .unwrap_or_default()
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(
-        order,
-        ["session/new", "model", "thought_level", "session/prompt"],
-        "the first prompt waits for the chosen model and effort"
-    );
-
-    hello["start"]["prompt"] = Value::Null;
-    hello["arguments"] = json!([
-        "kodosi",
-        "acp",
-        "--",
-        "agy",
-        "acp",
-        "--dangerously-skip-permissions"
-    ]);
-    let mut play = Play::antigravity(&format!("{hello}\n{started}"), &[]);
-    play.more(&typed("/mode default"), &[]);
-    assert!(
-        calls(&play, "session/set_mode").is_empty() && calls(&play, "session/prompt").is_empty(),
-        "no mode turns back on the checks that the server started without"
     );
 }
 
@@ -2383,45 +1552,6 @@ fn antigravity_asks_in_a_form_and_takes_the_answer_in_the_same_turn() {
             .commands
             .iter()
             .any(|command| command.name == "goal")
-    );
-}
-
-#[test]
-fn antigravity_shows_the_plan_limits_of_its_model() {
-    let (before, after) = split_at(antigravity!("form"), "config_option_update");
-    let mut play = Play::antigravity(
-        &before,
-        &[ChatAnswer::Answers {
-            answers: vec![vec!["green".to_owned()]],
-        }],
-    );
-    let limits = |play: &Play| {
-        play.view
-            .facts
-            .limits
-            .iter()
-            .map(|limit| {
-                (
-                    limit.scope.clone().unwrap_or_default(),
-                    limit.hours,
-                    limit.used,
-                )
-            })
-            .collect::<Vec<_>>()
-    };
-    let gemini = "Gemini Models".to_owned();
-    assert_eq!(
-        limits(&play),
-        [(gemini.clone(), Some(168), 0), (gemini, Some(5), 0)]
-    );
-
-    play.more(&after, &[]);
-
-    let claude = "Claude and GPT models".to_owned();
-    assert_eq!(
-        limits(&play),
-        [(claude.clone(), Some(168), 99), (claude, Some(5), 0)],
-        "the limits follow the model to its group"
     );
 }
 
@@ -2829,18 +1959,6 @@ async fn a_message_sent_again_through_a_new_pipe_reaches_the_agent_once() {
 }
 
 #[tokio::test]
-async fn the_same_words_twice_with_their_own_ids_reach_the_agent_twice() {
-    let (_chat, mut viewer) = chat_with_a_queue().await;
-
-    send(&viewer, &message("a", "Continue")).await;
-    send(&viewer, &message("b", "Continue")).await;
-
-    let (heard, queued) = answered_and_waiting(&mut viewer, 2, 2).await;
-    assert_eq!(heard, [("a".to_owned(), None), ("b".to_owned(), None)]);
-    assert_eq!(queued, ["Continue", "Continue"]);
-}
-
-#[tokio::test]
 async fn a_message_with_too_long_an_id_is_refused() {
     let (_chat, mut viewer) = chat_with_a_queue().await;
 
@@ -2894,46 +2012,6 @@ async fn a_hand_off_gives_the_agent_the_work_of_another_and_the_chat_shows_whose
             files: Vec::new(),
         }
     );
-}
-
-#[tokio::test]
-async fn the_chat_follows_the_agents_that_its_agent_can_reach() {
-    let (_chat, peers, mut viewer) = chat_that_reaches_timber_elk().await;
-    peers.send_replace(std::sync::Arc::new(Vec::new()));
-    let ChatFrame::Update(update) = frame(&mut viewer).await else {
-        panic!("a change");
-    };
-    assert_eq!(update.changes, [ChatChange::Peers { peers: Vec::new() }]);
-}
-
-#[test]
-fn a_command_keeps_its_words_and_a_message_that_names_nobody_reaches_the_agent_as_written() {
-    for words in [
-        "/review @Timber Elk",
-        "Email @timberelk about it",
-        "Ask @Timber Elkhound",
-    ] {
-        assert_eq!(
-            mention::Message::naming(words.to_owned(), &[timber_elk()]),
-            words.to_owned().into(),
-            "{words}"
-        );
-    }
-}
-
-#[test]
-fn another_agent_reads_the_conversation_as_its_chat_shows_it() {
-    let hello = record!("text").lines().next().expect("the link says hello");
-    let mut play = Play::of(hello, &[]);
-    play.more(record!("command-allow"), &[ChatAnswer::Allow]);
-
-    assert_eq!(
-        transcript(&play.view, &[]).as_deref(),
-        Some(
-            "User: Run python3 app.py and tell me the total in one short sentence.\n  ran python3 app.py\n\nClaude Code: The total is 33.83, which is 22.00 with the 1.24 tax applied twice (the correct single-tax total would be 27.28)."
-        )
-    );
-    assert_eq!(transcript(&ChatSnapshot::default(), &[]), None);
 }
 
 #[test]

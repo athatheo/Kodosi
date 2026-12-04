@@ -197,10 +197,6 @@ impl Runtime {
         self.dosi_output(out);
     }
 
-    #[cfg_attr(
-        not(any(feature = "host", feature = "talk")),
-        expect(clippy::needless_pass_by_ref_mut, reason = "a computer types answers")
-    )]
     pub(super) fn dosi_output(&mut self, out: Output) {
         #[cfg(feature = "talk")]
         let items = out.items;

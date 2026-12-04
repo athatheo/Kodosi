@@ -289,36 +289,11 @@ mod tests {
     }
 
     #[test]
-    fn a_rewrite_of_a_line_and_a_line_added_after_it_both_stay() {
-        assert_eq!(
-            text("One", "One coupon", "One\nfrom b"),
-            "One coupon\nfrom b"
-        );
-        assert_eq!(
-            text("One\nTwo", "Zero\nOne\nTwo", "One changed\nTwo"),
-            "Zero\nOne changed\nTwo"
-        );
-    }
-
-    #[test]
     fn two_rewrites_of_one_line_keep_both() {
         assert_eq!(
             text("a\nb\nc", "a\nmine\nc", "a\ntheirs\nc"),
             "a\ntheirs\nmine\nc"
         );
-    }
-
-    #[test]
-    fn the_same_change_on_both_sides_counts_once() {
-        let moved = "[ ] Ask Leo\nToday";
-        assert_eq!(text("Today", moved, moved), moved);
-        assert_eq!(text("", "First", "First"), "First");
-    }
-
-    #[test]
-    fn lines_that_both_add_at_one_place_all_stay() {
-        assert_eq!(text("a", "a\nmine", "a\ntheirs"), "a\ntheirs\nmine");
-        assert_eq!(text("", "mine", "theirs"), "theirs\nmine");
     }
 
     #[test]

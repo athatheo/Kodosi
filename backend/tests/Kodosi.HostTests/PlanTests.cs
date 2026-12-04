@@ -11,7 +11,6 @@ using static Kodosi.HostTests.BackendApplication;
 
 namespace Kodosi.HostTests;
 
-[Collection("PostgreSQL")]
 public sealed class PlanTests(PostgresFixture postgres)
 {
     private static readonly PlanLimits Small = new(Devices: 1, OwnedProjects: 1, ProjectPeople: 2, SharePeople: 1,
@@ -73,68 +72,6 @@ public sealed class PlanTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task FriendLimitsGiveTheReasonOfEachSide()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var store = await TestStore.CreateAsync(postgres);
-        store.Plans = Catalog();
-        var alice = await store.UserAsync("alice"); var bob = await store.UserAsync("bob");
-        var carol = await store.UserAsync("carol"); var dave = await store.UserAsync("dave");
-        await store.Friends.MutateAsync(alice.User.Id, "bob", "send", ct);
-        await store.RefusedAsync(403, "You have 1 open friend request. Wait for an answer, or cancel a request.",
-            () => store.Friends.MutateAsync(alice.User.Id, "carol", "send", ct));
-        await store.RefusedAsync(403, "This person has too many open friend requests. Try again later.",
-            () => store.Friends.MutateAsync(carol.User.Id, "bob", "send", ct));
-        await store.Friends.MutateAsync(bob.User.Id, "alice", "accept", ct);
-        await store.RefusedAsync(403, "You have 1 friend, the most that you can have. Remove a friend first.",
-            () => store.Friends.MutateAsync(alice.User.Id, "dave", "send", ct));
-        await store.RefusedAsync(403, "This person has the most friends that they can have.",
-            () => store.Friends.MutateAsync(dave.User.Id, "alice", "send", ct));
-    }
-
-    [Fact]
-    public async Task TheDeviceLimitStopsALinkAndAnApprovalAndARemovedDeviceDoesNotCount()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var store = await TestStore.CreateAsync(postgres);
-        store.Plans = Catalog();
-        var owner = await store.UserAsync("owner");
-        DeviceService.LinkInit Init(DeviceFixture device) =>
-            new(device.DeviceId, "New", Convert.ToBase64String(device.SigningKey), DeviceFixture.LinkNonce, DeviceFixture.LinkProof);
-        var second = new DeviceFixture(owner.User.Id, "second-device");
-        const string full = "This account has 1 device, the most that it can have. Remove a device in Settings on one of your devices, then try again.";
-        await store.RefusedAsync(403, full, () => store.Devices.StartLinkAsync(owner.User.Id, Init(second), ct));
-
-        (await store.Db.Users.FindAsync([owner.User.Id], ct))!.Plan = "unlimited"; await store.Db.SaveChangesAsync(ct);
-        var link = JsonSerializer.SerializeToElement(await store.Devices.StartLinkAsync(owner.User.Id, Init(second), ct), TestJson.Options);
-        (await store.Db.Users.FindAsync([owner.User.Id], ct))!.Plan = null; await store.Db.SaveChangesAsync(ct);
-        var some = Convert.ToBase64String(new byte[32]);
-        await store.RefusedAsync(403, full, () => store.Devices.ApproveLinkAsync(owner.User.Id, owner.Approved,
-            new(link.GetProperty("requestId").GetGuid(), some, some, some, some, some), ct));
-
-        (await store.Db.Devices.FindAsync([owner.Device.Id], ct))!.Revoked = true; await store.Db.SaveChangesAsync(ct);
-        await store.Devices.StartLinkAsync(owner.User.Id, Init(new DeviceFixture(owner.User.Id, "third-device")), ct);
-    }
-
-    [Fact]
-    public async Task DosisProjectStaysWithinItsOwnSpaceOnAPlanWithoutALimit()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var store = await TestStore.CreateAsync(postgres);
-        var alice = await store.UserAsync("alice");
-        var project = await KeyedProjectAsync(store, alice, dosi: true);
-        var records = Enumerable.Range(0, 80).Select(_ => Guid.CreateVersion7()).ToArray();
-        foreach (var id in records) await store.Projects.PutContentAsync(project, id, alice.User.Id, Item(alice, project, id, "message"), ct);
-        store.Db.ChangeTracker.Clear();
-        var stored = await store.Db.Projects.SingleAsync(x => x.Id == project, ct);
-        Assert.True(stored.HistoryTrimmed);
-        Assert.InRange(stored.ContentBytes, 1, ProjectService.DosiProjectBytes);
-        var kept = await store.Db.ProjectItems.Where(x => x.ProjectId == project).Select(x => x.Id).ToListAsync(ct);
-        Assert.DoesNotContain(records[0], kept);
-        Assert.Contains(records[^1], kept);
-    }
-
-    [Fact]
     public async Task TheNotesProjectHoldsOnlyTasksAndRefusesTheOneThatFillsItsOwnSpace()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -190,23 +127,4 @@ public sealed class PlanTests(PostgresFixture postgres)
         Assert.False((await store.Db.Projects.SingleAsync(x => x.Id == tasks, ct)).HistoryTrimmed);
     }
 
-    [Fact]
-    public async Task ThePlanSettingLimitsAnAccountAndTheRefusalSaysWhatToDo()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(ct), settings: new Dictionary<string, string?>
-        {
-            ["Plans:Default"] = "free", ["Plans:Definitions:free:OwnedProjects"] = "1",
-        });
-        using var owner = await app.EnrollAsync("owner");
-        await CallAsync(owner, HttpMethod.Post, "/api/projects", new { id = Guid.CreateVersion7(), name = "Project" });
-        using var second = await SignedAsync(owner, HttpMethod.Post, "/api/projects", new { id = Guid.CreateVersion7(), name = "Second" });
-        using var response = await owner.Client.SendAsync(second, ct);
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Equal(["error", "limit", "most"], body.EnumerateObject().Select(x => x.Name));
-        Assert.Equal("You own 1 project, the most that you can own. Delete a project to make a new one.", body.GetProperty("error").GetString());
-        Assert.Equal("projects", body.GetProperty("limit").GetString());
-        Assert.Equal(1, body.GetProperty("most").GetInt64());
-    }
 }

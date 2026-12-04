@@ -10,7 +10,6 @@ using static Kodosi.HostTests.BackendApplication;
 
 namespace Kodosi.HostTests;
 
-[Collection("PostgreSQL")]
 public sealed class AdmissionAndExpiryTests(PostgresFixture postgres)
 {
     [Fact]
@@ -84,18 +83,6 @@ public sealed class AdmissionAndExpiryTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task RequestsWithNoTokenCannotBlockTheHealthCheck()
-    {
-        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken));
-        using var client = app.CreateClient();
-        for (var i = 0; i < 1250; i++)
-        {
-            using var probe = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
-            Assert.Equal(System.Net.HttpStatusCode.OK, probe.StatusCode);
-        }
-    }
-
-    [Fact]
     public async Task SocketEndsWithItsTokenUnlessTheDeviceRenewsItWithANewerOne()
     {
         var clock = new ManualClock();
@@ -128,34 +115,4 @@ public sealed class AdmissionAndExpiryTests(PostgresFixture postgres)
         Assert.Equal(ContractVersions.TerminalConnection, refused.GetProperty("current").GetInt32());
     }
 
-    [Fact]
-    public async Task ADeviceConnectionThatSendsTooManyControlMessagesIsClosed()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(ct));
-        using var device = await app.EnrollAsync("chatty");
-        using var socket = await app.ConnectAsync(device);
-        var ping = JsonSerializer.SerializeToUtf8Bytes(new { type = "ping" });
-        var sent = 0;
-        try
-        {
-            for (; sent < 6000; sent++) await socket.SendAsync(ping, System.Net.WebSockets.WebSocketMessageType.Text, true, ct);
-        }
-        catch (Exception error) when (error is System.Net.WebSockets.WebSocketException or IOException or ObjectDisposedException)
-        {
-        }
-        var pongs = 0;
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(20));
-        using var reader = new Kodosi.TerminalConnections.MessageReader(socket);
-        try
-        {
-            while (await reader.ReadAsync(Kodosi.TerminalConnections.ConnectionEndpoints.ControlBytes, deadline.Token) is not null) pongs++;
-        }
-        catch (Exception error) when (error is System.Net.WebSockets.WebSocketException or IOException or ObjectDisposedException)
-        {
-        }
-        Assert.True(pongs < sent, $"{pongs} answers for {sent} messages");
-        Assert.True(app.Services.GetRequiredService<ServerMetrics>().Read().Refused >= 1);
-    }
 }

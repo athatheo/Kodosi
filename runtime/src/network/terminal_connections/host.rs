@@ -1472,10 +1472,6 @@ impl<'a, T: Transport> Stream<'a, T> {
         self.channel.send(&frame).await.map(|_| ())
     }
 
-    #[expect(
-        clippy::needless_pass_by_ref_mut,
-        reason = "exclusive borrow keeps the non-Sync pending futures Send across the await"
-    )]
     async fn submit_file(&mut self, file: HostFile, offer: &FileOffer) -> Result<Reply> {
         let (reply, response) = oneshot::channel();
         tokio::time::timeout(
@@ -1494,10 +1490,6 @@ impl<'a, T: Transport> Stream<'a, T> {
         Ok(response)
     }
 
-    #[expect(
-        clippy::needless_pass_by_ref_mut,
-        reason = "exclusive borrow keeps the non-Sync pending futures Send across the await"
-    )]
     async fn submit(&mut self, control: TerminalControl) -> Result<Reply> {
         let (reply, response) = oneshot::channel();
         tokio::time::timeout(

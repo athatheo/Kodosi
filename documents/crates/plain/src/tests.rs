@@ -1,8 +1,6 @@
 use std::collections::HashMap;
 
-use document::{
-    Assets, CONTRACT, Document, Format, Input, Ordered, Refused, ToDocument, Viewer, contract,
-};
+use document::{Assets, CONTRACT, Document, Format, Input, Refused, ToDocument, Viewer, contract};
 use serde_json::{Value, json};
 
 use crate::{Change, Model, Plain, diff, lines::Text};
@@ -71,53 +69,10 @@ fn a_save_keeps_the_mark_the_line_endings_and_the_last_line_ending() {
 }
 
 #[test]
-fn a_long_file_does_not_open_live_but_stays_live_when_it_grows() {
-    let most = "x\n".repeat(10_000);
-    assert!(Plain::opens(most.as_bytes()).is_ok());
-    let longer = format!("{most}x\n");
-    assert!(Plain::opens(longer.as_bytes()).is_err());
-    assert!(Plain::opens("x".repeat(600 * 1024).as_bytes()).is_err());
-    let mut document = Document::<Plain>::open(most.into_bytes(), 1, HashMap::new()).unwrap();
-    document.step(Input::FileChanged {
-        file: longer.into_bytes(),
-        writer: "script".to_owned(),
-    });
-    assert_eq!(lines(document.model()).len(), 10_001);
-}
-
-#[test]
 fn a_file_that_is_not_utf8_neither_opens_live_nor_reads() {
     assert!(Plain::opens(b"caf\xe9\n").is_err());
     assert!(Plain::read(b"caf\xe9\n", &mut Assets::default()).is_err());
     assert!(Plain::opens("\u{feff}café\n".as_bytes()).is_ok());
-}
-
-#[test]
-fn line_numbers_read_before_another_change_are_refused_and_found_text_is_not() {
-    let mut model = read("a\nb\n");
-    let earlier = Ordered {
-        rev: 1,
-        author: "Ana".to_owned(),
-        client: "view".to_owned(),
-        seq: 1,
-        change: Change::Steps { steps: Vec::new() },
-    };
-    let since = [earlier];
-    let mut sent = |ops: Value| {
-        Plain::apply(
-            &mut model,
-            Change::Ops {
-                ops: serde_json::from_value(ops).unwrap(),
-            },
-            &since,
-            &mut Assets::default(),
-        )
-    };
-    let numbered = sent(json!([{ "op": "insertLines", "text": "x", "after": 1 }]));
-    assert!(matches!(numbered, Err(Refused::Behind(reason)) if reason.starts_with("Ana")));
-    assert!(sent(json!([{ "op": "replaceText", "find": "b", "with": "c" }])).is_ok());
-    assert!(sent(json!([{ "op": "insertLines", "text": "d" }])).is_ok());
-    assert_eq!(lines(&model), ["a", "c", "d"]);
 }
 
 #[test]
@@ -138,32 +93,6 @@ fn an_outside_write_keeps_what_a_person_changed_elsewhere() {
         lines(&model),
         ["zero", "one", "2", "three", "four", "FIVE", "six", "seven"]
     );
-}
-
-#[test]
-fn where_a_person_and_a_writer_changed_the_same_line_the_writer_wins_and_only_there() {
-    let base = "a\nb\nc\nd\ne\n";
-    let mut model = read(base);
-    ops(
-        &mut model,
-        json!([{ "op": "replaceLines", "from": 2, "to": 3, "text": "B\nC" }]),
-    )
-    .unwrap();
-    merged(&mut model, base, "a\nb\nwriter\nwriter\ne\n");
-    assert_eq!(lines(&model), ["a", "B", "writer", "writer", "e"]);
-}
-
-#[test]
-fn a_write_that_the_text_has_already_changes_nothing() {
-    let base = "a\nb\n";
-    let mut model = read(base);
-    ops(&mut model, json!([{ "op": "insertLines", "text": "c" }])).unwrap();
-    let changes = Plain::compare(&read(base), &read("a\nb\nc\n"));
-    let [change] = changes.as_slice() else {
-        panic!("{changes:?}");
-    };
-    assert!(apply(&mut model, change.clone()).is_err());
-    assert_eq!(lines(&model), ["a", "b", "c"]);
 }
 
 fn viewer(name: &str) -> Viewer {

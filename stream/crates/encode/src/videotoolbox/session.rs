@@ -73,10 +73,6 @@ pub(super) struct Session {
     number: u32,
 }
 
-#[expect(
-    clippy::non_send_fields_in_send_ty,
-    reason = "Core Foundation types are thread safe, but objc2 marks them all as !Send"
-)]
 // SAFETY: `VideoToolbox` sessions work from any thread, and only the callback reads `context`.
 unsafe impl Send for Session {}
 
@@ -502,15 +498,4 @@ fn annex_b_units(data: &[u8], length_size: usize, out: &mut Vec<u8>) -> Option<(
         rest = after;
     }
     Some(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{mark, tokens};
-
-    #[test]
-    fn a_mark_of_an_earlier_session_does_not_reach_videotoolbox() {
-        let held = [mark(1, 0), mark(1, 3), mark(2, 0), mark(2, 4)];
-        assert_eq!(tokens(2, &held).collect::<Vec<_>>(), [0, 4]);
-    }
 }

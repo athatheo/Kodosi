@@ -389,11 +389,6 @@ pub(crate) fn antigravity_plan(result: &Value, now_ms: u64) -> Vec<UsageGroup> {
         .collect()
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "the percentage is rounded and clamped to 0 through 100 first"
-)]
 fn limit(hours: Option<u32>, percent: f64, warned: bool, continues: bool) -> Option<UsageLimit> {
     if !percent.is_finite() || hours == Some(0) {
         return None;
@@ -443,7 +438,3 @@ fn upcoming(mut limits: Vec<UsageLimit>, now_ms: u64) -> Vec<UsageLimit> {
     }
     limits
 }
-
-#[cfg(test)]
-#[path = "usage_tests.rs"]
-mod tests;

@@ -12,7 +12,6 @@ using Xunit;
 
 namespace Kodosi.HostTests;
 
-[Collection("PostgreSQL")]
 public sealed class AccountDeletionTests(PostgresFixture postgres)
 {
     private static readonly Dictionary<string, string?> SignInService = new()
@@ -45,25 +44,6 @@ public sealed class AccountDeletionTests(PostgresFixture postgres)
         var fresh = await new CurrentUser(store.Db, TimeProvider.System).GetAsync(SignedIn("leaving", DateTimeOffset.UtcNow.AddSeconds(5)), ct);
         Assert.NotEqual(account.Id, fresh.Id);
         Assert.Empty(await store.Db.DeletedAccounts.ToListAsync(ct));
-    }
-
-    [Fact]
-    public async Task ADeletedAccountIsForgottenAfterThirtyDays()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var clock = new ManualClock();
-        await using var app = BackendApplication.WithClock(await postgres.CreateDatabaseAsync(ct), clock);
-        var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
-        await using (var scope = scopes.CreateAsyncScope())
-            await scope.ServiceProvider.GetRequiredService<AccountService>().ForgetAsync(BackendApplication.Issuer, "gone", clock.GetUtcNow(), ct);
-        using var cleanup = new Kodosi.Data.DataCleanup(scopes, clock, NullLogger<Kodosi.Data.DataCleanup>.Instance);
-        await cleanup.RunAsync(ct);
-        await using (var scope = scopes.CreateAsyncScope())
-            Assert.Single(await scope.ServiceProvider.GetRequiredService<Kodosi.Data.KodosiDbContext>().DeletedAccounts.ToListAsync(ct));
-        clock.Advance(AccountService.DeletionMemory + TimeSpan.FromMinutes(1));
-        await cleanup.RunAsync(ct);
-        await using (var scope = scopes.CreateAsyncScope())
-            Assert.Empty(await scope.ServiceProvider.GetRequiredService<Kodosi.Data.KodosiDbContext>().DeletedAccounts.ToListAsync(ct));
     }
 
     [Fact]

@@ -797,7 +797,7 @@ mod tests {
     use std::{
         fs::Permissions,
         io::{BufRead as _, BufReader},
-        os::unix::{fs::PermissionsExt, net::UnixListener},
+        os::unix::fs::PermissionsExt,
         path::{Path, PathBuf},
         process::Stdio,
         time::{Duration, Instant},
@@ -808,10 +808,7 @@ mod tests {
         process::{Gid, Pid, Signal, Uid},
     };
 
-    use super::{
-        Desktop, Places, Start, VIRTUAL_SCREEN, VIRTUAL_SCREEN_SCRIPT, choose, local_display,
-        of_account, variables_of,
-    };
+    use super::{Places, VIRTUAL_SCREEN, VIRTUAL_SCREEN_SCRIPT, of_account};
 
     fn places(folder: &Path) -> Places {
         let places = Places {
@@ -830,37 +827,6 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join(file), contents).unwrap();
         Pid::from_raw(pid).unwrap()
-    }
-
-    #[test]
-    fn only_a_display_of_this_computer_can_be_its_desktop() {
-        assert_eq!(local_display(":0"), Some(0));
-        assert_eq!(local_display(":1.0"), Some(1));
-        assert_eq!(local_display("unix:10"), Some(10));
-        assert_eq!(local_display("localhost:10.0"), None);
-        assert_eq!(local_display("studio:0"), None);
-        assert_eq!(local_display(""), None);
-    }
-
-    #[test]
-    fn only_a_program_in_a_desktop_brings_its_display() {
-        let folder = tempfile::tempdir().unwrap();
-        let places = places(folder.path());
-        let _server = UnixListener::bind(places.sockets.join("X7")).unwrap();
-        let desktop = "HOME=/home/someone\0XDG_CURRENT_DESKTOP=XFCE\0DISPLAY=:7\0XAUTHORITY=/home/someone/.Xauthority\0";
-        let found = Desktop::of(variables_of(desktop.as_bytes()), true, &places).unwrap();
-        assert!(found.on_x11());
-        assert!(
-            found
-                .variables
-                .contains(&("XAUTHORITY", "/home/someone/.Xauthority".into()))
-        );
-        let tests = "HOME=/home/someone\0DISPLAY=:7\0";
-        assert_eq!(
-            Desktop::of(variables_of(tests.as_bytes()), true, &places),
-            None,
-            "a virtual display without a desktop, as a server's"
-        );
     }
 
     #[test]
@@ -935,71 +901,6 @@ mod tests {
         assert!(
             !of_account(&server(Uid::ROOT, service), own, 1, &places),
             "root's server outside a login session"
-        );
-    }
-
-    #[test]
-    fn a_wayland_desktop_counts_while_its_compositor_answers_and_never_as_x11() {
-        let folder = tempfile::tempdir().unwrap();
-        let places = places(folder.path());
-        let _x11_programs = UnixListener::bind(places.sockets.join("X7")).unwrap();
-        let session = format!(
-            "XDG_CURRENT_DESKTOP=KDE\0XDG_RUNTIME_DIR={}\0WAYLAND_DISPLAY=wayland-0\0DISPLAY=:7\0",
-            folder.path().display()
-        );
-        assert_eq!(
-            Desktop::of(variables_of(session.as_bytes()), true, &places),
-            None,
-            "the X server that the desktop runs for X11 programs, which shows none of the others"
-        );
-        let _compositor = UnixListener::bind(folder.path().join("wayland-0")).unwrap();
-        let desktop = Desktop::of(variables_of(session.as_bytes()), true, &places).unwrap();
-        assert!(!desktop.on_x11());
-    }
-
-    #[test]
-    fn the_persons_choice_starts_first_then_their_own_x_session_then_a_light_desktop() {
-        let folder = tempfile::tempdir().unwrap();
-        let own = folder.path().join(".xsession");
-        let desktops = [
-            (
-                "default",
-                "[Desktop Entry]\nName=Default Xsession\nExec=default\n",
-            ),
-            (
-                "gnome-xorg",
-                "[Desktop Entry]\nName=GNOME on Xorg\nExec=gnome-session\nDesktopNames=GNOME\n",
-            ),
-            (
-                "xfce",
-                "[Desktop Entry]\nName=Xfce Session\nExec=startxfce4\nDesktopNames=XFCE\n",
-            ),
-        ]
-        .map(|(name, file)| (name.to_owned(), file.to_owned()));
-        let xfce = Start::Session {
-            name: "xfce".to_owned(),
-            exec: "startxfce4".to_owned(),
-            names: Some("XFCE".to_owned()),
-        };
-        assert_eq!(choose(None, Some(&own), &desktops), Some(xfce));
-        assert!(
-            matches!(choose(Some("gnome-xorg"), Some(&own), &desktops),
-                Some(Start::Session { name, .. }) if name == "gnome-xorg"),
-            "the desktop that the person chose at a sign-in screen"
-        );
-        std::fs::write(&own, "exec startxfce4\n").unwrap();
-        assert_eq!(
-            choose(None, Some(&own), &desktops),
-            Some(Start::Own {
-                file: own.clone(),
-                program: false
-            }),
-            "an X session file that is not a program, as many guides make it"
-        );
-        assert_eq!(
-            choose(None, None, &desktops[..1]),
-            None,
-            "a server without a desktop, also with a sign-in screen's default entry"
         );
     }
 

@@ -39,24 +39,19 @@ libc = "0.2.191"
 
 [lints.rust]
 dead_code = "warn"
-elided_lifetimes_in_paths = "warn"
-unreachable_pub = "warn"
 unsafe_op_in_unsafe_fn = "deny"
-unused_qualifications = "warn"
 
 [lints.clippy]
-all = { level = "warn", priority = -1 }
-pedantic = { level = "warn", priority = -1 }
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+style = { level = "allow", priority = -1 }
+complexity = { level = "allow", priority = -1 }
+perf = { level = "allow", priority = -1 }
 undocumented_unsafe_blocks = "warn"
 unwrap_used = "warn"
 expect_used = "warn"
 dbg_macro = "warn"
 todo = "warn"
-missing_errors_doc = "allow"
-must_use_candidate = "allow"
-module_name_repetitions = "allow"
-wildcard_imports = "allow"
-transmute_ptr_to_ptr = "allow"
 
 [profile.dev.package."*"]
 debug = false

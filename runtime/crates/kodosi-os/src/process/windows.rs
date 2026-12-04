@@ -136,10 +136,6 @@ pub(super) fn without_terminal(command: &mut std::process::Command) {
 pub(super) struct EndRequest;
 
 impl EndRequest {
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "the Unix form installs a signal handler, and both forms share one signature"
-    )]
     pub(super) const fn new() -> std::io::Result<Self> {
         Ok(Self)
     }

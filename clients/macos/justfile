@@ -21,16 +21,19 @@ xcode-gen: tools-install
     mkdir -p build
     KODOSI_VERSION="{{ version }}" KODOSI_MACOS_DEPLOYMENT_TARGET="$(cat Config/macOSDeploymentTarget)" "{{ xcodegen }}" generate --quiet --use-cache --cache-path build/xcodegen.cache
 
-# Test the shared Swift package in clients/apple and the terminal view in terminal/ghostty.
+# Test the shared Swift package in clients/apple.
 apple-test:
     swift test \
         --package-path ../apple
+
+# Test the Ghostty terminal Swift package.
+ghostty-test:
     swift test \
         --package-path ../../terminal/ghostty
 
-# Lint Swift sources for the Mac app and shared Apple package.
+# Format (or lint in CI) and check Swift safety rules for the Mac app and shared Apple package.
 lint: tools-install
-    "{{ swiftformat }}" Sources Tests ../apple/Sources ../apple/Tests ../apple/Package.swift --lint
+    if [ -n "${CI:-}" ]; then "{{ swiftformat }}" Sources Tests ../apple/Sources ../apple/Tests ../apple/Package.swift --lint; else "{{ swiftformat }}" Sources Tests ../apple/Sources ../apple/Tests ../apple/Package.swift --quiet; fi
     "{{ swiftlint }}" lint --strict --quiet Sources Tests ../apple/Sources ../apple/Tests
 
 # Format Swift sources for the Mac app and shared Apple package.
@@ -43,6 +46,8 @@ test: xcode-gen apple-test
         -scheme KodosiDesktop \
         -configuration Debug \
         -destination 'platform=macOS' \
+        -quiet \
+        COMPILER_INDEX_STORE_ENABLE=NO \
         {{ derived_data }} \
         test
 
@@ -82,10 +87,17 @@ working-tree-build: xcode-gen
 deployment-targets-check:
     ../apple/scripts/verify-deployment-targets.py
 
-# Lint and test the Mac app, and check its icons and string catalogs.
-check: lint deployment-targets-check test
+# Fast checks first, then build/test the Mac app and verify string catalogs (even if tests fail after a successful build).
+check: lint deployment-targets-check
+    #!/usr/bin/env bash
+    set -euo pipefail
     python3 ../apple/scripts/generate-icons.py --check
-    python3 ../apple/scripts/sync-string-catalogs.py --check
+    rc=0
+    just --justfile "{{ justfile() }}" test || rc=$?
+    if [[ "$rc" -eq 0 ]] || find build/DerivedData/Build/Intermediates.noindex -name '*.stringsdata' -print -quit 2>/dev/null | grep -q .; then
+        python3 ../apple/scripts/sync-string-catalogs.py --check || rc=1
+    fi
+    exit "$rc"
 
 # Build, notarize, and package build/export/Kodosi-<version>.dmg. Commit all changes first.
 release-package: xcode-gen

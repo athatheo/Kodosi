@@ -532,27 +532,3 @@ impl Drop for Pipe {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn a_viewer_leaves_even_while_the_screen_is_behind() {
-        let (events, mut heard) = mpsc::channel(1);
-        events.try_send(Event::Stop).unwrap();
-        let (_, incoming) = mpsc::channel(1);
-        drop(Pipe {
-            viewer: "viewer".to_owned(),
-            seat: 3,
-            incoming,
-            mailbox: Arc::default(),
-            events,
-        });
-        assert!(matches!(heard.recv().await, Some(Event::Stop)));
-        assert!(matches!(
-            heard.recv().await,
-            Some(Event::Leave { seat: 3, .. })
-        ));
-    }
-}

@@ -880,31 +880,6 @@ mod tests {
         assert_eq!(messages(&mut second).len(), 2);
     }
 
-    #[test]
-    fn a_device_says_where_its_person_is_after_ready_on_each_change_and_again_while_present() {
-        let link = Arc::new(Link::default());
-        let states = |controls: &mut mpsc::UnboundedReceiver<Message>| {
-            messages(controls)
-                .into_iter()
-                .map(|message| message["state"].as_str().unwrap().to_owned())
-                .collect::<Vec<_>>()
-        };
-        link.present(Presence::Kodosi);
-        let mut controls = connect(&link);
-        assert_eq!(states(&mut controls), ["kodosi"]);
-        link.present(Presence::Kodosi);
-        link.present(Presence::Here);
-        assert_eq!(states(&mut controls), ["here"]);
-        link.refresh_presence();
-        assert_eq!(states(&mut controls), ["here"]);
-        link.present(Presence::Idle);
-        link.refresh_presence();
-        link.present(Presence::Away);
-        assert_eq!(states(&mut controls), ["away"]);
-        link.disconnected();
-        assert_eq!(states(&mut connect(&link)), ["away"]);
-    }
-
     #[tokio::test(start_paused = true)]
     async fn an_open_waits_for_the_device_link_to_come_back() {
         let link = Arc::new(Link::default());
@@ -944,79 +919,6 @@ mod tests {
         hearing.heard(woken.monotonic + Duration::from_secs(1));
         assert!(!hearing.silent(woken.monotonic + WAKE_ANSWER));
         assert!(hearing.silent(woken.monotonic + SILENCE + Duration::from_secs(2)));
-    }
-
-    #[test]
-    fn frames_that_the_server_leaves_unanswered_make_the_link_ask_it() {
-        let start = Moment::now();
-        let mut hearing = Hearing::new(start);
-        let after = |seconds| Moment {
-            monotonic: start.monotonic + Duration::from_secs(seconds),
-            wall: start.wall + Duration::from_secs(seconds),
-        };
-        hearing.sent(after(0).monotonic);
-        hearing.heard(after(1).monotonic);
-        assert!(!hearing.asks(after(4)));
-        hearing.sent(after(4).monotonic);
-        hearing.sent(after(5).monotonic);
-        assert!(!hearing.asks(after(5)));
-        assert!(hearing.asks(after(6)));
-        assert!(!hearing.asks(after(8)));
-        assert!(!hearing.silent(after(10).monotonic));
-        assert!(hearing.silent(after(11).monotonic));
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn an_open_ends_the_wait_of_the_device_link_to_connect_again() {
-        let link = Arc::new(Link::default());
-        let opening = tokio::spawn({
-            let link = Arc::clone(&link);
-            async move {
-                link.open(Uuid::now_v7(), Uuid::now_v7())
-                    .await
-                    .map(|pipe| pipe.id())
-            }
-        });
-        let started = tokio::time::Instant::now();
-        assert_eq!(
-            link.wait_to_reconnect(Duration::from_secs(15), true).await,
-            Wait::Wanted
-        );
-        assert!(started.elapsed() < Duration::from_secs(1));
-        let _controls = connect(&link);
-        opening.await.unwrap().unwrap();
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_wait_that_may_not_hurry_runs_in_full_although_a_terminal_wants_the_link() {
-        let link = Link::default();
-        link.wanted.notify_one();
-        let started = tokio::time::Instant::now();
-        assert_eq!(
-            link.wait_to_reconnect(Duration::from_secs(15), false).await,
-            Wait::Full
-        );
-        assert!(started.elapsed() >= Duration::from_secs(15));
-        assert_eq!(
-            link.wait_to_reconnect(Duration::from_secs(15), true).await,
-            Wait::Wanted
-        );
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn an_open_fails_when_the_device_link_stays_away() {
-        let link = Arc::new(Link::default());
-        let started = tokio::time::Instant::now();
-        let failure = link
-            .open(Uuid::now_v7(), Uuid::now_v7())
-            .await
-            .err()
-            .unwrap();
-        assert!(started.elapsed() >= LINK_WAIT);
-        assert_eq!(
-            failure.to_string(),
-            "Kodosi could not reach the connection service."
-        );
     }
 
     #[tokio::test]

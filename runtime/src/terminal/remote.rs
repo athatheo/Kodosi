@@ -1700,10 +1700,6 @@ impl RemoteActor {
         }
     }
 
-    #[expect(
-        clippy::needless_pass_by_ref_mut,
-        reason = "exclusive borrow keeps the actor future Send across the await"
-    )]
     async fn tell_file(
         &mut self,
         name: Option<String>,

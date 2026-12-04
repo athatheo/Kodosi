@@ -120,10 +120,6 @@ impl Frozen {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each is one switch of a cell's look"
-)]
 pub struct Look {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bold: bool,
@@ -167,10 +163,6 @@ pub(crate) struct DefinedName {
     pub(crate) text: String,
 }
 
-#[expect(
-    clippy::option_option,
-    reason = "a field that is not there keeps, and `null` empties"
-)]
 fn emptied<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     value: D,
 ) -> Result<Option<Option<T>>, D::Error> {

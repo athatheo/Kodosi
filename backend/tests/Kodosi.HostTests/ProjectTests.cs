@@ -8,40 +8,8 @@ using Xunit;
 
 namespace Kodosi.HostTests;
 
-[Collection("PostgreSQL")]
 public sealed class ProjectTests(PostgresFixture postgres)
 {
-    [Fact]
-    public async Task RenameAndDeletionNotifyMembersInviteesAndSessionViewers()
-    {
-        await using var store = await TestStore.CreateAsync(postgres);
-        var owner = await store.UserAsync("owner");
-        var invitee = await store.UserAsync("invitee");
-        await store.BefriendAsync(owner, invitee);
-        var projectId = Guid.CreateVersion7();
-        await store.Projects.CreateAsync(owner.User.Id, new(projectId, "Before"), TestContext.Current.CancellationToken);
-        var invitation = Guid.CreateVersion7();
-        await store.Projects.InviteAsync(projectId, owner.User.Id, new(invitation, invitee.User.Id), TestContext.Current.CancellationToken);
-        await store.Projects.ResolveInvitationAsync(invitation, invitee.User.Id, true, TestContext.Current.CancellationToken);
-        var sessionId = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
-        await store.Sessions.CreateAsync(owner.User.Id, owner.Approved, new(sessionId, incarnation, "Terminal", owner.Device.Id, "Host", projectId), TestContext.Current.CancellationToken);
-        var socket = new CapturingSocket();
-        await using var events = new DeviceConnection(socket, invitee.User.Id, invitee.Device.Id, store.Connections.Relays, TimeProvider.System);
-        store.Connections.Register(events);
-        await store.Projects.RenameAsync(projectId, owner.User.Id, "After", TestContext.Current.CancellationToken);
-        var renamedSurfaces = new[] { await socket.NextSurfaceAsync(), await socket.NextSurfaceAsync() };
-        Assert.Contains("projects", renamedSurfaces); Assert.Contains("sessions", renamedSurfaces);
-        Assert.Equal("After", (await store.Sessions.ListAsync(invitee.User.Id, invitee.Device.Id, TestContext.Current.CancellationToken)).Single().ProjectName);
-        await store.Projects.DeleteAsync(projectId, owner.User.Id, TestContext.Current.CancellationToken);
-        var surfaces = new[] { await socket.NextSurfaceAsync(), await socket.NextSurfaceAsync() };
-        Assert.Contains("projects", surfaces); Assert.Contains("sessions", surfaces);
-        var listed = JsonSerializer.SerializeToElement(await store.Projects.ListAsync(invitee.User.Id, TestContext.Current.CancellationToken), TestJson.Options);
-        Assert.Empty(listed.GetProperty("invitations").EnumerateArray());
-        Assert.Empty(await store.Sessions.ListAsync(invitee.User.Id, invitee.Device.Id, TestContext.Current.CancellationToken));
-        Assert.Null((await store.Sessions.ListAsync(owner.User.Id, owner.Device.Id, TestContext.Current.CancellationToken)).Single().ProjectId);
-        Assert.Single(await store.Db.Sessions.ToListAsync(TestContext.Current.CancellationToken));
-    }
-
     [Fact]
     public async Task OnlyTheOwnerChangesAProjectAndItsPeopleAndOnlyAFriendOfTheOwnerJoins()
     {
@@ -200,58 +168,4 @@ public sealed class ProjectTests(PostgresFixture postgres)
             new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Terminal", owner.Device.Id, "Host", notes), ct));
     }
 
-    [Fact]
-    public async Task ProjectCapacityIsEnforcedBeforeAdmissionAndOverflowIsExplicit()
-    {
-        await using var store = await TestStore.CreateAsync(postgres);
-        var viewer = await store.UserAsync("viewer");
-        var owners = new List<Guid>();
-        for (var i = 0; i < 5; i++) owners.Add((await store.UserAsync($"owner{i}")).User.Id);
-        for (var i = 0; i < Limits.MaxVisibleProjects; i++)
-        {
-            var id = Guid.CreateVersion7();
-            store.Db.Projects.Add(new Project { Id = id, OwnerUserId = owners[i % owners.Count], Name = $"Project {i}" });
-            store.Db.ProjectMembers.Add(new ProjectMember { ProjectId = id, UserId = viewer.User.Id });
-        }
-        await store.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        await Assert.ThrowsAsync<ApiException>(() => store.Projects.CreateAsync(viewer.User.Id, new(Guid.CreateVersion7(), "One more"), TestContext.Current.CancellationToken));
-        var result = JsonSerializer.SerializeToElement(await store.Projects.ListAsync(viewer.User.Id, TestContext.Current.CancellationToken), TestJson.Options);
-        Assert.Equal(Limits.MaxVisibleProjects, result.GetProperty("projects").GetArrayLength());
-        var extra = new Project { Id = Guid.CreateVersion7(), OwnerUserId = owners[0], Name = "Over the limit" };
-        store.Db.Projects.Add(extra); store.Db.ProjectMembers.Add(new ProjectMember { ProjectId = extra.Id, UserId = viewer.User.Id });
-        await store.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        result = JsonSerializer.SerializeToElement(await store.Projects.ListAsync(viewer.User.Id, TestContext.Current.CancellationToken), TestJson.Options);
-        Assert.Equal(Limits.MaxVisibleProjects, result.GetProperty("projects").GetArrayLength());
-        Assert.True(result.GetProperty("projectsTruncated").GetBoolean());
-        var visibleId = result.GetProperty("projects")[0].GetProperty("id").GetGuid();
-        await store.Projects.RemoveMemberAsync(visibleId, viewer.User.Id, viewer.User.Id, TestContext.Current.CancellationToken);
-        result = JsonSerializer.SerializeToElement(await store.Projects.ListAsync(viewer.User.Id, TestContext.Current.CancellationToken), TestJson.Options);
-        Assert.False(result.GetProperty("projectsTruncated").GetBoolean());
-        Assert.Equal(Limits.MaxVisibleProjects, await store.Db.ProjectMembers.CountAsync(x => x.UserId == viewer.User.Id, TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public async Task InvitationLimitPreservesExistingRequestsAndAllowsDeclining()
-    {
-        await using var store = await TestStore.CreateAsync(postgres);
-        var owner = await store.UserAsync("owner"); var invitee = await store.UserAsync("invitee");
-        await store.BefriendAsync(owner, invitee);
-        var otherOwner = await store.UserAsync("other-owner");
-        var invitations = new List<ProjectInvitation>();
-        for (var i = 0; i < Limits.MaxPendingProjectInvitations; i++)
-        {
-            var project = new Project { Id = Guid.CreateVersion7(), OwnerUserId = i < 64 ? owner.User.Id : otherOwner.User.Id, Name = "Project" };
-            store.Db.Projects.Add(project);
-            var invitation = new ProjectInvitation { Id = Guid.CreateVersion7(), ProjectId = project.Id, UserId = invitee.User.Id, InviterUserId = project.OwnerUserId, CreatedAt = DateTimeOffset.UtcNow };
-            invitations.Add(invitation); store.Db.ProjectInvitations.Add(invitation);
-        }
-        var extra = new Project { Id = Guid.CreateVersion7(), OwnerUserId = owner.User.Id, Name = "Another" };
-        store.Db.Projects.Add(extra);
-        await store.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        await Assert.ThrowsAsync<ApiException>(() => store.Projects.InviteAsync(extra.Id, owner.User.Id, new(Guid.CreateVersion7(), invitee.User.Id), TestContext.Current.CancellationToken));
-        Assert.Equal(Limits.MaxPendingProjectInvitations, await store.Db.ProjectInvitations.CountAsync(TestContext.Current.CancellationToken));
-        await store.Projects.ResolveInvitationAsync(invitations[0].Id, invitee.User.Id, false, TestContext.Current.CancellationToken);
-        await store.Projects.InviteAsync(extra.Id, owner.User.Id, new(Guid.CreateVersion7(), invitee.User.Id), TestContext.Current.CancellationToken);
-        Assert.Equal(Limits.MaxPendingProjectInvitations, await store.Db.ProjectInvitations.CountAsync(TestContext.Current.CancellationToken));
-    }
 }

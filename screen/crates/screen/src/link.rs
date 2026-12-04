@@ -236,10 +236,6 @@ pub fn json(value: &impl Serialize) -> Bytes {
     message.freeze()
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a region's points fit a 32-bit float"
-)]
 pub fn frame(picture: &Encoded) -> Bytes {
     let mut flags = match picture.kind {
         FrameKind::Delta => 0,

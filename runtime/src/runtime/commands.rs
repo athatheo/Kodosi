@@ -1437,7 +1437,6 @@ impl Runtime {
     }
 
     #[cfg(not(feature = "host"))]
-    #[expect(clippy::unused_self, reason = "a viewer starts no terminals")]
     pub(super) const fn started_by(&self, _request: &str) -> bool {
         false
     }
@@ -2725,7 +2724,6 @@ struct Restored {
 }
 
 #[cfg(feature = "host")]
-#[expect(clippy::too_many_arguments, reason = "the parts of one new terminal")]
 async fn create_session(
     id: Uuid,
     config: Config,

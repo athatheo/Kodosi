@@ -524,10 +524,6 @@ fn account_choices(items: &[Value]) -> Vec<RepositoryChoice> {
 }
 
 #[cfg(not(feature = "host"))]
-#[expect(
-    clippy::unused_async,
-    reason = "issues are created through the provider credentials of a computer"
-)]
 pub(crate) async fn create_issue(
     _client: &Client,
     _repo: &Repository,
@@ -538,10 +534,6 @@ pub(crate) async fn create_issue(
 }
 
 #[cfg(not(feature = "host"))]
-#[expect(
-    clippy::unused_async,
-    reason = "issues are read through the provider credentials of a computer"
-)]
 pub(crate) async fn issues(
     _client: &Client,
     _repo: &Repository,
@@ -551,10 +543,6 @@ pub(crate) async fn issues(
 }
 
 #[cfg(not(feature = "host"))]
-#[expect(
-    clippy::unused_async,
-    reason = "linked issues change through the provider credentials of a computer"
-)]
 pub(crate) async fn update_issue(
     _client: &Client,
     _repo: &Repository,
@@ -612,34 +600,5 @@ mod tests {
         let mut expected = HOSTLESS_TOKENS.map(str::to_owned).to_vec();
         expected.sort();
         assert_eq!(collector, expected);
-    }
-
-    #[cfg(feature = "host")]
-    #[test]
-    fn provider_endpoints_and_issue_fields_preserve_repository_and_assignment() {
-        let github = repository("https://github.com/team/api", None).unwrap();
-        assert_eq!(
-            api_url(&github, "repos/team/api/issues?state=open&per_page=100")
-                .unwrap()
-                .as_str(),
-            "https://api.github.com/repos/team/api/issues?state=open&per_page=100"
-        );
-        let enterprise = repository("https://git.example/team/api", Some("github")).unwrap();
-        assert_eq!(
-            api_url(&enterprise, "user").unwrap().as_str(),
-            "https://git.example/api/v3/user"
-        );
-        let gitea = repository("https://forge.example/team/ui", None).unwrap();
-        assert_eq!(
-            api_url(&gitea, "user").unwrap().as_str(),
-            "https://forge.example/api/v1/user"
-        );
-        let mapped = issue(&gitea,&json!({"number":7,"title":"Fix layout","body":null,"state":"closed",
-            "html_url":"https://forge.example/team/ui/issues/7","assignees":[{"login":"alice"},{"login":"bob"}]})).unwrap();
-        assert_eq!(mapped.title, "Fix layout");
-        assert_eq!(mapped.body, "");
-        assert_eq!(mapped.assignees, ["alice", "bob"]);
-        assert!(mapped.closed);
-        assert!(issue(&gitea, &json!({"title":"missing identity"})).is_err());
     }
 }

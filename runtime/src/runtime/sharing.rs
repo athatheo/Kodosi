@@ -1089,7 +1089,6 @@ impl Runtime {
     }
 
     #[cfg(not(feature = "host"))]
-    #[expect(clippy::unused_self, reason = "a viewer hosts no terminals")]
     const fn spot_here(&self, _id: Uuid) -> Option<Spot> {
         None
     }
@@ -1127,7 +1126,6 @@ impl Runtime {
     }
 
     #[cfg(not(feature = "host"))]
-    #[expect(clippy::unused_self, reason = "a viewer hosts no terminals")]
     const fn local_projects(&self) -> Vec<Uuid> {
         Vec::new()
     }
@@ -1386,7 +1384,6 @@ impl Runtime {
     }
 
     #[cfg(not(feature = "host"))]
-    #[expect(clippy::unused_self, reason = "a viewer runs no terminals")]
     const fn taken_by(&self, _user: &str) -> usize {
         0
     }

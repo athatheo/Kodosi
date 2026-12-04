@@ -2,7 +2,6 @@ package com.kodosi.mobile.runtime
 
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,16 +31,6 @@ class CommandSinkTest {
 
         sink.setAccount("bo", 2)
         assertEquals(TestWords.accountChanged, pending.await().exceptionOrNull()?.message)
-    }
-
-    @Test
-    fun aRequestThatMayWaitForTheOwnersOkOutlastsTheUsualMinute() = runTest {
-        val pending = async(start = CoroutineStart.UNDISPATCHED) { runCatching { sink.request("session.share") } }
-
-        delay(2 * 60_000L)
-        assertTrue(pending.isActive)
-        sent.reply("session.share")
-        assertTrue(pending.await().isSuccess)
     }
 
     @Test

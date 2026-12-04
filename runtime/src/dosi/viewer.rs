@@ -75,6 +75,10 @@ impl Viewer {
         self.chat.nudge(sequence, out);
     }
 
+    #[cfg_attr(
+        feature = "host",
+        expect(dead_code, reason = "a computer runs the engine")
+    )]
     pub(crate) fn retry_now(&mut self, out: &mut Output) {
         self.chat.retry_now(out);
     }
@@ -141,6 +145,10 @@ impl Viewer {
         self.chat.stop_remote(out);
     }
 
+    #[cfg_attr(
+        feature = "host",
+        expect(dead_code, reason = "a computer runs the engine")
+    )]
     pub(crate) fn unqueue(&mut self, id: &str, out: &mut Output) -> Result<()> {
         self.chat
             .take_back(id, out)
@@ -156,6 +164,10 @@ impl Viewer {
         self.chat.answer(item, choices, out).map(drop)
     }
 
+    #[cfg_attr(
+        feature = "host",
+        expect(dead_code, reason = "a computer runs the engine")
+    )]
     pub(crate) fn renew(&mut self, out: &mut Output) {
         self.chat.renew(out);
     }

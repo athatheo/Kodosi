@@ -9,10 +9,6 @@ pub const TERMINAL_SNAPSHOT_TEXT_MAX_BYTES: usize = 8 * 1024 * 1024;
 
 pub const TERMINAL_IMAGE_STORAGE_MAX_BYTES: u64 = ghostty_vt::IMAGE_STORAGE_MAX_BYTES;
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "the image storage limit is 64 MiB"
-)]
 pub const TERMINAL_SNAPSHOT_MAX_BYTES: usize = TERMINAL_SNAPSHOT_TEXT_MAX_BYTES
     + 4 * TERMINAL_IMAGE_STORAGE_MAX_BYTES as usize
     + 4 * 1024 * 1024;
@@ -32,10 +28,6 @@ pub(crate) const fn snapshot_limits(image_data_bytes: u64) -> ghostty_vt::Snapsh
 
 pub const TERMINAL_INPUT_MAX_BYTES: usize = 1024 * 1024;
 
-#[expect(
-    clippy::struct_field_names,
-    reason = "the pixel suffix is the cross-language wire vocabulary and distinguishes geometry from terminal cells"
-)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TerminalPixelGeometry {
     width_pixels: u32,
@@ -44,10 +36,6 @@ pub struct TerminalPixelGeometry {
     cell_height_pixels: u32,
 }
 
-#[expect(
-    clippy::struct_field_names,
-    reason = "matches the geometry fields reported by this error"
-)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error(
     "invalid terminal pixel geometry {width_pixels}x{height_pixels} with {cell_width_pixels}x{cell_height_pixels} cells"
@@ -222,10 +210,6 @@ pub(crate) struct AgentRuns {
     pub settings: crate::agents::AgentSettings,
 }
 
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde gives the field by reference"
-)]
 pub(crate) const fn no_helpers(helpers: &u8) -> bool {
     *helpers == 0
 }

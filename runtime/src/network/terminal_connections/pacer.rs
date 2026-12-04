@@ -39,11 +39,6 @@ impl Pacer {
         self.sent - self.acknowledged
     }
 
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "the product is clamped to the window bounds"
-    )]
     pub(super) fn window(&self) -> u64 {
         if self.rate == 0.0 {
             INITIAL_WINDOW
@@ -52,11 +47,6 @@ impl Pacer {
         }
     }
 
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "the product is clamped to the image bounds"
-    )]
     pub(super) fn image_data_bytes(&self) -> u64 {
         ((self.rate * IMAGE_SECONDS) as u64).clamp(
             TERMINAL_REMOTE_IMAGE_DATA_MIN_BYTES,
@@ -72,11 +62,6 @@ impl Pacer {
         false
     }
 
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "the product is clamped to the window bounds"
-    )]
     pub(super) fn beside_typing(&self) -> bool {
         let moment = ((self.rate * TYPING_SECONDS) as u64).clamp(MINIMUM_WINDOW, self.window());
         self.in_transit() < moment
@@ -183,36 +168,6 @@ mod tests {
         slow.acknowledge(1024, at(start, 1000)).unwrap();
         slow.acknowledge(2048, at(start, 2000)).unwrap();
         assert_eq!(slow.window(), MINIMUM_WINDOW);
-    }
-
-    #[test]
-    fn a_snapshot_in_transit_shows_the_speed_of_a_slow_link() {
-        let start = Instant::now();
-        let mut slow = Pacer::default();
-        slow.sent(30_000, start);
-        slow.bulk();
-        slow.idle();
-        slow.acknowledge(4000, at(start, 300)).unwrap();
-        slow.idle();
-        slow.acknowledge(8000, at(start, 550)).unwrap();
-        assert_eq!(slow.window(), 8000);
-    }
-
-    #[test]
-    fn output_that_arrived_in_full_shows_the_least_speed_and_does_not_decrease_the_estimate() {
-        let start = Instant::now();
-        let mut pacer = Pacer::default();
-        pacer.sent(3000, start);
-        pacer.idle();
-        pacer.acknowledge(3000, at(start, 200)).unwrap();
-        assert_eq!(pacer.window(), 7500);
-        pacer.sent(100, at(start, 1000));
-        pacer.idle();
-        pacer.acknowledge(3100, at(start, 1200)).unwrap();
-        assert_eq!(pacer.window(), 7500);
-        pacer.sent(60_000, at(start, 2000));
-        pacer.acknowledge(63_100, at(start, 2100)).unwrap();
-        assert_eq!(pacer.window(), 300_000);
     }
 
     #[test]

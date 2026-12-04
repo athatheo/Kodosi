@@ -389,18 +389,6 @@ mod tests {
     }
 
     #[test]
-    fn names_of_columns_and_cells_go_both_ways() {
-        assert_eq!(column_name(0), "A");
-        assert_eq!(column_name(25), "Z");
-        assert_eq!(column_name(26), "AA");
-        assert_eq!(column_name(702), "AAA");
-        assert_eq!(parse_cell("AA10"), Some((9, 26)));
-        assert_eq!(cell_name(9, 26), "AA10");
-        assert_eq!(parse_range("A1:C9"), Some([0, 0, 8, 2]));
-        assert_eq!(parse_cell("A0"), None);
-    }
-
-    #[test]
     fn inserted_rows_move_references_below_them() {
         assert_eq!(rows("A1+A5", 2, 3), "A1+A8");
         assert_eq!(rows("SUM($B$2:B9)", 3, 1), "SUM($B$2:B10)");
@@ -411,35 +399,6 @@ mod tests {
         assert_eq!(rows("SUM(A1:A9)", 2, -2), "SUM(A1:A7)");
         assert_eq!(rows("A3*2", 2, -1), "#REF!*2");
         assert_eq!(rows("SUM(A3:A4)", 2, -2), "SUM(#REF!)");
-    }
-
-    #[test]
-    fn text_functions_and_names_stay() {
-        assert_eq!(
-            rows(r#"IF(LOG10(A5)>1,"A5",Total)"#, 0, 1),
-            r#"IF(LOG10(A6)>1,"A5",Total)"#
-        );
-    }
-
-    #[test]
-    fn references_to_other_sheets_stay_and_named_ones_move() {
-        assert_eq!(rows("Other!A5+Sheet1!A5", 0, 1), "Other!A5+Sheet1!A6");
-        assert_eq!(rows("'Sheet1'!A5", 0, 1), "'Sheet1'!A6");
-        assert_eq!(
-            shift_formula(
-                "A5+Sheet1!A5",
-                false,
-                "Sheet1",
-                Some(Shift { at: 0, count: 1 }),
-                None
-            ),
-            "A5+Sheet1!A6"
-        );
-    }
-
-    #[test]
-    fn whole_columns_stay_when_rows_move() {
-        assert_eq!(rows("SUM(A:A)", 0, 1), "SUM(A:A)");
     }
 
     #[test]

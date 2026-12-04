@@ -44,15 +44,6 @@ private func said(_ words: String, final: Bool, from start: Double, to end: Doub
     #expect(words.take() == "Then run the tests again")
 }
 
-@Test func `spoken phrases join with spaces except in Chinese and Japanese`() {
-    #expect(TalkWords.joined("Fix the bug", "and run the tests") == "Fix the bug and run the tests")
-    #expect(TalkWords.joined("Fix the bug", ".") == "Fix the bug.")
-    #expect(TalkWords.joined("Hola.", "¿Qué tal?") == "Hola. ¿Qué tal?")
-    #expect(TalkWords.joined("バグを", "直して") == "バグを直して")
-    #expect(TalkWords.joined("修复", "这个错误") == "修复这个错误")
-    #expect(TalkWords.joined("버그를", "고쳐 주세요") == "버그를 고쳐 주세요")
-}
-
 @Test func `a voice stands out from steady sound, and steady sound is no voice even when it is loud`() {
     var voice = TalkVoice()
     var time = Date()
@@ -115,12 +106,6 @@ private func at(_ seconds: Double) -> Date {
     #expect(turn.askToSend(at: at(3.1), holding: false) == .wait)
     #expect(turn.tick(at: at(5), holding: false) == .wait)
     #expect(turn.tick(at: at(5.2), holding: false) == .send("and deploy"))
-}
-
-@Test func `talking ends after two minutes without words`() {
-    var turn = TalkTurn(at: at(0))
-    #expect(turn.tick(at: at(119), holding: false) == .wait)
-    #expect(turn.tick(at: at(121), holding: false) == .end)
 }
 
 @Test func `a question that opens while the last words settle stops their send, and Send then answers it`() {

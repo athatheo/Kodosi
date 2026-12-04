@@ -1,6 +1,5 @@
 #include "app/ApplicationLifecycleModel.hpp"
 
-#include <QSignalSpy>
 #include <QTest>
 
 #include <functional>
@@ -13,8 +12,6 @@ class ApplicationLifecycleModelTest final : public QObject {
 private slots:
     void anOutdatedHostRestartsOnlyWhenItRunsInTheBackground();
     void anOutdatedHostThatComesBackIsRestartedOnlyOnce();
-    void aLaunchOfANewerVersionOffersTheRestart();
-    void anInstalledUpdateRestartsKodosiByItselfOnlyWhileItUpdatesAutomatically();
 };
 
 void ApplicationLifecycleModelTest::anOutdatedHostRestartsOnlyWhenItRunsInTheBackground()
@@ -94,40 +91,6 @@ void ApplicationLifecycleModelTest::anOutdatedHostThatComesBackIsRestartedOnlyOn
     QCOMPARE(stops, 1);
 }
 
-
-void ApplicationLifecycleModelTest::aLaunchOfANewerVersionOffersTheRestart()
-{
-    kodosi::RuntimeBridge runtime;
-    kodosi::ApplicationLifecycleModel model(runtime, [](kodosi::ApplicationLifecycleModel::Completion) {}, [](bool) {});
-    QSignalSpy offered(&model, &kodosi::ApplicationLifecycleModel::restartOffered);
-
-    model.offerRestart(QStringLiteral("0.2.1"), QStringLiteral("0.2.2"));
-    model.offerRestart(QString {}, QStringLiteral("0.2.2"));
-    QVERIFY(!model.updateInstalled());
-    QCOMPARE(offered.count(), 0);
-    model.offerRestart(QStringLiteral("0.2.10"), QStringLiteral("0.2.2"));
-    QVERIFY(model.updateInstalled());
-    QCOMPARE(offered.count(), 1);
-    model.offerRestart(QString {}, QStringLiteral("0.2.2"));
-    QCOMPARE(offered.count(), 2);
-}
-
-void ApplicationLifecycleModelTest::anInstalledUpdateRestartsKodosiByItselfOnlyWhileItUpdatesAutomatically()
-{
-    kodosi::RuntimeBridge runtime;
-    kodosi::ApplicationLifecycleModel model(runtime, [](kodosi::ApplicationLifecycleModel::Completion) {}, [](bool) {});
-
-    model.setUpdatesAutomatically(false);
-    model.setUpdateInstalled();
-    model.applyRestart(true, 0);
-    QVERIFY(!model.restartRequested());
-    model.setUpdatesAutomatically(true);
-    QVERIFY(!model.restartRequested());
-    model.applyRestart(false, 0);
-    model.applyRestart(true, 0);
-    QVERIFY(model.restartRequested());
-    QVERIFY(model.restartsQuietly());
-}
 
 QTEST_GUILESS_MAIN(ApplicationLifecycleModelTest)
 

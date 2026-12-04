@@ -542,20 +542,12 @@ fn mouse(at: (f64, f64), flags: MOUSE_EVENT_FLAGS, turn: i32) -> INPUT {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "the value is rounded and clamped to the range of absolute input"
-)]
 fn normalized(at: f64, start: i32, extent: i32) -> i32 {
     ((at - f64::from(start)) * FAR / f64::from((extent - 1).max(1)))
         .round()
         .clamp(0.0, FAR) as i32
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "the turn is truncated to whole units in the range of an i32"
-)]
 fn whole(turn: &mut f64) -> i32 {
     let taken = turn.trunc().clamp(f64::from(i32::MIN), f64::from(i32::MAX));
     *turn -= taken;

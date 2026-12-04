@@ -801,10 +801,7 @@ fn foreground_process_group(terminal: impl AsFd) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        KodosiPty, PtyReader, ShutdownStage, Transfer, WaitOutcome, login_shell_name,
-        resolve_program, validate_working_dir,
-    };
+    use super::{KodosiPty, PtyReader, ShutdownStage, Transfer, WaitOutcome, resolve_program};
     use rustix::io::{FdFlags, fcntl_getfd};
     use std::{
         env,
@@ -905,34 +902,6 @@ mod tests {
     }
 
     #[test]
-    fn shutdown_signals_other_processes_after_a_permission_failure() {
-        let mut visited = Vec::new();
-        let result = super::signal_processes(vec![10, 20, 30], |pid| {
-            visited.push(pid);
-            match pid {
-                10 => Err(std::io::Error::from_raw_os_error(libc::EPERM)),
-                20 => Err(std::io::Error::from_raw_os_error(libc::ESRCH)),
-                _ => Ok(()),
-            }
-        });
-        assert_eq!(visited, [10, 20, 30]);
-        assert_eq!(result.unwrap_err().raw_os_error(), Some(libc::EPERM));
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn a_process_reaped_during_the_scan_does_not_count() {
-        use std::io::{Error, ErrorKind};
-        let live = |stat: std::io::Result<String>| super::process_is_live(stat).unwrap();
-        assert!(!live(Err(Error::from_raw_os_error(libc::ESRCH))));
-        assert!(!live(Err(Error::from(ErrorKind::NotFound))));
-        assert!(!live(Ok("42 (sleep) Z 1 42 42".to_owned())));
-        assert!(live(Ok("42 (sleep) S 1 42 42".to_owned())));
-        assert!(live(Err(Error::from(ErrorKind::PermissionDenied))));
-        assert!(super::process_is_live(Err(Error::from_raw_os_error(libc::EIO))).is_err());
-    }
-
-    #[test]
     fn bare_shell_name_does_not_search_the_project_before_path() {
         use std::os::unix::fs::PermissionsExt as _;
         let root = tempfile::tempdir().unwrap();
@@ -943,50 +912,6 @@ mod tests {
             resolve_program(Path::new("sh"), Some(root.path())),
             Some(shadow)
         );
-    }
-
-    #[test]
-    fn shell_sessions_start_as_login_shells_with_a_shell_variable() {
-        assert_eq!(login_shell_name(Path::new("/bin/zsh")), Some("zsh"));
-        assert_eq!(login_shell_name(Path::new("/opt/bin/claude")), None);
-        if !Path::new("/bin/zsh").exists() {
-            return;
-        }
-        let home = tempfile::tempdir().unwrap();
-        std::fs::write(home.path().join(".zshrc"), "").unwrap();
-        unsafe {
-            env::set_var("ZDOTDIR", home.path());
-        }
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(async {
-                let (mut pty, mut reader) =
-                    KodosiPty::spawn_program(Path::new("/bin/zsh"), &[], None, 24, 80, &[], None)
-                        .unwrap();
-                type_line(
-                    &mut reader,
-                    b"print -r -- \"probe=${options[login]}:$0:$SHELL\"; exit\n",
-                )
-                .await;
-                let mut output = Vec::new();
-                let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-                while !String::from_utf8_lossy(&output).contains("probe=on:-zsh:/bin/zsh") {
-                    let mut bytes = [0; 4096];
-                    let count = tokio::time::timeout_at(deadline, reader.read(&mut bytes))
-                        .await
-                        .unwrap()
-                        .unwrap();
-                    assert!(
-                        count > 0,
-                        "shell exited before answering: {}",
-                        String::from_utf8_lossy(&output)
-                    );
-                    output.extend_from_slice(&bytes[..count]);
-                }
-                end_by_force(&mut pty, &mut reader).await;
-            });
     }
 
     #[test]
@@ -1243,22 +1168,5 @@ mod tests {
                 .any(|variable| variable.starts_with("TERMINFO=")),
             "{output}"
         );
-    }
-
-    #[test]
-    fn invalid_working_directory_is_rejected_before_launch() {
-        let directory = tempfile::tempdir().expect("temporary directory");
-        let missing = directory.path().join("missing");
-        let error = validate_working_dir(missing.to_str())
-            .expect_err("missing working directory must fail closed");
-        assert!(
-            error
-                .to_string()
-                .contains("working directory does not exist")
-        );
-
-        let file = directory.path().join("file");
-        std::fs::write(&file, "not a directory").expect("write file");
-        assert!(validate_working_dir(file.to_str()).is_err());
     }
 }

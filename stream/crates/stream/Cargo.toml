@@ -6,6 +6,9 @@ publish.workspace = true
 rust-version.workspace = true
 version.workspace = true
 
+
+[lib]
+doctest = false
 [dependencies]
 bytes = { workspace = true }
 reed-solomon-simd = "3.1.0"

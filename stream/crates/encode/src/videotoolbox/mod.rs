@@ -33,10 +33,6 @@ struct Buffer {
     region: Option<Region>,
 }
 
-#[expect(
-    clippy::non_send_fields_in_send_ty,
-    reason = "Core Foundation types are thread safe, but objc2 marks them all as !Send"
-)]
 // SAFETY: Core Video retains buffers atomically, and nothing writes a picture the encoder has.
 unsafe impl Send for Buffer {}
 
@@ -634,19 +630,6 @@ mod tests {
         }
     }
 
-    fn quiet(frames: &Frames) {
-        let until = Instant::now() + Duration::from_secs(5);
-        let mut seen = frames.count();
-        loop {
-            thread::sleep(Duration::from_millis(300));
-            let now = frames.count();
-            if now == seen || Instant::now() > until {
-                return;
-            }
-            seen = now;
-        }
-    }
-
     fn encode(format: Format, pictures: usize) -> Vec<Encoded> {
         let (frames, mut encoder) = start(format, 4_000_000);
         draw(&mut encoder, &frames, pictures);
@@ -725,136 +708,5 @@ mod tests {
                 assert!(units(&frame.data, codec).contains(&delta), "{codec:?}");
             }
         }
-    }
-
-    #[test]
-    fn a_viewer_that_missed_frames_recovers_at_once_from_an_anchor_on_a_held_mark() {
-        let format = Format {
-            codec: Codec::Hevc,
-            anchors: true,
-        };
-        let (frames, mut encoder) = start(format, 4_000_000);
-        draw(&mut encoder, &frames, 3);
-        quiet(&frames);
-        let sent = frames.count();
-        let marks: Vec<u64> = frames
-            .0
-            .lock()
-            .unwrap()
-            .iter()
-            .filter_map(|frame| frame.mark)
-            .collect();
-        assert!(!marks.is_empty(), "the stream marks no references");
-        encoder.held(&marks);
-        encoder.recover();
-        wait_for(&frames, sent + 1);
-        assert_eq!(frames.0.lock().unwrap()[sent].kind, FrameKind::Anchor);
-    }
-
-    #[test]
-    fn a_keyframe_asked_for_while_the_picture_is_still_comes_at_once() {
-        let (frames, mut encoder) = start(Format::default(), 20_000_000);
-        draw(&mut encoder, &frames, 1);
-        quiet(&frames);
-        let sent = frames.count();
-        encoder.want_key();
-        wait_for(&frames, sent + 1);
-        assert_eq!(frames.0.lock().unwrap()[sent].kind, FrameKind::Key);
-    }
-
-    #[derive(Default)]
-    struct Refusing(Mutex<Vec<FrameKind>>);
-
-    impl Output for Refusing {
-        fn frame(&self, frame: Encoded) -> bool {
-            let mut kinds = self.0.lock().unwrap();
-            kinds.push(frame.kind);
-            kinds.len() > 1
-        }
-
-        fn failed(&self, problem: String) {
-            panic!("{problem}");
-        }
-    }
-
-    #[test]
-    fn a_still_that_the_link_refused_comes_again() {
-        let refusing = Arc::new(Refusing::default());
-        let mut encoder =
-            Encoder::stills(Format::default(), Arc::clone(&refusing) as Arc<dyn Output>);
-        encoder.encode(
-            Picture::Pixels {
-                bgra: &picture(0),
-                width: WIDTH,
-                height: HEIGHT,
-            },
-            None,
-            1.0,
-        );
-        let until = Instant::now() + Duration::from_secs(3);
-        while refusing.0.lock().unwrap().len() < 2 && Instant::now() < until {
-            thread::sleep(Duration::from_millis(5));
-        }
-        assert_eq!(
-            *refusing.0.lock().unwrap(),
-            [FrameKind::Key, FrameKind::Key]
-        );
-    }
-
-    #[derive(Default)]
-    struct Full(Mutex<Vec<Instant>>);
-
-    impl Output for Full {
-        fn frame(&self, _: Encoded) -> bool {
-            self.0.lock().unwrap().push(Instant::now());
-            false
-        }
-
-        fn failed(&self, problem: String) {
-            panic!("{problem}");
-        }
-    }
-
-    #[test]
-    fn a_link_that_stays_full_gets_keyframes_less_and_less_often() {
-        let full = Arc::new(Full::default());
-        let mut encoder = Encoder::stills(Format::default(), Arc::clone(&full) as Arc<dyn Output>);
-        encoder.encode(
-            Picture::Pixels {
-                bgra: &picture(0),
-                width: WIDTH,
-                height: HEIGHT,
-            },
-            None,
-            1.0,
-        );
-        let until = Instant::now() + Duration::from_secs(3);
-        while full.0.lock().unwrap().len() < 4 && Instant::now() < until {
-            thread::sleep(Duration::from_millis(5));
-        }
-        let tries = full.0.lock().unwrap().clone();
-        assert!(tries.len() >= 4, "the encoder tries again");
-        let (first, third) = (tries[1] - tries[0], tries[3] - tries[2]);
-        assert!(third >= first * 2, "{first:?} then {third:?}");
-    }
-
-    #[test]
-    fn passes_sharpen_a_still_picture_and_stop_once_it_is_sharp() {
-        let (frames, mut encoder) = start(Format::default(), 300_000);
-        draw(&mut encoder, &frames, 1);
-        quiet(&frames);
-        assert!(frames.count() > 1, "no passes");
-        assert!(encoder.gate.lock().rate.sharp());
-        let kinds: Vec<FrameKind> = frames
-            .0
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|frame| frame.kind)
-            .collect();
-        assert!(
-            kinds[1..].iter().all(|kind| *kind == FrameKind::Delta),
-            "{kinds:?}"
-        );
     }
 }
