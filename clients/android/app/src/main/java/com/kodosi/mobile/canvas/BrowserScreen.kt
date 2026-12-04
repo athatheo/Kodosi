@@ -122,6 +122,7 @@ fun BrowserScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val history by model.preferences.browserHistory.collectAsStateWithLifecycle()
+    val notebook by model.notes.notebook.collectAsStateWithLifecycle()
     val feed = remember(session) { model.video.browser(session) }
     val window by feed.window.collectAsStateWithLifecycle()
     val icons by feed.icons.collectAsStateWithLifecycle()
@@ -519,6 +520,15 @@ fun BrowserScreen(
                                 choose(null)
                                 ask(selection.ifEmpty { link })
                             }) { Text(stringResource(R.string.ask_about_this)) }
+                        }
+                        if (notebook != null) {
+                            KodosiTextButton(onClick = {
+                                choose(null)
+                                model.notes.add(selection)
+                            }, enabled = selection.isNotEmpty()) {
+                                AppIcon(AppSymbol.NOTES, Modifier.padding(end = 6.dp))
+                                Text(stringResource(R.string.save_to_my_notes))
+                            }
                         }
                     }
                 }

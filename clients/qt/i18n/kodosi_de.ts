@@ -583,6 +583,10 @@
         <translation>Einfügen</translation>
     </message>
     <message>
+        <source>Save to My notes</source>
+        <translation>In Meinen Notizen speichern</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>

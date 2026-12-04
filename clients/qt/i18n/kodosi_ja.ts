@@ -582,6 +582,10 @@
         <translation>貼り付け</translation>
     </message>
     <message>
+        <source>Save to My notes</source>
+        <translation>マイノートに保存</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>キャンセル</translation>
     </message>

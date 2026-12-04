@@ -583,6 +583,10 @@
         <translation>Pegar</translation>
     </message>
     <message>
+        <source>Save to My notes</source>
+        <translation>Guardar en Mis notas</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>

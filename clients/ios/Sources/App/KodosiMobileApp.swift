@@ -28,6 +28,7 @@ struct KodosiMobileApp: App {
             RootView()
                 .environment(model)
                 .environment(model.notices)
+                .environment(model.notes)
                 .buttonStyle(.kodosi(.secondary))
                 .textFieldStyle(WellTextFieldStyle())
                 .toggleStyle(KodosiSwitchStyle())

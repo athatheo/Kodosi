@@ -582,6 +582,10 @@
         <translation>粘贴</translation>
     </message>
     <message>
+        <source>Save to My notes</source>
+        <translation>保存到我的笔记</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>

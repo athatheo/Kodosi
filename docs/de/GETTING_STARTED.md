@@ -310,6 +310,9 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
 - Klicke und tippe im geteilten Browser wie in einem normalen Browser. Der Agent sieht dieselben
   Seiten und Anmeldungen, und die Ausgabe seines nächsten Browser-Befehls teilt ihm mit, dass du
   den Browser benutzt hast.
+- Klicke mit der rechten Maustaste auf markierten Text im geteilten Browser (oder halte ihn auf
+  Mobilgeräten gedrückt) und wähle **In Meinen Notizen speichern**, um ihn ans Ende der heutigen
+  Seite in Meinen Notizen zu setzen.
 - Nach 10 Minuten Inaktivität geht der Browser in den Ruhezustand und öffnet die letzte Seite
   wieder, sobald du ihn wieder verwendest oder der Agent darauf zugreift. Wenn du auf einem
   Computer zum ersten Mal einen geteilten Browser öffnest, lädt Kodosi automatisch den Kodosi

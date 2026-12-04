@@ -583,6 +583,10 @@
         <translation>Incolla</translation>
     </message>
     <message>
+        <source>Save to My notes</source>
+        <translation>Salva nelle mie note</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>Annulla</translation>
     </message>

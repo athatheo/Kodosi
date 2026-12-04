@@ -11,6 +11,7 @@ struct KodosiDesktopApp: App {
             RootView()
                 .frame(minWidth: AppDelegate.minimumWindowSize.width, minHeight: AppDelegate.minimumWindowSize.height)
                 .environment(appDelegate.dependencies)
+                .environment(appDelegate.dependencies.notes)
                 .kodosiTheme()
                 .defaultAppStorage(appDelegate.storageBootstrap.defaults)
         }
@@ -30,7 +31,7 @@ struct KodosiDesktopApp: App {
         .windowResizability(.contentMinSize)
         .defaultSize(width: 780, height: 720)
         .defaultLaunchBehavior(.suppressed)
-        // The scene's own entry in the Window menu would open the window for a person with no account.
+        // The menu's own My notes item opens this window, and only while a notebook is open.
         .commandsRemoved()
         MenuBarExtra(isInserted: .constant(appDelegate.dependencies.settings.keepRunning)) {
             MenuBarMenu(dependencies: appDelegate.dependencies)

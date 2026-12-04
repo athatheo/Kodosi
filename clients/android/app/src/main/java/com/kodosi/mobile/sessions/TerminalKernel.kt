@@ -90,7 +90,8 @@ class TerminalKernel : AutoCloseable {
     }
 
     fun frame(reader: Any, holding: Boolean = false): TerminalFrame? = synchronized(this) {
-        if (handle == 0L || reader !== this.reader) return null
+        if (handle == 0L) return null
+        if (reader !== this.reader) return shown
         if (holding && heldFor() in 0 until HOLD_LIMIT_MILLIS) return shown
         val now = SystemClock.uptimeMillis()
         if (!changed && now < animationDue) return shown
@@ -159,8 +160,8 @@ class TerminalKernel : AutoCloseable {
         return result.sortedWith(compareBy(TerminalImage::layer, TerminalImage::z))
     }
 
-    fun clipboard(): ByteArray? = synchronized(this) {
-        if (handle == 0L) null else nativeClipboard(handle)
+    fun clipboard(reader: Any): ByteArray? = synchronized(this) {
+        if (handle == 0L || reader !== this.reader) null else nativeClipboard(handle)
     }
 
     fun encodeKey(key: Key, modifiers: Int = 0, text: String? = null): ByteArray? = synchronized(this) {

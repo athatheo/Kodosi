@@ -275,6 +275,8 @@ copper dot whenever something is new:
 
 - Click and type inside the shared browser just like a normal browser. The agent sees the same
   pages and logins, and the output of its next browser command tells it that you used the browser.
+- Right-click selected text in the shared browser (or long-press it on mobile) and choose
+  **Save to My notes** to add it at the end of today's page in My notes.
 - After 10 minutes of inactivity, the browser sleeps and reopens its last page when you or the
   agent use it again. The very first time you open a shared browser on a computer, Kodosi
   downloads Kodosi Browser automatically, so it takes a moment.
