@@ -34,7 +34,7 @@ Window {
         ? Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint | Qt.CustomizeWindowHint
         : Qt.Window
     objectName: "window.notes"
-    title: qsTr("My notes")
+    title: qsTr("Notes")
     // QML makes a window that is declared inside another one transient for it: it stays above that one and shows only with it.
     transientParent: null
     visible: false

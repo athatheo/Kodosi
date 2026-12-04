@@ -17,7 +17,7 @@ DesktopTray::DesktopTray(DesktopSettings& settings, QObject* parent)
         return;
     m_menu = std::make_unique<QMenu>();
     m_menu->addAction(tr("Open Kodosi"), this, &DesktopTray::openRequested);
-    m_notesAction = m_menu->addAction(tr("My notes"), this, &DesktopTray::notesRequested);
+    m_notesAction = m_menu->addAction(tr("Notes"), this, &DesktopTray::notesRequested);
     m_notesAction->setVisible(m_notesOffered);
     m_menu->addSeparator();
     m_menu->addAction(tr("Quit Kodosi"), this, &DesktopTray::quitRequested);

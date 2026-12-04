@@ -114,9 +114,9 @@ Claude Code (con `/theme` impostato su Auto) si adattano automaticamente. Se pre
 scuri anche quando Kodosi usa la modalità chiara, attiva **Mantieni i terminali scuri** in
 **Impostazioni › Terminale**.
 
-### Le mie note
+### Note
 
-Premi ⌘P oppure scegli **Le mie note** dal menu accanto al tuo
+Premi ⌘P oppure scegli **Note** dal menu accanto al tuo
 account per aprire il tuo taccuino nella sua finestra. Resta aperto accanto alle tue sessioni finché
 non lo chiudi, e su un Mac o un computer Windows la puntina in alto lo tiene sopra le altre
 finestre. Su un telefono ha una propria icona nella barra; in **Impostazioni › Accanto a Sessioni**
@@ -304,7 +304,7 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
   stesse pagine e gli stessi accessi, e l'output del suo successivo comando del browser gli dice che
   hai usato il browser.
 - Fai clic destro su un testo selezionato nel browser condiviso (o tieni premuto su dispositivo
-  mobile) e scegli **Salva nelle mie note** per aggiungerlo alla fine della pagina di oggi in Le mie
+  mobile) e scegli **Salva in Note** per aggiungerlo alla fine della pagina di oggi in Le mie
   note.
 - Dopo 10 minuti di inattività il browser entra in sospensione e riapre l'ultima pagina quando tu o
   l'agente lo usate di nuovo. La prima volta che apri un browser condiviso su un computer, Kodosi
@@ -467,17 +467,17 @@ passa attraverso il server relay.
 
 Un computer non va in sospensione da solo mentre un agente lavora in una delle sue sessioni, e può
 tornare in sospensione qualche minuto dopo che i suoi agenti si sono fermati. Un agente che aspetta
-la tua risposta non lo tiene attivo. Per cambiarlo, scegli **I miei computer** dal menu accanto al
+la tua risposta non lo tiene attivo. Per cambiarlo, scegli **Computer** dal menu accanto al
 tuo account, seleziona il computer e imposta **Resta attivo**: **Mentre gli agenti lavorano**,
 **Sempre** o **Mai**. Un clic destro su un computer nella barra laterale offre
-**Impostazioni del computer**, che apre **I miei computer** su quel computer. Su un telefono, apri
-**I miei computer** da **Altro** o dalla sua icona nella barra, e tocca un computer per aprire la
+**Impostazioni del computer**, che apre **Computer** su quel computer. Su un telefono, apri
+**Computer** da **Altro** o dalla sua icona nella barra, e tocca un computer per aprire la
 sua pagina. **Sempre** tiene attivo un computer solo finché è collegato alla corrente; a batteria,
 resta attivo mentre gli agenti lavorano. Puoi sempre sospendere un computer tu.
 
 Per sospendere un altro dei tuoi computer, fai clic su **Sospendi…** su di esso, in **I miei
 computer** (su un telefono, nella sua pagina). Le sue sessioni restano in pausa finché non si
-riattiva. Se poi niente potesse riattivarlo, Kodosi te lo dice prima. **I miei computer** mostra
+riattiva. Se poi niente potesse riattivarlo, Kodosi te lo dice prima. **Computer** mostra
 anche gli agenti di ogni computer.
 
 ### Riattivare un computer
@@ -496,7 +496,7 @@ Un Mac invia il segnale di riattivazione solo se Kodosi può usare la rete local
 Impostazioni di Sistema, in **Privacy e sicurezza**.
 
 Per esserne certo, fai clic su **Verifica…** accanto a **Riattivazione dalla sospensione** su un
-computer attivo, in **I miei computer** (su un telefono, nella sua pagina). Kodosi lo sospende, lo
+computer attivo, in **Computer** (su un telefono, nella sua pagina). Kodosi lo sospende, lo
 riattiva e conserva il risultato: dopo una riattivazione riuscita lì compare un segno di spunta.
 Resta vicino al computer per la prima verifica: se non si riattiva, riattivalo a mano. Un PC Windows
 con Modern Standby non ha **Verifica…**, perché Windows non mostra alle app quando va in

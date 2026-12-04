@@ -36,8 +36,8 @@ internal enum class Place(
     SESSIONS("sessions", R.string.sessions, AppSymbol.PLACE_SESSIONS, AppSymbol.SESSIONS, TileTint.graphite),
     PROJECTS("projects", R.string.projects, AppSymbol.PLACE_PROJECTS, AppSymbol.PROJECTS, TileTint.blue),
     DOSI("dosi", R.string.dosi, AppSymbol.PLACE_DOSI, AppSymbol.DOSI, TileTint.orange),
-    MACHINES("machines", R.string.my_machines, AppSymbol.PLACE_MACHINES, AppSymbol.COMPUTER, TileTint.teal),
-    NOTES("notes", R.string.my_notes, AppSymbol.PLACE_NOTES, AppSymbol.NOTES, TileTint.orange),
+    MACHINES("machines", R.string.machines, AppSymbol.PLACE_MACHINES, AppSymbol.COMPUTER, TileTint.teal),
+    NOTES("notes", R.string.notes, AppSymbol.PLACE_NOTES, AppSymbol.NOTES, TileTint.orange),
     SETTINGS("settings", R.string.settings, AppSymbol.PLACE_SETTINGS, AppSymbol.SETTINGS, TileTint.graphite),
 
     MORE("more", R.string.more, AppSymbol.PLACE_MORE, AppSymbol.MORE, TileTint.graphite)

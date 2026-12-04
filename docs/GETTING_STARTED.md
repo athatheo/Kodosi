@@ -101,9 +101,9 @@ Programs inside the terminal receive theme notifications, so tools like Claude C
 set to Auto) adapt automatically. If you prefer dark terminals while Kodosi itself is in light
 mode, turn on **Keep terminals dark** in **Settings › Terminal**.
 
-### My notes
+### Notes
 
-Press ⌘P, or choose **My notes** from the menu beside your account, to open
+Press ⌘P, or choose **Notes** from the menu beside your account, to open
 your own notebook in a window of its own. It stays open beside your sessions until you close it, and
 on a Mac or a Windows computer the pin at its top keeps it above your other windows. On a phone, it
 has its own icon in the bar, and **Settings › Next to Sessions** chooses which places have an icon
@@ -276,7 +276,7 @@ copper dot whenever something is new:
 - Click and type inside the shared browser just like a normal browser. The agent sees the same
   pages and logins, and the output of its next browser command tells it that you used the browser.
 - Right-click selected text in the shared browser (or long-press it on mobile) and choose
-  **Save to My notes** to add it at the end of today's page in My notes.
+  **Save to Notes** to add it at the end of today's page in Notes.
 - After 10 minutes of inactivity, the browser sleeps and reopens its last page when you or the
   agent use it again. The very first time you open a shared browser on a computer, Kodosi
   downloads Kodosi Browser automatically, so it takes a moment.
@@ -423,27 +423,27 @@ permission; if declined, traffic falls back to the relay server.
 
 A computer doesn't go to sleep by itself while an agent works in one of its sessions, and it can
 sleep again a few minutes after its agents stop. An agent that waits for your answer doesn't keep it
-awake. To change this, choose **My machines** from the menu beside your account, pick the computer,
+awake. To change this, choose **Machines** from the menu beside your account, pick the computer,
 and set **Stay awake**: **While agents work**, **Always**, or **Never**. A right click on a computer
-in the sidebar offers **Machine settings**, which opens **My machines** at that computer. On a
-phone, open **My machines** from **More** or from its icon in the bar, and tap a computer to open
+in the sidebar offers **Machine settings**, which opens **Machines** at that computer. On a
+phone, open **Machines** from **More** or from its icon in the bar, and tap a computer to open
 its page. **Always** keeps a computer awake only while it is plugged in; on battery, it stays awake
 while agents work. You can still put a computer to sleep yourself.
 
-To put another of your computers to sleep, click **Sleep…** on it in **My machines** (on a phone, on
+To put another of your computers to sleep, click **Sleep…** on it in **Machines** (on a phone, on
 its page). Its sessions pause until it wakes. When nothing could wake it again, Kodosi says so
-first. **My machines** also shows the agents that each computer has.
+first. **Machines** also shows the agents that each computer has.
 
 ### Waking a computer
 
-To wake a sleeping computer, click **Wake** on it in **My machines** (on a phone, on its page), on
+To wake a sleeping computer, click **Wake** on it in **Machines** (on a phone, on its page), on
 one of its sessions, or in the computer list of a new session. The wake signal must come from
 inside the network of the sleeping computer. Kodosi sends it from the device that you use when that
 device is on the same network, and otherwise from another of your computers there that is awake. An
 iPhone or iPad always asks one of your computers.
 
 A computer wakes through a network cable, not through Wi-Fi, and only with Wake-on-LAN turned on.
-**My machines** shows whether Kodosi can wake each computer.
+**Machines** shows whether Kodosi can wake each computer.
 
 A Mac sends the wake signal only if Kodosi may use the local network. Allow it in System Settings,
 in **Privacy & Security**.

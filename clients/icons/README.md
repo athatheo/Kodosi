@@ -32,9 +32,10 @@ such as a status sign.
 | Sessions | `sessions` | solid when selected; bar key `place.sessions` | All your sessions |
 | Projects | `projects` | solid when selected; bar key `place.projects` | Your projects, and one project |
 | Dosi | `dosi` | solid when selected; bar key `place.dosi` | Dosi, also while it works on a step |
-| My machines | `machines` | solid when selected; bar key `place.machines` | Your computers, and a computer whose system Kodosi does not know |
-| My notes | `notes` | solid when selected; bar key `place.notes` | Your notebook |
+| Machines | `machines` | solid when selected; bar key `place.machines` | Your computers, and a computer whose system Kodosi does not know |
+| Notes | `notes` | solid when selected; bar key `place.notes` | Your notebook |
 | Settings | `settings` | solid when selected; bar key `place.settings` | Settings |
+| Menu | `app-menu` | | The sidebar's menu |
 | More | `more` | bar key `place.more` | More actions, and the bar's More |
 | Friends | `friends` | solid when selected | Your friends, and working with them |
 

@@ -48,7 +48,7 @@ KPopover {
         if (Models.Account.signedIn && Models.Devices.localDeviceEnrolled)
             list.push({ id: "action.project", group: group, title: qsTr("New project"), kind: "action", icon: "add", tint: KodosiTheme.tilePurple })
         if (root.notesOffered)
-            list.push({ id: "action.notes", group: group, title: qsTr("My notes"), kind: "action", icon: "notes", tint: KodosiTheme.tileAmber })
+            list.push({ id: "action.notes", group: group, title: qsTr("Notes"), kind: "action", icon: "notes", tint: KodosiTheme.tileAmber })
         list.push({ id: "action.people", group: group, title: qsTr("Friends"), kind: "action", icon: "friends", tint: KodosiTheme.tileBlue })
         list.push({ id: "action.settings", group: group, title: qsTr("Settings"), kind: "action", icon: "settings", tint: KodosiTheme.tileGraphite })
         return list

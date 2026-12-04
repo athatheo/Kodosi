@@ -97,8 +97,8 @@
     <string name="friends">好友</string>
     <string name="settings">设置</string>
     <string name="dosi">Dosi</string>
-    <string name="my_notes">我的笔记</string>
-    <string name="my_machines">我的电脑</string>
+    <string name="notes">笔记</string>
+    <string name="machines">电脑</string>
     <string name="next_to_sessions">会话旁边</string>
     <string name="bar_no_place">无</string>
     <string name="bar_key">第 %1$d 个按钮</string>
@@ -259,7 +259,7 @@
     <string name="off">关</string>
     <string name="epaper_found">已在此 %1$s 上开启</string>
     <string name="boox_fast_pen">快速笔</string>
-    <string name="boox_fast_pen_description">在“我的笔记”中，BOOX 屏幕会在你书写时直接绘制笔画。实验性功能。</string>
+    <string name="boox_fast_pen_description">在“笔记”中，BOOX 屏幕会在你书写时直接绘制笔画。实验性功能。</string>
     <string name="boox_notifications">要在 BOOX 上收到通知，请在“应用优化”中允许 Kodosi 在后台保持活动，并关闭“应用冻结”。</string>
     <string name="refresh_screen">刷新屏幕</string>
     <string name="smaller">较小</string>
@@ -328,7 +328,7 @@
     <string name="canvas_empty">画布上暂无内容</string>
     <string name="save_copy">保存副本…</string>
     <string name="ask_about_this">就此提问</string>
-    <string name="save_to_my_notes">保存到我的笔记</string>
+    <string name="save_to_notes">保存到笔记</string>
     <string name="remove_from_canvas">从画布移除</string>
     <string name="remove_all_from_canvas">全部从画布移除</string>
     <string name="move_to_trash">移到回收站</string>

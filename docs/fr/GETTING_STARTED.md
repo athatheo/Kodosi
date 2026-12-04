@@ -114,9 +114,9 @@ sorte que des outils comme Claude Code (avec `/theme` réglé sur Auto) s'adapte
 Si vous préférez des terminaux sombres lorsque Kodosi est en mode clair, activez **Garder les
 terminaux sombres** dans **Réglages › Terminal**.
 
-### Mes notes
+### Notes
 
-Appuyez sur ⌘P ou choisissez **Mes notes** dans le menu à côté de votre compte
+Appuyez sur ⌘P ou choisissez **Notes** dans le menu à côté de votre compte
 pour ouvrir votre propre carnet dans sa propre fenêtre. Il reste ouvert à côté de vos sessions
 jusqu'à ce que vous le fermiez, et sur un Mac ou un ordinateur Windows, la punaise en haut de la
 fenêtre le garde au-dessus de vos autres fenêtres. Sur un téléphone, il a sa propre icône dans la
@@ -314,8 +314,8 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
   L'agent voit les mêmes pages et connexions, et la sortie de sa prochaine commande de
   navigateur lui indique que vous avez utilisé le navigateur.
 - Faites un clic droit sur un texte sélectionné dans le navigateur partagé (ou un appui long sur
-  mobile) et choisissez **Enregistrer dans Mes notes** pour l'ajouter à la fin de la page du jour
-  dans Mes notes.
+  mobile) et choisissez **Enregistrer dans Notes** pour l'ajouter à la fin de la page du jour
+  dans Notes.
 - Après 10 minutes d'inactivité, le navigateur se met en veille et rouvre sa dernière page dès que
   vous ou l'agent le réutilisez. La toute première fois que vous ouvrez un navigateur partagé sur un
   ordinateur, Kodosi télécharge automatiquement Kodosi Browser, ce qui prend un moment.
@@ -485,17 +485,17 @@ passe par le serveur relais.
 Un ordinateur ne se met pas en veille de lui-même pendant qu'un agent travaille dans l'une de ses
 sessions, et il peut de nouveau se mettre en veille quelques minutes après l'arrêt de ses agents.
 Un agent qui attend votre réponse ne le garde pas éveillé. Pour changer cela, choisissez
-**Mes machines** dans le menu à côté de votre compte, sélectionnez l'ordinateur et réglez
+**Machines** dans le menu à côté de votre compte, sélectionnez l'ordinateur et réglez
 **Rester éveillé** : **Pendant le travail des agents**, **Toujours** ou **Jamais**. Un clic droit
 sur un ordinateur dans la barre latérale propose **Réglages de la machine**, qui ouvre
-**Mes machines** sur cet ordinateur. Sur un téléphone, ouvrez **Mes machines** depuis **Plus** ou
+**Machines** sur cet ordinateur. Sur un téléphone, ouvrez **Machines** depuis **Plus** ou
 depuis son icône dans la barre, puis touchez un ordinateur pour ouvrir sa page. **Toujours** ne
 garde un ordinateur éveillé que lorsqu'il est branché ; sur batterie, il reste éveillé pendant le
 travail des agents. Vous pouvez toujours mettre un ordinateur en veille vous-même.
 
 Pour mettre en veille un autre de vos ordinateurs, cliquez sur **Mettre en veille…** sur celui-ci,
-dans **Mes machines** (sur un téléphone, sur sa page). Ses sessions sont en pause jusqu'à son
-réveil. Si rien ne pouvait le réveiller ensuite, Kodosi vous le dit avant. **Mes machines** montre
+dans **Machines** (sur un téléphone, sur sa page). Ses sessions sont en pause jusqu'à son
+réveil. Si rien ne pouvait le réveiller ensuite, Kodosi vous le dit avant. **Machines** montre
 aussi les agents de chaque ordinateur.
 
 ### Réveiller un ordinateur
@@ -508,13 +508,13 @@ sinon depuis un autre de vos ordinateurs éveillés sur ce réseau. Un iPhone ou
 toujours à l'un de vos ordinateurs.
 
 Un ordinateur se réveille par un câble réseau, pas en Wi-Fi, et seulement avec Wake-on-LAN activé.
-**Mes machines** indique si Kodosi peut réveiller chaque ordinateur.
+**Machines** indique si Kodosi peut réveiller chaque ordinateur.
 
 Un Mac n'envoie le signal de réveil que si Kodosi peut utiliser le réseau local. Autorisez-le dans
 Réglages Système, sous **Confidentialité et sécurité**.
 
 Pour en être sûr, cliquez sur **Vérifier…** à côté de **Réveil depuis la veille** sur un ordinateur
-éveillé, dans **Mes machines** (sur un téléphone, sur sa page). Kodosi le met en veille, le réveille
+éveillé, dans **Machines** (sur un téléphone, sur sa page). Kodosi le met en veille, le réveille
 et garde le résultat : après un réveil réussi, une coche s'y affiche. Restez près de l'ordinateur
 pour la première vérification : s'il ne se réveille pas, réveillez-le à la main. Un PC Windows avec
 Modern Standby n'a pas **Vérifier…**, car Windows ne montre pas aux apps quand il se met en veille.

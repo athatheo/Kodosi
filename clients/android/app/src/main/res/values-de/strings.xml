@@ -97,8 +97,8 @@
     <string name="friends">Freunde</string>
     <string name="settings">Einstellungen</string>
     <string name="dosi">Dosi</string>
-    <string name="my_notes">Meine Notizen</string>
-    <string name="my_machines">Meine Rechner</string>
+    <string name="notes">Notizen</string>
+    <string name="machines">Rechner</string>
     <string name="next_to_sessions">Neben Sessions</string>
     <string name="bar_no_place">Ohne</string>
     <string name="bar_key">Taste %1$d</string>
@@ -259,7 +259,7 @@
     <string name="off">Aus</string>
     <string name="epaper_found">Auf diesem %1$s an</string>
     <string name="boox_fast_pen">Schneller Stift</string>
-    <string name="boox_fast_pen_description">In deinen Notizen zeichnet der BOOX-Bildschirm deine Striche direkt beim Schreiben. Experimentell.</string>
+    <string name="boox_fast_pen_description">In Notizen zeichnet der BOOX-Bildschirm deine Striche direkt beim Schreiben. Experimentell.</string>
     <string name="boox_notifications">Damit Mitteilungen auf einem BOOX ankommen, lass Kodosi unter App-Optimierung im Hintergrund aktiv bleiben und schalte das Einfrieren von Apps aus.</string>
     <string name="refresh_screen">Bildschirm auffrischen</string>
     <string name="smaller">Kleiner</string>
@@ -328,7 +328,7 @@
     <string name="canvas_empty">Noch nichts auf der Arbeitsfläche</string>
     <string name="save_copy">Kopie speichern…</string>
     <string name="ask_about_this">Dazu fragen</string>
-    <string name="save_to_my_notes">In Meinen Notizen speichern</string>
+    <string name="save_to_notes">In Notizen speichern</string>
     <string name="remove_from_canvas">Aus dem Canvas entfernen</string>
     <string name="remove_all_from_canvas">Alle aus dem Canvas entfernen</string>
     <string name="move_to_trash">In den Papierkorb verschieben</string>

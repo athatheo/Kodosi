@@ -195,11 +195,11 @@ struct CommandPalette: View {
             })
         }
         if deps.notes.notebook != nil {
-            actions.append(Item(id: "action.notes", group: group, title: String(localized: "My notes"), icon: .symbol(.notes, TileTint.amber)) {
+            actions.append(Item(id: "action.notes", group: group, title: String(localized: "Notes"), icon: .symbol(.notes, TileTint.amber)) {
                 deps.openNotes()
             })
         }
-        actions.append(Item(id: "action.machines", group: group, title: String(localized: "My machines"), icon: .symbol(.machines, TileTint.teal)) {
+        actions.append(Item(id: "action.machines", group: group, title: String(localized: "Machines"), icon: .symbol(.machines, TileTint.teal)) {
             deps.workbench.showMachines()
         })
         actions.append(Item(id: "action.people", group: group, title: String(localized: "Friends"), icon: .symbol(.friends, TileTint.blue)) {

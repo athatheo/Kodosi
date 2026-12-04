@@ -11,7 +11,7 @@ enum MainTab: Hashable {
         case .sessions: String(localized: "Sessions")
         case .projects: String(localized: "Projects")
         case .dosi: String(localized: "Dosi")
-        case .machines: String(localized: "My machines")
+        case .machines: String(localized: "Machines")
         case .settings: String(localized: "Settings")
         }
     }

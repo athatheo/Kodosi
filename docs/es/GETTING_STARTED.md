@@ -114,9 +114,9 @@ que herramientas como Claude Code (con `/theme` en Auto) se adaptan automáticam
 terminales oscuros aunque Kodosi esté en modo claro, activa **Mantener los terminales oscuros** en
 **Ajustes › Terminal**.
 
-### Mis notas
+### Notas
 
-Pulsa ⌘P o elige **Mis notas** en el menú situado junto a tu
+Pulsa ⌘P o elige **Notas** en el menú situado junto a tu
 cuenta para abrir tu propio cuaderno en su propia ventana. Permanece abierto junto a tus sesiones
 hasta que lo cierres, y en un Mac o un ordenador con Windows la chincheta de la parte superior lo
 mantiene por encima de tus otras ventanas. En un teléfono, tiene su propio icono en la barra; en
@@ -303,7 +303,7 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
   las mismas páginas y accesos, y la salida de su siguiente comando del navegador le
   indica que has usado el navegador.
 - Haz clic derecho en un texto seleccionado del navegador compartido (o mantenlo pulsado en el
-  móvil) y elige **Guardar en Mis notas** para añadirlo al final de la página de hoy en Mis notas.
+  móvil) y elige **Guardar en Notas** para añadirlo al final de la página de hoy en Notas.
 - Tras 10 minutos de inactividad, el navegador pasa a reposo y vuelve a abrir su última página
   cuando tú o el agente lo volvéis a usar. La primera vez que abres un navegador compartido en un
   ordenador, Kodosi descarga Kodosi Browser automáticamente, por lo que tarda un momento.
@@ -466,23 +466,23 @@ servidor de retransmisión.
 
 Un ordenador no se suspende por sí solo mientras un agente trabaja en una de sus sesiones, y puede
 volver a suspenderse unos minutos después de que sus agentes terminen. Un agente que espera tu
-respuesta no lo mantiene despierto. Para cambiarlo, elige **Mis equipos** en el menú situado junto a
+respuesta no lo mantiene despierto. Para cambiarlo, elige **Equipos** en el menú situado junto a
 tu cuenta, selecciona el ordenador y ajusta **Mantener despierto**:
 **Mientras trabajan los agentes**, **Siempre** o **Nunca**. Un clic derecho sobre un ordenador en la
-barra lateral ofrece **Ajustes del equipo**, que abre **Mis equipos** en ese ordenador. En un
-teléfono, abre **Mis equipos** desde **Más** o desde su icono en la barra, y toca un ordenador para
+barra lateral ofrece **Ajustes del equipo**, que abre **Equipos** en ese ordenador. En un
+teléfono, abre **Equipos** desde **Más** o desde su icono en la barra, y toca un ordenador para
 abrir su página. **Siempre** mantiene un ordenador despierto solo mientras está enchufado; con
 batería, se mantiene despierto mientras trabajan los agentes. Siempre puedes suspender un ordenador
 tú mismo.
 
-Para suspender otro de tus ordenadores, haz clic en **Suspender…** en él, en **Mis equipos** (en un
+Para suspender otro de tus ordenadores, haz clic en **Suspender…** en él, en **Equipos** (en un
 teléfono, en su página). Sus sesiones se pausan hasta que se reactive. Si nada pudiera reactivarlo
-después, Kodosi te lo dice antes. **Mis equipos** muestra también los agentes que tiene cada
+después, Kodosi te lo dice antes. **Equipos** muestra también los agentes que tiene cada
 ordenador.
 
 ### Reactivar un ordenador
 
-Para reactivar un ordenador suspendido, haz clic en **Reactivar** en él, en **Mis equipos** (en un
+Para reactivar un ordenador suspendido, haz clic en **Reactivar** en él, en **Equipos** (en un
 teléfono, en su página), en una de sus sesiones o en la lista de ordenadores de una sesión nueva.
 La señal de reactivación debe salir de la red del ordenador suspendido. Kodosi la envía desde el
 dispositivo que usas cuando está en la misma red y, si no, desde otro de tus ordenadores de esa red
@@ -495,7 +495,7 @@ Un Mac envía la señal de reactivación solo si Kodosi puede usar la red local.
 del Sistema, en **Privacidad y seguridad**.
 
 Para asegurarte, haz clic en **Comprobar…** junto a **Reactivación desde la suspensión** en un
-ordenador despierto, en **Mis equipos** (en un teléfono, en su página). Kodosi lo suspende, lo
+ordenador despierto, en **Equipos** (en un teléfono, en su página). Kodosi lo suspende, lo
 reactiva y guarda el resultado: después de una reactivación correcta aparece allí una marca de
 verificación. Quédate cerca del ordenador en la primera comprobación: si no se reactiva, reactívalo
 a mano. Un PC con Windows y Modern Standby no tiene **Comprobar…**, porque Windows no muestra a las

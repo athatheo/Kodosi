@@ -15,7 +15,7 @@ KMenu {
 
     signal startRequested(string agent, string account)
 
-    title: qsTr("Provider Usage")
+    title: qsTr("Usage")
     width: 308
     available: Models.Launcher.usageAvailable
     onAboutToShow: now = Date.now()
@@ -33,7 +33,7 @@ KMenu {
         width: root.availableWidth
         objectName: "sidebar.usage.panel"
         Accessible.role: Accessible.Grouping
-        Accessible.name: qsTr("Provider Usage")
+        Accessible.name: qsTr("Usage")
 
         PlainLabel {
             visible: root.sections.length === 0

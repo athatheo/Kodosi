@@ -582,8 +582,8 @@
         <translation>粘贴</translation>
     </message>
     <message>
-        <source>Save to My notes</source>
-        <translation>保存到我的笔记</translation>
+        <source>Save to Notes</source>
+        <translation>保存到笔记</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -1421,8 +1421,8 @@
         <translation>没有匹配项。</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>我的笔记</translation>
+        <source>Notes</source>
+        <translation>笔记</translation>
     </message>
 </context>
 <context>
@@ -3048,8 +3048,8 @@
 <context>
     <name>MachinesSheet</name>
     <message>
-        <source>My machines</source>
-        <translation>我的电脑</translation>
+        <source>Machines</source>
+        <translation>电脑</translation>
     </message>
     <message>
         <source>Close</source>
@@ -3209,8 +3209,8 @@
 <context>
     <name>NotesWindow</name>
     <message>
-        <source>My notes</source>
-        <translation>我的笔记</translation>
+        <source>Notes</source>
+        <translation>笔记</translation>
     </message>
     <message>
         <source>Keep on top</source>
@@ -4841,16 +4841,16 @@
 <context>
     <name>SidebarMenu</name>
     <message>
-        <source>Settings and more</source>
-        <translation>设置及更多</translation>
+        <source>Menu</source>
+        <translation>菜单</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>我的笔记</translation>
+        <source>Notes</source>
+        <translation>笔记</translation>
     </message>
     <message>
-        <source>My machines</source>
-        <translation>我的电脑</translation>
+        <source>Machines</source>
+        <translation>电脑</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -5139,8 +5139,8 @@
 <context>
     <name>UsageMenu</name>
     <message>
-        <source>Provider Usage</source>
-        <translation>提供商用量</translation>
+        <source>Usage</source>
+        <translation>用量</translation>
     </message>
     <message>
         <source>No plan limits to show</source>
@@ -5617,8 +5617,8 @@
         <translation>退出 Kodosi</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>我的笔记</translation>
+        <source>Notes</source>
+        <translation>笔记</translation>
     </message>
 </context>
 <context>
@@ -6001,8 +6001,8 @@
         <translation>停止 Dosi</translation>
     </message>
     <message>
-        <source>My notes</source>
-        <translation>我的笔记</translation>
+        <source>Notes</source>
+        <translation>笔记</translation>
     </message>
     <message>
         <source>Settings</source>

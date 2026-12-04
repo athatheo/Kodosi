@@ -6,7 +6,7 @@ matches its behavior.
 
 ## Window and navigation
 
-The app lives in one window, and My notes has a second one. A sidebar lists your sessions grouped by computer and folder,
+The app lives in one window, and Notes has a second one. A sidebar lists your sessions grouped by computer and folder,
 followed by shared sessions from friends, and then projects. Dragging a session up or down in its
 folder, or among the pinned sessions, gives it another place, and the sidebar keeps that order on
 this Mac. A right click on a session or a project in the sidebar marks it unread or read. The main
@@ -17,7 +17,7 @@ in its window and bounces its Dock icon instead of taking the focus. Closing the
 Kodosi in the menu bar with its sessions running; the first close while sessions run asks whether it
 keeps running or quits.
 
-**My notes** has a window of its own, so it stays open beside your sessions while you write, look
+**Notes** has a window of its own, so it stays open beside your sessions while you write, look
 at your week or copy a prompt. It is there with no account too, and stays open when you sign in or
 out. The sidebar's menu, **Go to**, the menu bar and a shortcut open it, and the same shortcut hides
 it. Only you close it: a copied prompt and Escape leave it where it is.
@@ -26,7 +26,7 @@ sessions: Kodosi's keys that open something, such as a new session, **Go to** or
 back to the main window, its keys that act on a session do nothing, and a session or a project that
 an agent shows waits in the main window, as it does while you work in another app.
 
-**My machines**, in the sidebar's menu and behind a right click on one of your computers in the
+**Machines**, in the sidebar's menu and behind a right click on one of your computers in the
 sidebar, is the one place for a computer of yours: what it is, when it stays awake, if it wakes from
 sleep, and the agents on it. A computer has one power key there for its state: Wake while it sleeps,
 Sleep while it is awake. The page says little: a check when a wake was tried and worked, and words
