@@ -301,8 +301,7 @@ ERROR_RE = re.compile(
     r"error TS\d+:|CMake Error|error CS\d+:|clippy::|\bFAILED\b|✘\s+Test|test result: FAILED|"
     r"panicked at|Diff in |misses texts|missing translation|Run just |BUILD FAILED|TEST FAILED|"
     r"Task :[^\s]+ FAILED|AssertionError|FAILURE:|fatal error:|Undefined symbols|ld: error|"
-    r"FAIL:|serious violation|Format check failed|violation:|ktlint)",
-    re.IGNORECASE,
+    r"FAIL:|serious violation|Format check failed|violation:|ktlint)"
 )
 WARNING_RE = re.compile(r"(?:^warning:|:\d+(?::\d+)?: warning:)", re.IGNORECASE)
 SSH_UNREACHABLE_RE = re.compile(

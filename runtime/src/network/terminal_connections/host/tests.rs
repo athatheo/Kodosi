@@ -895,6 +895,7 @@ struct CanvasView {
     viewer: Channel<Pipe>,
     _place: crate::canvas::Place,
     _folder: tempfile::TempDir,
+    _changes: mpsc::Receiver<crate::terminal::SessionChange>,
     served: tokio::task::JoinHandle<Result<()>>,
 }
 
@@ -979,6 +980,7 @@ async fn canvas_view() -> CanvasView {
         viewer,
         _place: place,
         _folder: folder,
+        _changes: _changes,
         served,
     }
 }
