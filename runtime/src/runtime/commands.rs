@@ -2762,69 +2762,89 @@ async fn create_session(
             "Start either a command or an agent.".to_owned(),
         ));
     }
-    let agent = match like {
-        Some(running) => Some(launcher.start_like(running).await),
-        None => agent.clone(),
+    let chat_handle = chat.handle.clone();
+    let planned = async {
+        let agent = match like {
+            Some(running) => Some(launcher.start_like(running).await),
+            None => agent.clone(),
+        };
+        start_line(
+            &config,
+            launcher,
+            start.as_ref(),
+            agent.as_ref(),
+            prompt.as_ref(),
+            name,
+        )
+        .await
     };
-    let start = start_line(
-        &config,
-        launcher,
-        start.as_ref(),
-        agent.as_ref(),
-        prompt.as_ref(),
-        name,
-    )
-    .await?;
-    let (program, arguments) = session_program(&config, &directory, resume.as_ref()).await?;
-    let worktree = match branch {
-        Some(branch) => Some(
-            crate::worktree::create(&directory, branch, worktrees.as_deref().map(Path::new))
-                .await?,
-        ),
-        None => None,
-    };
-    let directory = worktree
-        .as_ref()
-        .map_or(directory, |worktree| worktree.path.clone());
-    let screen = match screen {
-        Some(file) => tokio::task::spawn_blocking(move || super::restore::earlier_screen(&file))
-            .await
-            .unwrap_or_default(),
-        None => Vec::new(),
-    };
-    if let Some(agent) = start
-        .as_ref()
-        .and_then(|start| start.opens_in)
-        .or(restored_chat)
-    {
-        chat.handle.opens_in(Some(agent.name())).await;
-    }
-    let terminal = match TerminalSession::spawn(
-        id,
-        Uuid::now_v7(),
-        program,
-        arguments,
-        directory.clone(),
-        Some(config.data_root.join("shell")),
-        Some(crate::agents::notes_folder(&config.data_root)),
-        screen,
-        grid,
-        crate::canvas::CanvasHandle::spawn(id, &config.data_root, services),
-        chat,
-        look,
-        files,
-        changes,
-    )
-    .await
-    {
-        Ok(terminal) => terminal,
+    let opened = Box::pin(async {
+        let (program, arguments) = session_program(&config, &directory, resume.as_ref()).await?;
+        let worktree = match branch {
+            Some(branch) => Some(
+                crate::worktree::create(&directory, branch, worktrees.as_deref().map(Path::new))
+                    .await?,
+            ),
+            None => None,
+        };
+        let directory = worktree
+            .as_ref()
+            .map_or_else(|| directory.clone(), |worktree| worktree.path.clone());
+        let screen = match screen {
+            Some(file) => {
+                tokio::task::spawn_blocking(move || super::restore::earlier_screen(&file))
+                    .await
+                    .unwrap_or_default()
+            }
+            None => Vec::new(),
+        };
+        match TerminalSession::spawn(
+            id,
+            Uuid::now_v7(),
+            program,
+            arguments,
+            directory.clone(),
+            Some(config.data_root.join("shell")),
+            Some(crate::agents::notes_folder(&config.data_root)),
+            screen,
+            grid,
+            crate::canvas::CanvasHandle::spawn(id, &config.data_root, services),
+            chat,
+            look,
+            files,
+            changes,
+        )
+        .await
+        {
+            Ok(terminal) => Ok((terminal, worktree, directory)),
+            Err(error) => {
+                if let Some(worktree) = worktree {
+                    crate::worktree::remove_unchanged(worktree).await;
+                }
+                Err(error)
+            }
+        }
+    });
+    // The person's shell starts while the agent's line is made, which can ask that shell too.
+    let (start, opened) = tokio::join!(planned, opened);
+    let (terminal, worktree, directory) = opened?;
+    let start = match start {
+        Ok(start) => start,
         Err(error) => {
+            drop(terminal.close().await);
             if let Some(worktree) = worktree {
                 crate::worktree::remove_unchanged(worktree).await;
             }
             return Err(error);
         }
     };
+    if let Some(agent) = start
+        .as_ref()
+        .and_then(|start| start.opens_in)
+        .or(restored_chat)
+    {
+        chat_handle.opens_in(Some(agent.name())).await;
+    }
     if let Some(start) = start {
         if let Some(settings) = start.quiet_settings.or(quiet_settings) {
             launcher.hold_quiet(id, settings).await;
@@ -2867,7 +2887,7 @@ async fn mount_antigravity_plugin(home: PathBuf, notes: PathBuf) {
 async fn provider_reply(
     home: &Path,
     shell: &Path,
-    launcher: &Launcher,
+    launcher: &Arc<Launcher>,
     command: &Command,
 ) -> Result<Value> {
     match command {
