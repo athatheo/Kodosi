@@ -12017,6 +12017,9 @@
           "requestId": {
             "type": "string"
           },
+          "room": {
+            "type": "boolean"
+          },
           "source": {
             "type": "string"
           },
@@ -12035,7 +12038,8 @@
           "requestId",
           "source",
           "utcOffsetMinutes",
-          "notes"
+          "notes",
+          "room"
         ],
         "type": "object"
       },
@@ -24236,7 +24240,7 @@
     ]
   },
   "ffiAbiVersion": 15,
-  "protocolVersion": 140,
+  "protocolVersion": 141,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

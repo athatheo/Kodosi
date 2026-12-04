@@ -1137,7 +1137,7 @@ async fn the_words_of_a_call_grow_in_a_file_and_its_end_asks_dosi_for_the_notes(
     let mut out = Output::default();
     let listen = rig
         .engine
-        .listen("Zoom", 60, true, CancellationToken::new(), &mut out)
+        .listen("Zoom", 60, true, false, CancellationToken::new(), &mut out)
         .unwrap();
     assert!(
         rig.engine
@@ -1145,6 +1145,7 @@ async fn the_words_of_a_call_grow_in_a_file_and_its_end_asks_dosi_for_the_notes(
                 "Zoom",
                 60,
                 true,
+                false,
                 CancellationToken::new(),
                 &mut Output::default()
             )
@@ -1216,7 +1217,7 @@ async fn a_call_is_work_until_another_account_takes_dosi_which_ends_it_with_no_n
     let mut out = Output::default();
     let call = rig
         .engine
-        .listen("Zoom", 60, true, CancellationToken::new(), &mut out)
+        .listen("Zoom", 60, true, false, CancellationToken::new(), &mut out)
         .unwrap();
     rig.engine
         .hear_call(

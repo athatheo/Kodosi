@@ -1,11 +1,13 @@
 import AppKit
 import CoreAudio
 
-/// What Kodosi can listen to: one app that plays sound, or all the sound of this Mac.
+/// What Kodosi can listen to: one app that plays sound, all the sound of this Mac, or the people in
+/// this room, whom only the microphone hears.
 public struct ListenSource: Identifiable, Hashable, Sendable {
     public enum Kind: Hashable, Sendable {
         case app(bundleID: String)
         case everything
+        case room
     }
 
     public let kind: Kind
@@ -19,6 +21,7 @@ public struct ListenSource: Identifiable, Hashable, Sendable {
     }
 
     public static let everything = ListenSource(kind: .everything, name: "", bundle: nil, playing: false)
+    public static let room = ListenSource(kind: .room, name: "", bundle: nil, playing: false)
 }
 
 public enum CallSources {

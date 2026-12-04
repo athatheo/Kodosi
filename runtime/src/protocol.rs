@@ -32,7 +32,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 140;
+pub const VERSION: u32 = 141;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -1039,6 +1039,9 @@ pub enum Command {
         utc_offset_minutes: i16,
         /// Dosi writes the notes of the call when it ends.
         notes: bool,
+        /// A meeting of the people in one room, which only the microphone hears. The engine tells
+        /// all their voices apart, the person's too, so all words come on the others' side.
+        room: bool,
     },
     /// The words that an engine heard on one side of the call, in the order of their times.
     #[serde(rename = "dosi.listen.heard")]
@@ -4089,7 +4092,7 @@ pub(crate) mod tests {
             json!({"type":"dosi.instructions.read","requestId":ID}),
             json!({"type":"dosi.instructions.write","requestId":ID,"text":"# Dosi\n\nBe brief."}),
             json!({"type":"dosi.history","requestId":ID,"before":ID}),
-            json!({"type":"dosi.listen.start","requestId":ID,"source":"Zoom","utcOffsetMinutes":120,"notes":true}),
+            json!({"type":"dosi.listen.start","requestId":ID,"source":"Zoom","utcOffsetMinutes":120,"notes":true,"room":false}),
             json!({"type":"dosi.listen.heard","requestId":ID,"call":ID,"side":"others","words":[{"text":" Hello.","start":0,"end":400,"speaker":0}],"until":400}),
             json!({"type":"dosi.listen.stop","requestId":ID,"call":ID}),
             json!({"type":"session.focus","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),

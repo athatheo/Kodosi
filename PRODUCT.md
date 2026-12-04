@@ -103,11 +103,12 @@ While you talk, Dosi also tells you when one of your sessions starts to wait for
 failed. Your speech turns into text on the device and Dosi's voice is made on it, so no audio leaves
 the device.
 
-On a Mac, Dosi also listens to a call when you ask it to. You pick the app of the call, or all the
-sound of the Mac, and confirm that everyone in the call knows; Dosi cannot start it by itself. Dosi
-writes down what you say and what the other people say, with a number for each of their voices, and
-the transcript grows on Dosi's canvas during the call. When you stop, Dosi writes the notes of the
-call from it, with its decisions and what is to do. The sound turns into text on the Mac and is not
+On a Mac, Dosi also listens to a call, or to a meeting in the room, when you ask it to. You pick the
+app of the call, all the sound of the Mac, or the people in the room, and confirm that everyone who
+speaks knows; Dosi cannot start it by itself. Dosi writes down what you say and what the other people
+say, with a number for each of their voices, and the transcript grows on Dosi's canvas. In a room one
+microphone hears everyone, so every voice gets a number, yours too. When you stop, Dosi writes the
+notes from it, with the decisions and what is to do. The sound turns into text on the Mac and is not
 kept. Listen is on the Mac only.
 
 ### Mobile access

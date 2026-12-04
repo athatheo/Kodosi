@@ -12,16 +12,15 @@ final class CallTap: @unchecked Sendable {
     private var proc: AudioDeviceIOProcID?
     private var refresh: any DispatchSourceTimer?
 
-    init(source: ListenSource.Kind, batcher: SoundBatcher) throws {
-        switch source {
-        case let .app(bundleID):
+    /// With no `bundleID`, the tap takes the sound of every app but Kodosi.
+    init(app bundleID: String?, batcher: SoundBatcher) throws {
+        if let bundleID {
             description = CATapDescription(monoMixdownOfProcesses: AudioProcess.objects(of: bundleID))
-            self.bundleID = bundleID
-        case .everything:
+        } else {
             let own = AudioObject.processObject(of: getpid()).map { [$0] } ?? []
             description = CATapDescription(monoGlobalTapButExcludeProcesses: own)
-            bundleID = nil
         }
+        self.bundleID = bundleID
         description.uuid = UUID()
         description.name = "Kodosi"
         description.isPrivate = true

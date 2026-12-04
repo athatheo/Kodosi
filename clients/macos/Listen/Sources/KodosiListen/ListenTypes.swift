@@ -1,6 +1,7 @@
 import Foundation
 
-/// The sound that words came from: the person's microphone, or the call.
+/// The sound that words came from: the person's microphone in a call, or the voices that the
+/// engine tells apart, which are the call's, or in a room everyone's.
 public enum ListenSide: String, Sendable {
     case you, others
 }
@@ -11,7 +12,7 @@ public struct ListenWord: Sendable, Equatable {
     /// Seconds from the start of the call.
     public var start: Double
     public var end: Double
-    /// The number of the voice among the other people, when the engine tells them apart.
+    /// The number of the voice on the others' side, when the engine tells the voices apart.
     public var speaker: Int?
 
     public init(text: String, start: Double, end: Double, speaker: Int? = nil) {

@@ -4,7 +4,7 @@ import KodosiDesign
 import KodosiListen
 import SwiftUI
 
-/// The key at the top of Dosi's panel that lets Dosi listen to a call.
+/// The key at the top of Dosi's panel that lets Dosi listen to a call or a meeting.
 struct DosiListenKey: View {
     @Environment(AppDependencies.self) private var deps
     @State private var choosing = false
@@ -12,7 +12,7 @@ struct DosiListenKey: View {
     var body: some View {
         let listener = deps.listener
         IconButton(
-            title: listener.busy ? "Stop listening" : "Listen to a call", symbol: .listen, identifier: "dosi.listen",
+            title: listener.busy ? "Stop listening" : "Listen to a call or meeting", symbol: .listen, identifier: "dosi.listen",
             active: listener.busy, open: choosing,
         ) {
             if listener.busy {
@@ -30,7 +30,7 @@ struct DosiListenKey: View {
     }
 }
 
-/// Where the person picks the call and confirms that its people know.
+/// Where the person picks the call or the room and confirms that its people know.
 private struct DosiListenStart: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
@@ -41,16 +41,15 @@ private struct DosiListenStart: View {
 
     var body: some View {
         @Bindable var listener = deps.listener
-        let offered = sources + [.everything]
+        let offered = sources + [.everything, .room]
         let choice = chosen.flatMap { kind in offered.contains { $0.kind == kind } ? kind : nil }
             ?? sources.first(where: \.playing)?.kind
         VStack(alignment: .leading, spacing: 10) {
-            Text("Listen to a call").appTextStyle(.headline).foregroundStyle(theme.colors.ink)
+            Text("Listen to a call or meeting").appTextStyle(.headline).foregroundStyle(theme.colors.ink)
             VStack(alignment: .leading, spacing: 1) {
-                ForEach(sources) { source in
+                ForEach(offered) { source in
                     row(source, selected: choice == source.kind)
                 }
-                row(.everything, selected: choice == .everything)
             }
             if CallListener.languages.count > 1 {
                 Picker("Language", selection: $listener.language) {
@@ -61,13 +60,20 @@ private struct DosiListenStart: View {
                 .pickerStyle(.menu).fixedSize()
                 .accessibilityIdentifier("dosi.listen.language")
             }
-            Toggle(isOn: $listener.notes) { Text("Write notes when the call ends") }
+            Toggle(isOn: $listener.notes) { Text("Write notes at the end") }
                 .toggleStyle(TickStyle())
                 .accessibilityIdentifier("dosi.listen.notes")
-            Toggle(isOn: $known) { Text("Everyone in the call knows that Dosi writes it down") }
+            Toggle(isOn: $known) { Text("Everyone who speaks knows that Dosi writes it down") }
                 .toggleStyle(TickStyle())
                 .accessibilityIdentifier("dosi.listen.known")
-            if !listener.modelsReady {
+            if let share = listener.downloading {
+                HStack(spacing: 7) {
+                    ProgressRing(value: share, size: 12, lineWidth: 2)
+                    Text("Downloading the speech models (\(listener.downloadSize))")
+                        .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityIdentifier("dosi.listen.downloading")
+            } else if listener.modelsReady == false {
                 Text("The first start downloads the speech models (\(listener.downloadSize)).")
                     .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
@@ -91,6 +97,7 @@ private struct DosiListenStart: View {
                 try? await Task.sleep(for: .seconds(2))
             }
         }
+        .task(id: listener.language) { await listener.prepare() }
     }
 
     private func row(_ source: ListenSource, selected: Bool) -> some View {
@@ -100,12 +107,12 @@ private struct DosiListenStart: View {
                     if let bundle = source.bundle {
                         Image(nsImage: NSWorkspace.shared.icon(forFile: bundle.path)).resizable()
                     } else {
-                        Image(icon: .speaker).font(scaled: 12, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
+                        Image(icon: source.kind == .room ? .mic : .speaker).font(scaled: 12, weight: .semibold)
+                            .foregroundStyle(theme.colors.inkMuted)
                     }
                 }
                 .frame(width: 18, height: 18)
-                Text(source.kind == .everything ? String(localized: "All sound of this Mac") : source.name)
-                    .appTextStyle(.body).foregroundStyle(theme.colors.ink).lineLimit(1)
+                Text(Self.name(of: source)).appTextStyle(.body).foregroundStyle(theme.colors.ink).lineLimit(1)
                 if source.playing {
                     Image(icon: .listen).font(scaled: 10, weight: .semibold).foregroundStyle(theme.colors.accentStrong)
                         .accessibilityLabel(Text("Plays sound"))
@@ -124,7 +131,23 @@ private struct DosiListenStart: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("dosi.listen.source.\(AccessibilityIdentifier.token(source.name.isEmpty ? "everything" : source.name))")
+        .accessibilityIdentifier("dosi.listen.source.\(Self.token(of: source))")
+    }
+
+    private static func name(of source: ListenSource) -> String {
+        switch source.kind {
+        case .everything: String(localized: "All sound of this Mac")
+        case .room: String(localized: "People in this room")
+        case .app: source.name
+        }
+    }
+
+    private static func token(of source: ListenSource) -> String {
+        switch source.kind {
+        case .everything: "everything"
+        case .room: "room"
+        case .app: AccessibilityIdentifier.token(source.name)
+        }
     }
 }
 
@@ -148,14 +171,18 @@ struct DosiListeningBar: View {
                     } else {
                         Circle().fill(theme.colors.danger).frame(width: 7, height: 7)
                     }
-                    Text(listener.source.map { $0.kind == .everything ? String(localized: "Listening to this Mac") : String(localized: "Listening to \($0.name)") } ?? "")
+                    Text(listener.source.map(Self.listening(to:)) ?? "")
                         .appTextStyle(.footnote).fontWeight(.medium).foregroundStyle(theme.colors.ink).lineLimit(1)
                     if let since = listener.since, listener.phase == .listening {
                         Text(since, style: .timer).appTextStyle(.footnote).monospacedDigit().foregroundStyle(theme.colors.inkMuted)
                     }
                     Spacer(minLength: 4)
-                    LevelBar(level: listener.levels[.you] ?? 0).tip("You").accessibilityLabel(Text("You"))
-                    LevelBar(level: listener.levels[.others] ?? 0).tip("The call").accessibilityLabel(Text("The call"))
+                    if listener.source?.kind == .room {
+                        LevelBar(level: listener.levels[.others] ?? 0).tip("The room").accessibilityLabel(Text("The room"))
+                    } else {
+                        LevelBar(level: listener.levels[.you] ?? 0).tip("You").accessibilityLabel(Text("You"))
+                        LevelBar(level: listener.levels[.others] ?? 0).tip("The call").accessibilityLabel(Text("The call"))
+                    }
                 case .off:
                     EmptyView()
                 }
@@ -176,6 +203,14 @@ struct DosiListeningBar: View {
         .background { BezelBackground(shape: RoundedRectangle(cornerRadius: 14, style: .continuous), fill: theme.colors.raised, bezel: .quiet) }
         .padding(.horizontal, 10)
         .accessibilityIdentifier("dosi.listening")
+    }
+
+    private static func listening(to source: ListenSource) -> String {
+        switch source.kind {
+        case .everything: String(localized: "Listening to this Mac")
+        case .room: String(localized: "Listening to this room")
+        case .app: String(localized: "Listening to \(source.name)")
+        }
     }
 }
 

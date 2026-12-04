@@ -130,14 +130,15 @@ pantalla bloqueada sigue bloqueada: quienes miran ven que está bloqueada, no lo
 
 ### Una llamada que Dosi escucha
 
-En un Mac, solo tú inicias la escucha, en la app Kodosi, después de confirmar que todos en la
-llamada lo saben; los agentes y el comando `kodosi` no pueden iniciarla. El sonido de la llamada y
-de tu micrófono se convierte en texto en el Mac y nunca se guarda ni se envía a ningún sitio. La
-transcripción es un archivo en la carpeta de Dosi en ese Mac, que el agente de Dosi lee como sus
-otros archivos, así que su proveedor recibe el texto cuando Dosi escribe las notas. Escuchar pide a
-macOS el micrófono y el sonido de otras apps, y los programas de tus terminales heredan ambos, como
-heredan los demás permisos de Kodosi. Los modelos de voz llegan de Hugging Face por una conexión
-cifrada, cada uno en una versión fija.
+En un Mac, solo tú inicias la escucha, en la app Kodosi, después de confirmar que todos los que
+hablan lo saben; los agentes y el comando `kodosi` no pueden iniciarla. El sonido de la llamada o de
+la sala y de tu micrófono se convierte en texto en el Mac y nunca se guarda ni se envía a ningún
+sitio. La transcripción es un archivo en la carpeta de Dosi en ese Mac, que el agente de Dosi lee
+como sus otros archivos, así que su proveedor recibe el texto cuando Dosi escribe las notas.
+Escuchar una llamada pide a macOS el micrófono y el sonido de otras apps, y una reunión en la sala,
+solo el micrófono; los programas de tus terminales heredan ambos, como heredan los demás permisos de
+Kodosi. Los modelos de voz llegan de Hugging Face por una conexión cifrada, cada uno en una versión
+fija, la primera vez que haces clic en el botón de escuchar.
 
 ## Conexiones directas
 

@@ -5559,6 +5559,7 @@ async fn only_the_app_lets_dosi_listen_to_a_call_that_ends_at_the_latest_with_th
         source: "Zoom".to_owned(),
         utc_offset_minutes: 60,
         notes: false,
+        room: false,
     };
     assert_eq!(
         answer(&mut runtime, start(), Origin::Command)["type"],

@@ -118,14 +118,14 @@ moment, and a locked screen stays locked: viewers see that it is locked, not wha
 
 ### A call that Dosi listens to
 
-On a Mac, only you start a listen, in the Kodosi app, after you confirm that everyone in the call
-knows; agents and the `kodosi` command cannot start one. The sound of the call and of your
-microphone turns into text on the Mac and is never kept or sent anywhere. The transcript is a file
-in Dosi's folder on that Mac, which Dosi's agent reads like its other files, so its provider gets
-the text when Dosi writes the notes. Listening asks macOS for the microphone and for the sound of
-other apps, and the programs in your terminals inherit both, as they inherit Kodosi's other
-permissions. The speech models come from Hugging Face over an encrypted connection, each at a fixed
-version.
+On a Mac, only you start a listen, in the Kodosi app, after you confirm that everyone who speaks
+knows; agents and the `kodosi` command cannot start one. The sound of the call or the room and of
+your microphone turns into text on the Mac and is never kept or sent anywhere. The transcript is a
+file in Dosi's folder on that Mac, which Dosi's agent reads like its other files, so its provider
+gets the text when Dosi writes the notes. Listening to a call asks macOS for the microphone and for
+the sound of other apps, and a meeting in the room only for the microphone; the programs in your
+terminals inherit both, as they inherit Kodosi's other permissions. The speech models come from
+Hugging Face over an encrypted connection, each at a fixed version, when you first open Listen.
 
 ## Direct connections
 
