@@ -393,6 +393,15 @@ derjenige, der zuletzt geantwortet hat). Nachrichten an einen Computer im Offlin
 in der Warteschlange, bis er wieder online ist; mit **Nicht senden** kannst du eine wartende
 Nachricht abbrechen.
 
+Dosi hat ein eigenes Canvas, dasselbe Canvas, das auch eine Session hat. Zeigt Dosi dort eine Datei,
+eine Seite, eine Website oder einen Bildschirm, steht das im passenden Schritt seiner Antwort:
+Klicke auf den Schritt, um es zu öffnen. Der Button **Canvas** oben in Dosis Bereich blendet das
+Canvas ein und aus, und ein Punkt auf dem Button zeigt, dass es etwas Neues gibt. Läuft Dosi auf
+mehreren deiner Computer, wählst du den Computer oben im Canvas aus. Auf iPhone, iPad und Android
+ist der Canvas-Button oben auf Dosis Seite, und ein Banner sagt dir, was Dosi gerade gezeigt hat.
+**Dosi dazu fragen** übernimmt, was du gerade ansiehst, in deine nächste Nachricht an Dosi. Nur du
+siehst Dosis Canvas.
+
 Auf iPhone, iPad und Android tippst du auf das Mikrofon neben Dosis Nachrichtenfeld, um mit Dosi zu
 sprechen: Du sprichst Englisch, und Dosi antwortet laut. Dosi antwortet, wenn du deinen Gedanken
 beendet hast, und du kannst über seine Stimme sprechen, um es zu stoppen. Das Gespräch läuft bei

@@ -3,6 +3,7 @@ import KodosiBridge
 import KodosiDesign
 import KodosiTerminalSessions
 import Observation
+import UIKit
 
 @Observable
 final class SessionStore {
@@ -12,6 +13,7 @@ final class SessionStore {
     private(set) var listed = false
     @ObservationIgnored private(set) var fresh = false
     @ObservationIgnored private var listing: String?
+    @ObservationIgnored private var dosiCanvases: [RuntimeSession] = []
     private(set) var revision = 0
     var watchingSessionId: String? {
         didSet {
@@ -26,6 +28,9 @@ final class SessionStore {
     @ObservationIgnored let documentPages = CanvasDocumentPages()
     @ObservationIgnored let focus: TerminalProcessFocusCoordinator
     @ObservationIgnored let live: TerminalSessionManager
+    @ObservationIgnored private var left: (id: String, closing: Task<Void, Never>)?
+    @ObservationIgnored private var memoryWarning: any NSObjectProtocol?
+    private static let leftOpenFor: Duration = .seconds(60)
 
     init(commands: CommandSink, notices: NoticeCenter, runtime: RuntimeHandle) {
         self.commands = commands
@@ -41,6 +46,11 @@ final class SessionStore {
                 focus.applyResult(sessionId: sessionId, runtimeIncarnationId: incarnation, requestId: requestId, accepted: accepted)
             },
         )
+        memoryWarning = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.closeLeft() }
+        }
     }
 
     var needsYou: [RuntimeSession] {
@@ -51,6 +61,7 @@ final class SessionStore {
         releaseLive()
         self.userId = userId
         entries = []
+        dosiCanvases = []
         canvas.observe([])
         loaded = false
         listed = false
@@ -127,7 +138,7 @@ final class SessionStore {
         let before = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
         let ids = Set(received.map(\.id))
         entries = received
-        canvas.observe(received)
+        canvas.observe(received + dosiCanvases)
         loaded = true
         for value in received {
             if let old = before[value.id], old.incarnationId != value.incarnationId {
@@ -138,6 +149,14 @@ final class SessionStore {
             focus.releaseSession(sessionId: id)
         }
         live.reconcile(with: received)
+        if let left, session(left.id)?.isConnected != true {
+            closeLeft()
+        }
+    }
+
+    func observe(dosiCanvases canvases: [RuntimeSession]) {
+        dosiCanvases = canvases
+        canvas.observe(entries + canvases)
     }
 
     func list() {
@@ -181,6 +200,34 @@ final class SessionStore {
 
     func disconnect(_ sessionId: String) {
         commands.perform("session.disconnect", ["sessionId": .string(sessionId)])
+    }
+
+    func leave(_ sessionId: String) {
+        closeLeft()
+        let closing = Task { [weak self] in
+            try? await Task.sleep(for: Self.leftOpenFor)
+            guard !Task.isCancelled else { return }
+            self?.closeLeft()
+        }
+        left = (sessionId, closing)
+    }
+
+    func comeBack(to sessionId: String) {
+        guard let left, left.id == sessionId else { return }
+        self.left = nil
+        left.closing.cancel()
+    }
+
+    func closeLeft() {
+        guard let left else { return }
+        self.left = nil
+        left.closing.cancel()
+        release(left.id)
+    }
+
+    func release(_ sessionId: String) {
+        live.releaseSession(for: sessionId)
+        disconnect(sessionId)
     }
 
     func mutate(_ operation: String, session target: RuntimeSession, fields: [String: JSONValue] = [:]) async throws {
@@ -253,6 +300,8 @@ final class SessionStore {
     }
 
     private func releaseLive() {
+        left?.closing.cancel()
+        left = nil
         for session in entries {
             focus.releaseSession(sessionId: session.id)
         }

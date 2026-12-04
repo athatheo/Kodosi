@@ -275,9 +275,14 @@ ApplicationWindow {
                     solid: true
                 }
                 StackLayout {
+                    id: views
+
+                    readonly property bool dosiCanvas: Models.DesktopState.dosiCanvasShown && Models.DesktopState.dosiOpen
+                        && Models.DesktopState.sidebarOpen && !!Models.Dosi.canvas.id
+
                     anchors.fill: parent
                     anchors.margins: 1
-                    currentIndex: Models.DesktopState.activeView
+                    currentIndex: dosiCanvas ? 4 : Models.DesktopState.activeView
 
                     Loader {
                         id: stageLoader
@@ -317,6 +322,10 @@ ApplicationWindow {
                         onCurrentChanged: if (current) active = true
                         Component.onCompleted: if (current) active = true
                         sourceComponent: SettingsView {}
+                    }
+                    Loader {
+                        active: views.dosiCanvas
+                        sourceComponent: DosiCanvas {}
                     }
                 }
                 NoticePill {

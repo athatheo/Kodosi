@@ -201,6 +201,7 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
                 },
                 Finder::relay(),
                 watch::channel(None).1,
+                true,
             );
             (stream.serve().await, stream.channel)
         };
@@ -661,7 +662,7 @@ fn published(owner: &str, device: &str, project: Option<Uuid>, listed: &[&str]) 
         "id":Uuid::now_v7(),"incarnationId":Uuid::now_v7(),"name":"Terminal","ownerUserId":owner,"ownerName":"Owner",
         "hostDeviceId":device,"hostName":"Laptop","projectId":project,"projectName":project.map(|_| "Team"),
         "sharedWith":listed,"authorizationRevision":1,"hostOnline":true,
-        "projectSequence":u64::from(project.is_some()),"hidden":false,"markedUnread":false
+        "projectSequence":u64::from(project.is_some()),"hidden":false,"markedUnread":false,"dosi":false
     })
 }
 
@@ -675,6 +676,7 @@ fn publication(published: &Value, chosen: &[&str]) -> (Publication, mpsc::Receiv
         project_sequence: dto.project_sequence,
         shared_with: chosen.iter().map(|&user| user.to_owned()).collect(),
         restored_from: None,
+        dosi: false,
     };
     let (requests, host) = mpsc::channel(1);
     let (_frames, output) = broadcast::channel(1);
@@ -1221,4 +1223,154 @@ async fn what_a_canvas_shows_anew_reaches_the_view_at_once_and_its_edits_keep_th
     );
     next_metadata(&mut terminal).await;
     assert!(edited.elapsed() >= Duration::from_millis(500));
+}
+
+struct CanvasView {
+    viewer: Channel<Pipe>,
+    place: crate::canvas::Place,
+    folder: tempfile::TempDir,
+    changes: mpsc::Receiver<crate::terminal::SessionChange>,
+    served: tokio::task::JoinHandle<Result<()>>,
+}
+
+impl CanvasView {
+    async fn next(&mut self) -> Frame {
+        loop {
+            let frame = tokio::time::timeout(Duration::from_secs(5), self.viewer.receive())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap()
+                .0;
+            if !matches!(frame, Frame::Heartbeat { .. }) {
+                return frame;
+            }
+        }
+    }
+
+    async fn canvas(&mut self) -> Option<Box<crate::canvas::Canvas>> {
+        match self.next().await {
+            Frame::Metadata(metadata) => metadata.canvas,
+            other => panic!("expected what the canvas shows, got {other:?}"),
+        }
+    }
+
+    async fn ask(&mut self, control: TerminalControl) -> Frame {
+        let request_id = Uuid::now_v7();
+        let asked = Frame::Control {
+            request_id,
+            control,
+        };
+        self.viewer.send(&asked).await.unwrap();
+        loop {
+            match self.next().await {
+                Frame::Metadata(_) => {}
+                answer => return answer,
+            }
+        }
+    }
+}
+
+async fn canvas_view() -> CanvasView {
+    let (keys, viewer) = (
+        DeviceKeys::generate().unwrap(),
+        DeviceKeys::generate().unwrap(),
+    );
+    let (viewer, channel) = pair(&keys, &viewer).await;
+    let folder = tempfile::tempdir().unwrap();
+    let services = crate::canvas::CanvasServices::new(folder.path(), true, watch::channel(None).1);
+    let id = Uuid::now_v7();
+    let canvas = crate::canvas::CanvasHandle::spawn(id, folder.path(), services);
+    let (told, changes) = mpsc::channel(8);
+    let place = crate::canvas::Place::open(id, folder.path().to_owned(), canvas, told);
+    let (requests, output) = (place.host_requests.clone(), place.output());
+    let connection = Uuid::now_v7();
+    requests
+        .send(HostRequest::ResetPresence {
+            owner: Some("ana".to_owned()),
+        })
+        .await
+        .unwrap();
+    requests
+        .send(HostRequest::Connected {
+            connection_id: connection,
+            user_id: "ana".to_owned(),
+        })
+        .await
+        .unwrap();
+    let served = tokio::spawn(async move {
+        let (result, channel) = {
+            let mut stream = Stream::new(
+                channel,
+                output,
+                &requests,
+                Controller {
+                    connection,
+                    authorization: CancellationToken::new(),
+                },
+                Finder::relay(),
+                watch::channel(None).1,
+                false,
+            );
+            (stream.serve().await, stream.channel)
+        };
+        channel.close().await;
+        result
+    });
+    CanvasView {
+        viewer,
+        place,
+        folder,
+        changes,
+        served,
+    }
+}
+
+#[tokio::test]
+async fn a_view_of_a_canvas_with_no_terminal_gets_what_it_shows_and_no_terminal_picture() {
+    let mut view = canvas_view().await;
+    assert_eq!(view.canvas().await, None);
+    let page = view.folder.path().join("overnight.md");
+    std::fs::write(&page, "# Overnight\n").unwrap();
+    view.place
+        .canvas
+        .show(crate::canvas::Show {
+            paths: vec![page],
+            address: None,
+            browser_as_it_is: false,
+            screen: None,
+            folder: view.folder.path().to_owned(),
+            session: "Dosi".to_owned(),
+            agent: None,
+        })
+        .await
+        .unwrap();
+    let shown = loop {
+        if let Some(canvas) = view.canvas().await {
+            break canvas;
+        }
+    };
+    assert_eq!(shown.items[0].name, "overnight.md");
+    assert!(matches!(
+        view.changes.recv().await,
+        Some(crate::terminal::SessionChange::Canvas { .. })
+    ));
+}
+
+#[tokio::test]
+async fn a_canvas_with_no_terminal_answers_for_its_canvas_and_refuses_the_work_of_a_terminal() {
+    let mut view = canvas_view().await;
+    let removal = TerminalControl::Canvas {
+        request: crate::canvas::CanvasRequest::Remove { keys: Vec::new() },
+    };
+    assert!(matches!(
+        view.ask(removal).await,
+        Frame::ControlValue { .. }
+    ));
+    let Frame::ControlResult(refused) = view.ask(TerminalControl::Interrupt).await else {
+        panic!("an answer to the interrupt");
+    };
+    assert!(!refused.accepted);
+    view.viewer.send(&Frame::Refresh).await.unwrap();
+    assert!(view.served.await.unwrap().is_err());
 }

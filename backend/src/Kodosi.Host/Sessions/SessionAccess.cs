@@ -16,10 +16,11 @@ internal static class SessionAccess
     public static IQueryable<SessionPerson> People(KodosiDbContext db) =>
         db.Sessions.Select(x => new SessionPerson { SessionId = x.Id, UserId = x.OwnerUserId })
             .Concat(from session in db.Sessions
-                    where session.ProjectId == null
+                    where !session.Dosi && session.ProjectId == null
                     join member in db.SessionMembers on session.Id equals member.SessionId
                     select new SessionPerson { SessionId = session.Id, UserId = member.UserId })
             .Concat(from session in db.Sessions
+                    where !session.Dosi
                     join person in ProjectMembership.People(db) on session.ProjectId equals (Guid?)person.ProjectId
                     where db.Friendships.Any(x => x.Accepted
                         && ((x.FirstUserId == session.OwnerUserId && x.SecondUserId == person.UserId)

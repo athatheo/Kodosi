@@ -47,6 +47,10 @@ open class UITerminalView: UIView {
         core.freeSurface()
     }
 
+    public var showsSession: Bool {
+        configuration?.session.shows(surface?.rawValue) ?? false
+    }
+
     var surface: TerminalSurface? {
         core.surface
     }

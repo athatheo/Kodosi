@@ -29,9 +29,9 @@ demande, par exemple pour un agent. Cela protège contre les erreurs et les agen
 tape dans une session que vous avez partagée agit en votre nom et peut contourner cette question.
 
 Chacun de vos appareils approuvés peut contrôler toutes vos sessions, choisir avec qui elles sont
-partagées, en lancer de nouvelles sur vos autres ordinateurs exécutant Kodosi et envoyer des messages
-à Dosi sur ces ordinateurs (où Dosi agit avec le même accès local que lorsque vous l'utilisez
-directement). Retirer un appareil révoque son accès aux sessions et à Dosi.
+partagées, en lancer de nouvelles sur vos autres ordinateurs exécutant Kodosi, envoyer des messages
+à Dosi sur ces ordinateurs et utiliser son canvas (où Dosi agit avec le même accès local que lorsque
+vous l'utilisez directement). Retirer un appareil révoque son accès aux sessions et à Dosi.
 
 ### Canvas et navigateur partagé
 
@@ -151,13 +151,13 @@ relais, de sorte que les autres utilisateurs ne voient jamais vos adresses IP.
 
 Le backend voit les enregistrements de comptes et d'appareils, l'appartenance aux projets, les
 métadonnées des projets et des sessions, le type d'agent et l'état signalé de chaque session
-(par exemple en cours ou en attente d'approbation, jamais le texte du terminal), si vous avez déjà
-consulté cet état, les en-têtes de routage, l'horodatage et la taille des textes chiffrés (sauf
-pour le trafic qui emprunte un chemin direct en pair à pair). Il voit également l'état d'activité
-de chaque appareil (dans Kodosi, dans une autre app de bureau ou inactif) afin d'acheminer les
-notifications uniquement vers un appareil actif. Il ne voit pas comment vos ordinateurs se
-réveillent : leurs adresses réseau et leurs réglages de réveil ne circulent qu'entre vos propres
-appareils, chiffrés de bout en bout.
+(par exemple en cours ou en attente d'approbation, jamais le texte du terminal), quelle session
+héberge le canvas de Dosi, si vous avez déjà consulté cet état, les en-têtes de routage,
+l'horodatage et la taille des textes chiffrés (sauf pour le trafic qui emprunte un chemin direct en
+pair à pair). Il voit également l'état d'activité de chaque appareil (dans Kodosi, dans une autre
+app de bureau ou inactif) afin d'acheminer les notifications uniquement vers un appareil actif. Il
+ne voit pas comment vos ordinateurs se réveillent : leurs adresses réseau et leurs réglages de
+réveil ne circulent qu'entre vos propres appareils, chiffrés de bout en bout.
 
 Vos notes sont stockées comme le contenu des projets : vos appareils les chiffrent et les signent,
 et le backend ne conserve que le texte chiffré. Il peut toutefois savoir quelles semaines ont des

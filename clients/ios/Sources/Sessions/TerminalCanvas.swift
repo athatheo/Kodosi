@@ -7,6 +7,7 @@ struct CanvasKey: View {
     @Environment(\.theme) private var theme
     let session: RuntimeSession
     let canvas: CanvasStore
+    let identifier: String
     let open: () -> Void
 
     var body: some View {
@@ -28,7 +29,7 @@ struct CanvasKey: View {
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel(Text("Canvas"))
         .accessibilityValue(news ? Text("Something new") : Text(verbatim: ""))
-        .accessibilityIdentifier("terminal.canvas")
+        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -106,7 +107,7 @@ struct CanvasScreen: View {
     }
 
     var body: some View {
-        let session = model.sessions.session(sessionId)
+        let session = model.canvasSession(sessionId)
         let current = session.flatMap(store.current)
         let shelf = current?.section == .files && store.showsShelf(sessionId)
         let shows = session.map(store.showsSomething) == true || store.isOpening(sessionId)
@@ -137,6 +138,8 @@ struct CanvasScreen: View {
                             .id(current.key)
                     } else if store.isOpening(sessionId) {
                         Spinner(size: 22)
+                    } else if let session, session.isDosi {
+                        DosiCanvasEmpty(canvas: session)
                     } else if session?.canvas == nil {
                         EmptyState(title: "The canvas shows nothing.") {
                             IconTile(symbol: .canvas, tint: TileTint.graphite, size: 52)
@@ -208,7 +211,7 @@ struct CanvasScreen: View {
         if !item.missing {
             Button("Save a Copy…", icon: .save) { save(item, from: session) }
         }
-        if session.canControl, session.agent.isAgent {
+        if session.asks {
             Button(session.askTitle, icon: .messageAgent) { ask(about: .item(item), words: nil, in: session) }
         }
         Divider()
@@ -227,8 +230,8 @@ struct CanvasScreen: View {
     }
 
     private func ask(_ current: CanvasShown, in session: RuntimeSession) -> CanvasAsk? {
-        guard session.canControl, session.agent.isAgent else { return nil }
-        return CanvasAsk(title: session.askTitle, agent: session.agent) { words in
+        guard session.asks else { return nil }
+        return CanvasAsk(title: session.askTitle, agent: session.asked) { words in
             ask(about: current, words: words, in: session)
         }
     }
@@ -243,6 +246,11 @@ struct CanvasScreen: View {
                 nil
             }
             let question = CanvasQuestion.about(shown, words: words)
+            if session.isDosi {
+                model.dosi.ask(about: question)
+                dismiss()
+                return
+            }
             do {
                 if session.shownFace == .chat, session.face != nil {
                     store.chat(session.id).write(question)

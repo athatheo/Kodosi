@@ -128,10 +128,15 @@ struct StepGlyph: View {
 struct DosiReceipt: View {
     @Environment(DosiPlace.self) private var place
     @Environment(\.theme) private var theme
+    @Environment(\.dosiComputer) private var computer
     let tool: DosiTool
     @State private var open = false
 
     private var openable: Bool {
+        tool.showsOnCanvas || opensItsTarget
+    }
+
+    private var opensItsTarget: Bool {
         switch tool.target?.kind {
         case .terminal, .project, .terminals, .url:
             true
@@ -149,8 +154,8 @@ struct DosiReceipt: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 2) {
                 Button {
-                    if let target = tool.target, openable {
-                        place.open(target)
+                    if openable {
+                        place.open(tool, of: computer)
                     } else if tool.output != nil {
                         open.toggle()
                     }
@@ -261,6 +266,7 @@ struct DosiToolGroup: View {
 struct DosiToolLine: View {
     @Environment(DosiPlace.self) private var place
     @Environment(\.theme) private var theme
+    @Environment(\.dosiComputer) private var computer
     let tool: DosiTool
 
     var body: some View {
@@ -278,11 +284,7 @@ struct DosiToolLine: View {
         .frame(height: 22)
         #endif
         .contentShape(Rectangle())
-        .onTapGesture {
-            if let target = tool.target {
-                place.open(target)
-            }
-        }
+        .onTapGesture { place.open(tool, of: computer) }
         .help(tool.target?.value ?? "")
         .animation(theme.motion.snappy, value: tool.status)
     }

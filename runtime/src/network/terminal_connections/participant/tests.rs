@@ -12,6 +12,10 @@ struct View {
 }
 
 async fn view() -> View {
+    view_of(true).await
+}
+
+async fn view_of(terminal: bool) -> View {
     let (host, viewer) = (
         DeviceKeys::generate().unwrap(),
         DeviceKeys::generate().unwrap(),
@@ -29,6 +33,7 @@ async fn view() -> View {
             watch::channel(Path::Relay).1,
             watch::channel(None).1,
         ),
+        terminal,
     ));
     View {
         host,
@@ -204,6 +209,7 @@ async fn a_view_refuses_a_snapshot_that_does_not_end() {
             watch::channel(Path::Relay).1,
             watch::channel(None).1,
         ),
+        true,
     );
     viewer.snapshot_sequence = Some(1);
     viewer.snapshot = vec![0; wire::PACKED_SNAPSHOT_LIMIT - wire::KEYFRAME_PART / 2];
@@ -535,4 +541,36 @@ fn a_file_fills_the_link_and_input_waits_behind_its_parts_for_about_one_round_tr
     let took = now - start;
     assert!(took < Duration::from_secs(5), "{took:?}");
     assert!(waited < 2 * upload.round_trip, "{waited:?}");
+}
+
+#[tokio::test]
+async fn a_view_of_a_canvas_with_no_terminal_asks_and_sends_files_before_any_snapshot() {
+    let mut view = view_of(false).await;
+    let (reply, _answer) = oneshot::channel();
+    let asked = RemoteRequest::Control {
+        control: TerminalControl::Canvas {
+            request: crate::canvas::CanvasRequest::Remove { keys: Vec::new() },
+        },
+        reply,
+    };
+    view.commands.send(asked).await.unwrap();
+    assert!(matches!(
+        view.host.receive().await.unwrap().unwrap().0,
+        Frame::Control {
+            control: TerminalControl::Canvas { .. },
+            ..
+        }
+    ));
+    let (reply, _sent) = oneshot::channel();
+    let file = RemoteRequest::File {
+        file: sent_file(b"page".to_vec()),
+        to: FileUse::Canvas,
+        following: false,
+        reply,
+    };
+    view.commands.send(file).await.unwrap();
+    assert!(matches!(
+        view.host.receive().await.unwrap().unwrap().0,
+        Frame::File(_)
+    ));
 }

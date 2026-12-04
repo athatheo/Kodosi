@@ -91,6 +91,50 @@ class TerminalConnectionTest {
         }
     }
 
+    @Test
+    fun aKeptScreenTakesNoInputUntilTheTerminalIsLiveAgain() = runBlocking {
+        Fixture().use { fixture ->
+            val first = withTimeout(5_000) { fixture.runtime.connections.receive() }
+            assertEquals(Ffi.OK, install(first))
+            fixture.runtime.succeed(first)
+            assertFalse(fixture.connection.showsKeptScreen.value)
+
+            fixture.connection.show(false)
+            first.onControl("""{"type":"term.closed","reason":"gone"}""".encodeToByteArray())
+            assertEquals(TerminalConnection.State.Connecting, fixture.connection.state.value)
+            assertTrue(fixture.connection.showsKeptScreen.value)
+            fixture.connection.show(true)
+            val second = withTimeout(5_000) { fixture.runtime.connections.receive() }
+            assertFalse(fixture.connection.send("1\r".encodeToByteArray()))
+            assertEquals(Ffi.OK, install(second))
+            assertFalse(fixture.connection.send("2\r".encodeToByteArray()))
+            fixture.runtime.succeed(second)
+            assertEquals(TerminalConnection.State.Rendered, fixture.connection.state.value)
+            assertFalse(fixture.connection.showsKeptScreen.value)
+            assertTrue(fixture.connection.send("typed".encodeToByteArray()))
+            assertArrayEquals("typed".encodeToByteArray(), withTimeout(5_000) { fixture.runtime.inputs.receive() })
+        }
+    }
+
+    @Test
+    fun aParkedTerminalKeepsItsScreenOnlyForTheSameSessionProcessAndOwner() = runBlocking {
+        Fixture().use { fixture ->
+            val link = withTimeout(5_000) { fixture.runtime.connections.receive() }
+            assertEquals(Ffi.OK, install(link))
+            fixture.runtime.succeed(link)
+
+            fixture.connection.park()
+            assertTrue(fixture.connection.showsKeptScreen.value)
+            assertTrue(fixture.connection.keepsScreenOf(fixture.session()))
+            fixture.list(owner = "someone-else")
+            assertFalse(fixture.connection.keepsScreenOf(fixture.session()))
+            fixture.list(incarnation = "next-process")
+            assertFalse(fixture.connection.keepsScreenOf(fixture.session()))
+            fixture.connection.refresh()
+            assertFalse(fixture.connection.showsKeptScreen.value)
+        }
+    }
+
     private fun install(link: TerminalLink): Int {
         val context = InstrumentationRegistry.getInstrumentation().context
         val bytes = context.assets.open("visual-checkpoint.snapshot").use { it.readBytes() }
@@ -118,19 +162,28 @@ class TerminalConnectionTest {
                 Ffi.OK
             }
         }
-        private val store = SessionStore(commands).apply {
-            receive(
+        private val store = SessionStore(commands)
+
+        init {
+            list()
+        }
+
+        fun list(incarnation: String = "fixture-process", owner: String = "fixture-owner") {
+            store.receive(
                 RuntimeEvent.parse(
                     """
                     {"type":"sessions.snapshot","accountUserId":null,"accountEpoch":0,"sessions":[{
-                    "id":"fixture","incarnationId":"fixture-process","kind":"remote","name":"Fixture",
-                    "isOwner":true,"status":"running","connectionState":"connected","working":false,
-                    "attention":false,"hidden":false,"sharedWith":[],"connectedUsers":[],
+                    "id":"fixture","incarnationId":"$incarnation","kind":"remote","name":"Fixture",
+                    "ownerUserId":"$owner","isOwner":true,"status":"running","connectionState":"connected",
+                    "working":false,"attention":false,"hidden":false,"sharedWith":[],"connectedUsers":[],
                     "prompt":false,"repository":false,"hostName":"Fixture"}]}
                     """.trimIndent().encodeToByteArray()
                 )
             )
         }
+
+        fun session() = requireNotNull(store.session("fixture"))
+
         val connection = TerminalConnection("fixture", runtime, commands, store, scope, words).apply { show(true) }
 
         override fun close() {

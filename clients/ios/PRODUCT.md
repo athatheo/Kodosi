@@ -15,7 +15,8 @@ The app is designed around agents waiting for input. Every session displays its 
 short answers for waiting agents are one tap away, and tapping a push notification jumps straight
 into the session that needs you, even from a cold launch. An agent that a restart stopped in the
 middle of a task goes on with one tap too. A long press on a session or a project in a list marks
-it unread or read.
+it unread or read. The session that you left last stays open for a minute, so it shows at once,
+with what its program wrote meanwhile, when you come back to it.
 
 ### Terminal input and sizing
 You can type directly into the terminal (with an accessory row for keys missing from the iOS
@@ -73,7 +74,9 @@ a sheet that stays up when the sign-in comes back.
 
 ### Remote Dosi
 Dosi runs on your computers. You pick which of your computers to message, and that machine's Dosi
-handles the turn.
+handles the turn. Dosi's page also follows the canvas of that computer's Dosi while it is in front:
+a key at the top opens it over the page once it shows something, a banner names what Dosi just
+showed, and a step that showed something opens it there.
 
 ### Talking with Dosi
 In Dosi, the mic key beside Send starts a talk: you speak in English, and Dosi answers aloud. A talk

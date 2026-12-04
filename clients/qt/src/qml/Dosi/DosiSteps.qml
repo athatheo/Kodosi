@@ -15,7 +15,9 @@ Column {
     readonly property bool shown: group && (open || running)
 
     function reveal(tool: var): void {
-        if (tool.targetKind === "url")
+        if (tool.onCanvas)
+            Models.Dosi.show(tool.targetKind, tool.targetValue, root.row.computer || "")
+        else if (tool.targetKind === "url")
             Models.DesktopFiles.openWebUrl(tool.targetValue)
         else
             Models.Dosi.open(tool.targetKind, tool.targetValue)

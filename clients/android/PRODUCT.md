@@ -32,6 +32,12 @@ Inside a terminal, the phone only sets terminal dimensions while focused, clampi
 rows. When screen space is tighter, the viewport follows the bottom rows (or tracks down to the
 cursor when it sits higher up).
 
+A session that you open again soon after leaving it, or that comes back from the background, shows
+its last screen at once and says Reconnecting until it is live again. Until then the screen only
+shows: keys, text, pastes and quick answers do not go to the session, because the session can ask
+something else by now. The phone lets go of a kept screen when its session closes or starts again,
+or when its owner or the account changes.
+
 You can type directly into the terminal (with an accessory row for extra keys) or use the composer
 to send a paste plus Return on tap. While an agent is waiting, quick-answer buttons `1`, `2`, and
 `3` respond without bringing up the soft keyboard, and an agent that a restart stopped in the middle
@@ -110,6 +116,9 @@ block or report users from their profile, request, project member list, or chat 
 **Dosi** provides your synced conversation, choice prompts, and target-computer picker (any online
 computer, or the one that answered last, which is the default). Messages for an offline computer
 queue until it returns, and you can stop a turn, cancel a queued message, or start a new chat.
+While Dosi's screen is in front, it follows the canvas of that computer's Dosi: a key in its header
+opens the canvas once it shows something, a notice names what Dosi just showed, and a step that
+showed something opens it there.
 
 The mic key beside Send in Dosi starts a talk: you speak in English, and Dosi answers aloud. A talk
 bar takes the composer's place and shows your words while you say them and the sentence that Dosi

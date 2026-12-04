@@ -63,10 +63,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -83,6 +81,7 @@ import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.SentFiles
 import com.kodosi.mobile.account.ComputerPower
+import com.kodosi.mobile.canvas.CanvasNotice
 import com.kodosi.mobile.chat.SessionChatView
 import com.kodosi.mobile.machines.computerSymbol
 import com.kodosi.mobile.runtime.RuntimeFailure
@@ -94,15 +93,12 @@ import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ButtonKind
 import com.kodosi.mobile.ui.ButtonSize
 import com.kodosi.mobile.ui.ConfirmDialog
-import com.kodosi.mobile.ui.FileIcon
 import com.kodosi.mobile.ui.HelperMarks
 import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiMenu
 import com.kodosi.mobile.ui.KodosiMenuItem
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
-import com.kodosi.mobile.ui.ListButton
-import com.kodosi.mobile.ui.ListLine
 import com.kodosi.mobile.ui.LocalScreenRefresh
 import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.MessageComposer
@@ -149,8 +145,9 @@ fun SessionScreen(
 ) {
     val colors = KodosiTheme.colors
     val scope = rememberCoroutineScope()
-    val connection = remember(sessionId) { model.connection(sessionId, scope) } ?: return
+    val connection = remember(sessionId) { model.connection(sessionId) } ?: return
     val state by connection.state.collectAsStateWithLifecycle()
+    val keptScreen by connection.showsKeptScreen.collectAsStateWithLifecycle()
     val openResults by model.sessions.openResults.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
     val session = remember(sessionId) {
@@ -180,7 +177,7 @@ fun SessionScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val composerFocus = remember { FocusRequester() }
-    DisposableEffect(connection) { onDispose { connection.close() } }
+    DisposableEffect(connection) { onDispose { model.keep(connection) } }
     LifecycleResumeEffect(connection) {
         model.notifications.showing(sessionId)
         connection.show(true)
@@ -302,6 +299,14 @@ fun SessionScreen(
                     modifier = Modifier.fillMaxSize().padding(8.dp)
                 )
                 KodosiTheme(dark = look == TerminalLook.DARK) {
+                    val cover = session?.let {
+                        val power = it.hostDeviceId?.let { computer -> account.power[computer] }
+                        coverOf(it, online, state, openResults[sessionId], power, keptScreen)
+                    }
+                    val leaving =
+                        LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
+                    val kept = remember(leaving) { cover }
+                    val shown = if (leaving) kept else cover
                     if (session == null) {
                         StateCard(stringResource(R.string.session_ended), null, working = false) {
                             KodosiButton(
@@ -311,20 +316,16 @@ fun SessionScreen(
                             )
                         }
                     } else {
-                        val power = session.hostDeviceId?.let { account.power[it] }
-                        val cover = coverOf(session, online, state, openResults[sessionId], power)
-                        val leaving =
-                            LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
-                        val kept = remember(leaving) { cover }
                         CoverLayer(
-                            if (leaving) kept else cover,
+                            shown as? Cover.Card,
                             connect = connection::retry,
                             reconnect = model.account::retryConnection,
                             wake = { session.hostDeviceId?.let(model.account::wakeComputer) }
                         )
                     }
                     ReconnectingNotice(
-                        session?.waitsForConnection == true && state == TerminalConnection.State.Rendered,
+                        shown == Cover.KeptScreen ||
+                            (session?.waitsForConnection == true && state == TerminalConnection.State.Rendered),
                         Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
                     )
                 }
@@ -369,7 +370,7 @@ fun SessionScreen(
                     Modifier.fillMaxWidth().navigationBarsPadding().padding(10.dp),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    if (session?.needsUser == true && session.agent.isAgent) {
+                    if (session?.needsUser == true && session.agent.isAgent && !keptScreen) {
                         listOf("1", "2", "3").forEach { answer ->
                             KeyCap(answer, look = look) { view?.paste(answer, enter = true) }
                         }
@@ -475,39 +476,6 @@ private suspend fun pasteFiles(model: AppModel, context: Context, session: Runti
         model.sessions.act("session.files", session, fields("paths" to files.map(File::getAbsolutePath)))
     } finally {
         files.forEach { SentFiles.discard(it) }
-    }
-}
-
-@Composable
-private fun CanvasNotice(session: RuntimeSession, key: String, open: () -> Unit, dismiss: () -> Unit) {
-    val colors = KodosiTheme.colors
-    val item = session.canvas?.items?.firstOrNull { it.key == key }
-    val browser = session.canvas?.browser?.tabs?.firstOrNull { it.active }
-    val title = when {
-        key == "screen" -> stringResource(R.string.screen)
-        item != null -> item.name
-        else -> browser?.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.browser)
-    }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
-            .raised(colors, RoundedCornerShape(Radius.lg))
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        ListButton(open, Modifier.weight(1f)) {
-            ListLine(title, subtitle = stringResource(R.string.canvas), leading = {
-                if (item != null) {
-                    FileIcon(item.name, item.kind, 26.dp)
-                } else {
-                    AppIcon(
-                        if (key == "screen") AppSymbol.DISPLAY else AppSymbol.BROWSER,
-                        Modifier.size(24.dp),
-                        tint = colors.accent
-                    )
-                }
-            })
-        }
-        ActionIcon(AppSymbol.CLOSE, R.string.close, dismiss)
     }
 }
 
@@ -739,7 +707,11 @@ private fun Header(
     }
 }
 
-private data class SessionCover(val title: String, val message: String?, val working: Boolean, val action: CoverAction?)
+private sealed interface Cover {
+    data object KeptScreen : Cover
+
+    data class Card(val title: String, val message: String?, val working: Boolean, val action: CoverAction?) : Cover
+}
 
 private enum class CoverAction { CONNECT, RECONNECT, RETRY, WAKE, WAKING }
 
@@ -749,23 +721,28 @@ private fun coverOf(
     online: Boolean,
     state: TerminalConnection.State,
     opened: OpenResult?,
-    power: ComputerPower?
-): SessionCover? {
-    val connecting = SessionCover(stringResource(R.string.connecting), null, working = true, action = null)
+    power: ComputerPower?,
+    keptScreen: Boolean
+): Cover? {
+    val connecting = if (keptScreen) {
+        Cover.KeptScreen
+    } else {
+        Cover.Card(stringResource(R.string.connecting), null, working = true, action = null)
+    }
     val unavailable = stringResource(R.string.session_not_available)
     return when {
         !session.isConnected -> when {
             session.connectionState == RuntimeSession.Connection.BLOCKED ->
-                SessionCover(statusLabel(session), session.message, working = false, action = null)
+                Cover.Card(statusLabel(session), session.message, working = false, action = null)
 
-            session.unreachable(online) -> SessionCover(
+            session.unreachable(online) -> Cover.Card(
                 stringResource(R.string.offline),
                 stringResource(R.string.session_opens_when_connection_back),
                 working = false,
                 action = CoverAction.RECONNECT
             )
 
-            session.status == RuntimeSession.Status.OFFLINE -> SessionCover(
+            session.status == RuntimeSession.Status.OFFLINE -> Cover.Card(
                 statusLabel(session),
                 power?.problem ?: stringResource(R.string.session_opens_when_back),
                 working = power?.waking == true,
@@ -777,7 +754,7 @@ private fun coverOf(
             )
 
             session.connectionState == RuntimeSession.Connection.OFFLINE &&
-                (opened != null || session.message != null || !session.canOpen) -> SessionCover(
+                (opened != null || session.message != null || !session.canOpen) -> Cover.Card(
                 statusLabel(session),
                 opened?.failure ?: session.message,
                 working = false,
@@ -795,20 +772,20 @@ private fun coverOf(
             TerminalConnection.State.Connecting -> connecting
 
             is TerminalConnection.State.Closed ->
-                SessionCover(
+                Cover.Card(
                     unavailable,
                     state.reason ?: stringResource(R.string.session_closed),
                     false,
                     CoverAction.RETRY
                 )
 
-            is TerminalConnection.State.Failed -> SessionCover(unavailable, state.message, false, CoverAction.RETRY)
+            is TerminalConnection.State.Failed -> Cover.Card(unavailable, state.message, false, CoverAction.RETRY)
         }
     }
 }
 
 @Composable
-private fun CoverLayer(cover: SessionCover?, connect: () -> Unit, reconnect: () -> Unit, wake: () -> Unit) {
+private fun CoverLayer(cover: Cover.Card?, connect: () -> Unit, reconnect: () -> Unit, wake: () -> Unit) {
     val fading = fade<Float>()
     AnimatedContent(
         cover,

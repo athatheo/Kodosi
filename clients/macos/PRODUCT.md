@@ -79,8 +79,11 @@ on your clipboard too, and pasting there brings your clipboard along.
 
 Each project puts its chat alongside its work: sessions, tasks, and linked repositories.
 
-Dosi lives at the bottom of the sidebar, which widens to hold the conversation. If Dosi asks a
-question about a specific session, that prompt also appears directly on the session.
+Dosi lives at the bottom of the sidebar, which widens to hold the conversation, with a Back key that
+returns to your sessions and projects. Dosi's canvas takes the place of the stage beside the
+conversation: a key at the top of the conversation shows and hides it, a step that showed something
+opens it there, and it opens by itself only while you write to Dosi. If Dosi asks a question about a
+specific session, that prompt also appears directly on the session.
 
 ## Shortcuts, permissions, and trust
 

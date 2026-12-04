@@ -394,6 +394,15 @@ celui qui a répondu en dernier). Les messages envoyés à un ordinateur hors li
 d'attente jusqu'à sa reconnexion, et vous pouvez annuler un message en attente avec **Ne pas
 envoyer**.
 
+Dosi a son propre canvas, le même que celui d'une session. Lorsque Dosi y affiche un fichier, une
+page, un site web ou un écran, l'étape correspondante de sa réponse l'indique : cliquez sur l'étape
+pour l'ouvrir. Le bouton **Canvas** en haut du panneau de Dosi ouvre et masque le canvas, et un
+point sur le bouton signale une nouveauté. Si Dosi fonctionne sur plusieurs de vos ordinateurs,
+choisissez l'ordinateur en haut du canvas. Sur iPhone, iPad et Android, le bouton du canvas se
+trouve en haut de la page de Dosi, et un bandeau vous indique ce que Dosi vient d'afficher.
+**Demander à Dosi à ce sujet** ajoute ce que vous regardez à votre prochain message à Dosi. Le
+canvas de Dosi n'est visible que par vous.
+
 Sur iPhone, iPad et Android, touchez le micro à côté du champ de message de Dosi pour parler avec
 Dosi : vous parlez en anglais et Dosi répond à voix haute. Il répond quand vous avez fini votre
 pensée, et vous pouvez parler par-dessus sa voix pour l'arrêter. La conversation continue écran

@@ -30,9 +30,9 @@ agente. Questo protegge da errori e agenti; chi scrive in una sessione che hai c
 te e può aggirare questa domanda.
 
 Ciascuno dei tuoi dispositivi approvati può controllare tutte le tue sessioni, scegliere con chi
-condividerle, avviarne di nuove sugli altri tuoi computer con Kodosi in esecuzione e inviare
-messaggi a Dosi su quei computer (dove Dosi agisce con lo stesso accesso locale di quando lo usi
-direttamente). Rimuovere un dispositivo ne revoca l'accesso alle sessioni e a Dosi.
+condividerle, avviarne di nuove sugli altri tuoi computer con Kodosi in esecuzione, inviare messaggi
+a Dosi su quei computer e usare il suo canvas (dove Dosi agisce con lo stesso accesso locale di
+quando lo usi direttamente). Rimuovere un dispositivo ne revoca l'accesso alle sessioni e a Dosi.
 
 ### Canvas e browser condiviso
 
@@ -146,12 +146,13 @@ altri utenti non vedono mai i tuoi indirizzi IP.
 
 Il backend vede i record di account e dispositivi, l'appartenenza ai progetti, i metadati di progetti
 e sessioni, il tipo di agente e lo stato segnalato di ciascuna sessione (ad esempio al lavoro o in
-attesa di approvazione, mai il testo del terminale), se hai già visualizzato quello stato, gli
-header di instradamento, le tempistiche e le dimensioni del testo cifrato (tranne per il traffico
-che segue un percorso peer-to-peer diretto). Vede inoltre lo stato di attività di ciascun
-dispositivo (in Kodosi, in un'altra app desktop o inattivo), così da inviare le notifiche solo a un
-dispositivo attivo. Non vede come si riattivano i tuoi computer: i loro indirizzi di rete e le
-impostazioni di riattivazione viaggiano solo tra i tuoi dispositivi, crittografati end-to-end.
+attesa di approvazione, mai il testo del terminale), quale sessione ospita il canvas di Dosi, se hai
+già visualizzato quello stato, gli header di instradamento, le tempistiche e le dimensioni del testo
+cifrato (tranne per il traffico che segue un percorso peer-to-peer diretto). Vede inoltre lo stato
+di attività di ciascun dispositivo (in Kodosi, in un'altra app desktop o inattivo), così da inviare
+le notifiche solo a un dispositivo attivo. Non vede come si riattivano i tuoi computer: i loro
+indirizzi di rete e le impostazioni di riattivazione viaggiano solo tra i tuoi dispositivi,
+crittografati end-to-end.
 
 Le tue note sono archiviate come i contenuti dei progetti: i tuoi dispositivi le cifrano e le
 firmano, e il backend conserva solo il testo cifrato. Può comunque capire quali settimane hanno note,

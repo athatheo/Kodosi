@@ -113,6 +113,12 @@ The host keeps each session's canvas: the files that the agent shows, a shared b
 computer that shares it, its screen. The canvas syncs with the session's state locally and over the
 session's encrypted channel to other devices.
 
+Dosi's canvas is the canvas of a session of Dosi's own: one on each computer where Dosi is on, with
+a canvas and no terminal. The backend knows which session it is, gives it only to its owner's
+devices, and keeps it out of sharing, projects, and the limit of sessions. It is not in the list of
+sessions: the apps show it with Dosi's conversation. Its channel is the channel of any session, and
+carries what the canvas shows and no terminal picture.
+
 ### Live documents
 
 [documents/](../documents/) is a standalone library. On the host, one task owns each open document

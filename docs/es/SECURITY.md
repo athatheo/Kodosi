@@ -29,9 +29,9 @@ agente. Esto protege frente a errores y agentes; quien escribe en una sesión qu
 como tú y puede saltarse esta pregunta.
 
 Cada uno de tus dispositivos aprobados puede controlar todas tus sesiones, elegir con quién las
-compartes, iniciar otras nuevas en tus demás ordenadores que ejecuten Kodosi y escribir a Dosi en
-esos ordenadores (donde Dosi actúa con el mismo acceso local que cuando lo usas directamente).
-Quitar un dispositivo revoca su acceso a las sesiones y a Dosi.
+compartes, iniciar otras nuevas en tus demás ordenadores que ejecuten Kodosi, escribir a Dosi en
+esos ordenadores y usar su lienzo (donde Dosi actúa con el mismo acceso local que cuando lo usas
+directamente). Quitar un dispositivo revoca su acceso a las sesiones y a Dosi.
 
 ### Lienzo y navegador compartido
 
@@ -146,12 +146,13 @@ servidor de retransmisión, de modo que otros usuarios nunca ven tus direcciones
 
 El servidor ve los registros de cuentas y dispositivos, la pertenencia a proyectos, los metadatos
 de proyectos y sesiones, el tipo de agente y el estado comunicado de cada sesión (como
-trabajando o esperando aprobación, nunca el texto del terminal), si ya has visto ese estado, las
-cabeceras de enrutamiento, los tiempos y los tamaños del texto cifrado (salvo en el tráfico que
-sigue una ruta directa punto a punto). También ve el estado de actividad de cada dispositivo (en
-Kodosi, en otra app de escritorio o inactivo) para que las notificaciones lleguen únicamente a un
-dispositivo activo. No ve cómo se reactivan tus ordenadores: sus direcciones de red y sus ajustes de
-reactivación solo viajan entre tus propios dispositivos, cifrados de extremo a extremo.
+trabajando o esperando aprobación, nunca el texto del terminal), qué sesión aloja el lienzo de Dosi,
+si ya has visto ese estado, las cabeceras de enrutamiento, los tiempos y los tamaños del texto
+cifrado (salvo en el tráfico que sigue una ruta directa punto a punto). También ve el estado de
+actividad de cada dispositivo (en Kodosi, en otra app de escritorio o inactivo) para que las
+notificaciones lleguen únicamente a un dispositivo activo. No ve cómo se reactivan tus ordenadores:
+sus direcciones de red y sus ajustes de reactivación solo viajan entre tus propios dispositivos,
+cifrados de extremo a extremo.
 
 Tus notas se guardan igual que el contenido de los proyectos: tus dispositivos las cifran y las
 firman, y el servidor solo conserva el texto cifrado. Aun así, puede saber qué semanas tienen notas,

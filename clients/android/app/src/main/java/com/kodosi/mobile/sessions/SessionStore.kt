@@ -137,7 +137,10 @@ class SessionStore(private val commands: CommandSink) {
         ) {
             throw InvalidEvent("a terminal list repeats a terminal")
         }
-        state.update { it.copy(sessions = received, loaded = true) }
+        // Compose takes a session as one that may change, so a row skips an update only for the same instance.
+        val known = state.value.sessions.associateBy(RuntimeSession::id)
+        val kept = received.map { session -> known[session.id]?.takeIf { it == session } ?: session }
+        state.update { it.copy(sessions = kept, loaded = true) }
     }
 
     private fun settleList(event: RuntimeEvent) {

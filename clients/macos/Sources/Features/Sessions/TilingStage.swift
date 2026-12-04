@@ -3,7 +3,7 @@ import KodosiDesign
 import SwiftUI
 
 struct TilingStage: View {
-    private static let edge: CGFloat = 6
+    static let edge: CGFloat = 6
 
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme

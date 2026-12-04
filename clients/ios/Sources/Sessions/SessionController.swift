@@ -55,6 +55,7 @@ final class SessionController {
     @ObservationIgnored private var openTask: Task<Void, Never>?
     @ObservationIgnored private var listed: RuntimeSession?
     @ObservationIgnored private var acted = false
+    private var gone = false
 
     init(sessionId: String, store: SessionStore, lock: AppLock) {
         self.sessionId = sessionId
@@ -73,7 +74,7 @@ final class SessionController {
     }
 
     var surface: ManagedTerminalSession? {
-        guard presence.visible, session?.isConnected == true else { return nil }
+        guard !gone, session?.isConnected == true else { return nil }
         return store.live.session(for: sessionId)
     }
 
@@ -103,9 +104,11 @@ final class SessionController {
 
     func appear(active: Bool) {
         guard !presence.visible else { return }
+        gone = false
         presence.visible = true
         presence.active = active
         acted = true
+        store.comeBack(to: sessionId)
         store.focus.registerRevoker(surfaceId: surfaceId) { [weak self] in
             self?.focusRevoked()
         }
@@ -115,8 +118,10 @@ final class SessionController {
 
     func disappear() {
         guard presence.visible else { return }
+        gone = true
         presence.visible = false
         leave()
+        store.leave(sessionId)
         store.focus.registerRevoker(surfaceId: surfaceId, revoker: nil)
     }
 
@@ -258,6 +263,7 @@ final class SessionController {
 
     private func follow(_ next: RuntimeSession) {
         leave()
+        store.release(sessionId)
         sessionId = next.id
         listed = next
         openFailure = nil
@@ -272,8 +278,6 @@ final class SessionController {
         releaseFocus()
         store.watch(sessionId, false)
         TerminalInputQueue.shared.cancel(sessionId: sessionId)
-        store.live.releaseSession(for: sessionId)
-        store.disconnect(sessionId)
     }
 
     private func recover() {

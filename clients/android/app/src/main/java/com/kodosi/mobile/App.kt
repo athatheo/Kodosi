@@ -85,6 +85,7 @@ import androidx.window.core.layout.WindowSizeClass
 import com.kodosi.mobile.canvas.CanvasScreen
 import com.kodosi.mobile.canvas.canvasPart
 import com.kodosi.mobile.dosi.DosiScreen
+import com.kodosi.mobile.dosi.canvas
 import com.kodosi.mobile.machines.ComputerScreen
 import com.kodosi.mobile.machines.MachinesScreen
 import com.kodosi.mobile.notes.NotesKey
@@ -237,10 +238,16 @@ private fun Home(model: AppModel) {
     val stacks = Place.entries.map { rememberNavBackStack(Destination(it.kind)) }
     val stack = stacks[tab]
     val catalog by model.sessions.state.collectAsStateWithLifecycle()
-    val visibleSessionId = (stack.lastOrNull() as? Destination)?.takeIf {
-        it.kind == "session" || it.kind == "canvas"
-    }?.id
+    val account by model.account.state.collectAsStateWithLifecycle()
+    val dosi by model.dosi.state.collectAsStateWithLifecycle()
+    val shown = stack.lastOrNull() as? Destination
+    val visibleSessionId = when (shown?.kind) {
+        "session", "canvas" -> shown.id
+        "dosi" -> dosi.canvas(account)?.id
+        else -> null
+    }
     val visibleSession = catalog.sessions.firstOrNull { it.id == visibleSessionId }
+        ?: dosi.canvases.firstOrNull { it.id == visibleSessionId }
     LaunchedEffect(visibleSessionId, visibleSession?.canOpen) {
         visibleSession?.takeIf { it.canOpen }?.let { model.sessions.open(it.id) }
     }
@@ -253,9 +260,7 @@ private fun Home(model: AppModel) {
     }
     val links = LocalLinkOpener.current
     val projects by model.projects.state.collectAsStateWithLifecycle()
-    val account by model.account.state.collectAsStateWithLifecycle()
     val people by model.people.state.collectAsStateWithLifecycle()
-    val dosi by model.dosi.state.collectAsStateWithLifecycle()
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val target by model.sessionTarget.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -392,6 +397,13 @@ private fun Home(model: AppModel) {
         if (it == Place.NOTES) stack.add(Destination("notes")) else show(it)
     }
     val openHere: (String) -> Unit = { openSession(it, tab) }
+    val openCanvas: (String, String?) -> Unit = { id, at ->
+        val canvas = model.canvasSession(id)?.canvas
+        val selected =
+            canvas?.openKey(at, model.preferences.state.value.closedCanvasParts(id, canvas)) ?: at ?: "browser"
+        model.preferences.canvasPart(id, canvasPart(selected), true)
+        stack.add(Destination("canvas", id, selected))
+    }
     val fading = fade<Float>()
     val sliding = fade<IntOffset>()
     val forward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
@@ -448,7 +460,11 @@ private fun Home(model: AppModel) {
 
                         "friend" -> FriendScreen(model, destination.id, back, openHere)
 
-                        "dosi" -> DosiScreen(model, toList) { kind, value ->
+                        "dosi" -> DosiScreen(
+                            model,
+                            toList,
+                            canvas = { canvas, at -> openCanvas(canvas.id, at) }
+                        ) { kind, value ->
                             when (kind) {
                                 "terminal" -> model.sessions.state.value.sessions.firstOrNull {
                                     it.id == value || it.name == value
@@ -495,16 +511,7 @@ private fun Home(model: AppModel) {
                                 addingFriend = true
                                 showFriends()
                             },
-                            canvas = { at ->
-                                val current =
-                                    model.sessions.state.value.sessions.firstOrNull { it.id == destination.id }
-                                val selected = current?.canvas?.openKey(
-                                    at,
-                                    model.preferences.state.value.closedCanvasParts(destination.id, current.canvas)
-                                ) ?: at ?: "browser"
-                                model.preferences.canvasPart(destination.id, canvasPart(selected), true)
-                                stack.add(Destination("canvas", destination.id, selected))
-                            },
+                            canvas = { at -> openCanvas(destination.id, at) },
                             terminal = openHere
                         )
 

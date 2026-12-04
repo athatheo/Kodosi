@@ -24,11 +24,21 @@ pub(super) enum CanvasAction {
     },
 }
 
-fn running_session(context: &Context) -> Result<Uuid> {
-    super::this_session()
+fn canvas_here(context: &Context) -> Result<(Uuid, Value)> {
+    let session = super::this_session()
         .and_then(|id| Uuid::parse_str(&id).ok())
-        .filter(|id| context.session(*id).is_ok())
+        .and_then(|id| Some((id, context.session(id).ok()?["canvas"].clone())));
+    session
+        .or_else(|| dosi_canvas(context))
         .ok_or_else(|| Error::Invalid(NO_SESSION.to_owned()))
+}
+
+fn dosi_canvas(context: &Context) -> Option<(Uuid, Value)> {
+    std::env::var_os(crate::dosi::TOKEN_VARIABLE)?;
+    let canvases = context.latest.get("dosi.canvases")?["canvases"].as_array()?;
+    let here = canvases.iter().find(|canvas| canvas["kind"] == "local")?;
+    let id = Uuid::parse_str(here["id"].as_str()?).ok()?;
+    Some((id, here["canvas"].clone()))
 }
 
 pub(super) async fn without_session(action: &Action, data_root: &Path) -> Result<Option<u8>> {
@@ -49,7 +59,7 @@ pub(super) async fn without_session(action: &Action, data_root: &Path) -> Result
         Action::Browser { .. } | Action::Show { .. } | Action::Canvas { .. } => {}
         _ => return Ok(None),
     }
-    if super::this_session().is_none() {
+    if super::this_session().is_none() && std::env::var_os(crate::dosi::TOKEN_VARIABLE).is_none() {
         return Err(Error::Invalid(NO_SESSION.to_owned()));
     }
     Ok(None)
@@ -63,7 +73,7 @@ pub(super) async fn show(
     context: &mut Context,
     json_output: bool,
 ) -> Result<u8> {
-    let session = running_session(context)?;
+    let (session, _) = canvas_here(context)?;
     let mut paths = Vec::new();
     let mut address = None;
     let mut browser = false;
@@ -129,7 +139,7 @@ pub(super) async fn browse(
     context: &mut Context,
     json_output: bool,
 ) -> Result<u8> {
-    let session = running_session(context)?;
+    let (session, _) = canvas_here(context)?;
     let folder = super::path(Some(PathBuf::from(".")))?
         .ok_or_else(|| Error::Invalid("This folder is not available.".to_owned()))?;
     let event = request(
@@ -152,7 +162,7 @@ pub(super) async fn document(
     context: &mut Context,
     json_output: bool,
 ) -> Result<u8> {
-    let session = running_session(context)?;
+    let (session, _) = canvas_here(context)?;
     let folder = super::path(Some(PathBuf::from(".")))?
         .ok_or_else(|| Error::Invalid("This folder is not available.".to_owned()))?;
     let event = request(
@@ -175,8 +185,7 @@ pub(super) async fn run(
     context: &mut Context,
     json_output: bool,
 ) -> Result<()> {
-    let session = running_session(context)?;
-    let canvas = context.session(session)?["canvas"].clone();
+    let (session, canvas) = canvas_here(context)?;
     match action.unwrap_or(CanvasAction::List) {
         CanvasAction::List => output(&canvas, json_output, &listed(&canvas)),
         CanvasAction::Remove { names, all } => {

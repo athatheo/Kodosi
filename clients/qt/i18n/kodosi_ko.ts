@@ -727,6 +727,10 @@
         <translation>%1에게 물어보기</translation>
     </message>
     <message>
+        <source>Computer</source>
+        <translation>컴퓨터</translation>
+    </message>
+    <message>
         <source>Side by side</source>
         <translation>나란히 보기</translation>
     </message>
@@ -749,6 +753,18 @@
     <message>
         <source>Missing</source>
         <translation>찾을 수 없어요</translation>
+    </message>
+    <message>
+        <source>The canvas shows nothing.</source>
+        <translation>캔버스에 표시된 게 없어요.</translation>
+    </message>
+    <message>
+        <source>%1 is offline</source>
+        <translation>%1 오프라인</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>연결 중</translation>
     </message>
     <message>
         <source>Save a copy</source>
@@ -1979,29 +1995,6 @@
     <message>
         <source>Dosi uses all its agent&apos;s tools without asking.</source>
         <translation>Dosi는 묻지 않고 에이전트의 모든 도구를 써요.</translation>
-    </message>
-</context>
-<context>
-    <name>DosiShelf</name>
-    <message>
-        <source>New session</source>
-        <translation>새 세션</translation>
-    </message>
-    <message>
-        <source>New project</source>
-        <translation>새 프로젝트</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more projects</source>
-        <translation>
-            <numerusform>프로젝트 %n개 더</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more sessions</source>
-        <translation>
-            <numerusform>세션 %n개 더</numerusform>
-        </translation>
     </message>
 </context>
 <context>
@@ -4647,6 +4640,22 @@
     <message>
         <source>Mark as unread</source>
         <translation>읽지 않음으로 표시</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>뒤로</translation>
+    </message>
+    <message>
+        <source>Hide canvas</source>
+        <translation>캔버스 숨기기</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>캔버스</translation>
+    </message>
+    <message>
+        <source>Something new</source>
+        <translation>새 소식</translation>
     </message>
     <message>
         <source>%1 on %2</source>

@@ -115,6 +115,68 @@ fn codex_items_become_tools_and_text_and_an_unfinished_turn_fails() {
 }
 
 #[test]
+fn what_dosi_puts_on_its_canvas_shows_as_a_step_that_names_it() {
+    use super::{
+        DosiAction, DosiTargetKind,
+        receipt::{Shown, command_receipt},
+    };
+    for (command, action, kind, value) in [
+        (
+            "kodosi show notes/overnight.html",
+            DosiAction::Show,
+            DosiTargetKind::File,
+            "overnight.html",
+        ),
+        (
+            "kodosi show https://example.com/a",
+            DosiAction::Show,
+            DosiTargetKind::Url,
+            "https://example.com/a",
+        ),
+        (
+            "kodosi show browser",
+            DosiAction::Show,
+            DosiTargetKind::Tool,
+            "browser",
+        ),
+        (
+            "kodosi browser open https://example.com",
+            DosiAction::Show,
+            DosiTargetKind::Url,
+            "https://example.com",
+        ),
+        (
+            "kodosi browser click @e2",
+            DosiAction::Other,
+            DosiTargetKind::Tool,
+            "browser",
+        ),
+        (
+            "kodosi doc apply plans/spec.docx --ops '[]' --base 3",
+            DosiAction::Edit,
+            DosiTargetKind::File,
+            "spec.docx",
+        ),
+        (
+            "kodosi doc read plans/spec.docx",
+            DosiAction::Read,
+            DosiTargetKind::File,
+            "spec.docx",
+        ),
+    ] {
+        let Shown::Receipt(receipt) = command_receipt(command, None) else {
+            panic!("{command} has no step");
+        };
+        let target = receipt.target.expect("target");
+        assert_eq!(
+            (receipt.action, target.kind, target.value.as_str()),
+            (action, kind, value),
+            "{command}"
+        );
+    }
+}
+
+#[test]
 fn marks_keep_old_turns_settled_after_they_let_their_ids_go() {
     let mut marks = Marks::default();
     let hour_ahead = std::time::SystemTime::now()

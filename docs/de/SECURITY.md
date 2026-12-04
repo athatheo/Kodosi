@@ -29,9 +29,10 @@ für einen Agent. Das schützt vor Versehen und vor Agents; wer in einer Session
 geteilt hast, handelt als du und kann diese Frage umgehen.
 
 Jedes deiner freigegebenen Geräte kann alle deine Sessions steuern, bestimmen, mit wem sie geteilt
-sind, neue Sessions auf deinen anderen Computern mit laufendem Kodosi starten und Dosi auf diesen
-Computern schreiben (wo Dosi mit demselben lokalen Zugriff handelt wie bei direkter Nutzung am
-Computer). Das Entfernen eines Geräts entzieht ihm den Zugriff auf deine Sessions und auf Dosi.
+sind, neue Sessions auf deinen anderen Computern mit laufendem Kodosi starten, Dosi auf diesen
+Computern schreiben und sein Canvas nutzen (wo Dosi mit demselben lokalen Zugriff handelt wie bei
+direkter Nutzung am Computer). Das Entfernen eines Geräts entzieht ihm den Zugriff auf deine
+Sessions und auf Dosi.
 
 ### Canvas und geteilter Browser
 
@@ -147,12 +148,13 @@ sind, laufen immer über den Relay-Server, sodass andere Nutzer deine IP-Adresse
 
 Das Backend sieht Konto- und Gerätedaten, Projektmitgliedschaften, Projekt- und Session-Metadaten,
 den Agent-Typ und den gemeldeten Status jeder Session (etwa ob sie arbeitet oder auf eine Freigabe
-wartet, niemals jedoch Terminaltext), ob du diesen Status bereits gesehen hast, Routing-Header,
-Zeitpunkte sowie die Größen der Chiffretexte (außer bei Datenverkehr über eine direkte
-Peer-to-Peer-Verbindung). Außerdem sieht es den Aktivitätsstatus jedes Geräts (in Kodosi, in einer
-anderen Desktop-App oder inaktiv), damit Mitteilungen nur an ein aktives Gerät gehen. Es sieht
-nicht, wie deine Computer aufwachen: Ihre Netzwerkadressen und Aufweck-Einstellungen gehen nur
-Ende-zu-Ende-verschlüsselt zwischen deinen eigenen Geräten hin und her.
+wartet, niemals jedoch Terminaltext), welche Session Dosis Canvas enthält, ob du diesen Status
+bereits gesehen hast, Routing-Header, Zeitpunkte sowie die Größen der Chiffretexte (außer bei
+Datenverkehr über eine direkte Peer-to-Peer-Verbindung). Außerdem sieht es den Aktivitätsstatus
+jedes Geräts (in Kodosi, in einer anderen Desktop-App oder inaktiv), damit Mitteilungen nur an ein
+aktives Gerät gehen. Es sieht nicht, wie deine Computer aufwachen: Ihre Netzwerkadressen und
+Aufweck-Einstellungen gehen nur Ende-zu-Ende-verschlüsselt zwischen deinen eigenen Geräten hin und
+her.
 
 Deine Notizen werden wie Projektinhalte gespeichert: Deine Geräte verschlüsseln und signieren sie,
 und das Backend bewahrt nur den Chiffretext auf. Es kann dennoch erkennen, für welche Wochen es
