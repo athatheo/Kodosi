@@ -1,6 +1,6 @@
 ---
 name: kodosi-documents
-description: "Create .docx, .xlsx, and .pptx files, and read and co-edit them, PDFs, and text files (.txt, .json, .yaml, .yml, .toml, .xml) live alongside people in a Kodosi session so edits appear immediately under your name without overwriting each other. Use when drafting or co-editing a document with the user on the canvas (Markdown and HTML are read-only there), and instead of scripts or libraries for any .docx, .xlsx, .pptx, or .pdf file or any text file currently open on the canvas."
+description: "Create .docx, .xlsx, and .pptx files, and read and co-edit them, PDFs, and text files (.txt, .json, .yaml, .yml, .toml, .xml) live alongside people in a Kodosi session so edits appear immediately under your name without overwriting each other. Use when drafting or co-editing a document with the user on the canvas (Markdown and HTML are read-only there; Office files cost more, so not for reports or other artifacts unless the user asks), and instead of scripts or libraries for any .docx, .xlsx, .pptx, or .pdf file or any text file currently open on the canvas."
 ---
 
 # Kodosi documents
@@ -12,7 +12,8 @@ no one has it open, edits save in place while leaving untouched parts byte-intac
 HTML and Markdown are read-only on the canvas, so use them for presenting plans, comparisons, or
 reports to read (or for repo docs that must stay Markdown). When drafting or editing a document
 together with the user, prefer a live `.docx` (or `.xlsx`, `.pptx`, or text file) and open it
-right away with `kodosi show <file>`.
+right away with `kodosi show <file>`. Office files cost more, so use them only when the document
+is the goal or the user asks.
 
 Text files keep their line endings and BOM. If a file exceeds live editing limits (10,000 lines or
 512 KB), `kodosi doc` tells you so you can fall back to normal file tools.
@@ -69,7 +70,7 @@ Each operation is a JSON object identified by `"op"`:
 
 ## Workflow
 
-1. For a new Office file, run `kodosi doc new <file>` (or `kodosi doc new plan.docx --from plan.md`
+1. For a new Office file, run `kodosi doc new <file>` (or `kodosi doc new letter.docx --from letter.md`
    to turn Markdown into a live document).
 2. Run `kodosi doc read` to get IDs and `rev` (and `kodosi doc selection` if the user refers to
    their selection), then send small `apply` batches so viewers see changes arrive cleanly.
