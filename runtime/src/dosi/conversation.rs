@@ -19,6 +19,10 @@ const MAX_OUTPUT_BYTES: usize = 4 * 1024;
 const WINDOW_ITEMS: usize = 60;
 const WINDOW_BYTES: usize = 256 * 1024;
 const PAGE_ITEMS: usize = 40;
+#[cfg(feature = "host")]
+const FOUND: usize = 8;
+#[cfg(feature = "host")]
+const FOUND_BYTES: usize = 600;
 
 struct Entry {
     item: DosiItem,
@@ -55,6 +59,22 @@ pub(super) fn time_of(id: &str) -> Option<i64> {
         .ok()?
         .checked_mul(1000)?
         .checked_add(i64::from(nanos / 1_000_000))
+}
+
+/// The part of `text` around the byte `at`, on one line.
+#[cfg(feature = "host")]
+fn around(text: &str, at: usize) -> String {
+    let start = text.floor_char_boundary(at.saturating_sub(FOUND_BYTES / 3));
+    let end = text.floor_char_boundary((start + FOUND_BYTES).min(text.len()));
+    let part = text[start..end]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!(
+        "{}{part}{}",
+        if start > 0 { "…" } else { "" },
+        if end < text.len() { "…" } else { "" }
+    )
 }
 
 pub(super) fn clip(text: &str, bytes: usize) -> String {
@@ -103,6 +123,59 @@ impl Conversation {
     #[cfg(feature = "host")]
     pub(super) fn items(&self) -> impl DoubleEndedIterator<Item = &DosiItem> {
         self.shown().map(|entry| &entry.item)
+    }
+
+    /// How long ago the conversation got its newest item, in milliseconds.
+    #[cfg(feature = "host")]
+    pub(super) fn quiet_for(&self) -> Option<i64> {
+        self.items().next_back().map(|item| now() - item.at)
+    }
+
+    /// Tells whether the agent started fresh after the record `seen`.
+    #[cfg(feature = "host")]
+    pub(super) fn fresh_after(&self, seen: u64) -> bool {
+        self.entries.iter().any(|entry| {
+            entry.sequence.is_some_and(|sequence| sequence > seen)
+                && matches!(
+                    entry.item.body,
+                    DosiBody::Notice {
+                        tone: DosiTone::Fresh,
+                        ..
+                    }
+                )
+        })
+    }
+
+    /// The newest words of the person and of Dosi that have every one of `words`.
+    #[cfg(feature = "host")]
+    pub(super) fn search(&self, words: &str) -> Vec<super::DosiFound> {
+        let words = words
+            .split_whitespace()
+            .map(str::to_lowercase)
+            .collect::<Vec<_>>();
+        self.items()
+            .rev()
+            .filter_map(|item| {
+                let (person, text) = match &item.body {
+                    DosiBody::Person { text } => (true, text.clone()),
+                    DosiBody::Text { text, live: false } => (false, text.clone()),
+                    DosiBody::Question {
+                        question,
+                        answer: Some(answer),
+                        ..
+                    } => (false, format!("{question} ({})", answer.join(", "))),
+                    _ => return None,
+                };
+                let lower = text.to_lowercase();
+                let first = words.iter().map(|word| lower.find(word)).min()??;
+                Some(super::DosiFound {
+                    at: item.at,
+                    person,
+                    text: around(&text, first.min(text.len())),
+                })
+            })
+            .take(FOUND)
+            .collect()
     }
 
     pub(super) fn item(&self, id: &str) -> Option<&DosiItem> {

@@ -1976,6 +1976,34 @@
         <translation>Modifica</translation>
     </message>
     <message>
+        <source>Dosi reads these lines in every conversation, on all your computers.</source>
+        <translation>Dosi legge queste righe in ogni conversazione, su tutti i tuoi computer.</translation>
+    </message>
+    <message>
+        <source>Memory</source>
+        <translation>Memoria</translation>
+    </message>
+    <message>
+        <source>Dosi keeps nothing about you yet.</source>
+        <translation>Dosi non ricorda ancora nulla di te.</translation>
+    </message>
+    <message>
+        <source>Limit</source>
+        <translation>Limite</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Rimuovi</translation>
+    </message>
+    <message>
+        <source>A limit for Dosi, in your own words</source>
+        <translation>Un limite per Dosi, con parole tue</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Aggiungi</translation>
+    </message>
+    <message>
         <source>Dosi&apos;s folder</source>
         <translation>Cartella di Dosi</translation>
     </message>
@@ -2072,6 +2100,10 @@
     <message>
         <source>Stopped</source>
         <translation>Interrotto</translation>
+    </message>
+    <message>
+        <source>Fresh start</source>
+        <translation>Nuovo inizio</translation>
     </message>
     <message>
         <source>Dosi needs you to sign in</source>
@@ -2423,6 +2455,38 @@
     <message>
         <source>asking a helper about %1</source>
         <translation>sta chiedendo a un assistente su %1</translation>
+    </message>
+    <message>
+        <source>remembered</source>
+        <translation>ha memorizzato</translation>
+    </message>
+    <message>
+        <source>remembered: %1</source>
+        <translation>ha memorizzato: %1</translation>
+    </message>
+    <message>
+        <source>remembering</source>
+        <translation>sta memorizzando</translation>
+    </message>
+    <message>
+        <source>remembering: %1</source>
+        <translation>sta memorizzando: %1</translation>
+    </message>
+    <message>
+        <source>forgot</source>
+        <translation>ha dimenticato</translation>
+    </message>
+    <message>
+        <source>forgot: %1</source>
+        <translation>ha dimenticato: %1</translation>
+    </message>
+    <message>
+        <source>forgetting</source>
+        <translation>sta dimenticando</translation>
+    </message>
+    <message>
+        <source>forgetting: %1</source>
+        <translation>sta dimenticando: %1</translation>
     </message>
     <message>
         <source>used</source>

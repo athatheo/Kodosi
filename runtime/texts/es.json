@@ -1,5 +1,6 @@
 {
 "A device that uses the code joins your account and gets full control of your sessions.": "Un dispositivo que use el código se une a tu cuenta y tendrá control total de tus sesiones.",
+"A line of Dosi's memory has at most {most} characters.": "Una línea de la memoria de Dosi tiene como máximo {most} caracteres.",
 "A message takes up to {most} files, {megabytes} MB in all.": "Un mensaje admite hasta {most} archivos, {megabytes} MB en total.",
 "A project member's identity changed.": "La identidad de un miembro del proyecto ha cambiado.",
 "A session's chat follows an agent's server only on macOS and Linux.": "El chat de una sesión sigue al servidor de un agente solo en macOS y Linux.",
@@ -47,6 +48,7 @@
 "Dosi is off on {computer}. Turn it on in Settings there.": "Dosi está desactivado en {computer}. Actívalo allí en Ajustes.",
 "Dosi runs on the computer that hosts your sessions.": "Dosi se ejecuta en el ordenador que aloja tus sesiones.",
 "Dosi's conversation is missing.": "Falta la conversación de Dosi.",
+"Dosi's memory is full with {most} lines. Remove a line, then add this one.": "La memoria de Dosi está llena ({most} líneas). Quita una línea y luego añade esta.",
 "Friends you share a session or project with get full control of it.": "Los amigos con los que compartes una sesión o un proyecto tendrán control total de lo compartido.",
 "Git is not available on this computer.": "Git no está disponible en este ordenador.",
 "I asked for a new recovery key.": "Pedí una clave de recuperación nueva.",

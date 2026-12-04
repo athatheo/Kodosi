@@ -1976,6 +1976,34 @@
         <translation>Επεξεργασία</translation>
     </message>
     <message>
+        <source>Dosi reads these lines in every conversation, on all your computers.</source>
+        <translation>Το Dosi διαβάζει αυτές τις γραμμές σε κάθε συζήτηση, σε όλους τους υπολογιστές σας.</translation>
+    </message>
+    <message>
+        <source>Memory</source>
+        <translation>Μνήμη</translation>
+    </message>
+    <message>
+        <source>Dosi keeps nothing about you yet.</source>
+        <translation>Το Dosi δεν κρατά ακόμη τίποτα για εσάς.</translation>
+    </message>
+    <message>
+        <source>Limit</source>
+        <translation>Όριο</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Αφαίρεση</translation>
+    </message>
+    <message>
+        <source>A limit for Dosi, in your own words</source>
+        <translation>Ένα όριο για το Dosi, με δικά σας λόγια</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Προσθήκη</translation>
+    </message>
+    <message>
         <source>Dosi&apos;s folder</source>
         <translation>Ο φάκελος του Dosi</translation>
     </message>
@@ -2072,6 +2100,10 @@
     <message>
         <source>Stopped</source>
         <translation>Σταμάτησε</translation>
+    </message>
+    <message>
+        <source>Fresh start</source>
+        <translation>Νέα αρχή</translation>
     </message>
     <message>
         <source>Dosi needs you to sign in</source>
@@ -2423,6 +2455,38 @@
     <message>
         <source>asking a helper about %1</source>
         <translation>ρωτά έναν βοηθό για %1</translation>
+    </message>
+    <message>
+        <source>remembered</source>
+        <translation>απομνημόνευσε</translation>
+    </message>
+    <message>
+        <source>remembered: %1</source>
+        <translation>απομνημόνευσε: %1</translation>
+    </message>
+    <message>
+        <source>remembering</source>
+        <translation>απομνημονεύει</translation>
+    </message>
+    <message>
+        <source>remembering: %1</source>
+        <translation>απομνημονεύει: %1</translation>
+    </message>
+    <message>
+        <source>forgot</source>
+        <translation>ξέχασε</translation>
+    </message>
+    <message>
+        <source>forgot: %1</source>
+        <translation>ξέχασε: %1</translation>
+    </message>
+    <message>
+        <source>forgetting</source>
+        <translation>ξεχνά</translation>
+    </message>
+    <message>
+        <source>forgetting: %1</source>
+        <translation>ξεχνά: %1</translation>
     </message>
     <message>
         <source>used</source>

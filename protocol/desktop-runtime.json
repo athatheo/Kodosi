@@ -11850,6 +11850,167 @@
               }
             ]
           },
+          "limit": {
+            "type": "boolean"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "dosi.remember"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "text"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "line": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "dosi.forget"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "line"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "dosi.search"
+          },
+          "words": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "words"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "requestId": {
             "type": "string"
           },
@@ -20321,6 +20482,12 @@
                                   "const": "delegate"
                                 },
                                 {
+                                  "const": "remember"
+                                },
+                                {
+                                  "const": "forget"
+                                },
+                                {
                                   "const": "other"
                                 }
                               ]
@@ -20511,6 +20678,9 @@
                                 },
                                 {
                                   "const": "signIn"
+                                },
+                                {
+                                  "const": "fresh"
                                 }
                               ]
                             }
@@ -20573,6 +20743,34 @@
                     "type": "null"
                   }
                 ]
+              },
+              "memory": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "at": {
+                      "format": "i64",
+                      "type": "integer"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "boolean"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "text",
+                    "limit",
+                    "at"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
               },
               "queued": {
                 "items": {
@@ -20825,7 +21023,8 @@
               "earlier",
               "queued",
               "asks",
-              "last"
+              "last",
+              "memory"
             ],
             "type": "object"
           },
@@ -20990,6 +21189,12 @@
                           },
                           {
                             "const": "delegate"
+                          },
+                          {
+                            "const": "remember"
+                          },
+                          {
+                            "const": "forget"
                           },
                           {
                             "const": "other"
@@ -21182,6 +21387,9 @@
                           },
                           {
                             "const": "signIn"
+                          },
+                          {
+                            "const": "fresh"
                           }
                         ]
                       }
@@ -22380,6 +22588,37 @@
               }
             ]
           },
+          "found": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "at": {
+                      "format": "i64",
+                      "type": "integer"
+                    },
+                    "person": {
+                      "type": "boolean"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "at",
+                    "person",
+                    "text"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "instructions": {
             "anyOf": [
               {
@@ -22395,6 +22634,38 @@
                 "required": [
                   "text",
                   "edited"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "line": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "format": "i64",
+                    "type": "integer"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "limit": {
+                    "type": "boolean"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "text",
+                  "limit",
+                  "at"
                 ],
                 "type": "object"
               },
@@ -22555,6 +22826,12 @@
                                         },
                                         {
                                           "const": "delegate"
+                                        },
+                                        {
+                                          "const": "remember"
+                                        },
+                                        {
+                                          "const": "forget"
                                         },
                                         {
                                           "const": "other"
@@ -22747,6 +23024,9 @@
                                         },
                                         {
                                           "const": "signIn"
+                                        },
+                                        {
+                                          "const": "fresh"
                                         }
                                       ]
                                     }
@@ -22965,6 +23245,12 @@
                                       "const": "delegate"
                                     },
                                     {
+                                      "const": "remember"
+                                    },
+                                    {
+                                      "const": "forget"
+                                    },
+                                    {
                                       "const": "other"
                                     }
                                   ]
@@ -23155,6 +23441,9 @@
                                     },
                                     {
                                       "const": "signIn"
+                                    },
+                                    {
+                                      "const": "fresh"
                                     }
                                   ]
                                 }
@@ -23594,7 +23883,7 @@
     ]
   },
   "ffiAbiVersion": 15,
-  "protocolVersion": 136,
+  "protocolVersion": 137,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

@@ -320,6 +320,7 @@
     <string name="queued_message">Esperando a su ordenador</string>
     <string name="your_answer">Tu respuesta</string>
     <string name="thinking">Pensando</string>
+    <string name="dosi_fresh_start">Nuevo comienzo</string>
     <string name="canvas">Lienzo</string>
     <string name="files">Archivos</string>
     <string name="browser">Navegador</string>

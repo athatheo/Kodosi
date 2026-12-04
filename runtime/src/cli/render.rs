@@ -155,6 +155,17 @@ pub(super) fn result(event: &Value, context: &Context) -> String {
         ("provider.result", "provider.agentModels") => agent_models(&event["result"]),
         ("provider.result", "provider.usage") => usage(&event["result"], crate::identity::now_ms()),
         ("dosi.result", "dosi.stop") => "Dosi stops.".to_owned(),
+        ("dosi.result", "dosi.remember") if event["line"]["limit"] == true => format!(
+            "Kept as a limit of the person: {}",
+            text(&event["line"], "text")
+        ),
+        ("dosi.result", "dosi.remember") => {
+            format!("Kept: {}", text(&event["line"], "text"))
+        }
+        ("dosi.result", "dosi.forget") => {
+            format!("Removed: {}", text(&event["line"], "text"))
+        }
+        ("dosi.result", "dosi.search") => found(&event["found"]),
         ("dosi.result", "dosi.ask") => {
             "The person sees the question. End your turn; the answer comes as the next message."
                 .to_owned()
@@ -462,6 +473,28 @@ fn usage(result: &Value, now_ms: u64) -> String {
     } else {
         lines.join("\n")
     }
+}
+
+fn found(found: &Value) -> String {
+    let now = i64::try_from(crate::identity::now_ms()).unwrap_or(i64::MAX);
+    let lines = found
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|hit| {
+            let ago = u64::try_from(now - hit["at"].as_i64().unwrap_or(now)).unwrap_or_default();
+            let who = if hit["person"] == true {
+                "The person"
+            } else {
+                "Dosi"
+            };
+            format!("{} ago, {who}: {}", countdown(ago), text(hit, "text"))
+        })
+        .collect::<Vec<_>>();
+    if lines.is_empty() {
+        return "This conversation has no such words. Use fewer words, or other ones.".to_owned();
+    }
+    lines.join("\n")
 }
 
 fn countdown(left_ms: u64) -> String {

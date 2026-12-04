@@ -1,5 +1,6 @@
 {
 "A device that uses the code joins your account and gets full control of your sessions.": "이 코드를 사용하는 기기는 내 계정에 추가되고 내 세션에 대한 전체 권한을 가져요.",
+"A line of Dosi's memory has at most {most} characters.": "Dosi 기억의 한 줄에는 {most}자까지 쓸 수 있어요.",
 "A message takes up to {most} files, {megabytes} MB in all.": "한 메시지에는 파일을 {most}개까지, 모두 합쳐 {megabytes}MB까지 넣을 수 있어요.",
 "A project member's identity changed.": "프로젝트 멤버의 신원이 바뀌었어요.",
 "A session's chat follows an agent's server only on macOS and Linux.": "세션의 채팅은 macOS와 Linux에서만 에이전트의 서버를 따라가요.",
@@ -47,6 +48,7 @@
 "Dosi is off on {computer}. Turn it on in Settings there.": "{computer}에서 Dosi가 꺼져 있습니다. 그 컴퓨터의 설정에서 켜세요.",
 "Dosi runs on the computer that hosts your sessions.": "Dosi는 세션을 호스팅하는 컴퓨터에서 실행돼요.",
 "Dosi's conversation is missing.": "Dosi의 대화를 찾을 수 없어요.",
+"Dosi's memory is full with {most} lines. Remove a line, then add this one.": "Dosi의 기억이 {most}줄로 가득 찼어요. 한 줄을 제거한 뒤 이 줄을 추가하세요.",
 "Friends you share a session or project with get full control of it.": "세션이나 프로젝트를 함께 쓰는 친구는 그것에 대한 전체 권한을 가져요.",
 "Git is not available on this computer.": "이 컴퓨터에서 Git을 사용할 수 없어요.",
 "I asked for a new recovery key.": "새 복구 키를 요청했어요.",

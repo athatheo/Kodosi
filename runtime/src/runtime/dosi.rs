@@ -84,6 +84,22 @@ impl Runtime {
                 )?;
                 None
             }
+            #[cfg(feature = "host")]
+            Command::DosiRemember {
+                token, text, limit, ..
+            } => {
+                let line = self
+                    .dosi
+                    .remember(token.as_deref(), text, *limit, &mut out)?;
+                Some(json!({"line":line}))
+            }
+            #[cfg(feature = "host")]
+            Command::DosiForget { token, line, .. } => {
+                let line = self.dosi.forget(token.as_deref(), line, &mut out)?;
+                Some(json!({"line":line}))
+            }
+            #[cfg(feature = "host")]
+            Command::DosiSearch { words, .. } => Some(json!({"found":self.dosi.search(words)})),
             Command::DosiNew { .. } => {
                 self.dosi.renew(&mut out);
                 None
@@ -125,6 +141,9 @@ impl Runtime {
             }
             #[cfg(not(feature = "host"))]
             Command::DosiAsk { .. }
+            | Command::DosiRemember { .. }
+            | Command::DosiForget { .. }
+            | Command::DosiSearch { .. }
             | Command::DosiLive { .. }
             | Command::DosiWarm { .. }
             | Command::DosiUse { .. }
@@ -231,6 +250,10 @@ impl Runtime {
         #[cfg(feature = "host")]
         if let Some(instructions) = out.save {
             self.dosi_save(instructions);
+        }
+        #[cfg(feature = "host")]
+        if out.keep {
+            self.dosi_keep();
         }
         #[cfg(feature = "talk")]
         self.talk_hears(&items);
@@ -339,6 +362,28 @@ impl Runtime {
                 .await
                 .map_err(|error| failure(&error));
             drop(messages.send(Message::Synced { generation, result }).await);
+        });
+    }
+
+    #[cfg(feature = "host")]
+    fn dosi_keep(&self) {
+        let (network, messages, generation) = (
+            self.network.clone(),
+            self.dosi.sender(),
+            self.dosi.generation(),
+        );
+        let (lines, changes) = self.dosi.unshared_memory();
+        tokio::spawn(async move {
+            let result = network
+                .dosi_keep(lines, &changes)
+                .await
+                .map_err(|error| failure(&error));
+            let kept = Message::Kept {
+                generation,
+                sent: changes.len(),
+                result,
+            };
+            drop(messages.send(kept).await);
         });
     }
 

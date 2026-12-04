@@ -163,6 +163,11 @@ steht. Wenn du dein Konto löschst, werden auch sie gelöscht. Legst du eine neu
 das Backend sie ebenfalls, und jedes Gerät, das du erneut genehmigst, bringt die Notizen zurück, die
 es behalten hat.
 
+Deine Unterhaltung mit Dosi, die Anweisungen von Dosi und die Zeilen, die sich Dosi über dich merkt,
+werden genauso gespeichert: Das Backend bewahrt nur den Chiffretext auf, und nur deine genehmigten
+Geräte lesen sie. Der Agent, auf dem Dosi läuft, Claude Code oder Codex, bekommt die Zeilen mit
+jeder Unterhaltung, so wie er deine Nachrichten bekommt.
+
 Mobile Push-Mitteilungen laufen über APNs von Apple oder FCM von Google. Diese Anbieter sehen die
 IDs von wartenden, fertigen oder fehlgeschlagenen Sessions sowie deren Agent-Typ und Status,
 niemals aber Session-Namen oder Inhalte.

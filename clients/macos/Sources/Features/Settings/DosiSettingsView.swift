@@ -14,6 +14,8 @@ struct DosiSettingsView: View {
     @State private var message: String?
     @State private var saves = 0
     @State private var saved = false
+    @State private var limit = ""
+    @State private var memoryMessage: String?
 
     private var choice: AgentChoice {
         deps.dosi.snapshot?.setup ?? AgentChoice()
@@ -97,6 +99,7 @@ struct DosiSettingsView: View {
             }
         }
         instructionsGroup
+        memoryGroup
         ListGroup {
             ListRow(String(localized: "Dosi's folder"), subtitle: deps.dosi.snapshot?.folder, monoSubtitle: true,
                     symbol: .folder, tint: TileTint.amber)
@@ -223,6 +226,72 @@ struct DosiSettingsView: View {
         }
         .animation(theme.motion.snappy, value: changed)
         .animation(theme.motion.spring, value: editing)
+    }
+
+    private var memoryGroup: some View {
+        let lines = deps.dosi.snapshot?.memory ?? []
+        return VStack(alignment: .leading, spacing: 8) {
+            memoryLines(lines)
+            if let memoryMessage {
+                ErrorNote(message: memoryMessage)
+            }
+        }
+    }
+
+    private func memoryLines(_ lines: [DosiMemoryLine]) -> some View {
+        ListGroup(footer: "Dosi reads these lines in every conversation, on all your computers.") {
+            ListRow(String(localized: "Memory"),
+                    subtitle: lines.isEmpty ? String(localized: "Dosi keeps nothing about you yet.") : nil,
+                    symbol: .pin, tint: TileTint.purple)
+            ForEach(lines) { line in
+                HStack(spacing: 12) {
+                    Image(icon: line.limit ? .shieldCheck : .pin).font(scaled: 12, weight: .semibold)
+                        .foregroundStyle(line.limit ? theme.colors.ready : theme.colors.inkFaint)
+                        .frame(width: 28)
+                        .accessibilityLabel(line.limit ? Text("Limit") : Text(verbatim: ""))
+                    Text(verbatim: line.text).appTextStyle(.callout).foregroundStyle(theme.colors.ink)
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    IconButton(title: "Remove", symbol: .minusCircle,
+                               identifier: "settings.dosi.memory.remove.\(AccessibilityIdentifier.token(line.id))")
+                    {
+                        change { try await deps.dosi.forget(line) }
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .accessibilityIdentifier("settings.dosi.memory.\(AccessibilityIdentifier.token(line.id))")
+            }
+            HStack(spacing: 12) {
+                Image(icon: .shieldCheck).font(scaled: 12, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
+                    .frame(width: 28).accessibilityHidden(true)
+                TextField("A limit for Dosi, in your own words", text: $limit)
+                    .textFieldStyle(.plain).appTextStyle(.callout).onSubmit(addLimit)
+                    .accessibilityIdentifier("settings.dosi.memory.limit")
+                Button("Add", action: addLimit)
+                    .buttonStyle(.kodosi(.secondary, size: .small))
+                    .disabled(limit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("settings.dosi.memory.add")
+            }
+            .padding(.horizontal, 14).frame(minHeight: 46)
+        }
+    }
+
+    private func addLimit() {
+        let text = limit.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        change {
+            try await deps.dosi.remember(limit: text)
+            limit = ""
+        }
+    }
+
+    private func change(_ work: @escaping () async throws -> Void) {
+        Task {
+            do {
+                try await work()
+                memoryMessage = nil
+            } catch { memoryMessage = error.localizedDescription }
+        }
     }
 
     private func loadInstructions() async {

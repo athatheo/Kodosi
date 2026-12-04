@@ -11,8 +11,8 @@ use uuid::Uuid;
 
 use crate::agents::{Agent, AgentChoiceChange, AgentPick, Runner};
 use crate::dosi::{
-    DosiAgent, DosiBody, DosiComputer, DosiEntry, DosiItem, DosiLog, DosiRecord, DosiTone,
-    DosiToolStatus, Failure, Message, Output, SharedInstructions, Viewer,
+    DosiAgent, DosiBody, DosiComputer, DosiEntry, DosiItem, DosiLog, DosiMemoryLine, DosiRecord,
+    DosiTone, DosiToolStatus, Failure, Message, Output, SharedInstructions, Viewer, apply_memory,
     engine::{Answer, Engine, Runners},
     folder,
 };
@@ -94,6 +94,7 @@ impl Runners for Stub {
 struct Server {
     records: Vec<(Uuid, DosiRecord)>,
     instructions: Option<SharedInstructions>,
+    memory: Option<Vec<DosiMemoryLine>>,
     devices: BTreeSet<String>,
 }
 
@@ -125,6 +126,7 @@ impl Server {
             sequence: entries.last().map_or(after, |entry| entry.sequence),
             entries,
             instructions: self.instructions.clone(),
+            memory: self.memory.clone(),
             reset: false,
             devices: self.devices.clone(),
         }
@@ -256,7 +258,27 @@ impl Rig {
                     &mut next,
                 );
             }
-            if next.write.is_none() && next.sync.is_none() && next.save.is_none() {
+            if std::mem::take(&mut out.keep) {
+                let (lines, changes) = self.engine.unshared_memory();
+                let mut server = shared.server.lock().unwrap();
+                let kept = server.memory.take().map_or(lines, |mut known| {
+                    for change in &changes {
+                        apply_memory(&mut known, change);
+                    }
+                    known
+                });
+                server.memory = Some(kept.clone());
+                drop(server);
+                self.engine.handle(
+                    Message::Kept {
+                        generation,
+                        sent: changes.len(),
+                        result: Ok(kept),
+                    },
+                    &mut next,
+                );
+            }
+            if next.write.is_none() && next.sync.is_none() && next.save.is_none() && !next.keep {
                 return;
             }
             out = next;
@@ -265,6 +287,34 @@ impl Rig {
 
     fn file(&self, name: &str) -> String {
         std::fs::read_to_string(self.base.join(name)).unwrap_or_default()
+    }
+
+    fn remember(
+        &mut self,
+        token: Option<&str>,
+        text: &str,
+        limit: bool,
+    ) -> crate::Result<DosiMemoryLine> {
+        let mut out = Output::default();
+        let line = self.engine.remember(token, text, limit, &mut out);
+        self.apply(out);
+        line
+    }
+
+    fn forget(&mut self, token: Option<&str>, line: &str) -> crate::Result<DosiMemoryLine> {
+        let mut out = Output::default();
+        let line = self.engine.forget(token, line, &mut out);
+        self.apply(out);
+        line
+    }
+
+    fn memory(&self) -> Vec<String> {
+        self.snapshot()["memory"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|line| line["text"].as_str().unwrap().to_owned())
+            .collect()
     }
 
     fn snapshot(&self) -> Value {
@@ -1481,4 +1531,211 @@ async fn a_message_from_the_phone_reaches_a_resumed_agent_once() {
     studio.nudge();
     studio.idle().await;
     assert_eq!(studio.file("input").matches("And the web?").count(), 1);
+}
+
+#[tokio::test]
+async fn dosi_keeps_lines_about_the_person_for_its_next_conversations() {
+    let mut rig = Rig::new();
+    rig.send("What needs me?");
+    rig.idle().await;
+    let token = rig.file("token");
+    let instructions = |rig: &Rig| rig.file("home/.kodosi/dosi/AGENTS.md");
+
+    assert!(
+        rig.remember(Some("another agent"), "Planted.", false)
+            .is_err()
+    );
+    rig.remember(Some(&token), "Their Linux computer is named tower.", false)
+        .unwrap();
+    let limit = rig
+        .remember(
+            Some(&token),
+            "Never close my sessions without asking.",
+            true,
+        )
+        .unwrap();
+    assert!(instructions(&rig).contains("- Their Linux computer is named tower."));
+    assert!(instructions(&rig).contains("- Never close my sessions without asking."));
+
+    assert!(rig.forget(Some(&token), &limit.id).is_err());
+    rig.forget(Some(&token), "their linux computer is named tower.")
+        .unwrap();
+    assert_eq!(rig.memory(), ["Never close my sessions without asking."]);
+
+    rig.restart("mac");
+    assert_eq!(rig.memory(), ["Never close my sessions without asking."]);
+    rig.forget(None, &limit.id).unwrap();
+    assert!(!instructions(&rig).contains("- Never close my sessions without asking."));
+}
+
+#[tokio::test]
+async fn a_line_that_one_computer_keeps_reaches_the_persons_other_computers() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut mac = Rig::shared(&server, user, "mac");
+    let mut tower = Rig::shared(&server, user, "tower");
+
+    mac.remember(None, "They want answers in short lines.", false)
+        .unwrap();
+    tower
+        .remember(None, "Their Linux computer is named tower.", false)
+        .unwrap();
+    assert_eq!(
+        tower.memory(),
+        [
+            "They want answers in short lines.",
+            "Their Linux computer is named tower."
+        ]
+    );
+    mac.nudge();
+    assert_eq!(mac.memory(), tower.memory());
+    assert!(
+        mac.file("home/.kodosi/dosi/AGENTS.md")
+            .contains("- Their Linux computer is named tower.")
+    );
+
+    let own = Rig::new();
+    assert_eq!(own.memory(), Vec::<String>::new());
+    mac.restart("mac");
+    assert_eq!(mac.memory(), tower.memory());
+}
+
+#[tokio::test]
+async fn the_persons_first_message_after_a_long_silence_starts_the_agent_fresh() {
+    let mut rig = Rig::new();
+    rig.send("We decided to ship the canvas on Friday.");
+    rig.idle().await;
+    rig.send("And the memory after it.");
+    rig.idle().await;
+    assert_eq!(rig.file("arguments").matches("--session-id").count(), 1);
+
+    rig.engine.shutdown();
+    grow_older(&rig.base.join("data/dosi/log.jsonl"));
+    rig.restart("mac");
+
+    rig.send("What did we decide?");
+    rig.idle().await;
+    assert_eq!(rig.file("arguments").matches("--session-id").count(), 2);
+    assert!(rig.file("input").lines().last().is_some_and(|line| {
+        line.contains("Earlier in this conversation")
+            && line.contains("We decided to ship the canvas on Friday.")
+    }));
+    let fresh = rig
+        .items()
+        .iter()
+        .position(|item| {
+            matches!(
+                item.body,
+                DosiBody::Notice {
+                    tone: DosiTone::Fresh,
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    assert!(
+        matches!(&rig.items()[fresh + 1].body, DosiBody::Person { text } if text == "What did we decide?")
+    );
+
+    rig.send("Thanks.");
+    rig.idle().await;
+    assert_eq!(rig.file("arguments").matches("--session-id").count(), 2);
+    let found = rig.engine.search("canvas FRIDAY");
+    assert_eq!(found.len(), 1);
+    assert!(found[0].person && found[0].text.contains("ship the canvas"));
+    assert_eq!(rig.engine.search("canvas Tuesday"), []);
+}
+
+#[tokio::test]
+async fn dosi_reads_the_list_of_its_skills_at_the_start_of_a_conversation() {
+    let mut rig = Rig::new();
+    let skills = rig.base.join("home/.kodosi/dosi/skills");
+    for (name, skill) in [
+        (
+            "weekly-report",
+            "---\nname: weekly-report\ndescription: Use when the user asks for the weekly report.\n---\n\n1. Read the sessions.\n",
+        ),
+        ("draft", "Steps that do not say what they are for.\n"),
+    ] {
+        std::fs::create_dir_all(skills.join(name)).unwrap();
+        std::fs::write(skills.join(name).join("SKILL.md"), skill).unwrap();
+    }
+    rig.send("What needs me?");
+    rig.idle().await;
+    let instructions = rig.file("home/.kodosi/dosi/AGENTS.md");
+    assert!(instructions.contains(
+        "- `skills/weekly-report/SKILL.md`: Use when the user asks for the weekly report."
+    ));
+    assert!(!instructions.contains("skills/draft/SKILL.md"));
+
+    let brief = skills.join("kodosi-morning-brief/SKILL.md");
+    assert!(instructions.contains("- `skills/kodosi-morning-brief/SKILL.md`: Use when"));
+    std::fs::write(
+        &brief,
+        "A person's change of a skill that comes with Kodosi.",
+    )
+    .unwrap();
+    rig.restart("mac");
+    rig.send("And now?");
+    rig.idle().await;
+    assert!(
+        std::fs::read_to_string(&brief)
+            .unwrap()
+            .contains("# Morning brief")
+    );
+}
+
+/// Moves the times of a stored conversation nine hours back.
+fn grow_older(log: &std::path::Path) {
+    let hours = 9 * 60 * 60 * 1000;
+    let earlier = std::fs::read_to_string(log)
+        .unwrap()
+        .lines()
+        .map(|line| {
+            let mut entry: Value = serde_json::from_str(line).unwrap();
+            for place in ["/record/at", "/record/item/at"] {
+                if let Some(at) = entry.pointer_mut(place) {
+                    *at = json!(at.as_i64().unwrap() - hours);
+                }
+            }
+            entry.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(log, earlier + "\n").unwrap();
+}
+
+#[tokio::test]
+async fn a_fresh_start_on_one_computer_also_starts_the_agent_of_the_other_fresh() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut mac = Rig::shared(&server, user, "mac");
+    let mut tower = Rig::shared(&server, user, "tower");
+    let sessions = |rig: &Rig| rig.file("arguments").matches("--session-id").count();
+    mac.send("We ship the canvas on Friday.");
+    mac.idle().await;
+    tower.nudge();
+    tower.send("And the memory after it.");
+    tower.idle().await;
+    assert_eq!((sessions(&mac), sessions(&tower)), (1, 1));
+
+    mac.nudge();
+    mac.engine.shutdown();
+    grow_older(&mac.base.join(format!("data/dosi/shared/{user}.jsonl")));
+    mac.restart("mac");
+    mac.send("Good morning.");
+    mac.idle().await;
+    assert_eq!(sessions(&mac), 2);
+
+    tower.nudge();
+    tower.send("What is next?");
+    tower.idle().await;
+    assert_eq!(sessions(&tower), 2);
+    assert!(
+        tower
+            .file("input")
+            .lines()
+            .last()
+            .is_some_and(|line| line.contains("Earlier in this conversation"))
+    );
 }

@@ -119,6 +119,15 @@ devices, and keeps it out of sharing, projects, and the limit of sessions. It is
 sessions: the apps show it with Dosi's conversation. Its channel is the channel of any session, and
 carries what the canvas shows and no terminal picture.
 
+Dosi's conversation, its instructions, and its memory are encrypted items of a hidden project that
+only its owner belongs to, so they reach each of the owner's computers through the backend, which
+cannot read them. The memory is one item: a computer puts its changes on top of the lines that the
+backend has, so lines that two computers add at the same time both stay, and it takes no lines that
+a device wrote which has left the account. A host writes the lines into the instructions of Dosi's
+agent each time it starts the agent. The person has one conversation, and the host decides when the
+agent's own conversation under it starts again: after a long silence the agent starts fresh with
+the memory and the last messages.
+
 ### Live documents
 
 [documents/](../documents/) is a standalone library. On the host, one task owns each open document

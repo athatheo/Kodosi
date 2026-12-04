@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::{Context, DosiAction, output, print_json, print_text, render, request};
 use crate::{
     Error, Result,
-    dosi::{DosiBody, DosiItem, DosiTone, DosiToolStatus},
+    dosi::{DosiBody, DosiItem, DosiMemoryLine, DosiTone, DosiToolStatus},
     local_host,
 };
 
@@ -19,8 +19,18 @@ pub(super) async fn run(
     context: &mut Context,
     json_output: bool,
 ) -> Result<()> {
+    let own = || {
+        std::env::var(crate::dosi::TOKEN_VARIABLE)
+            .map_err(|_| Error::Invalid("Only Dosi in the Kodosi app has a memory.".to_owned()))
+    };
     let command = match action {
         DosiAction::Skill => return Err(Error::Invalid("unexpected command".to_owned())),
+        DosiAction::Memory => return memory(context, json_output),
+        DosiAction::Remember { text, limit } => {
+            json!({"type":"dosi.remember","token":own()?,"text":text,"limit":limit})
+        }
+        DosiAction::Forget { line } => json!({"type":"dosi.forget","token":own()?,"line":line}),
+        DosiAction::Search { words } => json!({"type":"dosi.search","words":words}),
         DosiAction::Say { text, timeout } => {
             return say(client, context, &text, timeout, json_output).await;
         }
@@ -46,6 +56,31 @@ pub(super) async fn run(
     };
     let event = request(client, context, command, json_output).await?;
     output(&event, json_output, &render::result(&event, context))
+}
+
+fn memory(context: &Context, json_output: bool) -> Result<()> {
+    let lines = context
+        .latest
+        .get("dosi.snapshot")
+        .map(|event| event["dosi"]["memory"].clone())
+        .ok_or_else(|| Error::Other("Dosi is off on this computer.".into()))?;
+    if json_output {
+        return print_json(&lines);
+    }
+    let lines: Vec<DosiMemoryLine> = serde_json::from_value(lines)?;
+    if lines.is_empty() {
+        return print_text("Dosi keeps no lines about you.");
+    }
+    let text = lines
+        .iter()
+        .map(|line| {
+            let id = &line.id[line.id.len().saturating_sub(6)..];
+            let kind = if line.limit { "  limit" } else { "" };
+            format!("{id}{kind}  {}", line.text)
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    print_text(&text)
 }
 
 fn choices(options: Vec<String>, typed: bool) -> (Vec<String>, Vec<String>) {
@@ -204,6 +239,9 @@ fn line(body: &DosiBody) -> Option<String> {
         },
         DosiBody::Notice { tone, text } => match (tone, text) {
             (DosiTone::Stopped, _) => "(Stopped)".to_owned(),
+            (DosiTone::Fresh, _) => {
+                "(After a long silence, Dosi's agent starts fresh here.)".to_owned()
+            }
             (DosiTone::SignIn, Some(reason)) => format!("(Sign in to the agent: {reason})"),
             (_, Some(reason)) => format!("(Failed: {reason})"),
             (_, None) => "(Failed)".to_owned(),

@@ -5,8 +5,22 @@ use super::{
     Uuid,
 };
 use crate::dosi::{DosiEntry, DosiLog, DosiRecord, SharedInstructions};
+#[cfg(feature = "host")]
+use crate::dosi::{DosiMemoryLine, MemoryChange};
 
 pub(super) const RECORDS: &str = "network/dosi-records.json";
+
+/// The memory is one item beside the instructions, whose item has the project's own id.
+const fn memory_item(project: Uuid) -> Uuid {
+    Uuid::from_u128(project.as_u128() ^ 1)
+}
+
+/// What the item of the instructions or of the memory holds, and the device that wrote it.
+#[derive(Default)]
+struct Kept {
+    instructions: Option<String>,
+    memory: Option<String>,
+}
 
 impl ProjectCache {
     fn dosi_devices(&self, credentials: &Credentials, project: Uuid) -> BTreeSet<String> {
@@ -30,13 +44,13 @@ impl ProjectCache {
         project: Uuid,
         items: &[Item],
         log: &mut DosiLog,
-    ) -> Result<Option<String>> {
+        kept: &mut Kept,
+    ) -> Result<()> {
         self.alone(credentials, project, Hidden::Dosi)?;
         let cached = self
             .projects
             .get(&project)
             .ok_or_else(|| Error::Text(text!("Project keys are missing.")))?;
-        let mut instructed = None;
         for item in items {
             if item.user_id != credentials.user_id {
                 continue;
@@ -54,13 +68,19 @@ impl ProjectCache {
                     if item.kind == "task" && item.id == project =>
                 {
                     log.instructions = Some(SharedInstructions { text });
-                    instructed = Some(item.device_id.clone());
+                    kept.instructions = Some(item.device_id.clone());
+                }
+                Ok(Payload::DosiMemory { lines })
+                    if item.kind == "task" && item.id == memory_item(project) =>
+                {
+                    log.memory = Some(lines);
+                    kept.memory = Some(item.device_id.clone());
                 }
                 Ok(_) => {}
                 Err(error) => tracing::debug!(%error, "Dosi passed over a record it cannot read"),
             }
         }
-        Ok(instructed)
+        Ok(())
     }
 }
 
@@ -121,6 +141,81 @@ impl BackendClient {
             .await
     }
 
+    /// Puts `changes` on top of the lines that the person's devices keep on the server. `lines` is
+    /// this computer's memory with the changes, and takes their place when no device of the person
+    /// wrote them.
+    #[cfg(feature = "host")]
+    pub(crate) async fn dosi_keep(
+        &self,
+        lines: Vec<DosiMemoryLine>,
+        changes: &[MemoryChange],
+    ) -> Result<Vec<DosiMemoryLine>> {
+        let credentials = self.enrolled_credentials()?;
+        let project = self.own_hidden(&credentials, Hidden::Dosi).await?;
+        let item = memory_item(project);
+        let kept = async {
+            for _ in 0..3 {
+                let page = self
+                    .read_page(
+                        &credentials,
+                        project,
+                        &format!("kind=task&limit={PAGE_LIMIT}&after=0"),
+                    )
+                    .await?;
+                let (mut log, mut writers) = (DosiLog::default(), Kept::default());
+                let devices = {
+                    let cache = self.inner.projects.lock().await;
+                    cache.dosi_records(
+                        &credentials,
+                        project,
+                        &page.items,
+                        &mut log,
+                        &mut writers,
+                    )?;
+                    cache.dosi_devices(&credentials, project)
+                };
+                let known = log.memory.filter(|_| {
+                    writers
+                        .memory
+                        .is_some_and(|device| devices.contains(&device))
+                });
+                if changes.is_empty()
+                    && let Some(known) = known
+                {
+                    return Ok(known);
+                }
+                let lines = known.map_or_else(
+                    || lines.clone(),
+                    |mut known| {
+                        for change in changes {
+                            crate::dosi::apply_memory(&mut known, change);
+                        }
+                        known
+                    },
+                );
+                let version = page
+                    .items
+                    .iter()
+                    .find(|known| known.id == item)
+                    .map_or(0, |known| known.version);
+                let payload = Payload::DosiMemory {
+                    lines: lines.clone(),
+                };
+                match self
+                    .project_write(&credentials, project, item, "task", version, &payload)
+                    .await
+                {
+                    Err(Error::Backend { status: 409, .. }) => {}
+                    written => return written.map(|_| lines),
+                }
+            }
+            Err(Error::Busy)
+        }
+        .await;
+        self.hidden_kept(&credentials, Hidden::Dosi, project, kept)
+            .await
+    }
+
     pub(crate) async fn dosi_read(&self, after: u64) -> Result<DosiLog> {
         let credentials = self.enrolled_credentials()?;
         let project = self.own_hidden(&credentials, Hidden::Dosi).await?;
@@ -154,7 +249,7 @@ impl BackendClient {
             .await
             .writing_key(credentials, project)?;
         let mut log = DosiLog::default();
-        let mut instructed = None;
+        let mut kept = Kept::default();
         let mut after = after;
         loop {
             let page = self
@@ -169,13 +264,20 @@ impl BackendClient {
                 return Ok(log);
             }
             let cache = self.inner.projects.lock().await;
-            if let Some(device) = cache.dosi_records(credentials, project, &page.items, &mut log)? {
-                instructed = Some(device);
-            }
+            cache.dosi_records(credentials, project, &page.items, &mut log, &mut kept)?;
             if !page.has_more {
                 log.devices = cache.dosi_devices(credentials, project);
-                if instructed.is_some_and(|device| !log.devices.contains(&device)) {
+                if kept
+                    .instructions
+                    .is_some_and(|device| !log.devices.contains(&device))
+                {
                     log.instructions = None;
+                }
+                if kept
+                    .memory
+                    .is_some_and(|device| !log.devices.contains(&device))
+                {
+                    log.memory = None;
                 }
                 log.sequence = page.read_through(after)?;
                 return Ok(log);

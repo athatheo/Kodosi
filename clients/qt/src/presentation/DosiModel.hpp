@@ -67,6 +67,8 @@ public:
     Q_INVOKABLE void loadInstructions();
     Q_INVOKABLE void saveInstructions(const QString& text);
     Q_INVOKABLE void resetInstructions();
+    Q_INVOKABLE void rememberLimit(const QString& text);
+    Q_INVOKABLE void forget(const QString& line);
     Q_INVOKABLE void loadEarlier();
     Q_INVOKABLE void open(const QString& place, const QString& value);
     Q_INVOKABLE void show(const QString& place, const QString& value, const QString& computer);

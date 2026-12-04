@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 136;
+pub const VERSION: u32 = 137;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -1008,6 +1008,30 @@ pub enum Command {
         #[serde(default)]
         terminal: Option<String>,
     },
+    #[serde(rename = "dosi.remember")]
+    DosiRemember {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(default)]
+        token: Option<String>,
+        text: String,
+        #[serde(default)]
+        limit: bool,
+    },
+    #[serde(rename = "dosi.forget")]
+    DosiForget {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(default)]
+        token: Option<String>,
+        line: String,
+    },
+    #[serde(rename = "dosi.search")]
+    DosiSearch {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        words: String,
+    },
     #[serde(rename = "dosi.new")]
     DosiNew {
         #[serde(rename = "requestId")]
@@ -1864,6 +1888,10 @@ pub enum EventBody {
         live_version: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         live: Option<crate::dosi::DosiLive>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line: Option<crate::dosi::DosiMemoryLine>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        found: Option<Vec<crate::dosi::DosiFound>>,
     },
     #[serde(rename = "dosi.error")]
     DosiError {
@@ -2719,6 +2747,9 @@ impl Command {
             Self::DosiUnqueue { .. } => "dosi.unqueue",
             Self::DosiAnswer { .. } => "dosi.answer",
             Self::DosiAsk { .. } => "dosi.ask",
+            Self::DosiRemember { .. } => "dosi.remember",
+            Self::DosiForget { .. } => "dosi.forget",
+            Self::DosiSearch { .. } => "dosi.search",
             Self::DosiNew { .. } => "dosi.new",
             Self::DosiUse { .. } => "dosi.use",
             Self::DosiConfigure { .. } => "dosi.setup",
@@ -2742,6 +2773,9 @@ impl Command {
                 | Self::DosiUnqueue { .. }
                 | Self::DosiAnswer { .. }
                 | Self::DosiAsk { .. }
+                | Self::DosiRemember { .. }
+                | Self::DosiForget { .. }
+                | Self::DosiSearch { .. }
                 | Self::DosiNew { .. }
                 | Self::DosiUse { .. }
                 | Self::DosiConfigure { .. }
@@ -2750,6 +2784,14 @@ impl Command {
                 | Self::DosiHistory { .. }
                 | Self::DosiLive { .. }
                 | Self::DosiWarm { .. }
+        )
+    }
+
+    /// A change of Dosi's memory with no token of Dosi comes from the person, in the app.
+    pub const fn changes_dosis_memory_as_the_person(&self) -> bool {
+        matches!(
+            self,
+            Self::DosiRemember { token: None, .. } | Self::DosiForget { token: None, .. }
         )
     }
 
@@ -2905,6 +2947,9 @@ impl Command {
             | Self::DosiUnqueue { request_id, .. }
             | Self::DosiAnswer { request_id, .. }
             | Self::DosiAsk { request_id, .. }
+            | Self::DosiRemember { request_id, .. }
+            | Self::DosiForget { request_id, .. }
+            | Self::DosiSearch { request_id, .. }
             | Self::DosiNew { request_id }
             | Self::DosiUse { request_id, .. }
             | Self::DosiConfigure { request_id, .. }
@@ -3236,8 +3281,8 @@ impl Command {
 
     fn validate_dosi(&self) -> Result<()> {
         use crate::dosi::{
-            MAX_ANSWER_BYTES, MAX_INSTRUCTIONS_BYTES, MAX_MESSAGE_BYTES, MAX_OPTION_BYTES,
-            MAX_OPTIONS, MAX_QUESTION_BYTES,
+            MAX_ANSWER_BYTES, MAX_INSTRUCTIONS_BYTES, MAX_MEMORY_LINE_BYTES, MAX_MESSAGE_BYTES,
+            MAX_OPTION_BYTES, MAX_OPTIONS, MAX_QUESTION_BYTES,
         };
         match self {
             Self::DosiSend {
@@ -3317,6 +3362,16 @@ impl Command {
                     text(terminal, "terminal", 128)?;
                 }
             }
+            Self::DosiRemember {
+                token, text: line, ..
+            }
+            | Self::DosiForget { token, line, .. } => {
+                if let Some(token) = token {
+                    parse_id(token)?;
+                }
+                writing(line, "line", MAX_MEMORY_LINE_BYTES)?;
+            }
+            Self::DosiSearch { words, .. } => text(words, "words", MAX_QUESTION_BYTES)?,
             Self::DosiWriteInstructions {
                 text: Some(instructions),
                 ..

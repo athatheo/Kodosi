@@ -391,7 +391,10 @@ Item {
             Component {
                 id: noticeView
                 Item {
-                    readonly property bool stopped: entry.row.tone === "stopped"
+                    id: notice
+
+                    readonly property bool fresh: entry.row.tone === "fresh"
+                    readonly property bool stopped: entry.row.tone === "stopped" || fresh
 
                     height: stopped ? KodosiTheme.scaled(18) : card.height
 
@@ -405,7 +408,7 @@ Item {
                         PlainLabel {
                             id: stoppedLabel
                             anchors.centerIn: parent
-                            text: qsTr("Stopped")
+                            text: notice.fresh ? qsTr("Fresh start") : qsTr("Stopped")
                             color: KodosiTheme.inkFaint
                             font.family: "monospace"
                             font.pixelSize: KodosiTheme.fontCaption2

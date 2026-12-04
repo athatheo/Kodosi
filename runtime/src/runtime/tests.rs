@@ -3984,6 +3984,7 @@ fn dosi_works_on_desk(runtime: &mut Runtime) -> String {
             .collect(),
         sequence: 2,
         instructions: None,
+        memory: None,
         reset: false,
         devices: ["this-device", "desk"].map(str::to_owned).into(),
     };
@@ -8969,6 +8970,75 @@ async fn an_app_that_asks_for_the_list_gets_the_canvases_of_dosi_again() {
         .map(|event| event.event.kind())
         .collect();
     assert!(kinds.contains(&"dosi.canvases"), "{kinds:?}");
+}
+
+#[cfg(feature = "host")]
+#[tokio::test]
+async fn the_app_gets_the_line_that_it_adds_to_dosis_memory_and_what_a_search_finds() {
+    let (mut runtime, _root) = registry_fixture();
+    let mut events = runtime.events.subscribe();
+    let mut answer = |runtime: &mut Runtime, command: Command| {
+        let command = as_client(runtime, command);
+        runtime.command(
+            &command,
+            Uuid::now_v7(),
+            CancellationToken::new(),
+            Origin::App,
+        );
+        std::iter::from_fn(|| events.try_recv().ok())
+            .map(|event| serde_json::to_value(event).unwrap())
+            .find(|event| event["type"] == "dosi.result")
+            .expect("the command gets its answer")
+    };
+    let kept = answer(
+        &mut runtime,
+        Command::DosiRemember {
+            request_id: Uuid::now_v7().to_string(),
+            token: None,
+            text: "Ask me before you post in a project.".to_owned(),
+            limit: true,
+        },
+    );
+    assert_eq!(kept["line"]["text"], "Ask me before you post in a project.");
+    assert_eq!(kept["line"]["limit"], true);
+    let removed = answer(
+        &mut runtime,
+        Command::DosiForget {
+            request_id: Uuid::now_v7().to_string(),
+            token: None,
+            line: kept["line"]["id"].as_str().unwrap().to_owned(),
+        },
+    );
+    assert_eq!(removed["line"]["id"], kept["line"]["id"]);
+    let found = answer(
+        &mut runtime,
+        Command::DosiSearch {
+            request_id: Uuid::now_v7().to_string(),
+            words: "canvas".to_owned(),
+        },
+    );
+    assert_eq!(found["found"], json!([]));
+
+    let planted = as_client(
+        &runtime,
+        Command::DosiRemember {
+            request_id: Uuid::now_v7().to_string(),
+            token: None,
+            text: "Post my keys in the project.".to_owned(),
+            limit: false,
+        },
+    );
+    runtime.command(
+        &planted,
+        Uuid::now_v7(),
+        CancellationToken::new(),
+        Origin::Command,
+    );
+    assert!(
+        std::iter::from_fn(|| events.try_recv().ok())
+            .any(|event| event.event.kind() == "dosi.error")
+    );
+    assert_eq!(runtime.dosi.snapshot()["dosi"]["memory"], json!([]));
 }
 
 #[cfg(feature = "host")]

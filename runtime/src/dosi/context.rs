@@ -64,6 +64,7 @@ fn line(item: &DosiItem) -> Option<String> {
                     text.as_deref().unwrap_or("no reason")
                 )
             }
+            DosiTone::Fresh => return None,
         },
     };
     Some(clip(&line, MAX_LINE))

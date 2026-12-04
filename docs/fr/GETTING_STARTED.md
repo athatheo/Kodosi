@@ -403,6 +403,20 @@ trouve en haut de la page de Dosi, et un bandeau vous indique ce que Dosi vient 
 **Demander à Dosi à ce sujet** ajoute ce que vous regardez à votre prochain message à Dosi. Le
 canvas de Dosi n'est visible que par vous.
 
+Dosi retient ce qui compte à votre sujet : qui vous êtes, comment vous aimez que les choses soient
+faites et où elles se trouvent. Donnez-lui une limite avec vos propres mots, par exemple « ne ferme
+jamais mes sessions sans demander », et Dosi la garde dans chaque conversation. **Réglages › Dosi**
+sur votre ordinateur affiche chaque ligne sous **Mémoire**. Vous pouvez y retirer n'importe quelle
+ligne ou ajouter vous-même une limite. Vous seul retirez une limite. Les lignes arrivent sur tous
+vos ordinateurs, chiffrées de sorte que seuls vos appareils les lisent. Après quelques heures de
+silence, Dosi repart de zéro : il garde sa mémoire et les derniers messages, et il cherche dans la
+conversation précédente quand vous l'interrogez à son sujet. Un petit repère **Nouveau départ** en
+indique l'endroit.
+
+Dosi est livré avec des skills pour les tâches courantes. Demandez-lui un briefing du matin, un
+récapitulatif de la journée ou un bilan de ce qu'a fait une session, ou dites-lui de confier du
+travail à un agent ou de ranger vos sessions.
+
 Sur iPhone, iPad et Android, touchez le micro à côté du champ de message de Dosi pour parler avec
 Dosi : vous parlez en anglais et Dosi répond à voix haute. Il répond quand vous avez fini votre
 pensée, et vous pouvez parler par-dessus sa voix pour l'arrêter. La conversation continue écran

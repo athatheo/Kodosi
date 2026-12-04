@@ -320,6 +320,7 @@
     <string name="queued_message">컴퓨터를 기다리는 중</string>
     <string name="your_answer">내 답변</string>
     <string name="thinking">생각 중</string>
+    <string name="dosi_fresh_start">새로 시작</string>
     <string name="canvas">캔버스</string>
     <string name="files">파일</string>
     <string name="browser">브라우저</string>

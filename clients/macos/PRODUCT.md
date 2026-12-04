@@ -83,7 +83,8 @@ Dosi lives at the bottom of the sidebar, which widens to hold the conversation, 
 returns to your sessions and projects. Dosi's canvas takes the place of the stage beside the
 conversation: a key at the top of the conversation shows and hides it, a step that showed something
 opens it there, and it opens by itself only while you write to Dosi. If Dosi asks a question about a
-specific session, that prompt also appears directly on the session.
+specific session, that prompt also appears directly on the session. Settings list the lines that
+Dosi remembers about you: you remove a line there and add a limit in your own words.
 
 ## Shortcuts, permissions, and trust
 

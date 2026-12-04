@@ -389,6 +389,18 @@ botón del lienzo está en la parte superior de la página de Dosi, y un aviso t
 acaba de mostrar. **Preguntar a Dosi sobre esto** añade lo que estás viendo a tu próximo mensaje a
 Dosi. Solo tú ves el lienzo de Dosi.
 
+Dosi recuerda lo que importa de ti: quién eres, cómo te gusta que se hagan las cosas y dónde está
+cada cosa. Dile un límite con tus propias palabras, como «nunca cierres mis sesiones sin preguntar»,
+y Dosi lo mantiene en cada conversación. **Ajustes › Dosi** en tu ordenador muestra cada línea en
+**Memoria**. Ahí puedes quitar cualquier línea o añadir tú mismo un límite. Solo tú quitas un
+límite. Las líneas llegan a todos tus ordenadores, cifradas para que solo tus dispositivos puedan
+leerlas. Tras unas horas de silencio, Dosi empieza de cero: conserva su memoria y los últimos
+mensajes, y busca en la conversación anterior cuando le preguntas por ella. Una pequeña marca
+**Nuevo comienzo** indica el lugar.
+
+Dosi trae skills para tareas habituales. Pídele un resumen matutino, un repaso del día o una
+revisión de lo que hizo una sesión, o dile que asigne trabajo a un agente o que limpie tus sesiones.
+
 En el iPhone, el iPad y Android, toca el micrófono junto al campo de mensaje de Dosi para hablar con
 Dosi: tú hablas en inglés y Dosi responde en voz alta. Responde cuando terminas tu idea, y puedes
 hablar por encima de su voz para detenerlo. La conversación sigue con la pantalla apagada y mientras

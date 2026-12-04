@@ -160,6 +160,11 @@ cuánto contiene cada semana o página y cuándo cambia, pero no lo que dicen. A
 también se eliminan. Si inicias una identidad nueva, el servidor también las elimina, y cada
 dispositivo que vuelvas a aprobar trae de vuelta las notas que conservó.
 
+Tu conversación con Dosi, las instrucciones de Dosi y las líneas que Dosi recuerda sobre ti se
+guardan de la misma forma: el servidor solo conserva el texto cifrado, y solo tus dispositivos
+aprobados pueden leerlos. El agente con el que funciona Dosi, Claude Code o Codex, recibe las líneas
+con cada conversación, igual que recibe tus mensajes.
+
 Las notificaciones push móviles viajan a través de APNs de Apple o FCM de Google. Esos proveedores
 ven los ID de las sesiones que están esperando, han terminado o han fallado junto con su tipo de
 agente y su estado, nunca los nombres ni el contenido de las sesiones.

@@ -221,6 +221,7 @@ QVariantMap DosiModel::details() const
         { QStringLiteral("loadingEarlier"), m_loadingEarlier },
         { QStringLiteral("queued"), m_snapshot.value(QStringLiteral("queued")).toArray().toVariantList() },
         { QStringLiteral("folder"), m_snapshot.value(QStringLiteral("folder")).toString() },
+        { QStringLiteral("memory"), m_snapshot.value(QStringLiteral("memory")).toArray().toVariantList() },
         { QStringLiteral("conversation"), conversation },
         { QStringLiteral("setup"), m_snapshot.value(QStringLiteral("setup")).toObject().toVariantMap() },
         { QStringLiteral("agents"), agents },
@@ -342,6 +343,16 @@ void DosiModel::resetInstructions()
     m_instructions.insert(QStringLiteral("saving"), true);
     emit instructionsChanged();
     request(QStringLiteral("dosi.instructions.write"), { { QStringLiteral("text"), QJsonValue(QJsonValue::Null) } }, QString {});
+}
+
+void DosiModel::rememberLimit(const QString& text)
+{
+    request(QStringLiteral("dosi.remember"), { { QStringLiteral("text"), text }, { QStringLiteral("limit"), true } });
+}
+
+void DosiModel::forget(const QString& line)
+{
+    request(QStringLiteral("dosi.forget"), { { QStringLiteral("line"), line } });
 }
 
 void DosiModel::loadEarlier()
