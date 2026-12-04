@@ -441,6 +441,11 @@ void SessionChat::setDraft(const QString& draft)
     emit draftChanged();
 }
 
+void SessionChat::write(const QString& words)
+{
+    setDraft(m_draft.isEmpty() || m_draft.back().isSpace() ? m_draft + words : m_draft + u' ' + words);
+}
+
 void SessionChat::watch()
 {
     ++m_watchers;

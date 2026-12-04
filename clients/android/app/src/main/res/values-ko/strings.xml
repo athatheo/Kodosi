@@ -433,8 +433,8 @@
     <string name="enable_notifications">알림 사용</string>
     <string name="clipboard_request">이 터미널이 클립보드를 읽도록 허용할까요?</string>
     <string name="webview_update">실시간 문서를 열려면 Android System WebView를 업데이트하세요.</string>
-    <string name="canvas_question">%1$s에 대해: </string>
-    <string name="canvas_question_words">%1$s에 대해: \"%2$s\" </string>
+    <string name="canvas_question">‘%1$s’에 대해: </string>
+    <string name="canvas_question_words">‘%1$s’에 대해: \"%2$s\" </string>
     <string name="open_in_app">다른 앱에서 열기</string>
     <string name="previous_page">이전 페이지</string>
     <string name="next_page">다음 페이지</string>

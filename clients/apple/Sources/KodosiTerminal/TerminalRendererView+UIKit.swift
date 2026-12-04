@@ -63,6 +63,7 @@
     @MainActor
     final class TerminalRendererHostedView: UITerminalView {
         let delegateProxy = TerminalRendererDelegateProxy()
+        weak var owner: TerminalRendererSession?
         var allowsFocus = true
         var allowsInput = true
         var requestedFocus = false
@@ -142,8 +143,11 @@
         let onTap: () -> Void
 
         func makeUIView(context _: Context) -> TerminalRendererHostedView {
-            let view = TerminalRendererHostedView(frame: .zero)
-            view.hearTaps()
+            let view = session.takeLeftView() ?? {
+                let view = TerminalRendererHostedView(frame: .zero)
+                view.hearTaps()
+                return view
+            }()
             view.delegateProxy.beginViewUpdate()
             configure(view)
             synchronizeFocus(view)
@@ -172,11 +176,17 @@
             if view.isFirstResponder {
                 view.resignFirstResponder()
             }
+            view.requestedFocus = false
             view.delegate = nil
-            view.tearDownSurface()
+            if let owner = view.owner, view.showsSession {
+                owner.keep(view)
+            } else {
+                view.tearDownSurface()
+            }
         }
 
         private func configure(_ view: TerminalRendererHostedView) {
+            view.owner = session
             session.setAllowsInput(allowsInput)
             session.inputView = view
             view.allowsFocus = allowsFocus

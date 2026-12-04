@@ -603,6 +603,15 @@ private slots:
         QVERIFY(failed() != lost);
     }
 
+    void wordsFromOutsideTheFieldJoinTheEndOfTheDraftForThePersonToFinish()
+    {
+        OpenChat open;
+        open.chat->write(QStringLiteral("About plan.md: "));
+        open.chat->setDraft(open.chat->draft() + QStringLiteral("why?"));
+        open.chat->write(QStringLiteral("About notes.md: "));
+        QCOMPARE(open.chat->draft(), QStringLiteral("About plan.md: why? About notes.md: "));
+    }
+
     void aPasteTakesCopiedFilesOrAPictureBeforeTheWordsThatCameWithThem()
     {
         OpenChat open;

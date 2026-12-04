@@ -198,6 +198,16 @@ private let picturesSnapshot = #"""
 }
 
 @MainActor
+@Test func `words from outside the field join the end of the draft for the person to finish`() {
+    let chat = CanvasStore(commands: CommandSink()).chat("terminal")
+    chat.write("About plan.md: ")
+    chat.draft += "why?"
+    chat.write("About notes.md: ")
+    #expect(chat.draft == "About plan.md: why? About notes.md: ")
+    #expect(chat.drafted == 2)
+}
+
+@MainActor
 @Test func `a file goes with the message as it is, and a copy of one stays until the chat took the message`() async throws {
     let runtime = ChatRuntime()
     let watching = Task { await runtime.chat.watch() }

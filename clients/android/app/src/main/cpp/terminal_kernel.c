@@ -51,7 +51,13 @@ enum {
     CELL_REVERSED = 1 << 15,
 };
 
-#define FRAME_HEADER_BYTES 24
+enum {
+    ROW_WRAPS = 1 << 0,
+    ROW_CONTINUES = 1 << 1,
+    ROW_CHANGED = 1 << 2,
+};
+
+#define FRAME_HEADER_BYTES 32
 #define CELL_BYTES 12
 #define MAX_GRAPHEME_BYTES 255
 #define MAX_VISIBLE_CELLS 1048576
@@ -285,6 +291,11 @@ static void put16(uint8_t *at, uint16_t value) {
 static void put32(uint8_t *at, uint32_t value) {
     put16(at, (uint16_t)value);
     put16(at + 2, (uint16_t)(value >> 16));
+}
+
+static void put64(uint8_t *at, uint64_t value) {
+    put32(at, (uint32_t)value);
+    put32(at + 4, (uint32_t)(value >> 32));
 }
 
 static GhosttyResult restore_history(GhosttySnapshotDecoder decoder, size_t size) {
@@ -541,7 +552,8 @@ static GhosttyResult grapheme(GhosttyRenderStateRowCells cells, Output *output, 
     return result;
 }
 
-static jint frame(Kernel *kernel, Output *output) {
+// Only a frame that fits marks its rows as drawn, so asking again with more room repeats them.
+static jint frame(Kernel *kernel, Output *output, bool every) {
     if (!kernel->admitted) {
         return -KERNEL_NOT_READY;
     }
@@ -552,6 +564,8 @@ static jint frame(Kernel *kernel, Output *output) {
     uint16_t rows = 0;
     GhosttyRenderStateColors colors = GHOSTTY_INIT_SIZED(GhosttyRenderStateColors);
     GhosttyRenderStateCursor cursor = GHOSTTY_INIT_SIZED(GhosttyRenderStateCursor);
+    GhosttyRenderStateDirty dirty = GHOSTTY_RENDER_STATE_DIRTY_FULL;
+    uint64_t placements = 0;
     bool mouse_tracking = false;
     if (result == GHOSTTY_SUCCESS) {
         result = ghostty_render_state_get(render, GHOSTTY_RENDER_STATE_DATA_COLS, &cols);
@@ -566,11 +580,18 @@ static jint frame(Kernel *kernel, Output *output) {
         result = ghostty_render_state_get(render, GHOSTTY_RENDER_STATE_DATA_CURSOR, &cursor);
     }
     if (result == GHOSTTY_SUCCESS) {
+        result = ghostty_render_state_get(render, GHOSTTY_RENDER_STATE_DATA_DIRTY, &dirty);
+    }
+    if (result == GHOSTTY_SUCCESS) {
+        result = ghostty_render_state_get(render, GHOSTTY_RENDER_STATE_DATA_IMAGE_PLACEMENTS_GENERATION, &placements);
+    }
+    if (result == GHOSTTY_SUCCESS) {
         result = ghostty_terminal_get(kernel->terminal, GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &mouse_tracking);
     }
     if (result != GHOSTTY_SUCCESS || (uint64_t)cols * rows > MAX_VISIBLE_CELLS) {
         return -KERNEL_REJECTED;
     }
+    every = every || dirty == GHOSTTY_RENDER_STATE_DIRTY_FULL;
     uint8_t *header = reserve(output, FRAME_HEADER_BYTES);
     if (header != NULL) {
         bool visible = cursor.visible && cursor.viewport_has_value;
@@ -585,6 +606,7 @@ static jint frame(Kernel *kernel, Output *output) {
         put32(header + 12, rgb(colors.foreground));
         put32(header + 16, rgb(colors.background));
         put32(header + 20, rgb(colors.cursor_has_value ? colors.cursor : colors.foreground));
+        put64(header + 24, placements);
     }
 
     GhosttyRenderStateRowIterator row_iterator = NULL;
@@ -602,6 +624,21 @@ static jint frame(Kernel *kernel, Output *output) {
             result = GHOSTTY_INVALID_VALUE;
             break;
         }
+        bool changed = every;
+        if (!changed) {
+            result = ghostty_render_state_row_get(row_iterator, GHOSTTY_RENDER_STATE_ROW_DATA_DIRTY, &changed);
+            if (result != GHOSTTY_SUCCESS) {
+                break;
+            }
+        }
+        if (!changed) {
+            uint8_t *row_flags = reserve(output, 1);
+            if (row_flags != NULL) {
+                *row_flags = 0;
+            }
+            row++;
+            continue;
+        }
         GhosttyRenderStateRowSelection selection = GHOSTTY_INIT_SIZED(GhosttyRenderStateRowSelection);
         GhosttyResult selected =
             ghostty_render_state_row_get(row_iterator, GHOSTTY_RENDER_STATE_ROW_DATA_SELECTION, &selection);
@@ -617,7 +654,7 @@ static jint frame(Kernel *kernel, Output *output) {
         }
         uint8_t *row_flags = reserve(output, 1);
         if (row_flags != NULL) {
-            *row_flags = (wrapped ? 1 : 0) | (continuation ? 2 : 0);
+            *row_flags = ROW_CHANGED | (wrapped ? ROW_WRAPS : 0) | (continuation ? ROW_CONTINUES : 0);
         }
         if (result == GHOSTTY_SUCCESS) {
             result = ghostty_render_state_row_get(row_iterator, GHOSTTY_RENDER_STATE_ROW_DATA_CELLS, &cells);
@@ -709,8 +746,11 @@ static jint frame(Kernel *kernel, Output *output) {
     if (result != GHOSTTY_SUCCESS) {
         return -KERNEL_REJECTED;
     }
+    if (output->used > output->capacity) {
+        return -(jint)output->used;
+    }
     ghostty_render_state_clean(render);
-    return output->used <= output->capacity ? (jint)output->used : -(jint)output->used;
+    return (jint)output->used;
 }
 
 static GhosttyKey ghostty_key(jint key, const char *text) {
@@ -902,7 +942,8 @@ JNIEXPORT void JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeLook
 }
 
 JNIEXPORT jint JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeFrame(JNIEnv *env, jclass type,
-                                                                                   jlong handle, jobject buffer) {
+                                                                                   jlong handle, jobject buffer,
+                                                                                   jboolean every) {
     (void)type;
     Kernel *kernel = kernel_of(handle);
     Output output = {
@@ -914,7 +955,7 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeFram
         return -KERNEL_REJECTED;
     }
     pthread_mutex_lock(&kernel->lock);
-    jint result = frame(kernel, &output);
+    jint result = frame(kernel, &output, every);
     pthread_mutex_unlock(&kernel->lock);
     return result;
 }

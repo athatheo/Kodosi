@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -87,6 +88,13 @@ class SessionChat internal constructor(
         this.attempt.value = attempt
     }
 
+    /**
+     * Words for the end of the draft that come from outside the composer. Its field keeps its own text
+     * while another screen shows, so it takes these words when it shows again.
+     */
+    val written: StateFlow<String>
+        field = MutableStateFlow("")
+
     val attached: StateFlow<List<DraftAttachment>>
         field = MutableStateFlow(emptyList())
 
@@ -118,6 +126,12 @@ class SessionChat internal constructor(
             if (watchers == 0) close()
         }
     }
+
+    fun write(words: String) {
+        written.update { joinedWords(it, words) }
+    }
+
+    fun take(): String = written.getAndUpdate { "" }
 
     internal fun close() {
         link?.close()
