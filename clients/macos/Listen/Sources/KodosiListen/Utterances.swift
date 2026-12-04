@@ -1,9 +1,7 @@
 import Accelerate
 
-/// Tells speech from the steady noise under it, frame by frame.
 struct SpeechLevel {
     private static let lowest: Float = 0.004
-    /// Below it a frame is the silence that fills a gap in the sound, which is no noise to follow.
     private static let filled: Float = 0.000_1
 
     private var floor: Float = 0.001
@@ -18,11 +16,8 @@ struct SpeechLevel {
     }
 }
 
-/// Cuts the sound of one side into the pieces between pauses, so that a recognizer that takes
-/// whole pieces writes each one when its speaker stops.
 struct Utterances {
     struct Utterance: Equatable {
-        /// The place of the first sample in the side's sound.
         var start: Int
         var samples: [Float]
     }
@@ -42,7 +37,6 @@ struct Utterances {
     private var quiet = 0
     private var speechLevel = SpeechLevel()
 
-    /// The place in the sound before which every utterance was given out.
     var settled: Int {
         open.isEmpty ? position : openStart
     }

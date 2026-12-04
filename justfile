@@ -181,10 +181,7 @@ rust-check: (turn-lane "rust" "rust-format-check rust-lint rust-test")
 
 # Build, check and test the views, then lint and test the document crates.
 [group('rust')]
-documents-check: documents-check-steps
-
-[private]
-documents-check-steps: bun-install
+documents-check: bun-install
     cd documents/views && bun ci && bun run build && if [ -n "${CI:-}" ]; then bun run format:check; else bun run format; fi && bun run test
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path documents/Cargo.toml --all -- --check; else cargo fmt --manifest-path documents/Cargo.toml --all; fi
     cargo clippy --manifest-path documents/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
@@ -192,10 +189,7 @@ documents-check-steps: bun-install
 
 # Build, check and test the notes view, then lint and test the notes crate.
 [group('rust')]
-notes-check: notes-check-steps
-
-[private]
-notes-check-steps: bun-install
+notes-check: bun-install
     cd notes/views && bun ci && bun run build && if [ -n "${CI:-}" ]; then bun run format:check; else bun run format; fi && bun run test
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path notes/Cargo.toml --all -- --check; else cargo fmt --manifest-path notes/Cargo.toml --all; fi
     cargo clippy --manifest-path notes/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
@@ -203,10 +197,7 @@ notes-check-steps: bun-install
 
 # Build the views, then lint the documents app.
 [group('rust')]
-documents-app-check: documents-app-check-steps
-
-[private]
-documents-app-check-steps: bun-install
+documents-app-check: bun-install
     cd documents/views && bun ci && bun run build
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path documents/app/Cargo.toml --all -- --check; else cargo fmt --manifest-path documents/app/Cargo.toml --all; fi
     cargo clippy --manifest-path documents/app/Cargo.toml --locked --bins -- {{ test_lints }}
@@ -221,10 +212,7 @@ documents-app-run *files: bun-install
 
 # Lint and test the shared browser crate and Kodosi Browser.
 [group('rust')]
-browser-check: browser-check-steps
-
-[private]
-browser-check-steps:
+browser-check:
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path browser/crate/Cargo.toml --all -- --check; else cargo fmt --manifest-path browser/crate/Cargo.toml --all; fi
     cargo clippy --manifest-path browser/crate/Cargo.toml --locked --lib --bins -- {{ test_lints }}
     cargo clippy --manifest-path browser/crate/Cargo.toml --locked --no-default-features --lib -- {{ test_lints }}
@@ -233,20 +221,14 @@ browser-check-steps:
 
 # Lint and test the stream crates.
 [group('rust')]
-stream-check: stream-check-steps
-
-[private]
-stream-check-steps:
+stream-check:
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path stream/Cargo.toml --all -- --check; else cargo fmt --manifest-path stream/Cargo.toml --all; fi
     cargo clippy --manifest-path stream/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
     cargo test --manifest-path stream/Cargo.toml --locked --workspace --tests --no-fail-fast
 
 # Lint and test the screen crates.
 [group('rust')]
-screen-check: screen-check-steps
-
-[private]
-screen-check-steps:
+screen-check:
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path screen/Cargo.toml --all -- --check; else cargo fmt --manifest-path screen/Cargo.toml --all; fi
     cargo clippy --manifest-path screen/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
     cargo test --manifest-path screen/Cargo.toml --locked --workspace --tests --no-fail-fast

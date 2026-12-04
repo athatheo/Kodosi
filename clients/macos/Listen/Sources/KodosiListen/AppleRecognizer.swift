@@ -1,11 +1,8 @@
 import AVFoundation
 import Speech
 
-/// Writes the words with the recognizer of macOS, for the languages that Parakeet does not have.
 actor AppleRecognizer: Recognizer {
-    /// Languages that write no space between words.
     private static let unspaced: Set<String> = ["ja", "zh", "yue", "th", "lo", "km", "my"]
-    /// The recognizer gives the words of a piece of speech within this time after its end.
     private static let latest = 3.0
     private static let frame = 320
 
@@ -20,10 +17,8 @@ actor AppleRecognizer: Recognizer {
     private var speechLevel = SpeechLevel()
     private var unmeasured: [Float] = []
     private var measured = 0
-    /// The end of the last speech in the sound, in seconds.
     private var spoke = 0.0
 
-    /// What the recognizer has made final, for the engine to take when it gives more sound.
     private final class Heard: @unchecked Sendable {
         private let lock = NSLock()
         private var words: [ListenWord] = []
@@ -80,8 +75,6 @@ actor AppleRecognizer: Recognizer {
         }
     }
 
-    /// Installs the speech assets of macOS that a call in `language` needs, telling the share that
-    /// is done.
     static func install(_ language: Locale.Language, progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let module = await transcriber(for: language, into: Heard())?.module else {
             throw ListenFailure.languageUnsupported
@@ -97,7 +90,6 @@ actor AppleRecognizer: Recognizer {
         return await AssetInventory.status(forModules: [module]) == .installed
     }
 
-    /// The transcriber of macOS for `language`, and how to read its final words into `heard`.
     private static func transcriber(
         for language: Locale.Language, into heard: Heard,
     ) async -> (module: any SpeechModule, read: @Sendable () async throws -> Void)? {
@@ -127,8 +119,6 @@ actor AppleRecognizer: Recognizer {
         return nil
     }
 
-    /// The recognizer makes a piece final only when its speech ends, so while no speech waits for
-    /// it, the sound up to now has no more words.
     func hear(_ samples: [Float]) async throws -> Recognized {
         if let buffer = converted(samples) {
             feed.yield(AnalyzerInput(buffer: buffer))
@@ -193,8 +183,6 @@ actor AppleRecognizer: Recognizer {
         final.isNumeric ? final.seconds : range.end.isNumeric ? range.end.seconds : 0
     }
 
-    /// The pieces of a result with their own times, or the whole result at its range. The space
-    /// before a result's first word comes as a piece of its own.
     private static func words(of text: AttributedString, in range: CMTimeRange, spaced: Bool) -> [ListenWord] {
         var words: [ListenWord] = []
         var space = ""

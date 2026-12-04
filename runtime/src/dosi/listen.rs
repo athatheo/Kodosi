@@ -13,7 +13,6 @@ use super::{DosiListen, ListenSide, ListenWord};
 use crate::text::language;
 
 const FOLDER: &str = "calls";
-/// Dosi's canvas shows the transcript only while it is no larger.
 const MOST_BYTES: u64 = crate::canvas::MOST_PAGE_SOURCE;
 const PAUSE: u32 = 1_500;
 const LONG_LINE: usize = 600;
@@ -34,7 +33,6 @@ enum Echo {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Voice {
     You,
-    /// Counted from 1 in the order of their first words.
     Other(Option<u8>),
 }
 
@@ -90,7 +88,6 @@ impl Side {
         }
     }
 
-    /// The part of the open line that began before `start` becomes a line of its own.
     fn cut(&mut self, start: u32) {
         let Some(open) = &mut self.open else {
             return;
@@ -114,29 +111,22 @@ impl Side {
     }
 }
 
-/// Makes the lines of a call from the words that an engine heard on each side. The engine names
-/// only words, times and voices, so each engine gets the same transcript.
 #[derive(Default)]
 pub(crate) struct Transcript {
     you: Side,
     others: Side,
     speakers: Vec<u8>,
-    /// The other people's last words with their times, for the echo rule.
     said: VecDeque<(u32, u32, String)>,
-    /// When the microphone last heard the call, which it does only with loudspeakers.
     echoed: Option<u32>,
 }
 
 impl Transcript {
-    /// In a room the microphone carries every voice to the others' side, and no side of the
-    /// person's own holds their lines back.
     fn of_a_room() -> Self {
         let mut transcript = Self::default();
         transcript.you.until = u32::MAX;
         transcript
     }
 
-    /// `until` is the time of the call up to which this side has no more words to give.
     pub(crate) fn hear(
         &mut self,
         side: ListenSide,
@@ -220,8 +210,6 @@ impl Transcript {
         u8::try_from(place + 1).unwrap_or(u8::MAX)
     }
 
-    /// Gives the finished lines in the order of their starts. A line waits until the other side
-    /// has given its words up to the line's end, so that nothing earlier comes after it.
     fn release(&mut self, all: bool) -> Vec<Line> {
         let mut lines = Vec::new();
         loop {
@@ -276,11 +264,6 @@ impl Transcript {
         lines
     }
 
-    /// With loudspeakers the microphone also hears the call, about at the moment that the other
-    /// people speak. Words of the person that they said within a moment of them are that sound. The
-    /// speech recognizer also hears that sound as other words: while the call shows such sound, a
-    /// short piece that the other people's speech mostly covers is that sound too, and so is a line
-    /// that has much of their words and that their speech covers.
     fn echo(&mut self) -> Echo {
         let Some(line) = self.you.done.front() else {
             return Echo::None;
@@ -344,7 +327,6 @@ impl Transcript {
         }
     }
 
-    /// The share, in tenths, of the time of `words` in which the other people speak.
     fn covered(&self, words: &[ListenWord]) -> u32 {
         let (Some(first), Some(last)) = (words.first(), words.last()) else {
             return 0;
@@ -375,9 +357,7 @@ impl Transcript {
 }
 
 pub(crate) enum Ended {
-    /// The place of the file that the call had, which is gone.
     Empty(PathBuf),
-    /// The transcript's place as Dosi's agent names it, and whether the person wants its notes.
     Transcript {
         name: String,
         notes: bool,
@@ -385,7 +365,6 @@ pub(crate) enum Ended {
     },
 }
 
-/// A call that Dosi listens to now. Its transcript is a file in Dosi's folder that grows.
 pub(crate) struct Listening {
     call: Uuid,
     source: String,
@@ -396,11 +375,9 @@ pub(crate) struct Listening {
     transcript: Transcript,
     lines: usize,
     bytes: u64,
-    /// A line did not fit into the transcript.
     full: bool,
     notes: bool,
     room: bool,
-    /// The connection of the app that hears the call: no words come after it closes.
     app: CancellationToken,
 }
 
@@ -506,7 +483,6 @@ impl Listening {
         }
     }
 
-    /// The transcript's place as Dosi's agent names it, from its own folder.
     pub(crate) fn name(&self) -> &str {
         &self.name
     }
@@ -529,7 +505,6 @@ impl Listening {
         self.write(&lines)
     }
 
-    /// Writes the last lines. A call in which Dosi heard no words leaves no file.
     pub(crate) fn finish(mut self) -> Ended {
         let lines = self.transcript.finish();
         if let Err(error) = self.write(&lines) {
