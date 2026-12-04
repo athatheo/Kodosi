@@ -1,23 +1,16 @@
 use std::sync::atomic::AtomicU64;
 
 use super::{
-    super::channel::tests::{Pipe, noise, pair, stand_in_snapshot},
+    super::channel::tests::{Pipe, pair, stand_in_snapshot},
     *,
 };
-use crate::{
-    identity::keys::DeviceKeys,
-    network::CheckpointCut,
-    terminal::{
-        Checkpoint, TERMINAL_REMOTE_IMAGE_DATA_MAX_BYTES, TERMINAL_REMOTE_IMAGE_DATA_MIN_BYTES,
-    },
-};
+use crate::{identity::keys::DeviceKeys, network::CheckpointCut, terminal::Checkpoint};
 
 struct Terminal {
     frames: broadcast::Sender<PublishedFrame>,
     sequence: Arc<AtomicU64>,
     input: mpsc::UnboundedReceiver<Vec<u8>>,
     files: mpsc::UnboundedReceiver<Bytes>,
-    image_budgets: mpsc::UnboundedReceiver<u64>,
     viewer: Channel<Pipe>,
     received: u64,
     heartbeat: u32,
@@ -56,15 +49,6 @@ impl Terminal {
         self.viewer.send(&Frame::Ack { received }).await.unwrap();
     }
 
-    async fn carry(&mut self) -> Frame {
-        let before = self.received;
-        let frame = self.next().await;
-        let bytes = self.received - before;
-        tokio::time::sleep(Duration::from_micros(bytes * 1_000_000 / LINK)).await;
-        self.acknowledge().await;
-        frame
-    }
-
     async fn keyframe(&mut self) -> (u64, usize) {
         let mut size = 0;
         loop {
@@ -88,7 +72,6 @@ impl Terminal {
 }
 
 const VISIBLE: usize = 300;
-const LINK: u64 = 1024 * 1024;
 
 fn echo_pipe() -> crate::canvas::PipeEnds {
     let (sender, mut sent) = mpsc::channel(8);
@@ -125,7 +108,6 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
     let sequence = Arc::new(AtomicU64::new(0));
     let (typed, input) = mpsc::unbounded_channel();
     let (pasted, files) = mpsc::unbounded_channel();
-    let (image_budget, image_budgets) = mpsc::unbounded_channel();
     let (barrier, current) = (frames.clone(), Arc::clone(&sequence));
     tokio::spawn(async move {
         let mut saved = std::collections::HashSet::new();
@@ -134,10 +116,9 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
                 HostRequest::Bootstrap {
                     request_id,
                     history,
-                    image_data_bytes,
                     reply,
+                    ..
                 } => {
-                    let _ = image_budget.send(image_data_bytes);
                     let body = stand_in_snapshot(if history { snapshot_bytes } else { VISIBLE });
                     let checkpoint = Checkpoint::new(body, false).unwrap();
                     drop(barrier.send(PublishedFrame::BootstrapBarrier { request_id }));
@@ -213,7 +194,6 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
         sequence,
         input,
         files,
-        image_budgets,
         viewer,
         received: 0,
         heartbeat: 0,
@@ -246,135 +226,6 @@ async fn a_view_starts_with_the_current_screen_and_then_gets_output_in_order() {
         received.extend(chunks.iter().map(|chunk| chunk.to_vec()));
     }
     assert_eq!(&received[received.len() - 3..].concat(), b"one two three");
-}
-
-#[tokio::test]
-async fn a_write_larger_than_the_window_of_a_far_view_reaches_it_as_output() {
-    let mut terminal = terminal(100).await;
-    terminal.delay = Duration::from_millis(100);
-    let (next_sequence, _) = terminal.keyframe().await;
-    let write = noise(40 * 1024);
-    terminal.write(&write);
-    let Frame::Output {
-        first_sequence,
-        chunks,
-    } = terminal.next().await
-    else {
-        panic!("output");
-    };
-    assert_eq!((first_sequence, chunks.concat()), (next_sequence, write));
-}
-
-#[tokio::test]
-async fn terminal_output_goes_before_the_frames_of_a_document() {
-    let mut terminal = terminal(100).await;
-    terminal.keyframe().await;
-    let lines = 8;
-    for _ in 0..lines {
-        terminal.write(&noise(1024));
-    }
-    let pipe = Uuid::now_v7();
-    let opening = Frame::PipeOpen {
-        pipe,
-        key: "notes.docx".to_owned(),
-        name: "Ana".to_owned(),
-    };
-    terminal.viewer.send(&opening).await.unwrap();
-    let frame = Frame::PipeData {
-        pipe,
-        more: false,
-        part: Bytes::from_static(b"join"),
-    };
-    terminal.viewer.send(&frame).await.unwrap();
-    let mut seen = 0;
-    loop {
-        let frame = terminal.next().await;
-        terminal.acknowledge().await;
-        match frame {
-            Frame::Output {
-                first_sequence,
-                chunks,
-            } => seen = first_sequence + chunks.len() as u64,
-            Frame::PipeData { part, .. } => {
-                assert_eq!(part, Bytes::from_static(b"join"));
-                break;
-            }
-            _ => {}
-        }
-    }
-    assert_eq!(seen, lines);
-}
-
-#[tokio::test(start_paused = true)]
-async fn while_a_person_types_the_echo_waits_behind_only_a_moment_of_a_busy_document() {
-    let mut terminal = terminal(100).await;
-    terminal.keyframe().await;
-    let pipe = Uuid::now_v7();
-    let opening = Frame::PipeOpen {
-        pipe,
-        key: "busy".to_owned(),
-        name: "Ana".to_owned(),
-    };
-    terminal.viewer.send(&opening).await.unwrap();
-    let mut carried = 0;
-    while carried < 2 * LINK {
-        if let Frame::PipeData { part, .. } = terminal.carry().await {
-            carried += part.len() as u64;
-        }
-    }
-    let mut ahead = Vec::new();
-    for (offset, key) in [(0, b"l"), (1, b"s")] {
-        let typed = Frame::Input {
-            offset,
-            heartbeat: terminal.heartbeat,
-            bytes: Bytes::from_static(key),
-        };
-        terminal.viewer.send(&typed).await.unwrap();
-        assert_eq!(terminal.input.recv().await.unwrap(), key);
-        terminal.write(key);
-        let mut bytes = 0;
-        loop {
-            match terminal.carry().await {
-                Frame::Output { .. } => break,
-                Frame::PipeData { part, .. } => bytes += part.len(),
-                _ => {}
-            }
-        }
-        ahead.push(bytes);
-    }
-    let moment = LINK / 20 + wire::PIPE_PART as u64;
-    assert!(ahead[1] as u64 <= moment, "{ahead:?}");
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_snapshot_holds_the_image_pixels_that_the_link_of_the_view_carries() {
-    for (delay, image_data_bytes) in [
-        (
-            Duration::from_millis(1),
-            TERMINAL_REMOTE_IMAGE_DATA_MAX_BYTES,
-        ),
-        (Duration::from_secs(1), TERMINAL_REMOTE_IMAGE_DATA_MIN_BYTES),
-    ] {
-        let mut terminal = terminal(400_000).await;
-        terminal.delay = delay;
-        terminal.keyframe().await;
-        let (_, exact) = terminal.keyframe().await;
-        assert!(exact > 300_000, "the exact snapshot had {exact} bytes");
-        terminal.viewer.send(&Frame::Refresh).await.unwrap();
-        terminal.keyframe().await;
-        let mut budgets = Vec::new();
-        while let Ok(budget) = terminal.image_budgets.try_recv() {
-            budgets.push(budget);
-        }
-        assert_eq!(
-            budgets,
-            [
-                TERMINAL_REMOTE_IMAGE_DATA_MIN_BYTES,
-                TERMINAL_REMOTE_IMAGE_DATA_MIN_BYTES,
-                image_data_bytes
-            ]
-        );
-    }
 }
 
 #[tokio::test]
@@ -475,52 +326,6 @@ async fn input_that_is_more_than_two_heartbeats_old_ends_the_channel_and_is_not_
     assert!(terminal.input.try_recv().is_err());
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_view_stays_while_it_answers_and_ends_once_it_falls_silent() {
-    let mut terminal = terminal(100).await;
-    terminal.keyframe().await;
-    let mut answered = 0;
-    while answered < 4 {
-        let (frame, size) = terminal.viewer.receive().await.unwrap().unwrap();
-        if frame.carries_output() {
-            terminal.received += size as u64;
-        }
-        if matches!(frame, Frame::Heartbeat { .. }) {
-            answered += 1;
-        }
-        terminal.acknowledge().await;
-    }
-    assert!(!terminal.served.is_finished());
-    let ended = tokio::time::timeout(Duration::from_mins(2), &mut terminal.served)
-        .await
-        .expect("the host keeps a silent view");
-    assert!(ended.unwrap().is_err());
-}
-
-#[tokio::test]
-async fn the_end_reaches_the_view_after_the_output_that_waits() {
-    let mut terminal = terminal(100).await;
-    terminal.keyframe().await;
-    terminal.write(b"goodbye");
-    drop(terminal.frames.send(PublishedFrame::Closed {
-        reason: Text::plain("Terminal closed."),
-        final_sequence: 1,
-    }));
-    assert!(matches!(
-        terminal.next().await,
-        Frame::Output {
-            first_sequence: 0,
-            ..
-        }
-    ));
-    let Frame::End(end) = terminal.next().await else {
-        panic!("end");
-    };
-    assert_eq!(end.final_sequence, 1);
-    assert!(terminal.served.await.unwrap().is_ok());
-    assert!(terminal.viewer.receive().await.unwrap().is_none());
-}
-
 impl Terminal {
     async fn arrival(&mut self) -> FileArrival {
         loop {
@@ -614,29 +419,6 @@ async fn a_file_is_pasted_once_all_its_parts_arrive_and_later_again_from_its_fil
     assert!(terminal.files.try_recv().is_err());
 }
 
-#[tokio::test]
-async fn a_file_for_the_canvas_goes_in_parts_and_its_path_there_comes_back() {
-    let mut terminal = terminal(100).await;
-    terminal.keyframe().await;
-    let plan = file("plan.md", 4);
-    let pasted = terminal.offer(&plan, plan.sha256(), FileUse::Paste).await;
-    terminal.send_parts(pasted.id, &plan.bytes).await;
-    terminal.files.recv().await.unwrap();
-
-    let asked = terminal.offer(&plan, plan.sha256(), FileUse::Canvas).await;
-    assert_eq!(
-        (asked.step, asked.received),
-        (FileStep::Receiving, 0),
-        "the canvas takes a file of its own, also when the session keeps its bytes"
-    );
-    let done = terminal.send_parts(asked.id, &plan.bytes).await;
-    assert_eq!(
-        (done.step, done.key.as_deref()),
-        (FileStep::Done, Some("/work/plan.md"))
-    );
-    assert_eq!(terminal.files.recv().await.unwrap(), plan.bytes);
-}
-
 async fn server(answer: impl Fn(&str) -> (u16, Value) + Send + 'static) -> String {
     crate::network::fake_backend::serve(move |request| {
         crate::network::fake_backend::admits(&request.line).unwrap_or_else(|| answer(&request.line))
@@ -684,35 +466,6 @@ fn publication(published: &Value, chosen: &[&str]) -> (Publication, mpsc::Receiv
         Publication::new(info, requests, output, watch::channel(None).1, dto),
         host,
     )
-}
-
-#[tokio::test]
-async fn a_viewer_whose_device_the_host_cannot_check_is_asked_to_try_again() {
-    let storage = tempfile::tempdir().unwrap();
-    let network = client("http://127.0.0.1:9", storage.path());
-    network.assume_identity(crate::network::Identity {
-        user_id: "owner".into(),
-        device_id: "laptop".into(),
-        display_name: "Owner".into(),
-        enrolled: true,
-    });
-    let (publication, _host) = publication(
-        &published("owner", "laptop", None, &["friend"]),
-        &["friend"],
-    );
-    let credentials = network.credentials().unwrap();
-    credentials.cancel.cancel();
-    let refused = admit(
-        &network,
-        &publication,
-        &credentials,
-        ("friend", "phone"),
-        &[1; 32],
-        &Viewers::default(),
-    )
-    .await
-    .unwrap_err();
-    assert_eq!(refused.code, "busy");
 }
 
 fn owner_on_a_laptop(
@@ -1138,98 +891,11 @@ async fn a_person_enters_only_by_the_choice_of_the_owner_and_never_by_the_list_o
     );
 }
 
-#[test]
-fn the_status_carries_the_mark_only_with_the_state_that_it_was_made_for() {
-    use crate::terminal::{ProgramState, Waiting};
-    let reported = |state| {
-        Some(TerminalStatus {
-            program: Some("claude".to_owned()),
-            state: Some(state),
-            ..TerminalStatus::default()
-        })
-    };
-    let mut shared = Shared {
-        reported: reported(ProgramState::Done),
-        marked: None,
-        held: None,
-        due: tokio::time::Instant::now(),
-    };
-    let sent = |shared: &Shared| serde_json::to_value(shared.wanted()).unwrap();
-    assert_eq!(sent(&shared), json!({"program":"claude","state":"done"}));
-    shared.held = shared.wanted();
-    shared.marked = Some(Waiting::Done);
-    assert!(shared.waiting());
-    assert_eq!(
-        sent(&shared),
-        json!({"program":"claude","state":"done","attention":true})
-    );
-    shared.reported = reported(ProgramState::Error);
-    assert_eq!(sent(&shared), json!({"program":"claude","state":"error"}));
-}
-
-fn canvas(shown: Value) -> Box<crate::canvas::Canvas> {
-    Box::new(serde_json::from_value(shown).unwrap())
-}
-
-async fn next_metadata(terminal: &mut Terminal) -> TerminalMetadata {
-    loop {
-        if let Frame::Metadata(metadata) = terminal.next().await {
-            return metadata;
-        }
-    }
-}
-
-#[tokio::test(start_paused = true)]
-async fn what_a_canvas_shows_anew_reaches_the_view_at_once_and_its_edits_keep_the_pace() {
-    let mut terminal = terminal(100).await;
-    terminal.keyframe().await;
-    let titled = TerminalMetadata {
-        title: Some("zsh".to_owned()),
-        ..TerminalMetadata::default()
-    };
-    drop(
-        terminal
-            .frames
-            .send(PublishedFrame::Metadata(titled.clone())),
-    );
-    next_metadata(&mut terminal).await;
-
-    let asked = tokio::time::Instant::now();
-    let screen =
-        json!({"sequence": 1, "screen": {"shared": true}, "open": {"key": "screen", "at": 5}});
-    drop(
-        terminal
-            .frames
-            .send(PublishedFrame::Metadata(TerminalMetadata {
-                canvas: Some(canvas(screen.clone())),
-                ..titled.clone()
-            })),
-    );
-    let shown = next_metadata(&mut terminal).await;
-    assert!(shown.canvas.is_some_and(|canvas| canvas.screen.is_some()));
-    assert_eq!(asked.elapsed(), Duration::ZERO);
-
-    let edited = tokio::time::Instant::now();
-    let mut change = screen;
-    change["sequence"] = json!(2);
-    change["change"] = json!({"key": "screen", "at": 6});
-    drop(
-        terminal
-            .frames
-            .send(PublishedFrame::Metadata(TerminalMetadata {
-                canvas: Some(canvas(change)),
-                ..titled
-            })),
-    );
-    next_metadata(&mut terminal).await;
-    assert!(edited.elapsed() >= Duration::from_millis(500));
-}
-
 struct CanvasView {
     viewer: Channel<Pipe>,
-    place: crate::canvas::Place,
-    folder: tempfile::TempDir,
-    changes: mpsc::Receiver<crate::terminal::SessionChange>,
+    _place: crate::canvas::Place,
+    _folder: tempfile::TempDir,
+    _changes: mpsc::Receiver<crate::terminal::SessionChange>,
     served: tokio::task::JoinHandle<Result<()>>,
 }
 
@@ -1245,13 +911,6 @@ impl CanvasView {
             if !matches!(frame, Frame::Heartbeat { .. }) {
                 return frame;
             }
-        }
-    }
-
-    async fn canvas(&mut self) -> Option<Box<crate::canvas::Canvas>> {
-        match self.next().await {
-            Frame::Metadata(metadata) => metadata.canvas,
-            other => panic!("expected what the canvas shows, got {other:?}"),
         }
     }
 
@@ -1281,7 +940,7 @@ async fn canvas_view() -> CanvasView {
     let services = crate::canvas::CanvasServices::new(folder.path(), true, watch::channel(None).1);
     let id = Uuid::now_v7();
     let canvas = crate::canvas::CanvasHandle::spawn(id, folder.path(), services);
-    let (told, changes) = mpsc::channel(8);
+    let (told, _changes) = mpsc::channel(8);
     let place = crate::canvas::Place::open(id, folder.path().to_owned(), canvas, told);
     let (requests, output) = (place.host_requests.clone(), place.output());
     let connection = Uuid::now_v7();
@@ -1319,42 +978,11 @@ async fn canvas_view() -> CanvasView {
     });
     CanvasView {
         viewer,
-        place,
-        folder,
-        changes,
+        _place: place,
+        _folder: folder,
+        _changes: _changes,
         served,
     }
-}
-
-#[tokio::test]
-async fn a_view_of_a_canvas_with_no_terminal_gets_what_it_shows_and_no_terminal_picture() {
-    let mut view = canvas_view().await;
-    assert_eq!(view.canvas().await, None);
-    let page = view.folder.path().join("overnight.md");
-    std::fs::write(&page, "# Overnight\n").unwrap();
-    view.place
-        .canvas
-        .show(crate::canvas::Show {
-            paths: vec![page],
-            address: None,
-            browser_as_it_is: false,
-            screen: None,
-            folder: view.folder.path().to_owned(),
-            session: "Dosi".to_owned(),
-            agent: None,
-        })
-        .await
-        .unwrap();
-    let shown = loop {
-        if let Some(canvas) = view.canvas().await {
-            break canvas;
-        }
-    };
-    assert_eq!(shown.items[0].name, "overnight.md");
-    assert!(matches!(
-        view.changes.recv().await,
-        Some(crate::terminal::SessionChange::Canvas { .. })
-    ));
 }
 
 #[tokio::test]

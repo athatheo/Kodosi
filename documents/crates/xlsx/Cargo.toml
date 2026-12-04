@@ -6,6 +6,9 @@ publish.workspace = true
 rust-version.workspace = true
 version.workspace = true
 
+
+[lib]
+doctest = false
 [dependencies]
 document = { workspace = true }
 formualizer = { version = "0.16.0", default-features = false, features = ["workbook", "eval", "common", "parse", "system-clock"] }

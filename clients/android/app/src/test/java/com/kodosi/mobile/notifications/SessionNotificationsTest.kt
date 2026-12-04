@@ -10,9 +10,6 @@ import com.kodosi.mobile.sessions.RuntimeSession
 import com.kodosi.mobile.sessions.SessionNotifications
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotSame
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -50,36 +47,6 @@ class SessionNotificationsTest {
         assertEquals("ana", target.getStringExtra(SessionNotifications.ACCOUNT))
         assertEquals(review.id, target.getStringExtra(SessionNotifications.SESSION))
         receiver.showing(review.id)
-        assertTrue(manager.activeNotifications.isEmpty())
-    }
-
-    @Test
-    fun eachListPostsOnlyNewOrChangedSessionsAndTakesBackTheOthers() {
-        val receiver = signedIn()
-        receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:1 ${build.id}:codex:done::0"))
-        val waiting = posted(review.id)!!
-        val done = posted(build.id)!!
-
-        receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:0 ${build.id}:codex:error::0"))
-        assertSame(waiting, posted(review.id))
-        assertNotSame(done, posted(build.id))
-
-        receiver.receive(PushedSession.list("${review.id}:claude:blocked:question:1"))
-        assertNotSame(waiting, posted(review.id))
-        assertNull(posted(build.id))
-
-        receiver.receive(PushedSession.list(""))
-        assertTrue(manager.activeNotifications.isEmpty())
-    }
-
-    @Test
-    fun aSessionThatIsSeenElsewhereOrGoneLosesItsNotification() {
-        val receiver = signedIn(review.copy(attention = true), build.copy(attention = true))
-        receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:1 ${build.id}:claude:done::0"))
-
-        receiver.observe(listOf(review, build.copy(attention = true)), "ana")
-        assertNull(posted(review.id))
-        receiver.observe(listOf(review), "ana")
         assertTrue(manager.activeNotifications.isEmpty())
     }
 

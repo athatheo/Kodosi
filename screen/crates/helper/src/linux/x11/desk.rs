@@ -607,10 +607,6 @@ impl Desked {
         }
     }
 
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the X server's screen counts its pixels in an i16"
-    )]
     fn point(&mut self, x: f64, y: f64) {
         let at = (
             x.round().clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16,
@@ -960,10 +956,6 @@ impl Desked {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "the notches are whole ones of at most MOST_NOTCHES"
-)]
 fn notches(pixels: &mut f64) -> i32 {
     let taken = (*pixels / WHEEL_STEP).trunc();
     if taken.abs() > MOST_NOTCHES {

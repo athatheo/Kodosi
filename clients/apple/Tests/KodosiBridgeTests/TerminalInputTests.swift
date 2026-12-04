@@ -1,5 +1,4 @@
 import Foundation
-@testable import Kodosi
 import KodosiKit
 import KodosiTerminalSessions
 import Synchronization

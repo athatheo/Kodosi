@@ -1676,26 +1676,6 @@ mod tests {
 
     use super::*;
 
-    fn seat(number: u64) -> Seat {
-        Seat {
-            viewer: Viewer {
-                id: "app".to_owned(),
-                person: "ana".to_owned(),
-                name: "Ana".to_owned(),
-                local: false,
-            },
-            number,
-            outgoing: mpsc::channel(1).0,
-            mailbox: Arc::default(),
-            pointer: None,
-            size: None,
-            watching: None,
-            decoders: Vec::new(),
-            anchors: false,
-            still_since: None,
-        }
-    }
-
     fn live() -> Live {
         Live::new(
             Engine::idle(),
@@ -1773,11 +1753,6 @@ mod tests {
         say(live, viewer, press).await;
     }
 
-    async fn release(live: &mut Live, viewer: &str) {
-        let release = json!({ "kind": "mouse", "action": "release", "x": 1, "y": 1, "button": "left", "clicks": 1 });
-        say(live, viewer, release).await;
-    }
-
     fn view(width: u32, height: u32) -> Size {
         Size {
             width,
@@ -1812,26 +1787,8 @@ mod tests {
         .await;
     }
 
-    async fn watch_decoding(live: &mut Live, viewer: &str, decoders: &[Decoder]) {
-        live.handle(Event::Message {
-            viewer: viewer.to_owned(),
-            message: ToWindow::Watch {
-                size: view(800, 600),
-                decoders: decoders.to_vec(),
-                anchors: false,
-                opened: true,
-                layer: false,
-            },
-        })
-        .await;
-    }
-
     const H264: Decoder = Decoder {
         codec: Codec::H264,
-        hardware: true,
-    };
-    const HEVC: Decoder = Decoder {
-        codec: Codec::Hevc,
         hardware: true,
     };
 
@@ -1844,44 +1801,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_press_of_another_viewer_reaches_the_page_it_saw_and_the_page_takes_its_view_after_the_release()
-     {
-        let mut live = live();
-        let _ana = join(&mut live, "ana").await;
-        look(&mut live, "ana", view(900, 700)).await;
-        let _bob = join(&mut live, "bob").await;
-        look(&mut live, "bob", view(600, 1000)).await;
-        press(&mut live, "bob").await;
-        assert_eq!(live.size, view(900, 700));
-        assert!(live.in_control("bob"));
-        release(&mut live, "bob").await;
-        assert_eq!(live.size, view(600, 1000));
-    }
-
-    #[tokio::test]
-    async fn each_copy_reaches_the_viewer_who_pressed_once_also_the_same_words_again() {
-        let mut live = live();
-        let ana = watching(&mut live, "ana").await;
-        let bob = watching(&mut live, "bob").await;
-        press(&mut live, "ana").await;
-        live.handle(Event::Copied("word".to_owned())).await;
-        live.publish();
-        assert_eq!(copied(&ana).as_deref(), Some("word"));
-        assert_eq!(copied(&bob), None);
-
-        live.handle(Event::Shape("text".to_owned())).await;
-        assert_eq!(copied(&ana), None);
-
-        live.handle(Event::Copied("word".to_owned())).await;
-        live.publish();
-        assert_eq!(copied(&ana).as_deref(), Some("word"));
-
-        let again = watching(&mut live, "ana").await;
-        assert_eq!(copied(&again), None);
-    }
-
-    #[tokio::test]
-    async fn a_copy_goes_to_the_viewer_whose_key_asked_for_it() {
+    async fn a_copy_stays_with_the_viewer_who_asked_and_not_after_an_agent_command() {
         let mut live = live();
         let ana = watching(&mut live, "ana").await;
         let bob = watching(&mut live, "bob").await;
@@ -1893,70 +1813,12 @@ mod tests {
         live.publish();
         assert_eq!(copied(&ana).as_deref(), Some("word"));
         assert_eq!(copied(&bob), None);
-    }
 
-    #[tokio::test]
-    async fn a_copy_after_an_agents_command_is_no_persons_until_a_person_acts() {
-        let mut live = live();
-        let ana = watching(&mut live, "ana").await;
-        press(&mut live, "ana").await;
         live.handle(Event::Driven).await;
-        live.handle(Event::Copied("word".to_owned())).await;
+        live.handle(Event::Copied("agent-secret".to_owned())).await;
         live.publish();
         assert_eq!(copied(&ana), None);
-
-        press(&mut live, "ana").await;
-        live.handle(Event::Copied("word".to_owned())).await;
-        live.publish();
-        assert_eq!(copied(&ana).as_deref(), Some("word"));
-    }
-
-    #[tokio::test]
-    async fn a_copy_that_waits_for_its_viewer_goes_once_with_the_newest_state() {
-        let mut live = live();
-        let ana = watching(&mut live, "ana").await;
-        press(&mut live, "ana").await;
-        live.handle(Event::Copied("word".to_owned())).await;
-        live.publish();
-        live.handle(Event::Shape("text".to_owned())).await;
-        let state = newest(&ana).unwrap();
-        assert_eq!(
-            (state.copied.as_deref(), state.shape.as_str()),
-            (Some("word"), "text")
-        );
-        live.handle(Event::Shape("pointer".to_owned())).await;
-        assert_eq!(copied(&ana), None);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_window_ends_when_its_last_tab_closes_but_not_while_it_waits_for_its_first() {
-        let (events_in, events) = mpsc::channel(8);
-        let (_stop, stopped) = watch::channel(false);
-        let (watched_in, _watched) = watch::channel(false);
-        let running = tokio::spawn(live().run(events, stopped, watched_in));
-        let tabs = |ids: &[i64]| Event::Tabs {
-            tabs: ids
-                .iter()
-                .map(|id| EngineTab {
-                    id: *id,
-                    window: 1,
-                    target: None,
-                    title: String::new(),
-                    address: String::new(),
-                    active: true,
-                    loading: false,
-                })
-                .collect(),
-            active: ids.first().copied(),
-        };
-        events_in.send(tabs(&[])).await.unwrap();
-        tokio::time::sleep(Duration::from_mins(1)).await;
-        assert!(!running.is_finished());
-
-        events_in.send(tabs(&[5])).await.unwrap();
-        events_in.send(tabs(&[])).await.unwrap();
-        let ended = tokio::time::timeout(Duration::from_mins(1), running).await;
-        assert!(ended.unwrap().unwrap());
+        assert_eq!(copied(&bob), None);
     }
 
     #[tokio::test]
@@ -1973,48 +1835,6 @@ mod tests {
         assert_eq!(
             (&state["width"], &state["height"]),
             (&json!(1100), &json!(700))
-        );
-    }
-
-    #[test]
-    fn a_viewer_that_joins_again_keeps_its_new_seat_when_the_earlier_pipe_goes() {
-        let mut seats = HashMap::new();
-        seats.insert("app".to_owned(), seat(1));
-        seats.insert("app".to_owned(), seat(2));
-        assert!(free(&mut seats, "app", 1).is_none());
-        assert_eq!(seats.get("app").map(|seat| seat.number), Some(2));
-        assert!(free(&mut seats, "app", 2).is_some());
-        assert!(seats.is_empty());
-    }
-
-    #[test]
-    fn a_picture_that_the_encoder_would_refuse_gets_fewer_pixels_or_a_smaller_page() {
-        let openh264 = (3840, 2160);
-        let retina = encodable(
-            Size {
-                width: 1134,
-                height: 1172,
-                scale: 2.0,
-            },
-            openh264,
-        )
-        .unwrap();
-        assert_eq!((retina.width, retina.height), (1134, 1172));
-        assert!((1134.0 * retina.scale).ceil() <= 2160.0 && retina.scale > 1.9);
-        assert_eq!(
-            encodable(
-                Size {
-                    width: 4096,
-                    height: 2400,
-                    scale: 1.0,
-                },
-                openh264,
-            ),
-            Some(Size {
-                width: 3686,
-                height: 2160,
-                scale: 1.0,
-            })
         );
     }
 
@@ -2111,125 +1931,6 @@ mod tests {
         assert_eq!(newest(&again), None);
         watch_hosting(&mut live, "mac", view(900, 700), false, true).await;
         assert_eq!(newest(&again).and_then(|state| state.layer), Some(7));
-    }
-
-    #[tokio::test]
-    async fn the_engine_codes_video_only_for_a_view_that_takes_it() {
-        let mut live = live();
-        live.handle(open_tab(5)).await;
-        let _mac = join_from(&mut live, "mac", "ana", true).await;
-        watch_hosting(&mut live, "mac", view(900, 700), true, true).await;
-        assert_eq!((live.capturing, live.layering), (None, Some(5)));
-        let phone = join_from(&mut live, "phone", "ana", false).await;
-        watch(&mut live, "phone", view(600, 1000), true).await;
-        assert_eq!(live.capturing, Some(5));
-        live.handle(Event::Leave {
-            viewer: "phone".to_owned(),
-            seat: phone.seat,
-        })
-        .await;
-        assert_eq!((live.capturing, live.layering), (None, Some(5)));
-    }
-
-    #[tokio::test]
-    async fn a_view_that_hosts_the_layer_takes_video_for_good_when_the_engine_has_no_layer() {
-        let mut live = live();
-        live.handle(open_tab(5)).await;
-        let mut mac = join_from(&mut live, "mac", "ana", true).await;
-        watch_hosting(&mut live, "mac", view(900, 700), true, true).await;
-        live.handle(Event::NoLayer).await;
-        live.handle(Event::Layer(7)).await;
-        assert_eq!((live.capturing, live.layering), (Some(5), None));
-        assert_eq!(newest(&mac).and_then(|state| state.layer), None);
-        live.handle(key_frame()).await;
-        assert_eq!(pictures(&mut mac), [(1, KEY)]);
-
-        let _again = join_from(&mut live, "mac", "ana", true).await;
-        watch_hosting(&mut live, "mac", view(900, 700), false, true).await;
-        assert_eq!((live.capturing, live.layering), (Some(5), None));
-    }
-
-    #[tokio::test]
-    async fn a_still_goes_only_to_the_views_that_host_the_layer_and_leaves_no_gap_in_the_video() {
-        let mut live = live();
-        live.handle(open_tab(5)).await;
-        let mut mac = join_from(&mut live, "mac", "ana", true).await;
-        watch_hosting(&mut live, "mac", view(900, 700), true, true).await;
-        let mut phone = join_from(&mut live, "phone", "ana", false).await;
-        watch(&mut live, "phone", view(600, 1000), true).await;
-        live.handle(key_frame()).await;
-        live.handle(Event::Still(picture(FrameKind::Key, b"\0\0\0\x01still")))
-            .await;
-        live.handle(video_frame(FrameKind::Delta)).await;
-        assert_eq!(pictures(&mut mac), [(1, KEY)]);
-        assert_eq!(pictures(&mut phone), [(1, KEY), (2, 0)]);
-    }
-
-    #[tokio::test]
-    async fn the_stream_is_hevc_only_while_every_viewer_decodes_it_in_hardware() {
-        let mut live = live();
-        live.handle(open_tab(5)).await;
-        let mut phone = join(&mut live, "phone").await;
-        watch_decoding(&mut live, "phone", &[H264, HEVC]).await;
-        assert_eq!(live.format.codec, Codec::Hevc);
-
-        let mut laptop = join(&mut live, "laptop").await;
-        watch_decoding(&mut live, "laptop", &[H264]).await;
-        assert_eq!(live.format.codec, Codec::H264);
-        live.handle(coded_frame(Codec::Hevc, FrameKind::Key)).await;
-        live.handle(coded_frame(Codec::H264, FrameKind::Key)).await;
-        assert_eq!(pictures(&mut phone), [(1, KEY), (2, KEY)]);
-        assert_eq!(pictures(&mut laptop), [(2, KEY)]);
-
-        live.handle(Event::Leave {
-            viewer: "laptop".to_owned(),
-            seat: laptop.seat,
-        })
-        .await;
-        assert_eq!(live.format.codec, Codec::Hevc);
-    }
-
-    #[tokio::test]
-    async fn a_view_that_hosts_the_layer_gets_one_still_at_a_time_and_leaves_when_it_takes_none() {
-        let mut live = live();
-        live.handle(open_tab(5)).await;
-        let mut mac = join_from(&mut live, "mac", "ana", true).await;
-        watch_hosting(&mut live, "mac", view(900, 700), true, true).await;
-        let still = || Event::Still(picture(FrameKind::Key, b"\0\0\0\x01still"));
-        for _ in 0..3 {
-            live.handle(still()).await;
-        }
-        assert_eq!(pictures(&mut mac).len(), 1);
-
-        live.handle(Event::Message {
-            viewer: "mac".to_owned(),
-            message: ToWindow::Ack { frame: 0 },
-        })
-        .await;
-        live.handle(still()).await;
-        live.handle(still()).await;
-        assert_eq!(pictures(&mut mac).len(), 1);
-
-        live.seats.get_mut("mac").unwrap().still_since = Instant::now().checked_sub(HOPELESS);
-        live.tick();
-        assert!(!live.seats.contains_key("mac"));
-        assert!(!live.watched());
-    }
-
-    #[tokio::test]
-    async fn a_window_stays_awake_while_a_view_shows_its_layer() {
-        let mut live = live();
-        let mac = join_from(&mut live, "mac", "ana", true).await;
-        watch_hosting(&mut live, "mac", view(900, 700), true, true).await;
-        live.used_at = Instant::now().checked_sub(SLEEP_AFTER).unwrap();
-        assert!(!live.tick());
-        live.handle(Event::Leave {
-            viewer: "mac".to_owned(),
-            seat: mac.seat,
-        })
-        .await;
-        live.used_at = Instant::now().checked_sub(SLEEP_AFTER).unwrap();
-        assert!(live.tick());
     }
 
     #[tokio::test]

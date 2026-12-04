@@ -168,11 +168,6 @@ impl Drop for HostPage {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "the side is a whole number from 0 to MOST_SIDE"
-)]
 fn side(length: f64) -> Result<u32, Error> {
     let side = length.ceil();
     if (0.0..=f64::from(MOST_SIDE)).contains(&side) {

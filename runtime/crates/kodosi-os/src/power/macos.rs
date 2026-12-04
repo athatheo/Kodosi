@@ -69,10 +69,6 @@ impl Drop for Awake {
     }
 }
 
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "the other systems can refuse to sleep"
-)]
 pub(super) const fn can_sleep() -> io::Result<()> {
     Ok(())
 }

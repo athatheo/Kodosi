@@ -96,7 +96,6 @@ final class FeedRuntime {
     let screen: ScreenFeed
     let store: CanvasStore
     let watches = Watches()
-    private(set) var opened: Bool?
     private var pipe: String?
     private let commands = CommandSink()
     private let pipes = VideoPipes()
@@ -129,16 +128,8 @@ final class FeedRuntime {
         }
         #expect(watches.watches(pipe), "a video pipe is watched once it opened")
         try deliver("document.opened", ["pipe": pipe])
-        opened = try await watched()
+        _ = try await next("watch")
         return pipe
-    }
-
-    func watched() async throws -> Bool? {
-        var sent = try await Self.body(log.next("document.send"))
-        while sent?["type"] as? String != "watch" {
-            sent = try await Self.body(log.next("document.send"))
-        }
-        return sent?["opened"] as? Bool
     }
 
     func leave(_ watching: Task<Void, Never>) async throws {
@@ -160,24 +151,12 @@ final class FeedRuntime {
         try pipes.message(pipe, JSONSerialization.data(withJSONObject: message))
     }
 
-    func stale(_ pipe: String, _ stale: Bool) {
-        pipes.stale(pipe, stale)
-    }
-
     func next(_ type: String) async throws -> [String: Any] {
         while true {
             if let sent = try await Self.body(log.next("document.send")), sent["type"] as? String == type {
                 return sent
             }
         }
-    }
-
-    func lose(_ pipe: String, saying message: String? = nil) throws {
-        var fields: [String: Any] = ["pipe": pipe]
-        if let message {
-            fields["message"] = message
-        }
-        try deliver("document.lost", fields)
     }
 
     func closed() async throws {
@@ -187,38 +166,6 @@ final class FeedRuntime {
 
     func opening() -> Bool {
         log.take("document.open") != nil
-    }
-
-    func answer() async throws -> [String: Any] {
-        let request = try await log.next("canvas.request")
-        try commands.receive(Self.event("canvas.result", [
-            "requestId": request["requestId"] ?? "", "operation": "canvas.request", "answer": ["answer": "done"],
-        ]))
-        return request["request"] as? [String: Any] ?? [:]
-    }
-
-    func attach(as key: String) async throws -> [String: Any] {
-        let request = try await log.next("canvas.attach")
-        try commands.receive(Self.event("canvas.result", [
-            "requestId": request["requestId"] ?? "", "operation": "canvas.attach", "answer": ["answer": "attached", "key": key],
-        ]))
-        return request
-    }
-
-    func unanswered() -> Int {
-        var count = 0
-        while log.take("canvas.request") != nil {
-            count += 1
-        }
-        return count
-    }
-
-    func messages() -> [String?] {
-        var messages: [String?] = []
-        while let command = log.take("document.send") {
-            messages.append(Self.message(command))
-        }
-        return messages
     }
 
     private func deliver(_ type: String, _ fields: [String: Any]) throws {
@@ -240,10 +187,6 @@ final class FeedRuntime {
     private static func body(_ command: [String: Any]) -> [String: Any]? {
         guard let data = (command["data"] as? String).flatMap({ Data(base64Encoded: $0) }) else { return nil }
         return try? JSONSerialization.jsonObject(with: data.dropFirst()) as? [String: Any]
-    }
-
-    private static func message(_ command: [String: Any]) -> String? {
-        body(command)?["type"] as? String
     }
 }
 

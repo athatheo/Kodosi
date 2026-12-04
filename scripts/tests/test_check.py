@@ -1,101 +1,98 @@
 import importlib.util
+import subprocess
+import sys
+import tempfile
+import time
 import unittest
 from pathlib import Path
 
-spec = importlib.util.spec_from_file_location("check", Path(__file__).resolve().parents[1] / "check.py")
+SCRIPTS_DIR = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("check", SCRIPTS_DIR / "check.py")
 check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
 
-WINDOWS, IOS, ANDROID = "windows-rust-lint", "ios-rust-lint", "android-rust-lint"
-EACH = {WINDOWS, IOS, ANDROID}
-RUNTIME_LINTS = [build for build in check.PLATFORM_BUILDS if build[0] in EACH]
+wt_spec = importlib.util.spec_from_file_location("worktree", SCRIPTS_DIR / "worktree.py")
+worktree = importlib.util.module_from_spec(wt_spec)
+wt_spec.loader.exec_module(worktree)
 
 
-def lints(text: str, system: str = "Darwin", whole_module: bool = False) -> set[str]:
-    check.SYSTEM = system
-    ((gate, _),) = check.gates(f"#[cfg({text})]")
-    return check.needed(gate, RUNTIME_LINTS, whole_module)
-
-
-def checks_of_module(place: str, file: str, system: str) -> set[str]:
-    check.SYSTEM = system
-    (gate,) = [gate for found, gate in check.gated_modules() if found == place]
-    return check.needed(gate, check.builds_of(file), whole_module=True)
-
-
-class PlatformLints(unittest.TestCase):
-    def test_code_next_to_a_gate_needs_each_system_that_takes_the_other_case(self) -> None:
-        for gate, needed in [
-            ("unix", {WINDOWS}),
-            ("not(unix)", {WINDOWS}),
-            ("windows", {WINDOWS}),
-            ('target_os = "macos"', EACH),
-            ('not(target_os = "macos")', EACH),
-            ('target_os = "ios"', {IOS}),
-            ('any(target_os = "macos", target_os = "ios")', {WINDOWS, ANDROID}),
-            ('target_os = "linux"', set()),
-            ("all(test, windows)", {WINDOWS}),
-        ]:
-            with self.subTest(gate):
-                self.assertEqual(lints(gate), needed)
-
-    def test_a_gate_that_this_computer_builds_both_ways_needs_no_lint(self) -> None:
-        for gate in ("test", 'feature = "host"', "debug_assertions"):
-            with self.subTest(gate):
-                self.assertEqual(lints(gate), set())
-
-    def test_the_phones_have_no_host_and_windows_has_one(self) -> None:
-        self.assertEqual(lints('all(unix, feature = "host")'), {WINDOWS})
-        self.assertEqual(lints('all(target_vendor = "apple", feature = "host")'), {WINDOWS})
-        self.assertEqual(lints('all(any(target_os = "ios", target_os = "android"), feature = "host")'), set())
-
-    def test_a_whole_module_needs_only_the_systems_that_have_it_when_this_computer_does_not(self) -> None:
-        for gate, needed in [
-            ("unix", set()),
-            ("windows", {WINDOWS}),
-            ('target_os = "ios"', {IOS}),
-            ('target_os = "linux"', set()),
-            ('any(target_os = "macos", target_os = "linux", windows)', set()),
-            ('any(all(test, unix), not(feature = "host"))', set()),
-            ('not(target_os = "macos")', EACH),
-        ]:
-            with self.subTest(gate):
-                self.assertEqual(lints(gate, whole_module=True), needed)
-
-    def test_the_computer_of_the_developer_decides(self) -> None:
-        self.assertEqual(lints('target_os = "linux"', system="Linux"), EACH)
-        self.assertEqual(lints("windows", system="Windows"), {IOS, ANDROID})
-        self.assertEqual(lints("windows", system="Windows", whole_module=True), set())
-
-    def test_a_gate_over_several_lines_and_a_gate_of_an_attribute_are_read(self) -> None:
+class CheckSelection(unittest.TestCase):
+    def test_standalone_libraries_trigger_only_their_own_check_and_rust(self) -> None:
         check.SYSTEM = "Darwin"
-        several = '#[cfg(any(\n+        target_os = "macos",\n+        windows,\n+    ))]\n fn a() {}'
-        ((gate, _),) = check.gates(several)
-        self.assertEqual(check.needed(gate, RUNTIME_LINTS), {IOS, ANDROID})
-        ((gate, _),) = check.gates('#[cfg_attr(windows, path = "console_windows.rs")]')
-        self.assertEqual(check.needed(gate, RUNTIME_LINTS), {WINDOWS})
+        here = check.chosen(["notes/crates/notes/src/notes.rs"])
+        self.assertIn("notes-check", here)
+        self.assertIn("rust-check", here)
+        for unrelated in ("documents-check", "browser-check", "stream-check", "screen-check", "android-check", "ios-check"):
+            self.assertNotIn(unrelated, here)
 
-    def test_the_phones_compile_no_crate_that_only_the_host_takes(self) -> None:
+    def test_shared_apple_runs_mac_and_ios_build_check_in_parallel_lanes(self) -> None:
         check.SYSTEM = "Darwin"
-        ((gate, _),) = check.gates('#[cfg(target_os = "macos")]')
-        self.assertEqual(check.needed(gate, check.builds_of("runtime/src/lib.rs")) & EACH, EACH)
-        self.assertEqual(check.needed(gate, check.builds_of("documents/crates/documents/src/lib.rs")) & EACH, {WINDOWS})
+        here = check.chosen(["clients/apple/Sources/KodosiBridge/CommandSink.swift"])
+        self.assertIn("mac-check", here)
+        self.assertIn("ios-build-check", here)
+        self.assertNotIn("ios-check", here)
+        self.assertNotEqual(check.LANES["mac-check"], check.LANES["ios-build-check"])
 
-    def test_only_the_app_of_its_system_compiles_kodosi_screen(self) -> None:
-        windows = ("screen/crates/helper/src/windows", "screen/crates/helper/src/windows/app.rs")
-        self.assertEqual(checks_of_module(*windows, system="Darwin"), {"windows-check"})
-        mac = ("screen/crates/helper/src/mac", "screen/crates/helper/src/mac/app.rs")
-        self.assertEqual(checks_of_module(*mac, system="Linux"), {"mac-check"})
+        here_ios = check.chosen(
+            ["clients/apple/Sources/KodosiBridge/CommandSink.swift", "clients/ios/Sources/AppModel.swift"]
+        )
+        self.assertIn("ios-check", here_ios)
+        self.assertNotIn("ios-build-check", here_ios)
 
-    def test_the_mac_check_compiles_what_only_macos_builds_of_the_runtime_and_its_crates(self) -> None:
-        handover = ("screen/crates/screen/src/handover", "screen/crates/screen/src/handover.rs")
-        self.assertEqual(checks_of_module(*handover, system="Linux"), {"mac-check"})
-        self.assertEqual(checks_of_module(*handover, system="Windows"), {"mac-check"})
-        check.SYSTEM = "Linux"
-        ((gate, _),) = check.gates('#[cfg(target_os = "macos")]')
-        self.assertEqual(check.needed(gate, check.builds_of("runtime/src/folders.rs")), {"mac-check"})
-        ((gate, _),) = check.gates('#[cfg(all(target_os = "macos", not(feature = "host")))]')
-        self.assertEqual(check.needed(gate, check.builds_of("screen/crates/screen/src/link.rs")), {"mac-check"})
+    def test_mobile_rust_files_trigger_matching_mobile_rust_lint(self) -> None:
+        check.SYSTEM = "Darwin"
+        here_android = check.chosen(["runtime/crates/kodosi-os/src/secrets/android.rs"])
+        self.assertIn("android-rust-lint", here_android)
+        self.assertNotIn("ios-rust-lint", here_android)
+
+        here_ios = check.chosen(["runtime/crates/kodosi-os/src/secrets/ios.rs"])
+        self.assertIn("ios-rust-lint", here_ios)
+        self.assertNotIn("android-rust-lint", here_ios)
+
+    def test_default_selection_stays_scoped(self) -> None:
+        check.SYSTEM = "Darwin"
+        self.assertEqual(check.chosen(["runtime/src/folders.rs"]), ["rust-check"])
+        self.assertEqual(check.chosen(["documents/views/src/app.ts"]), ["documents-check"])
+        self.assertIn("rust-dependency-check", check.chosen(["runtime/Cargo.lock"]))
+        self.assertNotIn("rust-dependency-check", check.chosen(["runtime/Cargo.toml"]))
+
+    def test_has_rust_warnings_catches_local_crate_test_warnings(self) -> None:
+        self.assertTrue(
+            check.has_rust_warnings(
+                "warning: unused variable: `x`\nwarning: `kodosi-runtime` (lib test) generated 1 warning\n"
+            )
+        )
+        self.assertFalse(check.has_rust_warnings("test result: ok. 500 passed; 0 failed; 0 ignored\n"))
+
+    @unittest.skipIf(sys.platform == "win32", "POSIX process tree test")
+    def test_terminate_tree_kills_grandchild_and_holds_lock_until_stopped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pid_file = Path(tmp) / "grandchild.pid"
+            lock_file = Path(tmp) / "lane.lock"
+            script = (
+                "import subprocess, sys\n"
+                "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+                f"open({str(pid_file)!r}, 'w').write(str(child.pid))\n"
+                "child.wait()\n"
+            )
+            proc = subprocess.Popen(
+                [sys.executable, str(SCRIPTS_DIR / "worktree.py"), "lock", str(lock_file), sys.executable, "-c", script]
+            )
+            try:
+                deadline = time.monotonic() + 5.0
+                while not pid_file.is_file() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue(pid_file.is_file())
+                grandchild_pid = int(pid_file.read_text(encoding="utf-8").strip())
+                self.assertTrue(worktree._pid_alive(grandchild_pid))
+
+                proc.terminate()
+                proc.wait(timeout=5.0)
+                time.sleep(0.1)
+                self.assertFalse(worktree._pid_alive(grandchild_pid))
+            finally:
+                if proc.returncode is None:
+                    worktree.terminate_tree([proc])
 
 
 if __name__ == "__main__":

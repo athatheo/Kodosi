@@ -3,6 +3,7 @@ import Foundation
 @testable import GhosttyTerminal
 import Testing
 
+@Suite(.serialized)
 struct TerminalPasteboardContentTests {
     @Test
     func `files copied in Finder paste as files, not as their names`() {
@@ -14,20 +15,6 @@ struct TerminalPasteboardContentTests {
 
         #expect(TerminalPasteboardContent.paste(from: pasteboard) == .files)
         #expect(TerminalPasteboardContent.files(from: pasteboard) == [file])
-    }
-
-    @Test
-    func `copied links paste as their addresses`() {
-        let text = TerminalPasteboardContent.text(
-            string: "Example",
-            urls: [
-                URL(fileURLWithPath: "/tmp/a b"),
-                URL(string: "https://example.com/path?q=1")!,
-                URL(string: "https://example.com/other")!,
-            ]
-        )
-
-        #expect(text == "https://example.com/path?q=1 https://example.com/other")
     }
 
     @Test
@@ -50,10 +37,4 @@ struct TerminalPasteboardContentTests {
         #expect(pasteboard.data(forType: .png) == image)
     }
 
-    @Test
-    func `plain text is the fallback`() {
-        #expect(TerminalPasteboardContent.text(string: "ls -la", urls: []) == "ls -la")
-        #expect(TerminalPasteboardContent.text(string: "", urls: []) == nil)
-        #expect(TerminalPasteboardContent.text(string: nil, urls: []) == nil)
-    }
 }

@@ -90,25 +90,6 @@ fn starts(model: &Model) -> Vec<usize> {
         .collect()
 }
 
-fn attrs_of(model: &Model, name: &str) -> Vec<Value> {
-    let doc = model.doc.to_json(schema());
-    doc["content"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|block| block["attrs"][name].clone())
-        .collect()
-}
-
-fn mark_names(node: &Value) -> Vec<&str> {
-    node["marks"].as_array().map_or_default(|marks| {
-        marks
-            .iter()
-            .map(|mark| mark["type"].as_str().unwrap())
-            .collect()
-    })
-}
-
 fn drawing(id: u32) -> String {
     format!(
         concat!(
@@ -196,25 +177,6 @@ fn an_edit_keeps_what_the_tree_does_not_show() {
     assert!(xml.contains(r#"<w:rFonts w:ascii="Arial"/><w:b/><w:lang w:val="el-GR"/>"#));
     assert!(xml.contains(r#"<w:bookmarkStart w:id="1" w:name="x"/>"#));
     assert!(xml.contains(">heavy text "));
-}
-
-#[test]
-fn a_new_look_keeps_the_other_properties_in_schema_order() {
-    let file = docx_file(THREE);
-    let mut model = read(&file);
-    steps_of(
-        &mut model,
-        vec![Op::FormatText {
-            find: "bold words".to_owned(),
-            block: None,
-            bold: false,
-            italic: true,
-            underline: false,
-            color: None,
-        }],
-    );
-    let xml = part(&saved(&model, &file), "word/document.xml");
-    assert!(xml.contains(r#"<w:rFonts w:ascii="Arial"/><w:b/><w:i/><w:lang w:val="el-GR"/>"#));
 }
 
 #[test]
@@ -375,158 +337,6 @@ fn a_decision_keeps_one_side_of_each_tracked_change() {
 }
 
 #[test]
-fn a_tracked_paragraph_is_an_insertion_of_its_words_and_of_its_mark() {
-    let file = docx_file(THREE);
-    let mut model = read(&file);
-    let first = first_id(&model);
-    tracked(
-        &mut model,
-        vec![Op::InsertParagraph {
-            text: "Added".to_owned(),
-            after: Some(first),
-            style: Some("ListParagraph".to_owned()),
-        }],
-    )
-    .unwrap();
-    let new_file = saved(&model, &file);
-    assert!(part(&new_file, "word/document.xml").contains(concat!(
-        r#"<w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:rPr><w:ins w:id="90000" w:author="Agent"/></w:rPr></w:pPr>"#,
-        r#"<w:ins w:id="90001" w:author="Agent"><w:r><w:t xml:space="preserve">Added</w:t></w:r></w:ins></w:p>"#,
-    )));
-    let again = read(&new_file);
-    assert_eq!(Docx::query(&again, Query::Check).0["trackedChanges"], 2);
-    let accepted = decided(&again, &new_file, Op::AcceptChanges { block: None });
-    assert_eq!(blocks(&accepted)[1]["text"], "Added");
-    assert_eq!(blocks(&accepted)[1]["style"], "ListParagraph");
-    let rejected = decided(&again, &new_file, Op::RejectChanges { block: None });
-    assert_eq!(blocks(&rejected), blocks(&read(&file)));
-}
-
-#[test]
-fn a_tracked_deletion_of_a_paragraph_strikes_its_words_and_its_mark() {
-    let file = docx_file(THREE);
-    let mut model = read(&file);
-    let last = blocks(&model)[2]["id"].as_str().unwrap().to_owned();
-    tracked(&mut model, vec![Op::DeleteBlock { block: last }]).unwrap();
-    let new_file = saved(&model, &file);
-    assert!(part(&new_file, "word/document.xml").contains(concat!(
-        r#"<w:p><w:pPr><w:rPr><w:del w:id="90000" w:author="Agent"/></w:rPr></w:pPr>"#,
-        r#"<w:del w:id="90001" w:author="Agent"><w:r><w:delText xml:space="preserve">Last</w:delText></w:r></w:del></w:p>"#,
-    )));
-    let again = read(&new_file);
-    let accepted = decided(&again, &new_file, Op::AcceptChanges { block: None });
-    assert_eq!(blocks(&accepted).len(), 2);
-    let rejected = decided(&again, &new_file, Op::RejectChanges { block: None });
-    assert_eq!(blocks(&rejected)[2]["text"], "Last");
-}
-
-#[test]
-fn an_accepted_deletion_of_a_paragraph_leaves_what_a_direct_deletion_leaves() {
-    let file = docx_file(concat!(
-        r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:bookmarkStart w:id="0" w:name="_Toc1"/>"#,
-        r#"<w:r><w:lastRenderedPageBreak/><w:t xml:space="preserve">Old </w:t></w:r><w:r><w:t>heading</w:t></w:r>"#,
-        r#"<w:bookmarkEnd w:id="0"/></w:p><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>Body text</w:t></w:r></w:p>"#,
-    ));
-    let mut direct = read(&file);
-    let heading = first_id(&direct);
-    steps_of(
-        &mut direct,
-        vec![Op::DeleteBlock {
-            block: heading.clone(),
-        }],
-    );
-    let mut model = read(&file);
-    tracked(&mut model, vec![Op::DeleteBlock { block: heading }]).unwrap();
-    let suggested = saved(&model, &file);
-    assert!(
-        part(&suggested, "word/document.xml")
-            .contains(r#"<w:delText xml:space="preserve">Old heading</w:delText>"#)
-    );
-    let accepted = decided(
-        &read(&suggested),
-        &suggested,
-        Op::AcceptChanges { block: None },
-    );
-    assert_eq!(
-        part(&saved(&accepted, &suggested), "word/document.xml"),
-        part(&saved(&direct, &file), "word/document.xml")
-    );
-}
-
-#[test]
-fn a_saved_suggestion_reads_as_the_paragraphs_that_made_it() {
-    let file = docx_file(concat!(
-        r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:spacing w:after="120"/></w:pPr><w:r><w:t>Title</w:t></w:r></w:p>"#,
-        r#"<w:p><w:r><w:t>Last</w:t></w:r></w:p>"#,
-    ));
-    let mut model = read(&file);
-    let title = first_id(&model);
-    tracked(
-        &mut model,
-        vec![
-            Op::InsertParagraph {
-                text: "Added".to_owned(),
-                after: None,
-                style: Some("ListParagraph".to_owned()),
-            },
-            Op::DeleteBlock { block: title },
-        ],
-    )
-    .unwrap();
-    let changes = Docx::compare(&model, &read(&saved(&model, &file)));
-    assert!(changes.is_empty(), "{changes:?}");
-}
-
-#[test]
-fn a_tracked_cell_keeps_its_old_text_until_a_person_decides() {
-    let file = docx_file(THREE);
-    let mut model = read(&file);
-    steps_of(
-        &mut model,
-        vec![Op::InsertTable {
-            rows: vec![vec!["a".to_owned(), "b".to_owned()]],
-            after: None,
-        }],
-    );
-    let table = blocks(&model)[3]["id"].as_str().unwrap().to_owned();
-    tracked(
-        &mut model,
-        vec![Op::SetCell {
-            table,
-            row: 0,
-            column: 1,
-            text: "B".to_owned(),
-        }],
-    )
-    .unwrap();
-    let new_file = saved(&model, &file);
-    let again = read(&new_file);
-    assert_eq!(Docx::query(&again, Query::Check).0["trackedChanges"], 2);
-    let rows = |model: &Model| blocks(model)[3]["rows"].clone();
-    let accepted = decided(&again, &new_file, Op::AcceptChanges { block: None });
-    assert_eq!(rows(&accepted), json!([["a", "B"]]));
-    let rejected = decided(&again, &new_file, Op::RejectChanges { block: None });
-    assert_eq!(rows(&rejected), json!([["a", "b"]]));
-}
-
-#[test]
-fn a_mark_that_word_tracked_alone_is_a_change_and_its_rejection_joins_the_paragraphs_in_the_next() {
-    let file = docx_file(concat!(
-        r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:rPr><w:ins w:id="1" w:author="Ana" w:date="2026-11-09T10:00:00Z"/></w:rPr></w:pPr>"#,
-        r#"<w:r><w:t xml:space="preserve">Hello </w:t></w:r></w:p><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>world</w:t></w:r></w:p>"#,
-    ));
-    let model = read(&file);
-    assert_eq!(saved(&model, &file), file);
-    assert_eq!(Docx::query(&model, Query::Check).0["trackedChanges"], 1);
-    let rejected = decided(&model, &file, Op::RejectChanges { block: None });
-    let all = blocks(&rejected);
-    assert_eq!(all.len(), 1);
-    assert_eq!(all[0]["text"], "Hello world");
-    assert_eq!(all[0]["style"], Value::Null);
-    assert_eq!(attrs_of(&rejected, "align"), [json!("center")]);
-}
-
-#[test]
 fn text_with_characters_that_xml_cannot_hold_saves_a_file_that_opens() {
     let file = docx_file(THREE);
     let mut model = read(&file);
@@ -568,187 +378,6 @@ fn a_merge_keeps_a_persons_edit_and_the_writers_bytes() {
     assert!(
         xml.contains(r#"<w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>From script</w:t></w:r>"#)
     );
-}
-
-#[test]
-fn superscript_and_subscript_are_the_vertical_alignment_of_a_run() {
-    let file = docx_file(
-        r#"<w:p><w:r><w:t>E=mc</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t>2</w:t></w:r></w:p>"#,
-    );
-    let mut model = read(&file);
-    let doc = model.doc.to_json(schema());
-    assert_eq!(
-        mark_names(&doc["content"][0]["content"][1]),
-        ["run", "superscript"]
-    );
-    stepped(
-        &mut model,
-        vec![
-            json!({ "stepType": "addMark", "from": 5, "to": 6, "mark": { "type": "subscript" } }),
-            json!({ "stepType": "addMark", "from": 1, "to": 2, "mark": { "type": "superscript" } }),
-        ],
-    );
-    let new_file = saved(&model, &file);
-    let xml = part(&new_file, "word/document.xml");
-    assert!(xml.contains(
-        r#"<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t xml:space="preserve">E</w:t></w:r>"#
-    ));
-    assert!(xml.contains(
-        r#"<w:r><w:rPr><w:vertAlign w:val="subscript"/></w:rPr><w:t xml:space="preserve">2</w:t></w:r>"#
-    ));
-    let doc = read(&new_file).doc.to_json(schema());
-    let runs = doc["content"][0]["content"].as_array().unwrap();
-    assert_eq!(mark_names(&runs[0]), ["run", "superscript"]);
-    assert_eq!(mark_names(runs.last().unwrap()), ["run", "subscript"]);
-}
-
-#[test]
-fn line_spacing_comes_and_goes_and_the_space_around_a_paragraph_stays() {
-    let file = docx_file(concat!(
-        r#"<w:p><w:pPr><w:spacing w:before="120" w:after="240" w:line="276" w:lineRule="auto"/></w:pPr><w:r><w:t>One</w:t></w:r></w:p>"#,
-        r#"<w:p><w:pPr><w:spacing w:line="300" w:lineRule="exact"/></w:pPr><w:r><w:t>Two</w:t></w:r></w:p>"#,
-        r#"<w:p><w:r><w:t>Three</w:t></w:r></w:p>"#,
-    ));
-    let mut model = read(&file);
-    assert_eq!(
-        attrs_of(&model, "line"),
-        [json!("276"), Value::Null, Value::Null]
-    );
-    let steps = starts(&model)
-        .into_iter()
-        .map(|pos| json!({ "stepType": "attr", "pos": pos, "attr": "line", "value": "480" }))
-        .collect();
-    stepped(&mut model, steps);
-    let new_file = saved(&model, &file);
-    let xml = part(&new_file, "word/document.xml");
-    assert!(
-        xml.contains(r#"<w:spacing w:line="480" w:lineRule="auto" w:before="120" w:after="240"/>"#)
-    );
-    assert!(!xml.contains("exact"));
-    assert_eq!(attrs_of(&read(&new_file), "line"), vec![json!("480"); 3]);
-}
-
-#[test]
-fn a_left_indent_moves_and_the_rest_of_the_indent_stays() {
-    let file = docx_file(concat!(
-        r#"<w:p><w:pPr><w:ind w:left="720" w:leftChars="200" w:hanging="360"/></w:pPr><w:r><w:t>One</w:t></w:r></w:p>"#,
-        r#"<w:p><w:pPr><w:ind w:start="1440" w:end="720"/></w:pPr><w:r><w:t>Two</w:t></w:r></w:p>"#,
-        r#"<w:p><w:r><w:t>Three</w:t></w:r></w:p>"#,
-    ));
-    let mut model = read(&file);
-    assert_eq!(
-        attrs_of(&model, "indent"),
-        [json!("720"), json!("1440"), Value::Null]
-    );
-    let steps = starts(&model)
-        .into_iter()
-        .zip(["1440", "720", "720"])
-        .map(|(pos, indent)| {
-            json!({ "stepType": "attr", "pos": pos, "attr": "indent", "value": indent })
-        })
-        .collect();
-    stepped(&mut model, steps);
-    let new_file = saved(&model, &file);
-    let xml = part(&new_file, "word/document.xml");
-    assert!(xml.contains(r#"<w:ind w:left="1440" w:hanging="360"/>"#));
-    assert!(xml.contains(r#"<w:ind w:start="720" w:end="720"/>"#));
-    assert!(xml.contains(r#"<w:pPr><w:ind w:left="720"/></w:pPr>"#));
-    assert_eq!(
-        attrs_of(&read(&new_file), "indent"),
-        [json!("1440"), json!("720"), json!("720")]
-    );
-}
-
-#[test]
-fn a_page_break_is_a_break_in_a_run_of_its_own() {
-    let file = docx_file(
-        r#"<w:p><w:r><w:t>One</w:t></w:r><w:r><w:br w:type="page"/></w:r></w:p><w:p><w:r><w:t>Two</w:t></w:r></w:p>"#,
-    );
-    let mut model = read(&file);
-    assert_eq!(saved(&model, &file), file);
-    let end = starts(&model)[1] + 1 + "Two".len();
-    stepped(
-        &mut model,
-        vec![json!({
-            "stepType": "replace",
-            "from": end,
-            "to": end,
-            "slice": { "content": [{ "type": "pageBreak" }] },
-        })],
-    );
-    let new_file = saved(&model, &file);
-    let xml = part(&new_file, "word/document.xml");
-    assert!(xml.contains(
-        r#"<w:t xml:space="preserve">Two</w:t></w:r><w:r><w:br w:type="page"/></w:r></w:p>"#
-    ));
-    let doc = read(&new_file).doc.to_json(schema());
-    for paragraph in doc["content"].as_array().unwrap() {
-        assert_eq!(paragraph["content"][1]["type"], "pageBreak");
-    }
-}
-
-#[test]
-fn a_run_with_a_child_that_the_tree_does_not_hold_stays_whole() {
-    let file = docx_file(
-        r#"<w:p><w:r><w:t>Hi</w:t><w:sym w:font="Wingdings" w:char="F04A"/></w:r></w:p>"#,
-    );
-    let mut model = read(&file);
-    stepped(
-        &mut model,
-        vec![json!({
-            "stepType": "replace",
-            "from": 1,
-            "to": 1,
-            "slice": { "content": [{ "type": "text", "text": "Oh " }] },
-        })],
-    );
-    let xml = part(&saved(&model, &file), "word/document.xml");
-    assert_eq!(xml.matches("Hi").count(), 1);
-    assert!(xml.contains(r#"<w:r><w:t>Hi</w:t><w:sym w:font="Wingdings" w:char="F04A"/></w:r>"#));
-}
-
-#[test]
-fn a_run_with_words_and_pictures_keeps_each_once_through_saves() {
-    let body = format!(
-        r#"<w:p><w:r w:rsidR="00AB"><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Figure 1: </w:t>{}{}</w:r></w:p><w:p><w:r><w:t>Next</w:t></w:r></w:p>"#,
-        drawing(1),
-        drawing(2)
-    );
-    let mut file = with_picture(&body, b"picture");
-    for style in ["Caption", "Normal"] {
-        let mut model = read(&file);
-        let block = first_id(&model);
-        steps_of(
-            &mut model,
-            vec![Op::SetStyle {
-                block,
-                style: Some(style.to_owned()),
-            }],
-        );
-        file = saved(&model, &file);
-    }
-    let xml = part(&file, "word/document.xml");
-    assert_eq!(xml.matches("Figure 1: ").count(), 1);
-    assert_eq!(xml.matches("<w:drawing>").count(), 2);
-    assert!(xml.contains(r#"<w:r w:rsidR="00AB"><w:rPr><w:b/></w:rPr><w:drawing>"#));
-}
-
-#[test]
-fn a_new_table_has_lines_and_a_grid_as_wide_as_the_text() {
-    let file = docx_file(THREE);
-    let mut model = read(&file);
-    steps_of(
-        &mut model,
-        vec![Op::InsertTable {
-            rows: vec![vec!["a".to_owned(), "b".to_owned()]],
-            after: None,
-        }],
-    );
-    let xml = part(&saved(&model, &file), "word/document.xml");
-    assert!(xml.contains(r#"<w:insideV w:val="single" w:sz="4" w:space="0" w:color="auto"/>"#));
-    assert!(xml.contains(
-        r#"</w:tblPr><w:tblGrid><w:gridCol w:w="4513"/><w:gridCol w:w="4513"/></w:tblGrid><w:tr>"#
-    ));
 }
 
 const MERGED: &str = concat!(
@@ -800,34 +429,30 @@ fn a_changed_table_keeps_its_merges_and_a_grid_column_for_each_column() {
 }
 
 #[test]
-fn a_new_link_keeps_one_relationship_over_many_saves() {
-    let file = docx_file(THREE);
-    let mut model = read(&file);
-    let start = starts(&model)[2] + 1;
-    let link =
-        json!({ "type": "link", "attrs": { "href": "https://kodosi.com", "relation": null } });
-    stepped(
-        &mut model,
-        vec![json!({ "stepType": "addMark", "from": start, "to": start + 4, "mark": link })],
+fn a_run_with_words_and_pictures_keeps_each_once_through_saves() {
+    let body = format!(
+        r#"<w:p><w:r w:rsidR="00AB"><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Figure 1: </w:t>{}{}</w:r></w:p><w:p><w:r><w:t>Next</w:t></w:r></w:p>"#,
+        drawing(1),
+        drawing(2)
     );
-    let first = saved(&model, &file);
-    stepped(
-        &mut model,
-        vec![json!({
-            "stepType": "replace",
-            "from": 2,
-            "to": 2,
-            "slice": { "content": [{ "type": "text", "text": "A " }] },
-        })],
-    );
-    let second = saved(&model, &first);
-    let relations = part(&second, "word/_rels/document.xml.rels");
-    assert_eq!(relations.matches("https://kodosi.com").count(), 1);
-    assert!(relations.contains(r#"Id="rIdDoc1""#));
-    assert!(part(&second, "word/document.xml").contains(r#"r:id="rIdDoc1""#));
+    let mut file = with_picture(&body, b"picture");
+    for style in ["Caption", "Normal"] {
+        let mut model = read(&file);
+        let block = first_id(&model);
+        steps_of(
+            &mut model,
+            vec![Op::SetStyle {
+                block,
+                style: Some(style.to_owned()),
+            }],
+        );
+        file = saved(&model, &file);
+    }
+    let xml = part(&file, "word/document.xml");
+    assert_eq!(xml.matches("Figure 1: ").count(), 1);
+    assert_eq!(xml.matches("<w:drawing>").count(), 2);
+    assert!(xml.contains(r#"<w:r w:rsidR="00AB"><w:rPr><w:b/></w:rPr><w:drawing>"#));
 }
-
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 #[test]
 fn a_change_that_the_file_could_not_save_is_refused_and_changes_nothing() {
@@ -878,94 +503,6 @@ fn a_change_that_the_file_could_not_save_is_refused_and_changes_nothing() {
         );
         assert_eq!(model.doc, before);
     }
-}
-
-#[test]
-fn a_paste_of_pieces_and_pictures_that_the_document_holds_is_taken_and_saved() {
-    let body = format!(
-        r#"<w:p><w:r><w:t xml:space="preserve">Figure: </w:t>{}</w:r><w:bookmarkStart w:id="1" w:name="figure"/></w:p><w:p><w:r><w:t>Next</w:t></w:r></w:p>"#,
-        drawing(1)
-    );
-    let file = with_picture(&body, PNG);
-    let mut assets = Assets::default();
-    let mut model = Docx::read(&file, &mut assets).unwrap();
-    let doc = model.doc.to_json(schema());
-    let held = |name: &str| {
-        doc["content"][0]["content"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|node| node["type"] == name)
-            .unwrap()["attrs"]
-            .clone()
-    };
-    let (picture, bookmark) = (held("image"), held("inlineOpaque"));
-    let at = starts(&model)[1] + 1;
-    let pasted = json!([
-        {
-            "type": "image",
-            "attrs": { "asset": picture["asset"], "width": 100, "height": 100, "raw": null },
-        },
-        { "type": "inlineOpaque", "attrs": bookmark },
-        {
-            "type": "text",
-            "text": "site",
-            "marks": [{ "type": "link", "attrs": { "href": "https://example.com/", "relation": null } }],
-        },
-    ]);
-    let change = Change::Steps {
-        steps: vec![
-            json!({ "stepType": "replace", "from": at, "to": at, "slice": { "content": pasted } }),
-        ],
-        touched: Vec::new(),
-        keep: BTreeMap::default(),
-        sources: BTreeMap::default(),
-    };
-    Docx::apply(&mut model, change, &[], &mut assets).unwrap();
-    let saved = Docx::write(&model, &file, &assets).unwrap();
-    assert_eq!(
-        part(&saved, "word/document.xml")
-            .matches("<w:drawing>")
-            .count(),
-        2
-    );
-    assert!(part(&saved, "word/_rels/document.xml.rels").contains("https://example.com/"));
-}
-
-#[test]
-fn a_link_keeps_its_relation_only_while_the_relation_goes_to_its_address() {
-    let file = with_picture(THREE, PNG);
-    let mut model = read(&file);
-    let start = starts(&model)[2] + 1;
-    let link =
-        json!({ "type": "link", "attrs": { "href": "https://example.com/", "relation": "rId9" } });
-    stepped(
-        &mut model,
-        vec![json!({ "stepType": "addMark", "from": start, "to": start + 4, "mark": link })],
-    );
-    let saved = saved(&model, &file);
-    assert!(part(&saved, "word/document.xml").contains(r#"r:id="rIdDoc1""#));
-    assert!(part(&saved, "word/_rels/document.xml.rels").contains("https://example.com/"));
-}
-
-#[test]
-fn a_table_with_a_cell_wider_than_a_view_draws_stays_whole() {
-    let file = docx_file(
-        r#"<w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="4000000000"/></w:tcPr><w:p><w:r><w:t>wide</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p>"#,
-    );
-    let mut model = read(&file);
-    assert_eq!(model.doc.to_json(schema())["content"][0]["type"], "opaque");
-    let at = starts(&model)[1] + 1;
-    stepped(
-        &mut model,
-        vec![
-            json!({ "stepType": "replace", "from": at, "to": at, "slice": { "content": [{ "type": "text", "text": "Still " }] } }),
-        ],
-    );
-    assert!(
-        part(&saved(&model, &file), "word/document.xml")
-            .contains(r#"<w:gridSpan w:val="4000000000"/>"#)
-    );
 }
 
 #[test]

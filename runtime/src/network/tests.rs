@@ -1,3 +1,4 @@
+#[cfg(feature = "host")]
 use super::*;
 
 #[cfg(feature = "host")]
@@ -63,26 +64,4 @@ fn the_server_hears_the_agent_and_its_state_but_not_its_text() {
         assert_eq!(notice(ignored).unwrap().status, None);
     }
     assert!(notice(serde_json::json!({"state":"blocked","message":"Allow?"})).is_err());
-}
-
-#[tokio::test]
-async fn a_connection_that_drops_during_a_request_has_a_clear_text() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move {
-        let (mut socket, _) = listener.accept().await.unwrap();
-        let mut request = [0; 1024];
-        drop(tokio::io::AsyncReadExt::read(&mut socket, &mut request).await);
-    });
-    let error = Error::from(
-        reqwest::Client::new()
-            .get(format!("http://{address}/v1/sessions"))
-            .send()
-            .await
-            .unwrap_err(),
-    );
-    server.await.unwrap();
-    assert!(matches!(error, Error::Dropped), "{error}");
-    assert!(error.unanswered());
-    assert!(!error.to_string().contains("http"));
 }

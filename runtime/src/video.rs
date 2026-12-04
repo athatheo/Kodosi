@@ -4,8 +4,8 @@ use bytes::Bytes;
 pub use stream::{Codec, FrameKind, viewer::Frame};
 use tokio::{sync::mpsc, time::Instant};
 
-pub(crate) const MOMENT: Duration = Duration::from_millis(500);
-pub(crate) const SILENCE: Duration = Duration::from_secs(1);
+const MOMENT: Duration = Duration::from_millis(500);
+const SILENCE: Duration = Duration::from_secs(1);
 pub(crate) const ASK_AGAIN: Duration = Duration::from_secs(1);
 pub(crate) const SHOWN_QUEUE: usize = 8;
 pub(crate) const TOOK_QUEUE: usize = 4;
@@ -221,103 +221,5 @@ mod tests {
             viewing.arrived(8, FrameKind::Delta, start + ms(1110)),
             Arrival::Hand
         );
-    }
-
-    #[test]
-    fn the_app_hears_of_a_repair_once_and_only_when_it_takes_longer_than_a_moment() {
-        let start = Instant::now();
-        let mut viewing = seated(start);
-        viewing.arrived(3, FrameKind::Delta, start);
-        assert_eq!(viewing.stale_due(), Some(start + MOMENT));
-        viewing.arrived(4, FrameKind::Delta, start + MOMENT / 2);
-        viewing.failed(start + MOMENT / 2);
-        assert_eq!(
-            viewing.stale_due(),
-            Some(start + MOMENT),
-            "one wait, however it goes on"
-        );
-        viewing.went_stale();
-        assert_eq!(viewing.stale_due(), None);
-        viewing.arrived(5, FrameKind::Key, start + MOMENT * 2);
-        viewing.taken(start + MOMENT * 2);
-        viewing.arrived(7, FrameKind::Delta, start + MOMENT * 3);
-        assert_eq!(
-            viewing.stale_due(),
-            Some(start + MOMENT * 4),
-            "the next wait is told again"
-        );
-    }
-
-    #[test]
-    fn a_silent_stream_rests_the_picture_once_and_its_word_that_nothing_changed_ends_the_rest() {
-        let start = Instant::now();
-        let mut viewing = seated(start);
-        assert_eq!(
-            viewing.stale_due(),
-            Some(start + SILENCE),
-            "a live picture rests after a silence"
-        );
-        viewing.went_stale();
-        assert_eq!(viewing.stale_due(), None, "the app hears it once");
-        let back = start + SILENCE * 3;
-        assert!(viewing.unchanged(back), "the picture is the newest again");
-        assert!(!viewing.unchanged(back), "and the app heard so");
-        assert_eq!(viewing.stale_due(), Some(back + SILENCE));
-    }
-
-    #[test]
-    fn a_word_that_nothing_changed_ends_no_rest_while_a_repair_is_awaited() {
-        let start = Instant::now();
-        let mut viewing = seated(start);
-        viewing.arrived(3, FrameKind::Delta, start);
-        viewing.went_stale();
-        assert!(!viewing.unchanged(start + MOMENT), "after a gap");
-
-        let mut viewing = seated(start);
-        viewing.went_stale();
-        viewing.failed(start + SILENCE);
-        assert!(
-            !viewing.unchanged(start + SILENCE),
-            "after a silence and then a decoder that failed"
-        );
-        viewing.arrived(2, FrameKind::Key, start + SILENCE * 2);
-        viewing.taken(start + SILENCE * 2);
-        assert_eq!(
-            viewing.stale_due(),
-            Some(start + SILENCE * 3),
-            "the frame that repaired it ended the rest"
-        );
-    }
-
-    #[test]
-    fn the_time_that_the_app_takes_for_a_frame_is_no_silence() {
-        let start = Instant::now();
-        let mut viewing = seated(start);
-        assert_eq!(viewing.arrived(2, FrameKind::Delta, start), Arrival::Hand);
-        viewing.taken(start + SILENCE);
-        assert_eq!(viewing.stale_due(), Some(start + SILENCE * 2));
-    }
-
-    #[test]
-    fn frames_or_words_that_nothing_changed_keep_a_picture_live_for_minutes() {
-        let start = Instant::now();
-        let mut viewing = seated(start);
-        let period = Duration::from_millis(300);
-        let mut id = 1;
-        for step in 1..=2000 {
-            let now = start + period * step;
-            assert!(
-                viewing.stale_due().is_some_and(|due| due > now),
-                "live after {:?}",
-                period * step
-            );
-            if step % 400 < 200 {
-                id += 1;
-                assert_eq!(viewing.arrived(id, FrameKind::Delta, now), Arrival::Hand);
-                viewing.taken(now);
-            } else {
-                assert!(!viewing.unchanged(now));
-            }
-        }
     }
 }

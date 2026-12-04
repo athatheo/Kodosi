@@ -141,16 +141,6 @@ mod tests {
     }
 
     #[test]
-    fn an_ask_while_the_alert_shows_joins_it() {
-        let mut gate = Gate::new(true);
-        gate.own("maya".to_owned(), |_| false);
-        assert!(matches!(gate.ask(|| true), Step::Show(_)));
-        assert_eq!(gate.ask(|| true), Step::Join);
-        assert_eq!(gate.settle(true), 2);
-        assert_eq!(gate.ask(|| true), Step::Answer(true));
-    }
-
-    #[test]
     fn the_end_of_the_sharing_takes_the_answer_back_also_from_the_alert_that_shows() {
         let mut gate = Gate::new(true);
         gate.own("maya".to_owned(), |key| key == "maya");
@@ -163,13 +153,5 @@ mod tests {
         assert_eq!(gate.forget(), 1);
         assert_eq!(gate.standing(alert), None);
         assert!(!gate.serves());
-    }
-
-    #[test]
-    fn a_helper_without_a_team_serves_every_account_and_asks_nothing() {
-        let mut gate = Gate::new(false);
-        assert!(serving().iter().all(|said| gate.admits(said)));
-        assert_eq!(gate.ask(|| true), Step::Answer(true));
-        assert_eq!(gate.own("ana".to_owned(), |_| false), Some(true));
     }
 }

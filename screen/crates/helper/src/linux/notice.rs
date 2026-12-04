@@ -1,11 +1,3 @@
-#![expect(
-    clippy::needless_pass_by_value,
-    clippy::unnecessary_literal_bound,
-    clippy::unused_self,
-    clippy::used_underscore_binding,
-    reason = "the tray calls these methods of its D-Bus interfaces with what they declare"
-)]
-
 use std::{
     collections::HashMap,
     sync::{

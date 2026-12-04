@@ -1,8 +1,3 @@
-#![expect(
-    clippy::future_not_send,
-    reason = "the link's thread runs its own futures, with Windows handles that stay there"
-)]
-
 use std::{sync::Arc, time::Duration};
 
 use bytes::Bytes;

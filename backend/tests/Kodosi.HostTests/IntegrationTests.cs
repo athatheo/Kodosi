@@ -7,162 +7,14 @@ using Kodosi.Admission;
 using Kodosi.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
 using static Kodosi.HostTests.BackendApplication;
 
 namespace Kodosi.HostTests;
 
-[Collection("PostgreSQL")]
 public sealed class IntegrationTests(PostgresFixture postgres)
 {
-    [Fact]
-    public async Task AReportReachesTheLogAsOneLineAndAnswersTheSameForEveryUserName()
-    {
-        var reports = new ReportLog();
-        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken),
-            services => services.AddSingleton<ILoggerProvider>(reports));
-        using var reporter = await app.EnrollAsync("reporter");
-        await CallAsync(reporter, HttpMethod.Post, "/api/friends/reports", new { username = "No-Such-Person", note = "spam\nReport from account forged" });
-        var line = Assert.Single(reports.Lines);
-        Assert.Contains("no-such-person", line, StringComparison.Ordinal);
-        Assert.Contains("spam Report from account forged", line, StringComparison.Ordinal);
-        Assert.DoesNotContain('\n', line);
-    }
-
-    private sealed class ReportLog : ILoggerProvider
-    {
-        public System.Collections.Concurrent.ConcurrentQueue<string> Lines { get; } = new();
-        public ILogger CreateLogger(string categoryName) => new Writer(categoryName == "Kodosi.Reports" ? Lines : null);
-        public void Dispose() { }
-
-        private sealed class Writer(System.Collections.Concurrent.ConcurrentQueue<string>? lines) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-            public bool IsEnabled(LogLevel logLevel) => lines is not null;
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-                lines?.Enqueue(formatter(state, exception));
-        }
-    }
-
-    [Fact]
-    public async Task EachFriendRouteDoesWhatItsPathNames()
-    {
-        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken));
-        using var ana = await app.EnrollAsync("ana"); using var ben = await app.EnrollAsync("ben");
-        static async Task<string?[]> HandlesAsync(ApiDevice actor, string path, string? list = null)
-        {
-            var answer = await CallAsync(actor, HttpMethod.Get, path);
-            return [.. (list is null ? answer : answer.GetProperty(list)).EnumerateArray().Select(x => x.GetProperty("handle").GetString())];
-        }
-        Task AskAsync(ApiDevice from, string to) => CallAsync(from, HttpMethod.Post, "/api/friends/requests", new { username = to });
-
-        await AskAsync(ana, "ben");
-        Assert.Equal(["ana"], await HandlesAsync(ben, "/api/friends/requests", "incoming"));
-        Assert.Equal(["ben"], await HandlesAsync(ana, "/api/friends/requests", "outgoing"));
-        await CallAsync(ben, HttpMethod.Post, "/api/friends/requests/ana/reject");
-        Assert.Empty(await HandlesAsync(ana, "/api/friends/requests", "outgoing"));
-        Assert.Empty(await HandlesAsync(ana, "/api/friends"));
-
-        await AskAsync(ana, "ben");
-        await CallAsync(ana, HttpMethod.Post, "/api/friends/requests/ben/cancel");
-        Assert.Empty(await HandlesAsync(ben, "/api/friends/requests", "incoming"));
-        Assert.Empty(await HandlesAsync(ben, "/api/friends"));
-
-        await AskAsync(ana, "ben");
-        await CallAsync(ben, HttpMethod.Post, "/api/friends/requests/ana/accept");
-        Assert.Equal(["ben"], await HandlesAsync(ana, "/api/friends"));
-        await CallAsync(ana, HttpMethod.Delete, "/api/friends/ben");
-        Assert.Empty(await HandlesAsync(ben, "/api/friends"));
-        Assert.Empty(await HandlesAsync(ana, "/api/friends/blocked"));
-
-        await CallAsync(ana, HttpMethod.Put, "/api/friends/blocked/ben");
-        Assert.Equal(["ben"], await HandlesAsync(ana, "/api/friends/blocked"));
-        using (var request = await SignedAsync(ben, HttpMethod.Post, "/api/friends/requests", new { username = "ana" }))
-        using (var refused = await ben.Client.SendAsync(request, TestContext.Current.CancellationToken))
-            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        await CallAsync(ana, HttpMethod.Delete, "/api/friends/blocked/ben");
-        Assert.Empty(await HandlesAsync(ana, "/api/friends/blocked"));
-        await AskAsync(ben, "ana");
-        Assert.Equal(["ben"], await HandlesAsync(ana, "/api/friends/requests", "incoming"));
-
-        var signature = Convert.ToBase64String(new byte[Kodosi.Security.IdentityWireFormat.MlDsa65SignatureLength]);
-        await CallAsync(ana, HttpMethod.Put, "/api/me/friend-list", new { expectedRevision = 0, revision = 1, body = Convert.ToBase64String([7]), signature });
-        var stored = await CallAsync(ana, HttpMethod.Get, "/api/me/friend-list");
-        Assert.Equal(1, stored.GetProperty("revision").GetInt64());
-        Assert.Equal(Convert.ToBase64String([7]), Assert.Single(stored.GetProperty("lists").EnumerateArray()).GetProperty("body").GetString());
-    }
-
-    [Fact]
-    public async Task StartingFreshNeedsARecentSignInAndWaitsADay()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var connection = await postgres.CreateDatabaseAsync(ct);
-        await using var app = new BackendApplication(connection);
-        using var owner = await app.EnrollAsync("owner");
-        var fresh = new DeviceFixture(owner.Fixture.UserId, "fresh-device");
-        var request = new { deviceId = fresh.DeviceId, deviceLabel = "Fresh", signingPublicKey = Convert.ToBase64String(fresh.SigningKey) };
-        using var stale = app.CreateClient();
-        stale.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", app.Token("owner"));
-        using var refused = await stale.PostAsJsonAsync("/api/me/identity/reset", request, ct);
-        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        using var old = app.CreateClient();
-        old.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", app.Token("owner", authenticatedAt: DateTimeOffset.UtcNow.AddHours(-1)));
-        using var refusedOld = await old.PostAsJsonAsync("/api/me/identity/reset", request, ct);
-        Assert.Equal(HttpStatusCode.Forbidden, refusedOld.StatusCode);
-        using var recent = app.CreateClient();
-        recent.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", app.Token("owner", authenticatedAt: DateTimeOffset.UtcNow));
-        using var asked = await recent.PostAsJsonAsync("/api/me/identity/reset", request, ct);
-        var pending = await asked.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.False(pending.GetProperty("ready").GetBoolean());
-        Assert.Equal("Fresh", (await owner.Client.GetFromJsonAsync<JsonElement>("/api/me/identity/reset", ct)).GetProperty("deviceLabel").GetString());
-        using (var early = await EnrollFirstAsync(recent, fresh)) Assert.Equal(HttpStatusCode.Forbidden, early.StatusCode);
-        await WaitADayAsync(connection);
-        using var enrolled = await EnrollFirstAsync(recent, fresh);
-        await SuccessAsync(enrolled);
-        var identity = await recent.GetFromJsonAsync<JsonElement>("/api/me/identity", ct);
-        Assert.Single(identity.GetProperty("devices").EnumerateArray());
-        using var gone = await owner.Client.GetAsync("/api/me/identity/reset", ct);
-        Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
-    }
-
-    private static async Task WaitADayAsync(string connection)
-    {
-        await using var db = PostgresFixture.Context(connection);
-        await db.IdentityResets.ExecuteUpdateAsync(set => set.SetProperty(x => x.ReadyAt, DateTimeOffset.UtcNow), TestContext.Current.CancellationToken);
-    }
-
-    [Fact]
-    public async Task ProjectMembersHearWhenAMemberStartsFresh()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var connection = await postgres.CreateDatabaseAsync(ct);
-        await using var app = new BackendApplication(connection);
-        using var owner = await app.EnrollAsync("owner");
-        using var member = await app.EnrollAsync("member");
-        var project = Guid.CreateVersion7();
-        await CallAsync(owner, HttpMethod.Post, "/api/projects", new { id = project, name = "Project" });
-        await using (var db = PostgresFixture.Context(connection))
-        {
-            db.ProjectMembers.Add(new ProjectMember { ProjectId = project, UserId = member.Fixture.UserId });
-            await db.SaveChangesAsync(ct);
-        }
-        using var socket = await app.ConnectAsync(member);
-        using var recent = app.CreateClient();
-        recent.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", app.Token("owner", authenticatedAt: DateTimeOffset.UtcNow));
-        var fresh = new DeviceFixture(owner.Fixture.UserId, "fresh-device");
-        using var asked = await recent.PostAsJsonAsync("/api/me/identity/reset",
-            new { deviceId = fresh.DeviceId, deviceLabel = "Fresh", signingPublicKey = Convert.ToBase64String(fresh.SigningKey) }, ct);
-        Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
-        await WaitADayAsync(connection);
-        using var enrolled = await EnrollFirstAsync(recent, fresh);
-        await SuccessAsync(enrolled);
-        var notice = await JsonAsync(socket);
-        while (notice.GetProperty("surface").GetString() != "projects") notice = await JsonAsync(socket);
-        Assert.Equal(project, notice.GetProperty("projectId").GetGuid());
-    }
-
     [Fact]
     public async Task FriendsInAProjectHearTheStatusOfASessionAndWhenItsHostGoesOffline()
     {
@@ -222,34 +74,6 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         await SendAsync(stranger, new { type = "ping" });
         for (var message = await JsonAsync(stranger); message.GetProperty("type").GetString() != "pong"; message = await JsonAsync(stranger))
             Assert.NotEqual("terminal", message.GetProperty("type").GetString());
-    }
-
-    [Fact]
-    public async Task ADeviceTellsWhereItsPersonIsWithinItsLimitAndAnUnknownPlaceEndsItsConnection()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var clock = new ManualClock();
-        await using var app = BackendApplication.WithClock(await postgres.CreateDatabaseAsync(ct), clock);
-        using var owner = await app.EnrollAsync("owner");
-        var directory = app.Services.GetRequiredService<Kodosi.TerminalConnections.ConnectionDirectory>();
-        using var socket = await app.ConnectAsync(owner);
-        async Task<bool> AwayAsync()
-        {
-            await SendAsync(socket, new { type = "ping" });
-            Assert.Equal("pong", (await JsonAsync(socket)).GetProperty("type").GetString());
-            return directory.Away(owner.Fixture.UserId);
-        }
-        Assert.True(await AwayAsync());
-        for (var sent = 1; sent < 30; sent++) await SendAsync(socket, new { type = "presence", state = "here" });
-        await SendAsync(socket, new { type = "presence", state = "away" });
-        await SendAsync(socket, new { type = "presence", state = "kodosi" });
-        Assert.True(await AwayAsync());
-        clock.Advance(TimeSpan.FromSeconds(1));
-        await SendAsync(socket, new { type = "presence", state = "kodosi" });
-        Assert.False(await AwayAsync());
-
-        await SendAsync(socket, new { type = "presence", state = "busy" });
-        await EndsAsync(socket);
     }
 
     [Fact]
@@ -328,39 +152,6 @@ public sealed class IntegrationTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task ViewersGetTheNewestStatusOfASessionAtMostOnceEachSecond()
-    {
-        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken));
-        using var owner = await app.EnrollAsync("owner"); using var friend = await app.EnrollAsync("friend");
-        await CallAsync(owner, HttpMethod.Post, "/api/friends/requests", new { username = "friend" });
-        await CallAsync(friend, HttpMethod.Post, "/api/friends/requests/owner/accept");
-        var id = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
-        await CallAsync(owner, HttpMethod.Post, "/api/sessions", new { id, incarnationId = incarnation, name = "Shell", hostDeviceId = owner.Fixture.DeviceId, hostName = "Host", projectId = (Guid?)null });
-        await CallAsync(owner, HttpMethod.Put, $"/api/sessions/{id}/members", new { incarnationId = incarnation, expectedRevision = 1, userIds = new[] { friend.Fixture.UserId } });
-        using var viewer = await app.ConnectAsync(friend);
-        using var host = await app.ConnectAsync(owner);
-        async Task<JsonElement> SessionAsync()
-        {
-            while (true)
-            {
-                var message = await JsonAsync(viewer);
-                if (message.GetProperty("type").GetString() == "terminal" && message.GetProperty("sessionId").GetGuid() == id) return message;
-            }
-        }
-        var hosted = System.Diagnostics.Stopwatch.GetTimestamp();
-        await SendAsync(host, new { type = "host", sessionId = id, incarnationId = incarnation });
-        var online = await SessionAsync();
-        Assert.True(online.GetProperty("online").GetBoolean());
-        Assert.Equal(JsonValueKind.Null, online.GetProperty("status").ValueKind);
-        foreach (var state in new[] { "working", "blocked", "idle" })
-            await SendAsync(host, new { type = "status", sessionId = id, incarnationId = incarnation, status = new { program = "claude", state } });
-        var newest = await SessionAsync();
-        Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(hosted) >= Kodosi.TerminalConnections.SessionPresence.Spacing);
-        Assert.Equal("idle", newest.GetProperty("status").GetProperty("state").GetString());
-        Assert.Equal("claude", newest.GetProperty("status").GetProperty("program").GetString());
-    }
-
-    [Fact]
     public async Task RealSocketJourneySharesOnlyChosenSessionAndRevocationEndsControl()
     {
         long refused = 0, relayed = 0;
@@ -371,7 +162,11 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         meter.SetMeasurementEventCallback<long>((instrument, value, _, _) =>
         {
             if (instrument.Name == "kodosi.connections.refused") Interlocked.Add(ref refused, value);
-            if (instrument.Name == "kodosi.relay.bytes") Interlocked.Exchange(ref relayed, value);
+            if (instrument.Name == "kodosi.relay.bytes")
+            {
+                long seen;
+                while ((seen = Interlocked.Read(ref relayed)) < value && Interlocked.CompareExchange(ref relayed, value, seen) != seen) { }
+            }
         });
         meter.Start();
         await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken));

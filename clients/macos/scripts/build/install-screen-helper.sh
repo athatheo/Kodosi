@@ -22,6 +22,9 @@ app=$(python3 "$repository/screen/build/build-helper.py" \
 if [[ ${CODE_SIGNING_ALLOWED:-YES} != YES || -z ${EXPANDED_CODE_SIGN_IDENTITY:-} ]]; then
     exit 0
 fi
+if [[ $1 == Debug ]] && /usr/bin/codesign --verify --quiet "$app" 2>/dev/null; then
+    exit 0
+fi
 timestamp=--timestamp=none
 if [[ $1 != Debug ]]; then
     timestamp=--timestamp

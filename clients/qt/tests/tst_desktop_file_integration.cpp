@@ -34,5 +34,5 @@ private slots:
         QCOMPARE(opened.last(), QUrl(QStringLiteral("http://127.0.0.1:18080/realms/kodosi/auth")));
     }
 };
-QTEST_MAIN(DesktopFilesTest)
+QTEST_GUILESS_MAIN(DesktopFilesTest)
 #include "tst_desktop_file_integration.moc"

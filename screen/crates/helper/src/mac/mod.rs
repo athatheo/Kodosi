@@ -1,8 +1,3 @@
-#![expect(
-    clippy::future_not_send,
-    reason = "the link's thread runs its own futures, with Objective-C objects that stay there"
-)]
-
 mod alert;
 mod answers;
 mod app;

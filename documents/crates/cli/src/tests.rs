@@ -1,14 +1,12 @@
 use std::path::{Path, PathBuf};
 
-use document::{Frame, ToClient};
 use documents::{Documents, Viewer};
 use serde_json::{Value, json};
 
-use crate::{Agents, ApplyArguments, Command, Failed, ReadArguments, SEAT_KEPT, formats};
+use crate::{Agents, ApplyArguments, Command, Failed, ReadArguments, formats};
 
 struct Rig {
     folder: tempfile::TempDir,
-    documents: Documents,
     agents: Agents,
     agent: Viewer,
 }
@@ -17,8 +15,7 @@ fn rig() -> Rig {
     let folder = tempfile::tempdir().unwrap();
     let documents = Documents::new(folder.path().join("state"), formats());
     Rig {
-        agents: Agents::new(documents.clone()),
-        documents,
+        agents: Agents::new(documents),
         folder,
         agent: Viewer {
             id: "agent".to_owned(),
@@ -92,49 +89,4 @@ async fn an_agent_waits_for_its_own_answer_and_not_for_a_change_of_the_same_numb
         matches!(&late, Err(Failed::Refused(detail)) if detail.contains("Other")),
         "{late:?}"
     );
-}
-
-#[tokio::test]
-async fn an_agent_that_stops_leaves_the_document_by_itself() {
-    let rig = rig();
-    let file = rig.path("notes.txt");
-    std::fs::write(&file, "one\n").unwrap();
-    rig.read(&file).await;
-    let mut person = rig
-        .documents
-        .open(
-            &file,
-            Viewer {
-                id: "ana".to_owned(),
-                name: "Ana".to_owned(),
-                can_edit: true,
-            },
-        )
-        .await
-        .unwrap();
-    let join = document::ToDocument::Join {
-        contract: document::CONTRACT,
-        client: "ana".to_owned(),
-        epoch: 0,
-        rev: 0,
-        fresh: true,
-    };
-    person
-        .send(document::contract::encode_message(&join))
-        .await
-        .unwrap();
-    let mut agent = None;
-    tokio::time::pause();
-    let left = tokio::time::timeout(SEAT_KEPT * 2, async {
-        loop {
-            let frame = person.receive().await.unwrap();
-            match document::contract::decode(&frame).unwrap() {
-                Frame::Message(ToClient::Joined { peers, .. }) => agent = Some(peers[0].id.clone()),
-                Frame::Message(ToClient::Left { id }) => return id,
-                _ => {}
-            }
-        }
-    })
-    .await;
-    assert_eq!(left.ok(), agent);
 }

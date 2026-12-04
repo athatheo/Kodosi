@@ -104,10 +104,6 @@ pub(super) fn reset_signals() {
 pub(super) struct Group(u32);
 
 impl Group {
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "the Windows form makes a job, and both forms share one signature"
-    )]
     pub(super) const fn of(pid: u32) -> std::io::Result<Self> {
         Ok(Self(pid))
     }

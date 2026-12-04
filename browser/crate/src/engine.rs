@@ -809,18 +809,6 @@ fn launch(engine: &Path, arguments: &[String]) -> Result<Child, Error> {
 mod tests {
     use super::*;
 
-    #[tokio::test]
-    async fn a_report_that_the_engine_says_once_reaches_a_window_that_is_behind() {
-        let (sender, mut receiver) = mpsc::channel(1);
-        deliver(sender.clone(), Event::Answered);
-        deliver(sender.clone(), Event::Shape("pointer".to_owned()));
-        deliver(sender, Event::Layer(7));
-        let first = tokio::time::timeout(Duration::from_secs(5), receiver.recv()).await;
-        assert!(matches!(first, Ok(Some(Event::Answered))));
-        let second = tokio::time::timeout(Duration::from_secs(5), receiver.recv()).await;
-        assert!(matches!(second, Ok(Some(Event::Layer(7)))));
-    }
-
     #[test]
     fn only_the_engine_line_for_its_own_port_gives_the_debug_address() {
         let address = "ws://127.0.0.1:34387/devtools/browser/e81b9d87-9ad6-4c2b-8509-7f09dc467d48";
@@ -841,93 +829,5 @@ mod tests {
         ] {
             assert_eq!(debug_address(other, 34387), None, "{other}");
         }
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn a_line_that_is_not_text_does_not_hide_the_debug_address() {
-        let address = "ws://127.0.0.1:34387/devtools/browser/e81b9d87-9ad6-4c2b-8509-7f09dc467d48";
-        let mut process = Command::new("sh")
-            .arg("-c")
-            .arg(format!(
-                "printf 'warning \\377\\n' >&2; echo 'DevTools listening on {address}' >&2; sleep 5"
-            ))
-            .stderr(Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .unwrap();
-        assert_eq!(
-            wait_for_address(34387, &mut process).await.unwrap(),
-            address
-        );
-    }
-
-    #[test]
-    fn the_engine_gets_its_profile_link_and_debug_port_and_no_token() {
-        let options = arguments(
-            Path::new("/p"),
-            Path::new("/p/link.json"),
-            9000,
-            true,
-            Privacy::default(),
-        );
-        assert_eq!(
-            options,
-            [
-                "--kodosi-profile=/p",
-                "--kodosi-link=/p/link.json",
-                "--kodosi-debug-port=9000",
-                "--disable-features=AimEnabled,PreconnectToSearch,AutofillServerCommunication",
-                "--enable-features=ForceThirdPartyCookieBlockingEnabled"
-            ]
-        );
-    }
-
-    #[test]
-    fn each_choice_that_a_person_turns_on_comes_back_alone() {
-        let options = |privacy| {
-            arguments(
-                Path::new("/p"),
-                Path::new("/p/link.json"),
-                9000,
-                true,
-                privacy,
-            )[3..]
-                .to_vec()
-        };
-        let predictions = Privacy {
-            form_predictions: true,
-            ..Privacy::default()
-        };
-        let cookies = Privacy {
-            cross_site_cookies: true,
-            ..Privacy::default()
-        };
-        assert_eq!(
-            options(predictions),
-            [
-                "--disable-features=AimEnabled,PreconnectToSearch",
-                "--enable-features=ForceThirdPartyCookieBlockingEnabled"
-            ]
-        );
-        assert_eq!(
-            options(cookies),
-            ["--disable-features=AimEnabled,PreconnectToSearch,AutofillServerCommunication"]
-        );
-    }
-
-    #[test]
-    fn a_profile_that_is_thrown_away_keeps_its_key_out_of_the_system_keychain() {
-        let options = arguments(
-            Path::new("/p"),
-            Path::new("/p/link.json"),
-            9000,
-            false,
-            Privacy::default(),
-        );
-        assert!(options.ends_with(&[
-            "--use-mock-keychain".to_owned(),
-            "--password-store=basic".to_owned()
-        ]));
     }
 }

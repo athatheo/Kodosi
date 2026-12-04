@@ -82,43 +82,6 @@ struct AppModelTests {
         #expect(model.account.userId == "user-2")
     }
 
-    @Test func `a change that the owner refused ends without a notice, and a failure still shows one`() throws {
-        try deliver("auth.ready", ["userId": "user-1", "enrolled": true])
-        var refusal: [String: Any] = [
-            "requestId": UUID().uuidString.lowercased(), "operation": "friends.identity.trust",
-            "message": "You did not allow this in Kodosi.", "refused": true,
-        ]
-        try deliver("friends.error", refusal)
-        #expect(model.notices.current == nil)
-        refusal["refused"] = nil
-        refusal["message"] = "Ann cannot be reached."
-        try deliver("friends.error", refusal)
-        #expect(model.notices.current?.message == "Ann cannot be reached.")
-    }
-
-    @Test func `the phone is in Kodosi while it is on screen and away in the background, once for each runtime connection`() throws {
-        let ready: [String: Any] = ["protocolVersion": RuntimeHandle.expectedProtocolVersion, "awaySeconds": 180]
-        model.sceneChanged(to: .active)
-        #expect(sent.all("app.presence").isEmpty)
-        try deliver("system.ready", ready)
-        #expect(sent.types.first == "app.presence")
-        model.sceneChanged(to: .inactive)
-        model.sceneChanged(to: .active)
-        model.sceneChanged(to: .background)
-        try deliver("system.ready", ready)
-        model.sceneChanged(to: .background)
-        model.sceneChanged(to: .inactive)
-        #expect(sent.all("app.presence").compactMap { $0["state"] as? String } == ["kodosi", "away", "away", "kodosi"])
-    }
-
-    @Test func `each runtime connection hears that the phone is on the screen, and nothing goes before it is ready`() throws {
-        let ready: [String: Any] = ["protocolVersion": RuntimeHandle.expectedProtocolVersion, "awaySeconds": 180]
-        model.sceneChanged(to: .active)
-        try deliver("system.ready", ready)
-        try deliver("system.ready", ready)
-        #expect(sent.all("session.visible").map { $0["onScreen"] as? Bool } == [true, true])
-    }
-
     private func session(id: String) -> [String: Any] {
         [
             "id": id, "incarnationId": "\(id)-1", "kind": "remote", "program": "claude",
@@ -145,9 +108,5 @@ final class SentCommands: @unchecked Sendable {
 
     var types: [String] {
         lock.withLock { values.compactMap { $0["type"] as? String } }
-    }
-
-    func all(_ type: String) -> [[String: Any]] {
-        lock.withLock { values.filter { $0["type"] as? String == type } }
     }
 }

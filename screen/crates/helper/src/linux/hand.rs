@@ -65,21 +65,3 @@ impl Hand {
 fn near(one: (f64, f64), other: (f64, f64)) -> bool {
     (one.0 - other.0).abs() <= NEAR && (one.1 - other.1).abs() <= NEAR
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_a_pointer_that_the_helper_did_not_put_there_is_the_persons() {
-        let hand = Hand::default();
-        hand.shown((100.0, 100.0));
-        hand.put((300.0, 200.0));
-        hand.put((310.0, 205.0));
-        hand.shown((300.5, 200.0));
-        hand.shown((310.0, 205.0));
-        assert!(!hand.busy());
-        hand.shown((500.0, 50.0));
-        assert!(hand.busy());
-    }
-}

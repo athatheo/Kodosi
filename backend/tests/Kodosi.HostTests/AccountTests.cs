@@ -10,7 +10,6 @@ using Xunit;
 
 namespace Kodosi.HostTests;
 
-[Collection("PostgreSQL")]
 public sealed class AccountTests(PostgresFixture postgres)
 {
     private const string Issuer = "https://accounts.test.invalid/";

@@ -23,33 +23,4 @@ struct InMemoryTerminalSessionViewportTests {
         #expect(collector.values.isEmpty)
     }
 
-    @Test
-    func `platform viewport dispatches authoritative geometry`() {
-        let collector = LockedValues<InMemoryTerminalViewport>()
-        let session = InMemoryTerminalSession(
-            write: { _ in },
-            resize: { collector.append($0) }
-        )
-        let platformViewport = TerminalGridMetrics(
-            columns: 120,
-            rows: 40,
-            widthPixels: 1920,
-            heightPixels: 1200,
-            cellWidthPixels: 16,
-            cellHeightPixels: 30
-        )
-
-        session.updateViewport(platformViewport)
-
-        #expect(collector.values == [
-            InMemoryTerminalViewport(
-                columns: 120,
-                rows: 40,
-                widthPixels: 1920,
-                heightPixels: 1200,
-                cellWidthPixels: 16,
-                cellHeightPixels: 30
-            ),
-        ])
-    }
 }

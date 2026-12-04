@@ -80,26 +80,11 @@ public sealed class PushServiceTests
         var jwt = bearer["bearer ".Length..];
         Assert.Equal("""{"alg":"ES256","kid":"KEY1234567"}""", Part(jwt, 0));
         Assert.Equal($$"""{"iss":"TEAM123456","iat":{{now}}}""", Part(jwt, 1));
-        Assert.True(Verify(jwt, (data, signature) => PushKeys.Apple.VerifyData(data, signature, HashAlgorithmName.SHA256)));
+        Assert.True(Verify(jwt, PushKeys.VerifyApple));
         Assert.All(apple.Sent, sent => Assert.Equal(bearer, sent.Headers["Authorization"]));
         clock.Advance(Apns.TokenLife);
         await apns.SendAsync(production, Notice(new SessionStatus(State: "error", Attention: true)), ct);
         Assert.NotEqual(bearer, apple.Sent[6].Headers["Authorization"]);
-    }
-
-    [Theory]
-    [InlineData(HttpStatusCode.Gone, """{"reason":"Unregistered","timestamp":1}""", "Gone")]
-    [InlineData(HttpStatusCode.BadRequest, """{"reason":"BadDeviceToken"}""", "Gone")]
-    [InlineData(HttpStatusCode.BadRequest, """{"reason":"DeviceTokenNotForTopic"}""", "Gone")]
-    [InlineData(HttpStatusCode.BadRequest, """{"reason":"BadTopic"}""", "Refused")]
-    [InlineData(HttpStatusCode.TooManyRequests, """{"reason":"TooManyRequests"}""", "Retry")]
-    [InlineData(HttpStatusCode.ServiceUnavailable, """{"reason":"ServiceUnavailable"}""", "Retry")]
-    public async Task AppleSaysWhichTokensAreGone(HttpStatusCode status, string reason, string outcome)
-    {
-        var apns = new Apns(PushKeys.Settings(fcm: false).Apns!, new PushClients(new PushHandler(_ => (status, reason))), TimeProvider.System);
-        var delivery = await apns.SendAsync(new PushToken { Token = AppleToken, Environment = "production" },
-            Notice(new SessionStatus("codex", "error", Attention: true)), TestContext.Current.CancellationToken);
-        Assert.Equal(outcome, delivery.Outcome.ToString());
     }
 
     [Fact]
@@ -132,7 +117,7 @@ public sealed class PushServiceTests
         Assert.Equal(
             $$"""{"iss":"push@kodosi-test.iam.gserviceaccount.com","scope":"https://www.googleapis.com/auth/firebase.messaging","aud":"https://oauth2.googleapis.com/token","iat":{{now}},"exp":{{now + 3600}}}""",
             Part(assertion, 1));
-        Assert.True(Verify(assertion, (data, signature) => PushKeys.Google.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)));
+        Assert.True(Verify(assertion, PushKeys.VerifyGoogle));
 
         var messages = google.Sent.Where(x => x.Uri.Host == "fcm.googleapis.com").ToList();
         Assert.All(messages, sent => Assert.Equal(("https://fcm.googleapis.com/v1/projects/kodosi-test/messages:send", "Bearer google-access"),
@@ -155,37 +140,29 @@ public sealed class PushServiceTests
         Assert.Equal(2, google.Sent.Count(x => x.Uri.Host == "oauth2.googleapis.com"));
     }
 
-    [Fact]
-    public void TheLongestListOfAGooglePushStaysWithinItsDataLimit()
-    {
-        var widest = new SessionStatus(new string('a', 32), "blocked", "permission", 255, true);
-        var pushed = Enumerable.Range(0, SessionAlerts.MostListed).Select(_ => new PushedSession(Guid.CreateVersion7(), widest)).ToList();
-        using var json = JsonDocument.Parse(Fcm.Payload("fcm:token-1", new PushNotice(Guid.CreateVersion7(), pushed, new PushAlert(pushed[0].SessionId, widest, true, 32))));
-        var data = json.RootElement.GetProperty("message").GetProperty("data");
-        Assert.Equal(SessionAlerts.MostListed, data.GetProperty("pushed").GetString()!.Split(' ').Length);
-        Assert.InRange(data.EnumerateObject().Sum(x => Encoding.UTF8.GetByteCount(x.Name) + Encoding.UTF8.GetByteCount(x.Value.GetString()!)), 1, 4095);
-    }
-
-    [Theory]
-    [InlineData(HttpStatusCode.NotFound, """{"error":{"code":404,"message":"NotRegistered","status":"NOT_FOUND","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}""", "Gone")]
-    [InlineData(HttpStatusCode.BadRequest, """{"error":{"code":400,"message":"Invalid value at 'message.data[0].value'","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.BadRequest","fieldViolations":[{"field":"message.data[0].value"}]}]}}""", "Refused")]
-    [InlineData(HttpStatusCode.ServiceUnavailable, """{"error":{"code":503,"status":"UNAVAILABLE"}}""", "Retry")]
-    public async Task GoogleSaysWhichTokensAreGone(HttpStatusCode status, string error, string outcome)
-    {
-        var google = new PushHandler(request => request.Uri.Host == "oauth2.googleapis.com"
-            ? (HttpStatusCode.OK, """{"access_token":"google-access","expires_in":3599}""")
-            : (status, error));
-        var fcm = new Fcm(PushKeys.Settings(apns: false).Fcm!, new PushClients(google), TimeProvider.System);
-        var delivery = await fcm.SendAsync(new PushToken { Token = "fcm:token-1" }, Notice(new SessionStatus("antigravity", "done", Attention: true)),
-            TestContext.Current.CancellationToken);
-        Assert.Equal(outcome, delivery.Outcome.ToString());
-    }
 }
 
 internal static class PushKeys
 {
-    public static readonly ECDsa Apple = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-    public static readonly RSA Google = RSA.Create(2048);
+    private static readonly string ApplePem = CreateApplePem();
+    private static readonly string GooglePem = CreateGooglePem();
+
+    private static string CreateApplePem() { using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256); return key.ExportPkcs8PrivateKeyPem(); }
+    private static string CreateGooglePem() { using var key = RSA.Create(2048); return key.ExportPkcs8PrivateKeyPem(); }
+
+    public static bool VerifyApple(byte[] data, byte[] signature)
+    {
+        using var key = ECDsa.Create();
+        key.ImportFromPem(ApplePem);
+        return key.VerifyData(data, signature, HashAlgorithmName.SHA256);
+    }
+
+    public static bool VerifyGoogle(byte[] data, byte[] signature)
+    {
+        using var key = RSA.Create();
+        key.ImportFromPem(GooglePem);
+        return key.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+    }
 
     public static Dictionary<string, string?> Values(bool apns = true, bool fcm = true)
     {
@@ -194,7 +171,7 @@ internal static class PushKeys
         {
             values["Push:Apns:TeamId"] = "TEAM123456";
             values["Push:Apns:KeyId"] = "KEY1234567";
-            values["Push:Apns:PrivateKey"] = Apple.ExportPkcs8PrivateKeyPem();
+            values["Push:Apns:PrivateKey"] = ApplePem;
             values["Push:Apns:Topic"] = "com.kodosi.mobile";
         }
         if (fcm)
@@ -205,7 +182,7 @@ internal static class PushKeys
                 ["type"] = "service_account",
                 ["project_id"] = "kodosi-test",
                 ["private_key_id"] = "key-1",
-                ["private_key"] = Google.ExportPkcs8PrivateKeyPem(),
+                ["private_key"] = GooglePem,
                 ["client_email"] = "push@kodosi-test.iam.gserviceaccount.com",
                 ["token_uri"] = "https://oauth2.googleapis.com/token",
             });

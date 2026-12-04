@@ -1,4 +1,5 @@
 import AppKit
+import Foundation
 import KodosiKit
 import SwiftUI
 
@@ -12,4 +13,13 @@ if cliStatus != KODOSI_CLI_NOT_INVOKED {
     exit(cliStatus)
 }
 
-KodosiDesktopApp.main()
+if ProcessInfo.processInfo.environment[RuntimeStorageBootstrap.xctestEnvironmentKey] != nil {
+    struct XCTestHostApp: App {
+        var body: some Scene {
+            Settings { EmptyView() }
+        }
+    }
+    XCTestHostApp.main()
+} else {
+    KodosiDesktopApp.main()
+}

@@ -115,10 +115,6 @@ fn bands() -> Vec<(usize, Vec<f32>)> {
         .map(|band| {
             let (low, middle, high) = (edges[band], edges[band + 1], edges[band + 2]);
             let area = 2.0 / (high - low);
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "a weight is between 0 and 1"
-            )]
             let weights: Vec<f32> = (0..BINS)
                 .map(|bin| {
                     let hertz = top * bin as f64 / (BINS - 1) as f64;

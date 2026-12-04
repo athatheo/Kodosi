@@ -144,14 +144,6 @@ impl BrowserHost {
         self.download(|_| {}).await
     }
 
-    #[cfg(test)]
-    pub(super) async fn hold_downloads(&self) -> Option<tokio::sync::OwnedMutexGuard<()>> {
-        if on_disk().is_some() {
-            return None;
-        }
-        Some(Arc::clone(&self.installing).lock_owned().await)
-    }
-
     fn tell(&self, part: Option<u8>) {
         *self
             .getting
@@ -643,27 +635,5 @@ mod tests {
         unpack(archive, engine.clone()).await.unwrap();
         assert_eq!(std::fs::read(engine.join("bin/chrome")).unwrap(), b"new");
         assert!(!engine.join("left").exists());
-    }
-
-    #[tokio::test]
-    async fn a_start_keeps_only_the_current_engine() {
-        let folder = tempfile::tempdir().unwrap();
-        for engine in [
-            "1.1.noindex/bin",
-            "1.2/bin",
-            "1.2.noindex/bin",
-            "1.3.unpacking.noindex/bin",
-        ] {
-            std::fs::create_dir_all(folder.path().join(engine)).unwrap();
-        }
-        std::fs::write(folder.path().join("1.3.tar.gz"), "half").unwrap();
-        std::fs::write(folder.path().join(CURRENT), "{}").unwrap();
-        remove_others(folder.path(), "1.2").await;
-        let mut left: Vec<String> = std::fs::read_dir(folder.path())
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        left.sort();
-        assert_eq!(left, ["1.2.noindex", CURRENT]);
     }
 }

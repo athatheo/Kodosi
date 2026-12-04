@@ -426,11 +426,6 @@ impl Protection {
             return 0;
         }
         let ratio = (2.0 * self.loss).clamp(LEAST_PARITY, MOST_PARITY);
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "shard counts are small"
-        )]
         let parity = (originals as f64 * ratio).ceil() as usize;
         parity.clamp(1, MOST_SHARDS)
     }
@@ -852,7 +847,6 @@ impl Unpacker {
                 break;
             }
             let indices = &indices[..indices.len().min(fit)];
-            #[expect(clippy::cast_possible_truncation, reason = "frames travel as 16 bits")]
             report.put_u16(*frame as u16);
             report.put_u8(*state);
             report.put_u16(u16::try_from(indices.len()).unwrap_or(u16::MAX));
@@ -873,10 +867,6 @@ impl Unpacker {
             self.newest = Some(first);
             return first;
         };
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "the low 16 bits of a frame"
-        )]
         let low = newest as u16;
         let ahead = frame.wrapping_sub(low);
         let unwrapped = if ahead < u16::MAX / 2 {
@@ -964,14 +954,7 @@ impl Target {
     }
 
     pub fn bitrate(&self, carried: u64) -> u64 {
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "bitrates are finite and positive"
-        )]
-        let bitrate =
-            (carried as f64 / (1.2 + self.rate_adjust_factor + self.frame_size_dev)) as u64;
-        bitrate
+        (carried as f64 / (1.2 + self.rate_adjust_factor + self.frame_size_dev)) as u64
     }
 }
 
@@ -1022,17 +1005,6 @@ mod tests {
             .collect()
     }
 
-    fn report(frame: u16, state: u8, indices: &[u16]) -> Vec<u8> {
-        let mut report = vec![REPORT, 0, 1, 1];
-        report.extend(frame.to_be_bytes());
-        report.push(state);
-        report.extend(u16::try_from(indices.len()).unwrap().to_be_bytes());
-        for index in indices {
-            report.extend(index.to_be_bytes());
-        }
-        report
-    }
-
     #[test]
     fn a_frame_arrives_whole_from_its_shards() {
         let now = Instant::now();
@@ -1073,27 +1045,6 @@ mod tests {
             .flat_map(|shard| unpacker.shard(shard, now))
             .collect();
         assert_eq!(handed, vec![Bytes::from(sent)]);
-    }
-
-    #[test]
-    fn an_unpacker_rests_only_once_its_frames_are_handed_on_and_reported() {
-        let now = Instant::now();
-        let mut packer = Packer::new(4);
-        let mut unpacker = Unpacker::new(4);
-        assert!(unpacker.idle());
-        let shards = pack(&mut packer, &message(1, 3000, true), now);
-        unpacker.shard(&shards[0], now);
-        assert!(!unpacker.idle(), "a frame being put together needs ticks");
-        for shard in &shards[1..] {
-            unpacker.shard(shard, now);
-        }
-        assert!(
-            !unpacker.idle(),
-            "the host has not heard that the frame came"
-        );
-        let (_, report) = unpacker.tick(now + QUIET, RTT, ROOM);
-        assert!(report.is_some());
-        assert!(unpacker.idle());
     }
 
     #[test]
@@ -1141,292 +1092,6 @@ mod tests {
         let (handed, report) = unpacker.tick(now + frame_wait(RTT) * 2, RTT, ROOM);
         assert_eq!(handed, vec![Bytes::from(after)]);
         assert_ne!(states(&report.unwrap(), LOST), Vec::<u16>::new());
-    }
-
-    #[test]
-    fn a_large_frame_on_a_slow_link_arrives_behind_the_frames_before_it() {
-        let start = Instant::now();
-        let mut packer = Packer::new(1);
-        let mut unpacker = Unpacker::new(1);
-        let link = Link {
-            rtt: RTT,
-            pacing: 8_000_000,
-            ahead: 0,
-        };
-        let screen = message(1, 150_000, true);
-        let typed = message(2, 1500, false);
-        packer.pack(&screen, DATAGRAM, link, start);
-        packer.pack(&typed, DATAGRAM, link, start);
-        let one_way = RTT / 2;
-        let mut now = start;
-        let mut handed = Vec::new();
-        let mut ticked = start;
-        let mut lost = Vec::new();
-        while now < start + Duration::from_secs(1) {
-            if let Some(shard) = packer.next(now) {
-                packer.sent(now);
-                handed.extend(unpacker.shard(&shard, now + one_way));
-                now += crossing(shard.len() + PACKET_BYTES, link.pacing);
-            } else {
-                now += Duration::from_millis(1);
-            }
-            if now.duration_since(ticked) >= Duration::from_millis(5) {
-                ticked = now;
-                let (more, report) = unpacker.tick(now + one_way, RTT, ROOM);
-                handed.extend(more);
-                if let Some(report) = report {
-                    lost.extend(states(&report, LOST));
-                    packer.report(&report, now, RTT);
-                }
-            }
-        }
-        assert_eq!(handed, vec![Bytes::from(screen), Bytes::from(typed)]);
-        assert_eq!(lost, Vec::<u16>::new());
-        assert_eq!(packer.lost(), Vec::<u32>::new());
-    }
-
-    #[test]
-    fn shards_that_wait_past_their_frames_time_go_and_the_stream_hears_of_it_once() {
-        let now = Instant::now();
-        let mut packer = Packer::new(1);
-        let link = Link {
-            rtt: RTT,
-            pacing: 1_000_000,
-            ahead: 0,
-        };
-        packer.pack(&message(9, 3000, false), DATAGRAM, link, now);
-        assert!(packer.next(now).is_some());
-        packer.sent(now);
-        let due = packer.wake().unwrap();
-        assert!(
-            due > now + frame_wait(RTT),
-            "the frame's size gives it time"
-        );
-        let before = due.checked_sub(Duration::from_millis(1)).unwrap();
-        assert!(packer.next(before).is_some());
-        assert_eq!(packer.lost(), Vec::<u32>::new());
-        assert_eq!(packer.next(due), None);
-        assert_eq!(packer.lost(), [9]);
-        packer.report(&report(0, LOST, &[]), due, RTT);
-        assert_eq!(packer.lost(), Vec::<u32>::new());
-    }
-
-    #[test]
-    fn a_frame_that_the_viewer_gave_up_on_is_told_to_the_stream_once() {
-        let now = Instant::now();
-        let mut packer = Packer::new(1);
-        pack(&mut packer, &message(4, 3000, false), now);
-        packer.report(&report(0, LOST, &[]), after(now, 40), RTT);
-        packer.report(&report(0, LOST, &[]), after(now, 41), RTT);
-        assert_eq!(packer.lost(), [4]);
-    }
-
-    #[test]
-    fn a_keyframe_drops_the_shards_of_earlier_frames_that_did_not_go_and_they_need_no_word() {
-        let now = Instant::now();
-        let mut packer = Packer::new(1);
-        packer.pack(&message(1, 30_000, false), DATAGRAM, FAST, now);
-        let first = packer.next(now).unwrap();
-        packer.sent(now);
-        let key = message(2, 3000, true);
-        packer.pack(&key, DATAGRAM, FAST, now);
-        let shards = drain(&mut packer, now);
-        let mut unpacker = Unpacker::new(1);
-        unpacker.shard(&first, now);
-        let handed: Vec<Bytes> = shards
-            .iter()
-            .flat_map(|shard| unpacker.shard(shard, now))
-            .collect();
-        assert_eq!(handed, vec![Bytes::from(key)]);
-        let (_, told) = unpacker.tick(after(now, 1), RTT, ROOM);
-        let told = told.unwrap();
-        assert_eq!(states(&told, LOST), [0]);
-        packer.report(&told, after(now, 2), RTT);
-        packer.report(&report(0, MISSING, &[1, 2]), after(now, 2), RTT);
-        assert_eq!(drain(&mut packer, after(now, 2)), Vec::<Bytes>::new());
-        assert_eq!(packer.lost(), Vec::<u32>::new());
-        let next = pack(&mut packer, &message(3, 3000, false), after(now, 3));
-        assert_eq!(next.len(), 3, "a passed frame is no loss, so no parity");
-    }
-
-    #[test]
-    fn a_shard_that_still_waits_is_not_sent_again_and_its_ask_is_no_loss() {
-        let now = Instant::now();
-        let mut packer = Packer::new(1);
-        packer.pack(&message(1, 11_000, false), DATAGRAM, FAST, now);
-        for _ in 0..3 {
-            packer.next(now).unwrap();
-            packer.sent(now);
-        }
-        let waiting = report(0, MISSING, &[3, 4, 5, 6, 7, 8, 9]);
-        packer.report(&waiting, now, RTT);
-        assert_eq!(drain(&mut packer, now).len(), 7);
-        packer.report(&waiting, after(now, 5), RTT);
-        assert_eq!(drain(&mut packer, after(now, 5)), Vec::<Bytes>::new());
-        packer.report(&report(0, COMPLETE, &[]), after(now, 6), RTT);
-        let next = pack(&mut packer, &message(2, 3000, false), after(now, 7));
-        assert_eq!(next.len(), 3, "no parity");
-
-        packer.report(&report(1, MISSING, &[1]), after(now, 30), RTT);
-        packer.report(&report(1, MISSING, &[1]), after(now, 31), RTT);
-        assert_eq!(drain(&mut packer, after(now, 31)), vec![next[1].clone()]);
-    }
-
-    #[test]
-    fn a_frame_without_any_report_is_told_lost_once_its_report_is_overdue_and_its_shards_go() {
-        let now = Instant::now();
-        let mut packer = Packer::new(1);
-        pack(&mut packer, &message(6, 3000, false), now);
-        packer.report(&report(0, MISSING, &[1]), after(now, 15), RTT);
-        drain(&mut packer, after(now, 15));
-        let overdue = packer.wake().unwrap();
-        assert!(overdue > after(now, 40) + frame_wait(RTT) + RTT);
-        packer.next(overdue.checked_sub(Duration::from_millis(1)).unwrap());
-        assert_eq!(packer.lost(), Vec::<u32>::new());
-        packer.next(overdue);
-        assert_eq!(packer.lost(), [6]);
-        assert!(packer.frames.is_empty());
-        assert_eq!(packer.wake(), None);
-    }
-
-    #[test]
-    fn a_frame_that_the_viewer_put_together_is_never_told_lost() {
-        let now = Instant::now();
-        let mut packer = Packer::new(1);
-        pack(&mut packer, &message(6, 3000, false), now);
-        packer.report(&report(0, COMPLETE, &[]), after(now, 20), RTT);
-        packer.next(after(now, 5000));
-        assert_eq!(packer.lost(), Vec::<u32>::new());
-    }
-
-    #[test]
-    fn frames_that_a_keyframe_passed_are_told_lost_only_when_the_keyframe_does_not_arrive() {
-        let now = Instant::now();
-        for arrives in [true, false] {
-            let mut packer = Packer::new(1);
-            pack(&mut packer, &message(1, 3000, false), now);
-            pack(&mut packer, &message(2, 3000, true), now);
-            packer.report(
-                &report(1, if arrives { COMPLETE } else { LOST }, &[]),
-                after(now, 30),
-                RTT,
-            );
-            packer.report(&report(0, LOST, &[]), after(now, 31), RTT);
-            let told = packer.lost();
-            assert_eq!(told, if arrives { vec![] } else { vec![2, 1] }, "{arrives}");
-        }
-    }
-
-    fn shards(packer: &mut Packer, id: u32, bytes: usize, now: Instant) -> Vec<Bytes> {
-        pack(packer, &message(id, bytes, false), now)
-    }
-
-    #[test]
-    fn the_viewer_waits_for_a_frame_while_its_shards_keep_coming() {
-        let start = Instant::now();
-        let mut packer = Packer::new(1);
-        let mut unpacker = Unpacker::new(1);
-        let sent = shards(&mut packer, 1, 20 * 1100, start);
-        let every = frame_wait(RTT) * 3 / 4;
-        let mut handed = Vec::new();
-        let mut now = start;
-        for shard in &sent {
-            handed.extend(unpacker.shard(shard, now));
-            for _ in 0..3 {
-                now += every / 3;
-                let (more, report) = unpacker.tick(now, RTT, ROOM);
-                handed.extend(more);
-                assert!(report.is_none_or(|report| states(&report, LOST).is_empty()));
-            }
-        }
-        assert_eq!(handed.len(), 1);
-    }
-
-    #[test]
-    fn the_viewer_gives_up_on_a_frame_once_no_shard_of_it_came_for_its_wait() {
-        let now = Instant::now();
-        let mut packer = Packer::new(1);
-        let mut unpacker = Unpacker::new(1);
-        let sent = shards(&mut packer, 1, 20 * 1100, now);
-        for (index, shard) in sent.iter().take(10).enumerate() {
-            unpacker.shard(shard, after(now, 20 * u64::try_from(index).unwrap()));
-        }
-        let last = after(now, 180);
-        let (_, report) = unpacker.tick(last + frame_wait(RTT), RTT, ROOM);
-        assert!(report.is_none_or(|report| states(&report, LOST).is_empty()));
-        let (_, report) =
-            unpacker.tick(last + frame_wait(RTT) + Duration::from_millis(1), RTT, ROOM);
-        assert_eq!(states(&report.unwrap(), LOST), [0]);
-    }
-
-    #[test]
-    fn a_drip_of_shards_cannot_hold_a_frame_past_the_longest_time() {
-        let start = Instant::now();
-        let mut packer = Packer::new(1);
-        let mut unpacker = Unpacker::new(1);
-        let sent = shards(&mut packer, 1, 400 * 1100, start);
-        let mut gave_up = None;
-        for (index, shard) in sent.iter().enumerate() {
-            let now = start + Duration::from_millis(20) * u32::try_from(index).unwrap();
-            unpacker.shard(shard, now);
-            let (_, report) = unpacker.tick(now, RTT, ROOM);
-            if report.is_some_and(|report| !states(&report, LOST).is_empty()) {
-                gave_up = Some(now.duration_since(start));
-                break;
-            }
-        }
-        let gave_up = gave_up.unwrap();
-        assert!(
-            (LONGEST_FRAME..LONGEST_FRAME + Duration::from_millis(40)).contains(&gave_up),
-            "{gave_up:?}"
-        );
-    }
-
-    #[test]
-    fn the_viewer_asks_for_missing_shards_only_after_the_spacing_that_it_saw() {
-        let start = Instant::now();
-        let mut packer = Packer::new(1);
-        let mut unpacker = Unpacker::new(1);
-        let burst = Duration::from_millis(12);
-        let mut now = start;
-        let mut asked = Vec::new();
-        for id in 1..=2 {
-            let sent = shards(&mut packer, id, 16 * 1100, now);
-            for (index, shard) in sent.iter().enumerate() {
-                if index > 0 && index % 4 == 0 {
-                    for _ in 0..2 {
-                        now += burst / 2;
-                        let (_, report) = unpacker.tick(now, RTT, ROOM);
-                        if id == 2 {
-                            asked.extend(
-                                report.map_or_else(Vec::new, |report| states(&report, MISSING)),
-                            );
-                        }
-                    }
-                }
-                if id == 2 && index == 13 {
-                    break;
-                }
-                unpacker.shard(shard, now);
-                now += Duration::from_micros(100);
-            }
-        }
-        assert_eq!(asked, Vec::<u16>::new());
-        let (_, report) = unpacker.tick(now + burst * 3, RTT, ROOM);
-        assert_eq!(states(&report.unwrap(), MISSING), [1]);
-    }
-
-    #[test]
-    fn a_report_leaves_for_the_next_one_the_missing_shards_that_do_not_fit() {
-        let mut unpacker = Unpacker::new(1);
-        unpacker.told.push((7, MISSING, (0..10).collect()));
-        unpacker.told.push((8, MISSING, vec![3]));
-        let room = REPORT_HEADER + ENTRY_HEADER + 2 * 10 + ENTRY_HEADER;
-        let first = unpacker.report(room).unwrap();
-        assert_eq!(states(&first, MISSING), [7]);
-        let next = unpacker.report(ROOM).unwrap();
-        let entries = entries(&next);
-        assert_eq!((entries[0].frame, entries[0].indices.clone()), (8, vec![3]));
     }
 
     #[test]

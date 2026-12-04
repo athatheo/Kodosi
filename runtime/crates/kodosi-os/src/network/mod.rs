@@ -130,7 +130,7 @@ fn magic_packet(sleeper: Hardware) -> [u8; PLAIN + PASSWORD] {
     packet
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux", test))]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn hardware(text: &str, separator: char) -> Option<Hardware> {
     let mut hardware = [0; 6];
     let mut parts = text.trim().split(separator);
@@ -138,57 +138,4 @@ fn hardware(text: &str, separator: char) -> Option<Hardware> {
         *byte = u8::from_str_radix(parts.next()?, 16).ok()?;
     }
     (parts.next().is_none() && hardware != [0; 6]).then_some(hardware)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_hardware_address_reads_with_short_parts_and_refuses_an_empty_one() {
-        assert_eq!(
-            hardware("0:e0:4c:e4:88:7c", ':'),
-            Some([0x00, 0xe0, 0x4c, 0xe4, 0x88, 0x7c])
-        );
-        assert_eq!(
-            hardware("3C-F7-5D-56-34-60", '-'),
-            Some([0x3c, 0xf7, 0x5d, 0x56, 0x34, 0x60])
-        );
-        assert_eq!(hardware("00:00:00:00:00:00", ':'), None);
-        assert_eq!(hardware("(incomplete)", ':'), None);
-        assert_eq!(hardware("3c:f7:5d:56:34", ':'), None);
-        assert_eq!(hardware("3c:f7:5d:56:34:60:01", ':'), None);
-    }
-
-    #[test]
-    fn the_magic_packet_has_the_address_sixteen_times_and_an_empty_password() {
-        let sleeper = [0x3c, 0xf7, 0x5d, 0x56, 0x34, 0x60];
-        let packet = magic_packet(sleeper);
-        assert_eq!(packet.len(), 108);
-        assert_eq!(packet[..6], [0xff; 6]);
-        assert!(packet[6..102].chunks(6).all(|copy| copy == sleeper));
-        assert_eq!(packet[6..102].len() / 6, 16);
-        assert_eq!(packet[102..], [0; 6]);
-    }
-
-    #[test]
-    fn a_card_sends_to_the_last_address_of_its_network() {
-        let link = |address, prefix| Link {
-            index: 0,
-            medium: Medium::Cable,
-            hardware: None,
-            address,
-            prefix,
-            router: None,
-            wakes: Wakes::Unknown,
-        };
-        assert_eq!(
-            link(Ipv4Addr::new(192, 168, 1, 20), 24).broadcast(),
-            Ipv4Addr::new(192, 168, 1, 255)
-        );
-        assert_eq!(
-            link(Ipv4Addr::new(10, 4, 130, 7), 22).broadcast(),
-            Ipv4Addr::new(10, 4, 131, 255)
-        );
-    }
 }

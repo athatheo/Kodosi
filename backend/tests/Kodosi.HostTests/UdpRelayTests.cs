@@ -16,7 +16,6 @@ public sealed class UdpRelayTests : IAsyncDisposable
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan Silence = TimeSpan.FromMilliseconds(300);
-    private static readonly TimeSpan Resend = TimeSpan.FromSeconds(1);
     private readonly CancellationTokenSource stop = new();
     private readonly Socket server = UdpRelay.Open(0);
     private readonly RelayAllocations allocations = new(TimeProvider.System);
@@ -91,30 +90,29 @@ public sealed class UdpRelayTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task AFloodFromOneAddressLeavesBindsAndStunToEveryoneElse()
+    public void SourceLimitAndBindBudgetBoundOneFlooderWithoutBlockingOthers()
     {
-        var allocation = allocations.Open();
-        using var flood = Device(); using var device = Device();
-        var request = new byte[20];
-        request[1] = 0x01;
-        BinaryPrimitives.WriteUInt32BigEndian(request.AsSpan(4), 0x2112A442);
-        for (var sent = 0; sent < 20_000; sent++)
-        {
-            await flood.SendToAsync(new[] { UdpRelay.Bind }, Relay);
-            await flood.SendToAsync(request, Relay);
-        }
-        var bound = await AskAsync(device, () => Bind(allocation, 0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()), Relay);
-        Assert.Equal(UdpRelay.Bound, bound?[0]);
-        using var asker = new Socket(AddressFamily.InterNetworkV6, SocketType.Dgram, ProtocolType.Udp);
-        asker.Bind(new IPEndPoint(IPAddress.IPv6Loopback, 0));
-        var answer = await AskAsync(asker, () => request, new IPEndPoint(IPAddress.IPv6Loopback, Relay.Port));
-        Assert.Equal([0x01, 0x01], answer?[..2]);
+        var clock = new ManualClock();
+        var limit = new SourceLimit(burst: 10, eachSecond: 2, clock);
+        var flood = new IPEndPoint(IPAddress.Loopback, 40001).Serialize();
+        var other = new IPEndPoint(IPAddress.IPv6Loopback, 40002).Serialize();
+        for (var i = 0; i < 10; i++) Assert.True(limit.TryTake(flood));
+        Assert.False(limit.TryTake(flood));
+        Assert.True(limit.TryTake(other));
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(limit.TryTake(flood));
+
+        var allocation = new Allocation(1, clock);
+        for (var i = 0; i < 10; i++) Assert.True(allocation.MayBind());
+        Assert.False(allocation.MayBind());
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(allocation.MayBind());
     }
 
     public async ValueTask DisposeAsync()
     {
         await stop.CancelAsync();
-        await running;
+        try { await running; } catch (OperationCanceledException) { }
         server.Dispose();
         stop.Dispose();
     }
@@ -123,20 +121,6 @@ public sealed class UdpRelayTests : IAsyncDisposable
     {
         await device.SendToAsync(Bind(allocation, slot, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()), Relay);
         Assert.Equal(UdpRelay.Bound, (await ReceiveAsync(device, Wait))?[0]);
-    }
-
-    private static async Task<byte[]?> AskAsync(Socket socket, Func<byte[]> packet, IPEndPoint relay)
-    {
-        var until = DateTimeOffset.UtcNow + Wait;
-        while (DateTimeOffset.UtcNow < until)
-        {
-            await socket.SendToAsync(packet(), relay);
-            if (await ReceiveAsync(socket, Resend) is { } answer)
-            {
-                return answer;
-            }
-        }
-        return null;
     }
 
     private static Socket Device()

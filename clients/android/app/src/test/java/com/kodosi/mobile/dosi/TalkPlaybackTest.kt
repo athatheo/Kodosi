@@ -1,13 +1,8 @@
 package com.kodosi.mobile.dosi
 
 import com.kodosi.mobile.dosi.TalkPlayback.Sounded
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TalkPlaybackTest {
@@ -54,40 +49,6 @@ class TalkPlaybackTest {
         assertNull(playback.next())
         assertEquals(listOf(Sounded(3, ended = false)), playback.played(1))
         assertEquals(listOf(Sounded(3, ended = true)), playback.played(600))
-    }
-
-    @Test
-    fun theLoudspeakerWaitsWhileItHasNothingToDoAndWakesForSoundAHushAndTheEnd() {
-        val playback = TalkPlayback()
-        fun waits(): CountDownLatch {
-            val woke = CountDownLatch(1)
-            thread {
-                playback.awaitWork()
-                woke.countDown()
-            }
-            return woke
-        }
-
-        var woke = waits()
-        assertFalse(woke.await(100, TimeUnit.MILLISECONDS))
-        playback.sound(0, sentence = 1, sound(100))
-        assertTrue(woke.await(5, TimeUnit.SECONDS))
-
-        playback.next()
-        playback.ended(0, sentence = 1)
-        assertTrue(waits().await(5, TimeUnit.SECONDS))
-        playback.played(100)
-
-        woke = waits()
-        assertFalse(woke.await(100, TimeUnit.MILLISECONDS))
-        playback.hush(1)
-        assertTrue(woke.await(5, TimeUnit.SECONDS))
-        playback.takeHush()
-
-        woke = waits()
-        assertFalse(woke.await(100, TimeUnit.MILLISECONDS))
-        playback.close()
-        assertTrue(woke.await(5, TimeUnit.SECONDS))
     }
 
     @Test

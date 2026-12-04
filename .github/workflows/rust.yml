@@ -37,6 +37,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_BUILD_WARNINGS: deny
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -65,5 +68,5 @@ jobs:
         with:
           workspaces: runtime
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just rust-check
+      - run: just ghostty-check rust-dependency-check rust-check
       - run: just rust-viewer-test

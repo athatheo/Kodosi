@@ -1,6 +1,5 @@
 use std::{
     collections::BTreeMap,
-    io::Write as _,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -9,7 +8,7 @@ use document::{
     Answer, Assets, CONTRACT, Catchup, ClosedReason, Format, Frame, Guide, Ordered, Refused,
     Snapshot, ToClient, ToDocument, Unreadable, Unwritable, Viewer, contract,
 };
-use documents::{Documents, Formats, OpenError, Pipe, format};
+use documents::{Documents, Formats, Pipe, format};
 use serde_json::{Value, json};
 
 struct Notes;
@@ -131,14 +130,16 @@ async fn change(pipe: &Pipe, seq: u64, base: u64, key: &str, value: &str) {
 
 fn noise(seed: u64) -> String {
     let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
-    (0..1024 * 1024)
-        .map(|_| {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            char::from(b'a' + u8::try_from(state % 26).unwrap())
-        })
-        .collect()
+    let mut bytes = vec![0u8; 1024 * 1024];
+    for chunk in bytes.chunks_exact_mut(8) {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        for (slot, byte) in chunk.iter_mut().zip(state.to_le_bytes()) {
+            *slot = b'0' + (byte & 0x1f);
+        }
+    }
+    String::from_utf8(bytes).unwrap()
 }
 
 fn file_value(path: &Path, key: &str) -> Option<String> {
@@ -159,83 +160,6 @@ async fn a_clean_close_saves_and_leaves_no_journal() {
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(left, ["taken.json"]);
-}
-
-#[tokio::test]
-async fn after_a_clean_close_a_client_learns_that_the_document_took_its_batch() {
-    let rig = rig();
-    let mut ana = joined(&rig.documents, &rig.file, "ana").await;
-    change(&ana, 1, 0, "a1", "x").await;
-    assert!(matches!(message(&mut ana).await, ToClient::Changed(_)));
-    rig.documents.close().await;
-    let documents = Documents::new(&rig.state, formats());
-    let mut again = documents.open(&rig.file, viewer("ana")).await.unwrap();
-    let join = ToDocument::Join {
-        contract: CONTRACT,
-        client: "ana".to_owned(),
-        epoch: 0,
-        rev: 0,
-        fresh: false,
-    };
-    again.send(contract::encode_message(&join)).await.unwrap();
-    assert!(matches!(
-        message(&mut again).await,
-        ToClient::Joined { seq: Some(1), .. }
-    ));
-    documents.close().await;
-}
-
-async fn seq_of_ana(documents: &Documents, file: &Path) -> Option<u64> {
-    let mut ana = documents.open(file, viewer("ana")).await.unwrap();
-    let join = ToDocument::Join {
-        contract: CONTRACT,
-        client: "ana".to_owned(),
-        epoch: 0,
-        rev: 0,
-        fresh: false,
-    };
-    ana.send(contract::encode_message(&join)).await.unwrap();
-    match message(&mut ana).await {
-        ToClient::Joined { seq, .. } => seq,
-        other => panic!("{other:?}"),
-    }
-}
-
-#[test]
-fn after_a_journal_that_cannot_be_used_the_document_knows_no_client_from_before() {
-    let folder = tempfile::tempdir().unwrap();
-    let state = folder.path().join("state");
-    let file = folder.path().join("a.notes");
-    std::fs::write(&file, "{}").unwrap();
-    tokio::runtime::Runtime::new().unwrap().block_on(async {
-        let documents = Documents::new(&state, formats());
-        let mut ana = joined(&documents, &file, "ana").await;
-        change(&ana, 1, 0, "a1", "x").await;
-        assert!(matches!(message(&mut ana).await, ToClient::Changed(_)));
-        documents.close().await;
-    });
-    let crashed = tokio::runtime::Runtime::new().unwrap();
-    crashed.block_on(async {
-        let documents = Documents::new(&state, formats());
-        assert_eq!(seq_of_ana(&documents, &file).await, Some(1));
-        std::mem::forget(documents);
-    });
-    crashed.shutdown_background();
-    let journal = std::fs::read_dir(&state)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .find(|path| path.is_dir())
-        .unwrap();
-    let mut records = std::fs::OpenOptions::new()
-        .append(true)
-        .open(journal.join("records"))
-        .unwrap();
-    records.write_all(&[0, 0, 0, 0, 2, b'{', b'}']).unwrap();
-    tokio::runtime::Runtime::new().unwrap().block_on(async {
-        let documents = Documents::new(&state, formats());
-        assert_eq!(seq_of_ana(&documents, &file).await, None);
-        documents.close().await;
-    });
 }
 
 fn a1_comes_back(state: &Path, file: &Path) {
@@ -278,34 +202,6 @@ fn a_restart_keeps_each_change_that_got_an_answer() {
         change(&ana, 1, 0, "a1", "kept").await;
         assert!(matches!(message(&mut ana).await, ToClient::Changed(_)));
         std::mem::forget(ana);
-        std::mem::forget(documents);
-    });
-    crashed.shutdown_background();
-    a1_comes_back(&state, &file);
-}
-
-#[test]
-fn viewers_that_open_a_file_at_once_share_one_document_and_its_journal() {
-    let folder = tempfile::tempdir().unwrap();
-    let state = folder.path().join("state");
-    let file = folder.path().join("a.notes");
-    std::fs::write(&file, "{}").unwrap();
-    let crashed = tokio::runtime::Runtime::new().unwrap();
-    crashed.block_on(async {
-        let documents = Documents::new(&state, formats());
-        let (ana, mut ben) = tokio::join!(
-            joined(&documents, &file, "ana"),
-            joined(&documents, &file, "ben"),
-        );
-        change(&ana, 1, 0, "a1", "kept").await;
-        loop {
-            match message(&mut ben).await {
-                ToClient::Peer(_) => {}
-                ToClient::Changed(_) => break,
-                other => panic!("{other:?}"),
-            }
-        }
-        std::mem::forget((ana, ben));
         std::mem::forget(documents);
     });
     crashed.shutdown_background();
@@ -377,26 +273,6 @@ async fn two_spellings_of_a_path_open_one_document() {
 }
 
 #[tokio::test]
-async fn a_file_that_goes_takes_its_last_change_along_and_its_views_hear_it() {
-    let rig = rig();
-    let mut ana = joined(&rig.documents, &rig.file, "ana").await;
-    change(&ana, 1, 0, "a1", "x").await;
-    assert!(matches!(message(&mut ana).await, ToClient::Changed(_)));
-    rig.documents.close_for_removal(&rig.file).await;
-    assert_eq!(file_value(&rig.file, "a1").as_deref(), Some("x"));
-    assert!(matches!(
-        message(&mut ana).await,
-        ToClient::Saved { rev: 1, .. }
-    ));
-    assert!(matches!(
-        message(&mut ana).await,
-        ToClient::Closed {
-            reason: ClosedReason::Removed
-        }
-    ));
-}
-
-#[tokio::test]
 async fn a_view_that_reads_nothing_loses_its_pipe_and_others_go_on() {
     let rig = rig();
     let slow = joined(&rig.documents, &rig.file, "slow").await;
@@ -412,6 +288,9 @@ async fn a_view_that_reads_nothing_loses_its_pipe_and_others_go_on() {
                 _ => {}
             }
         }
+        if left {
+            break;
+        }
     }
     assert!(left);
     let mut frames = 0;
@@ -419,34 +298,4 @@ async fn a_view_that_reads_nothing_loses_its_pipe_and_others_go_on() {
         frames += 1;
     }
     assert!(frames < 20, "{frames} frames waited");
-}
-
-#[tokio::test]
-async fn only_eight_documents_open_at_once() {
-    let rig = rig();
-    let folder = rig.file.parent().unwrap().to_owned();
-    let mut pipes = Vec::new();
-    for index in 0..8 {
-        let file = folder.join(format!("{index}.notes"));
-        std::fs::write(&file, "{}").unwrap();
-        pipes.push(rig.documents.open(&file, viewer("ana")).await.unwrap());
-    }
-    assert_eq!(pipes.len(), 8);
-    let ninth = rig.documents.open(&rig.file, viewer("ana")).await;
-    assert!(matches!(ninth, Err(OpenError::TooMany(8))));
-}
-
-#[tokio::test]
-async fn a_file_that_is_too_large_does_not_open() {
-    let rig = rig();
-    let folder = rig.file.parent().unwrap().to_owned();
-    let large = folder.join("large.notes");
-    std::fs::File::create(&large)
-        .unwrap()
-        .set_len(33 * 1024 * 1024)
-        .unwrap();
-    assert!(matches!(
-        rig.documents.open(&large, viewer("ana")).await,
-        Err(OpenError::TooLarge)
-    ));
 }

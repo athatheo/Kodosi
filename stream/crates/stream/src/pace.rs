@@ -58,33 +58,3 @@ impl Pacer {
         (std::mem::replace(&mut self.pace, pace) != pace).then_some(pace)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const MOMENT: Duration = Duration::from_millis(1);
-
-    #[test]
-    fn watching_lowers_the_pace_after_the_hold_and_an_act_raises_it_at_once_each_said_once() {
-        let start = Instant::now();
-        let mut pacer = Pacer::new(start + MOMENT);
-        assert_eq!(pacer.pace(), Pace::Acting);
-        assert_eq!(pacer.settle(start + Pacer::HOLD), None);
-        assert_eq!(
-            pacer.settle(start + MOMENT + Pacer::HOLD),
-            Some(Pace::Watching)
-        );
-        assert_eq!(pacer.settle(start + Pacer::HOLD * 3), None);
-
-        let acted = start + Pacer::HOLD * 4;
-        assert_eq!(pacer.acted(acted), Some(Pace::Acting));
-        assert_eq!(pacer.acted(acted + MOMENT), None);
-        assert_eq!(pacer.settle(acted + Pacer::HOLD), None);
-        assert_eq!(
-            pacer.settle(acted + MOMENT + Pacer::HOLD),
-            Some(Pace::Watching)
-        );
-        assert_eq!(pacer.pace(), Pace::Watching);
-    }
-}

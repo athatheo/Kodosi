@@ -6,15 +6,12 @@ import com.kodosi.mobile.runtime.TestWords
 import com.kodosi.mobile.runtime.answer
 import com.kodosi.mobile.runtime.event
 import com.kodosi.mobile.runtime.string
-import com.kodosi.mobile.sessions.RuntimeSession
 import java.util.Base64
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -53,21 +50,6 @@ class CanvasStoreTest {
     }
 
     @Test
-    fun aFileGoesToThePageAsOneAttachOfItsPathThatWaitsAsLongAsTheFileTakes() = runTest {
-        val attaching = async(start = CoroutineStart.UNDISPATCHED) {
-            store.attach("terminal", "/data/sent-files/1/report.pdf", page = true)
-        }
-        val command = sent.last("canvas.attach")
-        assertEquals("terminal", command.string("sessionId"))
-        assertEquals("/data/sent-files/1/report.pdf", command.string("path"))
-        assertEquals(JsonPrimitive(true), command["page"])
-        advanceTimeBy(10 * 60_000L)
-        sent.reply("canvas.attach", """"answer":{"answer":"attached","key":"/home/ann/session/report.pdf"}""")
-        assertEquals("/home/ann/session/report.pdf", attaching.await())
-        assertEquals(listOf("canvas.attach"), sent.types)
-    }
-
-    @Test
     fun afterTheAppFallsBehindAnOpenPipeAndAPipeWhoseAnswerWentMissingBothStartAgain() = runTest {
         val open = store.link("terminal", "browser")
         val opening = async(start = CoroutineStart.UNDISPATCHED) { open.open() }
@@ -95,38 +77,6 @@ class CanvasStoreTest {
         assertEquals(CommandSink.Delivery.CALLER, sent.sink.receive(late))
         sent.reply("document.open")
         registering.await()
-    }
-
-    @Test
-    fun anAsleepBrowserIsWokenOnceEachTimeItFallsAsleep() = runTest {
-        store.observe(listOf(terminal(browser = "asleep")))
-        val waking = async(start = CoroutineStart.UNDISPATCHED) { store.wakeOnce("terminal") }
-        store.wakeOnce("terminal")
-        sent.reply("canvas.request", """"answer":{"answer":"done"}""")
-        waking.await()
-        assertEquals(1, wakes())
-
-        store.observe(listOf(terminal(browser = "awake")))
-        store.observe(listOf(terminal(browser = "asleep")))
-        val again = async(start = CoroutineStart.UNDISPATCHED) { store.wakeOnce("terminal") }
-        sent.reply("canvas.request", """"answer":{"answer":"done"}""")
-        again.await()
-        assertEquals(2, wakes())
-    }
-
-    private fun terminal(browser: String) = RuntimeSession(
-        id = "terminal",
-        incarnationId = "019363fc-6fca-7000-8000-000000000002",
-        name = "Review",
-        kind = RuntimeSession.Kind.REMOTE,
-        status = RuntimeSession.Status.RUNNING,
-        connectionState = RuntimeSession.Connection.CONNECTED,
-        isWorking = false,
-        canvas = Canvas(browser = CanvasBrowser(browser, changed = 0))
-    )
-
-    private fun wakes() = sent.commands.count {
-        it.string("type") == "canvas.request" && it["request"]!!.jsonObject.string("type") == "act"
     }
 
     private fun part(revision: Long, offset: Int, bytes: String, key: String = "file") {

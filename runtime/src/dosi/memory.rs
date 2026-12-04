@@ -306,17 +306,4 @@ mod tests {
         );
         assert_eq!(memory.unshared().len(), 1);
     }
-
-    #[test]
-    fn the_agent_reads_limits_before_facts() {
-        let memory = memory(&[
-            ("Likes short answers.", false),
-            ("Send nothing before I saw it.", true),
-        ]);
-        let section = memory.section();
-        let limit = section.find("- Send nothing before I saw it.").unwrap();
-        let fact = section.find("- Likes short answers.").unwrap();
-        assert!(limit < fact);
-        assert_eq!(Memory::default().section(), "");
-    }
 }

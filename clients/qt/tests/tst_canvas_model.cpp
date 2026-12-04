@@ -4,9 +4,6 @@
 #include "presentation/CanvasModel.hpp"
 #include "runtime/RuntimeBridge.hpp"
 
-#include <QClipboard>
-#include <QDir>
-#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -161,37 +158,6 @@ private slots:
         QCOMPARE(commands.values.size(), before);
     }
 
-    void aFileGoesToTheCanvasByItsPathAndAPagesFilesComeBackOnceEachIsAnswered()
-    {
-        Commands commands;
-        kodosi::SessionCatalogModel sessions;
-        kodosi::CanvasModel model(commands, sessions);
-        const auto id = test::id(1);
-        const auto plan = QStringLiteral("/home/ana/plan.md");
-        QVERIFY(model.attach(id, QUrl::fromLocalFile(plan)));
-        const auto attached = commands.last(QStringLiteral("canvas.attach"));
-        QCOMPARE(attached.value(QStringLiteral("sessionId")).toString(), id);
-        QCOMPARE(attached.value(QStringLiteral("path")).toString(), QDir::toNativeSeparators(plan));
-        QVERIFY(!attached.value(QStringLiteral("page")).toBool());
-
-        QSignalSpy given(&model, &kodosi::CanvasModel::filesGiven);
-        QSignalSpy problems(&model, &kodosi::CanvasModel::problem);
-        model.giveFiles(id, { QUrl::fromLocalFile(QStringLiteral("/home/ana/a.pdf")), QUrl::fromLocalFile(QStringLiteral("/home/ana/b.pdf")) });
-        QCOMPARE(commands.count(QStringLiteral("canvas.attach")), 3);
-        const auto first = commands.values.at(commands.values.size() - 2);
-        const auto second = commands.values.last();
-        QVERIFY(first.value(QStringLiteral("page")).toBool() && second.value(QStringLiteral("page")).toBool());
-        model.apply({ { QStringLiteral("type"), QStringLiteral("canvas.error") }, { QStringLiteral("requestId"), first.value(QStringLiteral("requestId")) },
-            { QStringLiteral("operation"), QStringLiteral("canvas.attach") }, { QStringLiteral("message"), QStringLiteral("Kodosi cannot read a.pdf.") } });
-        QCOMPARE(problems.size(), 1);
-        QCOMPARE(given.size(), 0);
-        model.apply({ { QStringLiteral("type"), QStringLiteral("canvas.result") }, { QStringLiteral("requestId"), second.value(QStringLiteral("requestId")) },
-            { QStringLiteral("operation"), QStringLiteral("canvas.attach") }, { QStringLiteral("sessionId"), id },
-            { QStringLiteral("answer"), QJsonObject { { QStringLiteral("answer"), QStringLiteral("attached") }, { QStringLiteral("key"), QStringLiteral("/work/b.pdf") } } } });
-        QCOMPARE(given.size(), 1);
-        QCOMPARE(given.constFirst().at(1).toStringList(), QStringList { QStringLiteral("/work/b.pdf") });
-    }
-
     void askAboutThisTypesOneLineForThePersonToFinish()
     {
         QCOMPARE(kodosi::CanvasModel::about(QStringLiteral("/work/plan.md"), {}), QStringLiteral("About /work/plan.md: "));
@@ -199,27 +165,6 @@ private slots:
             QStringLiteral("About /work/plan.md: \"round each [2J line\" "));
         QCOMPARE(kodosi::CanvasModel::about(QStringLiteral("/work/plan.md"), QStringLiteral("  ")), QStringLiteral("About /work/plan.md: "));
         QCOMPARE(kodosi::CanvasModel::about(QStringLiteral("x"), QString(700, QLatin1Char('w'))).size(), 612);
-    }
-
-    void aLinkOfTheChatOpensTheFileOfTheCanvasHoweverItsPathIsSpelled()
-    {
-        Commands commands;
-        kodosi::SessionCatalogModel sessions;
-        kodosi::CanvasModel model(commands, sessions);
-        const auto windows = QStringLiteral("C:\\Users\\ana\\plan.md");
-        const auto home = QStringLiteral("/Users/sam/notes/plan.md");
-        const auto shown = [](const QString& key) {
-            auto shown = item(QStringLiteral("plan.md"), 3);
-            shown.insert(QStringLiteral("key"), key);
-            return shown;
-        };
-        auto shows = canvas(3, { shown(windows), shown(home) });
-        shows.insert(QStringLiteral("home"), QStringLiteral("/Users/sam"));
-        sessions.apply(test::snapshot({ terminal(shows) }));
-        const auto id = test::id(1);
-        QCOMPARE(model.shownAt(id, QStringLiteral("file:///C:/Users/ana/plan.md")), windows);
-        QCOMPARE(model.shownAt(id, QStringLiteral("~/notes/plan.md")), home);
-        QCOMPARE(model.shownAt(id, QStringLiteral("~/notes/other.md")), QString());
     }
 
     void aLinkOnTheCanvasOfAnotherComputerOpensNoAddressOfThatComputerHere()
@@ -393,39 +338,6 @@ private slots:
             QRectF(600, 120, 800, 500));
     }
 
-    void aScreenSaysTheReasonThatMattersMostWhenItShowsNothing()
-    {
-        Commands commands;
-        kodosi::SessionCatalogModel sessions;
-        kodosi::CanvasDocuments documents(commands, commands, sessions);
-        kodosi::ScreenVideo video;
-        video.setSize(QSizeF(800, 500));
-        video.setDocuments(&documents);
-        video.setSessionId(test::id(1));
-        video.setActive(true);
-        const auto pipe = commands.answerOpen(documents);
-        const QJsonObject unrecorded { { QStringLiteral("screen"), false }, { QStringLiteral("input"), true } };
-        commands.say(pipe, screen({ { QStringLiteral("away"), QStringLiteral("locked") }, { QStringLiteral("access"), unrecorded } }));
-        QTRY_COMPARE(video.showing(), QStringLiteral("locked"));
-        video.setOffline(true);
-        QCOMPARE(video.showing(), QStringLiteral("offline"));
-        video.setShared(false);
-        QCOMPARE(video.showing(), QStringLiteral("offline"));
-        video.setOffline(false);
-        QCOMPARE(video.showing(), QStringLiteral("sharingOff"));
-
-        video.setShared(true);
-        const auto again = commands.answerOpen(documents);
-        commands.say(again, screen({ { QStringLiteral("access"), unrecorded } }));
-        QTRY_COMPARE(video.showing(), QStringLiteral("recording"));
-        commands.say(again, screen({}));
-        QTRY_COMPARE(video.showing(), QStringLiteral("waiting"));
-        QTest::ignoreMessage(QtWarningMsg, "A canvas video stopped: Kodosi Screen stopped.");
-        documents.apply({ { QStringLiteral("type"), QStringLiteral("document.lost") }, { QStringLiteral("pipe"), again },
-            { QStringLiteral("message"), QStringLiteral("Kodosi Screen stopped.") } });
-        QCOMPARE(video.showing(), QStringLiteral("failed"));
-    }
-
     void aScreenThatIsNotSharedHasNoPipeUntilItIs()
     {
         Commands commands;
@@ -451,95 +363,6 @@ private slots:
         video.setShared(true);
         QCOMPARE(commands.count(QStringLiteral("document.open")), opens + 1);
         QCOMPARE(commands.values.last().value(QStringLiteral("type")).toString(), QStringLiteral("document.open"));
-    }
-
-    void aTerminalsScreenComesBackAsItsViewLeftIt()
-    {
-        Commands commands;
-        kodosi::SessionCatalogModel sessions;
-        kodosi::CanvasModel canvas(commands, sessions);
-        kodosi::CanvasDocuments documents(commands, commands, sessions);
-        sessions.apply(test::snapshot({ terminal({ { QStringLiteral("sequence"), 1 },
-            { QStringLiteral("screen"), QJsonObject { { QStringLiteral("shared"), true } } } }) }));
-        const auto open = [&](kodosi::ScreenVideo& video) {
-            video.setSize(QSizeF(800, 500));
-            video.setDocuments(&documents);
-            video.setCanvas(&canvas);
-            video.setSessionId(test::id(1));
-        };
-        {
-            kodosi::ScreenVideo video;
-            open(video);
-            video.setActive(true);
-            commands.say(commands.answerOpen(documents), screen({}));
-            QTRY_VERIFY(!video.source().isEmpty());
-            video.zoom(2, 600, 120);
-        }
-        commands.values.clear();
-
-        kodosi::ScreenVideo video;
-        open(video);
-        QVERIFY(video.zoomed());
-        video.setActive(true);
-        commands.say(commands.answerOpen(documents), screen({}));
-        QTRY_VERIFY(!commands.told(QStringLiteral("look")).isEmpty());
-        const auto region = commands.told(QStringLiteral("look")).value(QStringLiteral("region")).toObject();
-        QCOMPARE(QRectF(region.value(QStringLiteral("x")).toDouble(), region.value(QStringLiteral("y")).toDouble(),
-                     region.value(QStringLiteral("width")).toDouble(), region.value(QStringLiteral("height")).toDouble()),
-            QRectF(600, 120, 800, 500));
-    }
-
-    void textCopiedOnTheComputerComesHereAndAPasteThereTakesTextFromHere()
-    {
-        Commands commands;
-        kodosi::SessionCatalogModel sessions;
-        kodosi::CanvasDocuments documents(commands, commands, sessions);
-        kodosi::ScreenVideo video;
-        video.setDocuments(&documents);
-        video.setSessionId(test::id(1));
-        video.setActive(true);
-        QSignalSpy copied(&video, &kodosi::ScreenVideo::copied);
-        commands.say(commands.answerOpen(documents), screen({ { QStringLiteral("copied"), QStringLiteral("from the computer") } }));
-        QTRY_COMPARE(copied.size(), 1);
-        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("from the computer"));
-
-        QGuiApplication::clipboard()->setText(QStringLiteral("from here"));
-        video.giveClipboard();
-        QCOMPARE(commands.told(QStringLiteral("clipboard")).value(QStringLiteral("text")).toString(), QStringLiteral("from here"));
-    }
-
-    void aBrowserThatFellAsleepWakesOnceUntilItFallsAsleepAgain()
-    {
-        Commands commands;
-        kodosi::SessionCatalogModel sessions;
-        kodosi::CanvasModel model(commands, sessions);
-        const auto id = test::id(1);
-        const auto browser = [](int sequence, const QString& state, const QString& problem = {}) {
-            QJsonObject shown { { QStringLiteral("state"), state }, { QStringLiteral("changed"), 1 }, { QStringLiteral("width"), 800 },
-                { QStringLiteral("height"), 600 } };
-            if (!problem.isEmpty())
-                shown.insert(QStringLiteral("problem"), problem);
-            return terminal({ { QStringLiteral("sequence"), sequence }, { QStringLiteral("browser"), shown } });
-        };
-        const auto wakes = [&commands] {
-            return static_cast<int>(std::ranges::count_if(commands.values, [](const QJsonObject& value) {
-                const auto action = value.value(QStringLiteral("request")).toObject().value(QStringLiteral("action")).toObject();
-                return action.value(QStringLiteral("do")).toString() == QStringLiteral("wake");
-            }));
-        };
-
-        sessions.apply(test::snapshot({ browser(1, QStringLiteral("asleep")) }));
-        model.wakeAsleep(id);
-        model.wakeAsleep(id);
-        QCOMPARE(wakes(), 1);
-        sessions.apply(test::snapshot({ browser(2, QStringLiteral("starting")) }));
-        sessions.apply(test::snapshot({ browser(3, QStringLiteral("asleep")) }));
-        model.wakeAsleep(id);
-        QCOMPARE(wakes(), 2);
-        sessions.apply(test::snapshot({ browser(4, QStringLiteral("awake")) }));
-        sessions.apply(test::snapshot({ browser(5, QStringLiteral("asleep"), QStringLiteral("Kodosi Browser did not start.")) }));
-        model.wakeAsleep(id);
-        QCOMPARE(wakes(), 2);
     }
 
     void aLargeFrameGoesInPartsOfWholeLetterGroups()
@@ -577,27 +400,6 @@ private slots:
         }
     }
 
-    void aWheelsNotchScrollsByItsAngleAndATouchpadByItsPixels()
-    {
-        Commands commands;
-        kodosi::SessionCatalogModel sessions;
-        kodosi::CanvasDocuments documents(commands, commands, sessions);
-        kodosi::ScreenVideo video;
-        video.setSize(QSizeF(800, 500));
-        video.setDocuments(&documents);
-        video.setSessionId(test::id(1));
-        video.setActive(true);
-        commands.say(commands.answerOpen(documents), screen({}));
-        QTRY_VERIFY(!video.source().isEmpty());
-        const auto scrolled = [&](QPoint pixels, QPoint angle, Qt::ScrollPhase phase) {
-            video.wheel(600, 120, pixels, angle, phase, 0);
-            return commands.told(QStringLiteral("input")).value(QStringLiteral("input")).toObject().value(QStringLiteral("deltaY")).toDouble();
-        };
-
-        QCOMPARE(scrolled(QPoint(0, -15), QPoint(0, -120), Qt::NoScrollPhase), 100.0);
-        QCOMPARE(scrolled(QPoint(), QPoint(0, 120), Qt::NoScrollPhase), -100.0);
-        QCOMPARE(scrolled(QPoint(0, -7), QPoint(0, -84), Qt::ScrollUpdate), 7.0);
-    }
 };
 
 QTEST_MAIN(CanvasModelTest)

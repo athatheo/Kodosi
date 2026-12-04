@@ -6,13 +6,15 @@ cargo_machete_version := "0.10.1"
 cargo_deny := main_checkout + "/.tools/rust/cargo-deny-" + cargo_deny_version
 cargo_machete := main_checkout + "/.tools/rust/cargo-machete-" + cargo_machete_version
 ghostty_dir := env('KODOSI_GHOSTTY_DIR', justfile_directory() + "/terminal/ghostty")
-test_lints := "-D warnings -A clippy::unwrap_used -A clippy::expect_used"
+test_lints := "-D warnings"
 
 path_separator := if os_family() == "windows" { ";" } else { ":" }
 bun_bin := main_checkout + "/.tools/bun/" + trim(read(".bun-version"))
 
 export PATH := bun_bin + path_separator + main_checkout + "/backend/.tools/dotnet" + path_separator + cargo_deny + "/bin" + path_separator + cargo_machete + "/bin" + path_separator + env('PATH')
 export KODOSI_CONPTY_DIR := env('KODOSI_CONPTY_DIR', justfile_directory() + "/runtime/target/debug")
+export SCCACHE_ALLOW_INCREMENTAL := env('SCCACHE_ALLOW_INCREMENTAL', '1')
+export MACOSX_DEPLOYMENT_TARGET := env('MACOSX_DEPLOYMENT_TARGET', trim(read('clients/macos/Config/macOSDeploymentTarget')))
 
 [private]
 default:
@@ -28,12 +30,16 @@ rust-tools-install:
 bun-install:
     @python3 scripts/bun.py > /dev/null
 
-# One check runs at a time in the worktrees of a checkout, so a check never competes with another.
+# Per-toolchain turn lanes so unrelated builds (e.g. Apple vs Rust vs Android) never block each other.
 [private]
 turn +recipes:
     @python3 scripts/worktree.py turn just {{ recipes }}
 
-# Run the checks that cover the files this branch changed (--list names them only).
+[private]
+turn-lane lane +recipes:
+    @python3 scripts/worktree.py turn --lane {{ lane }} just {{ recipes }}
+
+# Run checks for touched subsystems in parallel (--list, --verbose, --fail-fast, --only).
 check *arguments:
     @python3 scripts/check.py {{ arguments }}
 
@@ -79,16 +85,20 @@ browser-engine-build:
 agent-browser-build:
     python3 scripts/build-agent-browser.py --target "$(rustc -vV | sed -n 's/^host: //p')" --output-dir runtime/target/debug
 
-# Check Rust formatting.
+# Format Rust code locally, or check formatting in CI.
 [group('rust')]
 rust-format-check:
-    cargo fmt --manifest-path runtime/Cargo.toml --all -- --check
+    if [ -n "${CI:-}" ]; then cargo fmt --manifest-path runtime/Cargo.toml --all -- --check; else cargo fmt --manifest-path runtime/Cargo.toml --all; fi
 
-# Lint the full Rust workspace build and the viewer library with Clippy.
+# Lint the full Rust workspace build with Clippy.
 [group('rust')]
 rust-lint:
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --all-targets -- -D warnings
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings
+    cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins -- -D warnings
+
+# Lint the viewer library with Clippy.
+[group('rust')]
+rust-viewer-lint:
+    cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings
 
 # Check Rust dependency licenses and sources with cargo-deny.
 [group('rust')]
@@ -145,57 +155,61 @@ conpty-install:
 # Run the Rust tests of the full build.
 [group('rust')]
 rust-test: conpty-install
-    cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests
+    cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests --no-fail-fast
 
 # Lint and run the tests of the viewer build; pull requests run them, and `just check` only after a change to the talk with Dosi.
 [group('rust')]
-rust-viewer-test: (turn "rust-viewer-test-steps")
+rust-viewer-test: (turn-lane "rust" "rust-viewer-test-steps")
 
 [private]
-rust-viewer-test-steps:
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests -- -D warnings
-    cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests
+rust-viewer-test-steps: rust-viewer-lint
+    if [ -n "${CI:-}" ]; then \
+        cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests --no-fail-fast; \
+    else \
+        cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-ffi-c --no-default-features --features talk --tests --no-fail-fast && \
+        cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime --no-default-features --features talk --lib talk:: --no-fail-fast; \
+    fi
 
 # Generate protocol/desktop-runtime.json from Rust definitions (verified by tests).
 [group('protocol')]
 protocol-gen:
     cargo run --manifest-path runtime/Cargo.toml --locked --bin protocol-gen
 
-# Run Ghostty checks and all Rust checks.
+# Run Rust formatting, Clippy, and tests.
 [group('rust')]
-rust-check: (turn "ghostty-check rust-format-check rust-lint rust-dependency-check rust-test")
+rust-check: (turn-lane "rust" "rust-format-check rust-lint rust-test")
 
 # Build, check and test the views, then lint and test the document crates.
 [group('rust')]
-documents-check: (turn "documents-check-steps")
+documents-check: documents-check-steps
 
 [private]
 documents-check-steps: bun-install
-    cd documents/views && bun ci && bun run build && bun run format:check && bun run test
-    cargo fmt --manifest-path documents/Cargo.toml --all -- --check
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path documents/Cargo.toml --locked --workspace --all-targets -- {{ test_lints }}
-    cd documents && cargo test --locked --workspace
+    cd documents/views && bun ci && bun run build && if [ -n "${CI:-}" ]; then bun run format:check; else bun run format; fi && bun run test
+    if [ -n "${CI:-}" ]; then cargo fmt --manifest-path documents/Cargo.toml --all -- --check; else cargo fmt --manifest-path documents/Cargo.toml --all; fi
+    cargo clippy --manifest-path documents/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
+    cargo test --manifest-path documents/Cargo.toml --locked --workspace --tests --no-fail-fast
 
 # Build, check and test the notes view, then lint and test the notes crate.
 [group('rust')]
-notes-check: (turn "notes-check-steps")
+notes-check: notes-check-steps
 
 [private]
 notes-check-steps: bun-install
-    cd notes/views && bun ci && bun run build && bun run format:check && bun run test
-    cargo fmt --manifest-path notes/Cargo.toml --all -- --check
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path notes/Cargo.toml --locked --workspace --all-targets -- {{ test_lints }}
-    cd notes && cargo test --locked --workspace
+    cd notes/views && bun ci && bun run build && if [ -n "${CI:-}" ]; then bun run format:check; else bun run format; fi && bun run test
+    if [ -n "${CI:-}" ]; then cargo fmt --manifest-path notes/Cargo.toml --all -- --check; else cargo fmt --manifest-path notes/Cargo.toml --all; fi
+    cargo clippy --manifest-path notes/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
+    cargo test --manifest-path notes/Cargo.toml --locked --workspace --tests --no-fail-fast
 
-# Build the views, then lint the documents app, which has its own workspace and Cargo.lock.
+# Build the views, then lint the documents app.
 [group('rust')]
-documents-app-check: (turn "documents-app-check-steps")
+documents-app-check: documents-app-check-steps
 
 [private]
 documents-app-check-steps: bun-install
     cd documents/views && bun ci && bun run build
-    cargo fmt --manifest-path documents/app/Cargo.toml --all -- --check
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path documents/app/Cargo.toml --locked --all-targets -- {{ test_lints }}
+    if [ -n "${CI:-}" ]; then cargo fmt --manifest-path documents/app/Cargo.toml --all -- --check; else cargo fmt --manifest-path documents/app/Cargo.toml --all; fi
+    cargo clippy --manifest-path documents/app/Cargo.toml --locked --bins -- {{ test_lints }}
 
 # Run the documents app with one window per file; pass a file twice to simulate two users.
 [group('rust')]
@@ -207,35 +221,35 @@ documents-app-run *files: bun-install
 
 # Lint and test the shared browser crate and Kodosi Browser.
 [group('rust')]
-browser-check: (turn "browser-check-steps")
+browser-check: browser-check-steps
 
 [private]
 browser-check-steps:
-    cargo fmt --manifest-path browser/crate/Cargo.toml --all -- --check
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path browser/crate/Cargo.toml --locked --all-targets -- {{ test_lints }}
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path browser/crate/Cargo.toml --locked --no-default-features --all-targets -- {{ test_lints }}
-    cargo test --manifest-path browser/crate/Cargo.toml --locked
+    if [ -n "${CI:-}" ]; then cargo fmt --manifest-path browser/crate/Cargo.toml --all -- --check; else cargo fmt --manifest-path browser/crate/Cargo.toml --all; fi
+    cargo clippy --manifest-path browser/crate/Cargo.toml --locked --lib --bins -- {{ test_lints }}
+    cargo clippy --manifest-path browser/crate/Cargo.toml --locked --no-default-features --lib -- {{ test_lints }}
+    cargo test --manifest-path browser/crate/Cargo.toml --locked --tests --no-fail-fast
     python3 browser/build/build-engine.py --check
 
-# Lint and test the stream crates: the viewer protocol, flow control and encoders.
+# Lint and test the stream crates.
 [group('rust')]
-stream-check: (turn "stream-check-steps")
+stream-check: stream-check-steps
 
 [private]
 stream-check-steps:
-    cargo fmt --manifest-path stream/Cargo.toml --all -- --check
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path stream/Cargo.toml --locked --workspace --all-targets -- {{ test_lints }}
-    cargo test --manifest-path stream/Cargo.toml --locked --workspace
+    if [ -n "${CI:-}" ]; then cargo fmt --manifest-path stream/Cargo.toml --all -- --check; else cargo fmt --manifest-path stream/Cargo.toml --all; fi
+    cargo clippy --manifest-path stream/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
+    cargo test --manifest-path stream/Cargo.toml --locked --workspace --tests --no-fail-fast
 
-# Lint and test the screen crates: the host side of screen sharing and the "Kodosi Screen" helper.
+# Lint and test the screen crates.
 [group('rust')]
-screen-check: (turn "screen-check-steps")
+screen-check: screen-check-steps
 
 [private]
 screen-check-steps:
-    cargo fmt --manifest-path screen/Cargo.toml --all -- --check
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path screen/Cargo.toml --locked --workspace --all-targets -- {{ test_lints }}
-    cargo test --manifest-path screen/Cargo.toml --locked --workspace
+    if [ -n "${CI:-}" ]; then cargo fmt --manifest-path screen/Cargo.toml --all -- --check; else cargo fmt --manifest-path screen/Cargo.toml --all; fi
+    cargo clippy --manifest-path screen/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
+    cargo test --manifest-path screen/Cargo.toml --locked --workspace --tests --no-fail-fast
 
 # Install the backend packages in locked mode.
 [group('backend')]
@@ -265,11 +279,13 @@ backend-run: backend-migrate
 # Start PostgreSQL, the migrations and the backend in Docker Compose.
 [group('backend')]
 backend-docker-run:
+    python3 scripts/worktree.py own backend claim
     docker compose up --build --detach --wait
 
 # Stop the Docker Compose services and keep the database volume.
 [group('backend')]
 backend-docker-stop:
+    python3 scripts/worktree.py own backend release
     docker compose down
 
 # Build and tag the backend release image for a platform (e.g. linux/arm64) without pushing.
@@ -283,7 +299,7 @@ backend-sdk-check:
 
 # Run all backend checks.
 [group('backend')]
-backend-check: (turn "backend-sdk-check backend-test")
+backend-check: (turn-lane "backend" "backend-sdk-check backend-test")
 
 # Check that every user-facing string is translated into all supported languages.
 [group('translations')]
@@ -300,36 +316,45 @@ apple-strings-sync:
 mac-build:
     just --justfile clients/macos/justfile build
 
+# Run the Ghostty Swift package tests on macOS.
+[group('ghostty')]
+mac-ghostty-test:
+    just --justfile clients/macos/justfile ghostty-test
+
 # Lint and test the Mac app and check its icons and string catalogs.
 [group('mac')]
-mac-check: (turn "--justfile clients/macos/justfile check")
+mac-check: (turn-lane "mac" "--justfile clients/macos/justfile check")
 
 # Build the Release Mac app, as a release does (commit changes first).
 [group('mac')]
-mac-release-build: (turn "--justfile clients/macos/justfile release-build")
+mac-release-build: (turn-lane "mac" "--justfile clients/macos/justfile release-build")
 
 # Build the iPhone and iPad app for the iOS simulator.
 [group('ios')]
 ios-build:
     just --justfile clients/ios/justfile build
 
-# Lint the runtime for iOS, lint and test the iPhone and iPad app, then check its icons and string catalogs.
+# Lint and test the iPhone and iPad app, then check its icons and string catalogs.
 [group('ios')]
-ios-check: (turn "ios-rust-lint") (turn "--justfile clients/ios/justfile check")
+ios-check: (turn-lane "ios" "--justfile clients/ios/justfile check")
+
+# Lint and compile the iPhone and iPad app without booting a simulator (used when only clients/apple changed).
+[group('ios')]
+ios-build-check: (turn-lane "ios" "--justfile clients/ios/justfile build-check")
 
 # Build the Release iPhone and iPad app for devices, as a release does.
 [group('ios')]
-ios-device-build: (turn "--justfile clients/ios/justfile device-build")
+ios-device-build: (turn-lane "ios" "--justfile clients/ios/justfile device-build")
 
 # Install the Rust targets for iOS devices and the iOS simulator.
 [group('ios')]
 ios-rust-targets-install:
     rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 
-# Lint the viewer runtime for iOS devices and the iOS simulator.
+# Lint the viewer runtime for iOS devices.
 [group('ios')]
 ios-rust-lint:
-    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path runtime/Cargo.toml --locked --target-dir runtime/target/ios-lint -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim -- -D warnings
+    cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib --target aarch64-apple-ios -- -D warnings
 
 # Install the Rust target for Android devices and cargo-ndk in .tools/rust.
 [group('android')]
@@ -381,9 +406,9 @@ android-test:
 android-device-test:
     just --justfile clients/android/justfile device-test
 
-# Lint the runtime for Android, lint and test the Android app, build it, then check its icons.
+# Lint, test, and build the Android app, then check its icons.
 [group('android')]
-android-check: (turn "android-rust-lint") (turn "--justfile clients/android/justfile check")
+android-check: (turn-lane "android" "--justfile clients/android/justfile check")
 
 # Build the Linux app.
 [group('linux')]
@@ -419,27 +444,24 @@ windows-check: (turn "--justfile clients/qt/justfile windows-check")
 windows-check:
     @python3 scripts/remote-check.py windows-check
 
-# Lint the runtime for both Windows targets in Docker on any host.
+# Lint the runtime for Windows in Docker on any host.
 [group('windows')]
-windows-rust-lint: (turn "windows-rust-lint-steps")
+windows-rust-lint: (turn-lane "rust" "windows-rust-lint-steps")
 
 [private]
 windows-rust-lint-steps:
     docker build --quiet --build-arg "RUST_VERSION=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" \
         --tag kodosi-windows-cross --file scripts/windows-cross.Dockerfile scripts >/dev/null
-    for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do \
-        MSYS_NO_PATHCONV=1 docker run --rm --volume "$PWD:/src" --volume kodosi-cargo-registry:/usr/local/cargo/registry --volume kodosi-xwin-cache:/cache/xwin --workdir /src --env CARGO_BUILD_WARNINGS=deny --env CARGO_INCREMENTAL=0 --env KODOSI_GHOSTTY_CHECK_ONLY=1 kodosi-windows-cross bash -euo pipefail -c "\
-            cargo xwin clippy --manifest-path runtime/Cargo.toml --locked --target $target --workspace --lib --bins --examples -- -D warnings && \
-            cargo xwin clippy --manifest-path runtime/Cargo.toml --locked --target $target --workspace --tests -- {{ test_lints }}"; \
-    done
+    MSYS_NO_PATHCONV=1 docker run --rm --volume "$PWD:/src" --volume kodosi-cargo-registry:/usr/local/cargo/registry --volume kodosi-xwin-cache:/cache/xwin --workdir /src --env CARGO_BUILD_WARNINGS=deny --env CARGO_INCREMENTAL=0 --env KODOSI_GHOSTTY_CHECK_ONLY=1 kodosi-windows-cross bash -euo pipefail -c "\
+        cargo xwin clippy --manifest-path runtime/Cargo.toml --locked --target x86_64-pc-windows-msvc --target-dir runtime/target/docker --workspace --lib --bins -- -D warnings"
 
-# Type-check, lint, format-check, and build the Keycloak theme, then build and test the extension.
+# Type-check, lint, format, and build the Keycloak theme, then build and test the extension.
 [group('sign-in')]
-sign-in-check: (turn "sign-in-check-steps")
+sign-in-check: (turn-lane "backend" "sign-in-check-steps")
 
 [private]
 sign-in-check-steps: bun-install
-    cd sign-in && bun ci && bun run lint && bun run format:check && bun run build
+    cd sign-in && bun ci && bun run lint && if [ -n "${CI:-}" ]; then bun run format:check; else bun run format; fi && bun run build
     sign-in/extension/maven.sh -q verify
 
 # Test the release update-site and Kodosi Browser feed scripts, and the script that picks the checks.

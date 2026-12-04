@@ -665,10 +665,6 @@ impl Crop {
         }
     }
 
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the part lies on a display, whose pixels fit an i32"
-    )]
     fn bounds(self, duplicated: &Duplicated) -> RECT {
         let left = self.left.floor() as i32;
         let top = self.top.floor() as i32;

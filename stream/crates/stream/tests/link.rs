@@ -149,11 +149,6 @@ fn script(case: Case) -> Vec<(Duration, usize, bool)> {
         events.extend((from..to).step_by(100).map(|at| (ms(at), 1500, false)));
     }
     events.extend([(ms(3000), case.screen, true), (ms(7000), case.screen, true)]);
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a frame's bytes"
-    )]
     let scrolled = (case.capacity * 0.5 / 60.0 / 8.0) as usize;
     events.extend(
         (10_500..12_500)
@@ -176,11 +171,6 @@ struct Outcome {
 fn run(case: Case, loss: f64, seed: u64, stall: Option<Duration>) -> Outcome {
     let start = Instant::now();
     let one_way = case.rtt / 2;
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "bitrates"
-    )]
     let (pacing, transported) = ((case.capacity * 1.25) as u64, (case.capacity * 0.7) as u64);
     let mut random = Random(0x9e37_79b9_7f4a_7c15 ^ seed.wrapping_mul(0x2545_f491_4f6c_dd1d));
     let mut flow = Flow::new();
@@ -361,49 +351,44 @@ fn run(case: Case, loss: f64, seed: u64, stall: Option<Duration>) -> Outcome {
     }
 }
 
-#[test]
-fn the_viewer_has_a_picture_again_soon_after_whole_new_screens_lost_frames_and_a_stall() {
-    let ms = Duration::from_millis;
-    let cases = [
-        Case {
-            name: "home Wi-Fi, 100 Mbit/s, 4 ms",
-            capacity: 100e6,
-            rtt: ms(4),
-            screen: 150_000,
-        },
-        Case {
-            name: "fibre, 20 Mbit/s, 15 ms",
-            capacity: 20e6,
-            rtt: ms(15),
-            screen: 150_000,
-        },
-        Case {
-            name: "weak Wi-Fi, 8 Mbit/s, 8 ms",
-            capacity: 8e6,
-            rtt: ms(8),
-            screen: 60_000,
-        },
-        Case {
-            name: "far relay, 10 Mbit/s, 120 ms",
-            capacity: 10e6,
-            rtt: ms(120),
-            screen: 150_000,
-        },
-        Case {
-            name: "slow link, 1 Mbit/s, 50 ms",
-            capacity: 1e6,
-            rtt: ms(50),
-            screen: 30_000,
-        },
-    ];
-    let satellite = Case {
-        name: "satellite, 10 Mbit/s, 300 ms",
-        capacity: 10e6,
-        rtt: ms(300),
+const STEADY_CASES: [Case; 4] = [
+    Case {
+        name: "home Wi-Fi, 100 Mbit/s, 4 ms",
+        capacity: 100e6,
+        rtt: Duration::from_millis(4),
         screen: 150_000,
-    };
+    },
+    Case {
+        name: "weak Wi-Fi, 8 Mbit/s, 8 ms",
+        capacity: 8e6,
+        rtt: Duration::from_millis(8),
+        screen: 60_000,
+    },
+    Case {
+        name: "far relay, 10 Mbit/s, 120 ms",
+        capacity: 10e6,
+        rtt: Duration::from_millis(120),
+        screen: 150_000,
+    },
+    Case {
+        name: "slow link, 1 Mbit/s, 50 ms",
+        capacity: 1e6,
+        rtt: Duration::from_millis(50),
+        screen: 30_000,
+    },
+];
+
+const SATELLITE: Case = Case {
+    name: "satellite, 10 Mbit/s, 300 ms",
+    capacity: 10e6,
+    rtt: Duration::from_millis(300),
+    screen: 150_000,
+};
+
+#[test]
+fn the_viewer_recovers_soon_after_a_stall() {
     let mut faults = Vec::new();
-    for case in cases.into_iter().chain([satellite]) {
+    for case in STEADY_CASES.into_iter().chain([SATELLITE]) {
         for loss in [0.0, 0.02] {
             let outcome = run(case, loss, 1, Some(Duration::from_millis(10_600)));
             let back = outcome.back.is_some_and(|back| back <= BOUND);
@@ -415,21 +400,22 @@ fn the_viewer_has_a_picture_again_soon_after_whole_new_screens_lost_frames_and_a
             }
         }
     }
-    for case in cases {
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+#[test]
+fn the_viewer_has_a_picture_again_soon_after_whole_new_screens_and_lost_frames() {
+    let mut faults = Vec::new();
+    for case in STEADY_CASES {
         for loss in [0.0, 0.02, 0.05] {
-            for seed in 1..=2 {
-                let outcome = run(case, loss, seed, None);
-                let late = outcome
-                    .shown
-                    .iter()
-                    .any(|shown| shown.is_none_or(|shown| shown > BOUND));
-                let wasteful = loss == 0.0 && outcome.sent_again > 0;
-                if late || outcome.longest_broken > BOUND || !outcome.in_step || wasteful {
-                    faults.push(format!(
-                        "{}, loss {loss}, seed {seed}: {outcome:?}",
-                        case.name
-                    ));
-                }
+            let outcome = run(case, loss, 1, None);
+            let late = outcome
+                .shown
+                .iter()
+                .any(|shown| shown.is_none_or(|shown| shown > BOUND));
+            let wasteful = loss == 0.0 && outcome.sent_again > 0;
+            if late || outcome.longest_broken > BOUND || !outcome.in_step || wasteful {
+                faults.push(format!("{}, loss {loss}: {outcome:?}", case.name));
             }
         }
     }

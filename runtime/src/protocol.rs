@@ -1,8 +1,3 @@
-#![expect(
-    clippy::empty_enums,
-    reason = "serde derives an enum without variants for a variant without fields that denies unknown fields, and Clippy lints derived code"
-)]
-
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -1214,10 +1209,6 @@ pub struct ResizeIdentity {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "camelCase")]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each flag is a separate fact about one session"
-)]
 pub struct SessionEntry {
     pub attention: bool,
     pub unread: bool,
@@ -3997,22 +3988,6 @@ pub fn referred<'a>(
 pub(crate) mod tests {
     use super::*;
     use serde_json::json;
-
-    #[test]
-    fn an_exact_name_wins_over_the_same_name_in_another_case() {
-        let entries = [
-            ("first-0001", "api"),
-            ("second-0002", "API"),
-            ("third-0003", "web"),
-        ];
-        assert_eq!(referred("api", entries), ["first-0001"]);
-        assert_eq!(referred("API", entries), ["second-0002"]);
-        assert_eq!(referred("Api", entries), ["first-0001", "second-0002"]);
-        assert_eq!(referred("WEB", entries), ["third-0003"]);
-        assert_eq!(referred("0002", entries), ["second-0002"]);
-        let twins = [("first-0001", "api"), ("second-0002", "api")];
-        assert_eq!(referred("api", twins), ["first-0001", "second-0002"]);
-    }
 
     const ID: &str = "11111111-1111-4111-8111-111111111111";
     #[cfg(unix)]

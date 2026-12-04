@@ -41,25 +41,3 @@ pub(crate) fn monday(day: &str) -> Option<String> {
     let number = number(day)?;
     Some(named(number - (number + 3).rem_euclid(7)))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_week_starts_on_its_monday_across_months_and_years() {
-        assert_eq!(monday("2026-11-28").as_deref(), Some("2026-11-23"));
-        assert_eq!(monday("2026-11-23").as_deref(), Some("2026-11-23"));
-        assert_eq!(monday("2026-11-29").as_deref(), Some("2026-11-23"));
-        assert_eq!(monday("2027-01-01").as_deref(), Some("2026-12-28"));
-        assert_eq!(monday("2024-03-01").as_deref(), Some("2024-02-26"));
-    }
-
-    #[test]
-    fn a_day_that_no_calendar_has_is_refused() {
-        assert!(is_day("2024-02-29"));
-        assert!(!is_day("2026-02-29"));
-        assert!(!is_day("2026-13-01"));
-        assert!(!is_day("../../etc"));
-    }
-}

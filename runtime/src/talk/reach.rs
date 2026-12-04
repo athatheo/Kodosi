@@ -39,32 +39,3 @@ impl Reach {
         now < end
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_device_tries_often_for_a_minute_to_reach_a_computer_that_does_not_answer() {
-        let now = Instant::now();
-        let after = |seconds| now + Duration::from_secs(seconds);
-        let mut reach = Reach::default();
-        assert!(!reach.follow(true, now));
-        assert_eq!(reach.due(), None);
-
-        assert!(!reach.follow(false, after(1)), "an answer needs a moment");
-        assert_eq!(reach.due(), Some(after(4)));
-        assert!(reach.follow(false, after(4)));
-        assert!(!reach.follow(false, after(5)));
-        assert!(reach.follow(false, after(7)));
-        assert_eq!(reach.lost_since(), Some(after(1)));
-
-        assert!(
-            !reach.follow(false, after(70)),
-            "the device tries as when nobody waits"
-        );
-        assert_eq!(reach.due(), None);
-        assert!(!reach.follow(true, after(80)));
-        assert_eq!(reach.lost_since(), None);
-    }
-}

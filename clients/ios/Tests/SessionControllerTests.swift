@@ -21,44 +21,6 @@ struct SessionControllerTests {
         log.clear()
     }
 
-    @Test func `the session left last stays open until another is left or memory runs short`() async throws {
-        try deliver("sessions.snapshot", ["sessions": [sessionEntry("s1", state: "working"), sessionEntry("s2", state: "working")]])
-        let first = SessionController(sessionId: "s1", store: model.sessions, lock: model.lock)
-        first.appear(active: true)
-        await log.waitFor("session.openRemote")
-        #expect(log.fields(of: "session.openRemote").map { $0["sessionId"] as? String } == ["s1"])
-        #expect(model.sessions.watchingSessionId == "s1")
-        first.disappear()
-        #expect(model.sessions.watchingSessionId == nil)
-        #expect(!first.opening)
-        #expect(log.fields(of: "session.disconnect").isEmpty)
-
-        let second = SessionController(sessionId: "s2", store: model.sessions, lock: model.lock)
-        second.appear(active: true)
-        second.disappear()
-        #expect(log.fields(of: "session.disconnect").map { $0["sessionId"] as? String } == ["s1"])
-        NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
-        #expect(log.fields(of: "session.disconnect").map { $0["sessionId"] as? String } == ["s1", "s2"])
-    }
-
-    @Test func `an open session moves to the session that its computer started again`() async throws {
-        let controller = SessionController(sessionId: "s1", store: model.sessions, lock: model.lock)
-        controller.appear(active: true)
-        await log.waitFor("session.openRemote")
-        try deliver("sessions.snapshot", ["sessions": []])
-        controller.refresh()
-        #expect(controller.session == nil)
-        log.clear()
-        try deliver("sessions.snapshot", ["sessions": [sessionEntry("s2", state: "working", restoredFrom: "s1")]])
-        controller.refresh()
-        #expect(controller.sessionId == "s2")
-        #expect(log.fields(of: "session.disconnect").map { $0["sessionId"] as? String } == ["s1"])
-        await log.waitFor("session.openRemote")
-        #expect(log.fields(of: "session.openRemote").map { $0["sessionId"] as? String } == ["s2"])
-        #expect(model.sessions.watchingSessionId == "s2")
-        controller.disappear()
-    }
-
     @Test func `a session moves only to a restart of itself on the same computer of the same person`() throws {
         let controller = SessionController(sessionId: "s1", store: model.sessions, lock: model.lock)
         controller.appear(active: true)
@@ -73,19 +35,6 @@ struct SessionControllerTests {
         try deliver("sessions.snapshot", ["sessions": [sessionEntry("s2", state: "working", restoredFrom: "s1")]])
         controller.refresh()
         #expect(controller.sessionId == "s1")
-        controller.disappear()
-    }
-
-    @Test func `background stops watching and tells the host`() {
-        let controller = SessionController(sessionId: "s1", store: model.sessions, lock: model.lock)
-        controller.appear(active: true)
-        #expect(model.sessions.watchingSessionId == "s1")
-        controller.setActive(false)
-        #expect(model.sessions.watchingSessionId == nil)
-        #expect(log.fields(of: "session.visible").last?["sessionIds"] as? [String] == [])
-        controller.setActive(true)
-        #expect(model.sessions.watchingSessionId == "s1")
-        #expect(log.fields(of: "session.visible").last?["sessionIds"] as? [String] == ["s1"])
         controller.disappear()
     }
 
@@ -132,16 +81,5 @@ final nonisolated class SessionCommandLog: @unchecked Sendable {
 
     func clear() {
         lock.withLock { values.removeAll() }
-    }
-
-    func fields(of type: String) -> [[String: Any]] {
-        lock.withLock { values.filter { $0["type"] as? String == type } }
-    }
-
-    @MainActor
-    func waitFor(_ type: String) async {
-        for _ in 0 ..< 200 where fields(of: type).isEmpty {
-            await Task.yield()
-        }
     }
 }

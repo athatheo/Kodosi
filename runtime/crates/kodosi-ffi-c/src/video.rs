@@ -121,10 +121,6 @@ impl State {
             return Some(Took::Failed);
         };
         let callback = self.callbacks.on_video_frame?;
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "a region came as 32-bit floats"
-        )]
         let region = frame.region.map(|region| KodosiVideoRegion {
             x: region.x as f32,
             y: region.y as f32,

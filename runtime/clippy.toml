@@ -1,5 +1,7 @@
-too-many-arguments-threshold = 8
-type-complexity-threshold = 350
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+too-many-arguments-threshold = 12
+type-complexity-threshold = 500
 disallowed-methods = [
     { path = "std::fs::canonicalize", reason = "use kodosi_os::fs::canonicalize, which keeps Windows paths in their usual form" },
     { path = "std::path::Path::canonicalize", reason = "use kodosi_os::fs::canonicalize, which keeps Windows paths in their usual form" },

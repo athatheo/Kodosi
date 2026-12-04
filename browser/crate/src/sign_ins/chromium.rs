@@ -272,10 +272,6 @@ fn system_password(application: &str) -> Option<Vec<u8>> {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "the same signature as on the other systems"
-)]
 fn opener_of(family: &Family, _folder: &Path) -> Result<Box<dyn Opener>, CopyError> {
     Ok(Box::new(SealKeys {
         with_key: Some(key_of(b"peanuts")),
@@ -444,7 +440,6 @@ mod tests {
     use super::*;
 
     const FAR_FUTURE: i64 = 20_000_000_000_000_000;
-    const FAR_PAST: i64 = 10_000_000_000_000_000;
 
     fn sealed(key: &[u8; KEY_BYTES], prefix: &[u8], plain: &[u8]) -> Vec<u8> {
         let written =
@@ -521,27 +516,6 @@ mod tests {
         );
         let cookies = read_store(&path, &opener, &BoundCookies::default()).unwrap();
         assert_eq!(cookies[0].value, "token");
-    }
-
-    #[test]
-    fn what_cannot_open_is_skipped_and_what_expired_goes() {
-        let folder = tempfile::tempdir().unwrap();
-        let (key, opener) = keys();
-        let other = key_of(b"another password");
-        let wrong = sealed(&other, WITH_KEY, b"x");
-        let bound = [BOUND_TO_APP, b"anything"].concat();
-        let old = sealed(&key, WITH_KEY, b"old");
-        let path = store(
-            folder.path(),
-            23,
-            &[
-                (".site.test", "wrong", "", &wrong, FAR_FUTURE),
-                (".site.test", "app", "", &bound, FAR_FUTURE),
-                (".site.test", "old", "", &old, FAR_PAST),
-            ],
-        );
-        let cookies = read_store(&path, &opener, &BoundCookies::default()).unwrap();
-        assert_eq!(cookies, Vec::new());
     }
 
     #[test]

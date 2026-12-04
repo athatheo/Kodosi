@@ -31,11 +31,19 @@ fi
 viewer=()
 if [[ $1 != macosx ]]; then
     viewer=(--no-default-features --features kodosi-ffi-c/talk)
-    export CARGO_INCREMENTAL=0
-    # With Xcode's iOS SDKROOT set, Cargo builds the host build scripts against the iOS SDK.
-    unset SDKROOT
+fi
+# Run Cargo in a clean env matching shell builds so Xcode's SDKROOT/DEVELOPER_DIR/TOOLCHAINS
+# do not invalidate shared host units (aws-lc-sys, libsqlite3-sys, kodosi-runtime).
+# For iOS targets, restore DEVELOPER_DIR only if xcode-select points at Command Line Tools without an iOS SDK.
+xcode_developer_dir=${DEVELOPER_DIR:-}
+unset SDKROOT DEVELOPER_DIR TOOLCHAINS CC CXX LD AR CFLAGS CXXFLAGS LDFLAGS CPATH
+if [[ $1 == macosx ]]; then
+    unset IPHONEOS_DEPLOYMENT_TARGET
+elif [[ -n $xcode_developer_dir ]] && ! xcrun --sdk "$1" --show-sdk-path >/dev/null 2>&1; then
+    export DEVELOPER_DIR="$xcode_developer_dir"
 fi
 export PATH="$HOME/.cargo/bin:$PATH"
+export SCCACHE_ALLOW_INCREMENTAL="${SCCACHE_ALLOW_INCREMENTAL:-1}"
 folder=$(python3 "$repository/scripts/build-runtime-library.py" \
     --manifest "$repository/runtime/Cargo.toml" \
     --output-dir "$repository/runtime/target/runtime-library" \

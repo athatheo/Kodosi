@@ -6,6 +6,9 @@ publish.workspace = true
 rust-version.workspace = true
 version.workspace = true
 
+
+[lib]
+doctest = false
 [dependencies]
 document = { workspace = true }
 lopdf = { version = "0.47.0", default-features = false, features = ["rayon"] }

@@ -80,10 +80,6 @@ impl Listener {
         })
     }
 
-    #[expect(
-        clippy::needless_pass_by_ref_mut,
-        reason = "the Windows listener replaces its waiting pipe instance"
-    )]
     pub(super) async fn accept(&mut self) -> io::Result<Stream> {
         loop {
             let (stream, _) = self.inner.accept().await?;

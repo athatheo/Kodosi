@@ -28,10 +28,6 @@ fn color_parts(color: &str) -> Option<Vec<Object>> {
     Some(vec![part(16), part(8), part(0)])
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "PDF numbers are this exact"
-)]
 fn real(value: f64) -> Object {
     Object::Real(value as f32)
 }

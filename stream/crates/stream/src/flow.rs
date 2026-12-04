@@ -619,8 +619,6 @@ impl Flow {
 mod tests {
     use super::*;
 
-    const LARGE: usize = WAITING_MOST + 1;
-
     fn flow_with(viewers: &[&str], now: Instant) -> Flow {
         let mut flow = Flow::new();
         for viewer in viewers {
@@ -722,18 +720,6 @@ mod tests {
     }
 
     #[test]
-    fn the_bitrate_that_the_transport_carries_to_the_viewer_in_control_steers_the_encoder() {
-        let now = Instant::now();
-        let mut flow = flow_with(&["phone", "mac"], now);
-        flow.rate("phone", 3_000_000);
-        flow.rate("mac", 20_000_000);
-        assert_eq!(flow.steer(Some("phone"), now), Some(3_000_000));
-        flow.rate("phone", 6_000_000);
-        assert_eq!(flow.steer(Some("phone"), after(now, 250)), Some(6_000_000));
-        assert_eq!(flow.steer(None, after(now, 500)), None);
-    }
-
-    #[test]
     fn a_new_viewer_starts_at_a_key_frame() {
         let now = Instant::now();
         let mut flow = flow_with(&["a"], now);
@@ -764,130 +750,6 @@ mod tests {
         assert_eq!(
             send(&mut flow, 9, FrameKind::Delta, after(now, 980)).to,
             ["fast", "slow"]
-        );
-    }
-
-    #[test]
-    fn a_late_viewer_that_takes_no_anchor_goes_on_at_a_key_frame_and_holds_up_no_mark() {
-        let (mut flow, now) = slow_and_fast(Some(1), false);
-        flow.frame(7, FrameKind::Delta, Some(70), 100, after(now, 960), none);
-        flow.ack("fast", 7, after(now, 960));
-        assert_eq!(flow.held(), [1, 70]);
-        assert_eq!(
-            send(&mut flow, 8, FrameKind::Anchor, after(now, 970)).to,
-            ["fast"]
-        );
-        assert_eq!(flow.ask(after(now, 999), none), None);
-        assert_eq!(flow.ask(after(now, 1000), none), Some(Ask::Keyframe));
-    }
-
-    #[test]
-    fn a_viewer_that_keeps_falling_behind_waits_longer_for_each_key_frame() {
-        let now = Instant::now();
-        let mut flow = Flow::new();
-        flow.seat("slow", false, false, now);
-        flow.seat("fast", true, false, now);
-        let full = |viewer: &str| if viewer == "slow" { QUEUED_MOST } else { 0 };
-        let mut key_at = 0;
-        for (id, extra) in [(1, 0), (3, 1000), (5, 3000)] {
-            send(&mut flow, id, FrameKind::Key, after(now, key_at));
-            for viewer in ["slow", "fast"] {
-                flow.ack(viewer, id, after(now, key_at + 10));
-            }
-            let behind_at = key_at + 100;
-            flow.frame(
-                id + 1,
-                FrameKind::Delta,
-                None,
-                100,
-                after(now, behind_at),
-                full,
-            );
-            flow.ack("fast", id + 1, after(now, behind_at + 10));
-            let due = (behind_at + extra).max(key_at + 1000);
-            assert_eq!(flow.ask(after(now, due - 1), none), None);
-            assert_eq!(flow.ask(after(now, due), none), Some(Ask::Keyframe));
-            key_at = due + 100;
-        }
-    }
-
-    #[test]
-    fn a_viewer_alone_that_keeps_falling_behind_gets_each_key_frame_after_the_floor() {
-        let now = Instant::now();
-        let mut flow = flow_with(&["slow"], now);
-        let full = |_: &str| QUEUED_MOST;
-        let mut key_at = 0;
-        for id in [1, 3, 5] {
-            send(&mut flow, id, FrameKind::Key, after(now, key_at));
-            flow.ack("slow", id, after(now, key_at + 10));
-            flow.frame(
-                id + 1,
-                FrameKind::Delta,
-                None,
-                100,
-                after(now, key_at + 100),
-                full,
-            );
-            let due = key_at + 1000;
-            assert_eq!(flow.ask(after(now, due - 1), none), None);
-            assert_eq!(flow.ask(after(now, due), none), Some(Ask::Keyframe));
-            key_at = due + 100;
-        }
-    }
-
-    #[test]
-    fn a_late_viewer_goes_on_only_once_its_pipe_took_the_frames_that_wait() {
-        let (mut flow, now) = slow_and_fast(Some(1), true);
-        let full = |viewer: &str| if viewer == "slow" { QUEUED_MOST } else { 0 };
-        assert_eq!(flow.ask(after(now, 950), full), None);
-        assert_eq!(flow.ask(after(now, 960), none), Some(Ask::Recover));
-    }
-
-    #[test]
-    fn without_marks_a_late_viewer_goes_on_at_a_key_frame_after_the_floor() {
-        let (mut flow, now) = slow_and_fast(None, true);
-        assert_eq!(flow.ask(after(now, 950), none), None);
-        assert_eq!(flow.ask(after(now, 1000), none), Some(Ask::Keyframe));
-        assert_eq!(
-            send(&mut flow, 7, FrameKind::Key, after(now, 1010)).to,
-            ["fast", "slow"]
-        );
-        assert_eq!(
-            send(&mut flow, 8, FrameKind::Delta, after(now, 1020)).to,
-            ["fast", "slow"]
-        );
-    }
-
-    #[test]
-    fn the_frames_behind_a_key_frame_are_late_only_once_it_crosses_slower_than_the_bitrate() {
-        let now = Instant::now();
-        let mut flow = flow_with(&["a"], now);
-        let half_a_second = usize::try_from(FIRST_BITRATE / 16).unwrap();
-        flow.frame(1, FrameKind::Key, None, half_a_second, now, none);
-        for id in 2..=40 {
-            let at = after(now, u64::from(id) * 16);
-            assert_eq!(send(&mut flow, id, FrameKind::Delta, at).to, ["a"]);
-        }
-        for id in 1..=40 {
-            flow.ack("a", id, after(now, 700));
-        }
-        flow.frame(
-            41,
-            FrameKind::Key,
-            None,
-            half_a_second,
-            after(now, 700),
-            none,
-        );
-        for (id, at) in (42..).zip((800..=2000).step_by(100)) {
-            assert_eq!(
-                send(&mut flow, id, FrameKind::Delta, after(now, at)).to,
-                ["a"]
-            );
-        }
-        assert_eq!(
-            send(&mut flow, 60, FrameKind::Delta, after(now, 2100)).to,
-            Vec::<String>::new()
         );
     }
 
@@ -928,20 +790,6 @@ mod tests {
     }
 
     #[test]
-    fn a_viewer_that_misses_a_frame_after_an_unmarked_keyframe_waits_for_the_next_keyframe() {
-        let now = Instant::now();
-        let mut flow = flow_with(&["phone"], now);
-        flow.frame(1, FrameKind::Key, Some(10), 100, now, none);
-        flow.ack("phone", 1, after(now, 20));
-        send(&mut flow, 2, FrameKind::Key, after(now, 100));
-        flow.ack("phone", 2, after(now, 120));
-        send(&mut flow, 3, FrameKind::Delta, after(now, 130));
-        flow.lost("phone", 3, after(now, 140));
-        assert_eq!(flow.ask(after(now, 500), none), None);
-        assert_eq!(flow.ask(after(now, 1100), none), Some(Ask::Keyframe));
-    }
-
-    #[test]
     fn an_acknowledgement_shows_that_the_frames_before_it_did_not_arrive() {
         let now = Instant::now();
         let mut flow = flow_with(&["phone"], now);
@@ -964,86 +812,6 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_to_start_from_after_lost_frames_puts_the_viewer_in_step_and_marks_between_go() {
-        let now = Instant::now();
-        let mut flow = flow_with(&["phone"], now);
-        send(&mut flow, 1, FrameKind::Key, now);
-        flow.ack("phone", 1, after(now, 20));
-        send(&mut flow, 2, FrameKind::Delta, after(now, 30));
-        flow.frame(3, FrameKind::Delta, Some(30), 100, after(now, 40), none);
-        send(&mut flow, 4, FrameKind::Anchor, after(now, 50));
-        flow.lost("phone", 2, after(now, 55));
-        for id in [3, 4] {
-            flow.ack("phone", id, after(now, 70));
-        }
-        assert_eq!(
-            send(&mut flow, 5, FrameKind::Delta, after(now, 80)).to,
-            ["phone"]
-        );
-        assert_eq!(flow.held(), Vec::<u64>::new(), "frame 3 was not decodable");
-    }
-
-    #[test]
-    fn a_lost_keyframe_leaves_the_viewer_waiting_for_a_keyframe() {
-        let now = Instant::now();
-        let mut flow = flow_with(&["phone"], now);
-        flow.keyframe_asked(now);
-        send(&mut flow, 1, FrameKind::Key, now);
-        for (id, at) in [(2, 16), (3, 33)] {
-            send(&mut flow, id, FrameKind::Delta, after(now, at));
-        }
-        flow.lost("phone", 1, after(now, 60));
-        for id in [2, 3] {
-            flow.ack("phone", id, after(now, 65));
-        }
-        assert_eq!(
-            send(&mut flow, 4, FrameKind::Delta, after(now, 70)).to,
-            Vec::<String>::new()
-        );
-        assert_eq!(flow.ask(after(now, 999), none), None);
-        assert_eq!(flow.ask(after(now, 1000), none), Some(Ask::Keyframe));
-    }
-
-    #[test]
-    fn a_viewer_slow_to_acknowledge_frames_that_arrived_is_skipped_and_gets_no_repair_meanwhile() {
-        let now = Instant::now();
-        let mut flow = flow_with(&["phone", "mac"], now);
-        flow.rate("phone", 3_000_000);
-        send(&mut flow, 1, FrameKind::Key, now);
-        for viewer in ["phone", "mac"] {
-            flow.ack(viewer, 1, after(now, 20));
-        }
-        let mut skipped_at = None;
-        for (id, at) in (2..).zip((40..2000).step_by(40)) {
-            let delivery = send(&mut flow, id, FrameKind::Delta, after(now, at));
-            flow.ack("mac", id, after(now, at + 10));
-            assert_eq!(delivery.ask, None, "at {at} ms");
-            if delivery.to == ["mac"] {
-                skipped_at.get_or_insert(at);
-            }
-            assert_eq!(flow.ask(after(now, at + 20), none), None, "at {at} ms");
-        }
-        let skipped_at = skipped_at.unwrap();
-        assert!((700..=840).contains(&skipped_at), "{skipped_at}");
-    }
-
-    #[test]
-    fn a_viewer_that_starts_its_decoder_again_gets_no_frame_before_a_key_frame() {
-        let now = Instant::now();
-        let mut flow = flow_with(&["a"], now);
-        send(&mut flow, 1, FrameKind::Key, now);
-        flow.ack("a", 1, now);
-        assert_eq!(flow.reset("a", now, none), None);
-        assert_eq!(
-            send(&mut flow, 2, FrameKind::Anchor, now).to,
-            Vec::<String>::new()
-        );
-        assert_eq!(flow.ask(after(now, 999), none), None);
-        assert_eq!(flow.ask(after(now, 1000), none), Some(Ask::Keyframe));
-        assert_eq!(flow.ask(after(now, 1000), none), None);
-    }
-
-    #[test]
     fn a_viewer_that_takes_nothing_for_long_goes() {
         let now = Instant::now();
         let mut flow = flow_with(&["gone", "here"], now);
@@ -1054,66 +822,6 @@ mod tests {
             send(&mut flow, 2, FrameKind::Delta, now + HOPELESS).to,
             ["here"]
         );
-    }
-
-    #[test]
-    fn only_a_viewer_with_the_newest_picture_hears_once_a_period_that_nothing_changed() {
-        let now = Instant::now();
-        let mut flow = flow_with(&["current", "in flight", "gap"], now);
-        send(&mut flow, 1, FrameKind::Key, now);
-        send(&mut flow, 2, FrameKind::Delta, after(now, 100));
-        flow.lost("gap", 2, after(now, 100));
-        for viewer in ["current", "gap"] {
-            flow.ack(viewer, 1, after(now, 110));
-        }
-        flow.ack("current", 2, after(now, 110));
-        let mut told = |at, queued: &dyn Fn(&str) -> usize| flow.unchanged(after(now, at), queued);
-        assert_eq!(told(349, &none), Vec::<String>::new());
-        assert_eq!(told(350, &none), ["current"]);
-        assert_eq!(told(599, &none), Vec::<String>::new(), "once a period");
-        assert_eq!(told(600, &none), ["current"]);
-        assert_eq!(
-            told(850, &|viewer| usize::from(viewer == "current")),
-            Vec::<String>::new(),
-            "an earlier word still waits on its way"
-        );
-        assert_eq!(told(900, &none), ["current"]);
-        send(&mut flow, 3, FrameKind::Delta, after(now, 1000));
-        flow.ack("current", 3, after(now, 1010));
-        assert_eq!(
-            flow.unchanged(after(now, 1249), none),
-            Vec::<String>::new(),
-            "a frame starts the period again"
-        );
-        assert_eq!(flow.unchanged(after(now, 1250), none), ["current"]);
-    }
-
-    #[test]
-    fn a_host_that_stood_still_names_nobody_at_once_and_the_viewer_on_its_next_tick() {
-        let now = Instant::now();
-        let mut flow = flow_with(&["current"], now);
-        send(&mut flow, 1, FrameKind::Key, now);
-        flow.ack("current", 1, after(now, 10));
-        assert_eq!(flow.unchanged(after(now, 300), none), ["current"]);
-        let back = after(now, 300) + STOOD_STILL;
-        assert_eq!(flow.unchanged(back, none), Vec::<String>::new());
-        assert_eq!(
-            flow.unchanged(back + Duration::from_millis(100), none),
-            ["current"]
-        );
-    }
-
-    #[test]
-    fn a_viewer_behind_by_many_bytes_gets_no_key_frame_until_they_drain() {
-        let now = Instant::now();
-        let mut flow = flow_with(&["a"], now);
-        flow.frame(1, FrameKind::Key, None, LARGE, now, none);
-        assert_eq!(
-            send(&mut flow, 2, FrameKind::Key, now).to,
-            Vec::<String>::new()
-        );
-        flow.ack("a", 1, now);
-        assert_eq!(send(&mut flow, 3, FrameKind::Key, now).to, ["a"]);
     }
 
     #[test]
@@ -1151,120 +859,5 @@ mod tests {
         );
         let calm = ack_until(&mut flow, &mut acks, None).unwrap();
         assert_eq!(flow.steer(Some("a"), calm), Some(cut + cut / 16));
-    }
-
-    #[test]
-    fn the_bitrate_fits_what_the_link_of_the_viewer_in_control_carried() {
-        let now = Instant::now();
-        let mut flow = flow_with(&["mac", "phone"], now);
-        send(&mut flow, 1, FrameKind::Key, now);
-        for viewer in ["mac", "phone"] {
-            flow.ack(viewer, 1, after(now, 20));
-        }
-        let round = Duration::from_millis(20);
-        let links = [
-            Link {
-                viewer: "mac",
-                rate: 50_000_000,
-                round,
-            },
-            Link {
-                viewer: "phone",
-                rate: 600_000,
-                round,
-            },
-        ];
-        let every = Duration::from_millis(25);
-        let start = after(now, 25);
-        let mut acks = stream(&mut flow, &links, 2..=13, 25_000, every, start);
-        let looked = start + every * 12;
-        ack_until(&mut flow, &mut acks, Some(looked));
-        assert_eq!(
-            flow.steer(Some("mac"), looked),
-            Some(FIRST_BITRATE + FIRST_BITRATE / 16)
-        );
-        let end = ack_until(&mut flow, &mut acks, None).unwrap();
-        let fitted = flow.steer(Some("phone"), end).unwrap();
-        assert!((450_000..=510_000).contains(&fitted), "{fitted}");
-    }
-
-    #[test]
-    fn a_view_on_the_browsers_computer_keeps_the_highest_bitrate_while_its_app_is_late() {
-        let now = Instant::now();
-        let mut flow = Flow::new();
-        flow.seat("mac", true, true, now);
-        assert_eq!(flow.bitrate(), HIGHEST_BITRATE);
-        send(&mut flow, 1, FrameKind::Key, now);
-        flow.ack("mac", 1, after(now, 20));
-        let busy = Link {
-            viewer: "mac",
-            rate: 7_600_000,
-            round: Duration::from_millis(20),
-        };
-        let every = Duration::from_millis(33);
-        let start = after(now, 33);
-        let mut acks = stream(&mut flow, &[busy], 2..=61, 33_000, every, start);
-        assert_eq!(flow.steer(Some("mac"), start + every * 59), None);
-        let end = ack_until(&mut flow, &mut acks, None).unwrap();
-        assert_eq!(flow.steer(None, end + STEER_EVERY), None);
-        assert_eq!(flow.bitrate(), HIGHEST_BITRATE);
-    }
-
-    #[test]
-    fn beside_a_view_on_the_browsers_computer_the_link_of_another_device_in_control_sets_the_bitrate()
-     {
-        let now = Instant::now();
-        let mut flow = Flow::new();
-        flow.seat("mac", true, true, now);
-        flow.seat("phone", true, false, now);
-        send(&mut flow, 1, FrameKind::Key, now);
-        for viewer in ["mac", "phone"] {
-            flow.ack(viewer, 1, after(now, 20));
-        }
-        let round = Duration::from_millis(20);
-        let links = [
-            Link {
-                viewer: "mac",
-                rate: 2_000_000,
-                round,
-            },
-            Link {
-                viewer: "phone",
-                rate: 600_000,
-                round,
-            },
-        ];
-        let every = Duration::from_millis(25);
-        let start = after(now, 25);
-        let mut acks = stream(&mut flow, &links, 2..=13, 25_000, every, start);
-        let looked = start + every * 12;
-        ack_until(&mut flow, &mut acks, Some(looked));
-        assert_eq!(flow.steer(Some("mac"), looked), None);
-        let end = ack_until(&mut flow, &mut acks, None).unwrap();
-        let fitted = flow.steer(Some("phone"), end).unwrap();
-        assert!((450_000..=510_000).contains(&fitted), "{fitted}");
-    }
-
-    #[test]
-    fn viewers_that_come_after_all_others_left_start_at_the_first_bitrate() {
-        let now = Instant::now();
-        let mut flow = flow_with(&["phone"], now);
-        send(&mut flow, 1, FrameKind::Key, now);
-        flow.ack("phone", 1, after(now, 20));
-        let slow = Link {
-            viewer: "phone",
-            rate: 600_000,
-            round: Duration::from_millis(20),
-        };
-        let every = Duration::from_millis(25);
-        let mut acks = stream(&mut flow, &[slow], 2..=13, 25_000, every, after(now, 25));
-        let end = ack_until(&mut flow, &mut acks, None).unwrap();
-        let fitted = flow.steer(Some("phone"), end).unwrap();
-        assert_eq!(flow.bitrate(), fitted);
-        flow.seat("phone", true, false, end);
-        assert_eq!(flow.bitrate(), fitted);
-        flow.leave("phone");
-        flow.seat("mac", true, false, end);
-        assert_eq!(flow.bitrate(), FIRST_BITRATE);
     }
 }

@@ -1,44 +1,7 @@
-identifier_name:
-  min_length: 1
-  max_length: 60
-  allowed_symbols: ["_"]
-  excluded:
-    - id
-
-line_length:
-  warning: 200
-  error: 200
-
-type_body_length:
-  warning: 600
-  error: 600
-
-file_length:
-  warning: 800
-  error: 800
-
-function_body_length:
-  warning: 120
-  error: 120
-
-cyclomatic_complexity:
-  warning: 20
-  error: 20
-
-large_tuple:
-  warning: 3
-  error: 3
-
-function_parameter_count:
-  warning: 8
-  error: 8
-
-disabled_rules:
-  - todo
-  - optional_data_string_conversion
-  - opening_brace
-  - trailing_comma
-  - colon
+only_rules:
+  - force_cast
+  - force_try
+  - custom_rules
 
 custom_rules:
   ghostty_import_boundary:

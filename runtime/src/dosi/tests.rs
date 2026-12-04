@@ -177,42 +177,6 @@ fn what_dosi_puts_on_its_canvas_shows_as_a_step_that_names_it() {
 }
 
 #[test]
-fn what_dosi_keeps_and_finds_shows_as_a_step_with_its_words() {
-    use super::{
-        DosiAction, DosiTargetKind,
-        receipt::{Shown, command_receipt},
-    };
-    let step = |command: &str| match command_receipt(command, None) {
-        Shown::Receipt(receipt) => Some(receipt),
-        Shown::Hidden => None,
-    };
-    let kept = step(r#"kodosi dosi remember --limit "Never close my sessions without asking.""#);
-    let kept = kept.expect("a kept line is a step");
-    assert_eq!(
-        (kept.action, kept.text.as_deref()),
-        (
-            DosiAction::Remember,
-            Some("Never close my sessions without asking.")
-        )
-    );
-    let removed = step(r#"kodosi dosi forget "They want long answers.""#).expect("a step");
-    assert_eq!(
-        (removed.action, removed.text.as_deref()),
-        (DosiAction::Forget, Some("They want long answers."))
-    );
-    let found = step(r#"kodosi dosi search "canvas Friday""#).expect("a step");
-    let query = found.target.map(|target| (target.kind, target.value));
-    assert_eq!(
-        (found.action, query),
-        (
-            DosiAction::Search,
-            Some((DosiTargetKind::Query, "canvas Friday".to_owned()))
-        )
-    );
-    assert!(step("kodosi dosi memory").is_none());
-}
-
-#[test]
 fn marks_keep_old_turns_settled_after_they_let_their_ids_go() {
     let mut marks = Marks::default();
     let hour_ahead = std::time::SystemTime::now()

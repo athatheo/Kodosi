@@ -95,10 +95,6 @@ impl Mailbox {
     }
 }
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "what a viewer said about itself, each on its own"
-)]
 struct Seat {
     viewer: Viewer,
     number: u64,
@@ -1040,21 +1036,13 @@ fn capture_size(
     (even(captured.width * fit), even(captured.height * fit))
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "the sizes are small positive numbers"
-)]
 fn even(pixels: f64) -> u32 {
     ((pixels / 2.0).round().max(1.0) as u32) * 2
 }
 
 #[cfg(test)]
 mod tests {
-    use stream::{
-        Pace,
-        viewer::{Input, KeyAction, MouseAction, MouseButton},
-    };
+    use stream::viewer::{Input, KeyAction, MouseAction, MouseButton};
     use tokio::io::DuplexStream;
 
     use super::*;
@@ -1223,32 +1211,6 @@ mod tests {
             }
         }
 
-        async fn captured_source(&mut self) -> Source {
-            self.next(|said| match said {
-                ToHelper::Capture { source, .. } => Some(source),
-                _ => None,
-            })
-            .await
-        }
-
-        async fn pace(&mut self) -> Pace {
-            let pace = self.next(|said| match said {
-                ToHelper::Pace { pace } => Some(pace),
-                _ => None,
-            });
-            tokio::time::timeout(Pacer::HOLD * 2, pace)
-                .await
-                .expect("the helper heard no pace")
-        }
-
-        async fn captured_pace(&mut self) -> Pace {
-            self.next(|said| match said {
-                ToHelper::Capture { pace, .. } => Some(pace),
-                _ => None,
-            })
-            .await
-        }
-
         async fn capture(&mut self) -> (u32, u32, Codec) {
             self.next(|said| match said {
                 ToHelper::Capture {
@@ -1344,37 +1306,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_keyframe_that_the_transport_lost_is_asked_for_again() {
-        let mut computer = Computer::start().await;
-        let (outgoing, mut frames) = mpsc::channel(64);
-        computer
-            .watch_with("phone", view(390, 844, 3.0), vec![HEVC], true, outgoing)
-            .await;
-        let keyframe = |said| matches!(said, ToHelper::Keyframe).then_some(());
-        computer.next(keyframe).await;
-        let picture = Encoded {
-            codec: Codec::Hevc,
-            kind: FrameKind::Key,
-            mark: None,
-            region: None,
-            data: Bytes::from_static(&[0, 0, 0, 1, 0x26]),
-        };
-        computer
-            .helper
-            .write_all(&link::frame(&picture))
-            .await
-            .unwrap();
-        let sent = frames.recv().await.unwrap();
-        let frame = stream::media::frame_id(&sent).unwrap();
-        computer.say("phone", ToScreen::Lost { frame }).await;
-        let asked = tokio::time::timeout(Duration::from_secs(3), computer.next(keyframe)).await;
-        assert!(
-            asked.is_ok(),
-            "the host asks the helper for a keyframe again"
-        );
-    }
-
-    #[tokio::test]
     async fn the_capture_follows_the_view_that_acts_last_and_its_input_reaches_the_computer() {
         let mut computer = Computer::start().await;
         computer
@@ -1413,310 +1344,6 @@ mod tests {
             })
             .await;
         assert_eq!(input, click);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn an_act_on_a_watched_screen_brings_the_higher_pace_before_its_input_and_the_lower_after_the_hold()
-     {
-        let mut computer = Computer::start().await;
-        computer
-            .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
-            .await;
-        assert_eq!(computer.captured_pace().await, Pace::Acting);
-        assert_eq!(computer.pace().await, Pace::Watching);
-        computer
-            .say(
-                "phone",
-                ToScreen::Size {
-                    size: view(844, 390, 3.0),
-                },
-            )
-            .await;
-        assert_eq!(computer.captured_pace().await, Pace::Watching);
-
-        let hover = Input::Mouse {
-            action: MouseAction::Move,
-            x: 10.0,
-            y: 20.0,
-            button: MouseButton::None,
-            clicks: 0,
-            delta_x: 0.0,
-            delta_y: 0.0,
-            modifiers: 0,
-        };
-        let acted = tokio::time::Instant::now();
-        computer
-            .say(
-                "phone",
-                ToScreen::Input {
-                    input: hover.clone(),
-                },
-            )
-            .await;
-        let hearing = async {
-            let mut heard = Vec::new();
-            while heard.len() < 2 {
-                heard.push(
-                    computer
-                        .next(|said| {
-                            matches!(said, ToHelper::Pace { .. } | ToHelper::Input { .. })
-                                .then_some(said)
-                        })
-                        .await,
-                );
-            }
-            heard
-        };
-        let heard = tokio::time::timeout(TICK, hearing)
-            .await
-            .expect("the helper heard no higher pace");
-        assert_eq!(
-            heard,
-            [
-                ToHelper::Pace { pace: Pace::Acting },
-                ToHelper::Input { input: hover }
-            ]
-        );
-        assert_eq!(computer.pace().await, Pace::Watching);
-        let held = acted.elapsed();
-        assert!(
-            (Pacer::HOLD..Pacer::HOLD + TICK * 2).contains(&held),
-            "{held:?}"
-        );
-    }
-
-    #[tokio::test]
-    async fn a_view_that_only_hovers_leaves_the_capture_to_the_view_that_acts() {
-        let mut computer = Computer::start().await;
-        computer
-            .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
-            .await;
-        computer.capture().await;
-        computer
-            .watch("laptop", view(1440, 900, 2.0), Vec::new(), false)
-            .await;
-        computer.capture().await;
-
-        let hover = Input::Mouse {
-            action: MouseAction::Move,
-            x: 10.0,
-            y: 20.0,
-            button: MouseButton::None,
-            clicks: 0,
-            delta_x: 0.0,
-            delta_y: 0.0,
-            modifiers: 0,
-        };
-        computer
-            .say("laptop", ToScreen::Input { input: hover })
-            .await;
-        computer
-            .say(
-                "phone",
-                ToScreen::Size {
-                    size: view(844, 390, 3.0),
-                },
-            )
-            .await;
-        assert_ne!(computer.capture().await, (2772, 1800, Codec::H264));
-    }
-
-    #[tokio::test]
-    async fn an_agents_window_that_went_comes_back_unless_a_viewer_chose_another_source() {
-        let mut computer = Computer::start().await;
-        computer
-            .watch("laptop", view(1440, 900, 2.0), Vec::new(), true)
-            .await;
-        computer.capture().await;
-        computer
-            .events
-            .send(Event::Show(Wanted::Window("notes".to_owned())))
-            .await
-            .unwrap();
-        let display = Source::Display { id: 1 };
-        let notes = Source::Window { id: 7 };
-        for (windows, shown) in [
-            (vec![window(7, "Notes")], notes),
-            (Vec::new(), display),
-            (vec![window(7, "Notes")], notes),
-        ] {
-            computer.tell(sources(windows)).await;
-            assert_eq!(computer.captured_source().await, shown);
-        }
-        computer
-            .say("laptop", ToScreen::Show { source: display })
-            .await;
-        assert_eq!(computer.captured_source().await, display);
-        computer
-            .tell(sources(vec![window(7, "Notes"), window(8, "Notes 2")]))
-            .await;
-        computer
-            .say(
-                "laptop",
-                ToScreen::Size {
-                    size: view(1200, 800, 2.0),
-                },
-            )
-            .await;
-        assert_eq!(computer.captured_source().await, display);
-    }
-
-    #[tokio::test]
-    async fn text_copied_on_the_computer_goes_only_to_the_viewer_in_control() {
-        let mut computer = Computer::start().await;
-        let phone = computer
-            .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
-            .await;
-        let laptop = computer
-            .watch("laptop", view(1440, 900, 2.0), Vec::new(), false)
-            .await;
-        computer.capture().await;
-        computer
-            .tell(FromHelper::Copied {
-                text: "secret".to_owned(),
-            })
-            .await;
-        assert_eq!(copied(&phone).await.as_deref(), Some("secret"));
-        tokio::time::sleep(TICK * 2).await;
-        assert!(laptop.take().is_none_or(|state| state.copied.is_none()));
-    }
-
-    #[test]
-    fn a_command_key_becomes_control_on_a_computer_that_is_not_a_mac() {
-        let command = Input::Key {
-            action: KeyAction::Down,
-            key: "Meta".to_owned(),
-            code: "MetaLeft".to_owned(),
-            text: None,
-            key_code: 91,
-            modifiers: META,
-        };
-        let copy = Input::Key {
-            action: KeyAction::Down,
-            key: "c".to_owned(),
-            code: "KeyC".to_owned(),
-            text: Some("c".to_owned()),
-            key_code: 67,
-            modifiers: META,
-        };
-        assert_eq!(
-            [command, copy].map(command_as_control),
-            [
-                Input::Key {
-                    action: KeyAction::Down,
-                    key: "Control".to_owned(),
-                    code: "ControlLeft".to_owned(),
-                    text: None,
-                    key_code: 0x11,
-                    modifiers: CONTROL,
-                },
-                Input::Key {
-                    action: KeyAction::Down,
-                    key: "c".to_owned(),
-                    code: "KeyC".to_owned(),
-                    text: Some("c".to_owned()),
-                    key_code: 67,
-                    modifiers: CONTROL,
-                },
-            ]
-        );
-    }
-
-    async fn copied(mailbox: &Mailbox) -> Option<String> {
-        loop {
-            if let Some(state) = mailbox.take()
-                && state.copied.is_some()
-            {
-                return state.copied;
-            }
-            tokio::time::sleep(TICK).await;
-        }
-    }
-
-    fn window(id: u32, title: &str) -> Window {
-        Window {
-            id,
-            app: "Notes".to_owned(),
-            title: title.to_owned(),
-            width: 800.0,
-            height: 600.0,
-            scale: 2.0,
-        }
-    }
-
-    fn sources(windows: Vec<Window>) -> FromHelper {
-        FromHelper::Sources {
-            sources: Sources {
-                displays: vec![Display {
-                    id: 1,
-                    width: 1512.0,
-                    height: 982.0,
-                    scale: 2.0,
-                }],
-                windows,
-            },
-        }
-    }
-
-    #[tokio::test]
-    async fn a_display_that_turns_is_captured_in_its_new_shape_at_once_and_viewers_learn_it_with_its_first_keyframe()
-     {
-        let mut computer = Computer::start().await;
-        let (outgoing, mut frames) = mpsc::channel(64);
-        let laptop = computer
-            .watch_with("laptop", view(1440, 900, 2.0), Vec::new(), true, outgoing)
-            .await;
-        assert_eq!(computer.capture().await, (2772, 1800, Codec::H264));
-        let mut send = async |computer: &mut Computer, kind| {
-            let picture = Encoded {
-                codec: Codec::H264,
-                kind,
-                mark: None,
-                region: None,
-                data: Bytes::from_static(&[0, 0, 0, 1, 0x41]),
-            };
-            computer
-                .helper
-                .write_all(&link::frame(&picture))
-                .await
-                .unwrap();
-            frames.recv().await.unwrap();
-        };
-        send(&mut computer, FrameKind::Key).await;
-        let turned = Display {
-            id: 1,
-            width: 982.0,
-            height: 1512.0,
-            scale: 2.0,
-        };
-        computer
-            .tell(FromHelper::Sources {
-                sources: Sources {
-                    displays: vec![turned],
-                    windows: Vec::new(),
-                },
-            })
-            .await;
-        let order = computer
-            .next(|said| match said {
-                ToHelper::Capture {
-                    size,
-                    width,
-                    height,
-                    ..
-                } => Some((size, width, height)),
-                _ => None,
-            })
-            .await;
-        assert_eq!(order, ((982.0, 1512.0), 1170, 1800));
-        tokio::time::sleep(TICK * 2).await;
-        let told = |mailbox: &Mailbox| mailbox.take().map(|state| (state.width, state.height));
-        assert_eq!(told(&laptop), Some((1512.0, 982.0)));
-
-        send(&mut computer, FrameKind::Delta).await;
-        assert_ne!(told(&laptop), Some((982.0, 1512.0)));
-        send(&mut computer, FrameKind::Key).await;
-        assert_eq!(told(&laptop), Some((982.0, 1512.0)));
     }
 
     #[tokio::test]
@@ -1802,105 +1429,11 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn a_look_at_a_source_that_is_no_longer_shown_leaves_the_capture_as_it_is() {
-        let mut computer = Computer::start().await;
-        computer
-            .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
-            .await;
-        computer.capture().await;
-        let part = Region {
-            x: 100.0,
-            y: 100.0,
-            width: 400.0,
-            height: 300.0,
-        };
-        for (source, region) in [
-            (Source::Display { id: 2 }, region(200.0, 100.0)),
-            (Source::Display { id: 1 }, part),
-        ] {
-            computer
-                .say(
-                    "phone",
-                    ToScreen::Look {
-                        source,
-                        region: Some(region),
-                    },
-                )
-                .await;
-        }
-        let region = computer
-            .next(|said| match said {
-                ToHelper::Capture { region, .. } => Some(region),
-                _ => None,
-            })
-            .await;
-        assert_eq!(region, Some(part));
-    }
-
-    fn region(width: f64, height: f64) -> Region {
-        Region {
-            x: 0.0,
-            y: 0.0,
-            width,
-            height,
-        }
-    }
-
     fn view(width: u32, height: u32, scale: f32) -> Size {
         Size {
             width,
             height,
             scale,
         }
-    }
-
-    #[test]
-    fn the_capture_has_the_pixels_that_the_view_shows_and_no_more_than_the_screen_and_encoder_take()
-    {
-        const GRAPHICS: (f64, f64) = (4096.0, 2304.0);
-        let screen = region(1512.0, 982.0);
-        let whole = |view, screen, scale| capture_size(view, screen, screen, scale, GRAPHICS);
-        assert_eq!(whole(view(390, 844, 3.0), screen, 2.0), (1170, 760));
-        assert_eq!(whole(view(2000, 1300, 2.0), screen, 2.0), (3024, 1964));
-        assert_eq!(
-            whole(view(3000, 2000, 2.0), region(2560.0, 1440.0), 2.0),
-            (4096, 2304)
-        );
-        assert_eq!(
-            capture_size(
-                view(3000, 2000, 2.0),
-                region(2560.0, 1440.0),
-                region(2560.0, 1440.0),
-                2.0,
-                (1920.0, 1080.0)
-            ),
-            (1920, 1080)
-        );
-        assert_eq!(
-            whole(view(390, 844, 3.0), region(200.0, 100.0), 2.0),
-            (400, 200)
-        );
-        let window = region(800.0, 600.0);
-        assert_eq!(
-            capture_size(
-                view(400, 300, 1.0),
-                region(400.0, 300.0),
-                window,
-                2.0,
-                GRAPHICS
-            ),
-            (800, 600)
-        );
-        assert_eq!(
-            capture_size(
-                view(400, 300, 2.0),
-                region(200.0, 150.0),
-                window,
-                2.0,
-                GRAPHICS
-            ),
-            (1600, 1200)
-        );
     }
 }

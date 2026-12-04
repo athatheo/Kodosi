@@ -36,7 +36,7 @@ The app's icons come from [`clients/icons/svg`](../icons/README.md). After an ic
 when the app needs another one, run `python3 clients/android/scripts/generate-icons.py` and commit
 what it writes.
 
-Debug builds point to a [local backend](../../docs/DEVELOPMENT.md#run-the-backend) at
+Debug builds point to a [local backend](../../docs/DEVELOPMENT.md#local-backend--isolated-validation) at
 `127.0.0.1:5180` and the disposable Keycloak from `sign-in/keycloak.sh` at `127.0.0.1:8284`
 (overridable via `KODOSI__BACKEND__API` and `KODOSI__AUTH__ISSUER` at build time). On an emulator,
 forward both ports first with `adb reverse tcp:5180 tcp:5180` and `adb reverse tcp:8284 tcp:8284`.
@@ -46,7 +46,7 @@ Run checks from the repository root:
 
 | Command | Purpose |
 | --- | --- |
-| `just android-check` | Build, lint Android Rust and Kotlin, run Android Lint and JVM tests, and check the icons |
+| `just android-check` | Build, format/check Kotlin, run JVM tests and icon check (`lintDebug` in CI or with `KODOSI_ANDROID_LINT=1`) |
 | `just android-format` | Format Kotlin and Gradle Kotlin scripts |
 | `just android-test` | Run JVM unit tests |
 | `just android-device-test` | Run terminal, MediaCodec, and Keystore tests on an attached ARM64 device |

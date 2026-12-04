@@ -37,10 +37,6 @@ pub struct Frame {
 }
 
 impl Frame {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a region's points fit a 32-bit float"
-    )]
     pub fn encode(&self) -> Bytes {
         let mut message = BytesMut::with_capacity(FRAME_HEADER + REGION_BYTES + self.data.len());
         message.put_u8(FRAME);

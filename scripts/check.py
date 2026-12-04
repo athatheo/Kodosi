@@ -1,469 +1,315 @@
 #!/usr/bin/env python3
-"""Run the checks that cover the files that this branch changed.
-
-The pull request workflows name the files that each of their checks covers, so this takes them from
-there. The app checks run only on a developer's computer and are listed here, as are the release
-builds, which this names and leaves to the developer."""
-
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import functools
-import itertools
+import hashlib
+import os
 import platform
-import posixpath
 import re
+import signal
 import subprocess
 import sys
-import tomllib
-from collections.abc import Iterable, Iterator
+import tempfile
+import threading
+import time
+from collections.abc import Iterable
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from worktree import terminate_tree
+
 ROOT = Path(__file__).resolve().parents[1]
-WORKFLOWS = ROOT / ".github/workflows"
 SYSTEM = platform.system()
-EVERY_CHECK = ("justfile", "scripts/worktree.py", ".github/workflows/")
-PULL_REQUEST_ONLY = ("rust-viewer-test",)
 
-SHARED_CLIENT_FILES = ("clients/icons/**", "clients/fonts/**")
-APPLE_FILES = (
-    "terminal/ghostty/Package.swift",
-    "terminal/ghostty/Sources/**",
-    "terminal/ghostty/Vendor/GhosttyKit.xcframework/**",
-    "clients/.swiftlint.yml",
-    "clients/.swiftformat",
+SHARED_CLIENT = ("clients/icons/**", "clients/fonts/**")
+APPLE_SHARED = (
+    "terminal/ghostty/Package.swift", "terminal/ghostty/Sources/**",
+    "terminal/ghostty/Vendor/GhosttyKit.xcframework/**", "clients/.swiftlint.yml", "clients/.swiftformat",
 )
-RUNTIME_LIBRARY = "scripts/build-runtime-library.py"
-VIEWS = "scripts/build-views.py"
-TALK_MODELS = ("TalkModels.lock", "scripts/fetch-talk-models.py", "clients/talk/**")
-DESKTOP_PROGRAMS = ("AgentBrowser.lock", "scripts/build-agent-browser.py", "screen/build/**")
-
-APP_CHECKS: list[tuple[str, list[str], str | None]] = [
-    (
-        "mac-check",
-        [
-            "clients/macos/**",
-            "clients/apple/**",
-            *APPLE_FILES,
-            "terminal/ghostty/Tests/**",
-            RUNTIME_LIBRARY,
-            VIEWS,
-            *DESKTOP_PROGRAMS,
-            *SHARED_CLIENT_FILES,
-        ],
-        "Darwin",
-    ),
-    (
-        "ios-check",
-        [
-            "clients/ios/**",
-            "clients/apple/**",
-            *APPLE_FILES,
-            RUNTIME_LIBRARY,
-            VIEWS,
-            *TALK_MODELS,
-            *SHARED_CLIENT_FILES,
-        ],
-        "Darwin",
-    ),
-    (
-        "android-check",
-        [
-            "clients/android/**",
-            "terminal/ghostty/Vendor/GhosttyVt/android-arm64/**",
-            VIEWS,
-            *TALK_MODELS,
-            *SHARED_CLIENT_FILES,
-        ],
-        None,
-    ),
-    (
-        "linux-check",
-        [
-            "clients/qt/**",
-            "terminal/ghostty/Vendor/GhosttyVt/linux-x86_64/**",
-            RUNTIME_LIBRARY,
-            VIEWS,
-            *DESKTOP_PROGRAMS,
-            *SHARED_CLIENT_FILES,
-        ],
-        "Linux",
-    ),
-    (
-        "windows-check",
-        [
-            "clients/qt/**",
-            "terminal/ghostty/Vendor/GhosttyVt/windows-*/**",
-            "terminal/conpty/**",
-            "scripts/windows-env.sh",
-            RUNTIME_LIBRARY,
-            VIEWS,
-            *DESKTOP_PROGRAMS,
-            *SHARED_CLIENT_FILES,
-        ],
-        "Windows",
-    ),
-    ("windows-rust-lint", ["scripts/windows-cross.Dockerfile"], None),
-    (
-        "rust-viewer-test",
-        ["runtime/src/talk/**", "runtime/src/runtime/talk.rs", "runtime/crates/kodosi-ffi-c/src/talk.rs"],
-        None,
-    ),
-    (
-        "scripts-test",
-        [
-            "scripts/generate-update-site.py",
-            "scripts/appinstaller-worker.js",
-            "scripts/generate-engine-feed.py",
-            "scripts/check.py",
-            "scripts/tests/**",
-        ],
-        None,
-    ),
-]
-
-APPLE_RELEASE = (
-    "clients/apple/scripts/apple-platform.sh",
-    "clients/apple/scripts/build-runtime-library.sh",
-    "clients/apple/scripts/install-notices.py",
-    "clients/apple/scripts/verify-final-ghostty-image.sh",
-    "clients/apple/scripts/verify-ghostty-link-provenance.py",
-    "clients/apple/scripts/verify-kodosi-checkout.sh",
-    "clients/apple/Notices/**",
-    "terminal/ghostty/Vendor/GhosttyKit.xcframework/**",
-    "terminal/ghostty/Vendor/symbols/**",
-    RUNTIME_LIBRARY,
+DESKTOP_BINS = ("AgentBrowser.lock", "scripts/build-agent-browser.py", "screen/build/**")
+RUST_TOOLING = ("rust-toolchain.toml", ".cargo/config.toml")
+BUN_TOOLING = (".bun-version", "scripts/bun.py")
+ANDROID_LINT_PATTERNS = (
+    "clients/android/app/src/main/res/**", "clients/android/app/src/main/AndroidManifest.xml",
+    "clients/android/*.gradle.kts", "clients/android/app/build.gradle.kts",
+    "clients/android/gradle/**", "clients/android/app/src/main/cpp/**",
 )
-RELEASE_BUILDS: list[tuple[str, list[str]]] = [
+
+# (recipe, patterns, system, lane)
+CHECKS: list[tuple[str, tuple[str, ...], str | None, str]] = [
+    ("ghostty-check", ("terminal/ghostty/**", "Ghostty.lock"), None, "fast"),
+    ("rust-dependency-check", ("**/Cargo.lock", "deny.toml", "clients/qt/packaging/licenses/**", "clients/qt/scripts/release/generate-rust-license-inventory.py"), None, "fast"),
+    ("scripts-test", ("scripts/generate-update-site.py", "scripts/appinstaller-worker.js", "scripts/generate-engine-feed.py", "scripts/check.py", "scripts/worktree.py", "scripts/tests/**"), None, "fast"),
     (
-        "mac-release-build",
-        [
-            "clients/macos/project.yml",
-            "clients/macos/Config/**",
-            "clients/macos/scripts/build/**",
-            *APPLE_RELEASE,
-            *DESKTOP_PROGRAMS,
-        ],
+        "rust-check",
+        (
+            "runtime/**", "documents/crates/**", "notes/crates/**", "browser/crate/**", "stream/**", "screen/**",
+            "protocol/**", "terminal/ghostty/**", "Ghostty.lock", *RUST_TOOLING, "deny.toml", "VERSION",
+            "clients/apple/Sources/KodosiKit/kodosi_runtime.h", "clients/apple/Sources/KodosiBridge/RuntimeHandle.swift",
+            "clients/qt/src/runtime/RuntimeBridge.hpp", "clients/android/app/src/main/java/com/kodosi/mobile/runtime/NativeRuntime.kt",
+            "README.md", "docs/GETTING_STARTED.md", "docs/ARCHITECTURE.md",
+        ),
+        None,
+        "rust",
     ),
-    ("ios-device-build", ["clients/ios/project.yml", "clients/ios/Config/**", *APPLE_RELEASE]),
-    (
-        "android-release-build",
-        [
-            "clients/android/app/src/main/keepRules/**",
-            "clients/android/app/src/main/cpp/**",
-            "clients/android/app/src/main/java/com/kodosi/mobile/runtime/**",
-            "clients/android/app/src/main/java/com/kodosi/mobile/sessions/TerminalKernel.kt",
-            "runtime/crates/kodosi-os/src/secrets/android.rs",
-            "clients/android/*.gradle.kts",
-            "clients/android/app/build.gradle.kts",
-            "clients/android/gradle.properties",
-            "clients/android/gradle/**",
-        ],
-    ),
+    ("rust-viewer-test", ("runtime/src/talk/**", "runtime/src/runtime/talk.rs", "runtime/crates/kodosi-ffi-c/src/talk.rs"), None, "rust"),
+    ("rust-viewer-lint", ("runtime/Cargo.toml", "runtime/crates/kodosi-ffi-c/**"), None, "rust"),
+    ("windows-rust-lint", ("scripts/windows-cross.Dockerfile",), None, "rust"),
+    ("documents-check", ("documents/**", *RUST_TOOLING, *BUN_TOOLING), None, "libs"),
+    ("documents-app-check", ("documents/app/**",), None, "libs"),
+    ("notes-check", ("notes/**", *RUST_TOOLING, *BUN_TOOLING), None, "libs"),
+    ("browser-check", ("browser/**", *RUST_TOOLING), None, "libs"),
+    ("stream-check", ("stream/**", *RUST_TOOLING), None, "libs"),
+    ("screen-check", ("screen/**", *RUST_TOOLING), None, "libs"),
+    ("backend-check", ("backend/**", "protocol/backend-api.json", "protocol/terminal-connections.json", "protocol/crypto-domains.json"), None, "backend"),
+    ("sign-in-check", ("sign-in/**", *BUN_TOOLING), None, "backend"),
+    ("mac-check", ("clients/macos/**", "clients/apple/**", *APPLE_SHARED, "scripts/build-runtime-library.py", "scripts/build-views.py", *DESKTOP_BINS, *SHARED_CLIENT), "Darwin", "mac"),
+    ("mac-ghostty-test", ("terminal/ghostty/Package.swift", "terminal/ghostty/Sources/**", "terminal/ghostty/Tests/**", "terminal/ghostty/Vendor/GhosttyKit.xcframework/**"), "Darwin", "mac"),
+    ("ios-check", ("clients/ios/**", "clients/talk/**"), "Darwin", "ios"),
+    ("ios-build-check", ("clients/apple/**", *APPLE_SHARED), "Darwin", "ios"),
+    ("android-check", ("clients/android/**", "terminal/ghostty/Vendor/GhosttyVt/android-arm64/**"), None, "android"),
+    ("linux-check", ("clients/qt/**", "terminal/ghostty/Vendor/GhosttyVt/linux-x86_64/**"), "Linux", "remote"),
+    ("windows-check", ("clients/qt/**", "terminal/ghostty/Vendor/GhosttyVt/windows-*/**", "terminal/conpty/**", "scripts/windows-env.sh"), "Windows", "remote"),
 ]
 
-SYSTEMS = {
-    "Darwin": {"target_os": "macos", "target_family": "unix", "target_vendor": "apple"},
-    "Linux": {"target_os": "linux", "target_family": "unix", "target_vendor": "unknown"},
-    "Windows": {"target_os": "windows", "target_family": "windows", "target_vendor": "pc"},
-    "iOS": {"target_os": "ios", "target_family": "unix", "target_vendor": "apple"},
-    "Android": {"target_os": "android", "target_family": "unix", "target_vendor": "unknown"},
-}
-Build = tuple[str, dict[str, str], dict[str, bool], str | None, str]
-PLATFORM_BUILDS: list[Build] = [
-    ("windows-rust-lint", SYSTEMS["Windows"], {'feature = "host"': True}, None, "runtime"),
-    ("ios-rust-lint", SYSTEMS["iOS"], {"test": False, 'feature = "host"': False}, "Darwin", "viewer"),
-    ("android-rust-lint", SYSTEMS["Android"], {"test": False, 'feature = "host"': False}, None, "viewer"),
-    ("mac-check", SYSTEMS["Darwin"], {"test": False, 'feature = "host"': True}, "Darwin", "host"),
-    ("mac-check", SYSTEMS["Darwin"], {"test": False}, "Darwin", "screen"),
-    ("linux-check", SYSTEMS["Linux"], {"test": False, 'feature = "host"': True}, "Linux", "host"),
-    ("linux-check", SYSTEMS["Linux"], {"test": False}, "Linux", "screen"),
-    ("windows-check", SYSTEMS["Windows"], {"test": False}, "Windows", "screen without the runtime"),
-]
-GATE = re.compile(r"cfg(?:_attr)?\(")
-TOKEN = re.compile(r'\w+|"[^"]*"|[(),=]')
-MODULE = re.compile(r'\)\]\s*(?:#\[path = "([^"]+)"\]\s*)?(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;')
+LANES = {recipe: lane for recipe, _, _, lane in CHECKS} | {"ios-rust-lint": "rust", "android-rust-lint": "rust"}
+CARGO_WARNING_RE = re.compile(r"^warning: `[^`]+` \([^)]+\) generated \d+ warning", re.MULTILINE)
+SSH_UNREACHABLE_RE = re.compile(r"ssh: connect to host .*|Could not resolve hostname", re.IGNORECASE)
+
+_ACTIVE_LOCK = threading.Lock()
+_ACTIVE: set[subprocess.Popen[bytes]] = set()
 
 
-def git(*arguments: str) -> str:
-    result = subprocess.run(
-        ["git", *arguments], cwd=ROOT, check=False, capture_output=True, encoding="utf-8", errors="replace"
-    )
-    if result.returncode != 0:
-        raise SystemExit(f"git {' '.join(arguments)} failed: {result.stderr.strip()}")
-    return result.stdout.strip()
+def git(*args: str) -> str:
+    res = subprocess.run(["git", *args], cwd=ROOT, check=False, capture_output=True, encoding="utf-8", errors="replace")
+    if res.returncode != 0:
+        raise SystemExit(f"git {' '.join(args)} failed: {res.stderr.strip()}")
+    return res.stdout.strip()
 
 
+@functools.cache
 def base() -> str:
-    for main in ("origin/main", "main"):
-        found = subprocess.run(
-            ["git", "merge-base", "HEAD", main], cwd=ROOT, check=False, capture_output=True, encoding="utf-8"
-        )
-        if found.returncode == 0:
-            return found.stdout.strip()
-    raise SystemExit("Cannot find where this branch left main: there is no origin/main and no main.")
-
-
-def untracked(*paths: str) -> list[str]:
-    return git("ls-files", "--others", "--exclude-standard", "--", *paths).splitlines()
+    for ref in ("origin/main", "main"):
+        res = subprocess.run(["git", "merge-base", "HEAD", ref], cwd=ROOT, check=False, capture_output=True, encoding="utf-8")
+        if res.returncode == 0:
+            return res.stdout.strip()
+    raise SystemExit("Cannot find merge-base against origin/main or main.")
 
 
 def changed_files() -> list[str]:
-    return sorted({*git("diff", "--name-only", "--no-renames", base()).splitlines(), *untracked()})
-
-
-def gates(text: str) -> Iterator[tuple[tuple, int]]:
-    for found in GATE.finditer(text):
-        tokens = [(token.group(), token.end()) for token in TOKEN.finditer(text, found.end(), found.end() + 600)]
-
-        def expression(at: int) -> tuple[tuple, int]:
-            name, at = tokens[at][0], at + 1
-            if tokens[at][0] == "(":
-                parts, at = [], at + 1
-                while tokens[at][0] != ")":
-                    part, at = expression(at)
-                    parts.append(part)
-                    at += tokens[at][0] == ","
-                return (name, parts), at + 1
-            if tokens[at][0] == "=":
-                return (name, tokens[at + 1][0].strip('"')), at + 2
-            return (name, None), at
-
-        try:
-            gate, after = expression(0)
-        except IndexError:
-            continue
-        yield gate, tokens[after - 1][1]
-
-
-def question(gate: tuple) -> str:
-    name, value = gate
-    return name if value is None else f'{name} = "{value}"'
-
-
-def questions(gate: tuple) -> set[str]:
-    return set().union(*map(questions, gate[1])) if isinstance(gate[1], list) else {question(gate)}
-
-
-def has(gate: tuple, system: dict[str, str], answers: dict[str, bool]) -> bool:
-    name, rest = gate
-    if isinstance(rest, list):
-        values = [has(part, system, answers) for part in rest]
-        return not all(values) if name == "not" else any(values) if name == "any" else all(values)
-    if rest is None and name in ("unix", "windows"):
-        return system["target_family"] == name
-    return system[name] == rest if name in system else answers[question(gate)]
-
-
-def needed(gate: tuple, builds: Iterable[Build], whole_module: bool = False) -> set[str]:
-    asked = sorted(questions(gate))
-    checks = set()
-    for check, system, fixed, _, _ in builds:
-        for values in itertools.product((False, True), repeat=len(asked)):
-            answers = dict(zip(asked, values))
-            if any(answers.get(name, answer) != answer for name, answer in fixed.items()):
-                continue
-            theirs, ours = has(gate, system, answers), has(gate, SYSTEMS[SYSTEM], answers)
-            if theirs and not ours if whole_module else theirs != ours:
-                checks.add(check)
-    return checks
+    diff = git("diff", "--name-only", "--no-renames", base()).splitlines()
+    untracked = git("ls-files", "--others", "--exclude-standard").splitlines()
+    return sorted({*diff, *untracked})
 
 
 @functools.cache
-def manifest(folder: str) -> dict:
-    return tomllib.loads((ROOT / folder / "Cargo.toml").read_text(encoding="utf-8"))
-
-
-def workspace_of(folder: str) -> str:
-    for candidate in (Path(folder), *Path(folder).parents):
-        if (ROOT / candidate / "Cargo.toml").is_file() and "workspace" in manifest(candidate.as_posix()):
-            return candidate.as_posix()
-    return folder
-
-
-def local_crates(roots: Iterable[str], *, optional: bool, tests: bool) -> set[str]:
-    kinds = ("dependencies", "build-dependencies", *(("dev-dependencies",) if tests else ()))
-    found: set[str] = set()
-    waiting = list(roots)
-    while waiting:
-        folder = waiting.pop()
-        if folder in found:
-            continue
-        found.add(folder)
-        crate = manifest(folder)
-        for table in (crate, *crate.get("target", {}).values()):
-            for kind in kinds:
-                for name, dependency in table.get(kind, {}).items():
-                    if not isinstance(dependency, dict) or dependency.get("optional") and not optional:
-                        continue
-                    origin = folder
-                    if dependency.get("workspace"):
-                        origin = workspace_of(folder)
-                        dependency = manifest(origin)["workspace"]["dependencies"][name]
-                    if isinstance(dependency, dict) and "path" in dependency:
-                        waiting.append(posixpath.normpath(posixpath.join(origin, dependency["path"])))
-    return found
-
-
-@functools.cache
-def compiled() -> dict[str, set[str]]:
-    members = [f"runtime/{member}" for member in manifest("runtime")["workspace"]["members"]]
-    library = ["runtime", "runtime/crates/kodosi-ffi-c"]
-    runtime = local_crates(["runtime", *members], optional=True, tests=True)
-    screen = local_crates(["screen/crates/helper"], optional=False, tests=False)
-    return {
-        "runtime": runtime,
-        "viewer": local_crates(library, optional=False, tests=False),
-        "host": local_crates(library, optional=True, tests=False),
-        "screen": screen,
-        "screen without the runtime": screen - runtime,
-    }
-
-
-def crate_of(name: str) -> str | None:
-    crates = [crate for crate in set().union(*compiled().values()) if name.startswith(f"{crate}/")]
-    return max(crates, key=len, default=None)
-
-
-def builds_of(name: str) -> list[Build]:
-    crate = crate_of(name)
-    return [build for build in PLATFORM_BUILDS if crate in compiled()[build[4]]]
-
-
-def gated_modules() -> list[tuple[str, tuple]]:
-    gated = []
-    for name in git("ls-files", "--", *set().union(*compiled().values())).splitlines():
-        source = ROOT / name
-        if not name.endswith(".rs") or not source.is_file():
-            continue
-        folder = Path(name).parent
-        children = folder if Path(name).name in ("mod.rs", "lib.rs", "main.rs") else Path(name).with_suffix("")
-        text = source.read_text(encoding="utf-8")
-        for gate, after in gates(text):
-            if module := MODULE.match(text, after):
-                path, child = module.groups()
-                gated.append(((folder / path).as_posix() if path else (children / child).as_posix(), gate))
-    return gated
-
-
-def platform_checks(names: list[str]) -> list[tuple[str, str | None]]:
-    code = {name: builds for name in names if name.endswith((".rs", "Cargo.toml")) if (builds := builds_of(name))}
-    if not code:
-        return []
-    checks: set[str] = set()
-    for place, gate in gated_modules():
-        for name, builds in code.items():
-            if name in (place, f"{place}.rs") or name.startswith(f"{place}/"):
-                checks |= needed(gate, builds, whole_module=True)
-    new = set(untracked(*code))
-    crates: dict[str | None, list[str]] = {}
-    for name in code:
-        crates.setdefault(crate_of(name), []).append(name)
-    for files in crates.values():
-        whole = [name for name in files if name in new or name.endswith("Cargo.toml")]
-        texts = [git("diff", "--no-renames", "--function-context", base(), "--", *files)]
-        texts += [(ROOT / name).read_text(encoding="utf-8") for name in whole if (ROOT / name).is_file()]
-        for text in texts:
-            for gate, _ in gates(text):
-                checks |= needed(gate, code[files[0]])
-    return list(dict.fromkeys((check, system) for check, _, _, system, _ in PLATFORM_BUILDS if check in checks))
-
-
 def has_computer(recipe: str) -> bool:
-    named = subprocess.run(["git", "config", "--get", f"kodosi.{recipe}"], cwd=ROOT, check=False, capture_output=True)
-    return bool(named.stdout.strip())
+    return bool(subprocess.run(["git", "config", "--get", f"kodosi.{recipe}"], cwd=ROOT, check=False, capture_output=True).stdout.strip())
 
 
-def covers(pattern: str, name: str) -> bool:
-    expression = re.escape(pattern).replace(r"\*\*/", "(?:.*/)?").replace(r"\*\*", ".*").replace(r"\*", "[^/]*")
-    return re.fullmatch(expression, name) is not None
+@functools.cache
+def _glob_re(pattern: str) -> re.Pattern[str]:
+    return re.compile("^" + re.escape(pattern).replace(r"\*\*/", "(?:.*/)?").replace(r"\*\*", ".*").replace(r"\*", "[^/]*") + "$")
 
 
 def touches(patterns: Iterable[str], names: list[str]) -> bool:
-    return any(covers(pattern, name) for pattern in patterns for name in names)
+    return any(_glob_re(p).match(n) is not None for p in patterns for n in names)
 
 
-def workflow_checks() -> list[tuple[str, list[str], str | None]]:
-    checks = []
-    for workflow in sorted(WORKFLOWS.glob("*.yml")):
-        lines = workflow.read_text(encoding="utf-8").splitlines()
-        recipes = [recipe for line in lines for recipe in re.findall(r"^\s*-?\s*run: just (.+)$", line)]
-        patterns: list[str] = []
-        for index, line in enumerate(lines):
-            if line.strip() != "paths:" or not any("pull_request" in before for before in lines[:index]):
-                continue
-            for entry in lines[index + 1 :]:
-                found = re.match(r"\s*-\s+['\"]?([^'\"]+)['\"]?\s*$", entry)
-                if not found:
-                    break
-                patterns.append(found.group(1))
-            break
-        patterns = [pattern for pattern in patterns if not pattern.startswith(EVERY_CHECK)]
-        if recipes and patterns:
-            checks.extend(
-                (name, patterns, None)
-                for recipe in recipes
-                for name in recipe.split()
-                if name not in PULL_REQUEST_ONLY
-            )
-    if not checks:
-        raise SystemExit("No workflow names the files of its checks; scripts/check.py cannot read them.")
-    return checks
+def _mobile_rust_lints(names: list[str]) -> list[str]:
+    rust_files = [
+        n for n in names
+        if n.startswith(("runtime/", "notes/crates/", "stream/crates/", "browser/crate/"))
+        and (n.endswith(".rs") or n.endswith("/Cargo.toml"))
+    ]
+    if not rust_files:
+        return []
+    found: list[str] = []
+    if any("/android" in n or n.endswith("android.rs") for n in rust_files):
+        found.append("android-rust-lint")
+    if SYSTEM == "Darwin" and any("/ios" in n or n.endswith("ios.rs") for n in rust_files):
+        found.append("ios-rust-lint")
+    if len(found) < (2 if SYSTEM == "Darwin" else 1):
+        text = git("diff", "--function-context", "--no-renames", base(), "--", *rust_files)
+        untracked = set(git("ls-files", "--others", "--exclude-standard").splitlines())
+        for name in rust_files:
+            if name in untracked and (ROOT / name).is_file():
+                text += "\n" + (ROOT / name).read_text(encoding="utf-8", errors="replace")
+        if "android-rust-lint" not in found and 'target_os = "android"' in text:
+            found.append("android-rust-lint")
+        if SYSTEM == "Darwin" and "ios-rust-lint" not in found and 'target_os = "ios"' in text:
+            found.append("ios-rust-lint")
+    return found
 
 
-def chosen(names: list[str]) -> tuple[list[str], list[str]]:
+def chosen(names: list[str]) -> list[str]:
     here: list[str] = []
-    elsewhere: list[str] = []
-
-    def add(recipe: str, system: str | None) -> None:
-        target = here if system in (None, SYSTEM) or has_computer(recipe) else elsewhere
-        if recipe not in target:
-            target.append(recipe)
-
-    for recipe, patterns, system in workflow_checks() + APP_CHECKS:
-        if touches(patterns, names):
-            add(recipe, system)
-    here.sort(key=lambda recipe: recipe != "translations-check")
-    for check, system in platform_checks(names):
-        if check.replace("rust-lint", "check") not in here:
-            add(check, system)
-    return here, elsewhere
+    for recipe, patterns, system, _ in CHECKS:
+        if touches(patterns, names) and (system in (None, SYSTEM) or has_computer(recipe)):
+            here.append(recipe)
+    for recipe in _mobile_rust_lints(names):
+        if recipe not in here:
+            here.append(recipe)
+    if "ios-check" in here and "ios-build-check" in here:
+        here.remove("ios-build-check")
+    if "rust-viewer-test" in here and "rust-viewer-lint" in here:
+        here.remove("rust-viewer-lint")
+    return here
 
 
-def release_builds(names: list[str]) -> list[str]:
-    return [recipe for recipe, patterns in RELEASE_BUILDS if touches(patterns, names)]
+def has_rust_warnings(text: str) -> bool:
+    return CARGO_WARNING_RE.search(text) is not None
+
+
+def check_env(names: list[str]) -> dict[str, str]:
+    env = os.environ.copy()
+    env.setdefault("SCCACHE_ALLOW_INCREMENTAL", "1")
+    if SYSTEM == "Darwin" and "MACOSX_DEPLOYMENT_TARGET" not in env:
+        target = ROOT / "clients/macos/Config/macOSDeploymentTarget"
+        if target.is_file():
+            env["MACOSX_DEPLOYMENT_TARGET"] = target.read_text(encoding="utf-8").strip()
+    if not env.get("CI") and "KODOSI_ANDROID_LINT" not in env:
+        env["KODOSI_ANDROID_LINT"] = "1" if touches(ANDROID_LINT_PATTERNS, names) else "0"
+    return env
+
+
+def log_dir() -> Path:
+    repo_id = hashlib.sha256(str(ROOT.resolve()).encode()).hexdigest()[:12]
+    d = (Path("/tmp") if Path("/tmp").is_dir() else Path(tempfile.gettempdir())) / "kodosi-check" / repo_id
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def is_remote(recipe: str) -> bool:
+    return LANES.get(recipe) == "remote" and has_computer(recipe)
+
+
+def run_recipe(recipe: str, *, verbose: bool, env: dict[str, str]) -> tuple[str, int, float, Path]:
+    started = time.monotonic()
+    log_file = log_dir() / f"{recipe}.log"
+    lane = LANES.get(recipe, "libs")
+    cmd = ["just", recipe] if lane in ("fast", "remote", "libs") or is_remote(recipe) else [sys.executable, "scripts/worktree.py", "turn", "--lane", lane, "just", recipe]
+    if verbose:
+        print(f"\n== just {recipe}", flush=True)
+        proc = subprocess.Popen(cmd, cwd=ROOT, env=env)
+        fh = None
+    else:
+        fh = log_file.open("wb")
+        proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=fh, stderr=subprocess.STDOUT)
+    with _ACTIVE_LOCK:
+        _ACTIVE.add(proc)
+    try:
+        rc = proc.wait()
+    finally:
+        with _ACTIVE_LOCK:
+            _ACTIVE.discard(proc)
+        if fh is not None:
+            fh.close()
+    return recipe, rc, time.monotonic() - started, log_file
+
+
+def _install_signals() -> None:
+    def handle(signum: int, _frame: object) -> None:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, signal.SIG_IGN)
+        with _ACTIVE_LOCK:
+            procs = list(_ACTIVE)
+        terminate_tree(procs)
+        if hasattr(os, "killpg") and os.getpgrp() == os.getpid():
+            try:
+                os.killpg(0, signal.SIGTERM)
+            except OSError:
+                pass
+        sys.exit(128 + signum)
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, handle)
+    if hasattr(signal, "SIGHUP"):
+        signal.signal(signal.SIGHUP, handle)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--list", action="store_true", help="name the checks and run none")
-    arguments = parser.parse_args()
+    _install_signals()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--list", action="store_true")
+    parser.add_argument("--verbose", "-v", action="store_true")
+    parser.add_argument("--fail-fast", action="store_true")
+    parser.add_argument("--only", nargs="+")
+    args = parser.parse_args()
+
     names = changed_files()
-    here, elsewhere = chosen(names)
-    releases = release_builds(names)
-    shared = [name for name in names if name.startswith(EVERY_CHECK)]
-    if shared:
-        print(f"Each check uses {', '.join(shared)}. Also run the checks that your change there can break.")
-    if here or elsewhere:
-        print("Checks for this change: " + (", ".join(here) or "none on this computer"))
-    else:
-        print("No check covers the files that this branch changed.")
-    if elsewhere:
-        print(
-            f"Not on this computer: {', '.join(elsewhere)}. "
-            "Run them where they work, or start the workflow of that app for the branch."
-        )
-    if releases:
-        print(f"Release builds that this change can break, which no check runs: {', '.join(releases)}.")
-    if arguments.list:
+    recipes = args.only or chosen(names)
+    if not recipes:
+        print("No checks for changed files.")
         return
-    for recipe in here:
-        print(f"\n== just {recipe}", flush=True)
-        result = subprocess.run([sys.executable, "scripts/worktree.py", "turn", "just", recipe], cwd=ROOT, check=False)
-        if result.returncode != 0:
-            sys.exit(result.returncode)
-    if here:
-        print("\nPassed: " + ", ".join(here))
+    print("Checks: " + ", ".join(recipes), flush=True)
+    if args.list:
+        return
+
+    env = check_env(names)
+    failures: list[tuple[str, Path]] = []
+    passed = 0
+    skipped = 0
+    lock = threading.Lock()
+    stop = threading.Event()
+    t0 = time.monotonic()
+
+    def record(recipe: str, rc: int, elapsed: float, log_file: Path) -> None:
+        nonlocal passed, skipped
+        with lock:
+            if rc == 0:
+                if LANES.get(recipe, "libs") in ("rust", "libs") and not args.verbose and log_file.is_file() and has_rust_warnings(log_file.read_text(encoding="utf-8", errors="replace")):
+                    failures.append((recipe, log_file))
+                    print(f"FAIL {recipe} (Rust warnings, {elapsed:.1f}s)  log: {log_file}", flush=True)
+                    if args.fail_fast:
+                        stop.set()
+                    return
+                passed += 1
+                print(f"PASS {recipe} ({elapsed:.1f}s)", flush=True)
+            elif is_remote(recipe) and (rc == 75 or (rc == 255 and log_file.is_file() and SSH_UNREACHABLE_RE.search(log_file.read_text(encoding="utf-8", errors="replace")))):
+                skipped += 1
+                print(f"SKIP {recipe} (remote unavailable, {elapsed:.1f}s)", flush=True)
+            else:
+                failures.append((recipe, log_file))
+                print(f"FAIL {recipe} ({elapsed:.1f}s)  log: {log_file}", flush=True)
+                if args.fail_fast:
+                    stop.set()
+
+    groups: list[list[str]] = []
+    by_lane: dict[str, list[str]] = {}
+    for recipe in recipes:
+        lane = LANES.get(recipe, "libs")
+        if lane == "fast" or is_remote(recipe):
+            groups.append([recipe])
+        else:
+            by_lane.setdefault(lane, []).append(recipe)
+    groups.extend(by_lane.values())
+
+    def run_group(group: list[str]) -> None:
+        for recipe in group:
+            if stop.is_set():
+                return
+            record(*run_recipe(recipe, verbose=args.verbose, env=env))
+
+    workers = 1 if args.verbose else min(len(groups), max(4, (os.cpu_count() or 4) // 2))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        for fut in concurrent.futures.as_completed([pool.submit(run_group, g) for g in groups]):
+            fut.result()
+
+    total = time.monotonic() - t0
+    if failures:
+        if not args.verbose:
+            for recipe, log_file in failures:
+                print(f"\n--- {recipe} ({log_file}) ---")
+                if log_file.is_file():
+                    tail = [ln for ln in log_file.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()][-40:]
+                    print("\n".join(tail))
+        print(f"\nFailed ({len(failures)}/{len(recipes)}) in {total:.1f}s: {', '.join(r for r, _ in failures)}")
+        sys.exit(1)
+    extra = f", {skipped} skipped" if skipped else ""
+    print(f"Passed ({passed}{extra}) in {total:.1f}s.")
 
 
 if __name__ == "__main__":

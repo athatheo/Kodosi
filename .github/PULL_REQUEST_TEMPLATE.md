@@ -1,18 +1,7 @@
-## Problem
-
-<!-- What was wrong or missing. Link the issue. -->
-
-## Result
-
-<!-- The behavior now. Add a picture or recording for interface changes. -->
+## Problem & result
+<!-- What changed and why. Add screenshot/recording for UI changes. -->
 
 ## Verification
+<!-- Checks run and isolated workflow tested. -->
 
-<!-- The justfile checks you ran and the workflow you tried with isolated data. -->
-
-## Limits
-
-<!-- What stays open, or "None". -->
-
-- [ ] Contracts and Ghostty pins are aligned, if changed.
-- [ ] No credentials, keys, private terminal content or personal configuration.
+- [ ] Contracts/pins synced (if changed); no secrets or personal config.

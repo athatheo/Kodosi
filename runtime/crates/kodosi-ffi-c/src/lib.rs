@@ -331,10 +331,6 @@ const fn stop_host(_force: bool, _update: bool) -> i32 {
 }
 
 #[cfg(unix)]
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "Windows arguments can fail UTF-8 validation"
-)]
 fn os_argument(bytes: &[u8]) -> Option<OsString> {
     use std::os::unix::ffi::OsStrExt as _;
     Some(std::ffi::OsStr::from_bytes(bytes).to_owned())

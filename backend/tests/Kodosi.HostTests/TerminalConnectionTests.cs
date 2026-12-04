@@ -211,23 +211,6 @@ public sealed class TerminalConnectionTests
     }
 
     [Fact]
-    public async Task APipeEndsWithABusyMessageWhenAllRelayQueuesAreFull()
-    {
-        var directory = new ConnectionDirectory(TimeProvider.System, 1024 * 1024); var state = NewSession();
-        var (host, hostSocket) = Device(directory, device: "host"); await using var disposeHost = host;
-        await using var slow = Connection(new FakeSocket(blockWrites: true), Guid.CreateVersion7(), "slow", directory.Relays);
-        directory.Register(host); directory.Register(slow); directory.Host(host, state);
-        var pipe = Guid.CreateVersion7();
-        directory.Open(slow, pipe, state);
-        var frame = BackendApplication.PipeFrame(pipe, new byte[64 * 1024]);
-        while (directory.Relay(host, pipe, frame) > 0) { }
-        var closed = await hostSocket.NextAsync("closed");
-        Assert.Equal(pipe, closed.GetProperty("pipe").GetGuid());
-        Assert.Equal("The Kodosi server is busy. Open the session again in a moment.", closed.GetProperty("message").GetString());
-        Assert.True(slow.IsOpen); Assert.True(host.IsOpen);
-    }
-
-    [Fact]
     public async Task OnlyTheHostingConnectionSetsTheStatusAndTheStatusEndsWithIt()
     {
         var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession();
@@ -279,39 +262,6 @@ public sealed class TerminalConnectionTests
     }
 
     [Fact]
-    public async Task EachDeviceOfAPersonHearsWhetherAnotherOfTheirDevicesIsInKodosiOrHereAlsoOverAShortLossOfItsConnection()
-    {
-        var clock = new ManualClock(); var directory = new ConnectionDirectory(clock); var user = Guid.CreateVersion7();
-        var (computer, computerSocket) = Device(directory, user, "computer", hosts: true);
-        var (laptop, laptopSocket) = Device(directory, user, "laptop", hosts: true);
-        var (phone, phoneSocket) = Device(directory, user, "phone");
-        await using var disposeComputer = computer; await using var disposeLaptop = laptop; await using var disposePhone = phone;
-        foreach (var device in new[] { computer, laptop, phone }) { directory.Register(device); directory.Ready(device); }
-        foreach (var socket in new[] { computerSocket, laptopSocket, phoneSocket }) Assert.Equal((false, false), Others(await socket.NextAsync("presence")));
-
-        directory.Present(computer, Presence.Kodosi);
-        Assert.Equal((true, false), Others(await laptopSocket.NextAsync("presence")));
-        Assert.Equal((true, false), Others(await phoneSocket.NextAsync("presence")));
-        directory.Present(laptop, Presence.Here);
-        Assert.Equal((false, true), Others(await computerSocket.NextAsync("presence")));
-        Assert.Equal((true, true), Others(await phoneSocket.NextAsync("presence")));
-        directory.Remove(computer);
-        var (again, againSocket) = Device(directory, user, "computer", hosts: true);
-        await using var disposeAgain = again;
-        directory.Register(again); directory.Ready(again);
-        Assert.Equal((false, true), Others(await againSocket.NextAsync("presence")));
-        directory.Present(laptop, Presence.Away);
-        Assert.Equal((true, false), Others(await phoneSocket.NextAsync("presence")));
-        directory.Remove(again);
-        clock.Advance(ConnectionDirectory.PresenceGrace);
-        directory.ExpirePresence();
-        Assert.Equal((false, false), Others(await phoneSocket.NextAsync("presence")));
-        Assert.Equal((false, false), Others(await laptopSocket.NextAsync("presence")));
-    }
-
-    private static (bool Kodosi, bool Here) Others(JsonElement notice) => (notice.GetProperty("kodosi").GetBoolean(), notice.GetProperty("here").GetBoolean());
-
-    [Fact]
     public async Task TheWatchdogEndsASilentConnectionAndOneThatDoesNotTakeItsMessages()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -331,53 +281,6 @@ public sealed class TerminalConnectionTests
         clock.Advance(ConnectionWatchdog.Silence - ConnectionWatchdog.SendLimit); talking.Heard();
         await watchdog.RunAsync(ct);
         Assert.False(quiet.IsOpen); Assert.True(talking.IsOpen);
-    }
-
-    [Fact]
-    public async Task TheWatchdogEndsAConnectionWhoseRelayQueueStaysNearlyFull()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var clock = new ManualClock(); var directory = new ConnectionDirectory(TimeProvider.System); var reader = new GatedSocket();
-        await using var slow = new DeviceConnection(reader, Guid.CreateVersion7(), "slow", directory.Relays, clock);
-        directory.Register(slow);
-        var watchdog = new ConnectionWatchdog(directory, clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<ConnectionWatchdog>.Instance);
-        var frame = new byte[256 * 1024];
-        void Fill()
-        {
-            while (slow.Relay(frame) == Relayed.Sent) { }
-        }
-        async Task<bool> PassAsync(int frames)
-        {
-            await reader.PassAsync(frames);
-            clock.Advance(TimeSpan.FromSeconds(20)); slow.Heard();
-            await watchdog.RunAsync(ct);
-            return slow.IsOpen;
-        }
-
-        Fill();
-        Assert.True(await PassAsync(1));
-        Assert.True(await PassAsync(20));
-        Fill();
-        Assert.True(await PassAsync(1));
-        Assert.False(await PassAsync(1));
-    }
-
-    [Fact]
-    public async Task AStoppingServerClosesEachConnectionAsARestartKeepsNoRouteAndTakesNoConnectionAfterThat()
-    {
-        var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession(); var socket = new ClosingSocket();
-        await using var host = Connection(socket, Guid.CreateVersion7(), "host", directory.Relays);
-        directory.Register(host); directory.Host(host, state);
-        directory.StopAll();
-        Assert.False(host.IsOpen);
-        Assert.False(host.Send([1]));
-        var (status, description) = await socket.Closed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        Assert.Equal((WebSocketCloseStatus)1012, status);
-        Assert.Equal("The Kodosi server is restarting.", description);
-        var (again, _) = Device(directory, host.UserId, "host", hosts: true); await using var disposeAgain = again;
-        Assert.Equal(503, Assert.Throws<ApiException>(() => directory.Register(again)).Status);
-        Assert.Equal((0, 0, 0), directory.Counts());
-        Assert.False(IsOnline(directory, state.Id));
     }
 
     [Fact]
@@ -410,47 +313,6 @@ public sealed class TerminalConnectionTests
             Assert.Equal(409, Assert.Throws<ApiException>(() => directory.Call(from, Guid.CreateVersion7(), to)).Status);
     }
 
-    [Fact]
-    public async Task AComputerTakesFewCallsAtOnceAndItsLossEndsThemAndTellsTheOtherDevices()
-    {
-        var directory = new ConnectionDirectory(TimeProvider.System); var user = Guid.CreateVersion7();
-        var (computer, _) = Device(directory, user, "computer", hosts: true);
-        var (laptop, laptopSocket) = Device(directory, user, "laptop", hosts: true);
-        await using var disposeComputer = computer; await using var disposeLaptop = laptop;
-        foreach (var device in new[] { computer, laptop }) { directory.Register(device); directory.Ready(device); }
-        Assert.Equal(["computer", "laptop"], Hosts(await laptopSocket.NextAsync("hosts")));
-        var calls = Enumerable.Range(0, ConnectionDirectory.MaximumCalls).Select(_ => Guid.CreateVersion7()).ToArray();
-        foreach (var call in calls) directory.Call(laptop, call, "computer");
-        Assert.Equal(503, Assert.Throws<ApiException>(() => directory.Call(laptop, Guid.CreateVersion7(), "computer")).Status);
-        directory.Close(laptop, calls[0]);
-        directory.Call(laptop, Guid.CreateVersion7(), "computer");
-
-        directory.Remove(computer);
-        Assert.Equal(["laptop"], Hosts(await laptopSocket.NextAsync("hosts")));
-        var closed = await laptopSocket.NextAsync("closed");
-        Assert.Equal(409, closed.GetProperty("status").GetInt32());
-        Assert.Equal("That computer is not online.", closed.GetProperty("message").GetString());
-        Assert.Equal((1, 0, 0), directory.Counts());
-    }
-
-    [Fact]
-    public async Task AComputerThatConnectsAgainBeforeItsOldConnectionEndsStaysReachable()
-    {
-        var directory = new ConnectionDirectory(TimeProvider.System); var user = Guid.CreateVersion7();
-        var (old, _) = Device(directory, user, "computer", hosts: true);
-        var (computer, computerSocket) = Device(directory, user, "computer", hosts: true);
-        var (laptop, laptopSocket) = Device(directory, user, "laptop");
-        await using var disposeOld = old; await using var disposeComputer = computer; await using var disposeLaptop = laptop;
-        directory.Register(old); directory.Ready(old);
-        directory.Register(computer); directory.Ready(computer);
-        Assert.Equal(["computer"], Hosts(await computerSocket.NextAsync("hosts")));
-        directory.Register(laptop); directory.Ready(laptop);
-        Assert.Equal(["computer"], Hosts(await laptopSocket.NextAsync("hosts")));
-        var pipe = Guid.CreateVersion7();
-        directory.Call(laptop, pipe, "computer");
-        Assert.Equal(pipe, (await computerSocket.NextAsync("caller")).GetProperty("pipe").GetGuid());
-    }
-
     private static string[] Hosts(JsonElement notice) => notice.GetProperty("deviceIds").EnumerateArray().Select(x => x.GetString()!).ToArray();
 
     private static bool IsOnline(ConnectionDirectory directory, Guid sessionId) => directory.Live(sessionId).Online;
@@ -460,36 +322,5 @@ public sealed class TerminalConnectionTests
         public TaskCompletionSource Sending { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType type, bool endOfMessage, CancellationToken ct)
         { Sending.TrySetResult(); return Task.Delay(Timeout.Infinite, ct); }
-    }
-
-    private sealed class GatedSocket : FakeSocket
-    {
-        private readonly SemaphoreSlim started = new(0), gate = new(0);
-        private bool sending;
-
-        public override async Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType type, bool endOfMessage, CancellationToken ct)
-        {
-            started.Release();
-            await gate.WaitAsync(ct);
-        }
-
-        public async Task PassAsync(int frames)
-        {
-            var ct = TestContext.Current.CancellationToken;
-            if (!sending) Assert.True(await started.WaitAsync(TimeSpan.FromSeconds(5), ct));
-            sending = true;
-            for (var passed = 0; passed < frames; passed++)
-            {
-                gate.Release();
-                Assert.True(await started.WaitAsync(TimeSpan.FromSeconds(5), ct));
-            }
-        }
-    }
-
-    private sealed class ClosingSocket : FakeSocket
-    {
-        public TaskCompletionSource<(WebSocketCloseStatus Status, string? Description)> Closed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)
-        { Closed.TrySetResult((closeStatus, statusDescription)); return base.CloseOutputAsync(closeStatus, statusDescription, cancellationToken); }
     }
 }

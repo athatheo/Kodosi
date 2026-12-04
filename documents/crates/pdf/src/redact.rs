@@ -310,10 +310,6 @@ fn black_boxes(rects: &[[f64; 4]]) -> Vec<Operation> {
         Operation::new("rg", vec![0.into(), 0.into(), 0.into()]),
     ];
     for [left, bottom, right, top] in rects {
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "PDF numbers are this exact"
-        )]
         let numbers = [
             *left as f32,
             *bottom as f32,

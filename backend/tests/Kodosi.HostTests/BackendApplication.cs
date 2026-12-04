@@ -24,7 +24,16 @@ internal sealed class BackendApplication(string connection, Action<IServiceColle
     : WebApplicationFactory<Program>
 {
     public const string Issuer = "https://auth.kodosi.com/realms/kodosi";
-    private static readonly RSA Key = RSA.Create(2048);
+    private static readonly RSAParameters KeyParameters = CreateKeyParameters();
+    private readonly string keyId = Guid.NewGuid().ToString("N");
+
+    private static RSAParameters CreateKeyParameters()
+    {
+        using var rsa = RSA.Create(2048);
+        return rsa.ExportParameters(includePrivateParameters: true);
+    }
+
+    private RsaSecurityKey SigningKey() => new(KeyParameters) { KeyId = keyId };
 
     public static BackendApplication WithClock(string connection, TimeProvider clock) =>
         new(connection, services =>
@@ -44,7 +53,7 @@ internal sealed class BackendApplication(string connection, Action<IServiceColle
         builder.ConfigureTestServices(services => services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
         {
             var config = new OpenIdConnectConfiguration { Issuer = Issuer };
-            config.SigningKeys.Add(new RsaSecurityKey(Key));
+            config.SigningKeys.Add(SigningKey());
             options.ConfigurationManager = new Microsoft.IdentityModel.Protocols.StaticConfigurationManager<OpenIdConnectConfiguration>(config);
         }));
         if (configure is not null) builder.ConfigureTestServices(configure);
@@ -61,7 +70,7 @@ internal sealed class BackendApplication(string connection, Action<IServiceColle
             Claims = claims,
             NotBefore = DateTime.UtcNow.AddMinutes(-1),
             Expires = expires?.UtcDateTime ?? DateTime.UtcNow.AddMinutes(10),
-            SigningCredentials = new SigningCredentials(new RsaSecurityKey(Key), SecurityAlgorithms.RsaSha256),
+            SigningCredentials = new SigningCredentials(SigningKey(), SecurityAlgorithms.RsaSha256),
         });
     }
 

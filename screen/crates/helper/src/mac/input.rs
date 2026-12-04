@@ -251,10 +251,6 @@ const fn mouse_button(button: MouseButton) -> CGMouseButton {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "the delta is rounded and clamped to the range of an i32"
-)]
 fn pixels(delta: f64) -> i32 {
     delta
         .round()

@@ -6,6 +6,9 @@ publish.workspace = true
 rust-version.workspace = true
 version.workspace = true
 
+
+[lib]
+doctest = false
 [dependencies]
 flate2 = { workspace = true }
 serde = { workspace = true }

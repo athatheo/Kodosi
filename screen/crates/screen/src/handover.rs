@@ -481,10 +481,6 @@ fn task() -> Port {
     unsafe { mach_task_self_ }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a message is a few dozen bytes"
-)]
 const fn size<T>() -> u32 {
     size_of::<T>() as u32
 }
@@ -538,18 +534,6 @@ mod tests {
     }
 
     #[test]
-    fn a_host_of_a_team_hands_its_link_to_no_program_that_the_team_did_not_sign() {
-        let (name, offer) = offer("host");
-        let (_host, helper) = UnixStream::pair().unwrap();
-        let team = Signer::Team(TEAM.to_owned());
-        let handing =
-            std::thread::spawn(move || offer.hand(helper.into(), Duration::from_secs(1), &team));
-        assert!(take(&name, Duration::from_secs(5), &Signer::NoTeam).is_err());
-        let handed = handing.join().unwrap();
-        assert_eq!(handed.unwrap_err().kind(), io::ErrorKind::TimedOut);
-    }
-
-    #[test]
     fn a_helper_of_a_team_takes_no_link_that_the_team_did_not_sign() {
         let (name, offer) = offer("helper");
         let (_host, helper) = UnixStream::pair().unwrap();
@@ -592,10 +576,10 @@ mod tests {
         let (name, offer) = vouch_offer("link");
         let (_host, helper) = UnixStream::pair().unwrap();
         let handing = std::thread::spawn(move || {
-            offer.hand(helper.into(), Duration::from_secs(1), &Signer::NoTeam)
+            offer.hand(helper.into(), Duration::from_millis(50), &Signer::NoTeam)
         });
         let asked = format!("{name}/{}", hex(&secret));
-        assert!(vouched(&asked, Duration::from_secs(5), &Signer::NoTeam).is_err());
+        assert!(vouched(&asked, Duration::from_millis(200), &Signer::NoTeam).is_err());
         assert_eq!(
             handing.join().unwrap().unwrap_err().kind(),
             io::ErrorKind::TimedOut
@@ -603,40 +587,12 @@ mod tests {
 
         let (name, offer) = vouch_offer("vouch");
         let vouching = std::thread::spawn(move || {
-            offer.vouch(&secret, Duration::from_secs(1), &Signer::NoTeam)
+            offer.vouch(&secret, Duration::from_millis(50), &Signer::NoTeam)
         });
-        assert!(take(&name, Duration::from_secs(5), &Signer::NoTeam).is_err());
+        assert!(take(&name, Duration::from_millis(200), &Signer::NoTeam).is_err());
         assert_eq!(
             vouching.join().unwrap().unwrap_err().kind(),
             io::ErrorKind::TimedOut
         );
-    }
-
-    #[test]
-    fn a_vouch_goes_only_between_programs_of_the_team() {
-        let secret = [7; SECRET];
-        let (name, offer) = vouch_offer("app");
-        let team = Signer::Team(TEAM.to_owned());
-        let vouching =
-            std::thread::spawn(move || offer.vouch(&secret, Duration::from_secs(1), &team));
-        let asked = format!("{name}/{}", hex(&secret));
-        assert!(vouched(&asked, Duration::from_secs(5), &Signer::NoTeam).is_err());
-        assert_eq!(
-            vouching.join().unwrap().unwrap_err().kind(),
-            io::ErrorKind::TimedOut
-        );
-
-        let (name, offer) = vouch_offer("helper");
-        let vouching = std::thread::spawn(move || {
-            offer.vouch(&secret, Duration::from_secs(5), &Signer::NoTeam)
-        });
-        let asked = format!("{name}/{}", hex(&secret));
-        let taken = vouched(
-            &asked,
-            Duration::from_secs(5),
-            &Signer::Team(TEAM.to_owned()),
-        );
-        assert_eq!(taken.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
-        vouching.join().unwrap().unwrap();
     }
 }

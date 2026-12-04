@@ -4,7 +4,7 @@ import { ReplaceAroundStep, ReplaceStep } from "@tiptap/pm/transform";
 import { PICTURE_STARTS } from "./generated/writable";
 import { cellSpan } from "./schema";
 
-export interface Holding {
+interface Holding {
   held: ReadonlySet<string>;
   present: ReadonlySet<string>;
   picture: (asset: string) => boolean;
@@ -36,7 +36,7 @@ function fittedAttrs(node: ProseNode, holding: Holding): ProseNode["attrs"] {
   };
 }
 
-export function fitPaste(slice: Slice, holding: Holding): Slice {
+function fitPaste(slice: Slice, holding: Holding): Slice {
   return new Slice(fitted(slice.content, holding), slice.openStart, slice.openEnd);
 }
 

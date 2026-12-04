@@ -157,7 +157,7 @@ pub(super) fn home_command(variable: &str, path: &Path, program: &str) -> Option
     Some(format!("env {assignment} {program}"))
 }
 
-pub(super) fn referenced_home(text: &str, home: &Path, variable: &str) -> Option<PathBuf> {
+fn referenced_home(text: &str, home: &Path, variable: &str) -> Option<PathBuf> {
     let key = format!("{variable}=");
     let names_another = |index: usize| {
         text[..index]

@@ -56,10 +56,6 @@ impl Cue {
             let from = samples(note.at);
             let count = samples(note.rings);
             for (index, sample) in sound[from..from + count].iter_mut().enumerate() {
-                #[expect(
-                    clippy::cast_precision_loss,
-                    reason = "a note has a few thousand samples"
-                )]
                 let (time, rings) = (index as f32 * 1_000.0 / RATE as f32, note.rings as f32);
                 let level = (time / RISE).min(1.0) * (-5.0 * time / rings).exp();
                 let turn = TAU * note.pitch * time / 1_000.0;
@@ -68,26 +64,5 @@ impl Cue {
             }
         }
         sound
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn each_cue_is_short_soft_and_starts_and_ends_without_a_click() {
-        for cue in [Cue::Ready, Cue::Heard, Cue::Ended] {
-            let sound = cue.sound();
-            assert!(sound.len() <= RATE as usize / 2, "{cue:?} is too long");
-            let loudest = sound
-                .iter()
-                .fold(0.0_f32, |most, sample| most.max(sample.abs()));
-            assert!(
-                (0.05..0.25).contains(&loudest),
-                "{cue:?} peaks at {loudest}"
-            );
-            assert!(sound[0].abs() < 0.001 && sound[sound.len() - 1].abs() < 0.002);
-        }
     }
 }

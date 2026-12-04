@@ -18,6 +18,9 @@ program=$(python3 "$repository/scripts/build-agent-browser.py" \
     --output-dir "$2" \
     ${notices[@]+"${notices[@]}"})
 if [[ ${CODE_SIGNING_ALLOWED:-YES} == YES && -n ${EXPANDED_CODE_SIGN_IDENTITY:-} ]]; then
+    if [[ $1 == Debug ]] && /usr/bin/codesign --verify --quiet "$program" 2>/dev/null; then
+        exit 0
+    fi
     timestamp=--timestamp=none
     if [[ $1 != Debug ]]; then
         timestamp=--timestamp

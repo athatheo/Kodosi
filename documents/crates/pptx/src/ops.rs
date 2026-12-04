@@ -199,9 +199,7 @@ pub(crate) fn check_conflicts(ops: &[Op], since: &[Ordered<Change>]) -> Result<(
 }
 
 fn emu(points: f64) -> i64 {
-    #[expect(clippy::cast_possible_truncation, reason = "a slide is far smaller")]
-    let emu = (points * 12_700.0).round() as i64;
-    emu
+    (points * 12_700.0).round() as i64
 }
 
 fn plain_tree(text: &str) -> Result<Node, String> {

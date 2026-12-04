@@ -7,7 +7,6 @@ using Xunit;
 
 namespace Kodosi.HostTests;
 
-[Collection("PostgreSQL")]
 public sealed class ConnectionLeaseTests(PostgresFixture postgres)
 {
     private static DatabaseConnection Database(string connection) => DatabaseConnection.From(new ConfigurationBuilder()

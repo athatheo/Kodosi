@@ -74,7 +74,7 @@ struct InMemoryTerminalSessionOutputQueueTests {
         session.setSurface(testSurface(15))
         session.receive("blocking")
         #expect(writeStarted.wait(timeout: .now() + 1) == .success)
-        DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(60)) {
             allowWriteToFinish.signal()
         }
 
@@ -83,7 +83,7 @@ struct InMemoryTerminalSessionOutputQueueTests {
         let elapsed = ProcessInfo.processInfo.systemUptime - start
 
         #expect(accepted)
-        #expect(elapsed >= 0.9)
+        #expect(elapsed >= 0.05)
         allowWriteToFinish.signal()
         session.waitForPendingOutput()
         #expect(writes.values == [

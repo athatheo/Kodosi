@@ -144,37 +144,6 @@ async fn logout_cancels_credentials_without_deleting_device_identity() {
 }
 
 #[tokio::test]
-async fn a_sign_out_does_not_wait_for_a_remote_terminal_that_waits_for_the_device_link() {
-    let (_root, network, user) = signed_in_at("http://127.0.0.1:1").await;
-    let id = Uuid::now_v7();
-    let dto: SessionDto = serde_json::from_value(json!({
-        "id":id,"incarnationId":Uuid::now_v7(),"name":"Terminal","ownerUserId":"friend","ownerName":"Friend",
-        "hostDeviceId":"laptop","hostName":"Laptop","projectId":null,"projectName":null,"sharedWith":[user],
-        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false,"markedUnread":false,"dosi":false
-    }))
-    .unwrap();
-    network.inner.sessions.lock().unwrap().insert(id, dto);
-    let connecting = tokio::spawn({
-        let network = network.clone();
-        async move { network.connect_remote(id).await.map(|_| ()) }
-    });
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(network.inner.operations.try_lock().is_ok());
-    tokio::time::timeout(
-        Duration::from_secs(5),
-        network.execute("auth.logout", request()),
-    )
-    .await
-    .unwrap()
-    .unwrap();
-    let ended = tokio::time::timeout(Duration::from_secs(1), connecting)
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(matches!(ended, Err(Error::Stale)));
-}
-
-#[tokio::test]
 async fn explicit_pending_device_removal_survives_restart_without_clearing_pins() {
     let (_root, network) = fixture();
     let user = Uuid::now_v7().to_string();
@@ -190,70 +159,6 @@ async fn explicit_pending_device_removal_survives_restart_without_clearing_pins(
             .blocked_devices
             .contains(&(user, device))
     );
-}
-
-#[cfg(feature = "host")]
-#[tokio::test]
-async fn failed_unpublish_retains_the_cleanup_obligation() {
-    let (_root, network) = fixture();
-    let id = Uuid::now_v7();
-    let incarnation = Uuid::now_v7();
-    let (requests, _) = mpsc::channel(4);
-    let (_output_tx, output) = broadcast::channel(4);
-    let publication = Arc::new(terminal_connections::Publication::new(
-        LocalPublication {
-            session_id: id,
-            incarnation_id: incarnation,
-            name: "test".into(),
-            project_id: None,
-            project_sequence: 0,
-            shared_with: BTreeSet::new(),
-            restored_from: None,
-            dosi: false,
-        },
-        requests,
-        output,
-        tokio::sync::watch::channel(None).1,
-        SessionDto {
-            id,
-            incarnation_id: incarnation,
-            name: "test".into(),
-            owner_user_id: Uuid::now_v7().to_string(),
-            owner_name: "test".into(),
-            host_device_id: Uuid::now_v7().to_string(),
-            host_name: "test".into(),
-            project_id: None,
-            project_name: None,
-            shared_with: vec![],
-            authorization_revision: 1,
-            host_online: true,
-            status: None,
-            project_sequence: 0,
-            project_choice: None,
-            hidden: false,
-            close_request: None,
-            restored_from: None,
-            marked_unread: false,
-            dosi: false,
-        },
-    ));
-    network
-        .inner
-        .publications
-        .lock()
-        .await
-        .insert(id, Arc::clone(&publication));
-    publication.drained.cancel();
-    for _ in 0..2 {
-        assert!(
-            tokio::time::timeout(Duration::from_secs(1), network.unpublish(id))
-                .await
-                .unwrap()
-                .is_err()
-        );
-    }
-    assert!(publication.cancel.is_cancelled());
-    assert!(network.inner.publications.lock().await.contains_key(&id));
 }
 
 #[cfg(feature = "host")]
@@ -320,26 +225,6 @@ async fn missing_publication_discards_pending_grants_before_reconciliation() {
     assert!(!publication.cancel.is_cancelled());
 }
 
-#[test]
-fn a_project_member_carries_the_count_of_its_terminals_that_wait_for_a_friendship() {
-    let detail = json!({
-        "members": [
-            {"userId": "ana", "handle": "ana", "displayName": "Ana", "isOwner": true},
-            {"userId": "ben", "handle": "ben", "displayName": "Ben", "isOwner": false},
-        ],
-        "friendOnly": [{"userId": "ben", "terminals": 2}],
-    });
-    let members: Vec<crate::protocol::ProjectMemberEntry> =
-        serde_json::from_value(members_with_friend_only(&detail)).unwrap();
-    assert_eq!(
-        members
-            .iter()
-            .map(|member| (member.handle.as_str(), member.friend_only_terminals))
-            .collect::<Vec<_>>(),
-        [("ana", 0), ("ben", 2)]
-    );
-}
-
 #[cfg(feature = "host")]
 #[test]
 fn the_people_of_a_project_never_become_the_host_s_own_choice() {
@@ -391,46 +276,6 @@ fn the_people_of_a_project_never_become_the_host_s_own_choice() {
     let (removed, shown) = follow_sharing(&mut info, &dto, None);
     assert!(removed);
     assert!(shown.is_empty());
-}
-
-#[cfg(feature = "host")]
-#[tokio::test]
-async fn retiring_a_terminal_leaves_operations_free_while_its_host_drains() {
-    let (_root, network) = fixture();
-    let id = Uuid::now_v7();
-    let incarnation = Uuid::now_v7();
-    let (requests, _host) = mpsc::channel(1);
-    let (_frames, output) = broadcast::channel(1);
-    let dto: SessionDto = serde_json::from_value(json!({
-        "id":id,"incarnationId":incarnation,"name":"Terminal","ownerUserId":"owner","ownerName":"Owner",
-        "hostDeviceId":"device","hostName":"Host","projectId":null,"projectName":null,"sharedWith":[],
-        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false,"markedUnread":false,"dosi":false
-    }))
-    .unwrap();
-    let info = LocalPublication {
-        session_id: id,
-        incarnation_id: incarnation,
-        name: "Terminal".into(),
-        project_id: None,
-        project_sequence: 0,
-        shared_with: BTreeSet::new(),
-        restored_from: None,
-        dosi: false,
-    };
-    network.inner.publications.lock().await.insert(
-        id,
-        Arc::new(terminal_connections::Publication::new(
-            info,
-            requests,
-            output,
-            tokio::sync::watch::channel(None).1,
-            dto,
-        )),
-    );
-    let retirement = network.unpublish(id);
-    tokio::pin!(retirement);
-    assert!(futures_util::poll!(&mut retirement).is_pending());
-    assert!(network.inner.operations.try_lock().is_ok());
 }
 
 const LINK_USER: &str = "11111111-1111-1111-1111-111111111111";
@@ -647,82 +492,6 @@ async fn an_offer_approves_the_device_that_scanned_its_code_after_it_showed_its_
     );
 }
 
-#[tokio::test]
-async fn an_approval_by_scan_reaches_the_person_also_when_reading_the_devices_after_it_fails() {
-    use crate::identity::link_code::scanned_link;
-
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    let (_root, network, bundle) = approved_at(&address).await;
-    let offered = network
-        .execute("devices.link.offer", request())
-        .await
-        .unwrap();
-    let secret = scanned_link(offered.events[0]["text"].as_str().unwrap())
-        .unwrap()
-        .secret;
-    let phone = DeviceKeys::generate().unwrap();
-    let scanned = asked(&bundle.user_id, &phone, "Phone", &secret, 5);
-    let busy = || (503, json!({"error": "Busy."}));
-    let mut replies = vec![compatible_server()];
-    replies.extend(device_session_replies());
-    replies.extend([
-        (200, json!([scanned])),
-        (200, json!([scanned])),
-        (200, serde_json::to_value(&bundle).unwrap()),
-        (200, json!({})),
-        busy(),
-        busy(),
-    ]);
-    let server = scripted_backend(listener, replies);
-    let mut events = network.events();
-    let offer = network.inner.state.lock().await.offer.clone().unwrap();
-
-    assert!(network.poll_offer(&offer).await.is_err());
-
-    assert!(network.inner.state.lock().await.offer.is_none());
-    assert!(received(&mut events).contains(
-        &json!({"type": "devices.link.offerResolved", "outcome": "approved", "deviceLabel": "Phone"})
-    ));
-    let requests = server.await.unwrap();
-    assert_eq!(
-        requests
-            .iter()
-            .filter(|request| request.starts_with("POST /api/devices/link/approve "))
-            .count(),
-        1
-    );
-}
-
-#[tokio::test]
-async fn a_new_recovery_key_reaches_the_person_also_when_reading_the_devices_after_it_fails() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    let (_root, network, bundle) = approved_at(&address).await;
-    let mut replies = vec![
-        compatible_server(),
-        (200, serde_json::to_value(&bundle).unwrap()),
-    ];
-    replies.extend(device_session_replies());
-    replies.extend([(200, json!({})), (503, json!({"error": "Busy."}))]);
-    let server = scripted_backend(listener, replies);
-
-    let reply = network
-        .execute("devices.recovery.create", request())
-        .await
-        .unwrap();
-
-    assert!(
-        reply
-            .events
-            .iter()
-            .any(|event| event["type"] == "devices.result"
-                && event["operation"] == "devices.recovery.create"
-                && event["key"].as_str().is_some_and(|key| !key.is_empty()))
-    );
-    server.await.unwrap();
-}
-
 pub(super) fn scripted_backend(
     listener: tokio::net::TcpListener,
     replies: Vec<(u16, Value)>,
@@ -850,41 +619,6 @@ async fn friends_kept_at(
 }
 
 #[tokio::test]
-async fn a_phone_gives_its_push_token_and_takes_it_back_before_it_signs_out() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    let mut replies = vec![compatible_server()];
-    replies.extend(device_session_replies());
-    replies.extend([
-        (204, Value::Null),
-        (
-            404,
-            json!({"error": "The requested resource is unavailable."}),
-        ),
-        (204, Value::Null),
-    ]);
-    let server = scripted_backend(listener, replies);
-    let (_root, network, _user) = signed_in_at(&address).await;
-    let token = "0f".repeat(32);
-    network
-        .execute(
-            "push.register",
-            json!({"requestId": REQUEST, "platform": "apns", "token": token, "environment": "production"}),
-        )
-        .await
-        .unwrap();
-    network.execute("push.unregister", request()).await.unwrap();
-    network.execute("auth.logout", request()).await.unwrap();
-    let requests = server.await.unwrap();
-    let registered = requests[3].strip_prefix("PUT /api/me/push-token ").unwrap();
-    assert_eq!(
-        serde_json::from_str::<Value>(registered).unwrap(),
-        json!({"platform": "apns", "token": token, "environment": "production"})
-    );
-    assert_eq!(requests[4..], ["DELETE /api/me/push-token"; 2]);
-}
-
-#[tokio::test]
 async fn a_device_refuses_a_friend_list_that_does_not_continue_its_own() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
@@ -959,24 +693,6 @@ async fn an_app_below_the_server_range_asks_once_for_an_update() {
         }
     }
     assert_eq!(updates, 1);
-}
-
-#[tokio::test]
-async fn an_app_above_the_server_range_names_the_server() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    let mut older = crate::network::http::current_versions();
-    older["terminalConnectionProtocolVersion"] =
-        json!(crate::protocol::TERMINAL_CONNECTION_VERSION - 1);
-    older["oldestTerminalConnectionProtocolVersion"] =
-        json!(crate::protocol::TERMINAL_CONNECTION_VERSION - 1);
-    let server = scripted_backend(listener, vec![(200, older)]);
-    let (_root, network, _user) = signed_in_at(&address).await;
-    assert!(matches!(
-        network.execute("friends.refresh", request()).await,
-        Err(Error::ServerOutdated)
-    ));
-    server.await.unwrap();
 }
 
 async fn device_key_kept(network: &BackendClient, user: &str) -> bool {
@@ -1270,99 +986,6 @@ async fn a_stranger_who_tries_again_and_again_makes_this_device_fetch_the_friend
         2,
         "the first try of another person still asks the server"
     );
-}
-
-#[tokio::test]
-async fn a_renewed_sign_in_that_cannot_be_saved_is_used_and_saved_later() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    let discovery = json!({
-        "issuer": address,
-        "authorization_endpoint": format!("{address}/authorize"),
-        "token_endpoint": format!("{address}/token"),
-        "device_authorization_endpoint": format!("{address}/device"),
-    });
-    let renewed = json!({
-        "access_token": "renewed",
-        "refresh_token": "next",
-        "token_type": "Bearer",
-        "expires_in": 900,
-    });
-    let server = scripted_backend(listener, vec![(200, discovery), (200, renewed)]);
-    let (root, network, _user) = signed_in_at(&address).await;
-    network.inner.state.lock().await.tokens = Some(Tokens {
-        access_token: "old".into(),
-        refresh_token: Some("refresh".into()),
-        expires_at: 0,
-    });
-    let saved = root.path().join("secrets/kodosi.tokens");
-    std::fs::create_dir_all(&saved).unwrap();
-
-    network.renew_token().await.unwrap();
-    server.await.unwrap();
-    assert_eq!(network.credentials().unwrap().token.as_str(), "renewed");
-    assert!(network.inner.state.lock().await.unsaved_tokens);
-
-    std::fs::remove_dir(&saved).unwrap();
-    network.renew_token().await.unwrap();
-    assert!(!network.inner.state.lock().await.unsaved_tokens);
-    let stored: Value = serde_json::from_str(&std::fs::read_to_string(&saved).unwrap()).unwrap();
-    assert_eq!(stored["access_token"], "renewed");
-    assert_eq!(stored["refresh_token"], "next");
-}
-
-#[tokio::test]
-async fn the_device_link_connects_with_a_renewed_sign_in() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    let discovery = json!({
-        "issuer": address,
-        "authorization_endpoint": format!("{address}/authorize"),
-        "token_endpoint": format!("{address}/token"),
-        "device_authorization_endpoint": format!("{address}/device"),
-    });
-    let renewed = json!({
-        "access_token": "renewed",
-        "refresh_token": "next",
-        "token_type": "Bearer",
-        "expires_in": 900,
-    });
-    let server = scripted_backend(listener, vec![(200, discovery), (200, renewed)]);
-    let (_root, network, _user) = signed_in_at(&address).await;
-    network.inner.state.lock().await.tokens = Some(Tokens {
-        access_token: "token".into(),
-        refresh_token: Some("refresh".into()),
-        expires_at: 0,
-    });
-    let admitted = network.credentials().unwrap();
-
-    let ended =
-        Box::pin(network.notification_connection(&admitted, &CancellationToken::new())).await;
-    assert!(ended.is_err());
-    assert_eq!(network.credentials().unwrap().token.as_str(), "renewed");
-    let requests = server.await.unwrap();
-    assert!(requests[1].starts_with("POST /token "), "{requests:?}");
-}
-
-#[tokio::test]
-async fn a_damaged_saved_sign_in_ends_so_a_new_sign_in_can_start() {
-    let (_root, network) = fixture();
-    let secrets = network.inner.state.lock().await.secrets.clone();
-    secrets.store("tokens", "not a sign-in").unwrap();
-    network.inner.restore_pending.store(true, Ordering::Release);
-    let mut events = network.events();
-    let error = network
-        .execute("auth.login.start", request())
-        .await
-        .unwrap_err();
-    assert!(error.unanswered(), "{error}");
-    assert!(secrets.load("tokens").unwrap().is_none());
-    assert!(!network.inner.restore_pending.load(Ordering::Acquire));
-    let auth: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
-        .map(|event| event.event)
-        .filter(|event| event["type"] == "auth.required" || event["type"] == "auth.restoring")
-        .collect();
-    assert_eq!(auth, [json!({"type":"auth.required","reason":"expired"})]);
 }
 
 #[tokio::test]

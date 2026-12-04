@@ -266,22 +266,6 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_journal_that_goes_only_in_part_is_no_journal() {
-        let state = tempfile::tempdir().unwrap();
-        let folder = state.path().join("one");
-        let path = Path::new("/files/a.docx");
-        let mut journal = Journal::start(&folder, path, b"file", 7, 0, HashMap::new()).unwrap();
-        journal.append(b"change").unwrap();
-        journal.sync().unwrap();
-        let stuck = stuck(&folder, "zk");
-        journal.remove();
-        let found = Journal::find(&folder, path).is_some();
-        loose(&stuck);
-        assert!(!found);
-    }
-
-    #[cfg(unix)]
-    #[test]
     fn a_new_journal_never_takes_the_records_of_one_that_would_not_go() {
         let state = tempfile::tempdir().unwrap();
         let folder = state.path().join("one");

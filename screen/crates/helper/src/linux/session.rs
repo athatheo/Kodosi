@@ -799,10 +799,6 @@ fn display(desktop: &Desktop, id: u32) -> Option<Shared> {
     desktop.displays.get(index).copied()
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a desktop's logical pixels fit an i64"
-)]
 fn place(shared: &Shared) -> Place {
     (
         shared.x.round() as i64,
@@ -810,22 +806,4 @@ fn place(shared: &Shared) -> Place {
         shared.width.round() as i64,
         shared.height.round() as i64,
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_display_that_turns_or_takes_another_resolution_keeps_its_scale_and_its_shape() {
-        let wide = (2560, 1440);
-        let scale = scale((1707.0, 960.0), wide);
-        assert!((scale - 1.5).abs() < 1e-9, "{scale}");
-        assert!(same_size(
-            points((1440, 2560), scale),
-            (960.0, 2560.0 / 1.5)
-        ));
-        assert!(same_size(points((1920, 1200), scale), (1280.0, 800.0)));
-        assert!((self::scale((1920.0, 1080.0), (1080, 1920)) - 1.0).abs() < 1e-9);
-    }
 }

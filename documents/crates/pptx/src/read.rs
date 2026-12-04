@@ -130,10 +130,6 @@ fn placeholder_key(shape: Xml<'_, '_>) -> Option<String> {
     Some(format!("{kind}:{index}"))
 }
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "each call builds its attributes here"
-)]
 fn node(name: &str, attrs: Value, content: Vec<Node>) -> Result<Node, text::Failed> {
     let kind = schema().node_id(name).unwrap_or_default();
     Node::new(

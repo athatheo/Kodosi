@@ -115,10 +115,6 @@ pub(crate) fn mouse(event: Mouse, mac: bool) -> Value {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    clippy::struct_field_names,
-    reason = "a key event has a key and a key code"
-)]
 pub(crate) struct Key<'a> {
     pub action: KeyAction,
     pub key: &'a str,
