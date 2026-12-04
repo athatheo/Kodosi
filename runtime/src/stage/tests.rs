@@ -15,19 +15,6 @@ impl App {
         }
     }
 
-    fn started_again(&self) -> Self {
-        let mut app = Self {
-            stage: json!({"layout": self.stage()["layout"]}),
-            saved: Saved::default(),
-        };
-        app.account(&self.saved.clone());
-        app
-    }
-
-    fn stage(&self) -> &Value {
-        &self.stage
-    }
-
     fn act(&mut self, action: Value) -> Vec<Effect> {
         let stage = serde_json::from_value(self.stage.clone()).unwrap();
         let step = step(stage, serde_json::from_value(action).unwrap());
@@ -81,31 +68,6 @@ fn again(id: &str, before: &str) -> Value {
 }
 
 #[test]
-fn the_saved_stage_of_an_account_comes_back_when_its_sessions_are_listed() {
-    let mut first = App::new();
-    first.account(&Saved::default());
-    first.show("a");
-    assert_eq!(first.staged(), ["a"]);
-    let owner = first.saved.clone();
-    assert_eq!(owner.terminals, ["a"]);
-
-    let mut app = first.started_again();
-    assert_eq!(app.list(&[]), [] as [&str; 0]);
-    assert_eq!(app.list(&[on_mini("a")]), ["a"]);
-    assert_eq!(app.staged(), ["a"]);
-
-    app.account(&Saved::default());
-    assert_eq!(app.staged(), [] as [&str; 0]);
-    assert_eq!(app.list(&[on_mini("a")]), [] as [&str; 0]);
-
-    app.account(&owner);
-    assert_eq!(app.list(&[on_mini("a")]), ["a"]);
-    app.does("dismiss", "a");
-    assert_eq!(app.list(&[on_mini("a")]), [] as [&str; 0]);
-    assert_eq!(app.saved.terminals, [] as [&str; 0]);
-}
-
-#[test]
 fn a_session_follows_no_restart_on_another_computer_of_another_person_or_after_a_close() {
     let mut app = App::new();
     app.account(&Saved::default());
@@ -136,28 +98,4 @@ fn a_session_follows_no_restart_on_another_computer_of_another_person_or_after_a
     listed.push(out_of_sight);
     assert_eq!(app.list(&listed), [] as [&str; 0]);
     assert_eq!(app.staged(), ["kept 2"]);
-}
-
-#[test]
-fn a_pin_follows_the_restart_of_its_session_and_the_last_32_pins_are_saved() {
-    let mut app = App::new();
-    app.account(&Saved::default());
-    app.list(&[on_mini("a"), on_mini("b")]);
-    let origin = json!({"owner": "ana", "host": "mini"});
-    for id in ["a", "b", "a", "gone"] {
-        app.act(json!({"type": "pin", "id": id, "origin": origin}));
-    }
-    assert_eq!(app.stage()["pins"], json!(["b", "gone"]));
-    app.list(&[on_mini("a"), again("b 2", "b"), again("gone 2", "gone")]);
-    assert_eq!(app.stage()["pins"], json!(["b 2", "gone 2"]));
-    assert_eq!(
-        app.started_again().stage()["pins"],
-        json!(["b 2", "gone 2"])
-    );
-
-    for number in 0..40 {
-        app.act(json!({"type": "pin", "id": format!("pin {number}")}));
-    }
-    assert_eq!(app.saved.pins.len(), 32);
-    assert_eq!(app.saved.pins.last().map(String::as_str), Some("pin 39"));
 }

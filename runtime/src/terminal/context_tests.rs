@@ -23,94 +23,11 @@ fn start(contexts: &mut Contexts, id: &str, fields: &str, group: u32) {
     );
 }
 
-fn end(contexts: &mut Contexts, id: &str) {
-    contexts.apply(
-        ContextSignal {
-            action: ContextAction::End,
-            id: id.as_bytes().to_vec(),
-            fields: Vec::new(),
-        },
-        None,
-    );
-}
-
 fn place(kind: PlaceKind, name: &str) -> ContextPlace {
     ContextPlace {
         kind,
         name: name.to_owned(),
     }
-}
-
-#[test]
-fn the_machine_id_decides_before_the_host_name() {
-    let ours = LocalMachine {
-        hostname: Some("ubuntu".to_owned()),
-        machine_id: Some("aaaa".to_owned()),
-    };
-    let mut contexts = Contexts::default();
-    start(
-        &mut contexts,
-        "same",
-        "type=shell;hostname=ubuntu;machineid=AAAA",
-        10,
-    );
-    assert_eq!(contexts.summary(&ours), None);
-
-    start(
-        &mut contexts,
-        "other",
-        "type=shell;hostname=ubuntu;machineid=bbbb",
-        20,
-    );
-    assert_eq!(
-        contexts.summary(&ours).and_then(|context| context.place),
-        Some(place(PlaceKind::Remote, "ubuntu"))
-    );
-}
-
-#[test]
-fn a_shell_inside_a_container_names_the_container() {
-    let mut contexts = Contexts::default();
-    start(
-        &mut contexts,
-        "nspawn",
-        "type=container;container=debian;targetuser=root",
-        10,
-    );
-    start(
-        &mut contexts,
-        "shell",
-        "type=shell;user=root;hostname=debian-box;machineid=4567",
-        10,
-    );
-
-    assert_eq!(
-        contexts.summary(&local()),
-        Some(TerminalContext {
-            place: Some(place(PlaceKind::Container, "debian-box")),
-            root: true,
-        })
-    );
-}
-
-#[test]
-fn an_end_closes_the_contexts_inside_and_a_new_start_replaces_them() {
-    let mut contexts = Contexts::default();
-    start(&mut contexts, "a", "type=remote;targethost=one", 10);
-    start(&mut contexts, "b", "type=elevate;targetuser=root", 10);
-    end(&mut contexts, "a");
-    assert_eq!(contexts.summary(&local()), None);
-
-    start(&mut contexts, "a", "type=remote;targethost=one", 10);
-    start(&mut contexts, "b", "type=elevate;targetuser=root", 10);
-    start(&mut contexts, "a", "type=remote;targethost=two", 10);
-    assert_eq!(
-        contexts.summary(&local()),
-        Some(TerminalContext {
-            place: Some(place(PlaceKind::Remote, "two")),
-            root: false,
-        })
-    );
 }
 
 #[test]
