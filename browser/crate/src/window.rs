@@ -138,7 +138,7 @@ pub struct Window {
     open: watch::Receiver<bool>,
     used: watch::Receiver<Option<Instant>>,
     emptied: Arc<AtomicBool>,
-    watched: Arc<AtomicBool>,
+    watched: watch::Receiver<bool>,
     restarted: Arc<AtomicBool>,
 }
 
@@ -192,7 +192,15 @@ impl Window {
     }
 
     pub fn is_watched(&self) -> bool {
-        self.watched.load(Ordering::Acquire)
+        *self.watched.borrow()
+    }
+
+    pub fn watched(&self) -> watch::Receiver<bool> {
+        self.watched.clone()
+    }
+
+    pub fn used(&self) -> watch::Receiver<Option<Instant>> {
+        self.used.clone()
     }
 
     pub fn used_at(&self) -> Option<Instant> {
@@ -307,6 +315,7 @@ pub(crate) fn open(engine: Arc<Engine>, address: &str, folder: PathBuf) -> Resul
     });
     let (open_in, open) = watch::channel(true);
     let (used_in, used) = watch::channel(None);
+    let (watched_in, watched) = watch::channel(false);
     let driver = Arc::new(driver.serve(Arc::clone(&engine), id, open.clone()));
     let window = Window {
         driver,
@@ -315,11 +324,10 @@ pub(crate) fn open(engine: Arc<Engine>, address: &str, folder: PathBuf) -> Resul
         open,
         used,
         emptied: Arc::default(),
-        watched: Arc::default(),
+        watched,
         restarted: Arc::default(),
     };
     let emptied = Arc::clone(&window.emptied);
-    let watched = Arc::clone(&window.watched);
     let stopped = engine.stopped();
     let live = Live::new(
         engine,
@@ -331,10 +339,9 @@ pub(crate) fn open(engine: Arc<Engine>, address: &str, folder: PathBuf) -> Resul
     );
     tokio::spawn(async move {
         emptied.store(
-            live.run(events, stopped, Arc::clone(&watched)).await,
+            live.run(events, stopped, watched_in).await,
             Ordering::Release,
         );
-        watched.store(false, Ordering::Release);
         open_in.send_replace(false);
     });
     Ok(window)
@@ -525,7 +532,7 @@ impl Live {
         mut self,
         mut events: mpsc::Receiver<Event>,
         mut stopped: watch::Receiver<bool>,
-        watched: Arc<AtomicBool>,
+        watched: watch::Sender<bool>,
     ) -> bool {
         let mut tick = tokio::time::interval(TICK);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -549,8 +556,17 @@ impl Live {
                 }
                 _ = stopped.changed() => break,
             }
-            watched.store(self.watched(), Ordering::Release);
+            let now_watched = self.watched();
+            watched.send_if_modified(|current| {
+                if *current == now_watched {
+                    false
+                } else {
+                    *current = now_watched;
+                    true
+                }
+            });
         }
+        watched.send_replace(false);
         self.engine.command(ToEngine::Stop { window: self.id });
         self.engine
             .command(ToEngine::CloseWindow { window: self.id });
@@ -1916,7 +1932,8 @@ mod tests {
     async fn a_window_ends_when_its_last_tab_closes_but_not_while_it_waits_for_its_first() {
         let (events_in, events) = mpsc::channel(8);
         let (_stop, stopped) = watch::channel(false);
-        let running = tokio::spawn(live().run(events, stopped, Arc::default()));
+        let (watched_in, _watched) = watch::channel(false);
+        let running = tokio::spawn(live().run(events, stopped, watched_in));
         let tabs = |ids: &[i64]| Event::Tabs {
             tabs: ids
                 .iter()

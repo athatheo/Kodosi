@@ -457,7 +457,22 @@ pub(crate) fn answer(model: &Model, query: &Query) -> Value {
                         .as_ref()
                         .and_then(|document| document.extract_text(&[*number]).ok())
                         .unwrap_or_default();
-                    json!({ "page": number, "text": text })
+                    let size = usize::try_from(*number)
+                        .ok()
+                        .and_then(|index| index.checked_sub(1))
+                        .and_then(|index| model.pages.get(index));
+                    size.map_or_else(
+                        || json!({ "page": number, "text": text }),
+                        |page| {
+                            json!({
+                                "page": number,
+                                "width": page.width,
+                                "height": page.height,
+                                "rotation": page.rotation,
+                                "text": text,
+                            })
+                        },
+                    )
                 })
                 .collect();
             json!({ "pages": pages, "notes": model.notes, "fields": model.fields })

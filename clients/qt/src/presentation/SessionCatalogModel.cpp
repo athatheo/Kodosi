@@ -681,6 +681,7 @@ std::optional<QVariantMap> SessionCatalogModel::decodeCanvas(const QJsonValue& v
         const auto problem = browser.value(QStringLiteral("problem"));
         const auto doing = browser.value(QStringLiteral("doing"));
         const auto point = doing.toObject().value(QStringLiteral("point"));
+        const auto highlight = browser.value(QStringLiteral("highlight"));
         if (!browserValue.isObject()
             || !QStringList { QStringLiteral("starting"), QStringLiteral("awake"), QStringLiteral("asleep") }
                     .contains(browser.value(QStringLiteral("state")).toString())
@@ -699,7 +700,16 @@ std::optional<QVariantMap> SessionCatalogModel::decodeCanvas(const QJsonValue& v
                             .contains(doing.toObject().value(QStringLiteral("kind")).toString())
                     || (!point.isUndefined() && !point.isNull()
                         && (!point.isObject() || !count(point.toObject().value(QStringLiteral("x")))
-                            || !count(point.toObject().value(QStringLiteral("y"))))))))
+                            || !count(point.toObject().value(QStringLiteral("y")))))))
+            || (!highlight.isUndefined() && !highlight.isNull()
+                && (!highlight.isObject() || !text(highlight.toObject().value(QStringLiteral("agent")), 512)
+                    || !count(highlight.toObject().value(QStringLiteral("x")))
+                    || !count(highlight.toObject().value(QStringLiteral("y")))
+                    || !count(highlight.toObject().value(QStringLiteral("width")))
+                    || highlight.toObject().value(QStringLiteral("width")).toInteger() <= 0
+                    || !count(highlight.toObject().value(QStringLiteral("height")))
+                    || highlight.toObject().value(QStringLiteral("height")).toInteger() <= 0
+                    || !count(highlight.toObject().value(QStringLiteral("at"))))))
             return std::nullopt;
         for (const auto& entry : tabs.toArray()) {
             const auto tab = entry.toObject();

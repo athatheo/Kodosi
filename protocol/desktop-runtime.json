@@ -14535,6 +14535,50 @@
                                   "format": "u32",
                                   "type": "integer"
                                 },
+                                "highlight": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "agent": {
+                                          "type": "string"
+                                        },
+                                        "at": {
+                                          "format": "u64",
+                                          "type": "integer"
+                                        },
+                                        "height": {
+                                          "format": "u32",
+                                          "type": "integer"
+                                        },
+                                        "width": {
+                                          "format": "u32",
+                                          "type": "integer"
+                                        },
+                                        "x": {
+                                          "format": "u32",
+                                          "type": "integer"
+                                        },
+                                        "y": {
+                                          "format": "u32",
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "agent",
+                                        "x",
+                                        "y",
+                                        "width",
+                                        "height",
+                                        "at"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "last": {
                                   "anyOf": [
                                     {
@@ -21573,6 +21617,50 @@
                                   "format": "u32",
                                   "type": "integer"
                                 },
+                                "highlight": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "agent": {
+                                          "type": "string"
+                                        },
+                                        "at": {
+                                          "format": "u64",
+                                          "type": "integer"
+                                        },
+                                        "height": {
+                                          "format": "u32",
+                                          "type": "integer"
+                                        },
+                                        "width": {
+                                          "format": "u32",
+                                          "type": "integer"
+                                        },
+                                        "x": {
+                                          "format": "u32",
+                                          "type": "integer"
+                                        },
+                                        "y": {
+                                          "format": "u32",
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "agent",
+                                        "x",
+                                        "y",
+                                        "width",
+                                        "height",
+                                        "at"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "last": {
                                   "anyOf": [
                                     {
@@ -23883,7 +23971,7 @@
     ]
   },
   "ffiAbiVersion": 15,
-  "protocolVersion": 137,
+  "protocolVersion": 139,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,
