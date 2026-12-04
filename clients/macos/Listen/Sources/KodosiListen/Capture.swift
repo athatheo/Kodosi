@@ -11,14 +11,11 @@ final class CallTap: @unchecked Sendable {
     private var device = AudioObjectID(kAudioObjectUnknown)
     private var proc: AudioDeviceIOProcID?
     private var refresh: any DispatchSourceTimer?
-    private var processes: Set<AudioObjectID> = []
 
     init(source: ListenSource.Kind, batcher: SoundBatcher) throws {
         switch source {
         case let .app(bundleID):
-            let objects = AudioProcess.objects(of: bundleID)
-            description = CATapDescription(monoMixdownOfProcesses: objects)
-            processes = Set(objects)
+            description = CATapDescription(monoMixdownOfProcesses: AudioProcess.objects(of: bundleID))
             self.bundleID = bundleID
         case .everything:
             let own = AudioObject.processObject(of: getpid()).map { [$0] } ?? []
@@ -50,34 +47,43 @@ final class CallTap: @unchecked Sendable {
             aggregate[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: output]]
         }
         try check(AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &device))
-        try check(AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { _, input, _, _, _ in
+        try check(AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { _, input, time, _, _ in
             guard let buffer = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: input, deallocator: nil) else { return }
-            batcher.take(buffer)
+            let stamp = time.pointee
+            batcher.take(buffer, at: stamp.mFlags.contains(.hostTimeValid) ? stamp.mHostTime : mach_absolute_time())
         })
         try check(AudioDeviceStart(device, proc))
-        if bundleID != nil {
-            let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.schedule(deadline: .now() + 3, repeating: 3)
-            timer.setEventHandler { [weak self] in self?.follow() }
-            timer.resume()
-            refresh = timer
+        if let bundleID {
+            refresh = Self.follow(bundleID, tap: tap, description: description, on: queue)
         }
     }
 
-    /// An app can start a new program for its sound during a call, as a browser does.
-    private func follow() {
-        guard let bundleID else { return }
-        let now = Set(AudioProcess.objects(of: bundleID))
-        guard !now.isSubset(of: processes) else { return }
-        processes.formUnion(now)
-        description.processes = Array(processes)
-        var address = AudioObject.address(kAudioTapPropertyDescription)
-        var changed = Unmanaged.passUnretained(description).toOpaque()
-        _ = AudioObjectSetPropertyData(tap, &address, 0, nil, UInt32(MemoryLayout<UnsafeMutableRawPointer>.size), &changed)
+    /// An app can start a new program for its sound during a call, as a browser does. The timer
+    /// does not keep the tap, so the tap never ends on the timer's queue.
+    private static func follow(
+        _ bundleID: String, tap: AudioObjectID, description: CATapDescription, on queue: DispatchQueue,
+    ) -> any DispatchSourceTimer {
+        var processes = Set(description.processes)
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 3, repeating: 3)
+        timer.setEventHandler {
+            let now = Set(AudioProcess.objects(of: bundleID))
+            guard !now.isSubset(of: processes) else { return }
+            processes.formUnion(now)
+            description.processes = Array(processes)
+            var address = AudioObject.address(kAudioTapPropertyDescription)
+            var changed = Unmanaged.passUnretained(description).toOpaque()
+            _ = AudioObjectSetPropertyData(tap, &address, 0, nil, UInt32(MemoryLayout<UnsafeMutableRawPointer>.size), &changed)
+        }
+        timer.resume()
+        return timer
     }
 
     func stop() {
-        refresh?.cancel()
+        if let refresh {
+            refresh.cancel()
+            queue.sync {}
+        }
         refresh = nil
         if device != kAudioObjectUnknown {
             AudioDeviceStop(device, proc)
@@ -142,8 +148,8 @@ final class Microphone {
         let format = node.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw ListenFailure.noMicrophone }
         let batcher = batcher
-        node.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in
-            batcher.take(buffer)
+        node.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, time in
+            batcher.take(buffer, at: time.isHostTimeValid ? time.hostTime : mach_absolute_time())
         }
     }
 

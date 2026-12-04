@@ -75,6 +75,8 @@ impl Runtime {
                 Ok(())
             }
             Command::DocumentOpen { .. } => self.open_document(command, consumer, lifetime),
+            #[cfg(feature = "host")]
+            Command::DosiListenStart { .. } => self.dosi_listen(command, lifetime),
             Command::DisconnectRemote { session_id, .. } => {
                 self.release_view(parse_id(session_id)?, consumer);
                 self.result(command);

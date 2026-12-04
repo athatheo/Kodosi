@@ -8,12 +8,13 @@ use std::{
 
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{
     AGENTS, DosiAgent, DosiBody, DosiComputer, DosiFound, DosiInstructions, DosiItem, DosiListen,
     DosiLive, DosiLiveItem, DosiMemoryLine, DosiPage, DosiQueued, DosiRecord, DosiSnapshot,
-    DosiState, DosiTone, DosiToolStatus, ListenSide, ListenWord, Listening, MemoryChange,
+    DosiState, DosiTone, DosiToolStatus, Ended, ListenSide, ListenWord, Listening, MemoryChange,
     SharedInstructions, TOKEN_VARIABLE,
     adapters::{Adapter, Choice, Event},
     chat::{Account, Chat, Heard, Message, Output},
@@ -1417,6 +1418,7 @@ impl Engine {
         self.saved.on = on;
         self.save();
         if !on {
+            self.hang_up(out);
             self.queue.clear();
             self.notes.clear();
             self.wake = false;
@@ -1498,6 +1500,8 @@ impl Engine {
         &mut self,
         source: &str,
         offset_minutes: i16,
+        notes: bool,
+        app: CancellationToken,
         out: &mut Output,
     ) -> Result<DosiListen> {
         if !self.saved.on {
@@ -1505,12 +1509,24 @@ impl Engine {
                 "Dosi is off on this computer. Turn it on in Settings."
             )));
         }
+        if self.agent().is_none() {
+            return Err(Error::Refused(text!(
+                "Install Claude Code or Codex, then choose it for Dosi in Settings."
+            )));
+        }
         if self.listening.is_some() {
             return Err(Error::Refused(text!("Dosi listens to a call already.")));
         }
         let folder = self.folder().map_err(Error::Io)?;
-        let listening = Listening::start(&folder, source, conversation::now(), offset_minutes)
-            .map_err(Error::Io)?;
+        let listening = Listening::start(
+            &folder,
+            source,
+            conversation::now(),
+            offset_minutes,
+            notes,
+            app,
+        )
+        .map_err(Error::Io)?;
         let state = listening.state();
         self.listening = Some(listening);
         out.snapshot = true;
@@ -1534,39 +1550,49 @@ impl Engine {
         };
         listening.hear(side, words, until).map_err(Error::Io)?;
         if listening.is_over(conversation::now()) {
-            self.end_call(None, true, out)?;
+            self.hang_up(out);
         }
         Ok(())
     }
 
-    /// With `notes`, Dosi gets the person's request for the notes of what it heard.
-    pub(crate) fn end_call(
-        &mut self,
-        call: Option<&str>,
-        notes: bool,
-        out: &mut Output,
-    ) -> Result<()> {
-        if call.is_some_and(|call| {
-            self.listening
-                .as_ref()
-                .is_some_and(|listening| !listening.is(call))
-        }) {
-            return Ok(());
+    pub(crate) fn end_call(&mut self, call: &str, out: &mut Output) {
+        if self
+            .listening
+            .as_ref()
+            .is_some_and(|listening| listening.is(call))
+        {
+            self.hang_up(out);
         }
-        let Some(mut listening) = self.listening.take() else {
-            return Ok(());
+    }
+
+    pub(crate) fn end_call_without_its_app(&mut self, out: &mut Output) {
+        if self
+            .listening
+            .as_ref()
+            .is_some_and(Listening::has_lost_its_app)
+        {
+            self.hang_up(out);
+        }
+    }
+
+    /// Dosi gets the person's request for the notes when they want them and Dosi is on.
+    fn hang_up(&mut self, out: &mut Output) {
+        let Some(listening) = self.listening.take() else {
+            return;
         };
         out.snapshot = true;
-        listening.finish().map_err(Error::Io)?;
-        if notes && listening.has_lines() {
-            let request = text!(
-                "Write the notes of the call from “{file}”.",
-                file = listening.name().to_owned(),
-            )
-            .in_language(crate::text::language());
-            self.send(&request, None, None, false, out)?;
+        match listening.finish() {
+            Ended::Empty(file) => out.gone = Some(file),
+            Ended::Transcript { name, notes } => {
+                if notes && self.saved.on {
+                    let request = text!("Write the notes of the call from “{file}”.", file = name)
+                        .in_language(crate::text::language());
+                    if let Err(error) = self.send(&request, None, None, false, out) {
+                        tracing::warn!(%error, "Dosi did not get the request for a call's notes");
+                    }
+                }
+            }
         }
-        Ok(())
     }
 
     pub(crate) fn search(&self, words: &str) -> Vec<DosiFound> {

@@ -1,12 +1,13 @@
 use std::{
     collections::BTreeSet,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Duration,
 };
 
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::agents::{Agent, AgentChoiceChange, AgentPick, Runner};
@@ -198,7 +199,7 @@ impl Rig {
         }
     }
 
-    fn engine(base: &std::path::Path) -> (Engine, mpsc::Receiver<Message>) {
+    fn engine(base: &Path) -> (Engine, mpsc::Receiver<Message>) {
         let program = base.join("claude");
         if !program.exists() {
             kodosi_os::process::write_program(&program, STUB).unwrap();
@@ -1687,7 +1688,7 @@ async fn dosi_reads_the_list_of_its_skills_at_the_start_of_a_conversation() {
 }
 
 /// Moves the times of a stored conversation nine hours back.
-fn grow_older(log: &std::path::Path) {
+fn grow_older(log: &Path) {
     let hours = 9 * 60 * 60 * 1000;
     let earlier = std::fs::read_to_string(log)
         .unwrap()
@@ -1747,10 +1748,19 @@ async fn the_words_of_a_call_grow_in_a_file_and_its_end_asks_dosi_for_the_notes(
     rig.send("Hello.");
     rig.idle().await;
     let mut out = Output::default();
-    let listen = rig.engine.listen("Zoom", 60, &mut out).unwrap();
+    let listen = rig
+        .engine
+        .listen("Zoom", 60, true, CancellationToken::new(), &mut out)
+        .unwrap();
     assert!(
         rig.engine
-            .listen("Zoom", 60, &mut Output::default())
+            .listen(
+                "Zoom",
+                60,
+                true,
+                CancellationToken::new(),
+                &mut Output::default()
+            )
             .is_err()
     );
     rig.apply(out);
@@ -1797,9 +1807,7 @@ async fn the_words_of_a_call_grow_in_a_file_and_its_end_asks_dosi_for_the_notes(
     assert!(!transcript.contains("Not for this call."));
 
     let mut out = Output::default();
-    rig.engine
-        .end_call(Some(&listen.call), true, &mut out)
-        .unwrap();
+    rig.engine.end_call(&listen.call, &mut out);
     rig.apply(out);
     rig.idle().await;
     assert!(rig.snapshot()["listen"].is_null());
@@ -1809,4 +1817,58 @@ async fn the_words_of_a_call_grow_in_a_file_and_its_end_asks_dosi_for_the_notes(
             .last()
             .is_some_and(|line| line.contains("Write the notes of the call from “calls/"))
     );
+}
+
+#[tokio::test]
+async fn a_call_ends_with_its_app_or_with_dosi_and_only_a_call_with_words_keeps_its_file() {
+    let mut rig = Rig::new();
+    rig.send("Hello.");
+    rig.idle().await;
+    let asked = rig.file("input");
+
+    let app = CancellationToken::new();
+    let mut out = Output::default();
+    let silent = rig
+        .engine
+        .listen("Zoom", 60, true, app.clone(), &mut out)
+        .unwrap();
+    rig.apply(out);
+    let mut out = Output::default();
+    rig.engine.end_call_without_its_app(&mut out);
+    assert!(out.gone.is_none());
+    app.cancel();
+    rig.engine.end_call_without_its_app(&mut out);
+    assert_eq!(out.gone.as_deref(), Some(Path::new(&silent.file)));
+    rig.apply(out);
+    assert!(rig.snapshot()["listen"].is_null());
+    assert!(!Path::new(&silent.file).exists());
+
+    let mut out = Output::default();
+    let heard = rig
+        .engine
+        .listen("Zoom", 60, true, CancellationToken::new(), &mut out)
+        .unwrap();
+    rig.engine
+        .hear_call(
+            &heard.call,
+            ListenSide::Others,
+            vec![ListenWord {
+                text: " We ship on Friday.".to_owned(),
+                start: 0,
+                end: 1_200,
+                speaker: Some(0),
+            }],
+            4_000,
+            &mut out,
+        )
+        .unwrap();
+    rig.apply(out);
+    rig.turn(false);
+    assert!(rig.snapshot()["listen"].is_null());
+    assert!(
+        std::fs::read_to_string(&heard.file)
+            .unwrap()
+            .contains("We ship on Friday.")
+    );
+    assert_eq!(rig.file("input"), asked);
 }

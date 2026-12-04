@@ -2,6 +2,8 @@
 use bytes::Bytes;
 use serde_json::{Value, json};
 use tokio::time::{Duration, Instant};
+#[cfg(feature = "host")]
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{Completion, MAX_JOBS, Runtime};
@@ -101,16 +103,6 @@ impl Runtime {
             #[cfg(feature = "host")]
             Command::DosiSearch { words, .. } => Some(json!({"found":self.dosi.search(words)})),
             #[cfg(feature = "host")]
-            Command::DosiListenStart {
-                source,
-                utc_offset_minutes,
-                ..
-            } => {
-                let listen = self.dosi.listen(source, *utc_offset_minutes, &mut out)?;
-                self.show_on_dosis_canvas(std::path::Path::new(&listen.file));
-                Some(json!({"listen":listen}))
-            }
-            #[cfg(feature = "host")]
             Command::DosiListenHeard {
                 call,
                 side,
@@ -123,8 +115,8 @@ impl Runtime {
                 None
             }
             #[cfg(feature = "host")]
-            Command::DosiListenStop { call, notes, .. } => {
-                self.dosi.end_call(Some(call), *notes, &mut out)?;
+            Command::DosiListenStop { call, .. } => {
+                self.dosi.end_call(call, &mut out);
                 None
             }
             Command::DosiNew { .. } => {
@@ -184,6 +176,11 @@ impl Runtime {
             }
             _ => return Err(Error::Invalid("expected a Dosi command".to_owned())),
         };
+        self.dosi_answer(command, out, extra);
+        Ok(())
+    }
+
+    fn dosi_answer(&mut self, command: &Command, out: Output, extra: Option<Value>) {
         self.dosi_output(out);
         let mut answer = super::answer(command, Ok(()));
         if let Some(Value::Object(fields)) = extra {
@@ -192,7 +189,34 @@ impl Runtime {
             }
         }
         self.emit(answer);
+    }
+
+    /// The call belongs to the app's connection `app`, which alone hears it.
+    #[cfg(feature = "host")]
+    pub(super) fn dosi_listen(&mut self, command: &Command, app: CancellationToken) -> Result<()> {
+        let Command::DosiListenStart {
+            source,
+            utc_offset_minutes,
+            notes,
+            ..
+        } = command
+        else {
+            return Err(Error::Invalid("expected the start of a call".to_owned()));
+        };
+        let mut out = Output::default();
+        let listen = self
+            .dosi
+            .listen(source, *utc_offset_minutes, *notes, app, &mut out)?;
+        self.show_on_dosis_canvas(std::path::Path::new(&listen.file));
+        self.dosi_answer(command, out, Some(json!({"listen":listen})));
         Ok(())
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) fn end_call_without_its_app(&mut self) {
+        let mut out = Output::default();
+        self.dosi.end_call_without_its_app(&mut out);
+        self.dosi_output(out);
     }
 
     #[cfg(feature = "host")]
@@ -284,6 +308,10 @@ impl Runtime {
         #[cfg(feature = "host")]
         if out.keep {
             self.dosi_keep();
+        }
+        #[cfg(feature = "host")]
+        if let Some(file) = out.gone {
+            self.take_off_dosis_canvas(file);
         }
         #[cfg(feature = "talk")]
         self.talk_hears(&items);

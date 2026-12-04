@@ -92,7 +92,9 @@ writes notes when the call ends, and confirm that everyone in the call knows. Th
 downloads the speech models once. While Dosi listens, a bar above the message box shows the time, how
 loud you and the call are, and a Stop key, and Dosi's row in the sidebar has a red dot. The
 transcript opens on Dosi's canvas, and a page on the canvas that is at its end stays there while its
-file grows.
+file grows. Dosi stops listening when the Mac goes to sleep or Kodosi quits. Kodosi asks for the
+microphone before it downloads the models or starts the call, and it frees the models when the call
+ends.
 
 ## Shortcuts, permissions, and trust
 

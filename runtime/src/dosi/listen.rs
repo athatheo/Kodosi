@@ -7,6 +7,7 @@ use std::{
 };
 
 use time::{OffsetDateTime, UtcOffset};
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{DosiListen, ListenSide, ListenWord};
@@ -364,6 +365,13 @@ impl Transcript {
     }
 }
 
+pub(crate) enum Ended {
+    /// The place of the file that the call had, which is gone.
+    Empty(PathBuf),
+    /// The transcript's place as Dosi's agent names it, and whether the person wants its notes.
+    Transcript { name: String, notes: bool },
+}
+
 /// A call that Dosi listens to now. Its transcript is a file in Dosi's folder that grows.
 pub(crate) struct Listening {
     call: Uuid,
@@ -375,6 +383,9 @@ pub(crate) struct Listening {
     transcript: Transcript,
     lines: usize,
     bytes: u64,
+    notes: bool,
+    /// The connection of the app that hears the call: no words come after it closes.
+    app: CancellationToken,
 }
 
 impl Listening {
@@ -383,6 +394,8 @@ impl Listening {
         source: &str,
         now: i64,
         offset_minutes: i16,
+        notes: bool,
+        app: CancellationToken,
     ) -> io::Result<Self> {
         let offset =
             UtcOffset::from_whole_seconds(i32::from(offset_minutes) * 60).unwrap_or(UtcOffset::UTC);
@@ -434,16 +447,19 @@ impl Listening {
             .in_language(language()),
         );
         file.write_all(head.as_bytes())?;
+        let path = calls.join(&name);
         Ok(Self {
             call: Uuid::now_v7(),
             source: source.to_owned(),
             since: now,
             offset,
-            path: calls.join(&name),
+            path: kodosi_os::fs::canonicalize(&path).unwrap_or(path),
             name: format!("{FOLDER}/{name}"),
             transcript: Transcript::default(),
             lines: 0,
             bytes: head.len() as u64,
+            notes,
+            app,
         })
     }
 
@@ -465,8 +481,8 @@ impl Listening {
         &self.name
     }
 
-    pub(crate) const fn has_lines(&self) -> bool {
-        self.lines > 0
+    pub(crate) fn has_lost_its_app(&self) -> bool {
+        self.app.is_cancelled()
     }
 
     /// Tells whether the call has run for as long as a call may.
@@ -484,9 +500,22 @@ impl Listening {
         self.write(&lines)
     }
 
-    pub(crate) fn finish(&mut self) -> io::Result<()> {
+    /// Writes the last lines. A call in which Dosi heard no words leaves no file.
+    pub(crate) fn finish(mut self) -> Ended {
         let lines = self.transcript.finish();
-        self.write(&lines)
+        if let Err(error) = self.write(&lines) {
+            tracing::warn!(%error, "the last lines of a call were not written");
+        }
+        if self.lines > 0 {
+            return Ended::Transcript {
+                name: self.name,
+                notes: self.notes,
+            };
+        }
+        if let Err(error) = fs::remove_file(&self.path) {
+            tracing::warn!(%error, "the empty transcript of a call stays");
+        }
+        Ended::Empty(self.path)
     }
 
     fn write(&mut self, lines: &[Line]) -> io::Result<()> {

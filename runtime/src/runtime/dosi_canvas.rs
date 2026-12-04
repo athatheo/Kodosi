@@ -139,6 +139,18 @@ impl Runtime {
         });
     }
 
+    pub(super) fn take_off_dosis_canvas(&self, file: PathBuf) {
+        let Some(canvas) = &self.dosi_canvas else {
+            return;
+        };
+        let handle = canvas.place.canvas.clone();
+        tokio::spawn(async move {
+            if let Err(problem) = handle.take_off(&file).await {
+                tracing::warn!(%problem, "Dosi's canvas still shows a file that is gone");
+            }
+        });
+    }
+
     fn open_dosi_canvas(&mut self) {
         let folder = match self.dosi.folder() {
             Ok(folder) => folder,

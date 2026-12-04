@@ -2380,6 +2380,7 @@ mod tests {
         for document in [
             include_str!("../../skills/kodosi-dosi/INSTRUCTIONS.md"),
             include_str!("../../skills/kodosi-dosi/SKILL.md"),
+            include_str!("../../skills/kodosi-dosi/skills/kodosi-call-notes/SKILL.md"),
             include_str!("../../skills/kodosi-dosi/skills/kodosi-end-of-day/SKILL.md"),
             include_str!("../../skills/kodosi-dosi/skills/kodosi-hand-off/SKILL.md"),
             include_str!("../../skills/kodosi-dosi/skills/kodosi-morning-brief/SKILL.md"),

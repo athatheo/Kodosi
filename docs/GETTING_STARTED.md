@@ -385,9 +385,9 @@ and tick that everyone in the call knows. The first time, Kodosi downloads the s
 (0.8 GB). The transcript grows on Dosi's canvas during the call, with **You** for your words and
 **Speaker 1**, **Speaker 2** for the other people. A bar above Dosi's message box shows the time and
 a **Stop** button. When you stop, Dosi writes the notes and the tasks of the call, unless you turned
-off **Write notes when the call ends**. macOS asks once for the microphone and for **Screen & System
-Audio Recording**, which here records only sound. The sound never leaves your Mac, and none of it is
-kept.
+off **Write notes when the call ends**. Dosi also stops listening when your Mac goes to sleep or
+when you quit Kodosi. macOS asks once for the microphone and for **Screen & System Audio
+Recording**, which here records only sound. The sound never leaves your Mac, and none of it is kept.
 
 The status line next to Dosi's face shows when it's working, replied, or waiting on a question. If
 no agent is installed on that computer yet, it displays **Set up Dosi** and opens **Settings ›

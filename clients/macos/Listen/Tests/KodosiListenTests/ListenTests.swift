@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 @testable import KodosiListen
 import Testing
@@ -42,4 +43,42 @@ private func sound(_ parts: [(seconds: Double, loud: Bool)]) -> [Float] {
     #expect(timeline.speaker(from: 0.8, to: 1.8) == 1)
     #expect(timeline.speaker(from: 1.05, to: 1.1) == 0)
     #expect(timeline.speaker(from: 1.4, to: 1.45) == 1)
+}
+
+@Test func `each side counts the call's time from one moment, with silence where its device gave none`() throws {
+    let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false))
+    let buffer = { (seconds: Double) throws -> AVAudioPCMBuffer in
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(seconds * 16000)))
+        buffer.frameLength = buffer.frameCapacity
+        for index in 0 ..< Int(buffer.frameLength) {
+            buffer.floatChannelData?[0][index] = 1
+        }
+        return buffer
+    }
+    let origin = AVAudioTime.hostTime(forSeconds: 100)
+    let at = { (seconds: Double) in origin + AVAudioTime.hostTime(forSeconds: seconds) }
+    let given = Given()
+    let batcher = SoundBatcher(origin: origin) { given.add($0) }
+    try batcher.take(buffer(0.5), at: at(0.8))
+    try batcher.take(buffer(0.5), at: at(1.35))
+    try batcher.take(buffer(0.5), at: at(3))
+    let samples = given.samples
+    let sound = { (from: Double, to: Double) in samples[Int(from * 16000) ..< Int(to * 16000)] }
+    #expect(sound(0, 0.8).allSatisfy { $0 == 0 })
+    #expect(sound(0.8, 1.8).allSatisfy { $0 == 1 })
+    #expect(sound(1.8, 3).allSatisfy { $0 == 0 })
+    #expect(sound(3, 3.4).allSatisfy { $0 == 1 })
+}
+
+private final class Given: @unchecked Sendable {
+    private let lock = NSLock()
+    private var all: [Float] = []
+
+    var samples: [Float] {
+        lock.withLock { all }
+    }
+
+    func add(_ samples: [Float]) {
+        lock.withLock { all += samples }
+    }
 }

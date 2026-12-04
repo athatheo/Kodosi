@@ -20,7 +20,8 @@ final class CallListener {
     private(set) var source: ListenSource?
     private(set) var since: Date?
     private(set) var levels: [ListenSide: Double] = [:]
-    /// The call's side has given only silence, as when macOS lets Kodosi record no sound.
+    /// The call's side gives only silence, as when macOS lets Kodosi record no sound or when nobody
+    /// in the call speaks yet.
     private(set) var silent = false
     var notes: Bool {
         didSet { defaults.set(notes, forKey: Self.notesKey) }
@@ -35,12 +36,11 @@ final class CallListener {
     @ObservationIgnored private let dosi: DosiStore
     @ObservationIgnored private let folder: URL
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var models: ListenModels?
     @ObservationIgnored private var session: ListenSession?
     @ObservationIgnored private var call: DosiListen?
     @ObservationIgnored private var starting: Task<Void, Never>?
     @ObservationIgnored private var events: AsyncStream<ListenEvent>.Continuation?
-    @ObservationIgnored private var looked = false
+    @ObservationIgnored private var sleeps: any NSObjectProtocol?
 
     private static let notesKey = "listen.notes"
     private static let languageKey = "listen.language"
@@ -51,6 +51,11 @@ final class CallListener {
         self.defaults = defaults
         notes = defaults.object(forKey: Self.notesKey) as? Bool ?? true
         language = defaults.string(forKey: Self.languageKey) ?? Self.languages.first ?? "en"
+        sleeps = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stop() }
+        }
     }
 
     /// The languages that the person reads, in their order, with English last when it is not one.
@@ -94,7 +99,7 @@ final class CallListener {
             return
         case .preparing:
             starting?.cancel()
-            finish(notes: false)
+            finish()
         case .listening:
             phase = .stopping
             if let session {
@@ -103,46 +108,45 @@ final class CallListener {
         }
     }
 
-    /// The engine stops when the runtime loses the call, as in a restart. At its start, this app
-    /// ends a call that an earlier run of the app left open.
+    /// The engine stops when the runtime ends the call, as at its time limit or when Dosi turns off.
     func follow(_ listen: DosiListen?) {
-        defer { looked = true }
-        if let call, phase == .listening, listen?.call != call.call {
+        if let call, listen?.call != call.call {
             self.call = nil
             stop()
-        } else if !looked, call == nil, let listen {
-            Task { try? await dosi.stopListening(listen.call, notes: false) }
         }
     }
 
     private func open(_ source: ListenSource, events: AsyncStream<ListenEvent>.Continuation) async {
         do {
+            try await ListenSession.allowMicrophone()
             let language = Locale.Language(identifier: language)
-            let models: ListenModels
-            if let loaded = self.models {
-                models = loaded
-            } else {
-                models = try await ListenModels.load(in: folder, language: language) { [weak self] share in
-                    Task { @MainActor in
-                        if case .preparing = self?.phase {
-                            self?.phase = .preparing(share)
-                        }
+            let models = try await ListenModels.load(in: folder, language: language) { [weak self] share in
+                Task { @MainActor in
+                    if case .preparing = self?.phase {
+                        self?.phase = .preparing(share)
                     }
                 }
-                self.models = models
             }
             try Task.checkCancellation()
             let name = source.kind == .everything ? String(localized: "the sound of this Mac") : source.name
-            call = try await dosi.listen(to: name, utcOffsetMinutes: TimeZone.current.secondsFromGMT() / 60)
-            try Task.checkCancellation()
-            session = try await ListenSession.start(source, language: language, models: models) { events.yield($0) }
+            let call = try await dosi.listen(to: name, utcOffsetMinutes: TimeZone.current.secondsFromGMT() / 60, notes: notes)
+            guard !Task.isCancelled else {
+                try? await dosi.stopListening(call.call)
+                return
+            }
+            self.call = call
+            let session = try await ListenSession.start(source, language: language, models: models) { events.yield($0) }
+            guard !Task.isCancelled else {
+                await session.stop()
+                return
+            }
+            self.session = session
             since = Date()
             phase = .listening
-        } catch is CancellationError {
-            finish(notes: false)
         } catch {
+            guard !Task.isCancelled else { return }
             failed?(Self.message(error))
-            finish(notes: false)
+            finish()
         }
     }
 
@@ -156,6 +160,9 @@ final class CallListener {
             dosi.hear(call: call.call, others: side == .others, words: heard, until: Self.milliseconds(until))
         case let .level(side, level):
             levels[side] = level
+            if side == .others, level > 0 {
+                silent = false
+            }
         case let .silent(side):
             silent = silent || side == .others
         case let .ended(error?):
@@ -167,14 +174,14 @@ final class CallListener {
                 }
             }
         case .ended(nil):
-            finish(notes: notes)
+            finish()
         }
     }
 
-    private func finish(notes: Bool) {
+    private func finish() {
         if let call {
             let dosi = dosi
-            Task { try? await dosi.stopListening(call.call, notes: notes) }
+            Task { try? await dosi.stopListening(call.call) }
         }
         call = nil
         session = nil

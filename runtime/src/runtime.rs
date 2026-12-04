@@ -1951,6 +1951,13 @@ impl Runtime {
         }
     }
 
+    fn consumer_left(&mut self) {
+        self.consumers
+            .retain(|_, joined| !joined.lifetime.is_cancelled());
+        #[cfg(feature = "host")]
+        self.end_call_without_its_app();
+    }
+
     fn know_consumer(&mut self, consumer: Uuid, origin: Origin, lifetime: &CancellationToken) {
         if let std::collections::hash_map::Entry::Vacant(known) = self.consumers.entry(consumer) {
             known.insert(sharing::Joined {
@@ -2620,7 +2627,7 @@ impl Runtime {
                         None => {},
                     }
                 }
-                Some(()) = self.leaving.next() => self.consumers.retain(|_, joined| !joined.lifetime.is_cancelled()),
+                Some(()) = self.leaving.next() => self.consumer_left(),
                 Some(sign_in) = sign_ins.recv() => self.sign_in_asked(sign_in),
                 Ok(()) = link.changed() => {}
                 () = &mut timer, if due.is_some() => {}

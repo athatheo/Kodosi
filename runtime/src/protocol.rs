@@ -1032,7 +1032,8 @@ pub enum Command {
         request_id: String,
         words: String,
     },
-    /// The person lets Dosi listen to a call. The transcript grows in a file on Dosi's canvas.
+    /// The person lets Dosi listen to a call. The transcript grows in a file on Dosi's canvas, and
+    /// the call ends at the latest when the app that sent this closes.
     #[serde(rename = "dosi.listen.start")]
     DosiListenStart {
         #[serde(rename = "requestId")]
@@ -1041,6 +1042,8 @@ pub enum Command {
         source: String,
         #[serde(rename = "utcOffsetMinutes")]
         utc_offset_minutes: i16,
+        /// Dosi writes the notes of the call when it ends.
+        notes: bool,
     },
     /// The words that an engine heard on one side of the call, in the order of their times.
     #[serde(rename = "dosi.listen.heard")]
@@ -1058,8 +1061,6 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
         call: String,
-        #[serde(default)]
-        notes: bool,
     },
     #[serde(rename = "dosi.new")]
     DosiNew {

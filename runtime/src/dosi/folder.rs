@@ -7,7 +7,11 @@ use super::conversation::clip;
 
 /// The skills that come with Kodosi. Each start of the agent writes them again, so a person's own
 /// version of one needs another name.
-const READY_SKILLS: [(&str, &str); 5] = [
+const READY_SKILLS: [(&str, &str); 6] = [
+    (
+        "kodosi-call-notes",
+        include_str!("../../skills/kodosi-dosi/skills/kodosi-call-notes/SKILL.md"),
+    ),
     (
         "kodosi-end-of-day",
         include_str!("../../skills/kodosi-dosi/skills/kodosi-end-of-day/SKILL.md"),

@@ -424,8 +424,9 @@ scarica i modelli vocali (0,8 GB). La trascrizione cresce sulla canvas di Dosi d
 con **Tu** per le tue parole e **Persona 1**, **Persona 2** per gli altri. Una barra sopra il campo
 dei messaggi di Dosi mostra il tempo e un pulsante **Stop**. Quando ti fermi, Dosi scrive le note e
 le attività della chiamata, a meno che tu non abbia disattivato **Scrivi le note alla fine della
-chiamata**. macOS chiede una volta il microfono e la **Registrazione schermo e audio di sistema**,
-che qui registra solo l’audio. L’audio non lascia mai il tuo Mac e non ne viene conservato nulla.
+chiamata**. Dosi smette di ascoltare anche quando il Mac va in stop o quando esci da Kodosi. macOS
+chiede una volta il microfono e la **Registrazione schermo e audio di sistema**, che qui registra
+solo l’audio. L’audio non lascia mai il tuo Mac e non ne viene conservato nulla.
 
 La riga di stato accanto al volto di Dosi indica quando sta lavorando, quando ha risposto o quando
 attende una tua risposta. Se su quel computer non è ancora installato alcun agente, mostra

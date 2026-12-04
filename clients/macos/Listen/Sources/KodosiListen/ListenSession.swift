@@ -24,18 +24,23 @@ public final class ListenSession {
         self.events = events
     }
 
+    /// macOS asks the person the first time and remembers the answer. Ask before `start`.
+    public static func allowMicrophone() async throws {
+        guard await AVAudioApplication.requestRecordPermission() else { throw ListenFailure.microphoneDenied }
+    }
+
     public static func start(
         _ source: ListenSource, language: Locale.Language, models: ListenModels,
         events: @escaping @Sendable (ListenEvent) -> Void,
     ) async throws -> ListenSession {
-        guard await AVAudioApplication.requestRecordPermission() else { throw ListenFailure.microphoneDenied }
         let you = try await recognizer(language: language, models: models)
         let others = try await recognizer(language: language, models: models)
         let speakers = Speakers(models: models.speakers, config: ListenModels.speakersConfig)
         let (youSound, youFeed) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(600))
         let (othersSound, othersFeed) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(600))
-        let microphone = Microphone(batcher: SoundBatcher { youFeed.yield($0) })
-        let tap = try CallTap(source: source.kind, batcher: SoundBatcher { othersFeed.yield($0) })
+        let origin = mach_absolute_time()
+        let microphone = Microphone(batcher: SoundBatcher(origin: origin) { youFeed.yield($0) })
+        let tap = try CallTap(source: source.kind, batcher: SoundBatcher(origin: origin) { othersFeed.yield($0) })
         do {
             try microphone.start { error in events(.ended(error)) }
         } catch {

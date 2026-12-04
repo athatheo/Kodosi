@@ -423,9 +423,9 @@ primera vez, Kodosi descarga los modelos de voz (0,8 GB). La transcripción crec
 Dosi durante la llamada, con **Tú** para tus palabras y **Persona 1**, **Persona 2** para los demás.
 Una barra sobre el campo de mensaje de Dosi muestra el tiempo y un botón **Detener**. Cuando la
 detienes, Dosi escribe las notas y las tareas de la llamada, salvo que hayas desactivado **Escribir
-notas cuando termine la llamada**. macOS pide una vez el micrófono y la **Grabación de pantalla y
-del audio del sistema**, que aquí solo graba sonido. El sonido nunca sale de tu Mac y no se guarda
-nada de él.
+notas cuando termine la llamada**. Dosi también deja de escuchar cuando tu Mac entra en reposo o
+cuando sales de Kodosi. macOS pide una vez el micrófono y la **Grabación de pantalla y del audio del
+sistema**, que aquí solo graba sonido. El sonido nunca sale de tu Mac y no se guarda nada de él.
 
 La línea de estado junto a la cara de Dosi muestra cuándo está trabajando, cuándo ha respondido o
 cuándo espera respuesta a una pregunta. Si todavía no hay ningún agente instalado en ese ordenador,

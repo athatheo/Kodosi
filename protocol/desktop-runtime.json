@@ -12011,6 +12011,9 @@
               }
             ]
           },
+          "notes": {
+            "type": "boolean"
+          },
           "requestId": {
             "type": "string"
           },
@@ -12031,7 +12034,8 @@
           "type",
           "requestId",
           "source",
-          "utcOffsetMinutes"
+          "utcOffsetMinutes",
+          "notes"
         ],
         "type": "object"
       },
@@ -12163,9 +12167,6 @@
                 "type": "null"
               }
             ]
-          },
-          "notes": {
-            "type": "boolean"
           },
           "requestId": {
             "type": "string"

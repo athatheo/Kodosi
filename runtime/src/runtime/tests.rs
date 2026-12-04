@@ -8974,12 +8974,13 @@ async fn an_app_that_asks_for_the_list_gets_the_canvases_of_dosi_again() {
 
 #[cfg(feature = "host")]
 #[tokio::test]
-async fn only_the_app_lets_dosi_listen_to_a_call_and_gets_the_place_of_its_transcript() {
+async fn only_the_app_lets_dosi_listen_to_a_call_that_ends_at_the_latest_with_the_app() {
     let (mut runtime, _root) = registry_fixture();
     let mut events = runtime.events.subscribe();
+    let app = CancellationToken::new();
     let mut answer = |runtime: &mut Runtime, command: Command, origin: Origin| {
         let command = as_client(runtime, command);
-        runtime.command(&command, Uuid::now_v7(), CancellationToken::new(), origin);
+        runtime.command(&command, Uuid::now_v7(), app.clone(), origin);
         std::iter::from_fn(|| events.try_recv().ok())
             .map(|event| serde_json::to_value(event).unwrap())
             .find(|event| event["type"] == "dosi.result" || event["type"] == "dosi.error")
@@ -8989,6 +8990,7 @@ async fn only_the_app_lets_dosi_listen_to_a_call_and_gets_the_place_of_its_trans
         request_id: Uuid::now_v7().to_string(),
         source: "Zoom".to_owned(),
         utc_offset_minutes: 60,
+        notes: false,
     };
     assert_eq!(
         answer(&mut runtime, start(), Origin::Command)["type"],
@@ -9019,7 +9021,6 @@ async fn only_the_app_lets_dosi_listen_to_a_call_and_gets_the_place_of_its_trans
         Command::DosiListenStop {
             request_id: Uuid::now_v7().to_string(),
             call,
-            notes: false,
         },
         Origin::App,
     );
@@ -9029,6 +9030,14 @@ async fn only_the_app_lets_dosi_listen_to_a_call_and_gets_the_place_of_its_trans
             .unwrap()
             .contains("Speaker 1:** We ship on Friday.")
     );
+
+    let started = answer(&mut runtime, start(), Origin::App);
+    let file = Path::new(started["listen"]["file"].as_str().unwrap()).to_owned();
+    assert!(file.exists());
+    app.cancel();
+    runtime.consumer_left();
+    assert!(runtime.dosi.snapshot()["dosi"]["listen"].is_null());
+    assert!(!file.exists());
 }
 
 #[cfg(feature = "host")]

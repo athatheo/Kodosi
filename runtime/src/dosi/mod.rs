@@ -30,7 +30,7 @@ pub(crate) use engine::{Engine, Installed};
 #[cfg(feature = "host")]
 pub(crate) use folder::SKILL;
 #[cfg(feature = "host")]
-pub(crate) use listen::Listening;
+pub(crate) use listen::{Ended, Listening};
 #[cfg(feature = "host")]
 pub use memory::MemoryChange;
 #[cfg(feature = "host")]

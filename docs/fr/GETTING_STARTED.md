@@ -440,7 +440,8 @@ fois, Kodosi télécharge les modèles vocaux (0,8 Go). La transcription grandit
 pendant l’appel, avec **Vous** pour vos paroles et **Intervenant 1**, **Intervenant 2** pour les
 autres. Une barre au-dessus du champ de message de Dosi montre la durée et un bouton **Arrêter**.
 Quand vous arrêtez, Dosi rédige les notes et les tâches de l’appel, sauf si vous avez désactivé
-**Rédiger des notes à la fin de l’appel**. macOS demande une fois le micro et l’**Enregistrement de
+**Rédiger des notes à la fin de l’appel**. Dosi arrête aussi d’écouter quand votre Mac se met en
+veille ou quand vous quittez Kodosi. macOS demande une fois le micro et l’**Enregistrement de
 l’écran et des sons du système**, qui n’enregistre ici que le son. Le son ne quitte jamais votre
 Mac, et rien n’en est gardé.
 

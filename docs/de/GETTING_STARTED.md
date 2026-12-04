@@ -438,7 +438,8 @@ Kodosi die Sprachmodelle (0,8 GB). Die Mitschrift wächst während des Anrufs au
 **Du** für deine Worte und **Sprecher 1**, **Sprecher 2** für die anderen. Eine Leiste über Dosis
 Nachrichtenfeld zeigt die Zeit und eine Taste **Stopp**. Wenn du stoppst, schreibt Dosi die Notizen
 und die Aufgaben des Anrufs, außer du hast **Notizen schreiben, wenn der Anruf endet**
-ausgeschaltet. macOS fragt einmal nach dem Mikrofon und nach **Aufnahme von Bildschirm &
+ausgeschaltet. Dosi hört auch auf zuzuhören, wenn dein Mac in den Ruhezustand geht oder wenn du
+Kodosi beendest. macOS fragt einmal nach dem Mikrofon und nach **Aufnahme von Bildschirm &
 Systemaudio**, das hier nur Ton aufnimmt. Der Ton verlässt deinen Mac nie, und nichts davon wird
 behalten.
 
