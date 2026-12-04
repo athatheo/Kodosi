@@ -18,6 +18,7 @@ final class AppDependencies {
     let power: PowerStore
     let people: PeopleStore
     let dosi: DosiStore
+    let listener: CallListener
     let canvas: CanvasStore
     let projects: ProjectStore
     let approvals: SharingApprovals
@@ -129,6 +130,7 @@ final class AppDependencies {
         power = PowerStore(commands: commands)
         people = PeopleStore(commands: commands)
         dosi = DosiStore(commands: commands)
+        listener = CallListener(dosi: dosi, folder: storageBootstrap.root.appending(path: "listen-models"), defaults: defaults)
         projects = ProjectStore(commands: commands)
         approvals = SharingApprovals(commands: commands)
         notes = MyNotes(commands: commands)
@@ -147,6 +149,7 @@ final class AppDependencies {
         projects.notify = { [weak self] message in self?.errorMessage = message }
         projects.isFront = { [weak self] in self?.atWorkbench == true }
         approvals.notify = { [weak self] message in self?.errorMessage = message }
+        listener.failed = { [weak self] message in self?.errorMessage = message }
     }
 
     func start() {

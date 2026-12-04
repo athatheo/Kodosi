@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 137;
+pub const VERSION: u32 = 138;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -1032,6 +1032,35 @@ pub enum Command {
         request_id: String,
         words: String,
     },
+    /// The person lets Dosi listen to a call. The transcript grows in a file on Dosi's canvas.
+    #[serde(rename = "dosi.listen.start")]
+    DosiListenStart {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        /// What Dosi listens to, as the person names it.
+        source: String,
+        #[serde(rename = "utcOffsetMinutes")]
+        utc_offset_minutes: i16,
+    },
+    /// The words that an engine heard on one side of the call, in the order of their times.
+    #[serde(rename = "dosi.listen.heard")]
+    DosiListenHeard {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        call: String,
+        side: crate::dosi::ListenSide,
+        words: Vec<crate::dosi::ListenWord>,
+        /// The time of the call, in milliseconds, up to which this side has no more words.
+        until: u32,
+    },
+    #[serde(rename = "dosi.listen.stop")]
+    DosiListenStop {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        call: String,
+        #[serde(default)]
+        notes: bool,
+    },
     #[serde(rename = "dosi.new")]
     DosiNew {
         #[serde(rename = "requestId")]
@@ -1892,6 +1921,8 @@ pub enum EventBody {
         line: Option<crate::dosi::DosiMemoryLine>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         found: Option<Vec<crate::dosi::DosiFound>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        listen: Option<crate::dosi::DosiListen>,
     },
     #[serde(rename = "dosi.error")]
     DosiError {
@@ -2750,6 +2781,9 @@ impl Command {
             Self::DosiRemember { .. } => "dosi.remember",
             Self::DosiForget { .. } => "dosi.forget",
             Self::DosiSearch { .. } => "dosi.search",
+            Self::DosiListenStart { .. } => "dosi.listen.start",
+            Self::DosiListenHeard { .. } => "dosi.listen.heard",
+            Self::DosiListenStop { .. } => "dosi.listen.stop",
             Self::DosiNew { .. } => "dosi.new",
             Self::DosiUse { .. } => "dosi.use",
             Self::DosiConfigure { .. } => "dosi.setup",
@@ -2776,6 +2810,9 @@ impl Command {
                 | Self::DosiRemember { .. }
                 | Self::DosiForget { .. }
                 | Self::DosiSearch { .. }
+                | Self::DosiListenStart { .. }
+                | Self::DosiListenHeard { .. }
+                | Self::DosiListenStop { .. }
                 | Self::DosiNew { .. }
                 | Self::DosiUse { .. }
                 | Self::DosiConfigure { .. }
@@ -2792,6 +2829,17 @@ impl Command {
         matches!(
             self,
             Self::DosiRemember { token: None, .. } | Self::DosiForget { token: None, .. }
+        )
+    }
+
+    /// Everyone in a call must know that it is written down, so only the person lets Dosi
+    /// listen, in the app.
+    pub const fn listens_to_a_call(&self) -> bool {
+        matches!(
+            self,
+            Self::DosiListenStart { .. }
+                | Self::DosiListenHeard { .. }
+                | Self::DosiListenStop { .. }
         )
     }
 
@@ -2950,6 +2998,9 @@ impl Command {
             | Self::DosiRemember { request_id, .. }
             | Self::DosiForget { request_id, .. }
             | Self::DosiSearch { request_id, .. }
+            | Self::DosiListenStart { request_id, .. }
+            | Self::DosiListenHeard { request_id, .. }
+            | Self::DosiListenStop { request_id, .. }
             | Self::DosiNew { request_id }
             | Self::DosiUse { request_id, .. }
             | Self::DosiConfigure { request_id, .. }
@@ -3372,6 +3423,25 @@ impl Command {
                 writing(line, "line", MAX_MEMORY_LINE_BYTES)?;
             }
             Self::DosiSearch { words, .. } => text(words, "words", MAX_QUESTION_BYTES)?,
+            Self::DosiListenStart { source, .. } => {
+                text(source, "source", crate::dosi::MAX_LISTEN_SOURCE_BYTES)?;
+            }
+            Self::DosiListenHeard { call, words, .. } => {
+                parse_id(call)?;
+                let fits = words.len() <= crate::dosi::MAX_LISTEN_WORDS
+                    && words.iter().all(|word| {
+                        word.text.len() <= crate::dosi::MAX_LISTEN_WORD_BYTES
+                            && word.start <= word.end
+                    });
+                if !fits {
+                    return Err(Error::Invalid(
+                        "Give the words of a call in small parts, each with its times.".to_owned(),
+                    ));
+                }
+            }
+            Self::DosiListenStop { call, .. } => {
+                parse_id(call)?;
+            }
             Self::DosiWriteInstructions {
                 text: Some(instructions),
                 ..

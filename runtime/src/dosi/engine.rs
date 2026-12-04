@@ -11,9 +11,10 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use super::{
-    AGENTS, DosiAgent, DosiBody, DosiComputer, DosiFound, DosiInstructions, DosiItem, DosiLive,
-    DosiLiveItem, DosiMemoryLine, DosiPage, DosiQueued, DosiRecord, DosiSnapshot, DosiState,
-    DosiTone, DosiToolStatus, MemoryChange, SharedInstructions, TOKEN_VARIABLE,
+    AGENTS, DosiAgent, DosiBody, DosiComputer, DosiFound, DosiInstructions, DosiItem, DosiListen,
+    DosiLive, DosiLiveItem, DosiMemoryLine, DosiPage, DosiQueued, DosiRecord, DosiSnapshot,
+    DosiState, DosiTone, DosiToolStatus, ListenSide, ListenWord, Listening, MemoryChange,
+    SharedInstructions, TOKEN_VARIABLE,
     adapters::{Adapter, Choice, Event},
     chat::{Account, Chat, Heard, Message, Output},
     context, conversation, folder, live,
@@ -178,6 +179,7 @@ pub(crate) struct Engine {
     dirty: Vec<String>,
     told: live::Book,
     memory: Memory,
+    listening: Option<Listening>,
 }
 
 impl Engine {
@@ -207,6 +209,7 @@ impl Engine {
             dirty: Vec::new(),
             told: live::Book::default(),
             memory: store.memory(chat.book()),
+            listening: None,
             chat,
             store,
         };
@@ -334,6 +337,7 @@ impl Engine {
             asks: self.chat.waiting(),
             last: self.chat.last(),
             memory: self.memory.lines().to_vec(),
+            listen: self.listening.as_ref().map(Listening::state),
         };
         json!({"type":"dosi.snapshot","dosi":snapshot})
     }
@@ -472,6 +476,12 @@ impl Engine {
         parts.extend(context);
         if spoken {
             parts.push(SPOKEN.to_owned());
+        }
+        if let Some(listening) = &self.listening {
+            parts.push(format!(
+                "(The person listens to a call now. Its transcript grows in the file \"{}\" of your folder.)",
+                listening.name()
+            ));
         }
         parts.push(text.to_owned());
         parts.join("\n\n")
@@ -1480,6 +1490,82 @@ impl Engine {
         self.prepare_folder()?;
         self.restart_process();
         out.snapshot = true;
+        Ok(())
+    }
+
+    /// Only the person starts it, in the app: everyone in a call must know that it is written down.
+    pub(crate) fn listen(
+        &mut self,
+        source: &str,
+        offset_minutes: i16,
+        out: &mut Output,
+    ) -> Result<DosiListen> {
+        if !self.saved.on {
+            return Err(Error::Refused(text!(
+                "Dosi is off on this computer. Turn it on in Settings."
+            )));
+        }
+        if self.listening.is_some() {
+            return Err(Error::Refused(text!("Dosi listens to a call already.")));
+        }
+        let folder = self.folder().map_err(Error::Io)?;
+        let listening = Listening::start(&folder, source, conversation::now(), offset_minutes)
+            .map_err(Error::Io)?;
+        let state = listening.state();
+        self.listening = Some(listening);
+        out.snapshot = true;
+        Ok(state)
+    }
+
+    pub(crate) fn hear_call(
+        &mut self,
+        call: &str,
+        side: ListenSide,
+        words: Vec<ListenWord>,
+        until: u32,
+        out: &mut Output,
+    ) -> Result<()> {
+        let Some(listening) = self
+            .listening
+            .as_mut()
+            .filter(|listening| listening.is(call))
+        else {
+            return Ok(());
+        };
+        listening.hear(side, words, until).map_err(Error::Io)?;
+        if listening.is_over(conversation::now()) {
+            self.end_call(None, true, out)?;
+        }
+        Ok(())
+    }
+
+    /// With `notes`, Dosi gets the person's request for the notes of what it heard.
+    pub(crate) fn end_call(
+        &mut self,
+        call: Option<&str>,
+        notes: bool,
+        out: &mut Output,
+    ) -> Result<()> {
+        if call.is_some_and(|call| {
+            self.listening
+                .as_ref()
+                .is_some_and(|listening| !listening.is(call))
+        }) {
+            return Ok(());
+        }
+        let Some(mut listening) = self.listening.take() else {
+            return Ok(());
+        };
+        out.snapshot = true;
+        listening.finish().map_err(Error::Io)?;
+        if notes && listening.has_lines() {
+            let request = text!(
+                "Write the notes of the call from “{file}”.",
+                file = listening.name().to_owned(),
+            )
+            .in_language(crate::text::language());
+            self.send(&request, None, None, false, out)?;
+        }
         Ok(())
     }
 

@@ -133,6 +133,16 @@ utilise sa souris ou son clavier, les saisies des personnes qui regardent patien
 un écran verrouillé reste verrouillé : ces personnes voient qu'il est verrouillé, pas ce qu'il
 affiche.
 
+### Un appel que Dosi écoute
+
+Sur un Mac, vous seul lancez l’écoute, dans l’app Kodosi, après avoir confirmé que tout le monde
+dans l’appel le sait ; aucun programme ni aucun agent ne peut la lancer. Le son de l’appel et de
+votre micro devient du texte sur le Mac et n’est jamais gardé ni envoyé nulle part. La transcription
+est un fichier du dossier de Dosi sur ce Mac, que l’agent de Dosi lit comme ses autres fichiers.
+L’écoute demande à macOS le micro et le son des autres apps, et les programmes de vos terminaux
+héritent des deux, comme ils héritent des autres autorisations de Kodosi. Les modèles vocaux
+viennent de Hugging Face par une connexion chiffrée, chacun dans une version fixe.
+
 ## Connexions directes
 
 Lorsque deux de vos propres appareils peuvent se joindre directement, sur le même réseau local ou

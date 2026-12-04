@@ -100,6 +100,33 @@ impl Runtime {
             }
             #[cfg(feature = "host")]
             Command::DosiSearch { words, .. } => Some(json!({"found":self.dosi.search(words)})),
+            #[cfg(feature = "host")]
+            Command::DosiListenStart {
+                source,
+                utc_offset_minutes,
+                ..
+            } => {
+                let listen = self.dosi.listen(source, *utc_offset_minutes, &mut out)?;
+                self.show_on_dosis_canvas(std::path::Path::new(&listen.file));
+                Some(json!({"listen":listen}))
+            }
+            #[cfg(feature = "host")]
+            Command::DosiListenHeard {
+                call,
+                side,
+                words,
+                until,
+                ..
+            } => {
+                self.dosi
+                    .hear_call(call, *side, words.clone(), *until, &mut out)?;
+                None
+            }
+            #[cfg(feature = "host")]
+            Command::DosiListenStop { call, notes, .. } => {
+                self.dosi.end_call(Some(call), *notes, &mut out)?;
+                None
+            }
             Command::DosiNew { .. } => {
                 self.dosi.renew(&mut out);
                 None
@@ -144,6 +171,9 @@ impl Runtime {
             | Command::DosiRemember { .. }
             | Command::DosiForget { .. }
             | Command::DosiSearch { .. }
+            | Command::DosiListenStart { .. }
+            | Command::DosiListenHeard { .. }
+            | Command::DosiListenStop { .. }
             | Command::DosiLive { .. }
             | Command::DosiWarm { .. }
             | Command::DosiUse { .. }

@@ -19,6 +19,30 @@ public struct DosiSnapshot: Decodable, Equatable, Sendable {
     public var asks: [DosiAsk]
     public var last: DosiComputer?
     public var memory: [DosiMemoryLine]
+    public var listen: DosiListen?
+}
+
+/// A call that Dosi listens to on this computer. Its transcript grows in `file`.
+public struct DosiListen: Decodable, Equatable, Sendable {
+    public let call: String
+    public let since: Int64
+    public let source: String
+    public let file: String
+}
+
+/// A word of a call, with its times in milliseconds from the start of the call.
+public struct DosiHeardWord: Equatable, Sendable {
+    public var text: String
+    public var start: Int
+    public var end: Int
+    public var speaker: Int?
+
+    public init(text: String, start: Int, end: Int, speaker: Int?) {
+        self.text = text
+        self.start = start
+        self.end = end
+        self.speaker = speaker
+    }
 }
 
 public struct DosiMemoryLine: Decodable, Equatable, Sendable, Identifiable {

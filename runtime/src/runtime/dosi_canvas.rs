@@ -117,6 +117,28 @@ impl Runtime {
         }
     }
 
+    /// Puts a file that Kodosi wrote for Dosi where the person sees it grow.
+    pub(super) fn show_on_dosis_canvas(&self, file: &Path) {
+        let Some(canvas) = &self.dosi_canvas else {
+            return;
+        };
+        let show = crate::canvas::Show {
+            paths: vec![file.to_owned()],
+            address: None,
+            browser_as_it_is: false,
+            screen: None,
+            folder: file.parent().map_or_else(PathBuf::new, Path::to_owned),
+            session: canvas.id.to_string(),
+            agent: None,
+        };
+        let handle = canvas.place.canvas.clone();
+        tokio::spawn(async move {
+            if let Err(problem) = handle.show(show).await {
+                tracing::warn!(%problem, "Dosi's canvas did not show the file");
+            }
+        });
+    }
+
     fn open_dosi_canvas(&mut self) {
         let folder = match self.dosi.folder() {
             Ok(folder) => folder,

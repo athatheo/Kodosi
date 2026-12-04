@@ -207,15 +207,19 @@ final class CanvasFrame {
     }
 
     func show(_ content: Data) async {
-        let place = ready ? try? await page.callJavaScript("return [scrollX, scrollY]", contentWorld: .defaultClient) as? [Double] : nil
+        let place = ready ? try? await page.callJavaScript(
+            "return [scrollX, scrollY, innerHeight + scrollY >= document.documentElement.scrollHeight - 8 ? 1 : 0]",
+            contentWorld: .defaultClient,
+        ) as? [Double] : nil
         shown += 1
         selection = nil
         let url = document.publish(content, as: shown)
         do {
             for try await _ in page.load(URLRequest(url: url)) {}
         } catch { return }
-        if let place, place.count == 2 {
-            _ = try? await page.callJavaScript("scrollTo(x, y)", arguments: ["x": place[0], "y": place[1]], contentWorld: .defaultClient)
+        if let place, place.count == 3 {
+            let end = place[2] > 0 ? "document.documentElement.scrollHeight" : "y"
+            _ = try? await page.callJavaScript("scrollTo(x, \(end))", arguments: ["x": place[0], "y": place[1]], contentWorld: .defaultClient)
         }
         ready = true
     }

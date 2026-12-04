@@ -12,7 +12,8 @@ use uuid::Uuid;
 use crate::agents::{Agent, AgentChoiceChange, AgentPick, Runner};
 use crate::dosi::{
     DosiAgent, DosiBody, DosiComputer, DosiEntry, DosiItem, DosiLog, DosiMemoryLine, DosiRecord,
-    DosiTone, DosiToolStatus, Failure, Message, Output, SharedInstructions, Viewer, apply_memory,
+    DosiTone, DosiToolStatus, Failure, ListenSide, ListenWord, Message, Output, SharedInstructions,
+    Viewer, apply_memory,
     engine::{Answer, Engine, Runners},
     folder,
 };
@@ -1737,5 +1738,75 @@ async fn a_fresh_start_on_one_computer_also_starts_the_agent_of_the_other_fresh(
             .lines()
             .last()
             .is_some_and(|line| line.contains("Earlier in this conversation"))
+    );
+}
+
+#[tokio::test]
+async fn the_words_of_a_call_grow_in_a_file_and_its_end_asks_dosi_for_the_notes() {
+    let mut rig = Rig::new();
+    rig.send("Hello.");
+    rig.idle().await;
+    let mut out = Output::default();
+    let listen = rig.engine.listen("Zoom", 60, &mut out).unwrap();
+    assert!(
+        rig.engine
+            .listen("Zoom", 60, &mut Output::default())
+            .is_err()
+    );
+    rig.apply(out);
+    assert_eq!(rig.snapshot()["listen"]["call"], listen.call);
+    let word = |text: &str, start: u32, end: u32, speaker: Option<u8>| ListenWord {
+        text: text.to_owned(),
+        start,
+        end,
+        speaker,
+    };
+
+    let mut out = Output::default();
+    rig.engine
+        .hear_call(
+            &listen.call,
+            ListenSide::Others,
+            vec![word(" We ship on Friday.", 0, 1_200, Some(3))],
+            4_000,
+            &mut out,
+        )
+        .unwrap();
+    rig.engine
+        .hear_call(
+            &listen.call,
+            ListenSide::You,
+            vec![word(" Good.", 2_000, 2_400, None)],
+            6_000,
+            &mut out,
+        )
+        .unwrap();
+    rig.engine
+        .hear_call(
+            "another call",
+            ListenSide::You,
+            vec![word(" Not for this call.", 2_500, 2_900, None)],
+            7_000,
+            &mut out,
+        )
+        .unwrap();
+    rig.apply(out);
+    let transcript = std::fs::read_to_string(&listen.file).unwrap();
+    let friday = transcript.find("Speaker 1:** We ship on Friday.").unwrap();
+    assert!(friday < transcript.find("You:** Good.").unwrap());
+    assert!(!transcript.contains("Not for this call."));
+
+    let mut out = Output::default();
+    rig.engine
+        .end_call(Some(&listen.call), true, &mut out)
+        .unwrap();
+    rig.apply(out);
+    rig.idle().await;
+    assert!(rig.snapshot()["listen"].is_null());
+    assert!(
+        rig.file("input")
+            .lines()
+            .last()
+            .is_some_and(|line| line.contains("Write the notes of the call from “calls/"))
     );
 }

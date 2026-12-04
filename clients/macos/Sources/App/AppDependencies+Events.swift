@@ -90,6 +90,7 @@ extension AppDependencies {
             try touch(by: event.value("item"))
         } else if event.type == "dosi.snapshot" {
             workbench.dosiOn = dosi.state != .off
+            listener.follow(dosi.snapshot?.listen)
         }
     }
 

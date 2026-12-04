@@ -8974,6 +8974,65 @@ async fn an_app_that_asks_for_the_list_gets_the_canvases_of_dosi_again() {
 
 #[cfg(feature = "host")]
 #[tokio::test]
+async fn only_the_app_lets_dosi_listen_to_a_call_and_gets_the_place_of_its_transcript() {
+    let (mut runtime, _root) = registry_fixture();
+    let mut events = runtime.events.subscribe();
+    let mut answer = |runtime: &mut Runtime, command: Command, origin: Origin| {
+        let command = as_client(runtime, command);
+        runtime.command(&command, Uuid::now_v7(), CancellationToken::new(), origin);
+        std::iter::from_fn(|| events.try_recv().ok())
+            .map(|event| serde_json::to_value(event).unwrap())
+            .find(|event| event["type"] == "dosi.result" || event["type"] == "dosi.error")
+            .expect("the command gets its answer")
+    };
+    let start = || Command::DosiListenStart {
+        request_id: Uuid::now_v7().to_string(),
+        source: "Zoom".to_owned(),
+        utc_offset_minutes: 60,
+    };
+    assert_eq!(
+        answer(&mut runtime, start(), Origin::Command)["type"],
+        "dosi.error"
+    );
+    let started = answer(&mut runtime, start(), Origin::App);
+    let call = started["listen"]["call"].as_str().unwrap().to_owned();
+    let file = started["listen"]["file"].as_str().unwrap().to_owned();
+    let heard = answer(
+        &mut runtime,
+        Command::DosiListenHeard {
+            request_id: Uuid::now_v7().to_string(),
+            call: call.clone(),
+            side: crate::dosi::ListenSide::Others,
+            words: vec![crate::dosi::ListenWord {
+                text: " We ship on Friday.".to_owned(),
+                start: 0,
+                end: 1_200,
+                speaker: Some(0),
+            }],
+            until: 1_300,
+        },
+        Origin::App,
+    );
+    assert_eq!(heard["type"], "dosi.result");
+    let stopped = answer(
+        &mut runtime,
+        Command::DosiListenStop {
+            request_id: Uuid::now_v7().to_string(),
+            call,
+            notes: false,
+        },
+        Origin::App,
+    );
+    assert_eq!(stopped["type"], "dosi.result");
+    assert!(
+        std::fs::read_to_string(file)
+            .unwrap()
+            .contains("Speaker 1:** We ship on Friday.")
+    );
+}
+
+#[cfg(feature = "host")]
+#[tokio::test]
 async fn the_app_gets_the_line_that_it_adds_to_dosis_memory_and_what_a_search_finds() {
     let (mut runtime, _root) = registry_fixture();
     let mut events = runtime.events.subscribe();

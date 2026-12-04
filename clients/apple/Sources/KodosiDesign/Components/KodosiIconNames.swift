@@ -89,6 +89,7 @@ public extension KodosiIcon {
     static let lineHeight = KodosiIcon(key: "line-height")
     static let lines = KodosiIcon(key: "lines")
     static let link = KodosiIcon(key: "link")
+    static let listen = KodosiIcon(key: "listen")
     static let liveDoc = KodosiIcon(key: "live-doc")
     static let lock = KodosiIcon(key: "lock")
     static let machines = KodosiIcon(key: "machines")

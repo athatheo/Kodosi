@@ -86,6 +86,14 @@ opens it there, and it opens by itself only while you write to Dosi. If Dosi ask
 specific session, that prompt also appears directly on the session. Settings list the lines that
 Dosi remembers about you: you remove a line there and add a limit in your own words.
 
+A Listen key at the top of Dosi's conversation lets Dosi listen to a call: you pick the app that plays
+the call, with the apps that play sound now first, or all the sound of this Mac, choose whether Dosi
+writes notes when the call ends, and confirm that everyone in the call knows. The first start
+downloads the speech models once. While Dosi listens, a bar above the message box shows the time, how
+loud you and the call are, and a Stop key, and Dosi's row in the sidebar has a red dot. The
+transcript opens on Dosi's canvas, and a page on the canvas that is at its end stays there while its
+file grows.
+
 ## Shortcuts, permissions, and trust
 
 App shortcuts match Ghostty's defaults for shared actions and are customizable in Settings. All
@@ -93,6 +101,8 @@ other keystrokes go directly to the program running in the terminal.
 
 Programs running inside Kodosi inherit the macOS permissions granted to Kodosi, just like any
 other terminal app. Settings displays permission status and triggers macOS permission prompts.
+Listening to a call asks for the microphone and for the sound of other apps (System Audio
+Recording), and not for the screen, so programs in terminals inherit those two as well.
 Sharing this Mac's screen with your other devices is off until you turn it on in Settings or on
 the canvas, and a separate part of Kodosi inside the app holds the permissions that it takes, so
 terminals do not gain them. Turning it on brings that part's own question to the front, once for

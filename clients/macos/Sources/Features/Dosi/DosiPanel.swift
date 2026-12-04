@@ -4,13 +4,18 @@ import SwiftUI
 
 struct DosiPanel: View {
     @Environment(AppDependencies.self) private var deps
+    @Environment(\.theme) private var theme
     @FocusState private var composing: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             DosiThread(listening: composing).arrive(delay: 0.12, rise: 8)
+            if deps.listener.busy {
+                DosiListeningBar().transition(AnyTransition.rise)
+            }
             DosiComposer(focused: $composing)
         }
+        .animation(theme.motion.spring, value: deps.listener.busy)
         .environment(deps.dosiPlace)
         .onAppear { deps.dosi.see() }
         .onChange(of: deps.dosi.items.last?.id) { _, _ in deps.dosi.see() }

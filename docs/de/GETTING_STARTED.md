@@ -430,6 +430,17 @@ auch, wenn du auf die Stopptaste tippst, zu einer anderen Seite von Kodosi wechs
 getrennt wird oder einige Minuten lang niemand spricht. Sprache wird auf deinem Gerät zu Text, und
 Dosis Stimme entsteht dort, sodass kein Audio das Gerät verlässt.
 
+Auf einem Mac kann Dosi einem Anruf zuhören und ihn mitschreiben. Klicke oben in Dosis Bereich auf
+die Taste zum Zuhören, wähle die App des Anrufs (Apps, die gerade Ton abspielen, stehen oben) oder
+**Der gesamte Ton dieses Macs**, und hake an, dass alle im Anruf es wissen. Beim ersten Mal lädt
+Kodosi die Sprachmodelle (0,8 GB). Die Mitschrift wächst während des Anrufs auf Dosis Canvas, mit
+**Du** für deine Worte und **Sprecher 1**, **Sprecher 2** für die anderen. Eine Leiste über Dosis
+Nachrichtenfeld zeigt die Zeit und eine Taste **Stopp**. Wenn du stoppst, schreibt Dosi die Notizen
+und die Aufgaben des Anrufs, außer du hast **Notizen schreiben, wenn der Anruf endet**
+ausgeschaltet. macOS fragt einmal nach dem Mikrofon und nach **Aufnahme von Bildschirm &
+Systemaudio**, das hier nur Ton aufnimmt. Der Ton verlässt deinen Mac nie, und nichts davon wird
+behalten.
+
 Die Statuszeile neben Dosis Gesicht zeigt, ob Dosi arbeitet, geantwortet hat oder auf eine Antwort
 wartet. Ist auf dem Computer noch kein Agent installiert, steht dort **Dosi einrichten**, und ein
 Klick öffnet **Einstellungen › Dosi**. Um Dosi auf einem Computer zu deaktivieren, schalte **Dosi

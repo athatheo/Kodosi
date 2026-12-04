@@ -128,6 +128,16 @@ gestor de contraseñas marca como privado se queda en el ordenador. Cuando la pe
 al ordenador usa su ratón o su teclado, la entrada de quienes miran espera un momento, y una
 pantalla bloqueada sigue bloqueada: quienes miran ven que está bloqueada, no lo que muestra.
 
+### Una llamada que Dosi escucha
+
+En un Mac, solo tú inicias la escucha, en la app Kodosi, después de confirmar que todos en la
+llamada lo saben; ningún programa ni agente puede iniciarla. El sonido de la llamada y de tu
+micrófono se convierte en texto en el Mac y nunca se guarda ni se envía a ningún sitio. La
+transcripción es un archivo en la carpeta de Dosi en ese Mac, que el agente de Dosi lee como sus
+otros archivos. Escuchar pide a macOS el micrófono y el sonido de otras apps, y los programas de tus
+terminales heredan ambos, como heredan los demás permisos de Kodosi. Los modelos de voz llegan de
+Hugging Face por una conexión cifrada, cada uno en una versión fija.
+
 ## Conexiones directas
 
 Cuando dos de tus propios dispositivos pueden comunicarse directamente entre sí, en la misma red
