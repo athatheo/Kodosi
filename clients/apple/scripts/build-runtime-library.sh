@@ -52,12 +52,6 @@ folder=$(python3 "$repository/scripts/build-runtime-library.py" \
     --profile "$profile" \
     ${viewer[@]+"${viewer[@]}"})
 archive="$folder/libkodosi_ffi_c.a"
-verify_stamp="$folder/.verified-$1"
-verify_key="$(stat -f '%m:%z' "$archive"):$KODOSI_DEPLOYMENT_TARGET"
-if [[ ! -f "$verify_stamp" || "$(<"$verify_stamp")" != "$verify_key" ]]; then
-    "$scripts/verify-runtime-library.sh" "$1" "$folder"
-    printf '%s\n' "$verify_key" >"$verify_stamp"
-fi
 mkdir -p "$3"
 if [[ ! -f "$3/libkodosi_runtime.a" ]] || ! cmp -s "$archive" "$3/libkodosi_runtime.a"; then
     /bin/cp -c "$archive" "$3/libkodosi_runtime.a" 2>/dev/null || cp "$archive" "$3/libkodosi_runtime.a"

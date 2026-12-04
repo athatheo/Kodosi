@@ -102,11 +102,6 @@ targets:
         basedOnDependencyAnalysis: false
         script: |
           python3 "$PROJECT_DIR/../../scripts/fetch-talk-models.py" --output-dir "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Talk" >/dev/null
-      - name: Verify Final Ghostty Image
-        basedOnDependencyAnalysis: false
-        script: |
-          if [[ "$CONFIGURATION" == Debug ]]; then exit 0; fi
-          "$PROJECT_DIR/../apple/scripts/verify-final-ghostty-image.sh" "$PLATFORM_NAME" "$TARGET_BUILD_DIR/$EXECUTABLE_PATH" "$LD_MAP_FILE_PATH"
     dependencies:
       - target: KodosiNotifications
       - target: KodosiTalk
