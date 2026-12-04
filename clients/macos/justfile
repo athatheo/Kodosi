@@ -109,7 +109,7 @@ check: lint deployment-targets-check xcode-gen
     just --justfile "{{ justfile() }}" app-test || rc=$?
     wait "$p_pkg" || rc=1
     if [[ "$rc" -eq 0 ]] || find build/DerivedData/Build/Intermediates.noindex -name '*.stringsdata' -print -quit 2>/dev/null | grep -q .; then
-        python3 ../apple/scripts/sync-string-catalogs.py --check || rc=1
+        python3 ../apple/scripts/sync-string-catalogs.py --check --app macos || rc=1
     fi
     exit "$rc"
 

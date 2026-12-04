@@ -63,9 +63,14 @@ def newest_texts(roots: list[Path], project: str, target: str) -> list[Path]:
 
 
 def main() -> int:
-    remove_gone = "--remove-gone" in sys.argv[1:]
-    check = "--check" in sys.argv[1:]
-    roots = {folder: intermediates(folder, *app) for folder, app in APPS.items()}
+    args = sys.argv[1:]
+    remove_gone = "--remove-gone" in args
+    check = "--check" in args
+    selected = APPS
+    if "--app" in args:
+        app_name = args[args.index("--app") + 1]
+        selected = {app_name: APPS[app_name]}
+    roots = {folder: intermediates(folder, *app) for folder, app in selected.items()}
     if remove_gone and not all(roots.values()):
         print("Build both apps before --remove-gone.", file=sys.stderr)
         return 1
@@ -74,9 +79,9 @@ def main() -> int:
         if not folder_roots:
             continue
         catalog = CLIENTS / folder / "Resources/Localizable.xcstrings"
-        catalogs.setdefault(catalog, []).extend(newest_texts(folder_roots, APPS[folder][1], APPS[folder][1]))
+        catalogs.setdefault(catalog, []).extend(newest_texts(folder_roots, selected[folder][1], selected[folder][1]))
         for name, target in MORE_CATALOGS.get(folder, ()):
-            catalogs.setdefault(CLIENTS / folder / name, []).extend(newest_texts(folder_roots, APPS[folder][1], target))
+            catalogs.setdefault(CLIENTS / folder / name, []).extend(newest_texts(folder_roots, selected[folder][1], target))
         for module in (CLIENTS / "apple/Sources").glob("*/Resources/Localizable.xcstrings"):
             texts = newest_texts(folder_roots, "KodosiApple", module.parent.parent.name)
             catalogs.setdefault(module, []).extend(texts)

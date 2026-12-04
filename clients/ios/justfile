@@ -79,7 +79,7 @@ build-check: lint deployment-targets-check xcode-gen
         COMPILER_INDEX_STORE_ENABLE=NO \
         {{ derived_data }} \
         build
-    python3 ../apple/scripts/sync-string-catalogs.py --check
+    python3 ../apple/scripts/sync-string-catalogs.py --check --app ios
 
 # Pre-boot the check simulator in parallel with lint/build, then test and verify string catalogs.
 check:
@@ -99,6 +99,6 @@ check:
         {{ derived_data }} \
         test || rc=$?
     if [[ "$rc" -eq 0 ]] || find build/DerivedData/Build/Intermediates.noindex -name '*.stringsdata' -print -quit 2>/dev/null | grep -q .; then
-        python3 ../apple/scripts/sync-string-catalogs.py --check || rc=1
+        python3 ../apple/scripts/sync-string-catalogs.py --check --app ios || rc=1
     fi
     exit "$rc"
