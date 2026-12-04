@@ -66,6 +66,7 @@ public struct CanvasBrowserView: View {
                 if pictured, browser.state == .awake {
                     BrowserInputArea(feed: feed, typing: typing, ask: ask)
                     BrowserPointersLayer(feed: feed)
+                    AgentHighlightLayer(browser: browser, feed: feed)
                     AgentPointerLayer(browser: browser, feed: feed)
                     BrowserPartsLayer(feed: feed, ask: ask)
                 }

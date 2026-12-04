@@ -401,6 +401,7 @@ Item {
 
             Keys.onPressed: event => {
                 pointer.shown = null;
+                highlight.dismiss();
                 if (event.matches(StandardKey.Paste)) {
                     video.paste();
                     event.accepted = true;
@@ -453,6 +454,7 @@ Item {
                 onPressed: mouse => {
                     surface.forceActiveFocus();
                     pointer.shown = null;
+                    highlight.dismiss();
                     root.press(mouse);
                 }
                 onReleased: mouse => video.pointer("release", mouse.x, mouse.y, mouse.button, root.clicks, mouse.modifiers)
@@ -464,7 +466,150 @@ Item {
                 }
                 onWheel: wheel => {
                     pointer.shown = null;
+                    highlight.dismiss();
                     video.wheel(wheel.x, wheel.y, wheel.pixelDelta, wheel.angleDelta, wheel.phase, wheel.modifiers);
+                }
+            }
+            Item {
+                id: highlight
+
+                readonly property var current: root.browser.highlight || null
+                readonly property string highlightKey: current ? JSON.stringify(current) : ""
+                property var shown: null
+                property var dismissedAt: null
+                property real boxX: 0
+                property real boxY: 0
+                property real boxW: 0
+                property real boxH: 0
+                property real tipX: 0
+                property real tipY: 0
+                property bool flipped: false
+                property bool animateBox: false
+                readonly property string kind: Models.DesktopSettings.agentNamed(shown ? shown.agent : "")
+                readonly property color tint: Identity.kindTint(kind)
+
+                function dismiss(): void {
+                    if (shown)
+                        dismissedAt = shown.at;
+                    shown = null;
+                }
+
+                function place(item, glide): bool {
+                    if (!item)
+                        return false;
+                    const topLeft = video.viewPoint(item.x, item.y);
+                    const bottomRight = video.viewPoint(item.x + item.width, item.y + item.height);
+                    if (topLeft === undefined || topLeft === null || bottomRight === undefined || bottomRight === null)
+                        return false;
+                    animateBox = glide && shown !== null && !KodosiTheme.reduceMotion;
+                    const left = Math.max(2, topLeft.x - 4);
+                    const top = Math.max(2, topLeft.y - 4);
+                    const right = Math.min(width - 2, Math.max(left + 12, bottomRight.x + 4));
+                    const bottom = Math.min(height - 2, Math.max(top + 12, bottomRight.y + 4));
+                    const nextW = Math.max(12, right - left);
+                    const nextH = Math.max(12, bottom - top);
+                    const flip = bottom > height - 38 && top > 36;
+                    const rawTipX = nextW < 44 ? left + nextW / 2 : right - Math.min(18, nextW / 2);
+                    boxX = left;
+                    boxY = top;
+                    boxW = nextW;
+                    boxH = nextH;
+                    flipped = flip;
+                    tipX = Math.min(Math.max(rawTipX, 14), Math.max(14, width - 38));
+                    tipY = flip
+                        ? Math.max(32, top + 2)
+                        : Math.min(Math.max(bottom - 2, 12), Math.max(12, height - 34));
+                    return true;
+                }
+
+                function update(): void {
+                    if (!current || current.at === dismissedAt) {
+                        shown = null;
+                        return;
+                    }
+                    if (!place(current, true))
+                        return;
+                    shown = current;
+                }
+
+                anchors.fill: parent
+                enabled: false
+                opacity: shown && root.pictured ? 1 : 0
+                visible: opacity > 0
+                Accessible.ignored: true
+                Component.onCompleted: update()
+                onHighlightKeyChanged: update()
+                onWidthChanged: if (shown) place(shown, false)
+                onHeightChanged: if (shown) place(shown, false)
+
+                Connections {
+                    target: root
+                    function onPicturedChanged(): void {
+                        if (root.pictured)
+                            highlight.update();
+                    }
+                    function onPartsChanged(): void {
+                        if (highlight.shown)
+                            highlight.place(highlight.shown, false);
+                        else if (highlight.current)
+                            highlight.update();
+                    }
+                }
+
+                Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }
+                Behavior on boxX { enabled: highlight.animateBox; NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
+                Behavior on boxY { enabled: highlight.animateBox; NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
+                Behavior on boxW { enabled: highlight.animateBox; NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
+                Behavior on boxH { enabled: highlight.animateBox; NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
+                Behavior on tipX { enabled: highlight.animateBox; NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
+                Behavior on tipY { enabled: highlight.animateBox; NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
+
+                Rectangle {
+                    x: highlight.boxX - 0.75
+                    y: highlight.boxY - 0.75
+                    width: highlight.boxW + 1.5
+                    height: highlight.boxH + 1.5
+                    radius: 9.25
+                    color: "transparent"
+                    border.width: 1.25
+                    border.color: Qt.rgba(1, 1, 1, 0.96)
+                }
+                Rectangle {
+                    x: highlight.boxX
+                    y: highlight.boxY
+                    width: highlight.boxW
+                    height: highlight.boxH
+                    radius: 8
+                    color: "transparent"
+                    border.width: 2.5
+                    border.color: highlight.tint
+                }
+                Shape {
+                    x: highlight.tipX - 8
+                    y: highlight.flipped ? highlight.tipY - 20.8 : highlight.tipY - 1.2
+                    width: 20
+                    height: 22
+                    preferredRendererType: Shape.CurveRenderer
+                    transform: Scale {
+                        yScale: highlight.flipped ? -1 : 1
+                        origin.y: 11
+                    }
+
+                    ShapePath {
+                        fillColor: highlight.tint
+                        strokeColor: "#ffffff"
+                        strokeWidth: 1.4
+                        joinStyle: ShapePath.RoundJoin
+
+                        PathSvg { path: "M 6.3 10.5 L 6.3 2.7 C 6.3 1.2 9.7 1.2 9.7 2.7 L 9.7 8.6 C 10.1 7.3 12.6 7.3 12.9 8.7 C 13.3 7.9 15.6 8.0 15.9 9.5 C 16.3 8.9 18.4 9.3 18.4 11.1 L 18.4 14.2 C 18.4 18.2 15.4 20.8 11.4 20.8 C 8.2 20.8 6.4 19.4 4.8 17.2 L 1.8 13.4 C 0.9 12.2 2.4 10.5 3.9 11.4 L 6.3 13.0 Z" }
+                    }
+                }
+                AgentMark {
+                    x: highlight.tipX + 8
+                    y: highlight.flipped ? highlight.tipY - 27 : highlight.tipY + 12
+                    kind: highlight.kind
+                    size: 18
+                    working: false
                 }
             }
             Item {
@@ -472,6 +617,7 @@ Item {
 
                 readonly property var doing: root.browser.doing || null
                 readonly property string doingKey: doing ? JSON.stringify(doing) : ""
+                readonly property bool highlighted: !!root.browser.highlight
                 readonly property string page: root.activeTab ? root.activeTab.url || "" : ""
                 property var shown: null
                 property real atX: 0
@@ -480,7 +626,7 @@ Item {
                 readonly property color tint: Identity.kindTint(kind)
 
                 function place(): void {
-                    if (!doing || !doing.point)
+                    if (!doing || !doing.point || highlighted)
                         return;
                     const at = video.viewPoint(doing.point.x, doing.point.y);
                     if (at === undefined || at === null)
@@ -499,6 +645,7 @@ Item {
                 visible: opacity > 0
                 Accessible.ignored: true
                 onDoingKeyChanged: doing ? place() : leave.restart()
+                onHighlightedChanged: if (highlighted) shown = null
                 onPageChanged: shown = null
 
                 Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }

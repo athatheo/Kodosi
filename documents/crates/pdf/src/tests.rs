@@ -322,3 +322,13 @@ fn a_compare_finds_a_note_that_a_write_added() {
     assert_eq!(changes.len(), 1);
     assert!(matches!(changes[0], Change::Note { .. }));
 }
+
+#[test]
+fn read_reports_each_page_size_in_points() {
+    let model = read(&pdf_file());
+    let answer = Pdf::query(&model, crate::Query::Read { page: Some(1) }).0;
+    assert_eq!(answer["pages"][0]["page"], 1);
+    assert_eq!(answer["pages"][0]["width"], 612.0);
+    assert_eq!(answer["pages"][0]["height"], 792.0);
+    assert_eq!(answer["pages"][0]["rotation"], 0);
+}

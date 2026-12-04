@@ -151,6 +151,8 @@ pub struct CanvasBrowser {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doing: Option<BrowserDoing>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub highlight: Option<BrowserHighlight>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<BrowserAction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<crate::text::Text>,
@@ -208,6 +210,17 @@ pub enum BrowserDoingKind {
 pub struct BrowserPoint {
     pub x: u32,
     pub y: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BrowserHighlight {
+    pub agent: String,
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    pub at: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -347,6 +360,16 @@ impl CanvasBrowser {
                     && doing
                         .point
                         .is_none_or(|point| point.x <= MOST_SIDE && point.y <= MOST_SIDE)
+            })
+            && self.highlight.as_ref().is_none_or(|highlight| {
+                !highlight.agent.is_empty()
+                    && bounded(&highlight.agent, 64)
+                    && highlight.x <= MOST_SIDE
+                    && highlight.y <= MOST_SIDE
+                    && highlight.width > 0
+                    && highlight.height > 0
+                    && highlight.width <= MOST_SIDE
+                    && highlight.height <= MOST_SIDE
             })
             && self
                 .last
