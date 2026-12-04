@@ -1,11 +1,11 @@
 use std::{sync::Arc, time::Duration};
 
 use bytes::Bytes;
-use objc2_application_services::{AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt};
-use objc2_core_foundation::{CFBoolean, CFDictionary, CFString, CGPoint};
-use objc2_core_graphics::{
-    CGPreflightPostEventAccess, CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess,
+use objc2_application_services::{
+    AXIsProcessTrusted, AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt,
 };
+use objc2_core_foundation::{CFBoolean, CFDictionary, CFString, CGPoint};
+use objc2_core_graphics::{CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess};
 use screen::link::{self, Access, Away, FromHelper, Message, Source, Sources, ToHelper, VERSION};
 use stream::viewer::{Input, MouseAction};
 use stream_encode::{Encoder, Settings};
@@ -418,6 +418,7 @@ fn ask_control() {
 fn access() -> Access {
     Access {
         screen: CGPreflightScreenCaptureAccess(),
-        input: CGPreflightPostEventAccess(),
+        // SAFETY: `AXIsProcessTrusted` takes no arguments and queries this process's Accessibility grant.
+        input: unsafe { AXIsProcessTrusted() },
     }
 }

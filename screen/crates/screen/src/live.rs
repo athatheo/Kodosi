@@ -377,10 +377,12 @@ impl Live {
                 self.show(self.pick());
             }
             Event::Access(reply) => {
-                let first = self.access_waiters.is_empty();
-                self.access_waiters.push(reply);
-                if first {
-                    self.say(&ToHelper::Look);
+                if self.access_waiters.is_empty()
+                    && self.helper.try_send(link::json(&ToHelper::Look)).is_err()
+                {
+                    let _ = reply.send(self.access);
+                } else {
+                    self.access_waiters.push(reply);
                 }
             }
             Event::Ask(reply) => {
