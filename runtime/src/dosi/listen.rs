@@ -128,6 +128,14 @@ pub(crate) struct Transcript {
 }
 
 impl Transcript {
+    /// In a room the microphone carries every voice to the others' side, and no side of the
+    /// person's own holds their lines back.
+    fn of_a_room() -> Self {
+        let mut transcript = Self::default();
+        transcript.you.until = u32::MAX;
+        transcript
+    }
+
     /// `until` is the time of the call up to which this side has no more words to give.
     pub(crate) fn hear(
         &mut self,
@@ -370,7 +378,11 @@ pub(crate) enum Ended {
     /// The place of the file that the call had, which is gone.
     Empty(PathBuf),
     /// The transcript's place as Dosi's agent names it, and whether the person wants its notes.
-    Transcript { name: String, notes: bool },
+    Transcript {
+        name: String,
+        notes: bool,
+        room: bool,
+    },
 }
 
 /// A call that Dosi listens to now. Its transcript is a file in Dosi's folder that grows.
@@ -387,6 +399,7 @@ pub(crate) struct Listening {
     /// A line did not fit into the transcript.
     full: bool,
     notes: bool,
+    room: bool,
     /// The connection of the app that hears the call: no words come after it closes.
     app: CancellationToken,
 }
@@ -398,6 +411,7 @@ impl Listening {
         now: i64,
         offset_minutes: i16,
         notes: bool,
+        room: bool,
         app: CancellationToken,
     ) -> io::Result<Self> {
         let offset =
@@ -410,11 +424,12 @@ impl Listening {
             at.day()
         );
         let title = |time: &str| {
-            text!(
-                "Call {day} {time}",
-                day = day.clone(),
-                time = time.to_owned()
-            )
+            let (day, time) = (day.clone(), time.to_owned());
+            if room {
+                text!("Meeting {day} {time}", day = day, time = time)
+            } else {
+                text!("Call {day} {time}", day = day, time = time)
+            }
             .in_language(language())
         };
         let hour = format!("{:02}.{:02}", at.hour(), at.minute());
@@ -423,14 +438,20 @@ impl Listening {
             .filter(|character| !matches!(character, '/' | ':' | '\\') && !character.is_control())
             .collect();
         let clock = format!("{:02}:{:02}", at.hour(), at.minute());
-        let head = format!(
-            "# {}\n\n{}\n\n",
-            title(&clock),
+        let about = if room {
+            text!(
+                "Dosi listened to the people in this room through your microphone. Everyone in the room knows that Dosi writes it down."
+            )
+        } else {
             text!(
                 "Dosi listened to {source} and to your microphone. Everyone in the call knows that Dosi writes it down.",
                 source = source.to_owned(),
             )
-            .in_language(language()),
+        };
+        let head = format!(
+            "# {}\n\n{}\n\n",
+            title(&clock),
+            about.in_language(language()),
         );
         let calls = folder.join(FOLDER);
         let mut free = None;
@@ -458,11 +479,16 @@ impl Listening {
             offset,
             path: kodosi_os::fs::canonicalize(&path).unwrap_or(path),
             name: format!("{FOLDER}/{name}"),
-            transcript: Transcript::default(),
+            transcript: if room {
+                Transcript::of_a_room()
+            } else {
+                Transcript::default()
+            },
             lines: 0,
             bytes: head.len() as u64,
             full: false,
             notes,
+            room,
             app,
         })
     }
@@ -513,6 +539,7 @@ impl Listening {
             return Ended::Transcript {
                 name: self.name,
                 notes: self.notes,
+                room: self.room,
             };
         }
         if let Err(error) = fs::remove_file(&self.path) {
@@ -691,6 +718,21 @@ mod tests {
             lines
                 .first()
                 .is_some_and(|line| line.text.starts_with("and so on"))
+        );
+    }
+
+    #[test]
+    fn a_room_gives_its_lines_at_once_since_it_has_no_side_of_the_person() {
+        let mut transcript = Transcript::of_a_room();
+        let mut heard = words("Shall we start?", 0, Some(3));
+        heard.extend(words("Yes, the plan first.", 1_200, Some(1)));
+        let lines = transcript.hear(ListenSide::Others, heard, 4_000);
+        assert_eq!(
+            shown(&lines),
+            [
+                "0 Speaker 1: Shall we start?",
+                "1200 Speaker 2: Yes, the plan first."
+            ]
         );
     }
 

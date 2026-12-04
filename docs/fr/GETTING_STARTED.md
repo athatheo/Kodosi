@@ -436,17 +436,21 @@ quand vous touchez la touche d'arrêt, quand vous ouvrez une autre page de Kodos
 écouteurs se déconnectent ou quand personne ne parle pendant quelques minutes. La parole devient du
 texte sur votre appareil et la voix de Dosi y est produite : aucun son ne le quitte.
 
-Sur un Mac, Dosi peut écouter un appel et le transcrire. Cliquez sur le bouton d'écoute en haut du
-panneau de Dosi, choisissez l'app de l'appel (les apps qui jouent du son maintenant viennent en
-premier) ou **Tout le son de ce Mac**, et cochez que tout le monde dans l'appel le sait. La première
-fois, Kodosi télécharge les modèles vocaux. La transcription grandit sur le canvas de Dosi pendant
-l'appel, avec **Vous** pour vos paroles et **Intervenant 1**, **Intervenant 2** pour les autres. Une
-barre au-dessus du champ de message de Dosi montre la durée et un bouton **Arrêter**. Quand vous
-arrêtez, Dosi rédige les notes de l'appel, avec les décisions prises et ce qu'il reste à faire, sauf
-si vous avez désactivé **Rédiger des notes à la fin de l’appel**. Dosi arrête aussi d'écouter quand
-votre Mac se met en veille ou quand vous quittez Kodosi. macOS demande une fois le micro et le son
-des autres apps, que Réglages Système affiche sous **Enregistrement des sons du système
-uniquement**. Le son ne quitte jamais votre Mac, et rien n'en est gardé.
+Sur un Mac, Dosi peut écouter un appel ou une réunion et en faire la transcription. Cliquez sur le
+bouton d'écoute en haut du panneau de Dosi, choisissez l'app de l'appel (les apps qui jouent du son
+maintenant viennent en premier), **Tout le son de ce Mac** ou **Personnes dans cette pièce** pour
+une réunion autour de votre Mac, et cochez que tous ceux qui parlent le savent. À la première
+ouverture, Kodosi télécharge les modèles vocaux, sauf si votre Mac est connecté au partage de
+connexion d'un téléphone ou en mode Faibles données ; dans ce cas, le premier démarrage les
+télécharge. La transcription grandit sur le canvas de Dosi, avec **Vous** pour vos paroles et
+**Intervenant 1**, **Intervenant 2** pour les autres. Dans une pièce, un seul micro entend tout le
+monde, donc chaque voix reçoit un numéro, la vôtre aussi. Une barre au-dessus du champ de message de
+Dosi montre la durée et un bouton **Arrêter**. Quand vous arrêtez, Dosi rédige les notes, avec les
+décisions prises et ce qu'il reste à faire, sauf si vous avez désactivé **Rédiger des notes à la
+fin**. Dosi arrête aussi d'écouter quand votre Mac se met en veille ou quand vous quittez Kodosi.
+macOS demande une fois le micro et, pour un appel, le son des autres apps, que Réglages Système
+affiche sous **Enregistrement des sons du système uniquement**. Le son ne quitte jamais votre Mac,
+et rien n'en est gardé.
 
 La ligne d'état à côté du visage de Dosi indique s'il travaille, s'il a répondu ou s'il attend une
 réponse. Si aucun agent n'est encore installé sur cet ordinateur, elle affiche **Configurer Dosi** et

@@ -198,6 +198,7 @@ impl Runtime {
             source,
             utc_offset_minutes,
             notes,
+            room,
             ..
         } = command
         else {
@@ -206,7 +207,7 @@ impl Runtime {
         let mut out = Output::default();
         let listen = self
             .dosi
-            .listen(source, *utc_offset_minutes, *notes, app, &mut out)?;
+            .listen(source, *utc_offset_minutes, *notes, *room, app, &mut out)?;
         self.keep_dosi_canvas();
         self.show_on_dosis_canvas(std::path::Path::new(&listen.file));
         self.dosi_answer(command, out, Some(json!({"listen":listen})));
