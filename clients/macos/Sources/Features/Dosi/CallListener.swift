@@ -167,12 +167,7 @@ final class CallListener {
             silent = silent || side == .others
         case let .ended(error?):
             failed?(Self.message(error))
-            if phase == .listening {
-                phase = .stopping
-                if let session {
-                    Task { await session.stop() }
-                }
-            }
+            stop()
         case .ended(nil):
             finish()
         }
