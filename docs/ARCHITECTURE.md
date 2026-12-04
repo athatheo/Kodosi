@@ -114,13 +114,16 @@ When the person lets Dosi listen to a call on the Mac, the work splits in two. T
 or every app but Kodosi, plays, and the microphone is the person's own side. A recognizer on each
 side turns the sound into words with their times, between the pauses of the speech, and a speaker
 model follows the voices of the other people on the Neural Engine and gives each of their words a
-number. Both sides count the time of the call from one moment, and silence fills a time in which a
+number. In a meeting of one room, the microphone hears everyone, so it is the only side, the other
+people's, and the speaker model numbers every voice on it. Both sides count the time of the call from one moment, and silence fills a time in which a
 device gave no sound, as while it changes, so that the words of both sides agree in time. The models
-are a download at fixed versions, from Hugging Face, into Kodosi's folder; for languages that they
-write badly, the engine takes the system's own recognizer.
+are a download at fixed versions, from Hugging Face, into Kodosi's folder, which starts when the
+person opens Listen; for languages that they write badly, the engine takes the system's own
+recognizer, whose speech assets the same download installs.
 
 The runtime keeps the call's core, which is the same for every engine: it puts the words of both
-sides into lines, in the order of their times, removes from the person's side the sound of the call
+sides into lines, in the order of their times (a room's lines wait for no side of the person),
+removes from the person's side the sound of the call
 that a microphone picks up from loudspeakers, and writes the lines into a Markdown file in Dosi's
 folder, which it shows on Dosi's canvas. An engine gives only words, times and a number for each
 voice, so a recognizer on a server that names the voices itself takes the place of both models with

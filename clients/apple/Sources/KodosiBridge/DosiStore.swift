@@ -174,12 +174,16 @@ public final class DosiStore {
         _ = try await commands.request("dosi.setup", ["change": change.json])
     }
 
-    /// The person lets Dosi listen to a call. The call's transcript grows in a file on Dosi's canvas.
-    /// The call ends at the latest when this app's connection to the runtime closes.
-    public func listen(to source: String, utcOffsetMinutes: Int, notes: Bool) async throws -> DosiListen {
+    /// The person lets Dosi listen to a call, or with `room` to a meeting that only the microphone
+    /// hears. The transcript grows in a file on Dosi's canvas. The call ends at the latest when this
+    /// app's connection to the runtime closes.
+    public func listen(to source: String, utcOffsetMinutes: Int, notes: Bool, room: Bool) async throws -> DosiListen {
         try await commands.request(
             "dosi.listen.start",
-            ["source": .string(source), "utcOffsetMinutes": .int(Int64(utcOffsetMinutes)), "notes": .bool(notes)],
+            [
+                "source": .string(source), "utcOffsetMinutes": .int(Int64(utcOffsetMinutes)), "notes": .bool(notes),
+                "room": .bool(room),
+            ],
         ).value("listen")
     }
 

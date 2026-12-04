@@ -10945,6 +10945,9 @@
         }
       }
     },
+    "Downloading the speech models (%@)" : {
+
+    },
     "Downloading, %lld%%" : {
       "localizations" : {
         "de" : {
@@ -11309,58 +11312,6 @@
         }
       }
     },
-    "Everyone in the call knows that Dosi writes it down" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle im Anruf wissen, dass Dosi ihn mitschreibt"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Όλοι στην κλήση γνωρίζουν ότι το Dosi την καταγράφει"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todos en la llamada saben que Dosi la transcribe"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tout le monde dans l’appel sait que Dosi le transcrit"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tutti nella chiamata sanno che Dosi la trascrive"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "通話の参加者全員が、Dosi が書き起こすことを知っています"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "통화 참가자 모두가 Dosi가 기록한다는 것을 알고 있어요"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "通话中的每个人都知道 Dosi 会记录下来"
-          }
-        }
-      }
-    },
     "Everyone in the project sees that a message was deleted." : {
       "localizations" : {
         "de" : {
@@ -11412,6 +11363,9 @@
           }
         }
       }
+    },
+    "Everyone who speaks knows that Dosi writes it down" : {
+
     },
     "Everyone you share with gets full control of this session." : {
       "localizations" : {
@@ -16743,57 +16697,8 @@
         }
       }
     },
-    "Listen to a call" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einem Anruf zuhören"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ακρόαση κλήσης"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escuchar una llamada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Écouter un appel"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ascolta una chiamata"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "通話を聞く"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "통화 듣기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "收听通话"
-          }
-        }
-      }
+    "Listen to a call or meeting" : {
+
     },
     "Listening to %@" : {
       "localizations" : {
@@ -16898,6 +16803,9 @@
           }
         }
       }
+    },
+    "Listening to this room" : {
+
     },
     "Loading" : {
       "localizations" : {
@@ -22462,6 +22370,9 @@
           }
         }
       }
+    },
+    "People in this room" : {
+
     },
     "Permissions" : {
       "localizations" : {
@@ -31881,6 +31792,9 @@
         }
       }
     },
+    "The room" : {
+
+    },
     "The session closed." : {
       "localizations" : {
         "de" : {
@@ -34637,57 +34551,8 @@
         }
       }
     },
-    "Write notes when the call ends" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notizen schreiben, wenn der Anruf endet"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Σημειώσεις όταν τελειώσει η κλήση"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escribir notas cuando termine la llamada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rédiger des notes à la fin de l’appel"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scrivi le note alla fine della chiamata"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "通話の終了時にメモを書く"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "통화가 끝나면 메모 작성"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "通话结束时写笔记"
-          }
-        }
-      }
+    "Write notes at the end" : {
+
     },
     "Write one above. People and agents can pick it up." : {
       "localizations" : {
@@ -35780,6 +35645,9 @@
           }
         }
       }
+    },
+    "this room" : {
+
     },
     "work, personal…" : {
       "localizations" : {

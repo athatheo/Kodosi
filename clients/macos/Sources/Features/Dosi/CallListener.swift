@@ -1,10 +1,11 @@
 import AppKit
 import KodosiBridge
 import KodosiListen
+import Network
 import Observation
 
-/// Lets Dosi listen to a call on this Mac. The engine hears the call here, and the runtime keeps
-/// its transcript on Dosi's canvas and gives it to Dosi when the call ends.
+/// Lets Dosi listen to a call, or to a meeting in the room, on this Mac. The engine hears it here,
+/// and the runtime keeps its transcript on Dosi's canvas and gives it to Dosi when it ends.
 @MainActor
 @Observable
 final class CallListener {
@@ -23,6 +24,10 @@ final class CallListener {
     /// The call's side gives only silence, as when macOS lets Kodosi record no sound or when nobody
     /// in the call speaks yet.
     private(set) var silent = false
+    /// Whether the models of the chosen language are on this Mac, once Kodosi has looked.
+    private(set) var modelsReady: Bool?
+    /// The share of the models that a download before the start has, while it runs.
+    private(set) var downloading: Double?
     var notes: Bool {
         didSet { defaults.set(notes, forKey: Self.notesKey) }
     }
@@ -43,6 +48,10 @@ final class CallListener {
     @ObservationIgnored private var starting: Task<Void, Never>?
     @ObservationIgnored private var events: AsyncStream<ListenEvent>.Continuation?
     @ObservationIgnored private var sleeps: any NSObjectProtocol?
+    @ObservationIgnored private var download: Task<Void, Never>?
+    @ObservationIgnored private let network = NWPathMonitor()
+    /// The network costs money or saves data, as a phone's hotspot or Low Data Mode does.
+    @ObservationIgnored private var thrifty = false
 
     private static let notesKey = "listen.notes"
     private static let languageKey = "listen.language"
@@ -58,6 +67,10 @@ final class CallListener {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.stop() }
         }
+        network.pathUpdateHandler = { [weak self] path in
+            MainActor.assumeIsolated { self?.thrifty = path.isExpensive || path.isConstrained }
+        }
+        network.start(queue: .main)
     }
 
     /// The languages that the person reads, in their order, with English last when it is not one.
@@ -75,10 +88,6 @@ final class CallListener {
         return codes
     }
 
-    var modelsReady: Bool {
-        ListenModels.ready(in: folder, language: Locale.Language(identifier: language))
-    }
-
     var downloadSize: String {
         ByteCountFormatter.string(fromByteCount: ListenModels.size(for: Locale.Language(identifier: language)), countStyle: .file)
     }
@@ -87,12 +96,39 @@ final class CallListener {
         phase != .off
     }
 
+    /// Downloads the models of the chosen language while the person picks the call, so that it
+    /// starts at once. On a network that costs money or saves data, the download waits for the start.
+    func prepare() async {
+        await download?.value
+        let chosen = Locale.Language(identifier: language)
+        let ready = await ListenModels.ready(in: folder, language: chosen)
+        guard !Task.isCancelled else { return }
+        modelsReady = ready
+        guard !ready, download == nil, !thrifty, phase == .off else { return }
+        let task = Task { [folder, weak self] in
+            _ = try? await ListenModels.download(in: folder, language: chosen) { share in
+                Task { @MainActor in self?.downloaded(share) }
+            }
+        }
+        download = task
+        downloading = 0
+        await task.value
+        if download == task {
+            download = nil
+            downloading = nil
+        }
+        let done = await ListenModels.ready(in: folder, language: chosen)
+        if !Task.isCancelled {
+            modelsReady = done
+        }
+    }
+
     func start(_ source: ListenSource) {
         guard phase == .off else { return }
         self.source = source
         silent = false
         levels = [:]
-        phase = .preparing(modelsReady ? 1 : 0)
+        phase = .preparing(downloading ?? (modelsReady == true ? 1 : 0))
         let (stream, events) = AsyncStream<ListenEvent>.makeStream()
         self.events = events
         Task { [weak self] in
@@ -148,6 +184,7 @@ final class CallListener {
     private func open(_ source: ListenSource, events: AsyncStream<ListenEvent>.Continuation) async {
         do {
             try await ListenSession.allowMicrophone()
+            await download?.value
             let language = Locale.Language(identifier: language)
             let models = try await ListenModels.load(in: folder, language: language) { [weak self] share in
                 Task { @MainActor in
@@ -157,10 +194,14 @@ final class CallListener {
                 }
             }
             try Task.checkCancellation()
-            let name = source.kind == .everything ? String(localized: "the sound of this Mac") : source.name
-            let (dosi, offset, notes) = (dosi, TimeZone.current.secondsFromGMT() / 60, notes)
+            let name = switch source.kind {
+            case .everything: String(localized: "the sound of this Mac")
+            case .room: String(localized: "this room")
+            case .app: source.name
+            }
+            let (dosi, offset, notes, room) = (dosi, TimeZone.current.secondsFromGMT() / 60, notes, source.kind == .room)
             // A cancelled request would leave its call on the runtime with nobody to end it.
-            let call = try await Task { try await dosi.listen(to: name, utcOffsetMinutes: offset, notes: notes) }.value
+            let call = try await Task { try await dosi.listen(to: name, utcOffsetMinutes: offset, notes: notes, room: room) }.value
             guard !Task.isCancelled else {
                 Task { try? await dosi.stopListening(call.call) }
                 return
@@ -196,12 +237,20 @@ final class CallListener {
                 silent = false
             }
         case let .silent(side):
-            silent = silent || side == .others
+            silent = silent || (side == .others && source?.kind != .room)
         case let .ended(error?):
             failed?(Self.message(error))
             stop()
         case .ended(nil):
             finish()
+        }
+    }
+
+    private func downloaded(_ share: Double) {
+        guard download != nil else { return }
+        downloading = share
+        if case .preparing = phase {
+            phase = .preparing(share)
         }
     }
 

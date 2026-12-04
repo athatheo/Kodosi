@@ -1504,6 +1504,7 @@ impl Engine {
         source: &str,
         offset_minutes: i16,
         notes: bool,
+        room: bool,
         app: CancellationToken,
         out: &mut Output,
     ) -> Result<DosiListen> {
@@ -1527,6 +1528,7 @@ impl Engine {
             conversation::now(),
             offset_minutes,
             notes,
+            room,
             app,
         )
         .map_err(Error::Io)?;
@@ -1586,10 +1588,14 @@ impl Engine {
         out.snapshot = true;
         match listening.finish() {
             Ended::Empty(file) => out.gone = Some(file),
-            Ended::Transcript { name, notes } => {
+            Ended::Transcript { name, notes, room } => {
                 if ask && notes && self.saved.on {
-                    let request = text!("Write the notes of the call from “{file}”.", file = name)
-                        .in_language(crate::text::language());
+                    let request = if room {
+                        text!("Write the notes of the meeting from “{file}”.", file = name)
+                    } else {
+                        text!("Write the notes of the call from “{file}”.", file = name)
+                    }
+                    .in_language(crate::text::language());
                     if let Err(error) = self.send(&request, None, None, false, out) {
                         tracing::warn!(%error, "Dosi did not get the request for a call's notes");
                     }

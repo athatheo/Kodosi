@@ -53,45 +53,15 @@ actor AppleRecognizer: Recognizer {
     }
 
     init(language: Locale.Language) async throws {
-        let wanted = Locale(identifier: language.maximalIdentifier)
-        let spaced = !Self.unspaced.contains(language.languageCode?.identifier ?? "")
         let heard = Heard()
-        let module: any SpeechModule
-        let read: @Sendable () async throws -> Void
-        if SpeechTranscriber.isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) {
-            let transcriber = SpeechTranscriber(
-                locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.audioTimeRange],
-            )
-            module = transcriber
-            read = {
-                for try await result in transcriber.results where result.isFinal {
-                    heard.add(Self.words(of: result.text, in: result.range, spaced: spaced), until: Self.end(of: result.range, final: result.resultsFinalizationTime))
-                }
-            }
-        } else if let locale = await DictationTranscriber.supportedLocale(equivalentTo: wanted) {
-            let transcriber = DictationTranscriber(
-                locale: locale, contentHints: [], transcriptionOptions: [.punctuation], reportingOptions: [],
-                attributeOptions: [.audioTimeRange],
-            )
-            module = transcriber
-            read = {
-                for try await result in transcriber.results where result.isFinal {
-                    heard.add(Self.words(of: result.text, in: result.range, spaced: spaced), until: Self.end(of: result.range, final: result.resultsFinalizationTime))
-                }
-            }
-        } else {
-            throw ListenFailure.languageUnsupported
-        }
-        if let installation = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
-            try await installation.downloadAndInstall()
-        }
-        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]),
+        guard let transcriber = await Self.transcriber(for: language, into: heard),
+              let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber.module]),
               let source = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false),
               let converter = AVAudioConverter(from: source, to: format)
         else {
             throw ListenFailure.languageUnsupported
         }
-        let analyzer = SpeechAnalyzer(modules: [module])
+        let analyzer = SpeechAnalyzer(modules: [transcriber.module])
         try await analyzer.prepareToAnalyze(in: format)
         let (input, feed) = AsyncStream<AnalyzerInput>.makeStream()
         try await analyzer.start(inputSequence: input)
@@ -103,11 +73,58 @@ actor AppleRecognizer: Recognizer {
         self.heard = heard
         reading = Task {
             do {
-                try await read()
+                try await transcriber.read()
             } catch {
                 heard.fail(error)
             }
         }
+    }
+
+    /// Installs the speech assets of macOS that a call in `language` needs, telling the share that
+    /// is done.
+    static func install(_ language: Locale.Language, progress: @escaping @Sendable (Double) -> Void) async throws {
+        guard let module = await transcriber(for: language, into: Heard())?.module else {
+            throw ListenFailure.languageUnsupported
+        }
+        guard let installation = try await AssetInventory.assetInstallationRequest(supporting: [module]) else { return }
+        let watching = installation.progress.observe(\.fractionCompleted) { step, _ in progress(step.fractionCompleted) }
+        defer { watching.invalidate() }
+        try await installation.downloadAndInstall()
+    }
+
+    static func installed(_ language: Locale.Language) async -> Bool {
+        guard let module = await transcriber(for: language, into: Heard())?.module else { return false }
+        return await AssetInventory.status(forModules: [module]) == .installed
+    }
+
+    /// The transcriber of macOS for `language`, and how to read its final words into `heard`.
+    private static func transcriber(
+        for language: Locale.Language, into heard: Heard,
+    ) async -> (module: any SpeechModule, read: @Sendable () async throws -> Void)? {
+        let wanted = Locale(identifier: language.maximalIdentifier)
+        let spaced = !Self.unspaced.contains(language.languageCode?.identifier ?? "")
+        if SpeechTranscriber.isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) {
+            let transcriber = SpeechTranscriber(
+                locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.audioTimeRange],
+            )
+            return (transcriber, {
+                for try await result in transcriber.results where result.isFinal {
+                    heard.add(Self.words(of: result.text, in: result.range, spaced: spaced), until: Self.end(of: result.range, final: result.resultsFinalizationTime))
+                }
+            })
+        }
+        if let locale = await DictationTranscriber.supportedLocale(equivalentTo: wanted) {
+            let transcriber = DictationTranscriber(
+                locale: locale, contentHints: [], transcriptionOptions: [.punctuation], reportingOptions: [],
+                attributeOptions: [.audioTimeRange],
+            )
+            return (transcriber, {
+                for try await result in transcriber.results where result.isFinal {
+                    heard.add(Self.words(of: result.text, in: result.range, spaced: spaced), until: Self.end(of: result.range, final: result.resultsFinalizationTime))
+                }
+            })
+        }
+        return nil
     }
 
     /// The recognizer makes a piece final only when its speech ends, so while no speech waits for

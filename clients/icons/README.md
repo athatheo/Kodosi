@@ -81,7 +81,7 @@ such as a status sign.
 |---|---|---|---|
 | Send | `send` | | Sends a message |
 | Talk | `mic` | | Talks instead of typing |
-| Listen to a call | `listen` | | Dosi writes down a call that you take on the Mac |
+| Listen to a call or meeting | `listen` | | Dosi writes down a call or a meeting on the Mac |
 | Picture | `picture` | | A picture |
 | Mention | `at` | | Mentions a person, a session or an agent |
 | Hand over | `turn` | | Hands an agent's work to this chat's agent |

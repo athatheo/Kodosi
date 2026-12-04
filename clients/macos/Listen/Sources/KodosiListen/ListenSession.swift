@@ -3,18 +3,19 @@ import Foundation
 
 /// Listens to a call: the person's microphone is one side, the sound of the call app is the other.
 /// Each side gets its own recognizer; the other people's side also gets the speaker model, which
-/// tells their voices apart. Words leave a side in the order of their times.
+/// tells their voices apart. In a room the microphone is the only side, the others', and the speaker
+/// model tells all voices apart. Words leave a side in the order of their times.
 @MainActor
 public final class ListenSession {
     private let microphone: Microphone
-    private let tap: CallTap
+    private let tap: CallTap?
     private let feeds: [AsyncStream<[Float]>.Continuation]
     private let sides: [Task<Void, Never>]
     private let events: @Sendable (ListenEvent) -> Void
     private var stopped = false
 
     private init(
-        microphone: Microphone, tap: CallTap, feeds: [AsyncStream<[Float]>.Continuation], sides: [Task<Void, Never>],
+        microphone: Microphone, tap: CallTap?, feeds: [AsyncStream<[Float]>.Continuation], sides: [Task<Void, Never>],
         events: @escaping @Sendable (ListenEvent) -> Void,
     ) {
         self.microphone = microphone
@@ -35,27 +36,40 @@ public final class ListenSession {
     ) async throws -> ListenSession {
         var made: [any Recognizer] = []
         do {
-            let you = try await recognizer(language: language, models: models)
-            made.append(you)
             let others = try await recognizer(language: language, models: models)
             made.append(others)
             let speakers = Speakers(models: models.speakers, config: ListenModels.speakersConfig)
-            let (youSound, youFeed) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(buffered))
-            let (othersSound, othersFeed) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(buffered))
             let origin = mach_absolute_time()
-            let microphone = Microphone(batcher: SoundBatcher(origin: origin) { youFeed.yield($0) })
-            let tap = try CallTap(source: source.kind, batcher: SoundBatcher(origin: origin) { othersFeed.yield($0) })
+            let (othersSound, othersFeed) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(buffered))
+            let voices = SoundBatcher(origin: origin) { othersFeed.yield($0) }
+            var feeds = [othersFeed]
+            var listeners = [(SideListener(side: .others, recognizer: others, speakers: speakers, events: events), othersSound)]
+            let microphone: Microphone
+            let tap: CallTap?
+            if source.kind == .room {
+                microphone = Microphone(batcher: voices)
+                tap = nil
+            } else {
+                let you = try await recognizer(language: language, models: models)
+                made.append(you)
+                let (youSound, youFeed) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(buffered))
+                feeds.append(youFeed)
+                listeners.append((SideListener(side: .you, recognizer: you, speakers: nil, events: events), youSound))
+                microphone = Microphone(batcher: SoundBatcher(origin: origin) { youFeed.yield($0) })
+                if case let .app(bundleID) = source.kind {
+                    tap = try CallTap(app: bundleID, batcher: voices)
+                } else {
+                    tap = try CallTap(app: nil, batcher: voices)
+                }
+            }
             do {
                 try microphone.start { error in events(.ended(error)) }
             } catch {
-                tap.stop()
+                tap?.stop()
                 throw error
             }
-            let sides = [
-                Task.detached { await SideListener(side: .you, recognizer: you, speakers: nil, events: events).run(youSound) },
-                Task.detached { await SideListener(side: .others, recognizer: others, speakers: speakers, events: events).run(othersSound) },
-            ]
-            return ListenSession(microphone: microphone, tap: tap, feeds: [youFeed, othersFeed], sides: sides, events: events)
+            let sides = listeners.map { listener, sound in Task.detached { await listener.run(sound) } }
+            return ListenSession(microphone: microphone, tap: tap, feeds: feeds, sides: sides, events: events)
         } catch {
             for recognizer in made {
                 _ = try? await recognizer.finish()
@@ -69,7 +83,7 @@ public final class ListenSession {
         guard !stopped else { return }
         stopped = true
         microphone.stop()
-        tap.stop()
+        tap?.stop()
         for feed in feeds {
             feed.finish()
         }
