@@ -240,6 +240,66 @@
           }
         }
       }
+    },
+    "NSPhotoLibraryAddUsageDescription" : {
+      "comment" : "The reason that iOS shows when Kodosi saves a picture of a chat to the photo library.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi speichert ein Bild aus einem Chat in deinen Fotos, wenn du darum bittest."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Kodosi αποθηκεύει μια εικόνα από μια συνομιλία στις φωτογραφίες σας, όταν το ζητάτε."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi saves a picture from a chat to your photos when you ask it to."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi guarda una imagen de un chat en tus fotos cuando se lo pides."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi enregistre une image d'une discussion dans vos photos quand vous le demandez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi salva un'immagine di una chat nelle tue foto quando glielo chiedi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あなたが頼んだときに、Kodosi はチャットの画像を写真に保存します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "요청하면 Kodosi가 채팅의 이미지를 사진에 저장해요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在你要求时，Kodosi 会把聊天中的图片保存到你的照片中。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -2,13 +2,8 @@ package com.kodosi.mobile.ui
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.Settings
 import android.util.Size
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.compose.CameraXViewfinder
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -33,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,20 +62,16 @@ data class CodeScanWords(val title: String, val hint: String, val other: String,
 fun CodeScanDialog(words: CodeScanWords, accepts: (String) -> String?, found: (String) -> Unit, dismiss: () -> Unit) {
     val context = LocalContext.current
     val colors = KodosiTheme.colors
-    var camera by remember {
-        mutableStateOf(
-            true.takeIf {
-                context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-            }
-        )
-    }
+    val preferences = remember(context) { appPreferences(context) }
+    var asked by remember { mutableStateOf(false) }
+    val camera = rememberRuntimePermission(Manifest.permission.CAMERA, preferences) { asked = true }
     var failed by remember { mutableStateOf(false) }
     var otherCode by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { camera = it }
-    SideEffect(Unit) {
-        if (camera == null) {
-            ask.launch(Manifest.permission.CAMERA)
+    LaunchedEffect(Unit) {
+        if (!camera.granted && !camera.permanentlyDenied && !asked) {
+            asked = true
+            camera.request()
         }
     }
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -99,25 +89,28 @@ fun CodeScanDialog(words: CodeScanWords, accepts: (String) -> String?, found: (S
                 ActionIcon(AppSymbol.CLOSE, R.string.close, dismiss)
             }
             when {
-                camera == false -> Column(
+                !camera.granted && (asked || camera.permanentlyDenied) -> Column(
                     Modifier.fillMaxWidth().weight(1f),
                     verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    val explain = camera.shouldExplain
                     Text(
-                        stringResource(R.string.camera_off),
+                        stringResource(if (explain) R.string.camera_rationale else R.string.camera_off),
                         style = KodosiType.body,
                         color = colors.ink,
                         textAlign = TextAlign.Center
                     )
-                    KodosiButton(stringResource(R.string.open_settings), {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", context.packageName, null)
-                            )
-                        )
-                    })
+                    KodosiButton(
+                        stringResource(if (explain) R.string.allow_camera else R.string.open_settings),
+                        {
+                            if (explain) {
+                                camera.request(openSettingsOnSilentReject = true)
+                            } else {
+                                camera.openSettings()
+                            }
+                        }
+                    )
                 }
 
                 failed -> ErrorNote(words.unavailable, Modifier.fillMaxWidth())
@@ -128,7 +121,7 @@ fun CodeScanDialog(words: CodeScanWords, accepts: (String) -> String?, found: (S
                             1f
                         ).clip(RoundedCornerShape(Radius.xl)).background(DarkColors.terminal)
                     ) {
-                        if (camera == true) {
+                        if (camera.granted) {
                             CameraReader(
                                 read = { code ->
                                     val accepted = accepts(code)

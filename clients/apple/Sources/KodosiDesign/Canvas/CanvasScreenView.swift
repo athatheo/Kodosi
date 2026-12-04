@@ -1,7 +1,31 @@
 import KodosiBridge
 import SwiftUI
+#if os(macOS)
+    import AppKit
+#endif
 
 private let control = CanvasBar.key
+
+public enum ScreenGrant {
+    case recording
+    case control
+}
+
+public struct AllowScreenAction {
+    private let allow: (ScreenGrant) -> Void
+
+    public init(_ allow: @escaping (ScreenGrant) -> Void) {
+        self.allow = allow
+    }
+
+    public func callAsFunction(_ grant: ScreenGrant) {
+        allow(grant)
+    }
+}
+
+public extension EnvironmentValues {
+    @Entry var allowScreen: AllowScreenAction?
+}
 
 public struct CanvasScreenView: View {
     let session: RuntimeSession
@@ -30,14 +54,15 @@ public struct CanvasScreenView: View {
 }
 
 private struct ThisScreen: View {
+    @Environment(\.allowScreen) private var allowScreen
     let shared: Bool
     let feed: ScreenFeed
     @State private var turning = false
 
     var body: some View {
+        let missing = shared ? feed.here.flatMap(Self.missing) : nil
         SessionStateCard(symbol: .display, title: String(localized: "This Mac's screen", bundle: .module),
-                         message: shared ? String(localized: "Your other devices show it on this canvas.", bundle: .module)
-                             : String(localized: "Sharing is off", bundle: .module), working: false)
+                         message: message(missing), working: false)
         {
             if !shared {
                 Button {
@@ -52,9 +77,39 @@ private struct ThisScreen: View {
                 .buttonStyle(.kodosi(.secondary))
                 .disabled(turning)
                 .accessibilityIdentifier("canvas.screen.turnOn")
+            } else if let missing, let allowScreen {
+                Button { allowScreen(missing) } label: { Text("Allow…", bundle: .module) }
+                    .buttonStyle(.kodosi(.secondary))
+                    .accessibilityIdentifier("canvas.screen.allow")
             }
         }
         .accessibilityIdentifier("canvas.screen.here")
+        .task(id: shared) {
+            if shared {
+                await feed.lookHere()
+            }
+        }
+        #if os(macOS)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if shared {
+                Task { await feed.lookHere() }
+            }
+        }
+        #endif
+    }
+
+    private static func missing(_ access: ScreenAccess) -> ScreenGrant? {
+        guard access.screen else { return .recording }
+        return access.input ? nil : .control
+    }
+
+    private func message(_ missing: ScreenGrant?) -> String {
+        guard shared else { return String(localized: "Sharing is off", bundle: .module) }
+        return switch missing {
+        case .recording: String(localized: "macOS does not let Kodosi record this screen yet.", bundle: .module)
+        case .control: String(localized: "Your other devices show it on this canvas, without control.", bundle: .module)
+        case nil: String(localized: "Your other devices show it on this canvas.", bundle: .module)
+        }
     }
 }
 

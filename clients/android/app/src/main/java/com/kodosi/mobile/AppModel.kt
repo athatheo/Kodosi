@@ -12,6 +12,7 @@ import com.kodosi.mobile.canvas.StreamingWifi
 import com.kodosi.mobile.canvas.VideoPipes
 import com.kodosi.mobile.dosi.DosiStore
 import com.kodosi.mobile.dosi.DosiTalk
+import com.kodosi.mobile.dosi.DosiTalkService
 import com.kodosi.mobile.dosi.DosiTalkStartActivity
 import com.kodosi.mobile.notes.NotesPages
 import com.kodosi.mobile.notifications.FirebaseConfiguration
@@ -235,6 +236,8 @@ class AppModel(
 
     fun languageChanged() {
         if (runtime != null) RuntimeHandle.setLanguage(AppLanguage.tag(application))
+        notifications.ensureChannels()
+        DosiTalkService.ensureChannel(application)
         DosiTalkStartActivity.offer(application, dosiTalk.available)
     }
 

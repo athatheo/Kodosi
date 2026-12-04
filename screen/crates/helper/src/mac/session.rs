@@ -245,8 +245,7 @@ impl Session {
             ToHelper::Ask => {
                 if !self.access.screen {
                     CGRequestScreenCaptureAccess();
-                }
-                if !self.access.input {
+                } else if !self.access.input {
                     CGRequestPostEventAccess();
                 }
             }
@@ -372,11 +371,14 @@ impl Session {
         self.capture = Some(Capture::start(content, wanted, frames).await?);
         self.power.keep_awake(true);
         app::follow(Some(wanted.source));
+        // Without Accessibility, macOS asks for Input Monitoring when a tap hears keys.
+        app::listen(self.access.input);
         Ok(())
     }
 
     async fn stop(&mut self) {
         app::follow(None);
+        app::listen(false);
         self.hands.let_go();
         if let Some(capture) = self.capture.take() {
             capture.stop().await;
@@ -494,6 +496,9 @@ impl Session {
         let access = access();
         if access != self.access {
             self.access = access;
+            if self.capture.is_some() {
+                app::listen(access.input);
+            }
             self.tell(FromHelper::Access { access }).await;
         }
     }

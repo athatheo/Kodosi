@@ -1,16 +1,13 @@
 package com.kodosi.mobile.settings
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
-import android.provider.Settings
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -43,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppLanguage
 import com.kodosi.mobile.AppModel
@@ -58,6 +56,8 @@ import com.kodosi.mobile.account.DeviceCode
 import com.kodosi.mobile.machines.computerKind
 import com.kodosi.mobile.machines.computerSymbol
 import com.kodosi.mobile.notes.BooxPen
+import com.kodosi.mobile.notifications.FirebaseConfiguration
+import com.kodosi.mobile.sessions.SessionNotifications
 import com.kodosi.mobile.sessions.TerminalPreview
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
@@ -87,7 +87,9 @@ import com.kodosi.mobile.ui.SwitchRow
 import com.kodosi.mobile.ui.TextEntryDialog
 import com.kodosi.mobile.ui.TileTint
 import com.kodosi.mobile.ui.canScanCodes
+import com.kodosi.mobile.ui.notificationSettingsIntent
 import com.kodosi.mobile.ui.raised
+import com.kodosi.mobile.ui.rememberRuntimePermission
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -125,8 +127,30 @@ internal fun SettingsScreen(
     var creatingRecovery by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     val links = LocalLinkOpener.current
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    var canLock by remember { mutableStateOf(AppLock.canLock(activity)) }
+    var notificationsEnabled by remember { mutableStateOf(model.notifications.notificationsEnabled) }
+    var waitingChannelEnabled by remember { mutableStateOf(model.notifications.waitingChannelEnabled) }
+    val notificationPermission = rememberRuntimePermission(
+        Manifest.permission.POST_NOTIFICATIONS,
+        model.preferences,
+        ::notificationSettingsIntent
+    ) {
+        notificationsEnabled = model.notifications.notificationsEnabled
+        waitingChannelEnabled = model.notifications.waitingChannelEnabled
         model.updatePush(force = true)
+    }
+    val localNetworkPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+        rememberRuntimePermission(Manifest.permission.ACCESS_LOCAL_NETWORK, model.preferences)
+    } else {
+        null
+    }
+    LifecycleResumeEffect(Unit) {
+        model.lock.settle(activity)
+        canLock = AppLock.canLock(activity)
+        notificationsEnabled = model.notifications.notificationsEnabled
+        waitingChannelEnabled = model.notifications.waitingChannelEnabled
+        model.updatePush()
+        onPauseOrDispose {}
     }
     LaunchedEffect(launchers) {
         launchers.forEach { launcher ->
@@ -427,11 +451,10 @@ internal fun SettingsScreen(
                 item { AgentViews(model, launchers, launched) }
             }
             item {
-                val canLock = AppLock.canLock(activity)
                 ListGroup(title = stringResource(R.string.privacy)) {
                     SwitchRow(
                         stringResource(R.string.app_lock),
-                        preferences.lock,
+                        preferences.lock && canLock,
                         { on -> scope.launch { model.lock.enable(activity, on) } },
                         leading = { IconTile(AppSymbol.LOCK, TileTint.green) },
                         subtitle = stringResource(if (canLock) R.string.app_lock_message else R.string.set_device_lock),
@@ -514,64 +537,88 @@ internal fun SettingsScreen(
                     }
                 }
             }
-            item {
-                ListGroup(
-                    title = stringResource(R.string.notifications),
-                    footer = if (EpaperMaker.device == EpaperMaker.BOOX) {
-                        stringResource(R.string.boox_notifications)
-                    } else {
-                        null
+            if (FirebaseConfiguration.available) {
+                item {
+                    val osAllowed = notificationPermission.granted && notificationsEnabled
+                    val osBlocked = (!notificationPermission.granted && notificationPermission.permanentlyDenied) ||
+                        (notificationPermission.granted && !notificationsEnabled)
+                    val effectiveOn = preferences.notifications && osAllowed && waitingChannelEnabled
+                    val subtitle = when {
+                        notificationIssue != null -> notificationIssue
+                        osBlocked -> stringResource(R.string.notifications_off_system)
+                        !waitingChannelEnabled -> stringResource(R.string.notifications_waiting_off)
+                        else -> stringResource(R.string.notifications_description)
                     }
-                ) {
-                    SwitchRow(
-                        stringResource(R.string.notifications),
-                        preferences.notifications,
-                        { on ->
-                            model.preferences.update { it.copy(notifications = on) }
-                            model.updatePush()
-                        },
-                        leading = { IconTile(AppSymbol.NOTIFICATIONS, TileTint.red) },
-                        subtitle = notificationIssue ?: stringResource(R.string.notifications_description)
-                    )
-                    val permitted = context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                        android.content.pm.PackageManager.PERMISSION_GRANTED
-                    ListButton({
-                        if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-                            android.content.pm.PackageManager.PERMISSION_GRANTED
-                        ) {
-                            model.preferences.notificationPermissionAsked()
-                            permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    ListGroup(
+                        title = stringResource(R.string.notifications),
+                        footer = if (EpaperMaker.device == EpaperMaker.BOOX) {
+                            stringResource(R.string.boox_notifications)
                         } else {
-                            context.startActivity(
-                                Intent(
-                                    Settings.ACTION_APP_NOTIFICATION_SETTINGS
-                                ).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                            )
+                            null
                         }
-                    }) {
-                        ListLine(
-                            stringResource(if (permitted) R.string.open_settings else R.string.enable_notifications),
-                            leading = { IconTile(AppSymbol.SETTINGS, TileTint.graphite) }
-                        ) { AppIcon(AppSymbol.FORWARD, Modifier.size(10.dp), tint = colors.inkFaint) }
+                    ) {
+                        SwitchRow(
+                            stringResource(R.string.notifications),
+                            effectiveOn,
+                            { on ->
+                                if (on) {
+                                    model.preferences.update { it.copy(notifications = true) }
+                                    when {
+                                        !notificationPermission.granted -> {
+                                            model.preferences.notificationPermissionAsked()
+                                            notificationPermission.request(openSettingsOnSilentReject = true)
+                                        }
+
+                                        !notificationsEnabled -> notificationPermission.openSettings()
+
+                                        !waitingChannelEnabled -> context.startActivity(
+                                            notificationSettingsIntent(context, SessionNotifications.WAITING)
+                                        )
+
+                                        else -> model.updatePush(force = true)
+                                    }
+                                } else {
+                                    model.preferences.update { it.copy(notifications = false) }
+                                    model.updatePush()
+                                }
+                            },
+                            leading = { IconTile(AppSymbol.NOTIFICATIONS, TileTint.red) },
+                            subtitle = subtitle
+                        )
+                        ListButton({ notificationPermission.openSettings() }) {
+                            ListLine(
+                                stringResource(R.string.open_settings),
+                                leading = { IconTile(AppSymbol.SETTINGS, TileTint.graphite) }
+                            ) { AppIcon(AppSymbol.FORWARD, Modifier.size(10.dp), tint = colors.inkFaint) }
+                        }
                     }
                 }
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            if (localNetworkPermission != null) {
                 item {
+                    val granted = localNetworkPermission.granted
+                    val canAsk = !granted && !localNetworkPermission.permanentlyDenied
+                    val subtitle = when {
+                        granted -> stringResource(R.string.on)
+                        canAsk -> stringResource(R.string.local_network_message)
+                        else -> stringResource(R.string.local_network_off_system)
+                    }
                     ListGroup {
                         ListLine(
                             stringResource(R.string.local_network),
-                            subtitle = stringResource(R.string.local_network_message),
+                            subtitle = subtitle,
                             leading = { IconTile(AppSymbol.COMPUTER, TileTint.teal) }
                         ) {
                             KodosiTextButton(onClick = {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        android.net.Uri.fromParts("package", context.packageName, null)
-                                    )
-                                )
-                            }) { Text(stringResource(R.string.open_settings)) }
+                                if (canAsk) {
+                                    model.preferences.localNetworkAsked()
+                                    localNetworkPermission.request(openSettingsOnSilentReject = true)
+                                } else {
+                                    localNetworkPermission.openSettings()
+                                }
+                            }) {
+                                Text(stringResource(if (canAsk) R.string.permission_allow else R.string.open_settings))
+                            }
                         }
                     }
                 }

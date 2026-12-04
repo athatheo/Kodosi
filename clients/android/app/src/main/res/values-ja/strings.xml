@@ -184,6 +184,8 @@
     <string name="scanner_unavailable">コードスキャナーを使えません。代わりに相手の招待を貼り付けてください。</string>
     <string name="point_at_invite">相手の招待のコードにカメラを向けてください。</string>
     <string name="camera_off">設定で Kodosi のカメラをオンにしてください</string>
+    <string name="camera_rationale">QR コードを読み取るために Kodosi がカメラを使用します。</string>
+    <string name="allow_camera">カメラを許可</string>
     <string name="share">共有</string>
     <string name="verify_identity">本人確認</string>
     <string name="verified">確認済み</string>
@@ -431,7 +433,8 @@
     <string name="notifications_ended">完了または失敗</string>
     <string name="notifications_ended_description">エージェントが完了または失敗したとき</string>
     <string name="session_notification_title">あなたのセッション</string>
-    <string name="enable_notifications">通知を有効にする</string>
+    <string name="notifications_off_system">設定で Kodosi の通知をオンにしてください</string>
+    <string name="notifications_waiting_off">設定で待機中の通知がオフになっています</string>
     <string name="clipboard_request">このターミナルにクリップボードの読み取りを許可しますか？</string>
     <string name="webview_update">ライブドキュメントを開くにはAndroid System WebViewを更新してください。</string>
     <string name="canvas_question">「%1$s」について：</string>
@@ -449,6 +452,8 @@
     <string name="document_stopped">ドキュメント表示が停止しました。もう一度お試しください。</string>
     <string name="local_network">ローカルネットワーク</string>
     <string name="local_network_message">同じ Wi-Fi 上のコンピュータに直接つながり、より速くなります。</string>
+    <string name="local_network_off_system">設定で Kodosi の「付近のデバイス」をオンにしてください</string>
+    <string name="permission_allow">許可</string>
     <string name="open_settings">設定を開く</string>
     <string name="size">サイズ</string>
     <string name="title">タイトル</string>
@@ -674,6 +679,8 @@
     <string name="talk_tap_send">送信をタップして回答</string>
     <string name="talk_unsent">未送信のメッセージ</string>
     <string name="talk_allow_microphone">設定で Kodosi のマイクを許可してください。</string>
+    <string name="talk_microphone_rationale">あなたの声を聞き取るために Kodosi がマイクを使用します。</string>
+    <string name="dosi_talk_notifications_off">ロック画面でこの会話を表示して終了するには、通知を許可してください。</string>
     <string name="talk_unavailable">このデバイスでは音声をテキストに変換できません。</string>
     <string name="talk_failed">Kodosi は聞き取りを開始できませんでした。</string>
     <string name="dosi_talk_notification">Dosi と会話中</string>

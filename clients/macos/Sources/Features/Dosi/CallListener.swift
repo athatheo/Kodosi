@@ -24,6 +24,8 @@ final class CallListener {
     /// The call's side gives only silence, as when macOS lets Kodosi record no sound or when nobody
     /// in the call speaks yet.
     private(set) var silent = false
+    /// macOS lets Kodosi use no microphone, so the last start ended before the call.
+    var refusedMicrophone = false
     /// Whether the models of the chosen language are on this Mac, once Kodosi has looked.
     private(set) var modelsReady: Bool?
     /// The share of the models that a download before the start has, while it runs.
@@ -127,6 +129,7 @@ final class CallListener {
         guard phase == .off else { return }
         self.source = source
         silent = false
+        refusedMicrophone = false
         levels = [:]
         phase = .preparing(downloading ?? (modelsReady == true ? 1 : 0))
         let (stream, events) = AsyncStream<ListenEvent>.makeStream()
@@ -216,6 +219,10 @@ final class CallListener {
             self.session = session
             since = Date()
             phase = .listening
+        } catch ListenFailure.microphoneDenied {
+            guard !Task.isCancelled else { return }
+            refusedMicrophone = true
+            finish()
         } catch {
             guard !Task.isCancelled else { return }
             failed?(Self.message(error))

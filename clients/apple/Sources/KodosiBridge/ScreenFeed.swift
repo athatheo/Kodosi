@@ -26,6 +26,8 @@ public final class ScreenFeed {
     public private(set) var pointer: ScreenPointer?
     public private(set) var shapes: [UInt64: ScreenShape] = [:]
     public private(set) var access: ScreenAccess?
+    /// What macOS lets Kodosi do with this computer's own screen, once Kodosi has looked.
+    public private(set) var here: ScreenAccess?
     public private(set) var zoom: CGFloat = 1
     private var center = CGPoint.zero
     @ObservationIgnored public var viewSize = CGSize.zero {
@@ -176,10 +178,14 @@ public final class ScreenFeed {
 
     public func share() async {
         do {
-            try await store.shareScreen()
+            here = try await store.shareScreen().access
         } catch {
             Logger.app.error("The screen was not shared: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    public func lookHere() async {
+        here = try? await store.screenSharing().access
     }
 
     func see(_ session: RuntimeSession) {

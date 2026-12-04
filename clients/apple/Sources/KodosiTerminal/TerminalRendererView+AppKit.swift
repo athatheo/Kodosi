@@ -84,7 +84,7 @@
         private var accessibilityViewportText = ""
         private var isReadOnlySelectionDrag = false
         private var runtimeRejectedFocus = false
-        private var clipboardPromptOpen = false
+        private var clipboardQuestions = TerminalClipboardQuestions()
         private var keyOfferedToMenu: NSEvent?
 
         override func viewDidMoveToWindow() {
@@ -108,16 +108,15 @@
             sessionName: String,
             _ answer: @escaping @MainActor (Bool) -> Void,
         ) {
-            guard allowsInput, !clipboardPromptOpen, let window else { return }
-            clipboardPromptOpen = true
+            guard allowsInput, clipboardQuestions.ask(answer) else { return }
+            guard let window else { return clipboardQuestions.answer(false) }
             let alert = NSAlert()
             alert.messageText = String(localized: "Let a program read your clipboard?", bundle: .module)
             alert.informativeText = String(localized: "A program in \(sessionName) asks for the text that you copied.", bundle: .module)
             alert.addButton(withTitle: String(localized: "Don't Allow", bundle: .module))
             alert.addButton(withTitle: String(localized: "Allow", bundle: .module))
             alert.beginSheetModal(for: window) { [weak self] response in
-                self?.clipboardPromptOpen = false
-                answer(response == .alertSecondButtonReturn)
+                self?.clipboardQuestions.answer(response == .alertSecondButtonReturn)
             }
         }
 

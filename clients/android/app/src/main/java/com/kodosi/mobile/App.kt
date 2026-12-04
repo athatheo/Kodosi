@@ -90,6 +90,7 @@ import com.kodosi.mobile.machines.ComputerScreen
 import com.kodosi.mobile.machines.MachinesScreen
 import com.kodosi.mobile.notes.NotesKey
 import com.kodosi.mobile.notes.NotesScreen
+import com.kodosi.mobile.notifications.FirebaseConfiguration
 import com.kodosi.mobile.onboarding.OnboardingScreen
 import com.kodosi.mobile.people.FriendScreen
 import com.kodosi.mobile.people.PeopleScreen
@@ -264,16 +265,27 @@ private fun Home(model: AppModel) {
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val target by model.sessionTarget.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        model.updatePush(force = true)
-    }
-    SideEffect(account.isReady) {
-        if (account.isReady &&
-            model.preferences.state.value.notifications && !model.preferences.notificationPermissionAsked &&
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            model.preferences.notificationPermissionAsked()
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    val notificationPermission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+            if (allowed) model.preferences.setPermissionBlocked(Manifest.permission.POST_NOTIFICATIONS, false)
+            model.updatePush(force = true)
+        }
+    val inSession = shown?.kind == "session" || shown?.kind == "canvas"
+    var wasInSession by rememberSaveable { mutableStateOf(false) }
+    SideEffect(inSession, account.isReady) {
+        if (inSession) {
+            wasInSession = true
+        } else if (wasInSession) {
+            wasInSession = false
+            if (account.isReady &&
+                FirebaseConfiguration.available &&
+                model.preferences.state.value.notifications &&
+                !model.preferences.notificationPermissionAsked &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                model.preferences.notificationPermissionAsked()
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
     var opening by rememberSaveable { mutableStateOf<String?>(null) }
@@ -297,7 +309,12 @@ private fun Home(model: AppModel) {
         }
         opening = null
     }
-    val network = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { showOpening() }
+    val network = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            model.preferences.setPermissionBlocked(Manifest.permission.ACCESS_LOCAL_NETWORK, false)
+        }
+        showOpening()
+    }
     fun openSession(id: String, at: Int) {
         val own = model.sessions.state.value.sessions.any { it.id == id && it.isOwner }
         if (opening != null) {
@@ -307,7 +324,6 @@ private fun Home(model: AppModel) {
             !model.preferences.localNetworkAsked &&
             context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
         ) {
-            model.preferences.localNetworkAsked()
             opening = id
             openingTab = at
             askingNetwork = true
@@ -322,11 +338,13 @@ private fun Home(model: AppModel) {
             stringResource(R.string.local_network_continue),
             {
                 askingNetwork = false
+                model.preferences.localNetworkAsked()
                 showOpening()
             },
             {
                 askingNetwork = false
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+                    model.preferences.localNetworkAsked()
                     network.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
                 } else {
                     showOpening()

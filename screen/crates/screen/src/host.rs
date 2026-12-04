@@ -6,7 +6,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -77,6 +77,7 @@ struct Shared {
     settings: Settings,
     live: Mutex<Running>,
     wanted: std::sync::Mutex<Wanted>,
+    control_waits: AtomicBool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -103,6 +104,7 @@ impl Screens {
                 settings,
                 live: Mutex::new(Running::default()),
                 wanted: std::sync::Mutex::new(Wanted::Screen),
+                control_waits: AtomicBool::new(false),
             }),
         }
     }
@@ -151,6 +153,25 @@ impl Screens {
     }
 
     pub async fn access(&self) -> Result<Access, Error> {
+        let mut access = self.read_access().await?;
+        if !cfg!(target_os = "macos") {
+            return Ok(access);
+        }
+        // macOS answers a process whether it may record the screen as it was when the process
+        // started, so a helper that may not record ends and a new one reads the answer now.
+        if !access.screen && self.renew().await {
+            access = self.read_access().await?;
+        }
+        if access.screen
+            && !access.input
+            && self.shared.control_waits.swap(false, Ordering::Relaxed)
+        {
+            self.ask().await?;
+        }
+        Ok(access)
+    }
+
+    async fn read_access(&self) -> Result<Access, Error> {
         let events = self.live(Start::Helper).await?;
         let (reply, access) = oneshot::channel();
         events
@@ -160,9 +181,29 @@ impl Screens {
         access.await.map_err(|_| Error::Stopped)
     }
 
+    async fn renew(&self) -> bool {
+        let mut running = self.shared.live.lock().await;
+        let Some(linked) = running.linked.as_ref() else {
+            return false;
+        };
+        let (reply, renewed) = oneshot::channel();
+        if linked.events.send(Event::Renew(reply)).await.is_err() || renewed.await != Ok(true) {
+            return false;
+        }
+        running.linked = None;
+        true
+    }
+
     pub async fn ask(&self) -> Result<(), Error> {
         let events = self.live(Start::Helper).await?;
-        events.send(Event::Ask).await.map_err(|_| Error::Stopped)
+        let (reply, waits) = oneshot::channel();
+        events
+            .send(Event::Ask(reply))
+            .await
+            .map_err(|_| Error::Stopped)?;
+        let waits = waits.await.map_err(|_| Error::Stopped)?;
+        self.shared.control_waits.store(waits, Ordering::Relaxed);
+        Ok(())
     }
 
     pub async fn allow(&self, question: Question, vouch: Option<String>) -> Result<bool, Error> {
@@ -180,6 +221,7 @@ impl Screens {
     }
 
     pub async fn forget(&self) -> Result<(), Error> {
+        self.shared.control_waits.store(false, Ordering::Relaxed);
         if !cfg!(target_os = "macos") {
             self.stop().await;
             return Ok(());

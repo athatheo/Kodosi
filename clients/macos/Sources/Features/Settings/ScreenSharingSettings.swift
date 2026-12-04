@@ -4,6 +4,8 @@ import KodosiDesign
 import SwiftUI
 
 struct ScreenSharingGroup: View {
+    private static let helperLooksAgain = Duration.milliseconds(2500)
+
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @State private var sharing: ScreenSharing?
@@ -46,7 +48,11 @@ struct ScreenSharingGroup: View {
         .animation(theme.motion.spring, value: allowed)
         .task { await refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await refresh() }
+            Task {
+                await refresh()
+                try? await Task.sleep(for: Self.helperLooksAgain)
+                await refresh()
+            }
         }
     }
 
@@ -85,7 +91,7 @@ private struct ScreenGrantRow: View {
 
     var body: some View {
         ListRow(title, subtitle: granted == true ? String(localized: "On") : use, symbol: symbol, tint: tint) {
-            if granted == false {
+            if granted != true {
                 Button("Allow…") { PrivacyGuide.shared.show(pane, for: .screen, theme: theme) }
                     .buttonStyle(.kodosi(.secondary, size: .small))
                     .accessibilityIdentifier(identifier)

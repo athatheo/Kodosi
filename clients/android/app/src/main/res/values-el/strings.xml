@@ -184,6 +184,8 @@
     <string name="scanner_unavailable">Ο σαρωτής κωδικών δεν είναι διαθέσιμος. Επικολλήστε την πρόσκλησή τους.</string>
     <string name="point_at_invite">Στρέψτε την κάμερα στον κωδικό της πρόσκλησης.</string>
     <string name="camera_off">Ενεργοποιήστε την κάμερα για το Kodosi στις Ρυθμίσεις</string>
+    <string name="camera_rationale">Το Kodosi χρησιμοποιεί την κάμερα για τη σάρωση κωδικών QR.</string>
+    <string name="allow_camera">Άδεια κάμερας</string>
     <string name="share">Κοινή χρήση</string>
     <string name="verify_identity">Επαλήθευση ταυτότητας</string>
     <string name="verified">Επαληθεύτηκε</string>
@@ -437,7 +439,8 @@
     <string name="notifications_ended">Ολοκληρώθηκε ή απέτυχε</string>
     <string name="notifications_ended_description">Όταν ένας agent ολοκληρώνει ή αποτυγχάνει</string>
     <string name="session_notification_title">Η συνεδρία σας</string>
-    <string name="enable_notifications">Ενεργοποίηση ειδοποιήσεων</string>
+    <string name="notifications_off_system">Ενεργοποιήστε τις ειδοποιήσεις για το Kodosi στις Ρυθμίσεις</string>
+    <string name="notifications_waiting_off">Οι ειδοποιήσεις αναμονής είναι απενεργοποιημένες στις Ρυθμίσεις</string>
     <string name="clipboard_request">Να επιτρέπεται σε αυτό το τερματικό να διαβάζει το πρόχειρό σας;</string>
     <string name="webview_update">Ενημερώστε το Android System WebView για να ανοίξετε ζωντανά έγγραφα.</string>
     <string name="canvas_question">Σχετικά με %1$s: </string>
@@ -455,6 +458,8 @@
     <string name="document_stopped">Η προβολή του εγγράφου σταμάτησε. Δοκιμάστε ξανά.</string>
     <string name="local_network">Τοπικό δίκτυο</string>
     <string name="local_network_message">Συνδέεται απευθείας με τους υπολογιστές σας στο ίδιο Wi-Fi, και είναι πιο γρήγορο.</string>
+    <string name="local_network_off_system">Ενεργοποιήστε την άδεια «Συσκευές σε κοντινή απόσταση» για το Kodosi στις Ρυθμίσεις</string>
+    <string name="permission_allow">Να επιτρέπεται</string>
     <string name="open_settings">Άνοιγμα Ρυθμίσεων</string>
     <string name="size">Μέγεθος</string>
     <string name="title">Τίτλος</string>
@@ -701,6 +706,8 @@
     <string name="talk_tap_send">Πατήστε Αποστολή για απάντηση</string>
     <string name="talk_unsent">Το μήνυμά σας, δεν έχει σταλεί ακόμη</string>
     <string name="talk_allow_microphone">Επιτρέψτε στο Kodosi το μικρόφωνο στις Ρυθμίσεις.</string>
+    <string name="talk_microphone_rationale">Το Kodosi χρησιμοποιεί το μικρόφωνο για να σας ακούει.</string>
+    <string name="dosi_talk_notifications_off">Επιτρέψτε τις ειδοποιήσεις για να βλέπετε και να τερματίζετε αυτή τη συνομιλία από την οθόνη κλειδώματος.</string>
     <string name="talk_unavailable">Αυτή η συσκευή δεν μπορεί να μετατρέψει την ομιλία σας σε κείμενο.</string>
     <string name="talk_failed">Το Kodosi δεν μπόρεσε να αρχίσει να ακούει.</string>
     <string name="dosi_talk_notification">Συνομιλία με το Dosi</string>

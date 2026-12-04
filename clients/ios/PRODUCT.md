@@ -16,7 +16,8 @@ short answers for waiting agents are one tap away, and tapping a push notificati
 into the session that needs you, even from a cold launch. An agent that a restart stopped in the
 middle of a task goes on with one tap too. A long press on a session or a project in a list marks
 it unread or read. The session that you left last stays open for a minute, so it shows at once,
-with what its program wrote meanwhile, when you come back to it.
+with what its program wrote meanwhile, when you come back to it. The first time you leave a
+session, iOS asks whether Kodosi may notify you, and Settings turns notifications on later.
 
 ### Terminal input and sizing
 You can type directly into the terminal (with an accessory row for keys missing from the iOS
@@ -112,4 +113,5 @@ only enroll a new device; approving another device always starts inside Kodosi.
 
 ### App lock
 When enabled, app lock requires Face ID, Touch ID, or the device passcode and conceals app content
-in the app switcher while backgrounded. It covers My notes too while nobody is signed in.
+in the app switcher while backgrounded. It covers My notes too while nobody is signed in. A device
+without a passcode turns the lock off.

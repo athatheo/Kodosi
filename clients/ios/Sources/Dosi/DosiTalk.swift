@@ -78,7 +78,6 @@ final class DosiTalk {
         guard phase == .off else { return }
         trouble = nil
         phase = .starting
-        DosiTalkPresence.show()
         attempt += 1
         let attempt = attempt
         // The talk before this one lets go of the microphone and the audio first.
@@ -134,6 +133,8 @@ final class DosiTalk {
             guard await AVAudioApplication.requestRecordPermission() else {
                 return fail(.microphone, attempt: attempt)
             }
+            guard current(attempt) else { return }
+            DosiTalkPresence.show()
             guard let models = Self.models else { throw Failure.noModels }
             let words = try await TalkRecognizer.prepare(languages: Self.languages, names: names)
             guard current(attempt) else { return await words.stop() }

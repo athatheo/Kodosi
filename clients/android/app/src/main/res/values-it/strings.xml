@@ -184,6 +184,8 @@
     <string name="scanner_unavailable">Lo scanner di codici non è disponibile. Incolla invece il suo invito.</string>
     <string name="point_at_invite">Inquadra il codice del suo invito con la fotocamera.</string>
     <string name="camera_off">Attiva la fotocamera per Kodosi in Impostazioni</string>
+    <string name="camera_rationale">Kodosi usa la fotocamera per scansionare i codici QR.</string>
+    <string name="allow_camera">Consenti fotocamera</string>
     <string name="share">Condividi</string>
     <string name="verify_identity">Verifica identità</string>
     <string name="verified">Verificato</string>
@@ -443,7 +445,8 @@
     <string name="notifications_ended">Terminato o non riuscito</string>
     <string name="notifications_ended_description">Quando un agente termina o non riesce</string>
     <string name="session_notification_title">La tua sessione</string>
-    <string name="enable_notifications">Attiva notifiche</string>
+    <string name="notifications_off_system">Attiva le notifiche di Kodosi in Impostazioni</string>
+    <string name="notifications_waiting_off">Gli avvisi in attesa sono disattivati in Impostazioni</string>
     <string name="clipboard_request">Consentire a questo terminale di leggere gli appunti?</string>
     <string name="webview_update">Aggiorna Android System WebView per aprire i documenti in tempo reale.</string>
     <string name="canvas_question">A proposito di %1$s: </string>
@@ -461,6 +464,8 @@
     <string name="document_stopped">La vista del documento si è interrotta. Riprova.</string>
     <string name="local_network">Rete locale</string>
     <string name="local_network_message">Si collega direttamente ai tuoi computer sulla stessa rete Wi-Fi, ed è più veloce.</string>
+    <string name="local_network_off_system">Attiva «Dispositivi nelle vicinanze» per Kodosi in Impostazioni</string>
+    <string name="permission_allow">Consenti</string>
     <string name="open_settings">Apri Impostazioni</string>
     <string name="size">Dimensione</string>
     <string name="title">Titolo</string>
@@ -728,6 +733,8 @@
     <string name="talk_tap_send">Tocca Invia per rispondere</string>
     <string name="talk_unsent">Il tuo messaggio, non ancora inviato</string>
     <string name="talk_allow_microphone">Consenti il microfono a Kodosi in Impostazioni.</string>
+    <string name="talk_microphone_rationale">Kodosi usa il microfono per ascoltarti.</string>
+    <string name="dosi_talk_notifications_off">Consenti le notifiche per vedere e terminare questa conversazione nella schermata di blocco.</string>
     <string name="talk_unavailable">Questo dispositivo non può trasformare la tua voce in testo.</string>
     <string name="talk_failed">Kodosi non è riuscito a iniziare l\'ascolto.</string>
     <string name="dosi_talk_notification">Conversazione con Dosi</string>

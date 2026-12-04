@@ -138,11 +138,17 @@ internal class DosiTalkSound(
         if (NoiseSuppressor.isAvailable()) {
             noise = NoiseSuppressor.create(record.audioSessionId)?.also { it.enabled = true }
         }
+        val started = runCatching {
+            record.startRecording()
+            track.play()
+        }.isSuccess
+        if (!started) {
+            stop()
+            return false
+        }
         running = true
         audio.registerAudioDeviceCallback(devices, null)
         awake.acquire(AWAKE_MILLIS)
-        record.startRecording()
-        track.play()
         threads = listOf(
             thread(name = "kodosi-talk-microphone") { hear(record) },
             thread(name = "kodosi-talk-loudspeaker") { play(track) }

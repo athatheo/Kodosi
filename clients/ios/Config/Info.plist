@@ -53,6 +53,8 @@
 	<string>Kodosi asks for Face ID before it shows your sessions, when you lock it in Settings.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Kodosi connects straight to your computer on this network, so that its sessions and shared browser answer at once.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Kodosi saves a picture from a chat to your photos when you ask it to.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Kodosi listens when you talk in a chat or with Dosi, and turns your words into text on this device.</string>
 	<key>LSRequiresIPhoneOS</key>

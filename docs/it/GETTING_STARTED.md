@@ -197,8 +197,9 @@ dispositivo che stai usando in quel momento:
   inoltrata al telefono in quel momento.
 
 Solo le sessioni in attesa riproducono un suono di notifica. Puoi silenziare le notifiche per
-singolo dispositivo in **Impostazioni**. I programmi comunicano il proprio stato tramite il
-[Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status) o le
+singolo dispositivo in **Impostazioni**. Un telefono o un tablet ti chiede se Kodosi può avvisarti
+la prima volta che esci da una sessione su di esso. I programmi comunicano il proprio stato tramite
+il [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status) o le
 sequenze standard di avanzamento del terminale; i programmi che non comunicano alcuno stato non
 mostrano alcun indicatore.
 
@@ -328,10 +329,10 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
   su quel computer: su un Mac, **Consenti ai miei altri dispositivi di vedere e controllare questo
   Mac** in **Impostazioni › Generale**; su Linux e Windows, **Consenti ai miei altri dispositivi di
   vedere e controllare questo computer** in **Impostazioni › Account**.
-  - Su un Mac, macOS ti chiede allora di consentire a Kodosi di registrare e controllare lo schermo.
-    Solo una parte separata di Kodosi riceve queste autorizzazioni, quindi i programmi nei tuoi
-    terminali non le ricevono. Se macOS non te lo chiede, **Consenti…** nelle stesse impostazioni ti
-    mostra dove attivarle.
+  - Su un Mac, macOS ti chiede allora di consentire a Kodosi di registrare lo schermo e, appena può,
+    di controllarlo. Solo una parte separata di Kodosi riceve queste autorizzazioni, quindi i
+    programmi nei tuoi terminali non le ricevono. Se macOS non te lo chiede, **Consenti…** nelle
+    stesse impostazioni o nel canvas di quel Mac ti mostra dove attivarle.
   - Su Linux, la condivisione funziona con KDE Plasma 6 e GNOME su Wayland, e con qualsiasi desktop
     su X11, come Xfce, anche uno che raggiungi tramite RDP o VNC. Su KDE e su X11 basta attivare la
     condivisione; GNOME chiede una sola volta se Kodosi può condividere lo schermo e ricorda la tua
@@ -493,7 +494,9 @@ Un computer si riattiva tramite cavo di rete, non tramite Wi-Fi, e solo con Wake
 miei computer** mostra se Kodosi può riattivare ogni computer.
 
 Un Mac invia il segnale di riattivazione solo se Kodosi può usare la rete locale. Consentilo in
-Impostazioni di Sistema, in **Privacy e sicurezza**.
+Impostazioni di Sistema, in **Privacy e sicurezza**. Da Android 17, un telefono o un tablet ha
+bisogno della stessa cosa: attiva **Rete locale** nelle **Impostazioni** di Kodosi, che Android
+chiama «Dispositivi nelle vicinanze».
 
 Per esserne certo, fai clic su **Verifica…** accanto a **Riattivazione dalla sospensione** su un
 computer attivo, in **I miei computer** (su un telefono, nella sua pagina). Kodosi lo sospende, lo

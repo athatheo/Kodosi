@@ -181,7 +181,8 @@ actually using:
   phone then.
 
 Only waiting sessions play a notification sound. You can mute notifications per device in
-**Settings**. Programs report status using the
+**Settings**. A phone or tablet asks whether Kodosi may notify you the first time you leave a
+session on it. Programs report status using the
 [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status) or standard
 terminal progress sequences; programs that don't report status simply show no indicator.
 
@@ -298,9 +299,10 @@ copper dot whenever something is new:
   computer: **Let my other devices see and control this Mac** in **Settings › General** on a Mac,
   or **Let my other devices see and control this computer** in **Settings › Account** on Linux and
   Windows.
-  - On a Mac, macOS then asks you to let Kodosi record and control the screen. A separate part of
-    Kodosi alone holds these permissions, so the programs in your terminals don't get them. If
-    macOS doesn't ask, **Allow…** in the same settings shows where to turn them on.
+  - On a Mac, macOS then asks you to let Kodosi record the screen, and once it may, to control it.
+    A separate part of Kodosi alone holds these permissions, so the programs in your terminals don't
+    get them. If macOS doesn't ask, **Allow…** in the same settings or on that Mac's own canvas
+    shows where to turn them on.
   - On Linux, sharing works with KDE Plasma 6 and GNOME on Wayland, and with every desktop on X11,
     such as Xfce, also one that you reach over RDP or VNC. On KDE and on X11, turning sharing on is
     all it takes; GNOME asks once whether Kodosi may share the screen and remembers your answer. A
@@ -446,7 +448,8 @@ A computer wakes through a network cable, not through Wi-Fi, and only with Wake-
 **My machines** shows whether Kodosi can wake each computer.
 
 A Mac sends the wake signal only if Kodosi may use the local network. Allow it in System Settings,
-in **Privacy & Security**.
+in **Privacy & Security**. On Android 17 or later, a phone or tablet needs the same: turn on **Local
+network** in Kodosi's **Settings**, which Android calls **Nearby devices**.
 
 To be sure, click **Check…** beside **Wake from sleep** on a computer that is awake, in **My
 machines** (on a phone, on its page). Kodosi puts it to sleep, wakes it and keeps the result: a

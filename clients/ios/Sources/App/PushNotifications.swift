@@ -6,7 +6,7 @@ import UserNotifications
 
 @Observable
 final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
-    enum Permission { case unknown, allowed, denied }
+    enum Permission { case unknown, notAsked, allowed, denied }
 
     private static let enabledKey = "notifications.enabled"
     private static let logger = Logger(subsystem: "com.kodosi.mobile", category: "push")
@@ -16,9 +16,10 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
         didSet {
             UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
             if enabled {
-                register()
+                refresh(registering: true)
             } else if ready {
                 commands.perform("push.unregister")
+                forgetDelivered()
             }
         }
     }
@@ -27,6 +28,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     @ObservationIgnored private let commands: CommandSink
     @ObservationIgnored private var ready = false
+    @ObservationIgnored private var asking = false
     @ObservationIgnored private var names: SessionNames?
 
     init(commands: CommandSink) {
@@ -38,31 +40,63 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
     func accountChanged(ready: Bool) {
         self.ready = ready
         if ready {
-            register()
+            refresh(registering: true)
         } else {
             names = nil
             SessionNames.forget()
         }
     }
 
-    func register() {
-        guard ready, enabled else { return }
+    /// Reads what iOS allows now, whether or not the person wants notifications on this device.
+    func refresh() {
+        refresh(registering: false)
+    }
+
+    /// iOS asks the person once, so Kodosi asks when they have seen an agent that it tells them about.
+    func askOnce() {
+        guard ready, enabled, permission == .notAsked, !asking else { return }
+        asking = true
         Task {
             let center = UNUserNotificationCenter.current()
-            var status = await center.notificationSettings().authorizationStatus
-            if status == .notDetermined {
-                _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
-                status = await center.notificationSettings().authorizationStatus
-            }
-            switch status {
-            case .authorized, .provisional, .ephemeral:
-                permission = .allowed
+            _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
+            await apply(center.notificationSettings().authorizationStatus, registering: false)
+            asking = false
+        }
+    }
+
+    func current() async -> Permission {
+        await apply(UNUserNotificationCenter.current().notificationSettings().authorizationStatus, registering: false)
+        return permission
+    }
+
+    func forgetDelivered() {
+        let center = UNUserNotificationCenter.current()
+        center.removeAllDeliveredNotifications()
+        Task { try? await center.setBadgeCount(0) }
+    }
+
+    private func refresh(registering: Bool) {
+        Task {
+            await apply(UNUserNotificationCenter.current().notificationSettings().authorizationStatus, registering: registering)
+        }
+    }
+
+    private func apply(_ status: UNAuthorizationStatus, registering: Bool) {
+        switch status {
+        case .authorized, .provisional, .ephemeral:
+            if ready, enabled, registering || permission != .allowed {
                 UIApplication.shared.registerForRemoteNotifications()
-            case .denied:
-                permission = .denied
-            default:
-                permission = .unknown
             }
+            permission = .allowed
+        case .denied:
+            if ready, enabled, permission != .denied {
+                commands.perform("push.unregister")
+            }
+            permission = .denied
+        case .notDetermined:
+            permission = .notAsked
+        @unknown default:
+            permission = .unknown
         }
     }
 

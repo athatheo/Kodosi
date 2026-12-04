@@ -37,6 +37,20 @@ struct Ask {
     next: Option<Instant>,
 }
 
+struct FailedWake {
+    message: Text,
+    local_network_refused: bool,
+}
+
+impl FailedWake {
+    const fn text(message: Text) -> Self {
+        Self {
+            message,
+            local_network_refused: false,
+        }
+    }
+}
+
 pub(super) struct Wakes {
     accounts: BTreeMap<String, BTreeMap<String, Known>>,
     saver: Saver,
@@ -45,7 +59,7 @@ pub(super) struct Wakes {
     online: watch::Sender<BTreeSet<String>>,
     heard: bool,
     busy: HashMap<String, PowerBusy>,
-    failed: HashMap<String, Text>,
+    failed: HashMap<String, FailedWake>,
     own: OwnNetwork,
     own_read: Option<u64>,
     reading_own: bool,
@@ -284,6 +298,7 @@ impl Runtime {
                 wakes: sign(ability, false),
                 note: expectation(ability),
                 problem: None,
+                local_network_refused: false,
                 sleep_warning: None,
                 can_wake: false,
                 can_test: false,
@@ -308,12 +323,11 @@ impl Runtime {
                 WakeAbility::Tested | WakeAbility::Ready | WakeAbility::Failed
             );
             let sender = usable && connected && self.sender_for(device, &known.details);
-            let problem = self
-                .wakes
-                .failed
-                .get(device)
-                .cloned()
+            let failed = self.wakes.failed.get(device);
+            let problem = failed
+                .map(|failed| failed.message.clone())
                 .or_else(|| (usable && connected && !online && !sender).then(nobody_there));
+            let local_network_refused = failed.is_some_and(|failed| failed.local_network_refused);
             let sleep_warning = if online {
                 sleep_warning(ability, connected && !sender)
             } else {
@@ -328,6 +342,7 @@ impl Runtime {
                 wakes: sign(ability, can_test),
                 note: expectation(ability),
                 problem,
+                local_network_refused,
                 sleep_warning,
                 can_wake,
                 can_test,
@@ -487,7 +502,7 @@ impl Runtime {
                     && known.unreported.as_ref() == Some(reported)
                 {
                     known.unreported = None;
-                    self.wakes.failed.insert(device, reason);
+                    self.wakes.failed.insert(device, FailedWake::text(reason));
                     self.wakes.save();
                     self.publish_power();
                 }
@@ -644,9 +659,15 @@ impl Runtime {
                 .refused
                 .as_ref()
                 .and_then(|helper| labels.get(helper));
+            let own_device = self.network.identity().map(|identity| identity.device_id);
+            let local_network_refused =
+                !roused.signaled && roused.refused.is_some() && roused.refused == own_device;
             self.wakes.failed.insert(
                 device.to_owned(),
-                did_not_wake(roused, details, helper.map(String::as_str)),
+                FailedWake {
+                    message: did_not_wake(roused, details, helper.map(String::as_str)),
+                    local_network_refused,
+                },
             );
         }
         self.publish_power();
@@ -657,7 +678,9 @@ impl Runtime {
             Tested::Roused(roused) => roused,
             Tested::Refused(reason) => {
                 self.wakes.busy.remove(device);
-                self.wakes.failed.insert(device.to_owned(), reason);
+                self.wakes
+                    .failed
+                    .insert(device.to_owned(), FailedWake::text(reason));
                 self.publish_power();
                 return;
             }
@@ -666,7 +689,7 @@ impl Runtime {
                 if self.device_labels().contains_key(device) {
                     self.wakes
                         .failed
-                        .insert(device.to_owned(), did_not_stay_asleep());
+                        .insert(device.to_owned(), FailedWake::text(did_not_stay_asleep()));
                 }
                 self.publish_power();
                 return;
@@ -692,7 +715,7 @@ impl Runtime {
         if roused.woke && !roused.signaled && self.device_labels().contains_key(device) {
             self.wakes
                 .failed
-                .insert(device.to_owned(), did_not_stay_asleep());
+                .insert(device.to_owned(), FailedWake::text(did_not_stay_asleep()));
         }
         if roused.signaled
             && let Some(user) = self.scope.user.clone()

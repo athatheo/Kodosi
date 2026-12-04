@@ -17,6 +17,8 @@ final class AppLock {
         static var current: Proof? {
             let context = LAContext()
             guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return nil }
+            // The type of biometry stays known while it is off for Kodosi or has nobody enrolled.
+            guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return .passcode }
             return switch context.biometryType {
             case .faceID: .faceID
             case .touchID: .touchID
@@ -69,6 +71,9 @@ final class AppLock {
             left = left ?? now
             asked = false
         case .active:
+            if enabled, !canProve() {
+                turnOff()
+            }
             if Self.locks(enabled: enabled, left: left, now: now) {
                 locked = true
             }
@@ -84,7 +89,7 @@ final class AppLock {
     func unlock() {
         guard locked, !asking else { return }
         guard canProve() else {
-            locked = false
+            turnOff()
             return
         }
         asking = true
@@ -109,6 +114,12 @@ final class AppLock {
         }
         enabled = on
         defaults.set(on, forKey: Self.storageKey)
+    }
+
+    private func turnOff() {
+        enabled = false
+        locked = false
+        defaults.set(false, forKey: Self.storageKey)
     }
 
     static func askOwner() async -> Answer {

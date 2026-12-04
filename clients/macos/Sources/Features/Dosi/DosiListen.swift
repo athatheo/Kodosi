@@ -193,10 +193,16 @@ struct DosiListeningBar: View {
                     .accessibilityIdentifier("dosi.listen.stop")
             }
             if listener.silent, let source = listener.source {
-                Text(source.kind == .everything
-                    ? String(localized: "Kodosi hears no sound yet. If people speak, allow Kodosi under System Audio Recording Only in System Settings › Privacy & Security.")
-                    : String(localized: "Kodosi hears no sound from \(source.name) yet. If people speak, allow Kodosi under System Audio Recording Only in System Settings › Privacy & Security."))
-                    .appTextStyle(.footnote).foregroundStyle(theme.colors.caution).fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(source.kind == .everything
+                        ? String(localized: "Kodosi hears no sound yet. If people speak, allow Kodosi under System Audio Recording Only in System Settings › Privacy & Security.")
+                        : String(localized: "Kodosi hears no sound from \(source.name) yet. If people speak, allow Kodosi under System Audio Recording Only in System Settings › Privacy & Security."))
+                        .appTextStyle(.footnote).foregroundStyle(theme.colors.caution).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button("Open System Settings") { Privacy.open(.screenRecording) }
+                        .buttonStyle(.kodosi(.tinted, size: .small))
+                        .accessibilityIdentifier("dosi.listen.settings")
+                }
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)

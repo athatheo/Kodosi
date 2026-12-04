@@ -19955,6 +19955,9 @@
                     }
                   ]
                 },
+                "localNetworkRefused": {
+                  "type": "boolean"
+                },
                 "note": {
                   "anyOf": [
                     {

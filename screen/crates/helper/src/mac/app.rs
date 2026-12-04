@@ -72,11 +72,12 @@ pub(super) fn notice(notice: Option<Notice>) {
 
 pub(super) fn follow(source: Option<Source>) {
     DispatchQueue::main().exec_async(move || {
-        with(|shell| {
-            shell.pointer.borrow_mut().follow(source);
-            shell.listen(source.is_some());
-        });
+        with(|shell| shell.pointer.borrow_mut().follow(source));
     });
+}
+
+pub(super) fn listen(on: bool) {
+    DispatchQueue::main().exec_async(move || with(|shell| shell.listen(on)));
 }
 
 pub(super) fn listen_again() {

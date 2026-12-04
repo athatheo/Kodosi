@@ -1,5 +1,7 @@
 package com.kodosi.mobile.machines
 
+import android.Manifest
+import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,6 +54,7 @@ import com.kodosi.mobile.ui.ListLine
 import com.kodosi.mobile.ui.PageHeader
 import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.TileTint
+import com.kodosi.mobile.ui.rememberRuntimePermission
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -74,6 +77,39 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
     var sleeping by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
+    var askingNetwork by remember { mutableStateOf(false) }
+    var declinedNetwork by remember { mutableStateOf(false) }
+    var pendingWake by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var retryAfterGrant by remember { mutableStateOf(false) }
+    val localNetwork = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+        rememberRuntimePermission(Manifest.permission.ACCESS_LOCAL_NETWORK, model.preferences) { granted ->
+            val pending = pendingWake
+            pendingWake = null
+            if (pending != null) {
+                pending()
+            } else if (granted && retryAfterGrant) {
+                retryAfterGrant = false
+                if (power?.canWake == true) model.account.wakeComputer(id)
+            } else {
+                retryAfterGrant = false
+            }
+        }
+    } else {
+        null
+    }
+    fun runWithLocalNetwork(action: () -> Unit) {
+        if (localNetwork != null &&
+            !localNetwork.granted &&
+            !localNetwork.permanentlyDenied &&
+            !model.preferences.localNetworkAsked &&
+            !declinedNetwork
+        ) {
+            pendingWake = action
+            askingNetwork = true
+        } else {
+            action()
+        }
+    }
     val launcher = model.launcher(id)
     val launched by launcher.state.collectAsStateWithLifecycle()
     val agents = if (online) launched.agents else emptyList()
@@ -116,7 +152,9 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                             color = colors.inkMuted
                         )
                     } else if (power?.canWake == true) {
-                        KodosiButton(stringResource(R.string.wake_computer), { model.account.wakeComputer(id) })
+                        KodosiButton(stringResource(R.string.wake_computer), {
+                            runWithLocalNetwork { model.account.wakeComputer(id) }
+                        })
                     } else if (online) {
                         KodosiButton(stringResource(R.string.sleep_computer), {
                             sleeping = true
@@ -125,7 +163,31 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                 }
             }
             power?.problem?.let { problem ->
-                item { ErrorNote(problem, Modifier.fillMaxWidth()) }
+                item {
+                    val action: (@Composable () -> Unit)? = if (
+                        power.localNetworkRefused &&
+                        localNetwork != null &&
+                        !localNetwork.granted
+                    ) {
+                        {
+                            val canAsk = !localNetwork.permanentlyDenied
+                            KodosiTextButton(onClick = {
+                                if (canAsk) {
+                                    model.preferences.localNetworkAsked()
+                                    retryAfterGrant = true
+                                    localNetwork.request(openSettingsOnSilentReject = true)
+                                } else {
+                                    localNetwork.openSettings()
+                                }
+                            }) {
+                                Text(stringResource(if (canAsk) R.string.permission_allow else R.string.open_settings))
+                            }
+                        }
+                    } else {
+                        null
+                    }
+                    ErrorNote(problem, Modifier.fillMaxWidth(), action)
+                }
             }
             if (power != null) {
                 item {
@@ -225,7 +287,32 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
             { testing = false },
             {
                 testing = false
-                model.account.testWake(device)
+                runWithLocalNetwork { model.account.testWake(device) }
+            }
+        )
+    }
+    if (askingNetwork) {
+        ConfirmDialog(
+            stringResource(R.string.local_network_title),
+            stringResource(R.string.local_network_reason),
+            stringResource(R.string.local_network_continue),
+            {
+                askingNetwork = false
+                declinedNetwork = true
+                val pending = pendingWake
+                pendingWake = null
+                pending?.invoke()
+            },
+            {
+                askingNetwork = false
+                if (localNetwork != null) {
+                    model.preferences.localNetworkAsked()
+                    localNetwork.request()
+                } else {
+                    val pending = pendingWake
+                    pendingWake = null
+                    pending?.invoke()
+                }
             }
         )
     }

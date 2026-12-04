@@ -11,6 +11,8 @@ enum Privacy {
         case appManagement
         case accessibility
         case screenRecording
+        case microphone
+        case localNetwork
 
         fileprivate var anchor: String {
             switch self {
@@ -18,6 +20,8 @@ enum Privacy {
             case .appManagement: "Privacy_AppBundles"
             case .accessibility: "Privacy_Accessibility"
             case .screenRecording: "Privacy_ScreenCapture"
+            case .microphone: "Privacy_Microphone"
+            case .localNetwork: "Privacy_LocalNetwork"
             }
         }
     }
@@ -38,14 +42,16 @@ enum Privacy {
         CGPreflightScreenCaptureAccess()
     }
 
-    static func ask(for pane: Pane) {
+    static func ask(for pane: Pane) -> Bool {
         switch pane {
         case .accessibility:
             _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+            return true
         case .screenRecording:
             _ = CGRequestScreenCaptureAccess()
-        case .fullDiskAccess, .appManagement:
-            break
+            return true
+        case .fullDiskAccess, .appManagement, .microphone, .localNetwork:
+            return false
         }
     }
 
@@ -88,15 +94,32 @@ final class PrivacyGuide {
 
     private var panel: GuidePanel?
     private var activation: any NSObjectProtocol?
+    private var macOSAsks = false
 
     var isShowing: Bool {
         panel != nil
     }
 
     func show(_ pane: Privacy.Pane, for app: PrivacyApp = .kodosi, theme: AppTheme) {
-        if app == .kodosi {
-            Privacy.ask(for: pane)
+        guard app == .kodosi, Privacy.ask(for: pane) else {
+            return guide(pane, for: app, theme: theme)
         }
+        // A question of macOS takes the focus from Kodosi, so the guide shows only when macOS asks nothing.
+        macOSAsks = !NSApp.isActive
+        let resigning = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.macOSAsks = true }
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            NotificationCenter.default.removeObserver(resigning)
+            guard let self, !macOSAsks else { return }
+            guide(pane, for: app, theme: theme)
+        }
+    }
+
+    private func guide(_ pane: Privacy.Pane, for app: PrivacyApp, theme: AppTheme) {
         Privacy.open(pane)
         let panel = panel ?? GuidePanel()
         let card = PrivacyCard(pane: pane, app: app) { [weak self] in self?.close() }
@@ -153,10 +176,12 @@ private struct PrivacyCard: View {
     let close: () -> Void
 
     private var lines: (title: String, then: String) {
-        switch pane {
-        case .fullDiskAccess:
-            (String(localized: "Drag Kodosi into the list"), String(localized: "Then turn it on, and let macOS open Kodosi again."))
-        case .appManagement, .accessibility, .screenRecording:
+        switch (app, pane) {
+        case (.kodosi, .fullDiskAccess):
+            (String(localized: "Drag Kodosi into the list"), String(localized: "If Kodosi quits, your sessions stop, and start again when it opens."))
+        case (.kodosi, .screenRecording):
+            (String(localized: "Turn on Kodosi in the list"), String(localized: "If Kodosi quits, your sessions stop, and start again when it opens."))
+        default:
             (String(localized: "Turn on Kodosi in the list"), String(localized: "If it is not there, drag this icon into the list."))
         }
     }

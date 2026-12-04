@@ -27,6 +27,8 @@ const TICK: Duration = Duration::from_millis(100);
 const HELPER_MESSAGES: usize = 256;
 const RETRY_CAPTURE: Duration = Duration::from_secs(1);
 const IDLE: Duration = Duration::from_mins(1);
+const RENEW_IDLE: Duration = Duration::from_secs(3);
+const ASK_SETTLES: Duration = Duration::from_secs(10);
 const QUIT_LIMIT: Duration = Duration::from_secs(2);
 const SMALLEST_REGION: f64 = 32.0;
 const CONTROL: u8 = 2;
@@ -53,7 +55,10 @@ pub(crate) enum Event {
     },
     Show(Wanted),
     Access(oneshot::Sender<Access>),
-    Ask,
+    /// Answers whether the question of control still waits for the screen.
+    Ask(oneshot::Sender<bool>),
+    /// Answers whether the helper ends, so that a new one reads a newer answer of macOS.
+    Renew(oneshot::Sender<bool>),
     Allow {
         question: Question,
         vouch: Option<String>,
@@ -238,6 +243,7 @@ pub(crate) struct Live {
     next_frame: u32,
     dirty: bool,
     idle_since: Option<Instant>,
+    asked: Option<Instant>,
 }
 
 impl Live {
@@ -290,6 +296,7 @@ impl Live {
             next_frame: 0,
             dirty: false,
             idle_since: Some(now),
+            asked: None,
         };
         if let Some(key) = &live.owner {
             live.say(&ToHelper::Owner { key: key.clone() });
@@ -389,7 +396,16 @@ impl Live {
                     self.waiting_for_owner.push(reply);
                 }
             }
-            Event::Ask => self.say(&ToHelper::Ask),
+            Event::Ask(reply) => {
+                let _ = reply.send(!self.access.screen && !self.access.input);
+                self.asked = Some(tokio_now());
+                self.say(&ToHelper::Ask);
+            }
+            Event::Renew(reply) => {
+                let renews = self.renews(tokio_now());
+                let _ = reply.send(renews);
+                return !renews;
+            }
             Event::Allow {
                 question,
                 vouch,
@@ -412,6 +428,20 @@ impl Live {
             Event::Stop => return false,
         }
         true
+    }
+
+    // Ending the helper must not end a question of Kodosi's, nor one of macOS that it just asked.
+    fn renews(&self, now: Instant) -> bool {
+        !self.access.screen
+            && self.seats.is_empty()
+            && self.flow.is_empty()
+            && self.asking.is_empty()
+            && self
+                .asked
+                .is_none_or(|at| now.duration_since(at) >= ASK_SETTLES)
+            && self
+                .idle_since
+                .is_some_and(|since| now.duration_since(since) >= RENEW_IDLE)
     }
 
     fn message(&mut self, viewer: &str, message: ToScreen) {
@@ -1066,6 +1096,17 @@ mod tests {
         }
 
         async fn serving(owner: Option<&str>) -> Self {
+            Self::with(
+                owner,
+                Access {
+                    screen: true,
+                    input: true,
+                },
+            )
+            .await
+        }
+
+        async fn with(owner: Option<&str>, access: Access) -> Self {
             let (host, mut helper) = tokio::io::duplex(1 << 20);
             let (reader, writer) = tokio::io::split(host);
             let started = Started {
@@ -1075,10 +1116,7 @@ mod tests {
                 showing: None,
                 encodable: vec![Codec::H264, Codec::Hevc],
                 largest: (4096, 2304),
-                access: Access {
-                    screen: true,
-                    input: true,
-                },
+                access,
                 away: None,
             };
             let stopped = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -1124,6 +1162,12 @@ mod tests {
 
         fn stops(&self) -> usize {
             self.stopped.load(std::sync::atomic::Ordering::Relaxed)
+        }
+
+        async fn renews(&self) -> bool {
+            let (reply, renews) = oneshot::channel();
+            self.events.send(Event::Renew(reply)).await.unwrap();
+            renews.await.unwrap()
         }
 
         async fn watch(
@@ -1290,6 +1334,54 @@ mod tests {
             Ok(Err(Error::Helper(_)))
         ));
         assert_eq!(computer.stops(), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_helper_that_may_not_record_ends_for_a_newer_answer_only_while_no_question_waits() {
+        let mut computer = Computer::with(
+            None,
+            Access {
+                screen: false,
+                input: false,
+            },
+        )
+        .await;
+        tokio::time::advance(ASK_SETTLES).await;
+        let (reply, answer) = oneshot::channel();
+        computer
+            .events
+            .send(Event::Allow {
+                question: question(),
+                vouch: None,
+                reply,
+            })
+            .await
+            .unwrap();
+        computer
+            .next(|said| matches!(said, ToHelper::Allow { .. }).then_some(()))
+            .await;
+        assert!(!computer.renews().await);
+        computer
+            .tell(FromHelper::Allowed {
+                allowed: true,
+                problem: None,
+            })
+            .await;
+        assert!(matches!(answer.await, Ok(Ok(true))));
+
+        let (reply, waits) = oneshot::channel();
+        computer.events.send(Event::Ask(reply)).await.unwrap();
+        assert!(waits.await.unwrap());
+        computer
+            .next(|said| matches!(said, ToHelper::Ask).then_some(()))
+            .await;
+        assert!(!computer.renews().await);
+
+        tokio::time::advance(ASK_SETTLES).await;
+        assert!(computer.renews().await);
+        computer
+            .next(|said| matches!(said, ToHelper::Quit).then_some(()))
+            .await;
     }
 
     #[tokio::test]

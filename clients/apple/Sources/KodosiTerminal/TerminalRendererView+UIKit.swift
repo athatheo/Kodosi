@@ -69,7 +69,7 @@
         var requestedFocus = false
         var onTap: (() -> Void)?
         private let alongside = TapAlongside()
-        private var clipboardPromptOpen = false
+        private var clipboardQuestions = TerminalClipboardQuestions()
 
         func hearTaps() {
             let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
@@ -87,25 +87,23 @@
             sessionName: String,
             _ answer: @escaping @MainActor (Bool) -> Void,
         ) {
-            guard allowsInput, !clipboardPromptOpen,
-                  var presenter = window?.rootViewController
-            else { return }
+            guard allowsInput, clipboardQuestions.ask(answer) else { return }
+            guard var presenter = window?.rootViewController else {
+                return clipboardQuestions.answer(false)
+            }
             while let presented = presenter.presentedViewController {
                 presenter = presented
             }
-            clipboardPromptOpen = true
             let alert = UIAlertController(
                 title: String(localized: "Let a program read your clipboard?", bundle: .module),
                 message: String(localized: "A program in \(sessionName) asks for the text that you copied.", bundle: .module),
                 preferredStyle: .alert,
             )
             alert.addAction(UIAlertAction(title: String(localized: "Don't Allow", bundle: .module), style: .cancel) { [weak self] _ in
-                self?.clipboardPromptOpen = false
-                answer(false)
+                self?.clipboardQuestions.answer(false)
             })
             alert.addAction(UIAlertAction(title: String(localized: "Allow", bundle: .module), style: .default) { [weak self] _ in
-                self?.clipboardPromptOpen = false
-                answer(true)
+                self?.clipboardQuestions.answer(true)
             })
             presenter.present(alert, animated: true)
         }
