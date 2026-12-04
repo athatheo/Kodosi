@@ -33,7 +33,7 @@ extension AppDependencies {
             dosi.reset()
             projects.reset(userId: event.accountUserId); projectWorkspaces.removeAll()
             approvals.reset()
-            reportedVisible = nil
+            reportedVisible = nil; dosiCanvasViewed = nil
             activationTasks.values.forEach { $0.cancel() }; activationTasks.removeAll()
             accountKnown = true
             accountEpoch = event.accountEpoch
@@ -217,6 +217,8 @@ extension AppDependencies {
         refresh()
         reportedVisible = nil
         reportVisible()
+        dosiCanvasViewed = nil
+        viewDosiCanvas()
     }
 
     private func askRestore() {
@@ -273,7 +275,7 @@ extension AppDependencies {
         guard received != sessions else { return }
         let previous = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
         sessions = received
-        canvas.observe(received)
+        observeCanvases()
         sessionNotifications.reconcile(sessions: received, accountEpoch: accountEpoch)
         for value in received {
             if let old = previous[value.id], old.incarnationId != value.incarnationId {
@@ -324,7 +326,7 @@ extension AppDependencies {
 
     var shownSessionIds: [String] {
         guard windowShown() else { return [] }
-        return sessions.map(\.id).filter(isShown).sorted()
+        return (sessions.map(\.id).filter(isShown) + [viewedDosiCanvas].compactMap(\.self)).sorted()
     }
 
     var frontSessionId: String? {

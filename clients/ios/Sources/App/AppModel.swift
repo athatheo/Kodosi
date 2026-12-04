@@ -357,7 +357,11 @@ final class AppModel {
         case "sessions", "session", "term", "document": try receiveSessions(event)
         case "friends": try people.receive(event)
         case "project", "projects": try projects.receive(event)
-        case "dosi": try dosi.receive(event)
+        case "dosi":
+            try dosi.receive(event)
+            if event.type == "dosi.canvases" {
+                sessions.observe(dosiCanvases: dosi.canvases)
+            }
         case "talk": try dosiTalk.receive(event)
         case "sharing": try approvals.receive(event)
         default: break

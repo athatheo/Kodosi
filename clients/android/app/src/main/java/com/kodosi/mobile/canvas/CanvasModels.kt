@@ -1,6 +1,7 @@
 package com.kodosi.mobile.canvas
 
 import com.kodosi.mobile.runtime.NativeRuntime
+import com.kodosi.mobile.runtime.string
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -27,6 +28,26 @@ data class Canvas(
         items.joinToString("\n") { it.key }.encodeToByteArray(),
         browser?.tabs.orEmpty().joinToString("\n") { it.url }.encodeToByteArray()
     )?.decodeToString()?.ifEmpty { null }
+
+    fun shownBy(step: JsonObject): String? {
+        val target = (step["target"] as? JsonObject)?.takeIf { step.string("action") == "show" } ?: return null
+        val value = target.string("value")
+        return when (target.string("kind")) {
+            "file" -> items.filter { it.name == value }.maxByOrNull { it.changed }?.key
+
+            "url" -> "browser".takeIf { browser != null }
+
+            "tool" -> if (value ==
+                "browser"
+            ) {
+                "browser".takeIf { browser != null }
+            } else {
+                "screen".takeIf { screen != null }
+            }
+
+            else -> null
+        }
+    }
 
     fun shownFile(chosen: String?): CanvasItem? =
         items.firstOrNull { it.key == chosen } ?: items.maxByOrNull { it.changed }

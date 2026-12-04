@@ -82,7 +82,8 @@ data class RuntimeSession(
     val helpers: Int = 0,
     val look: TerminalLook = TerminalLook.DARK,
     val stopped: Boolean = false,
-    val changes: BranchChanges? = null
+    val changes: BranchChanges? = null,
+    val dosi: Boolean = false
 ) {
     @Serializable
     enum class Kind {
@@ -128,6 +129,7 @@ data class RuntimeSession(
 
     val isConnected: Boolean get() = connectionState == Connection.LOCAL || connectionState == Connection.CONNECTED
     val canControl: Boolean get() = isConnected && status == Status.RUNNING
+    val asks: Boolean get() = if (dosi) isConnected else canControl && agent.isAgent
 
     val offersContinue: Boolean get() = stopped && canControl && !isWorking
     val waitsForConnection: Boolean

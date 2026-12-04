@@ -47,7 +47,7 @@ pub(crate) use picture::{PictureFormat, is_picture_name, keep_within, mark_used}
 pub(crate) use picture::{picture_part, pictures_root, read_picture, save as save_picture};
 pub(crate) use remote::RemoteTerminal;
 #[cfg(feature = "host")]
-pub(crate) use session::{TerminalSession, pipe};
+pub(crate) use session::TerminalSession;
 pub use status::{BlockedKind, ProgramState, ProgramStatus, Waiting};
 pub(crate) use status::{display_text, is_display_text};
 pub use subscribers::{ControlFrame, DataFrame, Frame, RefreshRetry, Subscription};

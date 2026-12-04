@@ -593,10 +593,12 @@ Item {
             AbstractButton {
                 id: back
 
-                Layout.preferredWidth: 26
                 Layout.preferredHeight: 26
                 Layout.rightMargin: 6
                 visible: root.dosi
+                implicitWidth: implicitContentWidth + leftPadding + rightPadding
+                leftPadding: 7
+                rightPadding: 10
                 hoverEnabled: true
                 activeFocusOnTab: true
                 scale: pressed ? 0.95 : 1
@@ -616,14 +618,22 @@ Item {
                     pressed: back.pressed
                     fill: KodosiTheme.buttonFace(back.hovered)
                 }
-                contentItem: Item {
+                contentItem: Row {
+                    spacing: 3
+
                     KIcon {
-                        anchors.centerIn: parent
-                        anchors.horizontalCenterOffset: -0.5
-                        width: 13
-                        height: 13
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 12
+                        height: 12
                         name: "chevron-left"
-                        color: back.hovered ? KodosiTheme.ink : KodosiTheme.inkMuted
+                        color: KodosiTheme.ink
+                    }
+                    PlainLabel {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("Back")
+                        color: KodosiTheme.ink
+                        font.pixelSize: KodosiTheme.fontFootnote
+                        font.weight: Font.DemiBold
                     }
                 }
 
@@ -633,6 +643,33 @@ Item {
                 size: 16
             }
             Item { Layout.fillWidth: true }
+            KIconButton {
+                id: dosiCanvas
+
+                readonly property bool shown: Models.DesktopState.dosiCanvasShown
+                readonly property bool news: !shown && Models.Canvas.revision >= 0 && Models.Canvas.hasNews(Models.Dosi.canvas.id || "")
+
+                visible: root.dosi && !!Models.Dosi.canvas.id
+                glyph: "canvas"
+                active: shown
+                objectName: "dosi.canvas"
+                Accessible.id: objectName
+                Accessible.name: shown ? qsTr("Hide canvas") : qsTr("Canvas")
+                Accessible.description: news ? qsTr("Something new") : ""
+                onClicked: {
+                    if (!shown)
+                        Models.Canvas.open(Models.Dosi.canvas.id)
+                    Models.DesktopState.dosiCanvasShown = !shown
+                }
+
+                BreathingDot {
+                    x: parent.width - 7
+                    y: 1
+                    size: 6
+                    color: KodosiTheme.look.glowOrange
+                    visible: dosiCanvas.news
+                }
+            }
             DosiNewChat {
                 visible: root.dosi && !Models.Dosi.empty
             }
@@ -735,8 +772,6 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: root.dosi
-            onNewTerminalRequested: root.newTerminalRequested()
-            onNewProjectRequested: root.accountReady ? root.newProjectRequested() : root.signIn()
             onSettingsRequested: root.dosiSettingsRequested()
         }
         Flickable {

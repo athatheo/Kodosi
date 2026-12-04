@@ -727,6 +727,10 @@
         <translation>%1 に質問する</translation>
     </message>
     <message>
+        <source>Computer</source>
+        <translation>コンピュータ</translation>
+    </message>
+    <message>
         <source>Side by side</source>
         <translation>並べて表示</translation>
     </message>
@@ -749,6 +753,18 @@
     <message>
         <source>Missing</source>
         <translation>見つかりません</translation>
+    </message>
+    <message>
+        <source>The canvas shows nothing.</source>
+        <translation>キャンバスには何も表示されていません。</translation>
+    </message>
+    <message>
+        <source>%1 is offline</source>
+        <translation>%1 はオフラインです</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>接続中</translation>
     </message>
     <message>
         <source>Save a copy</source>
@@ -1979,29 +1995,6 @@
     <message>
         <source>Dosi uses all its agent&apos;s tools without asking.</source>
         <translation>Dosi は確認なしでエージェントのすべてのツールを使います。</translation>
-    </message>
-</context>
-<context>
-    <name>DosiShelf</name>
-    <message>
-        <source>New session</source>
-        <translation>新しいセッション</translation>
-    </message>
-    <message>
-        <source>New project</source>
-        <translation>新しいプロジェクト</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more projects</source>
-        <translation>
-            <numerusform>ほか %n 件のプロジェクト</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more sessions</source>
-        <translation>
-            <numerusform>ほか %n 件のセッション</numerusform>
-        </translation>
     </message>
 </context>
 <context>
@@ -4647,6 +4640,22 @@
     <message>
         <source>Mark as unread</source>
         <translation>未読にする</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>戻る</translation>
+    </message>
+    <message>
+        <source>Hide canvas</source>
+        <translation>キャンバスを非表示</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>キャンバス</translation>
+    </message>
+    <message>
+        <source>Something new</source>
+        <translation>新着あり</translation>
     </message>
     <message>
         <source>%1 on %2</source>

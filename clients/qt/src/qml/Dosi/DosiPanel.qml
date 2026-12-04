@@ -7,8 +7,6 @@ import QtQuick.Layouts
 Item {
     id: root
 
-    signal newTerminalRequested
-    signal newProjectRequested
     signal settingsRequested
 
     objectName: "dosi.panel"
@@ -25,14 +23,6 @@ Item {
         anchors.fill: parent
         spacing: 0
 
-        DosiShelf {
-            Layout.fillWidth: true
-            Layout.leftMargin: 12
-            Layout.rightMargin: 12
-            Layout.topMargin: 10
-            onNewTerminalRequested: root.newTerminalRequested()
-            onNewProjectRequested: root.newProjectRequested()
-        }
         DosiThread {
             Layout.fillWidth: true
             Layout.fillHeight: true

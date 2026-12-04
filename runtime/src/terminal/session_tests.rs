@@ -592,8 +592,7 @@ async fn revoked_pending_input_is_discarded_before_a_real_pty_write() {
         typed_line: None,
         output_at: None,
         prompt: false,
-        viewers: HashMap::new(),
-        owner: None,
+        viewers: crate::canvas::Viewers::of(canvas.clone()),
         local_view: false,
         working_directory: directory.clone(),
         observed_directory: None,
@@ -800,16 +799,16 @@ async fn only_a_device_of_the_owner_puts_this_computers_screen_on_the_canvas_or_
 #[tokio::test]
 async fn a_program_on_this_computer_never_watches_its_screen() {
     let (session, _changes, _root) = shell("exec /bin/cat").await;
-    let opened = pipe(
-        &session.canvas,
-        &session.chat,
-        crate::canvas::SCREEN_PIPE,
-        Uuid::now_v7().to_string(),
-        Uuid::now_v7().to_string(),
-        "Ana".to_owned(),
-        true,
-    )
-    .await;
+    let opened = session
+        .canvas
+        .document(
+            crate::canvas::SCREEN_PIPE,
+            Uuid::now_v7().to_string(),
+            Uuid::now_v7().to_string(),
+            "Ana".to_owned(),
+            true,
+        )
+        .await;
     assert_eq!(
         opened.err(),
         Some(text!(

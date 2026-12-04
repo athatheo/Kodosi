@@ -150,23 +150,6 @@
     </message>
 </context>
 <context>
-    <name>DosiShelf</name>
-    <message numerus="yes">
-        <source>%n more projects</source>
-        <translation>
-            <numerusform>%n more project</numerusform>
-            <numerusform>%n more projects</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more sessions</source>
-        <translation>
-            <numerusform>%n more session</numerusform>
-            <numerusform>%n more sessions</numerusform>
-        </translation>
-    </message>
-</context>
-<context>
     <name>HelperMarks</name>
     <message numerus="yes">
         <source>%n helpers work</source>

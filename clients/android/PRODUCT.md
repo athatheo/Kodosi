@@ -116,6 +116,9 @@ block or report users from their profile, request, project member list, or chat 
 **Dosi** provides your synced conversation, choice prompts, and target-computer picker (any online
 computer, or the one that answered last, which is the default). Messages for an offline computer
 queue until it returns, and you can stop a turn, cancel a queued message, or start a new chat.
+While Dosi's screen is in front, it follows the canvas of that computer's Dosi: a key in its header
+opens the canvas once it shows something, a notice names what Dosi just showed, and a step that
+showed something opens it there.
 
 The mic key beside Send in Dosi starts a talk: you speak in English, and Dosi answers aloud. A talk
 bar takes the composer's place and shows your words while you say them and the sentence that Dosi

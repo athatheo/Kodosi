@@ -91,6 +91,7 @@ impl Runtime {
             #[cfg(feature = "host")]
             Command::DosiUse { on, .. } => {
                 self.dosi.turn(*on, &mut out);
+                self.keep_dosi_canvas();
                 None
             }
             #[cfg(feature = "host")]
@@ -215,6 +216,7 @@ impl Runtime {
             let version = self.dosi.live_version();
             self.dosi_live
                 .send_if_modified(|told| std::mem::replace(told, version) != version);
+            self.power.dosi_works(self.dosi.works());
         }
         #[cfg(feature = "host")]
         for typing in out.typing {

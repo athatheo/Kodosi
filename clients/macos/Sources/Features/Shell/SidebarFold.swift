@@ -3,7 +3,7 @@ import KodosiDesign
 import SwiftUI
 
 enum FoldPlace: String {
-    case row, slot, rail
+    case row, rail
 }
 
 enum FoldMark: Hashable {

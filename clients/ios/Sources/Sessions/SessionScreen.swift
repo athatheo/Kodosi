@@ -154,7 +154,7 @@ private struct SessionScreenContent: View {
                             .accessibilityLabel(Text("Here now: \(viewers.map(\.name).joined(separator: ", "))"))
                     }
                     if session.canvas != nil {
-                        CanvasKey(session: session, canvas: model.sessions.canvas) {
+                        CanvasKey(session: session, canvas: model.sessions.canvas, identifier: "terminal.canvas") {
                             model.sessions.canvas.open(session)
                             canvasOpen = true
                         }

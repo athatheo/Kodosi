@@ -446,8 +446,7 @@ class AppModel(
                 }
                 sessions.receive(event)
                 releaseKeptTerminalsOfChangedSessions()
-                canvas.observe(sessions.state.value.sessions)
-                video.keep(sessions.state.value.sessions)
+                observeCanvases()
                 notifications.observe(
                     sessions.state.value.sessions,
                     account.state.value.userId.takeIf { account.state.value.isReady }
@@ -460,7 +459,10 @@ class AppModel(
 
             "project", "projects" -> projects.receive(event)
 
-            "dosi" -> dosi.receive(event)
+            "dosi" -> {
+                dosi.receive(event)
+                if (event.type == "dosi.canvases") observeCanvases()
+            }
 
             "talk" -> dosiTalk.receive(event)
 
@@ -470,6 +472,15 @@ class AppModel(
             }
         }
     }
+
+    private fun observeCanvases() {
+        val shown = sessions.state.value.sessions + dosi.state.value.canvases
+        canvas.observe(shown)
+        video.keep(shown)
+    }
+
+    fun canvasSession(id: String): RuntimeSession? =
+        sessions.session(id) ?: dosi.state.value.canvases.firstOrNull { it.id == id }
 
     private fun fail(message: String) {
         if (phase.value == Phase.Failed(message)) return

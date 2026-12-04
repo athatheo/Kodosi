@@ -78,6 +78,10 @@ Dosi is your meta-agent for managing other agents. It sees all your sessions, ag
 projects, acts on them via the `kodosi` CLI, and asks you to pick from clear choices when a
 decision is needed.
 
+Dosi has a canvas on each computer where it runs: the same canvas that a session has, with nothing
+of its own kind. Dosi shows there what reads better than its words, and you open it from Dosi's
+conversation on any of your devices. Dosi's canvas is yours alone.
+
 On a phone or tablet you can also talk with Dosi: you speak, and it answers aloud, in English. Dosi
 answers when you finished your thought, you can speak over it to stop it, and a short line tells you
 that it works when an answer takes time. A talk needs no look at the screen: it goes on with the

@@ -29,6 +29,10 @@ pub(crate) const PACKED_SNAPSHOT_LIMIT: usize = 2 * SNAPSHOT_LIMIT;
 #[cfg(any(feature = "host", test))]
 const SNAPSHOT_LEVEL: u32 = 6;
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the server's facts of a session"
+)]
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SessionDto {
@@ -53,6 +57,7 @@ pub(crate) struct SessionDto {
     pub close_request: Option<CloseRequest>,
     pub restored_from: Option<Uuid>,
     pub marked_unread: bool,
+    pub dosi: bool,
 }
 
 #[cfg(feature = "host")]
@@ -91,6 +96,7 @@ impl From<SessionDto> for super::RemoteSession {
             hidden: dto.hidden,
             restored_from: dto.restored_from.filter(|replaced| *replaced != dto.id),
             marked_unread: dto.marked_unread,
+            dosi: dto.dosi,
         }
     }
 }
