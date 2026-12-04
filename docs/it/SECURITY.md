@@ -130,14 +130,16 @@ bloccato: chi guarda vede che è bloccato, non ciò che mostra.
 
 ### Una chiamata che Dosi ascolta
 
-Su un Mac, solo tu avvii l'ascolto, nell'app Kodosi, dopo aver confermato che tutti nella chiamata
-lo sanno; gli agenti e il comando `kodosi` non possono avviarlo. L'audio della chiamata e del tuo
-microfono diventa testo sul Mac e non viene mai conservato né inviato da nessuna parte. La
-trascrizione è un file nella cartella di Dosi su quel Mac, che l'agente di Dosi legge come i suoi
-altri file, quindi il suo provider riceve il testo quando Dosi scrive le note. L'ascolto chiede a
-macOS il microfono e l'audio delle altre app, e i programmi nei tuoi terminali li ereditano
-entrambi, come ereditano gli altri permessi di Kodosi. I modelli vocali arrivano da Hugging Face
-tramite una connessione cifrata, ciascuno in una versione fissa.
+Su un Mac, solo tu avvii l'ascolto, nell'app Kodosi, dopo aver confermato che tutti quelli che
+parlano lo sanno; gli agenti e il comando `kodosi` non possono avviarlo. L'audio della chiamata o
+della stanza e del tuo microfono diventa testo sul Mac e non viene mai conservato né inviato da
+nessuna parte. La trascrizione è un file nella cartella di Dosi su quel Mac, che l'agente di Dosi
+legge come i suoi altri file, quindi il suo provider riceve il testo quando Dosi scrive le note.
+L'ascolto di una chiamata chiede a macOS il microfono e l'audio delle altre app, quello di una
+riunione nella stanza solo il microfono; i programmi nei tuoi terminali li ereditano entrambi, come
+ereditano gli altri permessi di Kodosi. I modelli vocali arrivano da Hugging Face tramite una
+connessione cifrata, ciascuno in una versione fissa, la prima volta che fai clic sul pulsante di
+ascolto.
 
 ## Connessioni dirette
 
