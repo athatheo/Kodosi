@@ -62,6 +62,8 @@ def main() -> None:
     if not arguments.debug:
         command.append("--release")
     environment = os.environ.copy()
+    for xcode_var in ("SDKROOT", "DEVELOPER_DIR", "TOOLCHAINS", "CC", "CXX", "LD", "AR", "CFLAGS", "CXXFLAGS", "LDFLAGS", "CPATH", "IPHONEOS_DEPLOYMENT_TARGET"):
+        environment.pop(xcode_var, None)
     environment.setdefault("SCCACHE_ALLOW_INCREMENTAL", "1")
     if mac:
         minimum = (ROOT / "clients/macos/Config/macOSDeploymentTarget").read_text(encoding="utf-8").strip()

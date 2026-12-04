@@ -37,7 +37,7 @@ runtime-build profile="dev": cargo-ndk-check
     lib="$out_dir/arm64-v8a/libkodosi_ffi_c.so"
     stamp="$out_dir/.rust-sources.sha256"
     if [[ "{{ profile }}" == "dev" ]]; then
-        key=$(python3 -c 'import hashlib, pathlib, sys; root = pathlib.Path(sys.argv[1]); h = hashlib.sha256(); [h.update(str(f.relative_to(root)).encode() + b"\0" + hashlib.sha256(f.read_bytes()).digest() + b"\0") for rel in ("runtime/Cargo.toml", "runtime/Cargo.lock", "runtime/src", "runtime/crates", "notes/crates", "stream/crates", "browser/crate/src", "browser/crate/Cargo.toml") for p in [root / rel] for f in ([p] if p.is_file() else sorted(x for x in p.rglob("*") if x.is_file() and x.suffix in (".rs", ".toml", ".h", ".c")))]; print(h.hexdigest())' "{{ root }}")
+        key=$(python3 -c 'import hashlib, pathlib, subprocess, sys; root = pathlib.Path(sys.argv[1]); h = hashlib.sha256(); paths = ("runtime", "notes/crates", "stream/crates", "browser/crate", "Ghostty.lock", "terminal/ghostty/Vendor/GhosttyVt/android-arm64", "rust-toolchain.toml", ".cargo/config.toml"); files = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *paths], capture_output=True, check=True).stdout.split(b"\0"); [h.update(f + b"\0" + (hashlib.sha256((root / f.decode()).read_bytes()).digest() if (root / f.decode()).is_file() else b"<gone>") + b"\0") for f in sorted(set(files)) if f]; print(h.hexdigest())' "{{ root }}")
         if [[ -f "$lib" && -f "$stamp" && "$(<"$stamp")" == "$key" ]]; then
             exit 0
         fi
@@ -54,7 +54,7 @@ runtime-build profile="dev": cargo-ndk-check
 # Lint the viewer runtime for Android.
 rust-lint: cargo-ndk-check
     @python3 "{{ root }}/scripts/worktree.py" seed-target runtime aarch64-linux-android
-    cd "{{ root }}/runtime" && CARGO_BUILD_WARNINGS=deny \
+    cd "{{ root }}/runtime" && \
         cargo ndk --target arm64-v8a --platform {{ min_sdk }} \
         clippy --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings
 

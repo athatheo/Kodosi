@@ -31,8 +31,12 @@ fi
 viewer=()
 if [[ $1 != macosx ]]; then
     viewer=(--no-default-features --features kodosi-ffi-c/talk)
-    # With Xcode's iOS SDKROOT set, Cargo builds the host build scripts against the iOS SDK.
-    unset SDKROOT
+fi
+# Run Cargo in a clean env matching shell builds so Xcode's SDKROOT/DEVELOPER_DIR/TOOLCHAINS
+# do not invalidate shared host units (aws-lc-sys, libsqlite3-sys, kodosi-runtime).
+unset SDKROOT DEVELOPER_DIR TOOLCHAINS CC CXX LD AR CFLAGS CXXFLAGS LDFLAGS CPATH
+if [[ $1 == macosx ]]; then
+    unset IPHONEOS_DEPLOYMENT_TARGET
 fi
 export PATH="$HOME/.cargo/bin:$PATH"
 export SCCACHE_ALLOW_INCREMENTAL="${SCCACHE_ALLOW_INCREMENTAL:-1}"

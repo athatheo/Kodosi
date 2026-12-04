@@ -100,10 +100,10 @@ CHECKS: list[tuple[str, tuple[str, ...], tuple[str, ...], str | None, str]] = [
     ("screen-check", ("screen/**", *RUST_TOOLING), (), None, "libs"),
     ("backend-check", ("backend/**", "protocol/backend-api.json", "protocol/terminal-connections.json", "protocol/crypto-domains.json"), (), None, "backend"),
     ("sign-in-check", ("sign-in/**", *BUN_TOOLING), (), None, "backend"),
-    ("mac-check", ("clients/macos/**", "clients/apple/**", *APPLE_SHARED, RUNTIME_LIB, VIEWS, *DESKTOP_BINS, *SHARED_CLIENT), (), "Darwin", "apple"),
-    ("ios-check", ("clients/ios/**", "clients/talk/**"), ("TalkModels.lock", "scripts/fetch-talk-models.py"), "Darwin", "apple"),
-    ("ios-build-check", (), ("clients/apple/**", *APPLE_SHARED, RUNTIME_LIB, VIEWS, *SHARED_CLIENT), "Darwin", "apple"),
-    ("mac-ghostty-test", ("terminal/ghostty/Package.swift", "terminal/ghostty/Sources/**", "terminal/ghostty/Tests/**", "terminal/ghostty/Vendor/GhosttyKit.xcframework/**"), (), "Darwin", "apple"),
+    ("mac-check", ("clients/macos/**", "clients/apple/**", *APPLE_SHARED, RUNTIME_LIB, VIEWS, *DESKTOP_BINS, *SHARED_CLIENT), (), "Darwin", "mac"),
+    ("ios-check", ("clients/ios/**", "clients/talk/**"), ("TalkModels.lock", "scripts/fetch-talk-models.py"), "Darwin", "ios"),
+    ("ios-build-check", ("clients/apple/**", *APPLE_SHARED), (RUNTIME_LIB, VIEWS, *SHARED_CLIENT), "Darwin", "ios"),
+    ("mac-ghostty-test", ("terminal/ghostty/Package.swift", "terminal/ghostty/Sources/**", "terminal/ghostty/Tests/**", "terminal/ghostty/Vendor/GhosttyKit.xcframework/**"), (), "Darwin", "mac"),
     ("android-check", ("clients/android/**", "terminal/ghostty/Vendor/GhosttyVt/android-arm64/**"), (VIEWS, *TALK_MODELS, *SHARED_CLIENT), None, "android"),
     ("linux-check", ("clients/qt/**", "terminal/ghostty/Vendor/GhosttyVt/linux-x86_64/**"), (RUNTIME_LIB, VIEWS, *DESKTOP_BINS, *SHARED_CLIENT), "Linux", "remote"),
     ("windows-check", ("clients/qt/**", "terminal/ghostty/Vendor/GhosttyVt/windows-*/**", "terminal/conpty/**", "scripts/windows-env.sh"), (RUNTIME_LIB, VIEWS, *DESKTOP_BINS, *SHARED_CLIENT), "Windows", "remote"),
@@ -136,7 +136,8 @@ RELEASE_BUILDS = (
 
 ERROR_RE = re.compile(
     r"(?:^error(?:\[E\d+\])?:|:\d+(?::\d+)?: (?:fatal )?error:|^e: |\* What went wrong:|"
-    r"error TS\d+:|CMake Error|error CS\d+:|clippy::|\bFAILED\b|^failed |✘\s+Test|test result: FAILED|"
+    r"error TS\d+:|CMake Error|error CS\d+:|clippy::|\bFAILED\b|^failed |^\s*Failed\b|Failed!|\[FAIL\]|"
+    r"Assert\.[^\s]+ Failure|\(fail\)|Testing failed:|✘\s+Test|test result: FAILED|"
     r"panicked at|Diff in |misses texts|missing translation|Run just |BUILD FAILED|TEST FAILED|"
     r"Task :[^\s]+ FAILED|AssertionError|FAILURE:|fatal error:|Undefined symbols|ld: error|"
     r"FAIL:|serious violation|Format check failed|violation:|ktlint)"
@@ -190,6 +191,24 @@ def touches(patterns: Iterable[str], names: list[str]) -> bool:
     return any(_glob_re(p).match(name) is not None for p in patterns for name in names)
 
 
+def _mobile_rust_lints(names: list[str]) -> list[str]:
+    rust_files = [n for n in names if n.startswith(("runtime/", "notes/crates/", "stream/crates/", "browser/crate/")) and n.endswith(".rs")]
+    if not rust_files:
+        return []
+    found: list[str] = []
+    if any("/android" in n or n.endswith("android.rs") for n in rust_files):
+        found.append("android-rust-lint")
+    if SYSTEM == "Darwin" and any("/ios" in n or n.endswith("ios.rs") for n in rust_files):
+        found.append("ios-rust-lint")
+    if len(found) < (2 if SYSTEM == "Darwin" else 1):
+        diff = git("diff", "-U0", "--no-renames", base(), "--", *rust_files)
+        if "android-rust-lint" not in found and 'target_os = "android"' in diff:
+            found.append("android-rust-lint")
+        if SYSTEM == "Darwin" and "ios-rust-lint" not in found and 'target_os = "ios"' in diff:
+            found.append("ios-rust-lint")
+    return found
+
+
 def chosen(names: list[str], *, all_platforms: bool = False) -> tuple[list[str], list[str]]:
     here: list[str] = []
     elsewhere: list[str] = []
@@ -200,6 +219,9 @@ def chosen(names: list[str], *, all_platforms: bool = False) -> tuple[list[str],
         target = here if system in (None, SYSTEM) or has_computer(recipe) else elsewhere
         if recipe not in target:
             target.append(recipe)
+    for recipe in _mobile_rust_lints(names):
+        if recipe not in here:
+            here.append(recipe)
     if "ios-check" in here and "ios-build-check" in here:
         here.remove("ios-build-check")
     if "rust-viewer-test" in here and "rust-viewer-lint" in here:
@@ -304,7 +326,7 @@ def _terminate_active_procs() -> None:
         procs = list(_ACTIVE_PROCS)
     for proc in procs:
         try:
-            os.killpg(proc.pid, signal.SIGTERM) if sys.platform != "win32" else proc.terminate()
+            proc.terminate()
         except OSError:
             pass
     deadline = time.monotonic() + 2.0
@@ -313,7 +335,7 @@ def _terminate_active_procs() -> None:
             proc.wait(timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             try:
-                os.killpg(proc.pid, signal.SIGKILL) if sys.platform != "win32" else proc.kill()
+                proc.kill()
             except OSError:
                 pass
 
@@ -339,8 +361,6 @@ def run_recipe(recipe: str, *, verbose: bool, env: dict[str, str]) -> tuple[str,
         command = [sys.executable, "scripts/worktree.py", "turn", "--lane", lane, "just", recipe]
 
     kwargs: dict[str, object] = {"cwd": ROOT, "env": env}
-    if sys.platform != "win32":
-        kwargs["start_new_session"] = True
 
     if verbose:
         print(f"\n== just {recipe}", flush=True)
@@ -415,9 +435,10 @@ def main() -> None:
         with lock:
             if rc == 0:
                 passed.append(recipe)
-                digest = fingerprint(recipe, names)
-                cache[recipe] = digest
-                save_cache_entry(recipe, digest)
+                # Cache only when inputs did not change mid-run (prevents caching unchecked edits).
+                if fingerprint(recipe, names) == fingerprints[recipe]:
+                    cache[recipe] = fingerprints[recipe]
+                    save_cache_entry(recipe, fingerprints[recipe])
                 print(f"PASS {recipe} ({elapsed:.1f}s)", flush=True)
             elif recipe == "translations-check" and not strict_translations:
                 warnings.append((recipe, elapsed, log_file))

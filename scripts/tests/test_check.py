@@ -27,23 +27,29 @@ class CheckSelection(unittest.TestCase):
         for unrelated in ("documents-check", "browser-check", "stream-check", "screen-check", "android-check", "ios-check"):
             self.assertNotIn(unrelated, here)
 
-    def test_shared_apple_defaults_to_mac_and_adds_ios_under_all_platforms(self) -> None:
+    def test_shared_apple_runs_mac_and_ios_build_check_in_parallel_lanes(self) -> None:
         check.SYSTEM = "Darwin"
         here, _ = check.chosen(["clients/apple/Sources/KodosiBridge/CommandSink.swift"])
         self.assertIn("mac-check", here)
-        self.assertNotIn("ios-build-check", here)
+        self.assertIn("ios-build-check", here)
         self.assertNotIn("ios-check", here)
-
-        here_all, _ = check.chosen(["clients/apple/Sources/KodosiBridge/CommandSink.swift"], all_platforms=True)
-        self.assertIn("mac-check", here_all)
-        self.assertIn("ios-build-check", here_all)
+        self.assertNotEqual(check._lane_of("mac-check"), check._lane_of("ios-build-check"))
 
         here_ios, _ = check.chosen(
-            ["clients/apple/Sources/KodosiBridge/CommandSink.swift", "clients/ios/Sources/AppModel.swift"],
-            all_platforms=True,
+            ["clients/apple/Sources/KodosiBridge/CommandSink.swift", "clients/ios/Sources/AppModel.swift"]
         )
         self.assertIn("ios-check", here_ios)
         self.assertNotIn("ios-build-check", here_ios)
+
+    def test_mobile_rust_files_trigger_matching_mobile_rust_lint(self) -> None:
+        check.SYSTEM = "Darwin"
+        here_android, _ = check.chosen(["runtime/crates/kodosi-os/src/secrets/android.rs"])
+        self.assertIn("android-rust-lint", here_android)
+        self.assertNotIn("ios-rust-lint", here_android)
+
+        here_ios, _ = check.chosen(["runtime/crates/kodosi-os/src/secrets/ios.rs"])
+        self.assertIn("ios-rust-lint", here_ios)
+        self.assertNotIn("android-rust-lint", here_ios)
 
     def test_default_check_skips_cross_platform_and_mobile_fanout(self) -> None:
         check.SYSTEM = "Darwin"
@@ -93,6 +99,12 @@ class CheckSelection(unittest.TestCase):
             "src/paste.ts(14,7): error TS2322: Type 'string' is not assignable to type 'number'.",
             "CMake Error at CMakeLists.txt:10 (find_package): missing Qt6",
             "Backend/AccountTests.cs(12,5): error CS0103: The name 'x' does not exist",
+            "  Failed Kodosi.HostTests.SharingTests.Test [42 ms]",
+            "[FAIL] Kodosi.HostTests.SharingTests.Test",
+            "Assert.Equal() Failure",
+            "Failed!  - Failed:     1, Passed:    92",
+            "(fail) plain > keeps formatting [3.10ms]",
+            "Testing failed:",
         ]:
             with self.subTest(sample):
                 out = check.extract_diagnostics("ok\n" * 50 + sample + "\ntail\n")

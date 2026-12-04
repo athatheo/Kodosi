@@ -351,8 +351,9 @@ def own_stack(stack: str, action: str) -> None:
 
     with file_lock(lock_file):
         current = owner_file.read_text(encoding="utf-8").strip() if owner_file.is_file() else ""
+        owner_alive = bool(current) and Path(current).is_dir()
         if action == "claim":
-            if current and current != str(repo) and stack_running():
+            if owner_alive and current != str(repo) and stack_running():
                 raise SystemExit(
                     f"[!] Local {stack} stack is already running and owned by {current}.\n"
                     f"    Stop it there first (just backend-docker-stop) or use a separate port."
@@ -360,7 +361,7 @@ def own_stack(stack: str, action: str) -> None:
             owner_file.parent.mkdir(parents=True, exist_ok=True)
             owner_file.write_text(f"{repo}\n", encoding="utf-8")
         elif action == "release":
-            if current and current != str(repo) and stack_running():
+            if owner_alive and current != str(repo) and stack_running():
                 raise SystemExit(
                     f"[!] Refusing to stop local {stack} stack owned by {current}."
                 )

@@ -95,17 +95,17 @@ agent-browser-build:
 rust-format-check:
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path runtime/Cargo.toml --all -- --check; else cargo fmt --manifest-path runtime/Cargo.toml --all; fi
 
-# Lint the full Rust workspace build with Clippy (lib & bins; tests checked with CARGO_BUILD_WARNINGS=deny in rust-test).
+# Lint the full Rust workspace build with Clippy (lib & bins; -- -D warnings enforces warning-free code without thrashing build-script fingerprints).
 [group('rust')]
 rust-lint:
     @python3 scripts/worktree.py seed-target runtime
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins -- -D warnings
+    cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins -- -D warnings
 
 # Lint the viewer library with Clippy (triggered by `just check` when host/talk feature gates change, and always run in CI).
 [group('rust')]
 rust-viewer-lint:
     @python3 scripts/worktree.py seed-target runtime
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings
+    cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings
 
 # Check Rust dependency licenses and sources with cargo-deny.
 [group('rust')]
@@ -197,7 +197,7 @@ documents-check-steps: bun-install
     @python3 scripts/worktree.py seed-target documents
     cd documents/views && bun ci && bun run build && if [ -n "${CI:-}" ]; then bun run format:check; else bun run format; fi && bun run test
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path documents/Cargo.toml --all -- --check; else cargo fmt --manifest-path documents/Cargo.toml --all; fi
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path documents/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
+    cargo clippy --manifest-path documents/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
     cargo test --manifest-path documents/Cargo.toml --locked --workspace --tests --no-fail-fast
 
 # Build, check and test the notes view, then lint and test the notes crate.
@@ -209,7 +209,7 @@ notes-check-steps: bun-install
     @python3 scripts/worktree.py seed-target notes
     cd notes/views && bun ci && bun run build && if [ -n "${CI:-}" ]; then bun run format:check; else bun run format; fi && bun run test
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path notes/Cargo.toml --all -- --check; else cargo fmt --manifest-path notes/Cargo.toml --all; fi
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path notes/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
+    cargo clippy --manifest-path notes/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
     cargo test --manifest-path notes/Cargo.toml --locked --workspace --tests --no-fail-fast
 
 # Build the views, then lint the documents app, which has its own workspace and Cargo.lock.
@@ -221,7 +221,7 @@ documents-app-check-steps: bun-install
     @python3 scripts/worktree.py seed-target documents/app
     cd documents/views && bun ci && bun run build
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path documents/app/Cargo.toml --all -- --check; else cargo fmt --manifest-path documents/app/Cargo.toml --all; fi
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path documents/app/Cargo.toml --locked --bins -- {{ test_lints }}
+    cargo clippy --manifest-path documents/app/Cargo.toml --locked --bins -- {{ test_lints }}
 
 # Run the documents app with one window per file; pass a file twice to simulate two users.
 [group('rust')]
@@ -239,8 +239,8 @@ browser-check: browser-check-steps
 browser-check-steps:
     @python3 scripts/worktree.py seed-target browser/crate
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path browser/crate/Cargo.toml --all -- --check; else cargo fmt --manifest-path browser/crate/Cargo.toml --all; fi
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path browser/crate/Cargo.toml --locked --lib --bins -- {{ test_lints }}
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path browser/crate/Cargo.toml --locked --no-default-features --lib -- {{ test_lints }}
+    cargo clippy --manifest-path browser/crate/Cargo.toml --locked --lib --bins -- {{ test_lints }}
+    cargo clippy --manifest-path browser/crate/Cargo.toml --locked --no-default-features --lib -- {{ test_lints }}
     cargo test --manifest-path browser/crate/Cargo.toml --locked --tests --no-fail-fast
     python3 browser/build/build-engine.py --check
 
@@ -252,7 +252,7 @@ stream-check: stream-check-steps
 stream-check-steps:
     @python3 scripts/worktree.py seed-target stream
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path stream/Cargo.toml --all -- --check; else cargo fmt --manifest-path stream/Cargo.toml --all; fi
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path stream/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
+    cargo clippy --manifest-path stream/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
     cargo test --manifest-path stream/Cargo.toml --locked --workspace --tests --no-fail-fast
 
 # Lint and test the screen crates: the host side of screen sharing and the "Kodosi Screen" helper.
@@ -263,7 +263,7 @@ screen-check: screen-check-steps
 screen-check-steps:
     @python3 scripts/worktree.py seed-target screen
     if [ -n "${CI:-}" ]; then cargo fmt --manifest-path screen/Cargo.toml --all -- --check; else cargo fmt --manifest-path screen/Cargo.toml --all; fi
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path screen/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
+    cargo clippy --manifest-path screen/Cargo.toml --locked --workspace --lib --bins -- {{ test_lints }}
     cargo test --manifest-path screen/Cargo.toml --locked --workspace --tests --no-fail-fast
 
 # Install the backend packages in locked mode.
@@ -338,11 +338,11 @@ mac-ghostty-test:
 
 # Lint and test the Mac app and check its icons and string catalogs.
 [group('mac')]
-mac-check: (turn-lane "apple" "--justfile clients/macos/justfile check")
+mac-check: (turn-lane "mac" "--justfile clients/macos/justfile check")
 
 # Build the Release Mac app, as a release does (commit changes first).
 [group('mac')]
-mac-release-build: (turn-lane "apple" "--justfile clients/macos/justfile release-build")
+mac-release-build: (turn-lane "mac" "--justfile clients/macos/justfile release-build")
 
 # Build the iPhone and iPad app for the iOS simulator.
 [group('ios')]
@@ -351,15 +351,15 @@ ios-build:
 
 # Lint and test the iPhone and iPad app, then check its icons and string catalogs.
 [group('ios')]
-ios-check: (turn-lane "apple" "--justfile clients/ios/justfile check")
+ios-check: (turn-lane "ios" "--justfile clients/ios/justfile check")
 
 # Lint and compile the iPhone and iPad app without booting a simulator (used when only clients/apple changed).
 [group('ios')]
-ios-build-check: (turn-lane "apple" "--justfile clients/ios/justfile build-check")
+ios-build-check: (turn-lane "ios" "--justfile clients/ios/justfile build-check")
 
 # Build the Release iPhone and iPad app for devices, as a release does.
 [group('ios')]
-ios-device-build: (turn-lane "apple" "--justfile clients/ios/justfile device-build")
+ios-device-build: (turn-lane "ios" "--justfile clients/ios/justfile device-build")
 
 # Install the Rust targets for iOS devices and the iOS simulator.
 [group('ios')]
@@ -370,7 +370,7 @@ ios-rust-targets-install:
 [group('ios')]
 ios-rust-lint:
     @python3 scripts/worktree.py seed-target runtime aarch64-apple-ios
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib --target aarch64-apple-ios -- -D warnings
+    cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib --target aarch64-apple-ios -- -D warnings
 
 # Install the Rust target for Android devices and cargo-ndk in .tools/rust.
 [group('android')]
