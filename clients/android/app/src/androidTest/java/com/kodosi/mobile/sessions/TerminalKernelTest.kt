@@ -7,7 +7,6 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,7 +60,7 @@ class TerminalKernelTest {
             val next = Any()
             assertSame(shown, kernel.claim(next))
             assertEquals(TerminalKernel.OK, kernel.write(direct("\u001b[2J\u001b[Hlater".encodeToByteArray()), 7))
-            assertNull(kernel.frame(reader))
+            assertSame(shown, kernel.frame(reader))
             val later = requireNotNull(kernel.frame(next))
             assertEquals("later", (0..4).joinToString("") { later.text(it, 0).orEmpty() })
         }

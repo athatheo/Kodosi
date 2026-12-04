@@ -170,9 +170,12 @@ her.
 Deine Notizen werden wie Projektinhalte gespeichert: Deine Geräte verschlüsseln und signieren sie,
 und das Backend bewahrt nur den Chiffretext auf. Es kann dennoch erkennen, für welche Wochen es
 Notizen gibt, wie viel jede Woche oder Seite enthält und wann sich das ändert, aber nicht, was darin
-steht. Wenn du dein Konto löschst, werden auch sie gelöscht. Legst du eine neue Identität an, löscht
-das Backend sie ebenfalls, und jedes Gerät, das du erneut genehmigst, bringt die Notizen zurück, die
-es behalten hat.
+steht. Jedes Gerät bewahrt außerdem eine Kopie deiner Notizen in seinem eigenen Speicher auf, und
+die Kopie bleibt dort, wenn du dich abmeldest. Wenn du dein Konto löschst, werden deine Notizen im
+Backend gelöscht, und jedes Gerät behält seine Kopie. Auf dem Gerät, auf dem du das Konto löschst,
+werden aus dieser Kopie Notizen ohne Konto, die zu dem Konto kommen, das sich dort als Nächstes
+anmeldet. Legst du eine neue Identität an, löscht das Backend sie ebenfalls, und jedes Gerät, das du
+erneut genehmigst, bringt die Notizen zurück, die es behalten hat.
 
 Deine Unterhaltung mit Dosi, die Anweisungen von Dosi und die Zeilen, die sich Dosi über dich merkt,
 werden genauso gespeichert: Das Backend bewahrt nur den Chiffretext auf, und nur deine genehmigten

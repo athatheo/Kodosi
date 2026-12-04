@@ -108,7 +108,7 @@ final class SessionController {
         presence.visible = true
         presence.active = active
         acted = true
-        store.comeBack(to: sessionId)
+        store.show(sessionId, on: surfaceId)
         store.focus.registerRevoker(surfaceId: surfaceId) { [weak self] in
             self?.focusRevoked()
         }
@@ -121,7 +121,7 @@ final class SessionController {
         gone = true
         presence.visible = false
         leave()
-        store.leave(sessionId)
+        store.leave(sessionId, from: surfaceId)
         store.focus.registerRevoker(surfaceId: surfaceId, revoker: nil)
     }
 
@@ -263,8 +263,11 @@ final class SessionController {
 
     private func follow(_ next: RuntimeSession) {
         leave()
-        store.release(sessionId)
+        store.forget(sessionId, from: surfaceId)
         sessionId = next.id
+        if presence.visible {
+            store.show(sessionId, on: surfaceId)
+        }
         listed = next
         openFailure = nil
         focusDeclined = false

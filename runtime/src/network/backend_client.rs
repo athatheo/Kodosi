@@ -260,6 +260,10 @@ impl BackendClient {
         self.inner.deleted.lock().ok()?.clone()
     }
 
+    pub(crate) fn needs_update(&self) -> bool {
+        self.inner.update_required.load(Ordering::Acquire)
+    }
+
     #[cfg(feature = "host")]
     pub(crate) fn owner(&self) -> tokio::sync::watch::Receiver<Option<String>> {
         self.inner.owner.subscribe()

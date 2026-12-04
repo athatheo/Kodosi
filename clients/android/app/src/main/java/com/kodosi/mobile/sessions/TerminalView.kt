@@ -158,7 +158,7 @@ class TerminalView(
                     busy = again
                     fresh
                 }
-                connection.kernel.clipboard()?.let { post { clipboard(it) } }
+                connection.kernel.clipboard(this)?.let { post { clipboard(it) } }
                 if (fresh) postInvalidateOnAnimation()
             }
         }
