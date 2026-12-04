@@ -12,16 +12,16 @@ final class SharingQuestions {
 
     private let approvals: SharingApprovals
     private let defaults: UserDefaults
-    private let dimmed: (Bool) -> Void
+    private let dimmed: (NSWindow?) -> Void
     private var shown: Shown? {
-        didSet { dimmed(shown?.window != nil) }
+        didSet { dimmed(shown?.window) }
     }
 
     private weak var leaving: NSWindow?
     private var attention: (approvalId: String, request: Int)?
     private var watching: [Task<Void, Never>] = []
 
-    init(approvals: SharingApprovals, defaults: UserDefaults, dimmed: @escaping (Bool) -> Void) {
+    init(approvals: SharingApprovals, defaults: UserDefaults, dimmed: @escaping (NSWindow?) -> Void) {
         self.approvals = approvals
         self.defaults = defaults
         self.dimmed = dimmed

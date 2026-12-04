@@ -151,8 +151,6 @@ public struct SessionCaption: View {
             }
         }
         .lineLimit(1)
-        .animation(theme.motion.soft, value: session.activity)
-        .animation(theme.motion.snappy, value: session.progress)
     }
 }
 

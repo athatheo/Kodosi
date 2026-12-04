@@ -2,6 +2,7 @@
     import AppKit
     import GhosttyTerminal
     import SwiftUI
+    import Synchronization
 
     @MainActor
     public struct TerminalRendererView: View {
@@ -360,6 +361,7 @@
         let onShareShortcut: () -> Void
 
         func makeNSView(context _: Context) -> TerminalRendererHostedView {
+            ScreenReader.follow()
             let view = TerminalRendererHostedView(frame: .zero)
             view.delegateProxy.beginViewUpdate()
             configure(view)
@@ -440,7 +442,9 @@
                     view?.refreshAccessibilityViewport() == true
                 }
             }
-            view.refreshAccessibilityViewport()
+            if TerminalAccessibilityUpdateRelay.screenReaderRuns.load(ordering: .relaxed) {
+                view.refreshAccessibilityViewport()
+            }
             view.registeredFocusRevoker = registerFocusRevoker
             registerFocusRevoker { [weak view] in
                 view?.revokeNativeFocus()
@@ -491,6 +495,19 @@
                 } else if window.firstResponder === view {
                     window.makeFirstResponder(nil)
                 }
+            }
+        }
+    }
+
+    /// VoiceOver is the one reader that waits for a change of the text; the others ask for it.
+    @MainActor
+    enum ScreenReader {
+        private static var watch: NSKeyValueObservation?
+
+        static func follow() {
+            guard watch == nil else { return }
+            watch = NSWorkspace.shared.observe(\.isVoiceOverEnabled, options: [.initial, .new]) { workspace, _ in
+                TerminalAccessibilityUpdateRelay.screenReaderRuns.store(workspace.isVoiceOverEnabled, ordering: .relaxed)
             }
         }
     }

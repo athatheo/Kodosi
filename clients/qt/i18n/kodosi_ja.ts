@@ -1416,6 +1416,10 @@
         <source>Nothing matches.</source>
         <translation>一致するものがありません。</translation>
     </message>
+    <message>
+        <source>My notes</source>
+        <translation>マイノート</translation>
+    </message>
 </context>
 <context>
     <name>ContextMeter</name>
@@ -2748,6 +2752,10 @@
         <translation>次のプロジェクトは全員に対して閉じられます：%1。</translation>
     </message>
     <message>
+        <source>Your notes stay on this device.</source>
+        <translation>ノートはこのデバイスに残ります。</translation>
+    </message>
+    <message>
         <source>The sessions on this computer keep running. You cannot undo this.</source>
         <translation>このコンピュータのセッションは実行を続けます。この操作は元に戻せません。</translation>
     </message>
@@ -3131,10 +3139,14 @@
     </message>
 </context>
 <context>
-    <name>NotesSheet</name>
+    <name>NotesWindow</name>
     <message>
         <source>My notes</source>
         <translation>マイノート</translation>
+    </message>
+    <message>
+        <source>Keep on top</source>
+        <translation>常に手前に表示</translation>
     </message>
 </context>
 <context>
@@ -5536,6 +5548,10 @@
         <source>Quit Kodosi</source>
         <translation>Kodosi を終了</translation>
     </message>
+    <message>
+        <source>My notes</source>
+        <translation>マイノート</translation>
+    </message>
 </context>
 <context>
     <name>kodosi::DevicesModel</name>
@@ -5836,13 +5852,6 @@
     <message>
         <source>A message takes up to %1 files, %2 MB in all.</source>
         <translation>1 つのメッセージに添付できるファイルは %1 個、合計 %2 MB までです。</translation>
-    </message>
-</context>
-<context>
-    <name>kodosi::SessionNotifications</name>
-    <message>
-        <source>Session</source>
-        <translation>セッション</translation>
     </message>
 </context>
 <context>

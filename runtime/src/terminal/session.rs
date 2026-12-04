@@ -51,7 +51,6 @@ const PROMPT_QUIET: Duration = Duration::from_millis(300);
 const PROGRAM_STARTS: Duration = Duration::from_millis(200);
 const BUSY_UPKEEP: Duration = Duration::from_millis(20);
 const IDLE_UPKEEP: Duration = Duration::from_millis(250);
-const BUSY_AFTER_OUTPUT: Duration = Duration::from_secs(1);
 
 type Completion = Option<std::result::Result<(), Text>>;
 
@@ -1367,12 +1366,7 @@ impl LocalActor {
     }
 
     fn busy(&self) -> bool {
-        self.start.is_some()
-            || !self.queue.is_empty()
-            || self.subscribers.behind()
-            || self
-                .output_at
-                .is_some_and(|output| output.elapsed() < BUSY_AFTER_OUTPUT)
+        self.start.is_some() || !self.queue.is_empty() || self.subscribers.behind()
     }
 
     async fn maintain(&mut self) -> Option<Text> {

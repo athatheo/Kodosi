@@ -165,6 +165,7 @@ extension UITerminalView: UIGestureRecognizerDelegate, @preconcurrency UIEditMen
             y: translation.y * scale,
             mods: TerminalScrollModifiers(precision: true, momentum: momentum).rawValue
         )
+        reportCursorRow()
     }
 
     func startMomentumScrolling(velocity: CGPoint) {

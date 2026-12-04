@@ -1,14 +1,13 @@
 #pragma once
+#include "presentation/WindowPlace.hpp"
 #include <QObject>
 #include <QPointer>
-#include <QRect>
 #include <QSettings>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QSize>
 #include <QStringList>
-#include <QTimer>
 #include <QVariantMap>
 #include <memory>
 #include <optional>
@@ -42,6 +41,7 @@ class DesktopStateModel final : public QObject {
     Q_PROPERTY(QString launcherPrompt READ launcherPrompt WRITE setLauncherPrompt NOTIFY launcherDraftChanged FINAL)
     Q_PROPERTY(QString launcherFolder READ launcherFolder WRITE setLauncherFolder NOTIFY launcherDraftChanged FINAL)
     Q_PROPERTY(QVariantMap launcherRemoteFolders READ launcherRemoteFolders NOTIFY launcherDraftChanged FINAL)
+    Q_PROPERTY(bool notesOnTop READ notesOnTop WRITE setNotesOnTop NOTIFY notesOnTopChanged FINAL)
 public:
     enum ActiveView { Sessions, Projects, People, Settings };
     Q_ENUM(ActiveView)
@@ -88,6 +88,9 @@ public:
     void attachSessionCatalog(SessionCatalogModel* sessions);
     void attachCanvas(CanvasModel* canvas);
     void attachWindow(QWindow* window, std::optional<QSize> sizeOverride = std::nullopt);
+    void attachNotesWindow(QWindow* window);
+    bool notesOnTop() const { return m_notesOnTop; }
+    void setNotesOnTop(bool value);
     Q_INVOKABLE void bringToFront(const QString& activationToken = {});
     void askForAttention();
     void answerShowRequest();
@@ -144,19 +147,20 @@ signals:
     void launcherDraftChanged();
     void restored(const QStringList& sessionIds);
     void madeRoom(const QString& sessionId);
+    void notesOnTopChanged();
 
 protected:
     bool eventFilter(QObject*, QEvent*) override;
 
 private:
     std::unique_ptr<QSettings> m_settings;
+    WindowPlace m_place;
+    WindowPlace m_notesPlace;
     QPointer<SessionCatalogModel> m_sessions;
     QPointer<CanvasModel> m_canvasModel;
     QPointer<QWindow> m_window;
-    QTimer m_windowSave;
-    QRect m_windowGeometry;
-    bool m_windowMaximized = false;
-    bool m_windowUnsaved = false;
+    QPointer<QWindow> m_notesWindow;
+    bool m_notesOnTop = false;
     QHash<QObject*, QMetaObject::Connection> m_modals;
     QJsonObject m_stage;
     QJsonObject m_saved;
@@ -193,6 +197,5 @@ private:
     void save(const QJsonObject& saved);
     void reconcile();
     void reportFullStage();
-    void saveWindow();
 };
 }

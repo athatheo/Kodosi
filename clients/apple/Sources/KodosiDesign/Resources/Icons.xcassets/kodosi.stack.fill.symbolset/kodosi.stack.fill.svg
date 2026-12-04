@@ -10,11 +10,21 @@
   <line id="Capline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
   <line id="Baseline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
   <line id="Capline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+  <line id="left-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1550.03" x2="1550.03" y1="600.79" y2="720.12"/>
+  <line id="right-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1649.97" x2="1649.97" y1="600.79" y2="720.12"/>
   <line id="left-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1536.75" x2="1536.75" y1="1030.79" y2="1150.12"/>
   <line id="right-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1663.25" x2="1663.25" y1="1030.79" y2="1150.12"/>
+  <line id="left-margin-Regular-L" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1536.75" x2="1536.75" y1="1460.79" y2="1580.12"/>
+  <line id="right-margin-Regular-L" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1663.25" x2="1663.25" y1="1460.79" y2="1580.12"/>
  </g>
  <g id="Symbols">
+  <g id="Regular-S" transform="matrix(1 0 0 1 1550.03 696)">
+   <path d="M32.5 -45.66C16.63 -45.66 8.69 -37.72 8.69 -21.85L8.69 -17.33C8.69 -1.45 16.63 6.48 32.5 6.48L67.43 6.48C83.31 6.48 91.25 -1.45 91.25 -17.33L91.25 -21.85C91.25 -37.72 83.31 -45.66 67.43 -45.66ZM23.46 -60.87L23.46 -52.18L76.47 -52.18L76.47 -60.87ZM33.89 -76.07L33.89 -67.38L66.04 -67.38L66.04 -76.07Z"/>
+  </g>
   <g id="Regular-M" transform="matrix(1 0 0 1 1536.75 1126)">
+   <path d="M41.14 -48.43C21.05 -48.43 11 -38.38 11 -18.29L11 -12.57C11 7.52 21.05 17.57 41.14 17.57L85.36 17.57C105.45 17.57 115.5 7.52 115.5 -12.57L115.5 -18.29C115.5 -38.38 105.45 -48.43 85.36 -48.43ZM29.7 -67.68L29.7 -56.68L96.8 -56.68L96.8 -67.68ZM42.9 -86.93L42.9 -75.93L83.6 -75.93L83.6 -86.93Z"/>
+  </g>
+  <g id="Regular-L" transform="matrix(1 0 0 1 1536.75 1556)">
    <path d="M41.14 -48.43C21.05 -48.43 11 -38.38 11 -18.29L11 -12.57C11 7.52 21.05 17.57 41.14 17.57L85.36 17.57C105.45 17.57 115.5 7.52 115.5 -12.57L115.5 -18.29C115.5 -38.38 105.45 -48.43 85.36 -48.43ZM29.7 -67.68L29.7 -56.68L96.8 -56.68L96.8 -67.68ZM42.9 -86.93L42.9 -75.93L83.6 -75.93L83.6 -86.93Z"/>
   </g>
  </g>

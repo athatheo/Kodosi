@@ -15,7 +15,6 @@ public struct TerminalDebugCategory: OptionSet, Sendable {
     public static let output = Self(rawValue: 1 << 3)
     public static let ime = Self(rawValue: 1 << 4)
     public static let actions = Self(rawValue: 1 << 5)
-    public static let render = Self(rawValue: 1 << 6)
 
     public static let standard: Self = [
         .lifecycle,
@@ -158,8 +157,6 @@ public enum TerminalDebugLog {
             "ime"
         case .actions:
             "actions"
-        case .render:
-            "render"
         default:
             "debug"
         }

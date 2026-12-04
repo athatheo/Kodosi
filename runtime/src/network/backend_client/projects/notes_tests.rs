@@ -376,8 +376,8 @@ async fn the_notes_project_is_made_once_and_no_app_lists_it() {
     let (_first_root, first) = server.device().await;
     let (_second_root, second) = server.device().await;
 
-    let made = first.notes_read(None).await.unwrap();
-    let found = second.notes_read(None).await.unwrap();
+    let made = first.notes_read(server.user(), None).await.unwrap();
+    let found = second.notes_read(server.user(), None).await.unwrap();
     assert_eq!(found.project, made.project);
     assert_eq!(
         server.kept.state().made,
@@ -432,19 +432,44 @@ async fn the_notes_project_is_made_once_and_no_app_lists_it() {
 async fn a_write_is_full_only_when_the_server_says_that_the_notes_have_no_room() {
     let server = NotesServer::start().await;
     let (_root, device) = server.device().await;
-    let project = device.notes_read(None).await.unwrap().project;
+    let me = server.user();
+    let project = device.notes_read(me, None).await.unwrap().project;
 
     server.unapprove(true);
     assert!(matches!(
-        device.notes_write(project, "pages", 0, b"[]").await,
+        device.notes_write(me, project, "pages", 0, b"[]").await,
         Err(Error::Backend { status: 403, .. })
     ));
     server.unapprove(false);
     server.fill(true);
     assert!(matches!(
-        device.notes_write(project, "pages", 0, b"[]").await,
+        device.notes_write(me, project, "pages", 0, b"[]").await,
         Ok(NoteWrite::Full)
     ));
+}
+
+#[tokio::test]
+async fn the_notebook_of_one_account_never_syncs_with_another_that_signed_in_since() {
+    let server = NotesServer::start().await;
+    let (_root, device) = server.device().await;
+    let project = device
+        .notes_read(server.user(), None)
+        .await
+        .unwrap()
+        .project;
+
+    let earlier = Uuid::now_v7();
+    assert!(matches!(
+        device.notes_read(earlier, None).await,
+        Err(Error::Stale)
+    ));
+    assert!(matches!(
+        device
+            .notes_write(earlier, project, "pages", 0, b"[]")
+            .await,
+        Err(Error::Stale)
+    ));
+    assert_eq!(server.versions(), Vec::<u64>::new());
 }
 
 #[test]

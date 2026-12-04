@@ -106,6 +106,8 @@ qt_add_library(kodosi-application STATIC
     presentation/DesktopSettings.hpp
     presentation/DesktopStateModel.cpp
     presentation/DesktopStateModel.hpp
+    presentation/WindowPlace.cpp
+    presentation/WindowPlace.hpp
     presentation/SessionCatalogModel.cpp
     presentation/SessionCatalogModel.hpp
     presentation/ShortcutsModel.cpp
@@ -454,7 +456,7 @@ qt_add_qml_module(kodosi-ui
         qml/Shell/KeepRunningQuestion.qml
         qml/Shell/MachinesSheet.qml
         qml/Shell/NotesPage.qml
-        qml/Shell/NotesSheet.qml
+        qml/Shell/NotesWindow.qml
         qml/Shell/QuitDialog.qml
         qml/Shell/SharingApprovalDialog.qml
         qml/Shell/Sidebar.qml

@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     let dependencies: AppDependencies
     private lazy var sharingQuestions = SharingQuestions(
         approvals: dependencies.approvals, defaults: storageBootstrap.defaults,
-    ) { [dependencies] shown in dependencies.workbench.questionShown = shown }
+    ) { [dependencies] window in dependencies.question = AppWindow(window) }
 
     override init() {
         TerminalFonts.load()
@@ -47,6 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         SystemPresenceSignals.observe(dependencies.presence)
         sharingQuestions.start()
         dependencies.watchAppearance()
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(keyWindowChanged), name: name, object: nil)
+        }
         dependencies.start()
         if !storageBootstrap.isIsolated {
             if dependencies.updater.configured {
@@ -87,18 +90,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     }
 
+    @objc private func keyWindowChanged(_ change: Notification) {
+        let window = AppWindow(change.object as? NSWindow)
+        if change.name == NSWindow.didBecomeKeyNotification {
+            dependencies.notesFront = window == .notes
+        } else if window == .notes {
+            dependencies.notesFront = false
+        }
+    }
+
     private func configureMainWindow() {
-        guard let window = NSApplication.shared.windows.first(where: { $0.isKeyWindow || $0.isMainWindow })
-            ?? NSApplication.shared.windows.first else { return }
+        guard let window = AppWindow.main.window else { return }
         window.backgroundColor = NSColor(red: 0.04, green: 0.035, blue: 0.025, alpha: 1)
-        window.minSize = Self.minimumWindowSize
         window.isOpaque = true
     }
 
     private func ensureWindowOnAvailableScreen() {
-        guard let mainScreen = NSScreen.main,
-              let window = NSApplication.shared.windows.first(where: { $0.isVisible })
-              ?? NSApplication.shared.windows.first else { return }
+        guard let mainScreen = NSScreen.main, let window = AppWindow.main.window else { return }
         let corrected = Self.correctedWindowFrame(
             window.frame,
             visibleFrames: NSScreen.screens.map(\.visibleFrame),
@@ -193,9 +201,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     }
 
-    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag {
-            MainWindowLocator.mainWindow()?.makeKeyAndOrderFront(nil)
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
+        if AppWindow.main.window?.isVisible != true {
+            dependencies.showWindow()
         }
         return true
     }

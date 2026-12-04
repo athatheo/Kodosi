@@ -116,13 +116,19 @@ terminaux sombres** dans **Réglages › Terminal**.
 
 ### Mes notes
 
-Une fois connecté, appuyez sur ⌘P ou choisissez **Mes notes** dans le menu à côté de votre compte
-pour ouvrir votre propre carnet par-dessus la fenêtre. Sur un téléphone, il a sa propre icône dans
-la barre ; dans **Réglages › À côté de Sessions**, vous choisissez les emplacements qui y ont une
-icône, et leur ordre. Sur un iPad ou une tablette Android, c'est la première ligne des **Réglages**.
-Vos notes n'appartiennent qu'à vous : elles sont chiffrées de bout en bout, restent synchronisées
-sur vos appareils, et aucune des personnes avec qui vous partagez une session ou un projet ne peut
-les voir.
+Appuyez sur ⌘P ou choisissez **Mes notes** dans le menu à côté de votre compte
+pour ouvrir votre propre carnet dans sa propre fenêtre. Il reste ouvert à côté de vos sessions
+jusqu'à ce que vous le fermiez, et sur un Mac ou un ordinateur Windows, la punaise en haut de la
+fenêtre le garde au-dessus de vos autres fenêtres. Sur un téléphone, il a sa propre icône dans la
+barre ; dans **Réglages › À côté de Sessions**, vous choisissez les emplacements qui y ont une
+icône, et leur ordre. Sur un iPad ou une tablette Android, c'est l'un des onglets. Vos notes
+n'appartiennent qu'à vous : elles sont chiffrées de bout en bout, restent synchronisées sur vos
+appareils, et aucune des personnes avec qui vous partagez une session ou un projet ne peut les
+voir.
+
+Un ordinateur a son carnet avant que vous vous connectiez, et ce que vous y écrivez rejoint votre
+compte à la connexion. Vos notes s'ouvrent aussi sans connexion réseau et après la déconnexion :
+elles restent sur l'appareil et se synchronisent à nouveau dès que vous êtes connecté.
 
 - **Jours** contient une page par jour. Écrivez sur la première ligne à quoi sert la journée et vos
   tâches en dessous, et passez d'un jour à l'autre avec la rangée de la semaine, en bas. Les tâches
@@ -135,8 +141,9 @@ les voir.
   d'elle-même, et la corbeille à côté du nom d'une page la supprime.
 - Sur une page **Prompts**, écrivez un nom et le prompt en dessous, en laissant une ligne vide entre
   deux prompts. Cliquez sur le bouton de copie à côté d'un nom, ou appuyez sur ⌘C (Ctrl+C) sans rien
-  sélectionner, pour copier le prompt. Le carnet se referme pour que vous puissiez le coller
-  directement dans la session.
+  sélectionner, pour copier le prompt. Sur un ordinateur, le carnet reste ouvert ; sur un téléphone
+  ou une tablette, il laisse la place à Sessions, pour que vous puissiez coller le prompt
+  directement dans une session.
 - Sur iPad et sur les tablettes Android, écrivez au stylet dans la partie vide d'une page.
 
 ### Fermeture, sortie et autorisations macOS

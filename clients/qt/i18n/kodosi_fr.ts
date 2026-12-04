@@ -1435,6 +1435,10 @@
         <source>Nothing matches.</source>
         <translation>Aucun résultat.</translation>
     </message>
+    <message>
+        <source>My notes</source>
+        <translation>Mes notes</translation>
+    </message>
 </context>
 <context>
     <name>ContextMeter</name>
@@ -2767,6 +2771,10 @@
         <translation>Ces projets se ferment pour tous leurs membres&#xa0;: %1.</translation>
     </message>
     <message>
+        <source>Your notes stay on this device.</source>
+        <translation>Vos notes restent sur cet appareil.</translation>
+    </message>
+    <message>
         <source>The sessions on this computer keep running. You cannot undo this.</source>
         <translation>Les sessions de cet ordinateur continuent de fonctionner. Cette action est irréversible.</translation>
     </message>
@@ -3151,10 +3159,14 @@
     </message>
 </context>
 <context>
-    <name>NotesSheet</name>
+    <name>NotesWindow</name>
     <message>
         <source>My notes</source>
         <translation>Mes notes</translation>
+    </message>
+    <message>
+        <source>Keep on top</source>
+        <translation>Garder au premier plan</translation>
     </message>
 </context>
 <context>
@@ -5573,6 +5585,10 @@
         <source>Quit Kodosi</source>
         <translation>Quitter Kodosi</translation>
     </message>
+    <message>
+        <source>My notes</source>
+        <translation>Mes notes</translation>
+    </message>
 </context>
 <context>
     <name>kodosi::DevicesModel</name>
@@ -5874,13 +5890,6 @@
     <message>
         <source>A message takes up to %1 files, %2 MB in all.</source>
         <translation>Un message accepte jusqu’à %1 fichiers, %2 Mo au total.</translation>
-    </message>
-</context>
-<context>
-    <name>kodosi::SessionNotifications</name>
-    <message>
-        <source>Session</source>
-        <translation>Session</translation>
     </message>
 </context>
 <context>

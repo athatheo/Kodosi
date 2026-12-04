@@ -401,7 +401,8 @@ ColumnLayout {
                 .concat(root.ownedProjects.length > 0
                     ? [qsTr("These projects close for everyone in them: %1.").arg(root.ownedProjects.join(", "))]
                     : [])
-                .concat([qsTr("The sessions on this computer keep running. You cannot undo this.")])
+                .concat([qsTr("Your notes stay on this device."),
+                    qsTr("The sessions on this computer keep running. You cannot undo this.")])
                 .join("\n\n")
             width: 380
             wrapMode: Text.WordWrap

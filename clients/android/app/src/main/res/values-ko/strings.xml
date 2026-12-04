@@ -291,7 +291,7 @@
     <string name="support">지원</string>
     <string name="delete_account">내 계정 삭제…</string>
     <string name="delete_account_title">Kodosi 계정을 삭제할까요?</string>
-    <string name="delete_account_message">Kodosi에서 내 기기, 친구, 공유 항목을 삭제합니다. 내가 소유한 프로젝트는 모든 멤버에게 닫힙니다. 다른 프로젝트에 작성한 내용은 남습니다. 컴퓨터의 세션은 계속 실행됩니다. 이 작업은 취소할 수 없습니다.</string>
+    <string name="delete_account_message">Kodosi에서 내 기기, 친구, 공유 항목을 삭제합니다. 내가 소유한 프로젝트는 모든 멤버에게 닫힙니다. 다른 프로젝트에 작성한 내용은 남습니다. 컴퓨터의 세션은 계속 실행됩니다. 노트는 이 기기에 남습니다. 이 작업은 취소할 수 없습니다.</string>
     <string name="confirm_account_deletion">계정 페이지에서 삭제를 확인하세요.</string>
     <string name="open_page">페이지 열기</string>
     <string name="computer">컴퓨터</string>

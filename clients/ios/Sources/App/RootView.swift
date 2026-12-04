@@ -12,6 +12,8 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.onScreen) private var onScreen
     @Environment(\.openURL) private var openURL
+    @Environment(\.wideLayout) private var wide
+    @AppStorage(BarLayout.storageKey) private var layout = BarLayout()
 
     private var screen: Screen {
         switch model.phase {
@@ -28,6 +30,10 @@ struct RootView: View {
                 .launching
             }
         }
+    }
+
+    private var notesInSheet: Bool {
+        screen != .main || (!wide && !layout.keyed.contains(.notes))
     }
 
     var body: some View {
@@ -49,6 +55,7 @@ struct RootView: View {
             }
         }
         .animation(theme.motion.fade, value: screen)
+        .myNotes(sheet: notesInSheet)
         .overlay(alignment: .top) {
             if screen == .main || screen == .onboarding, model.updateRequired, !model.updateNoticeDismissed {
                 NoticePill(message: String(localized: "Update Kodosi to connect."), identifier: "notice.update",
@@ -62,7 +69,7 @@ struct RootView: View {
             }
         }
         .background {
-            LockWindow(covers: screen == .main && model.lock.covers(scenePhase), locked: model.lock.locked) {
+            LockWindow(covers: (screen == .main || model.notes.raised) && model.lock.covers(scenePhase), locked: model.lock.locked) {
                 LockCover().environment(model).kodosiTheme()
             }
         }
@@ -127,6 +134,7 @@ struct RestoringView: View {
                     .buttonStyle(.kodosi(.secondary, size: .small))
                     .accessibilityIdentifier("launch.restoring.retry")
             }
+            NotesKey()
         }
         .padding(32)
         .frame(maxWidth: 420)

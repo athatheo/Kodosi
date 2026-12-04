@@ -368,24 +368,48 @@ struct Cursor: Hashable {
     }
 }
 
+/// Core Animation runs the glow, so its long fall costs no SwiftUI update on each frame.
 private struct Wash<Value: Equatable>: ViewModifier {
     @Environment(\.theme) private var theme
     let trigger: Value
     let radius: CGFloat
+    @State private var washed: Date?
 
     func body(content: Content) -> some View {
-        content.background {
-            if !theme.motion.reduced {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(theme.colors.glowAmber)
-                    .phaseAnimator([0.0, 0.3, 0.0], trigger: trigger) { view, phase in
-                        view.opacity(phase)
-                    } animation: { phase in
-                        phase == 0.3 ? .easeOut(duration: 0.18) : .easeOut(duration: 2.4)
-                    }
-                    .allowsHitTesting(false)
+        content
+            .background {
+                if let washed, !theme.motion.reduced {
+                    LayerArt(setup: Glow(at: washed, color: theme.colors.glowAmber, radius: radius), draw: Glow.draw)
+                }
             }
-        }
+            .onChange(of: trigger) { washed = .now }
+    }
+}
+
+struct Glow: Hashable {
+    static let rise: TimeInterval = 0.18
+    static let fall: TimeInterval = 2.4
+
+    let at: Date
+    let color: Color
+    let radius: CGFloat
+
+    /// A redraw for a new size picks the glow up where it is instead of starting it again.
+    @MainActor
+    static func draw(_ glow: Glow, _ canvas: LayerCanvas) {
+        let elapsed = Date.now.timeIntervalSince(glow.at)
+        guard elapsed < rise + fall else { return }
+        let face = CALayer()
+        face.backgroundColor = canvas.color(glow.color)
+        face.opacity = 0
+        canvas.place(face, CGRect(origin: .zero, size: canvas.size), radius: glow.radius)
+        let flash = CAKeyframeAnimation(keyPath: "opacity")
+        flash.values = [0, 0.3, 0]
+        flash.keyTimes = [0, NSNumber(value: rise / (rise + fall)), 1]
+        flash.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeOut)]
+        flash.duration = rise + fall
+        flash.beginTime = face.convertTime(CACurrentMediaTime(), from: nil) - elapsed
+        face.add(flash, forKey: "wash")
     }
 }
 
@@ -473,9 +497,5 @@ public extension AnyTransition {
 
     static var pop: AnyTransition {
         .scale(scale: 0.9).combined(with: .opacity)
-    }
-
-    static var roll: AnyTransition {
-        .asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .move(edge: .top).combined(with: .opacity))
     }
 }

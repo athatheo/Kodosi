@@ -10,11 +10,21 @@
   <line id="Capline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
   <line id="Baseline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
   <line id="Capline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+  <line id="left-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1558.29" x2="1558.29" y1="600.79" y2="720.12"/>
+  <line id="right-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1641.71" x2="1641.71" y1="600.79" y2="720.12"/>
   <line id="left-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1547.2" x2="1547.2" y1="1030.79" y2="1150.12"/>
   <line id="right-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1652.8" x2="1652.8" y1="1030.79" y2="1150.12"/>
+  <line id="left-margin-Regular-L" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1547.2" x2="1547.2" y1="1460.79" y2="1580.12"/>
+  <line id="right-margin-Regular-L" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1652.8" x2="1652.8" y1="1460.79" y2="1580.12"/>
  </g>
  <g id="Symbols">
+  <g id="Regular-S" transform="matrix(1 0 0 1 1558.29 696)">
+   <path d="M36.48 -69.56L27.83 -70.42L26.05 -52.61L9.56 -52.61L9.56 -43.92L25.18 -43.92L23.44 -26.54L8.69 -26.54L8.69 -17.85L22.57 -17.85L20.88 -0.9L29.52 -0.03L31.31 -17.85L48.64 -17.85L46.95 -0.9L55.59 -0.03L57.38 -17.85L73.86 -17.85L73.86 -26.54L58.24 -26.54L59.98 -43.92L74.73 -43.92L74.73 -52.61L60.85 -52.61L62.55 -69.56L53.9 -70.42L52.12 -52.61L34.78 -52.61ZM33.91 -43.92L51.25 -43.92L49.51 -26.54L32.17 -26.54Z"/>
+  </g>
   <g id="Regular-M" transform="matrix(1 0 0 1 1547.2 1126)">
+   <path d="M46.17 -78.68L35.23 -79.78L32.97 -57.23L12.1 -57.23L12.1 -46.23L31.87 -46.23L29.67 -24.23L11 -24.23L11 -13.23L28.57 -13.23L26.43 8.22L37.37 9.32L39.63 -13.23L61.57 -13.23L59.43 8.22L70.37 9.32L72.63 -13.23L93.5 -13.23L93.5 -24.23L73.73 -24.23L75.93 -46.23L94.6 -46.23L94.6 -57.23L77.03 -57.23L79.17 -78.68L68.23 -79.78L65.97 -57.23L44.03 -57.23ZM42.93 -46.23L64.87 -46.23L62.67 -24.23L40.73 -24.23Z"/>
+  </g>
+  <g id="Regular-L" transform="matrix(1 0 0 1 1547.2 1556)">
    <path d="M46.17 -78.68L35.23 -79.78L32.97 -57.23L12.1 -57.23L12.1 -46.23L31.87 -46.23L29.67 -24.23L11 -24.23L11 -13.23L28.57 -13.23L26.43 8.22L37.37 9.32L39.63 -13.23L61.57 -13.23L59.43 8.22L70.37 9.32L72.63 -13.23L93.5 -13.23L93.5 -24.23L73.73 -24.23L75.93 -46.23L94.6 -46.23L94.6 -57.23L77.03 -57.23L79.17 -78.68L68.23 -79.78L65.97 -57.23L44.03 -57.23ZM42.93 -46.23L64.87 -46.23L62.67 -24.23L40.73 -24.23Z"/>
   </g>
  </g>

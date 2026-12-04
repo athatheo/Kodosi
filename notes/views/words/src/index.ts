@@ -1,23 +1,24 @@
+import de from "./de.json";
+import el from "./el.json";
+import es from "./es.json";
+import fr from "./fr.json";
+import it from "./it.json";
+import ja from "./ja.json";
+import ko from "./ko.json";
+import zhHans from "./zh-Hans.json";
+
 type Table = Readonly<Record<string, string>>;
 
-const TABLES: Readonly<Record<string, () => Promise<{ default: Table }>>> = {
-  de: () => import("./de.json"),
-  el: () => import("./el.json"),
-  es: () => import("./es.json"),
-  fr: () => import("./fr.json"),
-  it: () => import("./it.json"),
-  ja: () => import("./ja.json"),
-  ko: () => import("./ko.json"),
-  "zh-Hans": () => import("./zh-Hans.json"),
-};
+/** Every language is in the bundle, so that the page starts without waiting for its words. */
+const TABLES: Readonly<Record<string, Table>> = { de, el, es, fr, it, ja, ko, "zh-Hans": zhHans };
 
 let shown = "en";
 let table: Table = {};
 
-export async function useLanguage(language: string | undefined): Promise<void> {
-  const load = language ? TABLES[language] : undefined;
-  table = load ? (await load()).default : {};
-  shown = load && language ? language : "en";
+export function useLanguage(language: string | undefined): void {
+  const found = language ? TABLES[language] : undefined;
+  table = found ?? {};
+  shown = found && language ? language : "en";
 }
 
 export function language(): string {

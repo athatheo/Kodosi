@@ -83,6 +83,13 @@ impl Store {
         kept?;
         sync_folder(&self.folder)
     }
+
+    pub(crate) fn forget(&self, name: &str) -> io::Result<()> {
+        fs::remove_file(
+            self.folder
+                .join(format!("{}.json", name.replacen(':', "-", 1))),
+        )
+    }
 }
 
 const FRESH: &str = "new";

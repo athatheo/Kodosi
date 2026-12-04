@@ -101,13 +101,12 @@ struct SidebarView: View {
         }
         .frame(height: 30)
         .padding(.leading, deps.workbench.dosiOpen ? 10 : 14).padding(.trailing, 8).padding(.top, 4)
-        .arrive(delay: 0.15, rise: 0)
     }
 
     private static func back(_ theme: AppTheme) -> AnyTransition {
         guard !theme.motion.reduced else { return .identity }
         return .asymmetric(
-            insertion: AnyTransition.pop.animation(theme.motion.snappy?.delay(0.12)),
+            insertion: AnyTransition.pop.animation(theme.motion.snappy),
             removal: AnyTransition.pop.animation(theme.motion.fade),
         )
     }
@@ -128,11 +127,10 @@ struct SidebarView: View {
             }
             .scrollIndicators(.never)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(FoldFrames.space)) } action: { frames.views[.row] = $0 }
-            .arrive(delay: 0.22, rise: 0)
             if deps.workbench.dosiOn {
                 SidebarDosiRow().padding(.horizontal, 8).padding(.top, 6)
             }
-            footer.arrive(delay: 0.28, rise: 0)
+            footer
         }
     }
 

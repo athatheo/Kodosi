@@ -9618,6 +9618,10 @@
           "frame": {
             "type": "string"
           },
+          "notebook": {
+            "format": "u64",
+            "type": "integer"
+          },
           "requestId": {
             "type": "string"
           },
@@ -9630,6 +9634,7 @@
           "accountEpoch",
           "type",
           "requestId",
+          "notebook",
           "frame"
         ],
         "type": "object"
@@ -17786,6 +17791,45 @@
         "type": "object"
       },
       {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notebook": {
+            "anyOf": [
+              {
+                "format": "u64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "notes.state"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type"
+        ],
+        "type": "object"
+      },
+      {
         "oneOf": [
           {
             "additionalProperties": false,
@@ -23550,7 +23594,7 @@
     ]
   },
   "ffiAbiVersion": 15,
-  "protocolVersion": 135,
+  "protocolVersion": 136,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

@@ -371,6 +371,37 @@ struct InMemoryTerminalSessionOutputQueueTests {
         ])
     }
 
+    @Test @MainActor
+    func `the view that shows a session hears once per turn of the main thread that its screen changed`() async {
+        let session = makeSession { _, _ in }
+        let changes = LockedValues<Int>()
+        let mainQueueTurn = {
+            await withCheckedContinuation { turned in
+                DispatchQueue.main.async { turned.resume() }
+            }
+        }
+        session.setSurface(testSurface(6), onScreenChange: { changes.append(1) })
+
+        session.receive("one")
+        #expect(session.applyHostResize(InMemoryTerminalViewport(columns: 80, rows: 24)))
+        session.receive("two")
+        session.waitForPendingOutput()
+        await mainQueueTurn()
+        #expect(changes.values.count == 1)
+
+        session.receive("three")
+        session.waitForPendingOutput()
+        await mainQueueTurn()
+        #expect(changes.values.count == 2)
+
+        session.clearSurface(ifMatches: testSurface(6))
+        session.setSurface(testSurface(7))
+        session.receive("four")
+        session.waitForPendingOutput()
+        await mainQueueTurn()
+        #expect(changes.values.count == 2)
+    }
+
     @Test
     func `blocked session does not block another session`() {
         let firstWriteStarted = DispatchSemaphore(value: 0)

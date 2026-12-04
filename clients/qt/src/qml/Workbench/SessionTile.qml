@@ -127,8 +127,6 @@ Item {
         refreshSession();
         componentReady = true;
         bindTerminal();
-        if (Models.SessionActions.takeCreated(sessionId) && !KodosiTheme.reduceMotion)
-            birth.start();
     }
     Component.onDestruction: {
         if (shownId !== "")
@@ -983,21 +981,6 @@ Item {
             if (Models.DesktopState.stagedSessionIds.indexOf(id) < 0)
                 Models.SessionActions.activate(id)
             Models.DesktopState.moveStaged(id, root.sessionId)
-        }
-    }
-    Rectangle {
-        id: veil
-        anchors.fill: parent
-        radius: KodosiTheme.radiusTile
-        color: root.look.accent
-        opacity: 0
-        visible: opacity > 0
-        transformOrigin: Item.TopLeft
-
-        ParallelAnimation {
-            id: birth
-            NumberAnimation { target: veil; property: "scale"; from: 0.04; to: 1; duration: KodosiTheme.motionHover; easing.type: Easing.BezierSpline; easing.bezierCurve: KodosiTheme.outCurve }
-            NumberAnimation { target: veil; property: "opacity"; from: 0.6; to: 0; duration: KodosiTheme.motionHover; easing.type: Easing.BezierSpline; easing.bezierCurve: KodosiTheme.outCurve }
         }
     }
     Item {

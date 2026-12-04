@@ -134,6 +134,7 @@ public final class AccountStore {
         if !owned.isEmpty {
             parts.append(String(localized: "These projects close for everyone in them: \(owned.formatted(.list(type: .and))).", bundle: .module))
         }
+        parts.append(String(localized: "Your notes stay on this device.", bundle: .module))
         parts.append(terminals)
         return parts.joined(separator: "\n\n")
     }

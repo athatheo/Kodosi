@@ -415,7 +415,8 @@ void RuntimeBridge::deliverEvent(const QByteArray& payload)
         return;
     }
     const auto user = object.value(QStringLiteral("accountUserId")).toString();
-    {
+    // The notebook is of this computer, so its events come whatever the sign-in does.
+    if (!type.startsWith(QStringLiteral("notes."))) {
         std::lock_guard lock(m_accountMutex);
         if (*epoch < m_accountEpoch)
             return;

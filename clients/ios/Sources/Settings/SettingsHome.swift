@@ -16,9 +16,7 @@ struct SettingsHome: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 AccountHeader()
-                if wide {
-                    NotesSection()
-                } else if bar.endsWithSettings {
+                if !wide, bar.endsWithSettings {
                     RestPlaces()
                 }
                 FriendsSection()

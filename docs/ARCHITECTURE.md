@@ -162,6 +162,12 @@ project that only that person belongs to, and a device that loses a race to writ
 tries again, so nothing that either device wrote is lost. The editor is a static page in a
 locked-down web view.
 
+The notebook belongs to the device, not to the sign-in. The runtime keeps one open whatever the
+sign-in does and gives the apps a name for it, which each page sends back with what it writes, so a
+page never writes into a notebook that opened after it. On one device each account has a notebook
+of its own, which syncs only while that account is approved there, and the notebook that no account
+owns merges into the first account that syncs there.
+
 ## Projects
 
 Devices encrypt and sign project messages, tasks, and repository links. The backend stores the

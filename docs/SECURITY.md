@@ -143,9 +143,12 @@ and wake settings travel only between your own devices, encrypted end to end.
 
 Your notes are stored the way project content is: your devices encrypt and sign them, and the
 backend keeps only ciphertext. It can still tell which weeks have notes, how much each week or page
-holds, and when that changes, but not what they say. Deleting your account deletes them too.
-Starting a fresh identity deletes them from the backend as well, and each device that you approve
-again brings back the notes it kept.
+holds, and when that changes, but not what they say. Each device also keeps a copy of your notes in
+its own storage, and the copy stays there after you sign out. Deleting your account deletes your
+notes from the backend, and each device keeps its copy. On the device where you delete the account,
+that copy becomes notes with no account, which join the account that signs in there next. Starting
+a fresh identity deletes them from the backend as well, and each device that you approve again
+brings back the notes it kept.
 
 Mobile push notifications travel through Apple's APNs or Google's FCM. Those providers see the IDs
 of sessions that are waiting, finished, or failed along with their agent type and state, never

@@ -6,7 +6,6 @@ import { Sheet } from "./sheet";
 type Theme = Readonly<Record<string, string>>;
 
 export interface Options {
-  frame: "desk" | "fill";
   theme?: Theme;
   language?: string;
   scale?: number;
@@ -21,6 +20,8 @@ export interface Hosted {
   deliver(frame: string): void;
   show(): void;
   hide(): void;
+  /** Messages from the notebook may have been lost, so the visible page asks for what it waits for again. */
+  reopen(): void;
   restyle(theme: Theme): void;
   rescale(scale: number): void;
   pen: {
@@ -43,38 +44,33 @@ function rescale(scale: number): void {
 }
 
 export function hosted(options: Options, post: (frame: string) => void): Hosted {
-  document.documentElement.dataset.frame = options.frame;
   restyle(options.theme ?? {});
   rescale(options.scale ?? 1);
-  const sheet = useLanguage(options.language)
-    .catch(console.error)
-    .then(() => {
-      document.documentElement.lang = language();
-      const { ink, drawn } = options;
-      const host = {
-        close: () => options.close?.(),
-        copy: async (text: string) =>
-          options.copy ? options.copy(text) : navigator.clipboard.writeText(text),
-        ink: ink && drawn ? { ink, drawn } : undefined,
-      };
-      const sheet = new Sheet(host, (message) => post(JSON.stringify(message)));
-      options.ready?.();
-      return sheet;
-    });
+  useLanguage(options.language);
+  document.documentElement.lang = language();
+  const { ink, drawn } = options;
+  const host = {
+    close: options.close,
+    copy: async (text: string) =>
+      options.copy ? options.copy(text) : navigator.clipboard.writeText(text),
+    ink: ink && drawn ? { ink, drawn } : undefined,
+  };
+  const sheet = new Sheet(host, (message) => post(JSON.stringify(message)));
+  options.ready?.();
   return {
-    deliver: (frame) => void sheet.then((page) => page.take(JSON.parse(frame) as ToView)),
-    show: () => void sheet.then((page) => page.show()),
-    hide: () => void sheet.then((page) => page.hide()),
+    deliver: (frame) => sheet.take(JSON.parse(frame) as ToView),
+    show: () => sheet.show(),
+    hide: () => sheet.hide(),
+    reopen: () => sheet.reopen(),
     restyle: (theme) => {
       restyle(theme);
-      void sheet.then((page) => page.pen?.update());
+      sheet.pen?.update();
     },
     rescale,
     pen: {
-      down: (x, y) => void sheet.then((page) => page.pen?.down(x, y)),
-      up: (stroke, points, straight) =>
-        void sheet.then((page) => page.pen?.up(stroke, points, straight)),
-      cancel: () => void sheet.then((page) => page.pen?.cancel()),
+      down: (x, y) => sheet.pen?.down(x, y),
+      up: (stroke, points, straight) => sheet.pen?.up(stroke, points, straight),
+      cancel: () => sheet.pen?.cancel(),
     },
   };
 }

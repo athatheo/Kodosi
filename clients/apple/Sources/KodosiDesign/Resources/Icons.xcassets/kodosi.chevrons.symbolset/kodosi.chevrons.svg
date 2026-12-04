@@ -10,11 +10,21 @@
   <line id="Capline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
   <line id="Baseline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
   <line id="Capline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+  <line id="left-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1570.42" x2="1570.42" y1="600.79" y2="720.12"/>
+  <line id="right-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1629.58" x2="1629.58" y1="600.79" y2="720.12"/>
   <line id="left-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1562.56" x2="1562.56" y1="1030.79" y2="1150.12"/>
   <line id="right-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1637.44" x2="1637.44" y1="1030.79" y2="1150.12"/>
+  <line id="left-margin-Regular-L" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1562.56" x2="1562.56" y1="1460.79" y2="1580.12"/>
+  <line id="right-margin-Regular-L" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1637.44" x2="1637.44" y1="1460.79" y2="1580.12"/>
  </g>
  <g id="Symbols">
+  <g id="Regular-S" transform="matrix(1 0 0 1 1570.42 696)">
+   <path d="M14.83 -27.44L8.69 -21.3L26.51 -3.48C28.56 -1.43 30.6 -1.43 32.65 -3.48L50.47 -21.3L44.33 -27.44L29.58 -12.7ZM8.69 -49.16L14.83 -43.02L29.58 -57.76L44.33 -43.02L50.47 -49.16L32.65 -66.98C31.63 -68 30.61 -68.52 29.58 -68.52C28.56 -68.52 27.53 -68 26.51 -66.98Z"/>
+  </g>
   <g id="Regular-M" transform="matrix(1 0 0 1 1562.56 1126)">
+   <path d="M18.78 -25.37L11 -17.6L33.56 4.96C36.15 7.55 38.74 7.55 41.33 4.96L63.89 -17.6L56.11 -25.37L37.44 -6.71ZM11 -52.86L18.78 -45.09L37.44 -63.75L56.11 -45.09L63.89 -52.86L41.33 -75.42C40.04 -76.72 38.74 -77.37 37.44 -77.37C36.15 -77.37 34.85 -76.72 33.56 -75.42Z"/>
+  </g>
+  <g id="Regular-L" transform="matrix(1 0 0 1 1562.56 1556)">
    <path d="M18.78 -25.37L11 -17.6L33.56 4.96C36.15 7.55 38.74 7.55 41.33 4.96L63.89 -17.6L56.11 -25.37L37.44 -6.71ZM11 -52.86L18.78 -45.09L37.44 -63.75L56.11 -45.09L63.89 -52.86L41.33 -75.42C40.04 -76.72 38.74 -77.37 37.44 -77.37C36.15 -77.37 34.85 -76.72 33.56 -75.42Z"/>
   </g>
  </g>

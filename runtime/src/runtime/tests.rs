@@ -551,7 +551,7 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
             .0,
             #[cfg(not(feature = "host"))]
             dosi: crate::dosi::Viewer::load(&config.data_root).0,
-            notes: crate::notes::Notebook::load(&config.data_root),
+            notes: crate::notes::Notebook::load(&config.data_root, true),
             #[cfg(feature = "host")]
             launcher,
             #[cfg(feature = "host")]
@@ -8777,20 +8777,30 @@ async fn next_notes_frame(events: &mut broadcast::Receiver<Event>) -> Value {
     }
 }
 
-fn notes_send(message: &Value) -> Command {
+fn notes_send(notebook: u64, message: &Value) -> Command {
     Command::NotesSend {
         request_id: Uuid::now_v7().to_string(),
+        notebook,
         frame: message.to_string(),
     }
 }
 
 #[tokio::test]
-async fn the_views_of_the_notes_get_the_notebook_of_the_account_that_is_signed_in() {
+async fn the_notebook_of_a_computer_is_open_whatever_the_sign_in_does_and_each_account_has_its_own()
+{
     let (mut runtime, _root) = registry_fixture();
+    let mut events = runtime.events.subscribe();
     let client = Uuid::now_v7();
-    let send = |runtime: &mut Runtime, message: &Value| {
-        let send = as_client(runtime, notes_send(message));
-        runtime.command(&send, client, CancellationToken::new(), Origin::App);
+    let send = |runtime: &mut Runtime, envelope: CommandEnvelope| {
+        runtime.command(&envelope, client, CancellationToken::new(), Origin::App);
+    };
+    let said = |runtime: &Runtime, message: &Value| {
+        as_client(runtime, notes_send(runtime.notes.state().unwrap(), message))
+    };
+    let mut named = move || loop {
+        if let crate::EventBody::NotesState { notebook } = events.try_recv().unwrap().event {
+            return notebook;
+        }
     };
     let sign_in = |runtime: &mut Runtime, user: Uuid| {
         runtime.network.assume_identity(crate::network::Identity {
@@ -8804,21 +8814,35 @@ async fn the_views_of_the_notes_get_the_notebook_of_the_account_that_is_signed_i
     let open = json!({"type": "open", "view": "view", "today": "2026-11-28"});
     let write = json!({"type": "edit", "view": "view", "leaf": "day:2026-11-28", "seq": 1, "base": 1,
         "text": "Finish the total"});
-    send(&mut runtime, &open);
-    assert!(runtime.notes.said().now_or_never().is_none());
+
+    runtime.notes_account();
+    assert_eq!(named(), runtime.notes.state());
+    let before_sign_in = said(&runtime, &open);
+    send(&mut runtime, before_sign_in.clone());
+    let book = &notes_frames(&mut runtime).await[0];
+    assert_eq!(
+        (&book["leaves"], &book["reach"]),
+        (&json!([]), &json!("here"))
+    );
+    let edit = said(&runtime, &write);
+    send(&mut runtime, edit);
+    assert_eq!(notes_frames(&mut runtime).await[0]["type"], "saved");
 
     let (ana, ben) = (Uuid::now_v7(), Uuid::now_v7());
     sign_in(&mut runtime, ana);
-    send(&mut runtime, &open);
-    assert_eq!(notes_frames(&mut runtime).await[0]["leaves"], json!([]));
-    send(&mut runtime, &write);
+    assert_eq!(named(), runtime.notes.state());
+    send(&mut runtime, before_sign_in);
+    assert!(
+        runtime.notes.said().now_or_never().is_none(),
+        "a page of the notebook that was open before writes in no other"
+    );
+    let mut from_before = said(&runtime, &open);
+    from_before.account_epoch -= 1;
+    send(&mut runtime, from_before);
     assert_eq!(
-        notes_frames(&mut runtime)
-            .await
-            .iter()
-            .map(|answer| answer["type"].as_str().unwrap())
-            .collect::<Vec<_>>(),
-        ["saved", "leaf"]
+        notes_frames(&mut runtime).await[0]["leaves"][0]["body"]["text"],
+        "Finish the total",
+        "the account got the notes of the computer, and a page saves while the sign-in changes"
     );
 
     runtime.network_event(BackendEvent {
@@ -8833,13 +8857,24 @@ async fn the_views_of_the_notes_get_the_notebook_of_the_account_that_is_signed_i
     );
 
     sign_in(&mut runtime, ben);
-    send(&mut runtime, &open);
+    assert_eq!(named(), runtime.notes.state());
+    let opened = said(&runtime, &open);
+    send(&mut runtime, opened);
     assert_eq!(notes_frames(&mut runtime).await[0]["leaves"], json!([]));
+
     sign_in(&mut runtime, ana);
-    send(&mut runtime, &open);
+    assert_eq!(named(), runtime.notes.state());
+    let of_ana = runtime.notes.state();
+    *runtime.network.inner.credentials.write().unwrap() = None;
+    runtime.synchronize_account().unwrap();
+    assert_eq!(runtime.notes.state(), of_ana);
+    let opened = said(&runtime, &open);
+    send(&mut runtime, opened);
+    let book = &notes_frames(&mut runtime).await[0];
     assert_eq!(
-        notes_frames(&mut runtime).await[0]["leaves"][0]["body"]["text"],
-        "Finish the total"
+        (&book["leaves"][0]["body"]["text"], &book["suggestions"]),
+        (&json!("Finish the total"), &json!([])),
+        "the notebook stays after sign-out, without the names of the account's projects"
     );
 }
 
@@ -8854,7 +8889,15 @@ async fn a_device_tells_its_views_what_another_device_wrote_in_the_notes() {
     let (requests, looping) = start_loop(runtime, changes).await;
     let (reply, snapshot) = oneshot::channel();
     requests.send(Request::Snapshot(reply)).await.unwrap();
-    let scope = snapshot.await.unwrap().unwrap().remove(0);
+    let mut snapshot = snapshot.await.unwrap().unwrap();
+    let notebook = snapshot
+        .iter()
+        .find_map(|event| match event.event {
+            crate::EventBody::NotesState { notebook } => notebook,
+            _ => None,
+        })
+        .expect("a new app hears which notebook is open");
+    let scope = snapshot.remove(0);
     let open = json!({"type": "open", "view": "view", "today": "2026-11-28"});
     let write = json!({"type": "edit", "view": "view", "leaf": "day:2026-11-28", "seq": 1, "base": 1,
         "text": "Finish the total"});
@@ -8864,7 +8907,7 @@ async fn a_device_tells_its_views_what_another_device_wrote_in_the_notes() {
                 account_user_id: scope.account_user_id,
                 account_epoch: scope.account_epoch,
                 computer: None,
-                command: notes_send(&open),
+                command: notes_send(notebook, &open),
             },
             consumer: Uuid::now_v7(),
             lifetime: CancellationToken::new(),
@@ -8881,11 +8924,14 @@ async fn a_device_tells_its_views_what_another_device_wrote_in_the_notes() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         let (other_root, other_network) = server.device().await;
-        let mut other =
-            crate::notes::Notebook::load(&kodosi_os::fs::canonicalize(other_root.path()).unwrap());
-        other.account(Some(server.user()), &other_network);
-        other.frame(&open.to_string());
-        other.frame(&write.to_string());
+        let mut other = crate::notes::Notebook::load(
+            &kodosi_os::fs::canonicalize(other_root.path()).unwrap(),
+            true,
+        );
+        other.follow(Some(server.user()), ::notes::Reach::Synced, &other_network);
+        let notebook = other.state().unwrap();
+        other.frame(notebook, &open.to_string());
+        other.frame(notebook, &write.to_string());
         other.hurry();
         while server.versions() != [1] {
             tokio::time::sleep(Duration::from_millis(10)).await;

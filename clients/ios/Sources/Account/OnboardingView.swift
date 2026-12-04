@@ -216,6 +216,7 @@ private struct WelcomeCard: View {
             }
             .appTextStyle(.caption)
             .foregroundStyle(theme.colors.inkFaint)
+            NotesKey()
         }
         .arrive(delay: 0.2)
     }

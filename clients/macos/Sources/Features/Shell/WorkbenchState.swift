@@ -39,7 +39,6 @@ final class WorkbenchState {
     @ObservationIgnored var tileRoom: CGSize?
     var closeRequest: String?
     var stageTakesKeys = true
-    var questionShown = false
     private(set) var canvasSessionId: String?
     var canvasWide = false
     var canvasWidth: CGFloat?

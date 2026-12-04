@@ -8,7 +8,7 @@ use std::{
 use crate::{
     body::{Body, OPEN, task},
     book::{self, PAGES, PageEntry, Unit},
-    contract::{LeafState, MOST_NAME_CHARS, MOST_PAGES, ToNotes, ToView},
+    contract::{LeafState, MOST_NAME_CHARS, MOST_PAGES, Reach, ToNotes, ToView},
     date, merge,
     store::{Replica, Store},
 };
@@ -35,6 +35,13 @@ pub struct Push {
     pub bytes: Vec<u8>,
 }
 
+#[derive(Debug, Default)]
+pub struct Answer {
+    pub frames: Vec<String>,
+    /// The notebook now has something that the other devices lack.
+    pub changed: bool,
+}
+
 #[derive(Debug)]
 pub struct Notes {
     store: Store,
@@ -48,6 +55,9 @@ pub struct Notes {
     pushed_last: String,
     refused: BTreeMap<String, Unit>,
     full: bool,
+    reach: Reach,
+    told: Option<(Reach, bool)>,
+    wrote: bool,
 }
 
 impl Notes {
@@ -66,18 +76,69 @@ impl Notes {
             pushed_last: String::new(),
             refused: BTreeMap::new(),
             full: false,
+            reach: Reach::default(),
+            told: None,
+            wrote: false,
         })
     }
 
-    pub fn frame(&mut self, frame: &str) -> io::Result<Vec<String>> {
+    /// Removes from `from` only what it merged, so that it can run again after a stop. Changes
+    /// nothing and returns `false` if the two do not fit into one notebook.
+    pub fn take_in(folder: &Path, from: &Path) -> io::Result<bool> {
+        let (store, mut units) = Store::open(folder)?;
+        let (theirs, taken) = Store::open(from)?;
+        let mut merged = Vec::new();
+        for (name, their) in taken {
+            let Some(blank) = Unit::blank(&name) else {
+                continue;
+            };
+            if std::mem::discriminant(&their.local) != std::mem::discriminant(&blank) {
+                continue;
+            }
+            let mut next = units.remove(&name).unwrap_or_else(|| Replica::new(blank));
+            let both = Unit::merged(
+                &Unit::shared(&their.local, &next.local),
+                &their.local,
+                &next.local,
+            );
+            let fits = match &both {
+                Unit::Pages { pages } => pages.len() <= MOST_PAGES,
+                unit => unit.encode().len() <= MOST_UNIT_BYTES,
+            };
+            if !fits {
+                return Ok(false);
+            }
+            if both == next.local {
+                merged.push((name, None));
+            } else {
+                if !next.dirty {
+                    next.base = (next.version > 0).then(|| next.local.clone());
+                }
+                next.local = both;
+                next.dirty = true;
+                merged.push((name, Some(next)));
+            }
+        }
+        for (name, next) in merged {
+            if let Some(next) = next {
+                store.keep(&name, &next)?;
+            }
+            theirs.forget(&name)?;
+        }
+        drop(std::fs::remove_dir(from));
+        Ok(true)
+    }
+
+    pub fn frame(&mut self, frame: &str) -> io::Result<Answer> {
         let Ok(message) = serde_json::from_str::<ToNotes>(frame) else {
-            return Ok(Vec::new());
+            return Ok(Answer::default());
         };
+        self.wrote = false;
         let mut out = Vec::new();
         match message {
             ToNotes::Open { view, today } => {
                 if !date::is_day(&today) {
-                    return Ok(Vec::new());
+                    return Ok(Answer::default());
                 }
                 self.views.insert(view.clone());
                 self.carry(&today, &mut out)?;
@@ -87,6 +148,8 @@ impl Notes {
                     .map(|page| self.state(&format!("page:{}", page.id)))
                     .collect();
                 leaves.extend(self.week(&today));
+                let (reach, unsent) = (self.reach, self.unsent());
+                self.told = Some((reach, unsent));
                 out.insert(
                     0,
                     ToView::Book {
@@ -96,6 +159,8 @@ impl Notes {
                         suggestions: self.suggestions.clone(),
                         leaves,
                         full: self.full,
+                        reach,
+                        unsent,
                     },
                 );
             }
@@ -132,10 +197,13 @@ impl Notes {
                 self.views.remove(&view);
             }
         }
-        Ok(out
-            .iter()
-            .filter_map(|message| serde_json::to_string(message).ok())
-            .collect())
+        Ok(Answer {
+            frames: out
+                .iter()
+                .filter_map(|message| serde_json::to_string(message).ok())
+                .collect(),
+            changed: std::mem::take(&mut self.wrote),
+        })
     }
 
     pub fn suggest(&mut self, mut names: Vec<String>) -> Vec<String> {
@@ -153,6 +221,24 @@ impl Notes {
         }
         self.full = full;
         self.said(&[ToView::Room { full }])
+    }
+
+    pub fn reach(&mut self, reach: Reach) {
+        self.reach = reach;
+    }
+
+    fn unsent(&self) -> bool {
+        self.units.values().any(|replica| replica.dirty)
+    }
+
+    pub fn sync(&mut self) -> Vec<String> {
+        let now = (self.reach, self.unsent());
+        if self.told == Some(now) {
+            return Vec::new();
+        }
+        self.told = Some(now);
+        let (reach, unsent) = now;
+        self.said(&[ToView::Sync { reach, unsent }])
     }
 
     pub fn push(&mut self) -> io::Result<Option<Push>> {
@@ -385,6 +471,7 @@ impl Notes {
         next.dirty = true;
         self.store.keep(&name, &next)?;
         self.units.insert(name, next);
+        self.wrote = true;
         self.turn(leaf, was, body);
         Ok(true)
     }
@@ -496,6 +583,8 @@ impl Notes {
             return Ok(());
         }
         let rev = self.rev(leaf);
+        // The view that made the edit learns the result from `Saved`.
+        let others = self.views.iter().any(|other| *other != view);
         out.push(ToView::Saved {
             to: view,
             leaf: leaf.to_owned(),
@@ -503,7 +592,7 @@ impl Notes {
             rev,
             body: (merged != mine).then(|| merged.clone()),
         });
-        if merged != now {
+        if merged != now && others {
             out.push(ToView::Leaf {
                 leaf: leaf.to_owned(),
                 rev,
@@ -562,6 +651,7 @@ impl Notes {
             next.dirty = true;
             self.store.keep(PAGES, &next)?;
             self.units.insert(PAGES.to_owned(), next);
+            self.wrote = true;
         }
         let rev = self.turn_list(before, pages.clone());
         out.push(ToView::Pages { rev, pages });
@@ -680,7 +770,8 @@ mod tests {
                 .frame(&format!(
                     r#"{{"type":"open","view":"{view}","today":"{today}"}}"#
                 ))
-                .unwrap(),
+                .unwrap()
+                .frames,
         )
     }
 
@@ -704,7 +795,8 @@ mod tests {
         said(
             &notes
                 .frame(&serde_json::to_string(&message).unwrap())
-                .unwrap(),
+                .unwrap()
+                .frames,
         )
     }
 
@@ -1036,6 +1128,49 @@ mod tests {
     }
 
     #[test]
+    fn an_edit_reaches_the_other_views_and_does_not_come_back_to_its_own() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "a", "2026-11-28");
+        open(&mut notes, "b", "2026-11-28");
+        let both = edit(&mut notes, "a", "page:ideas", 1, "One coupon");
+        assert!(matches!(
+            &both[..],
+            [ToView::Saved { .. }, ToView::Leaf { .. }]
+        ));
+        notes.frame(r#"{"type":"close","view":"b"}"#).unwrap();
+        let alone = edit(
+            &mut notes,
+            "a",
+            "page:ideas",
+            2,
+            "One coupon for each order",
+        );
+        assert!(matches!(&alone[..], [ToView::Saved { .. }]));
+    }
+
+    #[test]
+    fn only_a_message_that_changes_the_notebook_leaves_something_for_the_other_devices() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        let mut changes =
+            |message: serde_json::Value| notes.frame(&message.to_string()).unwrap().changed;
+        let open = |today| serde_json::json!({"type": "open", "view": "v", "today": today});
+        let edit = |base, text| {
+            serde_json::json!({"type": "edit", "view": "v", "leaf": "day:2026-11-27", "seq": 1,
+                "base": base, "text": text})
+        };
+        assert!(!changes(open("2026-11-27")));
+        assert!(changes(edit(1, "[ ] Thank Leo")));
+        assert!(!changes(edit(2, "[ ] Thank Leo")));
+        assert!(!changes(
+            serde_json::json!({"type": "week", "view": "v", "monday": "2026-11-16"})
+        ));
+        assert!(changes(open("2026-11-28")));
+        assert!(!changes(serde_json::json!({"type": "close", "view": "v"})));
+    }
+
+    #[test]
     fn a_push_that_arrived_without_its_answer_counts_as_taken_when_it_comes_back() {
         let folder = tempfile::tempdir().unwrap();
         let mut notes = Notes::open(folder.path()).unwrap();
@@ -1159,6 +1294,86 @@ mod tests {
         notes.start_over().unwrap();
         let again = notes.push().unwrap().unwrap();
         assert_eq!((again.unit.as_str(), again.expected), ("page:ideas", 0));
+    }
+
+    #[test]
+    fn the_views_hear_once_why_writing_waits_and_when_it_went_out() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        notes.reach(Reach::Offline);
+        let book = open(&mut notes, "v", "2026-11-28").remove(0);
+        assert!(matches!(
+            book,
+            ToView::Book {
+                reach: Reach::Offline,
+                unsent: false,
+                ..
+            }
+        ));
+        assert_eq!(said(&notes.sync()), []);
+
+        edit(&mut notes, "v", "day:2026-11-28", 1, "Finish the total");
+        assert_eq!(
+            said(&notes.sync()),
+            [ToView::Sync {
+                reach: Reach::Offline,
+                unsent: true
+            }]
+        );
+        assert_eq!(said(&notes.sync()), []);
+
+        notes.reach(Reach::Synced);
+        notes.push().unwrap().unwrap();
+        notes.pushed(1).unwrap();
+        assert_eq!(
+            said(&notes.sync()),
+            [ToView::Sync {
+                reach: Reach::Synced,
+                unsent: false
+            }]
+        );
+    }
+
+    #[test]
+    fn a_notebook_taken_into_another_adds_its_writing_once_and_reaches_the_other_devices() {
+        let folders = tempfile::tempdir().unwrap();
+        let [account, own, copy, far] =
+            ["account", "own", "copy", "far"].map(|name| folders.path().join(name));
+        let mut phone = Notes::open(&far).unwrap();
+        let mut kept = BTreeMap::new();
+        {
+            let mut synced = Notes::open(&account).unwrap();
+            open(&mut synced, "a", "2026-11-28");
+            list(&mut synced, "a", 1, &["plan"]);
+            edit(&mut synced, "a", "page:plan", 1, "Monday");
+            edit(&mut synced, "a", "day:2026-11-28", 1, "[ ] Call Leo");
+            trade(&mut synced, &mut phone, &mut kept);
+            let mut alone = Notes::open(&own).unwrap();
+            open(&mut alone, "o", "2026-11-28");
+            list(&mut alone, "o", 1, &["ideas"]);
+            edit(&mut alone, "o", "page:ideas", 1, "A boat");
+            edit(&mut alone, "o", "day:2026-11-28", 1, "[ ] Buy milk");
+        }
+        std::fs::create_dir(&copy).unwrap();
+        for file in std::fs::read_dir(&own).unwrap() {
+            let file = file.unwrap();
+            std::fs::copy(file.path(), copy.join(file.file_name())).unwrap();
+        }
+        for from in [&own, &copy] {
+            assert!(Notes::take_in(&account, from).unwrap());
+            assert!(!from.exists());
+        }
+        let mut synced = Notes::open(&account).unwrap();
+        open(&mut synced, "a", "2026-11-28");
+        trade(&mut synced, &mut phone, &mut kept);
+        open(&mut phone, "p", "2026-11-28");
+        for notes in [&synced, &phone] {
+            let pages: Vec<String> = notes.pages().into_iter().map(|page| page.id).collect();
+            assert_eq!(pages, ["ideas", "plan"]);
+            assert_eq!(text(notes, "page:plan"), "Monday");
+            assert_eq!(text(notes, "page:ideas"), "A boat");
+            assert_eq!(text(notes, "day:2026-11-28"), "[ ] Call Leo\n[ ] Buy milk");
+        }
     }
 
     #[test]
