@@ -150,17 +150,23 @@ impl BackendClient {
         };
         self.check_credentials(&started)?;
         let mut credentials = self.credentials()?;
+        let was_enrolled = credentials.enrolled;
         let enrolled = verified
             .as_ref()
             .is_some_and(|verified| device_enrolled(verified, &credentials));
-        if credentials.enrolled && !enrolled {
-            self.suspend_transports().await;
-        }
         credentials.enrolled = enrolled;
         credentials.notice = (!enrolled).then_some(notice);
         #[cfg(feature = "host")]
         let user = credentials.user_id.clone();
         *self.inner.credentials.write().map_err(|_| Error::Closed)? = Some(credentials);
+        if was_enrolled && !enrolled {
+            self.suspend_transports().await;
+        } else if !was_enrolled && enrolled {
+            #[cfg(feature = "host")]
+            for publication in self.inner.publications.lock().await.values() {
+                publication.refresh.notify_one();
+            }
+        }
         #[cfg(feature = "host")]
         self.name_owner(&user).await?;
         Ok(enrolled)

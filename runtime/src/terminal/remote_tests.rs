@@ -78,10 +78,27 @@ async fn start() -> (
     )
 }
 
+async fn drain_updates(
+    updates: &mpsc::Sender<RemoteUpdate>,
+    changes: &mut mpsc::Receiver<SessionChange>,
+) {
+    updates
+        .send(RemoteUpdate::Metadata(
+            crate::terminal::TerminalMetadata::default(),
+        ))
+        .await
+        .expect("barrier");
+    let change = tokio::time::timeout(Duration::from_secs(2), changes.recv())
+        .await
+        .expect("barrier timeout")
+        .expect("barrier change");
+    assert!(matches!(change, SessionChange::Metadata { .. }));
+}
+
 #[tokio::test]
 async fn initial_checkpoint_before_subscribe_fulfills_without_refresh() {
     let (connection, mut requests, updates) = test_remote_connection(session());
-    let (changes, _receiver) = mpsc::channel(16);
+    let (changes, mut receiver) = mpsc::channel(16);
     let terminal = RemoteTerminal::spawn(connection, changes);
     updates
         .send(RemoteUpdate::Checkpoint {
@@ -97,6 +114,7 @@ async fn initial_checkpoint_before_subscribe_fulfills_without_refresh() {
         })
         .await
         .expect("raw after checkpoint");
+    drain_updates(&updates, &mut receiver).await;
     let mut subscription = terminal.subscribe().await.expect("subscription");
     assert_eq!(subscription.next_sequence, 0);
     assert!(
@@ -115,7 +133,7 @@ async fn initial_checkpoint_before_subscribe_fulfills_without_refresh() {
 #[tokio::test]
 async fn resize_after_initial_checkpoint_forces_fresh_capture() {
     let (connection, mut requests, updates) = test_remote_connection(session());
-    let (changes, _receiver) = mpsc::channel(16);
+    let (changes, mut receiver) = mpsc::channel(16);
     let terminal = RemoteTerminal::spawn(connection, changes);
     updates
         .send(RemoteUpdate::Checkpoint {
@@ -136,6 +154,7 @@ async fn resize_after_initial_checkpoint_forces_fresh_capture() {
         })
         .await
         .expect("resize invalidating cached checkpoint");
+    drain_updates(&updates, &mut receiver).await;
     let pending = terminal.subscribe();
     assert!(matches!(
         next_request(&mut requests).await,

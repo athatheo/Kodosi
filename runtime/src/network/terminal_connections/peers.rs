@@ -1328,6 +1328,9 @@ impl Shared {
             .ok()
             .and_then(|routes| routes.wrap(transmit.destination));
         let Some((server, header)) = relayed else {
+            if relay::is_stand_in(transmit.destination) {
+                return Ok(());
+            }
             return self.io.try_io(Interest::WRITABLE, || {
                 self.state.try_send((&self.io).into(), transmit)
             });

@@ -583,4 +583,23 @@ mod tests {
         let (relay, header) = routes.wrap(stand_in).unwrap();
         assert_eq!((relay, header), (server, [DATA, 3, 3, 3, 3, 3, 3, 3]));
     }
+
+    #[test]
+    fn retired_relay_stand_in_addresses_are_recognized_and_never_routed_raw() {
+        let server: SocketAddr = "203.0.113.5:3478".parse().unwrap();
+        let mut routes = Routes::default();
+        let (v4, _) = routes.add(&grant(1, 0), server, false);
+        let (v6, _) = routes.add(&grant(2, 0), server, true);
+        assert!(is_stand_in(v4));
+        assert!(is_stand_in(v6));
+        if let IpAddr::V4(ip) = v4.ip() {
+            assert!(is_stand_in(SocketAddr::new(
+                IpAddr::V6(ip.to_ipv6_mapped()),
+                v4.port()
+            )));
+        }
+        assert!(!is_stand_in("192.168.1.10:3478".parse().unwrap()));
+        assert!(!is_stand_in("203.0.113.5:3478".parse().unwrap()));
+        assert!(!is_stand_in("[fd00::1]:3478".parse().unwrap()));
+    }
 }
