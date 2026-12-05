@@ -128,7 +128,10 @@ fn claude_page(
         }
         last_id = Some(id.clone());
     }
-    Ok(page.end(Provider::Claude, has_more.then_some(last_id).flatten().as_deref()))
+    Ok(page.end(
+        Provider::Claude,
+        has_more.then_some(last_id).flatten().as_deref(),
+    ))
 }
 
 fn copilot(state_root: &Path, directory: &Path) -> Result<Vec<ConversationRef>, String> {

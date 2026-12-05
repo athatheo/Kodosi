@@ -66,10 +66,7 @@ impl BackendClient {
         self.sync_friends_locked(credentials).await
     }
 
-    async fn sync_friends_locked(
-        &self,
-        credentials: &Credentials,
-    ) -> Result<(FriendList, Head)> {
+    async fn sync_friends_locked(&self, credentials: &Credentials) -> Result<(FriendList, Head)> {
         for _ in 0..3 {
             match self.follow_friends(credentials).await {
                 Err(Error::Backend { status: 409, .. }) => {}

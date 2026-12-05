@@ -45,10 +45,10 @@ struct AgentLines: View {
 
     var body: some View {
         let words = ProseReading.Words(text: text, folder: folder, shown: shown)
-        Text(reading.blocks(of: words, cacheable: true).lines(code: theme.colors.ink.opacity(0.08)))
+        Text(reading.blocks(of: words, cacheable: false).lines(code: theme.colors.ink.opacity(0.08)))
             .tint(theme.colors.accentStrong)
-            .onChange(of: words, initial: true) { _, next in reading.read(next, cacheable: true) }
-            .onAppear { reading.read(words, cacheable: true) }
+            .onChange(of: words, initial: true) { _, next in reading.read(next, cacheable: false) }
+            .onAppear { reading.read(words, cacheable: false) }
             .onDisappear { reading.stop() }
     }
 }
@@ -69,6 +69,7 @@ final class ProseReading {
     @ObservationIgnored private var last: (words: Words, blocks: [ProseBlock])?
     @ObservationIgnored private var pending: (words: Words, cacheable: Bool)?
     @ObservationIgnored private var worker: Task<Void, Never>?
+    @ObservationIgnored private var generation = 0
     private var readings = 0
 
     func blocks(of words: Words, cacheable: Bool) -> [ProseBlock] {
@@ -107,23 +108,29 @@ final class ProseReading {
         }
         pending = (words, cacheable)
         guard worker == nil else { return }
+        let mine = generation
         worker = Task(priority: .userInitiated) { [weak self] in
-            await self?.drain()
+            await self?.drain(mine)
         }
     }
 
     func stop() {
+        generation &+= 1
         pending = nil
         worker?.cancel()
         worker = nil
     }
 
-    private func drain() async {
-        defer { worker = nil }
-        while let next = pending {
+    private func drain(_ mine: Int) async {
+        defer {
+            if generation == mine {
+                worker = nil
+            }
+        }
+        while generation == mine, let next = pending {
             pending = nil
             let blocks = await Self.parseOffMain(next.words)
-            guard !Task.isCancelled else { return }
+            guard generation == mine else { return }
             last = (next.words, blocks)
             if next.cacheable {
                 Self.remember(next.words, blocks: blocks)

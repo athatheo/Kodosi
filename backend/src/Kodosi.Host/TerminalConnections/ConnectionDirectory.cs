@@ -21,7 +21,13 @@ public sealed class ConnectionDirectory
     private readonly ConcurrentDictionary<Guid, Pipe> pipes = new();
     private readonly Dictionary<Guid, Dictionary<string, DevicePresence>> present = [];
     private readonly Dictionary<DevicePair, PairRelay> relayed = [];
-    private long revocationSequence;
+    // Every change that revokes device approval or session access commits first, then calls a
+    // directory method that bumps the matching counter inside `sync`; registration and open skip
+    // their second database check only when that counter did not move.
+    private const int RevocationStripes = 1024;
+    private readonly long[] deviceRevocations = new long[RevocationStripes];
+    private readonly long[] sessionRevocations = new long[RevocationStripes];
+    private long allRevocations;
     private bool stopped;
 
     internal event Action<Guid>? HostChanged;
@@ -41,7 +47,15 @@ public sealed class ConnectionDirectory
 
     internal RelayAllocations Allocations { get; }
 
-    internal long RevocationSequence => Volatile.Read(ref revocationSequence);
+    private static int Stripe(Guid id) => (int)((uint)id.GetHashCode() & (RevocationStripes - 1));
+
+    internal long DeviceRevocation(Guid userId) =>
+        Volatile.Read(ref allRevocations) + Volatile.Read(ref deviceRevocations[Stripe(userId)]);
+
+    internal long SessionRevocation(Guid userId, Guid sessionId) =>
+        Volatile.Read(ref allRevocations)
+        + Volatile.Read(ref deviceRevocations[Stripe(userId)])
+        + Volatile.Read(ref sessionRevocations[Stripe(sessionId)]);
 
     public (bool Online, SessionStatus? Status) Live(Guid sessionId)
     {
@@ -116,7 +130,7 @@ public sealed class ConnectionDirectory
             devices[connection.DeviceId] = entry;
             entries[connection] = entry;
             present.GetValueOrDefault(connection.UserId)?.GetValueOrDefault(connection.DeviceId)?.Lost = null;
-            sequence = Volatile.Read(ref revocationSequence);
+            sequence = DeviceRevocation(connection.UserId);
         }
         afterUnlock.Apply(this);
         return sequence;
@@ -183,7 +197,7 @@ public sealed class ConnectionDirectory
         var afterUnlock = new AfterUnlock();
         lock (sync)
         {
-            Interlocked.Increment(ref revocationSequence);
+            Interlocked.Increment(ref deviceRevocations[Stripe(userId)]);
             if (accounts.GetValueOrDefault(userId)?.GetValueOrDefault(deviceId) is { } entry) DetachLocked(entry, afterUnlock, removed: true);
             else if (ForgetPresenceLocked(userId, deviceId)) PresenceChangedLocked(userId, wasAway: false, afterUnlock);
         }
@@ -241,7 +255,7 @@ public sealed class ConnectionDirectory
         var afterUnlock = new AfterUnlock();
         lock (sync)
         {
-            Interlocked.Increment(ref revocationSequence);
+            Interlocked.Increment(ref sessionRevocations[Stripe(sessionId)]);
             if (hosted.TryGetValue(sessionId, out var live)) RemoveHostedLocked(sessionId, live, afterUnlock, ended: true);
             else afterUnlock.Reports.Add(new SessionReport(sessionId, ownerId, null));
         }
@@ -264,7 +278,7 @@ public sealed class ConnectionDirectory
             live.Host.Pipes.Add(pipeId);
             KeepRelayLocked(pipes[pipeId]);
             live.Host.Connection.Send(Wire.Encode(new ViewerNotice(pipeId, session.Id, viewer.UserId, viewer.DeviceId)));
-            return Volatile.Read(ref revocationSequence);
+            return SessionRevocation(viewer.UserId, session.Id);
         }
     }
 
@@ -358,7 +372,7 @@ public sealed class ConnectionDirectory
         DeviceConnection host;
         lock (sync)
         {
-            Interlocked.Increment(ref revocationSequence);
+            Interlocked.Increment(ref sessionRevocations[Stripe(sessionId)]);
             if (!hosted.TryGetValue(sessionId, out var live)) return;
             host = live.Host.Connection;
             foreach (var pipe in live.Pipes.Select(id => pipes[id]).Where(x => !keep(x.Viewer.UserId, x.Viewer.DeviceId)).ToArray())
@@ -389,7 +403,7 @@ public sealed class ConnectionDirectory
         DeviceConnection[] all;
         lock (sync)
         {
-            Interlocked.Increment(ref revocationSequence);
+            Interlocked.Increment(ref allRevocations);
             stopped = true;
             all = entries.Keys.ToArray();
             accounts.Clear(); entries.Clear(); hosted.Clear(); pipes.Clear(); present.Clear(); relayed.Clear();

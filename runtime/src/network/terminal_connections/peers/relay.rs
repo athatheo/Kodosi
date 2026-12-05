@@ -347,14 +347,13 @@ impl Peers {
         }) else {
             return;
         };
-        let in_use = self.dialed.lock().is_ok_and(|dialed| {
-            dialed.values().any(|joined| {
-                joined.open()
-                    && joined.stand_in.is_some_and(|stand_in| {
-                        bound.socket.stand_in_of(allocation) == Some(stand_in)
-                    })
-            })
-        });
+        let stand_in = bound.socket.stand_in_of(allocation);
+        let in_use = stand_in.is_some()
+            && self.dialed.lock().is_ok_and(|dialed| {
+                dialed
+                    .values()
+                    .any(|joined| joined.open() && joined.stand_in == stand_in)
+            });
         if !in_use {
             let _ = bound.socket.forget_route(allocation);
         }

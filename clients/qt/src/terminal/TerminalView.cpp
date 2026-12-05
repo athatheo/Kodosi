@@ -825,6 +825,9 @@ void TerminalView::itemChange(const ItemChange change, const ItemChangeData& val
     } else if (change == ItemVisibleHasChanged) {
         synchronizeInteraction();
         updateBlinkTimer();
+        if (const auto epoch = m_attachmentEpoch.load(std::memory_order_acquire); epoch != 0) {
+            drainFrame(epoch);
+        }
     } else if (change == ItemSceneChange) {
         QObject::disconnect(m_windowVisibilityConnection);
         if (value.window != nullptr) {
@@ -835,7 +838,13 @@ void TerminalView::itemChange(const ItemChange change, const ItemChangeData& val
                 [this] {
                     synchronizeInteraction();
                     updateBlinkTimer();
+                    if (const auto epoch = m_attachmentEpoch.load(std::memory_order_acquire); epoch != 0) {
+                        drainFrame(epoch);
+                    }
                 });
+            if (const auto epoch = m_attachmentEpoch.load(std::memory_order_acquire); epoch != 0) {
+                drainFrame(epoch);
+            }
         }
         synchronizeInteraction();
         updateBlinkTimer();
@@ -988,6 +997,12 @@ void TerminalView::drainFrame(const std::uint64_t epoch)
 {
     Q_ASSERT(thread() == QThread::currentThread());
     if (m_attachmentEpoch.load(std::memory_order_acquire) != epoch) {
+        return;
+    }
+    const bool visible = isVisible()
+        && (window() == nullptr
+            || (window()->isVisible() && window()->visibility() != QWindow::Minimized));
+    if (m_frame != nullptr && !visible) {
         return;
     }
     if (m_frameMailbox.takeOutput(epoch) && m_registry != nullptr) {

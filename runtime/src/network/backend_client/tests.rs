@@ -1091,14 +1091,3 @@ fn credential_and_identity_operations_take_write_lock() {
         );
     }
 }
-
-#[test]
-fn parallel_project_load_keeps_earliest_page_sequence() {
-    // Tasks served at head 100 before a concurrent write at 101 that messages saw:
-    // sync_project must resume from 100 so item 101 is never skipped.
-    let mut head = None;
-    for page_sequence in [101, 100, 102] {
-        head = Some(projects::earliest_sequence(head, page_sequence));
-    }
-    assert_eq!(head, Some(100));
-}

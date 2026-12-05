@@ -2891,7 +2891,7 @@ async fn provider_reply(
     match command {
         Command::InspectAgents { .. } => {
             return Ok(serde_json::to_value(
-                launcher.known_catalog(false).await.map_err(Error::Invalid)?,
+                launcher.cached_catalog().await.map_err(Error::Invalid)?,
             )?);
         }
         Command::InspectAgentModels { agent, .. } => {

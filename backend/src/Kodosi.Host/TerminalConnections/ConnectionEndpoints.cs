@@ -50,11 +50,11 @@ internal static partial class ConnectionEndpoints
                 handshake.CancelAfter(Handshake);
                 (deviceId, var secret, var hosts) = await HelloAsync(socket, reader, handshake.Token);
                 await RequireSessionAsync(socket, deviceSessions, user.Id, deviceId, secret, handshake.Token);
-                var beforeRevocation = directory.RevocationSequence;
+                var beforeRevocation = directory.DeviceRevocation(user.Id);
                 await RequireApprovedAsync(scopes, user.Id, deviceId, handshake.Token);
                 connection = new DeviceConnection(socket, user.Id, deviceId, directory.Relays, clock, hosts);
                 connection.ExtendUntil(expires);
-                // Re-check only if a revocation swept the directory while approval was in flight.
+                // Re-check only if a device revocation swept the directory while approval was in flight.
                 if (directory.Register(connection) != beforeRevocation)
                     await RequireApprovedAsync(scopes, user.Id, deviceId, handshake.Token);
             }
@@ -172,9 +172,9 @@ internal static partial class ConnectionEndpoints
                 {
                     var refusal = open.Pipe == Guid.Empty ? ApiException.Invalid("A view identity is required.") : await AdmitAsync(scopes, ct, async (sessions, admission) =>
                     {
-                        var beforeRevocation = directory.RevocationSequence;
+                        var beforeRevocation = directory.SessionRevocation(connection.UserId, open.SessionId);
                         var afterRevocation = directory.Open(connection, open.Pipe, await AuthorizedAsync(sessions, open, connection.UserId, admission));
-                        // Re-check only if a revocation swept the directory while authorization was in flight.
+                        // Re-check only if a matching revocation swept the directory while authorization was in flight.
                         if (afterRevocation != beforeRevocation)
                         {
                             try { await AuthorizedAsync(sessions, open, connection.UserId, admission); }

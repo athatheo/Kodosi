@@ -1606,9 +1606,8 @@ async fn list_sessions(action: &Action, client: &mut local_host::Client, context
     }
     let needs_refresh = match action {
         Action::Status | Action::Session(SessionAction::List) => true,
-        Action::Session(session_action) => {
-            targeted_session(session_action).is_some_and(|target| context.session_id(target).is_err())
-        }
+        Action::Session(session_action) => targeted_session(session_action)
+            .is_some_and(|target| context.session_id(target).is_err()),
         _ => false,
     };
     if needs_refresh {

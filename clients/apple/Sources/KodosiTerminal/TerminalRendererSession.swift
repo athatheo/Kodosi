@@ -221,9 +221,61 @@ public final class TerminalRendererSession: ObservableObject {
         inputAuthority.update(allowsInput)
     }
 
+    #if os(macOS)
+        @MainActor
+        private final class LeftViewPool {
+            static let shared = LeftViewPool()
+
+            private struct Entry {
+                weak var session: TerminalRendererSession?
+            }
+
+            private static let limit = 4
+            private var kept: [Entry] = []
+            private var pressure: any DispatchSourceMemoryPressure?
+
+            private init() {
+                let source = DispatchSource.makeMemoryPressureSource(
+                    eventMask: [.warning, .critical],
+                    queue: .main,
+                )
+                source.setEventHandler { [weak self] in
+                    MainActor.assumeIsolated {
+                        self?.releaseAll()
+                    }
+                }
+                source.resume()
+                pressure = source
+            }
+
+            func record(_ session: TerminalRendererSession) {
+                kept.removeAll { $0.session == nil || $0.session === session }
+                kept.append(Entry(session: session))
+                while kept.count > Self.limit {
+                    kept.removeFirst().session?.releaseLeftView()
+                }
+            }
+
+            func forget(_ session: TerminalRendererSession) {
+                kept.removeAll { $0.session == nil || $0.session === session }
+            }
+
+            private func releaseAll() {
+                let all = kept
+                kept.removeAll()
+                for entry in all {
+                    entry.session?.releaseLeftView()
+                }
+            }
+        }
+    #endif
+
     private var leftView: TerminalRendererHostedView?
 
     func takeLeftView() -> TerminalRendererHostedView? {
+        #if os(macOS)
+            LeftViewPool.shared.forget(self)
+        #endif
         defer { leftView = nil }
         return leftView
     }
@@ -233,6 +285,9 @@ public final class TerminalRendererSession: ObservableObject {
             leftView?.tearDownSurface()
         }
         leftView = view
+        #if os(macOS)
+            LeftViewPool.shared.record(self)
+        #endif
     }
 
     #if os(iOS)

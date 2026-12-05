@@ -207,7 +207,7 @@ fn speak(
     failed: &impl Fn(Option<u64>, String),
 ) -> ptts::Result<()> {
     static THREADS: Once = Once::new();
-    // Keep workers bounded to HELPERS; spin_budget 0 avoids idle burning on pocket Talk.
+    // By default xn starts a thread for each core and keeps each one busy while it waits.
     THREADS.call_once(|| {
         xn::threadpool::start_pool_with(
             xn::threadpool::PoolConfig {

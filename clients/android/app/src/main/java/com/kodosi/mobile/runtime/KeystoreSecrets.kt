@@ -6,7 +6,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.IOException
-import java.security.GeneralSecurityException
+import java.security.InvalidKeyException
 import java.security.KeyStore
 import java.util.Base64
 import javax.crypto.Cipher
@@ -38,7 +38,10 @@ internal object KeystoreSecrets {
             val resolved = (store.getKey(ALIAS, null) as? SecretKey)
                 ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
                     init(
-                        KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                        KeyGenParameterSpec.Builder(
+                            ALIAS,
+                            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                        )
                             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                             .setKeySize(256)
@@ -51,13 +54,11 @@ internal object KeystoreSecrets {
         }
     }
 
-    private inline fun <T> withKey(block: (SecretKey) -> T): T {
-        return try {
-            block(key())
-        } catch (error: GeneralSecurityException) {
-            synchronized(this) { cachedKey = null }
-            block(key())
-        }
+    private inline fun <T> withKey(block: (SecretKey) -> T): T = try {
+        block(key())
+    } catch (error: InvalidKeyException) {
+        synchronized(this) { cachedKey = null }
+        block(key())
     }
 
     @JvmStatic

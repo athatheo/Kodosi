@@ -1451,13 +1451,9 @@ impl BackendClient {
         let mut content = Content::default();
         let mut first = None;
         let mut cache = self.inner.projects.lock().await;
-        for (is_message, pages) in [
-            (true, messages),
-            (false, tasks),
-            (false, repositories),
-        ] {
+        for (is_message, pages) in [(true, messages), (false, tasks), (false, repositories)] {
             for page in pages {
-                first = Some(earliest_sequence(first, page.sequence));
+                first = Some(first.map_or(page.sequence, |seen: u64| seen.min(page.sequence)));
                 content.history_trimmed |= page.history_trimmed;
                 content.cleared_position = content.cleared_position.max(page.cleared_position);
                 cache.decrypt(credentials, project, &mut content, &page.items)?;
@@ -2249,10 +2245,6 @@ impl BackendClient {
             tracing::debug!(%error, "the recovery project key stays until the next project refresh");
         }
     }
-}
-
-pub(super) fn earliest_sequence(seen: Option<u64>, next: u64) -> u64 {
-    seen.map_or(next, |current| current.min(next))
 }
 
 #[cfg(feature = "host")]
