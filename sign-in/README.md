@@ -56,8 +56,7 @@ the recipes and `./keycloak.sh` use that Bun.
   `./keycloak.sh down` to tear everything down. Override `KODOSI_SIGN_IN_RIG`,
   `KODOSI_SIGN_IN_KEYCLOAK_PORT`, and `KODOSI_SIGN_IN_MAILBOX_PORT` to run a second instance in
   parallel.
-- `just sign-in-check` (from the repo root): lints, checks formatting, builds the theme, and builds
-  and tests the Keycloak extension.
+- Theme & extension check: `"$(python3 ../scripts/bun.py)" run lint && "$(python3 ../scripts/bun.py)" run format:check && "$(python3 ../scripts/bun.py)" run build && extension/maven.sh -q verify`.
 
 ## Implementation notes
 

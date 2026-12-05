@@ -14,6 +14,8 @@ configs:
 packages:
   KodosiApple:
     path: ../apple
+  KodosiMobileCore:
+    path: .
 
 aggregateTargets:
   RuntimeLibrary:
@@ -83,12 +85,8 @@ targets:
           - -lc++
         ENABLE_DEBUG_DYLIB: NO
     sources:
-      - path: Sources
+      - path: App
       - path: Resources
-      - path: Notifications/KeptSessions.swift
-      - path: Notifications/SessionAlert.swift
-      - path: Notifications/SessionNames.swift
-      - path: Talk/DosiTalkActivity.swift
     postBuildScripts:
       - name: Install Notices
         basedOnDependencyAnalysis: false
@@ -103,6 +101,7 @@ targets:
         script: |
           python3 "$PROJECT_DIR/../../scripts/fetch-talk-models.py" --output-dir "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Talk" >/dev/null
     dependencies:
+      - package: KodosiMobileCore
       - target: KodosiNotifications
       - target: KodosiTalk
       - target: RuntimeLibrary
@@ -137,6 +136,9 @@ targets:
         excludes:
           - Info.plist
           - KodosiNotifications.entitlements
+      - path: Sources/Shared/KeptSessions.swift
+      - path: Sources/Shared/SessionAlert.swift
+      - path: Sources/Shared/SessionNames.swift
 
   KodosiTalk:
     type: app-extension
@@ -153,6 +155,23 @@ targets:
       - path: Talk
         excludes:
           - Info.plist
+      - path: Sources/Shared/DosiTalkActivity.swift
+
+  KodosiMobileTestHost:
+    type: application
+    platform: iOS
+    settings:
+      groups:
+        - appBase
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kodosi.mobile.testhost
+        PRODUCT_NAME: KodosiMobileTestHost
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        ENABLE_DEBUG_DYLIB: NO
+        SKIP_INSTALL: YES
+    sources:
+      - path: TestHost
 
   KodosiMobileTests:
     type: bundle.unit-test
@@ -164,27 +183,46 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.kodosi.mobile.tests
         PRODUCT_NAME: KodosiMobileTests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Kodosi.app/Kodosi
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/KodosiMobileTestHost.app/KodosiMobileTestHost
         BUNDLE_LOADER: $(TEST_HOST)
+        OTHER_LDFLAGS:
+          - $(inherited)
+          - -Wl,-undefined,dynamic_lookup
     sources:
       - path: Tests
       - path: ../apple/Tests/KodosiBridgeTests/RuntimeContract.swift
     dependencies:
-      - target: KodosiMobile
+      - target: KodosiMobileTestHost
+      - package: KodosiMobileCore
+      - package: KodosiApple
+        product: KodosiKit
+      - package: KodosiApple
+        product: KodosiBridge
+      - package: KodosiApple
+        product: KodosiDesign
+      - package: KodosiApple
+        product: KodosiTerminal
+      - package: KodosiApple
+        product: KodosiTerminalSessions
 
 schemes:
   KodosiMobile:
     build:
       targets:
         KodosiMobile: all
-        KodosiMobileTests: [test]
     run:
       config: Debug
-    test:
-      gatherCoverageData: false
-      targets:
-        - KodosiMobileTests
     profile:
       config: Release
     archive:
       config: Release
+
+  KodosiMobileTests:
+    build:
+      targets:
+        KodosiMobileTestHost: [test]
+        KodosiMobileTests: [test]
+    test:
+      gatherCoverageData: false
+      targets:
+        - KodosiMobileTests

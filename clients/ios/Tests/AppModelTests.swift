@@ -1,8 +1,8 @@
 import Foundation
-@testable import Kodosi
 import KodosiBridge
 import KodosiDesign
 import KodosiKit
+@testable import KodosiMobileCore
 import KodosiTerminalSessions
 import SwiftUI
 import Testing

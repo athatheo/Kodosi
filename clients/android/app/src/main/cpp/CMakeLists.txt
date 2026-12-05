@@ -7,7 +7,7 @@ set(KODOSI_GHOSTTY_ARCHIVE "${KODOSI_GHOSTTY_VT}/lib/libghostty-vt.a")
 set(KODOSI_RUNTIME_LIBRARY "${KODOSI_RUNTIME_DIR}/${ANDROID_ABI}/libkodosi_ffi_c.so")
 
 if(NOT EXISTS "${KODOSI_RUNTIME_LIBRARY}")
-    message(FATAL_ERROR "The Android runtime is missing: ${KODOSI_RUNTIME_LIBRARY}. Run just android-runtime-build.")
+    message(FATAL_ERROR "The Android runtime is missing: ${KODOSI_RUNTIME_LIBRARY}. Run clients/android/scripts/build-runtime.sh.")
 endif()
 
 file(STRINGS "${KODOSI_ROOT}/Ghostty.lock" KODOSI_GHOSTTY_PIN REGEX "^android_arm64_archive_sha256=")

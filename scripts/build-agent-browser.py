@@ -16,7 +16,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from worktree import file_lock, shared_root
+from worktree import clone_or_copy, file_lock, shared_root
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = "https://github.com/vercel-labs/agent-browser.git"
@@ -116,7 +116,7 @@ def main() -> None:
     arguments.output_dir.mkdir(parents=True, exist_ok=True)
     destination = arguments.output_dir / program.name
     if not destination.exists() or not filecmp.cmp(program, destination, shallow=False):
-        shutil.copy2(program, destination)
+        clone_or_copy(program, destination)
     if arguments.notices:
         notices(folder, arguments.target, arguments.notices)
     print(destination)

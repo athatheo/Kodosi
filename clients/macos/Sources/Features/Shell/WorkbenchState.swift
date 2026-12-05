@@ -304,12 +304,12 @@ final class WorkbenchState {
         step(["type": "arrangePins", "ids": ids])
     }
 
-    @discardableResult
-    private func step(_ asked: [String: Any], dry: Bool = false) -> [[String: Any]] {
-        guard let action = try? JSONSerialization.data(withJSONObject: asked) else { return [] }
+    @ObservationIgnored var stageStep: @MainActor (Data, Data) -> Data? = WorkbenchState.runtimeStageStep
+
+    private static func runtimeStageStep(_ before: Data, _ action: Data) -> Data? {
         var out = [UInt8](repeating: 0, count: 16384)
         func run() -> Int {
-            stage.withUnsafeBytes { before in
+            before.withUnsafeBytes { before in
                 action.withUnsafeBytes { asked in
                     Int(kodosi_stage_step(
                         before.bindMemory(to: UInt8.self).baseAddress, UInt(before.count),
@@ -323,8 +323,15 @@ final class WorkbenchState {
             out = [UInt8](repeating: 0, count: length)
             length = run()
         }
-        guard (0 ... out.count).contains(length),
-              let reply = try? JSONSerialization.jsonObject(with: Data(out.prefix(length))) as? [String: Any],
+        guard (0 ... out.count).contains(length) else { return nil }
+        return Data(out.prefix(length))
+    }
+
+    @discardableResult
+    private func step(_ asked: [String: Any], dry: Bool = false) -> [[String: Any]] {
+        guard let action = try? JSONSerialization.data(withJSONObject: asked),
+              let raw = stageStep(stage, action),
+              let reply = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
               let next = reply["stage"] as? [String: Any], let stepped = try? JSONSerialization.data(withJSONObject: next)
         else { return [] }
         let effects = reply["effects"] as? [[String: Any]] ?? []

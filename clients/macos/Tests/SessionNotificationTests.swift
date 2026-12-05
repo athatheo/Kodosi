@@ -1,7 +1,7 @@
 import Foundation
 import KodosiBridge
 import KodosiDesign
-@testable import KodosiDesktop
+@testable import KodosiDesktopCore
 import Testing
 import UserNotifications
 

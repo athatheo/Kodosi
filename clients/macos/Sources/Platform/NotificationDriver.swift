@@ -12,7 +12,9 @@ protocol DesktopNotificationDriving: Sendable {
 }
 
 nonisolated struct SystemNotificationDriver: DesktopNotificationDriving {
-    let center = UNUserNotificationCenter.current()
+    private var center: UNUserNotificationCenter {
+        UNUserNotificationCenter.current()
+    }
 
     func getAuthorizationStatus(
         _ completion: @escaping @Sendable (UNAuthorizationStatus) -> Void,

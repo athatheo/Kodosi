@@ -6,7 +6,7 @@ natively on that OS.
 ## Linux
 
 Requires Linux x86-64 (Ubuntu 24.04 recommended), GCC 14+, the pinned Rust toolchain, `uv`,
-`just`, an active desktop D-Bus session, and these system packages:
+an active desktop D-Bus session, and these system packages:
 
 ```sh
 sudo apt-get install build-essential g++-14 git curl unzip zstd pkg-config \
@@ -16,32 +16,31 @@ sudo apt-get install build-essential g++-14 git curl unzip zstd pkg-config \
   libxrandr2 libxtst6 libxkbfile1 libwayland-dev libxext-dev libva-dev libpulse0 \
   libpipewire-0.3-dev libclang-dev
 export CC=gcc-14 CXX=g++-14
-just linux-build
-./clients/qt/build/dev/src/kodosi-qt
+cd clients/qt && ./scripts/build/install-tools.sh && .tools/cmake/bin/cmake --preset dev && .tools/cmake/bin/cmake --build --preset dev
+./build/dev/src/kodosi-qt
 ```
 
 The first build downloads pinned Qt (with Qt WebEngine), CMake, Ninja, and Python tools into
 `clients/qt/.tools/`, and compiles Kodosi Screen and the pinned `agent-browser` binary next to the
 app.
 
-`just linux-check` builds, tests, and lints. Inside `clients/qt/`, `just release-package` builds
+`clients/qt/scripts/build/check-linux.sh` builds, tests, and lints. `clients/qt/scripts/release/package-linux-release.sh` builds
 the Debian, Arch, and portable packages into `build/release/` (requires `patchelf`, `dpkg-deb`,
 `binutils`, `zstd`, `desktop-file-utils`, and `appstream`). The `.deb` package targets glibc 2.39+
 and configures the Kodosi apt repository so OS updates update Kodosi too.
 
 ## Windows
 
-Requires Windows 11 24H2+. Run all recipes from Git Bash with Visual Studio 2022+ (including the
+Requires Windows 11 24H2+. Run scripts from Git Bash with Visual Studio 2022+ (including the
 "Desktop development with C++" workload and "C++ Clang Compiler for Windows"), Rust via `rustup`,
-`just`, `uv` (`uv python install 3.12 --default`), and [NASM](https://www.nasm.us). Keep the
+`uv` (`uv python install 3.12 --default`), and [NASM](https://www.nasm.us). Keep the
 repository checkout path under roughly 90 characters to avoid Windows path-length limits.
 
 ```sh
-just windows-check
+clients/qt/scripts/build/check-windows.sh
 ```
 
-Inside `clients/qt/`, `just windows-run` builds and launches the app, and `just windows-package`
-outputs `build/release/kodosi-<version>-windows-<arch>.msix`. Install an unsigned test build from
+Run `clients/qt/scripts/release/package-windows-release.sh` to output `build/release/kodosi-<version>-windows-<arch>.msix`. Install an unsigned test build from
 an elevated PowerShell prompt:
 
 ```powershell
@@ -59,5 +58,5 @@ workflow), so Windows builds target x64 only.
 ## CLI
 
 Release packages install `kodosi` alongside `kodosi-qt`. In a development checkout, run
-`just rust-cli-build` to produce `./runtime/target/debug/kodosi`. Third-party notices live in
+`cargo build --manifest-path runtime/Cargo.toml --locked --bin kodosi` to produce `./runtime/target/debug/kodosi`. Third-party notices live in
 [packaging/licenses](packaging/licenses/).

@@ -31,7 +31,7 @@ kodosi_apple_platform() {
     root=$(kodosi_repository_root)
     KODOSI_DEPLOYMENT_TARGET=$(<"$root/$record")
     export KODOSI_RUST_TARGET KODOSI_GHOSTTY_SLICE KODOSI_DEPLOYMENT_TARGET
-    # Keep host build-script MACOSX_DEPLOYMENT_TARGET aligned with justfile even inside iOS Xcode builds.
+    # Keep host build-script MACOSX_DEPLOYMENT_TARGET aligned with .cargo/config.toml even inside iOS Xcode builds.
     export MACOSX_DEPLOYMENT_TARGET=$(<"$root/clients/macos/Config/macOSDeploymentTarget")
     if [[ $1 != macosx ]]; then
         export IPHONEOS_DEPLOYMENT_TARGET=$KODOSI_DEPLOYMENT_TARGET

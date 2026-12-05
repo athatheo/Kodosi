@@ -35,6 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             dependencies = AppDependencies(
                 defaults: bootstrap.defaults,
                 storageBootstrap: bootstrap,
+                updateDriver: DesktopApp.makeUpdateDriver(),
+                listenDriver: DesktopApp.makeListenDriver(),
             )
             super.init()
         } catch {

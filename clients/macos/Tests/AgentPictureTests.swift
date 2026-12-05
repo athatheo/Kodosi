@@ -2,74 +2,83 @@ import CoreGraphics
 import Foundation
 import ImageIO
 @testable import KodosiBridge
-@testable import KodosiDesktop
+@testable import KodosiDesktopCore
 import KodosiKit
 import KodosiTerminalSessions
 import Testing
 import UniformTypeIdentifiers
 
-@Test func `a large photo on its side goes to an agent upright, as a JPEG that agents read whole, without where it was taken`() async throws {
-    let photo = try picture(.heic, width: 2560, height: 1920, turned: true)
+@Suite(.serialized)
+struct AgentPictureTests {
+    init() {
+        AgentPicture.setPictureSide { _, width, height, _ in
+            min(max(width, height), 2048)
+        }
+    }
 
-    let ready = try #require(await ChatDraftPicture.ready(photo))
+    @Test func `a large photo on its side goes to an agent upright, as a JPEG that agents read whole, without where it was taken`() async throws {
+        let photo = try picture(.heic, width: 2560, height: 1920, turned: true)
 
-    let sent = try Sent(ready.data)
-    #expect(sent.type == UTType.jpeg.identifier)
-    #expect((sent.width, sent.height) == (1536, 2048))
-    #expect(sent.upright && !sent.located)
-}
-
-@Test func `a small photo with where it was taken goes to an agent upright and without it`() async throws {
-    let photo = try picture(.jpeg, width: 64, height: 32, turned: true)
-
-    let ready = try #require(await ChatDraftPicture.ready(photo))
-
-    let sent = try Sent(ready.data)
-    #expect((sent.width, sent.height) == (32, 64))
-    #expect(sent.upright && !sent.located)
-    #expect(sent.redOnTop)
-}
-
-@Test func `a large picture goes as a JPEG when nothing shows through it, and smaller when something does`() async throws {
-    for seeThrough in [false, true] {
-        let noise = try picture(.png, width: 1200, height: 1200, noise: seeThrough ? 0x7F : 0xFF)
-        #expect(noise.count > Int(KODOSI_PICTURE_MAX_BYTES))
-
-        let ready = try #require(await ChatDraftPicture.ready(noise))
+        let ready = try #require(await ChatDraftPicture.ready(photo))
 
         let sent = try Sent(ready.data)
-        #expect(ready.data.count <= Int(KODOSI_PICTURE_MAX_BYTES))
-        #expect(sent.type == (seeThrough ? UTType.png : UTType.jpeg).identifier)
-        #expect(!seeThrough || sent.width < 1200)
+        #expect(sent.type == UTType.jpeg.identifier)
+        #expect((sent.width, sent.height) == (1536, 2048))
+        #expect(sent.upright && !sent.located)
     }
-}
 
-@Test func `a photo pasted into a terminal goes to the agent as it would in a message`() async throws {
-    let defaults = try #require(EphemeralUserDefaults(prefix: "PastedPicture"))
-    let commands = CommandSink()
-    var pasted: Data?
-    commands.transport { data in
-        let command = try? JSONDecoder().decode([String: JSONValue].self, from: data)
-        if command?["type"]?.stringValue == "session.picture", let path = command?["path"]?.stringValue {
-            pasted = FileManager.default.contents(atPath: path)
+    @Test func `a small photo with where it was taken goes to an agent upright and without it`() async throws {
+        let photo = try picture(.jpeg, width: 64, height: 32, turned: true)
+
+        let ready = try #require(await ChatDraftPicture.ready(photo))
+
+        let sent = try Sent(ready.data)
+        #expect((sent.width, sent.height) == (32, 64))
+        #expect(sent.upright && !sent.located)
+        #expect(sent.redOnTop)
+    }
+
+    @Test func `a large picture goes as a JPEG when nothing shows through it, and smaller when something does`() async throws {
+        for seeThrough in [false, true] {
+            let noise = try picture(.png, width: 1200, height: 1200, noise: seeThrough ? 0x7F : 0xFF)
+            #expect(noise.count > Int(KODOSI_PICTURE_MAX_BYTES))
+
+            let ready = try #require(await ChatDraftPicture.ready(noise))
+
+            let sent = try Sent(ready.data)
+            #expect(ready.data.count <= Int(KODOSI_PICTURE_MAX_BYTES))
+            #expect(sent.type == (seeThrough ? UTType.png : UTType.jpeg).identifier)
+            #expect(!seeThrough || sent.width < 1200)
         }
-        return 0
     }
-    let manager = TerminalSessionManager(runtimeHandle: RuntimeHandle(inbox: RuntimeEventInbox()), commandSink: commands,
-                                         settings: DesktopSettings(defaults: defaults), disconnectTerminal: { _, _, _ in })
-    let id = UUIDv7.generate()
-    manager.reconcileSessions(liveSessionIds: [id], runtimeIncarnations: [id: UUIDv7.generate()], resizeAuthority: [id: true])
 
-    try manager.pastePicture(picture(.heic, width: 2560, height: 1920, turned: true), sessionId: id)
+    @Test func `a photo pasted into a terminal goes to the agent as it would in a message`() async throws {
+        let defaults = try #require(EphemeralUserDefaults(prefix: "PastedPicture"))
+        let commands = CommandSink()
+        var pasted: Data?
+        commands.transport { data in
+            let command = try? JSONDecoder().decode([String: JSONValue].self, from: data)
+            if command?["type"]?.stringValue == "session.picture", let path = command?["path"]?.stringValue {
+                pasted = FileManager.default.contents(atPath: path)
+            }
+            return 0
+        }
+        let manager = TerminalSessionManager(runtimeHandle: RuntimeHandle(inbox: RuntimeEventInbox()), commandSink: commands,
+                                             settings: DesktopSettings(defaults: defaults), disconnectTerminal: { _, _, _ in })
+        let id = UUIDv7.generate()
+        manager.reconcileSessions(liveSessionIds: [id], runtimeIncarnations: [id: UUIDv7.generate()], resizeAuthority: [id: true])
 
-    for _ in 0 ..< 500 where pasted == nil {
-        try await Task.sleep(for: .milliseconds(10))
+        try manager.pastePicture(picture(.heic, width: 2560, height: 1920, turned: true), sessionId: id)
+
+        for _ in 0 ..< 500 where pasted == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        commands.cancelPending()
+        let sent = try Sent(#require(pasted))
+        #expect(sent.type == UTType.jpeg.identifier)
+        #expect((sent.width, sent.height) == (1536, 2048))
+        #expect(sent.upright && !sent.located)
     }
-    commands.cancelPending()
-    let sent = try Sent(#require(pasted))
-    #expect(sent.type == UTType.jpeg.identifier)
-    #expect((sent.width, sent.height) == (1536, 2048))
-    #expect(sent.upright && !sent.located)
 }
 
 private struct Sent {

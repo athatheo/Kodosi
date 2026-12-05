@@ -3,6 +3,15 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
+public enum DesktopApp {
+    public static var makeUpdateDriver: @MainActor () -> any AppUpdateDriver = { NoopUpdateDriver() }
+    public static var makeListenDriver: @MainActor () -> any CallListenDriver = { NoopListenDriver() }
+
+    public static func main() {
+        KodosiDesktopApp.main()
+    }
+}
+
 struct KodosiDesktopApp: App {
     @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
 

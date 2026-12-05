@@ -38,6 +38,11 @@ public struct ClickedLink: Equatable, Sendable {
     public let shown: String
     public let decision: Decision
 
+    public init(shown: String, decision: Decision) {
+        self.shown = shown
+        self.decision = decision
+    }
+
     public init(_ value: String, otherComputer: String? = nil) {
         let decided = RuntimeDecision(value, otherComputer: otherComputer)
         shown = decided?.shown ?? value

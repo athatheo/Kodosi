@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 
 from bun import bun
-from worktree import file_lock, shared_root
+from worktree import clone_or_copy, file_lock, shared_root
 
 ROOT = Path(__file__).resolve().parent.parent
 LIBRARIES = ("documents", "notes")
@@ -92,7 +92,7 @@ def sync_tree(source: Path, destination: Path) -> None:
             dst = target_folder / name
             expected.add(dst)
             if not dst.is_file() or not filecmp.cmp(src, dst, shallow=False):
-                shutil.copy2(src, dst)
+                clone_or_copy(src, dst)
     for folder, folders, files in os.walk(destination, topdown=False):
         for name in files:
             path = Path(folder) / name

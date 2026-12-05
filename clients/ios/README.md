@@ -8,11 +8,11 @@ build of the Rust runtime and Ghostty's terminal view, sharing core Swift code w
 
 In addition to the [shared toolchains](../../docs/DEVELOPMENT.md#toolchains), you need Xcode
 27.2+ with the iOS simulator and the pinned Rust toolchain with iOS targets installed
-(`just ios-rust-targets-install`). The first build installs pinned SwiftLint, SwiftFormat, and
+(`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`). The first build installs pinned SwiftLint, SwiftFormat, and
 XcodeGen versions (from [Tools.env](../apple/Tools.env)) into `clients/apple/.tools/`.
 
 ```sh
-just ios-build
+clients/ios/scripts/build.sh
 ```
 
 Then run the `KodosiMobile` scheme in Xcode. Debug builds target a
@@ -23,9 +23,7 @@ physical device cannot.
 
 ## Checks and distribution
 
-`just ios-check` runs linters and unit tests on the `Kodosi iPhone 17 Pro Check` simulator (override with
-`KODOSI_IOS_SIMULATOR`). `just ios-device-build` builds the Release app for devices, as a release
-does.
+Run `clients/ios/scripts/lint.sh` for Swift formatting, SwiftLint, and icons, `clients/ios/scripts/test.sh` for unit tests (runs against a lightweight Rust-less test host on `KODOSI_IOS_SIMULATOR`), `clients/ios/scripts/build.sh --check-strings` to compile for the iOS simulator and verify string catalogs, and `clients/ios/scripts/build.sh device` to build the Release app for devices.
 
 Device builds require the App IDs `com.kodosi.mobile` and `com.kodosi.mobile.notifications` with
 Push Notifications enabled and the App Group `group.com.kodosi.mobile`, and the App ID
