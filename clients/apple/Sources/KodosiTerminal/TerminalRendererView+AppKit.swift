@@ -405,7 +405,7 @@
             view.delegate = nil
             let owner = view.owner
             owner?.unmountView(view)
-            if let owner, owner.isDetached, view.showsSession, NSApp?.isHidden != true {
+            if let owner, owner.isDetached, view.showsSession {
                 view.setSurfaceVisible(false)
                 owner.keep(view)
             } else {
@@ -443,10 +443,10 @@
             if view.delegate !== view.delegateProxy {
                 view.delegate = view.delegateProxy
             }
+            view.configuration = session.viewState.configuration
             if view.controller !== session.viewState.controller {
                 view.controller = session.viewState.controller
             }
-            view.configuration = session.viewState.configuration
             view.onFocusChange = { focused in
                 onFocusChange(focused)
                 if focused {

@@ -1,27 +1,38 @@
 import SwiftUI
 
+nonisolated struct SessionTileID: LayoutValueKey {
+    static let defaultValue: String? = nil
+}
+
 nonisolated struct SessionTileVisibility: LayoutValueKey {
     static let defaultValue = true
 }
 
 nonisolated struct SessionTilesLayout: Layout {
-    func makeCache(subviews _: Subviews) -> [Int: CGSize] {
+    func makeCache(subviews _: Subviews) -> [String: CGSize] {
         [:]
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews _: Subviews, cache _: inout [Int: CGSize]) -> CGSize {
+    func updateCache(_ cache: inout [String: CGSize], subviews: Subviews) {
+        let live = Set(subviews.compactMap { $0[SessionTileID.self] })
+        cache = cache.filter { live.contains($0.key) }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews _: Subviews, cache _: inout [String: CGSize]) -> CGSize {
         proposal.replacingUnspecifiedDimensions(by: CGSize(width: 800, height: 600))
     }
 
-    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache: inout [Int: CGSize]) {
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache: inout [String: CGSize]) {
         let visible = subviews.indices.filter { subviews[$0][SessionTileVisibility.self] }
         let frames = Self.frames(count: visible.count, in: bounds)
         for (index, frame) in zip(visible, frames) {
-            cache[index] = frame.size
+            if let id = subviews[index][SessionTileID.self] {
+                cache[id] = frame.size
+            }
             subviews[index].place(at: frame.origin, anchor: .topLeading, proposal: ProposedViewSize(frame.size))
         }
         for index in subviews.indices where !subviews[index][SessionTileVisibility.self] {
-            let size = cache[index] ?? bounds.size
+            let size = subviews[index][SessionTileID.self].flatMap { cache[$0] } ?? bounds.size
             subviews[index].place(at: CGPoint(x: bounds.maxX + 10000, y: bounds.maxY + 10000), anchor: .topLeading,
                                   proposal: ProposedViewSize(size))
         }

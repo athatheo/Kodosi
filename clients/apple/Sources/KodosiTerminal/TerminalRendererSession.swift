@@ -4,9 +4,7 @@ import GhosttyTerminal
 import KodosiKit
 import Observation
 import Synchronization
-#if os(macOS)
-    import AppKit
-#elseif os(iOS)
+#if os(iOS)
     import UIKit
 #endif
 
@@ -234,10 +232,9 @@ public final class TerminalRendererSession: ObservableObject {
             }
 
             private static let limit = 4
-            private static let idleLimit: Duration = .seconds(60)
+            private static let idleLimit: Duration = .seconds(900)
             private var kept: [Entry] = []
             private var pressure: any DispatchSourceMemoryPressure?
-            private var hideObserver: any NSObjectProtocol?
             private var expiry: Task<Void, Never>?
             private var expiryGeneration = 0
 
@@ -253,15 +250,6 @@ public final class TerminalRendererSession: ObservableObject {
                 }
                 source.resume()
                 pressure = source
-                hideObserver = NotificationCenter.default.addObserver(
-                    forName: NSApplication.didHideNotification,
-                    object: nil,
-                    queue: .main,
-                ) { [weak self] _ in
-                    MainActor.assumeIsolated {
-                        self?.releaseAll()
-                    }
-                }
             }
 
             func record(_ session: TerminalRendererSession) {
