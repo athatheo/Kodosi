@@ -55,6 +55,7 @@ Validate against disposable `KODOSI_DATA_ROOT`, real `KODOSI_PRODUCTION_DATA_ROO
 
 - **Protocol / FFI**: `cargo run --manifest-path runtime/Cargo.toml --locked --bin protocol-gen` → `protocol/desktop-runtime.json`; copy generated `kodosi_runtime.h` → `clients/apple/Sources/KodosiKit/kodosi_runtime.h`.
 - **Ghostty**: `scripts/check-ghostty.sh` ([PROVENANCE.md](../terminal/ghostty/PROVENANCE.md)); `clients/macos/scripts/build.sh working-tree` for uncommitted native deps.
+- **Prebuilt dev runtime**: [Runtime.lock](../Runtime.lock) pins CI-built dev libraries (`macos-arm64`, `ios-arm64-sim`, `android-arm64`) by source-input SHA-256. Dev builds download & verify automatically when Rust inputs match `Runtime.lock` and build from source automatically whenever Rust changes (or set `KODOSI_RUNTIME_FROM_SOURCE=1`). Release/dist/WorkingTreeValidation always compile from source.
 - **Pins**: [TalkModels.lock](../TalkModels.lock), [AgentBrowser.lock](../AgentBrowser.lock) (`python3 scripts/build-agent-browser.py --target "$(rustc -vV | sed -n 's/^host: //p')" --output-dir runtime/target/debug`).
 - **Browser**: `python3 browser/build/build-engine.py --debug --output-dir .tools/kodosi-browser` → `KODOSI_BROWSER_ENGINE`. Bump `VERSION` in `browser/crate/src/link.rs` (protocol) or `browser/engine/Cargo.toml` (engine).
 - **Screen**: `screen/build/build-helper.py` (`KODOSI_SCREEN_HELPER`). Linux needs `libpipewire-0.3-dev` and `libclang-dev`.

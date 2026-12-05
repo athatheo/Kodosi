@@ -3,12 +3,11 @@ set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
 
-cargo ndk --version 2>/dev/null | grep -qxF "cargo-ndk $CARGO_NDK_VERSION" || {
-    echo "Run scripts/install-rust-tools.sh --android first." >&2
-    exit 1
-}
-
 if [[ ${1:-} == --lint ]]; then
+    cargo ndk --version 2>/dev/null | grep -qxF "cargo-ndk $CARGO_NDK_VERSION" || {
+        echo "Run scripts/install-rust-tools.sh --android first." >&2
+        exit 1
+    }
     cd "$kodosi_root/runtime"
     exec cargo ndk --target arm64-v8a --platform "$kodosi_min_sdk" \
         clippy --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings
@@ -29,11 +28,24 @@ lib="$out_dir/arm64-v8a/libkodosi_ffi_c.so"
 stamp="$out_dir/.rust-sources.sha256"
 
 if [[ $profile == dev ]]; then
-    key=$(python3 -c 'import hashlib, pathlib, subprocess, sys; root = pathlib.Path(sys.argv[1]); h = hashlib.sha256(); paths = ("runtime", "notes/crates", "stream/crates", "browser/crate", "Ghostty.lock", "terminal/ghostty/Vendor/GhosttyVt/android-arm64", "rust-toolchain.toml", ".cargo/config.toml"); files = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *paths], capture_output=True, check=True).stdout.split(b"\0"); [h.update(f + b"\0" + (hashlib.sha256((root / f.decode()).read_bytes()).digest() if (root / f.decode()).is_file() else b"<gone>") + b"\0") for f in sorted(set(files)) if f]; print(h.hexdigest())' "$kodosi_root")
+    rc=0
+    python3 "$kodosi_root/scripts/runtime_prebuilt.py" fetch --target android-arm64 --output-dir "$out_dir" --profile dev >/dev/null || rc=$?
+    if [[ $rc -eq 0 ]]; then
+        rm -f "$stamp"
+        exit 0
+    elif [[ $rc -ne 2 ]]; then
+        exit "$rc"
+    fi
+    key=$(python3 "$kodosi_root/scripts/runtime_prebuilt.py" hash)
     if [[ -f $lib && -f $stamp && $(<"$stamp") == "$key" ]]; then
         exit 0
     fi
 fi
+
+cargo ndk --version 2>/dev/null | grep -qxF "cargo-ndk $CARGO_NDK_VERSION" || {
+    echo "Run scripts/install-rust-tools.sh --android first." >&2
+    exit 1
+}
 
 cd "$kodosi_root/runtime"
 if [[ $profile == dist ]]; then
