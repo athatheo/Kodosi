@@ -52,6 +52,7 @@ import com.kodosi.mobile.ui.ListLine
 import com.kodosi.mobile.ui.PageHeader
 import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.TileTint
+import com.kodosi.mobile.ui.rememberLocalNetworkGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -74,6 +75,21 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
     var sleeping by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
+    var retryAfterGrant by remember { mutableStateOf(false) }
+    val localNetworkGate = rememberLocalNetworkGate(
+        model.preferences,
+        R.string.local_network_wake_title,
+        R.string.local_network_wake_reason,
+        rememberDecline = false
+    ) { granted ->
+        if (granted && retryAfterGrant) {
+            retryAfterGrant = false
+            if (power?.canWake == true) model.account.wakeComputer(id)
+        } else {
+            retryAfterGrant = false
+        }
+    }
+    val localNetwork = localNetworkGate.permission
     val launcher = model.launcher(id)
     val launched by launcher.state.collectAsStateWithLifecycle()
     val agents = if (online) launched.agents else emptyList()
@@ -116,7 +132,9 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                             color = colors.inkMuted
                         )
                     } else if (power?.canWake == true) {
-                        KodosiButton(stringResource(R.string.wake_computer), { model.account.wakeComputer(id) })
+                        KodosiButton(stringResource(R.string.wake_computer), {
+                            localNetworkGate.run { model.account.wakeComputer(id) }
+                        })
                     } else if (online) {
                         KodosiButton(stringResource(R.string.sleep_computer), {
                             sleeping = true
@@ -125,7 +143,27 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                 }
             }
             power?.problem?.let { problem ->
-                item { ErrorNote(problem, Modifier.fillMaxWidth()) }
+                item {
+                    val action: (@Composable () -> Unit)? = if (
+                        power.localNetworkRefused &&
+                        localNetwork != null &&
+                        !localNetwork.granted
+                    ) {
+                        {
+                            val canAsk = !localNetwork.permanentlyDenied
+                            KodosiTextButton(onClick = {
+                                model.preferences.localNetworkAsked()
+                                retryAfterGrant = true
+                                localNetwork.request(openSettingsOnSilentReject = true)
+                            }) {
+                                Text(stringResource(if (canAsk) R.string.permission_allow else R.string.open_settings))
+                            }
+                        }
+                    } else {
+                        null
+                    }
+                    ErrorNote(problem, Modifier.fillMaxWidth(), action)
+                }
             }
             if (power != null) {
                 item {
@@ -225,7 +263,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
             { testing = false },
             {
                 testing = false
-                model.account.testWake(device)
+                localNetworkGate.run { model.account.testWake(device) }
             }
         )
     }

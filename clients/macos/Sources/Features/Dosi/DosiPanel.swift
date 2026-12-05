@@ -12,10 +12,24 @@ struct DosiPanel: View {
             DosiThread(listening: composing).arrive(delay: 0.12, rise: 8)
             if deps.listener.busy {
                 DosiListeningBar().transition(AnyTransition.rise)
+            } else if deps.listener.refusedMicrophone {
+                CautionNote(message: String(localized: "Kodosi may not use the microphone."), identifier: "dosi.listen.microphone",
+                            dismiss: { deps.listener.refusedMicrophone = false })
+                {
+                    Button("Open System Settings") {
+                        Privacy.open(.microphone)
+                        deps.listener.refusedMicrophone = false
+                    }
+                    .buttonStyle(.kodosi(.tinted, size: .small))
+                    .accessibilityIdentifier("dosi.listen.microphone.settings")
+                }
+                .padding(.horizontal, 10)
+                .transition(AnyTransition.rise)
             }
             DosiComposer(focused: $composing)
         }
         .animation(theme.motion.spring, value: deps.listener.busy)
+        .animation(theme.motion.spring, value: deps.listener.refusedMicrophone)
         .environment(deps.dosiPlace)
         .onAppear { deps.dosi.see() }
         .onChange(of: deps.dosi.items.last?.id) { _, _ in deps.dosi.see() }

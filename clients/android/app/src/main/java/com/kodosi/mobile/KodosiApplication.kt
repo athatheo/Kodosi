@@ -5,6 +5,7 @@ import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import androidx.compose.runtime.Composer
 import androidx.compose.runtime.tooling.ComposeStackTraceMode
+import com.kodosi.mobile.dosi.DosiTalkService
 import com.kodosi.mobile.notifications.FirebaseConfiguration
 import com.kodosi.mobile.sessions.SessionNotifications
 
@@ -18,6 +19,8 @@ class KodosiApplication : Application() {
         super.onCreate()
         Composer.setDiagnosticStackTraceMode(ComposeStackTraceMode.Auto)
         FirebaseConfiguration.initialize(this)
+        notifications.ensureChannels()
+        DosiTalkService.ensureChannel(this)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

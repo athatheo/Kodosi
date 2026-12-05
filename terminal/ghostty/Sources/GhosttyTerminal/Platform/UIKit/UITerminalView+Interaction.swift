@@ -290,9 +290,9 @@ extension UITerminalView: UIGestureRecognizerDelegate, @preconcurrency UIEditMen
     open func editMenuInteraction(
         _: UIEditMenuInteraction,
         menuFor _: UIEditMenuConfiguration,
-        suggestedActions _: [UIMenuElement]
+        suggestedActions: [UIMenuElement]
     ) -> UIMenu? {
-        let elements = selectionMenuElements()
+        let elements = selectionMenuElements(suggested: suggestedActions)
         return elements.isEmpty ? nil : UIMenu(children: elements)
     }
 }

@@ -98,15 +98,14 @@ Wenn du in den Kodosi-Einstellungen eines Computers das Teilen des Bildschirms e
 jedes deiner freigegebenen Geräte den ganzen Bildschirm dieses Computers sehen und steuern, nicht
 nur seine Sessions, und zwar im Canvas seiner Sessions. Freunde sehen ihn nie, auch nicht in einer
 Session, die du mit ihnen teilst, und Video, Eingaben und der Text der Zwischenablage werden
-Ende-zu-Ende-verschlüsselt übertragen wie die Sessions selbst. Ein separater Teil von Kodosi
-übernimmt die Aufnahme und die Eingaben. Auf einem Mac hat dieser Teil die Berechtigungen für
-Bildschirmaufnahme und Bedienungshilfen, die das braucht, damit die Programme in deinen Terminals
-sie nicht bekommen. Unter Linux erlaubt der Desktop Kodosi das Teilen über sein Portal zur
-Bildschirmfreigabe und zeigt einen eigenen Hinweis an, während der Bildschirm geteilt wird. Ein
-Desktop unter X11 hat kein solches Portal und lässt jedes Programm auf dem Desktop den Bildschirm
-sehen und bedienen; dort genügt es, das Teilen in Kodosi einzuschalten. Kodosi teilt nur eine
-Anzeige deines eigenen Kontos, nie die eines anderen Kontos auf demselben Computer. Solange jemand
-zusieht, zeigt die Menüleiste oder der Infobereich des Computers, auf einem X11-Desktop ohne
+Ende-zu-Ende-verschlüsselt übertragen wie die Sessions selbst. Auf einem Mac braucht das die
+Berechtigungen für Bildschirmaufnahme und Bedienungshilfen, die Programme in deinen Terminals wie
+die übrigen Berechtigungen von Kodosi erben. Unter Linux erlaubt der Desktop Kodosi das Teilen über
+sein Portal zur Bildschirmfreigabe und zeigt einen eigenen Hinweis an, während der Bildschirm
+geteilt wird. Ein Desktop unter X11 hat kein solches Portal und lässt jedes Programm auf dem Desktop
+den Bildschirm sehen und bedienen; dort genügt es, das Teilen in Kodosi einzuschalten. Kodosi teilt
+nur eine Anzeige deines eigenen Kontos, nie die eines anderen Kontos auf demselben Computer. Solange
+jemand zusieht, zeigt die Menüleiste oder der Infobereich des Computers, auf einem X11-Desktop ohne
 Infobereich eine Mitteilung, welche Geräte zusehen. Wenn du das Teilen ausschaltest oder dort auf
 **Teilen beenden** klickst, endet jede Ansicht.
 
@@ -114,15 +113,6 @@ Unter Linux braucht ein Konto, das an keinem Desktop angemeldet ist, diese Einst
 eines deiner freigegebenen Geräte den Bildschirm öffnet, startet Kodosi den Desktop dieses Kontos
 auf einem virtuellen Bildschirm, an dem niemand sitzt. Deine Geräte können diesen Desktop sehen und
 steuern. Das gibt ihnen nicht mehr, als die Terminals dieses Kontos ihnen schon geben.
-
-Auf einem Mac fragt dieser Teil von Kodosi außerdem die Person am Mac in einer eigenen Meldung,
-bevor er ein Konto bedient: einmal für jedes Konto, wenn das Teilen eingeschaltet wird. Kein
-Programm kann diese Meldung erscheinen lassen; das kann nur dein eigener Klick auf den Schalter in
-Kodosi. Die Meldung nennt das Konto und seinen Server, wenn es nicht der von Kodosi ist. Ein
-Programm auf dem Mac, das ein eigenes Kodosi mit einem anderen Konto startet, bekommt also nichts,
-solange die Person dort dieses Konto nicht erlaubt. Nur dieser Teil von Kodosi kann die Antworten
-lesen oder ändern, sie bleiben auf diesem Mac, und wenn du das Teilen ausschaltest oder auf **Teilen
-beenden** klickst, nimmt das alle zurück.
 
 Während ein Gerät den Bildschirm steuert, geht auf dem Computer kopierter Text an dieses Gerät, und
 wenn du auf dem Gerät einfügst, bekommt der Computer den Text dieses Geräts. Text, den ein

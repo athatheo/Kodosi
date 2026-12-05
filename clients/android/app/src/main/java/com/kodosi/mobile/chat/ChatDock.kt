@@ -277,7 +277,7 @@ internal fun ChatDock(
                         Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp)
                     )
                 }
-                TalkNoteLine(talk.note) { talk.note = null }
+                TalkNoteLine(talk.note, startTalk) { talk.note = null }
                 TalkBubble(talk, draft.text.toString(), type)
                 AnimatedContent(
                     talk.on,

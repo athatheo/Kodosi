@@ -10,7 +10,7 @@
 #include <utility>
 #include <thread>
 
-static_assert(KODOSI_FFI_ABI_VERSION == 15, "KodosiQT requires FFI ABI 15");
+static_assert(KODOSI_FFI_ABI_VERSION == 16, "KodosiQT requires FFI ABI 16");
 
 namespace kodosi {
 namespace {

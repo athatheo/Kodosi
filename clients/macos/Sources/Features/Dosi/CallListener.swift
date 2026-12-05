@@ -19,6 +19,7 @@ final class CallListener {
     private(set) var since: Date?
     private(set) var levels: [ListenSide: Double] = [:]
     private(set) var silent = false
+    var refusedMicrophone = false
     private(set) var modelsReady: Bool?
     private(set) var downloading: Double?
     var notes: Bool {
@@ -114,6 +115,7 @@ final class CallListener {
         guard phase == .off else { return }
         self.source = source
         silent = false
+        refusedMicrophone = false
         levels = [:]
         phase = .preparing(downloading ?? (modelsReady == true ? 1 : 0))
         let (stream, events) = AsyncStream<ListenEvent>.makeStream()
@@ -200,6 +202,10 @@ final class CallListener {
             self.session = session
             since = Date()
             phase = .listening
+        } catch ListenFailure.microphoneDenied {
+            guard !Task.isCancelled else { return }
+            refusedMicrophone = true
+            finish()
         } catch {
             guard !Task.isCancelled else { return }
             failed?(Self.message(error))

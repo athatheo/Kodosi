@@ -18,7 +18,10 @@ struct ScreenSharingGroup: View {
         guard allowed else {
             return "Your phone and other computers can show this Mac's screen on the canvas."
         }
-        return "Programs in your terminals do not get these permissions. The menu bar shows who is watching, with a button to stop."
+        if sharing?.access?.screen == false {
+            return "Allow Screen & System Audio Recording below. If macOS offers to quit Kodosi, choose Later."
+        }
+        return "The menu bar shows who is watching, with a button to stop."
     }
 
     var body: some View {
@@ -28,15 +31,6 @@ struct ScreenSharingGroup: View {
                     SwitchRow(String(localized: "Let my other devices see and control this Mac"), symbol: CanvasSymbol.screen,
                               tint: TileTint.blue, isOn: Binding { allowed } set: { allow($0) })
                         .accessibilityIdentifier("settings.screen.share")
-                    if allowed {
-                        ScreenGrantRow(pane: .screenRecording, title: String(localized: "Screen & System Audio Recording"),
-                                       use: String(localized: "Lets Kodosi see this Mac's screen"), symbol: .recording,
-                                       tint: TileTint.purple, granted: sharing.access?.screen,
-                                       identifier: "settings.screen.screenRecording")
-                        ScreenGrantRow(pane: .accessibility, title: PermissionsGroup.deviceControl,
-                                       use: String(localized: "Lets Kodosi control this Mac"), symbol: .accessibility,
-                                       tint: TileTint.teal, granted: sharing.access?.input, identifier: "settings.screen.accessibility")
-                    }
                 }
             }
             if let problem {
@@ -68,27 +62,6 @@ struct ScreenSharingGroup: View {
                 problem = nil
             } catch {
                 problem = error.localizedDescription
-            }
-        }
-    }
-}
-
-private struct ScreenGrantRow: View {
-    @Environment(\.theme) private var theme
-    let pane: Privacy.Pane
-    let title: String
-    let use: String
-    let symbol: KodosiIcon
-    let tint: Color
-    let granted: Bool?
-    let identifier: String
-
-    var body: some View {
-        ListRow(title, subtitle: granted == true ? String(localized: "On") : use, symbol: symbol, tint: tint) {
-            if granted == false {
-                Button("Allow…") { PrivacyGuide.shared.show(pane, for: .screen, theme: theme) }
-                    .buttonStyle(.kodosi(.secondary, size: .small))
-                    .accessibilityIdentifier(identifier)
             }
         }
     }

@@ -177,12 +177,11 @@ throwaway one.
 
 ### Screens
 
-[screen/](../screen/) is a standalone library. Kodosi Screen is a helper program that captures the
-screen and plays viewers' input. On a Mac it is an app of its own inside Kodosi, so macOS grants
-screen recording and accessibility to it and not to the programs in terminals, and it serves only
-accounts that the person at the Mac allowed. On Linux and Windows it runs as the host's child. Only
-the owner's devices ever see a computer's screen. A Linux account without a display can get its
-desktop on a virtual screen, which only the owner's devices start.
+[screen/](../screen/) is a standalone library. Kodosi Screen is a child helper program
+(`kodosi-screen`, in `Contents/Helpers/` on a Mac and next to `kodosi` on Linux and Windows) that
+captures the screen and plays viewers' input over pipes from the host. Only the owner's devices ever
+see a computer's screen. A Linux account without a display can get its desktop on a virtual screen,
+which only the owner's devices start.
 
 ### Video streams
 

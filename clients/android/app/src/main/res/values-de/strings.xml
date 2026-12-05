@@ -184,6 +184,8 @@
     <string name="scanner_unavailable">Der Code-Scanner ist nicht verfügbar. Füge stattdessen die Einladung ein.</string>
     <string name="point_at_invite">Richte die Kamera auf den Code der Einladung.</string>
     <string name="camera_off">Schalte die Kamera für Kodosi in den Einstellungen ein</string>
+    <string name="camera_rationale">Kodosi nutzt die Kamera zum Scannen von QR-Codes.</string>
+    <string name="allow_camera">Kamera erlauben</string>
     <string name="share">Teilen</string>
     <string name="verify_identity">Identität prüfen</string>
     <string name="verified">Verifiziert</string>
@@ -437,7 +439,9 @@
     <string name="notifications_ended">Fertig oder fehlgeschlagen</string>
     <string name="notifications_ended_description">Wenn ein Agent fertig wird oder fehlschlägt</string>
     <string name="session_notification_title">Deine Session</string>
-    <string name="enable_notifications">Mitteilungen aktivieren</string>
+    <string name="notifications_off_system">Schalte Mitteilungen für Kodosi in den Einstellungen ein</string>
+    <string name="notifications_waiting_off">„Wartet auf dich“ ist in den Einstellungen aus</string>
+    <string name="notifications_channels_off">Benachrichtigungskategorien sind in den Einstellungen aus</string>
     <string name="clipboard_request">Darf dieses Terminal deine Zwischenablage lesen?</string>
     <string name="webview_update">Aktualisiere Android System WebView, um Live-Dokumente zu öffnen.</string>
     <string name="canvas_question">Zu %1$s: </string>
@@ -455,6 +459,8 @@
     <string name="document_stopped">Die Dokumentansicht wurde beendet. Versuche es erneut.</string>
     <string name="local_network">Lokales Netzwerk</string>
     <string name="local_network_message">Verbindet sich direkt mit deinen Computern im selben WLAN, und das ist schneller.</string>
+    <string name="local_network_off_system">Schalte „Geräte in der Nähe“ für Kodosi in den Einstellungen ein</string>
+    <string name="permission_allow">Erlauben</string>
     <string name="open_settings">Einstellungen öffnen</string>
     <string name="size">Größe</string>
     <string name="title">Titel</string>
@@ -701,12 +707,16 @@
     <string name="talk_tap_send">Zum Antworten auf Senden tippen</string>
     <string name="talk_unsent">Deine Nachricht, noch nicht gesendet</string>
     <string name="talk_allow_microphone">Erlaube Kodosi das Mikrofon in den Einstellungen.</string>
+    <string name="talk_microphone_rationale">Kodosi nutzt das Mikrofon, um dich zu hören.</string>
+    <string name="dosi_talk_notifications_off">Erlaube Mitteilungen, um dieses Gespräch auf dem Sperrbildschirm zu sehen und zu beenden.</string>
     <string name="talk_unavailable">Dieses Gerät kann deine Sprache nicht in Text umwandeln.</string>
     <string name="talk_failed">Kodosi konnte nicht mit dem Zuhören beginnen.</string>
     <string name="dosi_talk_notification">Gespräch mit Dosi</string>
     <string name="dosi_talk_start">Mit Dosi sprechen</string>
     <string name="local_network_title">Direkt zu deinem Computer</string>
     <string name="local_network_reason">Im selben WLAN verbindet sich dein Telefon direkt mit deinem eigenen Computer, und das ist schneller. Android nennt diese Berechtigung „Geräte in der Nähe“.</string>
+    <string name="local_network_wake_title">Über dieses Netzwerk aufwecken</string>
+    <string name="local_network_wake_reason">Zum Aufwecken sendet dein Telefon ein Signal über dieses WLAN. Android nennt diese Berechtigung „Geräte in der Nähe“.</string>
     <string name="local_network_continue">Weiter</string>
     <string name="continue_task">Weiter</string>
     <string name="show_changes">Änderungen zeigen</string>

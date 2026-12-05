@@ -68,6 +68,13 @@ class AppPreferences(context: Context) {
         saved.edit { putBoolean("localNetwork/asked", true) }
     }
 
+    fun permissionBlocked(permission: String): Boolean = saved.getBoolean("permission/blocked/$permission", false)
+
+    fun setPermissionBlocked(permission: String, blocked: Boolean) {
+        if (permissionBlocked(permission) == blocked) return
+        saved.edit { putBoolean("permission/blocked/$permission", blocked) }
+    }
+
     val launchComputer: String? get() = saved.getString("launch/computer", null)
     fun launchFolder(computer: String): String? = saved.getString("launch/folder/$computer", null)
 

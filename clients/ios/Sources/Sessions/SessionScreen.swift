@@ -12,6 +12,7 @@ struct SessionScreen: View {
     var body: some View {
         SessionScreenContent(store: model.sessions, lock: model.lock, sessionId: sessionId)
             .id(sessionId)
+            .onDisappear { model.push.askOnce() }
     }
 }
 

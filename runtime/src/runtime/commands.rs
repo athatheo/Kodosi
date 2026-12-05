@@ -776,29 +776,16 @@ impl Runtime {
     #[cfg(feature = "host")]
     fn use_screen(&mut self, command: &Command) -> Result<()> {
         let screen = self.services.screen.clone();
-        let mut question = None;
-        match command {
-            Command::ScreenAllow {
-                allowed: true,
-                vouch,
-                ..
-            } => {
-                let account = self.network.account().unwrap_or_default();
-                let server = self.config.foreign_server();
-                question = Some((
-                    crate::canvas::screen_question(&account, server.as_deref()),
-                    vouch.clone(),
-                ));
-            }
-            Command::ScreenAllow { allowed: false, .. } => screen.turn_off(),
-            _ => {}
+        let turn_on = matches!(command, Command::ScreenAllow { allowed: true, .. });
+        if matches!(command, Command::ScreenAllow { allowed: false, .. }) {
+            screen.turn_off();
         }
         self.job_capacity()?;
         let command = command.clone();
         self.spawn(async move {
             let result = async {
-                if let Some((question, vouch)) = question {
-                    screen.turn_on(question, vouch).await?;
+                if turn_on {
+                    screen.turn_on().await?;
                 }
                 let access = screen.access().await;
                 Ok::<_, crate::text::Text>(json!({

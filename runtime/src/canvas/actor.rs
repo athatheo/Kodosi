@@ -255,7 +255,6 @@ impl CanvasHandle {
         local: bool,
     ) -> Result<PipeEnds, Text> {
         if key == SCREEN_PIPE {
-            // Any local program can open this pipe and lacks the permissions of Kodosi Screen.
             if local {
                 return Err(text!(
                     "Only the other devices of this computer's owner watch its screen."

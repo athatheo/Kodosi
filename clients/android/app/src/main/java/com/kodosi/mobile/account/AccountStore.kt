@@ -29,6 +29,7 @@ data class ComputerPower(
     val wakes: String? = null,
     val note: String? = null,
     val problem: String? = null,
+    val localNetworkRefused: Boolean = false,
     val sleepWarning: String? = null,
     val canWake: Boolean = false,
     val canTest: Boolean = false,

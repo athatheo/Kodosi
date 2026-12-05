@@ -14,25 +14,14 @@ else
     options=(--notices "$3/ScreenNotices")
     export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=~"
 fi
-app=$(python3 "$repository/screen/build/build-helper.py" \
+program=$(python3 "$repository/screen/build/build-helper.py" \
     --target aarch64-apple-darwin \
     --output-dir "$2/Helpers" \
-    --icon "$3/AppIcon.icns" \
     "${options[@]}")
-if [[ ${CODE_SIGNING_ALLOWED:-YES} != YES || -z ${EXPANDED_CODE_SIGN_IDENTITY:-} ]]; then
-    exit 0
+if [[ ${CODE_SIGNING_ALLOWED:-YES} == YES && -n ${EXPANDED_CODE_SIGN_IDENTITY:-} ]]; then
+    timestamp=--timestamp=none
+    if [[ $1 != Debug ]]; then
+        timestamp=--timestamp
+    fi
+    /usr/bin/codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --options runtime "$timestamp" "$program"
 fi
-if [[ $1 == Debug ]] && /usr/bin/codesign --verify --quiet "$app" 2>/dev/null; then
-    exit 0
-fi
-timestamp=--timestamp=none
-if [[ $1 != Debug ]]; then
-    timestamp=--timestamp
-fi
-if [[ $EXPANDED_CODE_SIGN_IDENTITY == - || -z ${DEVELOPMENT_TEAM:-} || ${ACTION:-} == install ]]; then
-    /usr/bin/codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --options runtime "$timestamp" "$app"
-    exit 0
-fi
-"$(dirname "${BASH_SOURCE[0]}")/sign-screen-helper.sh" "$app" "$EXPANDED_CODE_SIGN_IDENTITY" "$DEVELOPMENT_TEAM" \
-    "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/${EXPANDED_PROVISIONING_PROFILE:-none}.provisionprofile" \
-    "$timestamp"

@@ -6,7 +6,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -19,18 +19,14 @@ use tokio::{
     sync::{Mutex, mpsc, oneshot, watch},
 };
 
-#[cfg(target_os = "macos")]
-use crate::{handover, signature::Signer};
 use crate::{
-    link::{self, Access, Away, FromHelper, Message, Notice, Question, VERSION},
+    link::{self, Access, Away, FromHelper, Message, Notice, VERSION},
     live::{Calls, Event, Live, Mailbox, Wanted},
     wire::ToScreen,
 };
 
 const EVENTS: usize = 1024;
 const VIEWER_QUEUE: usize = 1024;
-#[cfg(target_os = "macos")]
-const CONNECT_LIMIT: Duration = Duration::from_secs(30);
 const HELLO_LIMIT: Duration = Duration::from_secs(15);
 static SEATS: AtomicU64 = AtomicU64::new(1);
 
@@ -77,6 +73,7 @@ struct Shared {
     settings: Settings,
     live: Mutex<Running>,
     wanted: std::sync::Mutex<Wanted>,
+    control_waits: AtomicBool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -103,6 +100,7 @@ impl Screens {
                 settings,
                 live: Mutex::new(Running::default()),
                 wanted: std::sync::Mutex::new(Wanted::Screen),
+                control_waits: AtomicBool::new(false),
             }),
         }
     }
@@ -151,45 +149,64 @@ impl Screens {
     }
 
     pub async fn access(&self) -> Result<Access, Error> {
+        let mut access = self.read_access().await?;
+        if !cfg!(target_os = "macos") {
+            return Ok(access);
+        }
+        // macOS answers a process whether it may record the screen as it was when the process
+        // started, so a helper that may not record ends and a new one reads the answer now.
+        if !access.screen && self.renew().await {
+            access = self.read_access().await?;
+        }
+        if access.screen
+            && !access.input
+            && self.shared.control_waits.swap(false, Ordering::Relaxed)
+        {
+            self.ask().await?;
+        }
+        Ok(access)
+    }
+
+    async fn read_access(&self) -> Result<Access, Error> {
         let events = self.live(Start::Helper).await?;
         let (reply, access) = oneshot::channel();
         events
             .send(Event::Access(reply))
             .await
             .map_err(|_| Error::Stopped)?;
-        access.await.map_err(|_| Error::Stopped)
+        tokio::time::timeout(HELLO_LIMIT, access)
+            .await
+            .map_err(|_| Error::Helper("the screen helper did not answer in time".to_owned()))?
+            .map_err(|_| Error::Stopped)
+    }
+
+    async fn renew(&self) -> bool {
+        let mut running = self.shared.live.lock().await;
+        let Some(linked) = running.linked.as_ref() else {
+            return false;
+        };
+        let (reply, renewed) = oneshot::channel();
+        if linked.events.send(Event::Renew(reply)).await.is_err() || renewed.await != Ok(true) {
+            return false;
+        }
+        running.linked = None;
+        true
     }
 
     pub async fn ask(&self) -> Result<(), Error> {
         let events = self.live(Start::Helper).await?;
-        events.send(Event::Ask).await.map_err(|_| Error::Stopped)
-    }
-
-    pub async fn allow(&self, question: Question, vouch: Option<String>) -> Result<bool, Error> {
-        let events = self.live(Start::Helper).await?;
-        let (reply, answer) = oneshot::channel();
+        let (reply, waits) = oneshot::channel();
         events
-            .send(Event::Allow {
-                question,
-                vouch,
-                reply,
-            })
+            .send(Event::Ask(reply))
             .await
             .map_err(|_| Error::Stopped)?;
-        answer.await.map_err(|_| Error::Stopped)?
-    }
-
-    pub async fn forget(&self) -> Result<(), Error> {
-        if !cfg!(target_os = "macos") {
-            self.stop().await;
-            return Ok(());
-        }
-        let events = self.live(Start::Helper).await?;
-        self.shared.live.lock().await.linked.take();
-        events.send(Event::Forget).await.map_err(|_| Error::Stopped)
+        let waits = waits.await.map_err(|_| Error::Stopped)?;
+        self.shared.control_waits.store(waits, Ordering::Relaxed);
+        Ok(())
     }
 
     pub async fn stop(&self) {
+        self.shared.control_waits.store(false, Ordering::Relaxed);
         let (linked, kept) = {
             let mut running = self.shared.live.lock().await;
             (running.linked.take(), running.kept.take())
@@ -361,50 +378,6 @@ pub(crate) struct Started {
     pub(crate) away: Option<Away>,
 }
 
-/// Launch Services opens the helper, so macOS asks for its permissions under the helper's name.
-#[cfg(target_os = "macos")]
-async fn start(
-    settings: &Settings,
-    _running: &mut Running,
-    _owner: Option<&String>,
-    _starting: Start,
-) -> Result<Started, Error> {
-    let token = token()?;
-    let signer = Signer::own()
-        .ok_or_else(|| Error::Helper("the host cannot tell who signed it".to_owned()))?;
-    let name = format!("com.kodosi.screen.{}", &token[..12]);
-    let offer = handover::Offer::new(&name)?;
-    let (link, helper_end) = std::os::unix::net::UnixStream::pair()?;
-    let opened = Command::new("/usr/bin/open")
-        .args(["-g", "-n", "-a"])
-        .arg(&settings.helper)
-        .arg("--args")
-        .arg("--link")
-        .arg(&name)
-        .arg("--token")
-        .arg(&token)
-        .args(&settings.arguments)
-        .status()
-        .await?;
-    if !opened.success() {
-        return Err(Error::Helper(format!("it did not open: {opened}")));
-    }
-    tokio::task::spawn_blocking(move || offer.hand(helper_end.into(), CONNECT_LIMIT, &signer))
-        .await
-        .map_err(|_| Error::Stopped)?
-        .map_err(|error| {
-            if error.kind() == io::ErrorKind::TimedOut {
-                Error::Helper("it did not connect".to_owned())
-            } else {
-                error.into()
-            }
-        })?;
-    link.set_nonblocking(true)?;
-    let (reader, writer) = tokio::net::UnixStream::from_std(link)?.into_split();
-    hello(Box::new(reader), Box::new(writer), None, None, &token).await
-}
-
-#[cfg(not(target_os = "macos"))]
 async fn start(
     settings: &Settings,
     running: &mut Running,

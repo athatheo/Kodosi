@@ -46,9 +46,19 @@ class SessionNotifications(private val application: Context, private val prefere
     @Volatile
     var foreground: Boolean = false
     val hasAccount: Boolean get() = cache.user != null
+    val notificationsEnabled: Boolean get() = manager.areNotificationsEnabled()
+    val waitingChannelEnabled: Boolean
+        get() = manager.getNotificationChannel(WAITING)?.importance != NotificationManager.IMPORTANCE_NONE
+    val anyChannelEnabled: Boolean
+        get() = waitingChannelEnabled ||
+            manager.getNotificationChannel(ENDED)?.importance != NotificationManager.IMPORTANCE_NONE
     val allowed: Boolean
         get() = preferences.state.value.notifications && manager.areNotificationsEnabled() &&
             application.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    fun ensureChannels() {
+        channels()
+    }
 
     @Synchronized
     fun showing(id: String?) {
@@ -249,7 +259,7 @@ class SessionNotifications(private val application: Context, private val prefere
     }.take(512)
 
     companion object {
-        private const val WAITING = "terminal-waiting"
+        internal const val WAITING = "terminal-waiting"
         private const val ENDED = "terminal-ended"
         private const val SHOWN = 0
         private const val SUMMARY = 1

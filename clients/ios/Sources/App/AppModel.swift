@@ -145,6 +145,9 @@ final class AppModel {
         if scenePhase == .active, dosiTalk.phase == .off {
             DosiTalkPresence.end()
         }
+        if scenePhase == .active {
+            push.refresh()
+        }
         guard scenePhase == .active, phase == .ready else { return }
         refresh()
     }
@@ -289,10 +292,14 @@ final class AppModel {
         let establishes = ["auth.ready", "auth.required", "system.ready"].contains(event.type)
         if !accountKnown || event.accountEpoch > accountEpoch {
             guard establishes else { return false }
+            let before = accountKnown ? account.userId : nil
             accountKnown = true
             accountEpoch = event.accountEpoch
             resetStores(userId: event.accountUserId)
             commands.setAccount(userId: event.accountUserId, epoch: event.accountEpoch)
+            if let before, before != event.accountUserId {
+                push.forgetDelivered()
+            }
         }
         return event.accountEpoch == accountEpoch && event.accountUserId == account.userId
     }

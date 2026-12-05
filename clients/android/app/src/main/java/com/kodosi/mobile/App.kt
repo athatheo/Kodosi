@@ -3,7 +3,6 @@ package com.kodosi.mobile
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -90,6 +89,7 @@ import com.kodosi.mobile.machines.ComputerScreen
 import com.kodosi.mobile.machines.MachinesScreen
 import com.kodosi.mobile.notes.NotesKey
 import com.kodosi.mobile.notes.NotesScreen
+import com.kodosi.mobile.notifications.FirebaseConfiguration
 import com.kodosi.mobile.onboarding.OnboardingScreen
 import com.kodosi.mobile.people.FriendScreen
 import com.kodosi.mobile.people.PeopleScreen
@@ -102,7 +102,6 @@ import com.kodosi.mobile.sessions.SessionsScreen
 import com.kodosi.mobile.settings.LicensesScreen
 import com.kodosi.mobile.settings.SettingsScreen
 import com.kodosi.mobile.sharing.SharingQuestion
-import com.kodosi.mobile.ui.ConfirmDialog
 import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiNotice
 import com.kodosi.mobile.ui.KodosiTextButton
@@ -118,6 +117,7 @@ import com.kodosi.mobile.ui.Wordmark
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.groundBackdrop
 import com.kodosi.mobile.ui.raised
+import com.kodosi.mobile.ui.rememberLocalNetworkGate
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -264,20 +264,29 @@ private fun Home(model: AppModel) {
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val target by model.sessionTarget.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        model.updatePush(force = true)
-    }
-    SideEffect(account.isReady) {
-        if (account.isReady &&
-            model.preferences.state.value.notifications && !model.preferences.notificationPermissionAsked &&
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            model.preferences.notificationPermissionAsked()
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    val notificationPermission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+            if (allowed) model.preferences.setPermissionBlocked(Manifest.permission.POST_NOTIFICATIONS, false)
+            model.updatePush(force = true)
+        }
+    val inSession = shown?.kind == "session" || shown?.kind == "canvas"
+    var wasInSession by rememberSaveable { mutableStateOf(false) }
+    SideEffect(inSession, account.isReady) {
+        if (inSession) {
+            wasInSession = true
+        } else if (wasInSession) {
+            wasInSession = false
+            if (account.isReady &&
+                FirebaseConfiguration.available &&
+                model.preferences.state.value.notifications &&
+                !model.preferences.notificationPermissionAsked &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                model.preferences.notificationPermissionAsked()
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
-    var opening by rememberSaveable { mutableStateOf<String?>(null) }
-    var openingTab by rememberSaveable { mutableIntStateOf(0) }
     fun showSession(id: String, at: Int) {
         val destination = Destination("session", id)
         val entries = stacks[at]
@@ -288,51 +297,22 @@ private fun Home(model: AppModel) {
             entries.add(destination)
         }
     }
-    var askingNetwork by rememberSaveable { mutableStateOf(false) }
-    fun showOpening() {
-        opening?.let { id ->
-            if (model.sessions.state.value.sessions.any { it.id == id }) {
-                showSession(id, openingTab)
-            }
-        }
-        opening = null
-    }
-    val network = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { showOpening() }
+    val localNetwork = rememberLocalNetworkGate(
+        model.preferences,
+        R.string.local_network_title,
+        R.string.local_network_reason
+    )
     fun openSession(id: String, at: Int) {
         val own = model.sessions.state.value.sessions.any { it.id == id && it.isOwner }
-        if (opening != null) {
-            opening = id
-            openingTab = at
-        } else if (own && Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
-            !model.preferences.localNetworkAsked &&
-            context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
-        ) {
-            model.preferences.localNetworkAsked()
-            opening = id
-            openingTab = at
-            askingNetwork = true
+        if (own) {
+            localNetwork.run {
+                if (model.sessions.state.value.sessions.any { it.id == id }) {
+                    showSession(id, at)
+                }
+            }
         } else {
             showSession(id, at)
         }
-    }
-    if (askingNetwork) {
-        ConfirmDialog(
-            stringResource(R.string.local_network_title),
-            stringResource(R.string.local_network_reason),
-            stringResource(R.string.local_network_continue),
-            {
-                askingNetwork = false
-                showOpening()
-            },
-            {
-                askingNetwork = false
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
-                    network.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
-                } else {
-                    showOpening()
-                }
-            }
-        )
     }
     var starting by remember { mutableStateOf<NewSessionRequest?>(null) }
     val waiting = catalog.sessions.count { !it.hidden && it.needsUser && (it.isOwner || it.canControl) }
