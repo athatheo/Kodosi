@@ -198,8 +198,8 @@ public final class DocumentLink: Sendable {
     }
 
     private func part(_ event: RuntimeEvent, of pipe: String) -> Heard {
-        let sequence = try? event.value("sequence", as: UInt64.self)
-        let more = try? event.value("more", as: Bool.self)
+        let sequence = event.uint("sequence")
+        let more = event.bool("more")
         let data = event.string("data").flatMap { Data(base64Encoded: $0) }
         return state.withLock { state in
             guard state.pipe == pipe, let expected = state.next else { return .nothing }

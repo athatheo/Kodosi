@@ -40,7 +40,7 @@ final class CallListener {
     @ObservationIgnored private var starting: Task<Void, Never>?
     @ObservationIgnored private var events: AsyncStream<ListenEvent>.Continuation?
     @ObservationIgnored private var sleeps: any NSObjectProtocol?
-    @ObservationIgnored private var download: Task<Void, Never>?
+    @ObservationIgnored private var download: (language: String, task: Task<ListenModels?, Never>)?
     @ObservationIgnored private let network = NWPathMonitor()
     @ObservationIgnored private var thrifty = false
 
@@ -86,25 +86,26 @@ final class CallListener {
     }
 
     func prepare() async {
-        await download?.value
-        let chosen = Locale.Language(identifier: language)
-        let ready = await ListenModels.ready(in: folder, language: chosen)
+        _ = await download?.task.value
+        let chosen = language
+        let locale = Locale.Language(identifier: chosen)
+        let ready = await ListenModels.ready(in: folder, language: locale)
         guard !Task.isCancelled else { return }
         modelsReady = ready
         guard !ready, download == nil, !thrifty, phase == .off else { return }
-        let task = Task { [folder, weak self] in
-            _ = try? await ListenModels.download(in: folder, language: chosen) { share in
+        let task = Task<ListenModels?, Never> { [folder, weak self] in
+            try? await ListenModels.load(in: folder, language: locale) { share in
                 Task { @MainActor in self?.downloaded(share) }
             }
         }
-        download = task
+        download = (chosen, task)
         downloading = 0
-        await task.value
-        if download == task {
+        _ = await task.value
+        if download?.task == task {
             download = nil
             downloading = nil
         }
-        let done = await ListenModels.ready(in: folder, language: chosen)
+        let done = await ListenModels.ready(in: folder, language: locale)
         if !Task.isCancelled {
             modelsReady = done
         }
@@ -168,12 +169,24 @@ final class CallListener {
     private func open(_ source: ListenSource, events: AsyncStream<ListenEvent>.Continuation) async {
         do {
             try await ListenSession.allowMicrophone()
-            await download?.value
-            let language = Locale.Language(identifier: language)
-            let models = try await ListenModels.load(in: folder, language: language) { [weak self] share in
-                Task { @MainActor in
-                    if case .preparing = self?.phase {
-                        self?.phase = .preparing(share)
+            let chosen = language
+            let locale = Locale.Language(identifier: chosen)
+            var loaded: ListenModels?
+            if let active = download {
+                let preloaded = await active.task.value
+                if active.language == chosen {
+                    loaded = preloaded
+                }
+            }
+            let models: ListenModels
+            if let loaded {
+                models = loaded
+            } else {
+                models = try await ListenModels.load(in: folder, language: locale) { [weak self] share in
+                    Task { @MainActor in
+                        if case .preparing = self?.phase {
+                            self?.phase = .preparing(share)
+                        }
                     }
                 }
             }
@@ -192,7 +205,7 @@ final class CallListener {
             }
             self.call = call
             started?()
-            let session = try await ListenSession.start(source, language: language, models: models) { events.yield($0) }
+            let session = try await ListenSession.start(source, language: locale, models: models) { events.yield($0) }
             guard !Task.isCancelled else {
                 await session.stop()
                 return

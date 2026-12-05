@@ -50,11 +50,13 @@ internal static partial class ConnectionEndpoints
                 handshake.CancelAfter(Handshake);
                 (deviceId, var secret, var hosts) = await HelloAsync(socket, reader, handshake.Token);
                 await RequireSessionAsync(socket, deviceSessions, user.Id, deviceId, secret, handshake.Token);
+                var beforeRevocation = directory.RevocationSequence;
                 await RequireApprovedAsync(scopes, user.Id, deviceId, handshake.Token);
                 connection = new DeviceConnection(socket, user.Id, deviceId, directory.Relays, clock, hosts);
                 connection.ExtendUntil(expires);
-                directory.Register(connection);
-                await RequireApprovedAsync(scopes, user.Id, deviceId, handshake.Token);
+                // Re-check only if a revocation swept the directory while approval was in flight.
+                if (directory.Register(connection) != beforeRevocation)
+                    await RequireApprovedAsync(scopes, user.Id, deviceId, handshake.Token);
             }
             connection.Send(Wire.Encode(new ReadyNotice(relay.Place)));
             directory.Ready(connection);
@@ -170,9 +172,14 @@ internal static partial class ConnectionEndpoints
                 {
                     var refusal = open.Pipe == Guid.Empty ? ApiException.Invalid("A view identity is required.") : await AdmitAsync(scopes, ct, async (sessions, admission) =>
                     {
-                        directory.Open(connection, open.Pipe, await AuthorizedAsync(sessions, open, connection.UserId, admission));
-                        try { await AuthorizedAsync(sessions, open, connection.UserId, admission); }
-                        catch { directory.Close(connection, open.Pipe); throw; }
+                        var beforeRevocation = directory.RevocationSequence;
+                        var afterRevocation = directory.Open(connection, open.Pipe, await AuthorizedAsync(sessions, open, connection.UserId, admission));
+                        // Re-check only if a revocation swept the directory while authorization was in flight.
+                        if (afterRevocation != beforeRevocation)
+                        {
+                            try { await AuthorizedAsync(sessions, open, connection.UserId, admission); }
+                            catch { directory.Close(connection, open.Pipe); throw; }
+                        }
                     });
                     if (refusal is not null)
                     {
@@ -207,7 +214,7 @@ internal static partial class ConnectionEndpoints
 
     private static async Task<Session> AuthorizedAsync(SessionService sessions, OpenMessage open, Guid userId, CancellationToken ct)
     {
-        var session = await sessions.AuthorizedAsync(open.SessionId, userId, ct);
+        var session = await sessions.AuthorizedNoTrackingAsync(open.SessionId, userId, ct);
         SessionService.Incarnation(session, open.IncarnationId);
         return session;
     }

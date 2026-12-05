@@ -51,6 +51,7 @@ QString terminalSymbolFamily()
 {
     static const auto family = [] {
         const QStringList preferred {
+            QStringLiteral("Kodosi NF Mono"),
             QStringLiteral("Symbols Nerd Font Mono"),
             QStringLiteral("JetBrainsMono Nerd Font Mono"),
             QStringLiteral("MesloLGLDZ Nerd Font Mono"),
@@ -62,8 +63,21 @@ QString terminalSymbolFamily()
                 return candidate;
             }
         }
+        const auto likelySymbol = [](const QString& name) {
+            return name.contains(u"Nerd", Qt::CaseInsensitive)
+                || name.contains(u"Symbol", Qt::CaseInsensitive)
+                || name.contains(u"Powerline", Qt::CaseInsensitive);
+        };
         for (const auto& candidate : installed) {
-            if (QFontDatabase::isFixedPitch(candidate)
+            if (likelySymbol(candidate)
+                && QFontDatabase::isFixedPitch(candidate)
+                && supportsTerminalSymbols(candidate)) {
+                return candidate;
+            }
+        }
+        for (const auto& candidate : installed) {
+            if (!likelySymbol(candidate)
+                && QFontDatabase::isFixedPitch(candidate)
                 && supportsTerminalSymbols(candidate)) {
                 return candidate;
             }

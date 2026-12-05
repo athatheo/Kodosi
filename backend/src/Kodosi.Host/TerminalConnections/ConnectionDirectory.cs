@@ -21,6 +21,7 @@ public sealed class ConnectionDirectory
     private readonly ConcurrentDictionary<Guid, Pipe> pipes = new();
     private readonly Dictionary<Guid, Dictionary<string, DevicePresence>> present = [];
     private readonly Dictionary<DevicePair, PairRelay> relayed = [];
+    private long revocationSequence;
     private bool stopped;
 
     internal event Action<Guid>? HostChanged;
@@ -39,6 +40,8 @@ public sealed class ConnectionDirectory
     internal RelayBudget Relays { get; }
 
     internal RelayAllocations Allocations { get; }
+
+    internal long RevocationSequence => Volatile.Read(ref revocationSequence);
 
     public (bool Online, SessionStatus? Status) Live(Guid sessionId)
     {
@@ -92,9 +95,10 @@ public sealed class ConnectionDirectory
         foreach (var connection in targets) connection.Send(message);
     }
 
-    internal void Register(DeviceConnection connection)
+    internal long Register(DeviceConnection connection)
     {
         var afterUnlock = new AfterUnlock();
+        long sequence;
         lock (sync)
         {
             if (stopped) throw new ApiException(503, "The Kodosi server is restarting.");
@@ -112,8 +116,10 @@ public sealed class ConnectionDirectory
             devices[connection.DeviceId] = entry;
             entries[connection] = entry;
             present.GetValueOrDefault(connection.UserId)?.GetValueOrDefault(connection.DeviceId)?.Lost = null;
+            sequence = Volatile.Read(ref revocationSequence);
         }
         afterUnlock.Apply(this);
+        return sequence;
     }
 
     internal void Ready(DeviceConnection connection)
@@ -177,6 +183,7 @@ public sealed class ConnectionDirectory
         var afterUnlock = new AfterUnlock();
         lock (sync)
         {
+            Interlocked.Increment(ref revocationSequence);
             if (accounts.GetValueOrDefault(userId)?.GetValueOrDefault(deviceId) is { } entry) DetachLocked(entry, afterUnlock, removed: true);
             else if (ForgetPresenceLocked(userId, deviceId)) PresenceChangedLocked(userId, wasAway: false, afterUnlock);
         }
@@ -234,13 +241,14 @@ public sealed class ConnectionDirectory
         var afterUnlock = new AfterUnlock();
         lock (sync)
         {
+            Interlocked.Increment(ref revocationSequence);
             if (hosted.TryGetValue(sessionId, out var live)) RemoveHostedLocked(sessionId, live, afterUnlock, ended: true);
             else afterUnlock.Reports.Add(new SessionReport(sessionId, ownerId, null));
         }
         afterUnlock.Apply(this);
     }
 
-    internal void Open(DeviceConnection viewer, Guid pipeId, Data.Session session)
+    internal long Open(DeviceConnection viewer, Guid pipeId, Data.Session session)
     {
         lock (sync)
         {
@@ -256,6 +264,7 @@ public sealed class ConnectionDirectory
             live.Host.Pipes.Add(pipeId);
             KeepRelayLocked(pipes[pipeId]);
             live.Host.Connection.Send(Wire.Encode(new ViewerNotice(pipeId, session.Id, viewer.UserId, viewer.DeviceId)));
+            return Volatile.Read(ref revocationSequence);
         }
     }
 
@@ -349,6 +358,7 @@ public sealed class ConnectionDirectory
         DeviceConnection host;
         lock (sync)
         {
+            Interlocked.Increment(ref revocationSequence);
             if (!hosted.TryGetValue(sessionId, out var live)) return;
             host = live.Host.Connection;
             foreach (var pipe in live.Pipes.Select(id => pipes[id]).Where(x => !keep(x.Viewer.UserId, x.Viewer.DeviceId)).ToArray())
@@ -379,6 +389,7 @@ public sealed class ConnectionDirectory
         DeviceConnection[] all;
         lock (sync)
         {
+            Interlocked.Increment(ref revocationSequence);
             stopped = true;
             all = entries.Keys.ToArray();
             accounts.Clear(); entries.Clear(); hosted.Clear(); pipes.Clear(); present.Clear(); relayed.Clear();

@@ -71,6 +71,7 @@
 
     @MainActor
     final class TerminalRendererHostedView: TerminalView {
+        weak var owner: TerminalRendererSession?
         var shareShortcut: (() -> Void)?
         var registeredFocusRevoker: ((TerminalFocusRevoker?) -> Void)?
         let delegateProxy = TerminalRendererDelegateProxy()
@@ -126,6 +127,12 @@
             if window?.firstResponder === self {
                 window?.makeFirstResponder(nil)
             }
+        }
+
+        func resetDetachedState() {
+            requestedFocus = false
+            isReadOnlySelectionDrag = false
+            runtimeRejectedFocus = false
         }
 
         var canSynchronizeRequestedFocus: Bool {
@@ -362,7 +369,7 @@
 
         func makeNSView(context _: Context) -> TerminalRendererHostedView {
             ScreenReader.follow()
-            let view = TerminalRendererHostedView(frame: .zero)
+            let view = session.takeLeftView() ?? TerminalRendererHostedView(frame: .zero)
             view.delegateProxy.beginViewUpdate()
             configure(view)
             synchronizeFocus(view)
@@ -395,11 +402,18 @@
             if view.window?.firstResponder === view {
                 view.window?.makeFirstResponder(nil)
             }
+            view.resetDetachedState()
             view.delegate = nil
-            view.tearDownSurface()
+            if let owner = view.owner, view.showsSession {
+                view.setSurfaceVisible(false)
+                owner.keep(view)
+            } else {
+                view.tearDownSurface()
+            }
         }
 
         private func configure(_ view: TerminalRendererHostedView) {
+            view.owner = session
             session.setAllowsInput(allowsInput)
             view.allowsFocus = allowsFocus
             view.allowsInput = allowsInput

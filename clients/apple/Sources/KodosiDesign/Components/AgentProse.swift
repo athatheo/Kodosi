@@ -12,7 +12,7 @@ struct AgentProse: View {
 
     var body: some View {
         let words = ProseReading.Words(text: text, folder: folder, shown: shown)
-        let blocks = reading.blocks(of: words)
+        let blocks = reading.blocks(of: words, cacheable: !live)
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(blocks.indices, id: \.self) { index in
                 ProseRow(
@@ -25,7 +25,14 @@ struct AgentProse: View {
             }
         }
         .animation(theme.motion.fade, value: live)
-        .task(id: words) { await reading.read(words) }
+        .onChange(of: words, initial: true) { _, next in reading.read(next, cacheable: !live) }
+        .onChange(of: live) { _, nowLive in
+            if !nowLive {
+                reading.read(words, cacheable: true)
+            }
+        }
+        .onAppear { reading.read(words, cacheable: !live) }
+        .onDisappear { reading.stop() }
     }
 }
 
@@ -38,41 +45,114 @@ struct AgentLines: View {
 
     var body: some View {
         let words = ProseReading.Words(text: text, folder: folder, shown: shown)
-        Text(reading.blocks(of: words).lines(code: theme.colors.ink.opacity(0.08)))
+        Text(reading.blocks(of: words, cacheable: true).lines(code: theme.colors.ink.opacity(0.08)))
             .tint(theme.colors.accentStrong)
-            .task(id: words) { await reading.read(words) }
+            .onChange(of: words, initial: true) { _, next in reading.read(next, cacheable: true) }
+            .onAppear { reading.read(words, cacheable: true) }
+            .onDisappear { reading.stop() }
     }
 }
 
 @MainActor @Observable
 final class ProseReading {
-    struct Words: Equatable, Sendable {
+    struct Words: Hashable, Sendable {
         let text: String
         let folder: String?
         let shown: [String]
     }
 
     private static let long = 4096
+    private static let cacheLimit = 64
+    private static var cache: [Words: [ProseBlock]] = [:]
+    private static var order: [Words] = []
 
     @ObservationIgnored private var last: (words: Words, blocks: [ProseBlock])?
+    @ObservationIgnored private var pending: (words: Words, cacheable: Bool)?
+    @ObservationIgnored private var worker: Task<Void, Never>?
     private var readings = 0
 
-    func blocks(of words: Words) -> [ProseBlock] {
+    func blocks(of words: Words, cacheable: Bool) -> [ProseBlock] {
         _ = readings
-        if let last, last.words == words || words.text.utf8.count > Self.long {
+        if let last, last.words == words {
+            return last.blocks
+        }
+        if let cached = Self.cached(words) {
+            last = (words, cached)
+            return cached
+        }
+        if let last, words.text.utf8.count > Self.long {
             return last.blocks
         }
         let blocks = Self.blocksOf(words)
         last = (words, blocks)
+        if cacheable {
+            Self.remember(words, blocks: blocks)
+        }
         return blocks
     }
 
-    func read(_ words: Words) async {
-        guard last?.words != words else { return }
-        let blocks = await Task.detached(priority: .userInitiated) { Self.blocksOf(words) }.value
-        guard !Task.isCancelled else { return }
-        last = (words, blocks)
-        readings += 1
+    func read(_ words: Words, cacheable: Bool) {
+        if last?.words == words {
+            pending = nil
+            if cacheable, let blocks = last?.blocks {
+                Self.remember(words, blocks: blocks)
+            }
+            return
+        }
+        if let cached = Self.cached(words) {
+            pending = nil
+            last = (words, cached)
+            readings += 1
+            return
+        }
+        pending = (words, cacheable)
+        guard worker == nil else { return }
+        worker = Task(priority: .userInitiated) { [weak self] in
+            await self?.drain()
+        }
+    }
+
+    func stop() {
+        pending = nil
+        worker?.cancel()
+        worker = nil
+    }
+
+    private func drain() async {
+        defer { worker = nil }
+        while let next = pending {
+            pending = nil
+            let blocks = await Self.parseOffMain(next.words)
+            guard !Task.isCancelled else { return }
+            last = (next.words, blocks)
+            if next.cacheable {
+                Self.remember(next.words, blocks: blocks)
+            }
+            readings += 1
+        }
+    }
+
+    private static func cached(_ words: Words) -> [ProseBlock]? {
+        guard let blocks = cache[words] else { return nil }
+        if order.last != words, let index = order.firstIndex(of: words) {
+            order.remove(at: index)
+            order.append(words)
+        }
+        return blocks
+    }
+
+    private static func remember(_ words: Words, blocks: [ProseBlock]) {
+        if cache.updateValue(blocks, forKey: words) == nil {
+            order.append(words)
+            if order.count > cacheLimit {
+                cache.removeValue(forKey: order.removeFirst())
+            }
+        }
+    }
+
+    @concurrent
+    private static func parseOffMain(_ words: Words) async -> [ProseBlock] {
+        blocksOf(words)
     }
 
     private nonisolated static func blocksOf(_ words: Words) -> [ProseBlock] {
