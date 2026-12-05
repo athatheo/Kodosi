@@ -19,23 +19,23 @@ dotnet package update <package>@<version> --project backend/Kodosi.slnx
 
 ## Commands
 
-Run each subsystem's native tool directly; CI enforces the full matrix per path filter.
+Run only the native command for the area you touched. PR workflows run path-filtered unit/lint checks; Linux/Windows Qt apps run on schedule/dispatch and release builds qualify shipping packages.
 
-| Area | Lint / format (no builds) | Test / build |
+| Area | Format / lint (fast) | Test / clippy / build |
 | --- | --- | --- |
 | Runtime (Rust) | `cargo fmt --manifest-path runtime/Cargo.toml --all` · `scripts/check-rust-deps.sh` | `cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins -- -D warnings` · `cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests` |
-| Runtime viewer | `cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings` | `cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-ffi-c --no-default-features --features talk --tests` |
+| Runtime viewer | — | `cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings` · `cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests` |
 | Standalone libs | `cargo fmt --manifest-path <lib>/Cargo.toml --all` | `cargo test --manifest-path <lib>/Cargo.toml --locked --workspace --tests` (`documents`, `notes`, `browser/crate`, `stream`, `screen`); views: `cd {documents,notes}/views && "$(python3 ../../scripts/bun.py)" run test` |
 | Backend (.NET) | `python3 backend/scripts/verify-sdk-pin.py` | `cd backend && dotnet restore Kodosi.slnx --locked-mode && dotnet test --solution Kodosi.slnx --no-restore` |
 | Sign-in | `cd sign-in && "$(python3 ../scripts/bun.py)" run lint` | `cd sign-in && "$(python3 ../scripts/bun.py)" run build && extension/maven.sh -q verify` |
-| Apple packages | `clients/macos/scripts/lint.sh` | `swift test --package-path clients/apple` · `swift test --package-path clients/macos` · `swift test --package-path clients/macos/Listen` |
-| macOS app | `clients/macos/scripts/lint.sh` | `clients/macos/scripts/build.sh` (`--check-strings`, `release`, `working-tree`) |
-| iOS app | `clients/ios/scripts/lint.sh` | `clients/ios/scripts/build.sh` (`--check-strings`, `device`) · `clients/ios/scripts/test.sh` |
-| Android | `clients/android/scripts/lint.sh` | `clients/android/scripts/test.sh` · `clients/android/scripts/build.sh` |
-| Qt (Linux / Win) | `clients/qt/scripts/build/verify-dependency-pins.py` | `clients/qt/scripts/build/check-linux.sh` · `clients/qt/scripts/build/check-windows.sh` |
+| Apple packages | `clients/macos/scripts/lint.sh` (`--desktop`, `--listen`) | `swift test --package-path clients/apple` · `swift test --package-path clients/macos` · `swift test --package-path clients/macos/Listen` |
+| macOS app | `clients/macos/scripts/lint.sh --desktop` | `clients/macos/scripts/build.sh` (`--check-strings`, `release`, `working-tree`) |
+| iOS app | `clients/ios/scripts/lint.sh` | `clients/ios/scripts/test.sh` · `clients/ios/scripts/build.sh` (`--check-strings`, `device`) |
+| Android | `clients/android/scripts/lint.sh` (`--sdk` for `lintDebug`) | `clients/android/scripts/test.sh` · `clients/android/scripts/build.sh` · `clients/android/scripts/build-runtime.sh --lint` |
+| Qt (Linux / Win) | `clients/qt/scripts/build/lint-linux.sh` · `clients/qt/scripts/build/verify-dependency-pins.py` | `clients/qt/scripts/build/check-linux.sh` · `clients/qt/scripts/build/check-windows.sh` (or `cmake --build --preset dev && ctest --preset dev` in `clients/qt`) |
 | Ghostty / Strings / Scripts | `scripts/check-ghostty.sh` · `python3 scripts/check-translations.py` | `swift test --package-path terminal/ghostty` · `python3 -m unittest discover -s scripts/tests -p 'test_*.py'` |
 
-- Remote Qt checks: `git config kodosi.{linux,windows}-check <user>@<host>:<dedicated-folder>`, then `python3 scripts/remote-check.py linux-check` or `windows-check` (or `gh workflow run "Linux app" --ref <branch>`).
+- Remote Qt checks: `git config kodosi.{linux,windows}-check <user>@<host>:<dedicated-folder>`, then `python3 scripts/remote-check.py linux-lint`, `linux-check`, or `windows-check` (or `gh workflow run "Linux app" --ref <branch>`).
 - Windows cross-lint from macOS/Linux: `scripts/check-windows-rust.sh`.
 - Secret scan: `gitleaks git` ([.gitleaksignore](../.gitleaksignore)).
 
@@ -55,7 +55,6 @@ Validate against disposable `KODOSI_DATA_ROOT`, real `KODOSI_PRODUCTION_DATA_ROO
 
 - **Protocol / FFI**: `cargo run --manifest-path runtime/Cargo.toml --locked --bin protocol-gen` → `protocol/desktop-runtime.json`; copy generated `kodosi_runtime.h` → `clients/apple/Sources/KodosiKit/kodosi_runtime.h`.
 - **Ghostty**: `scripts/check-ghostty.sh` ([PROVENANCE.md](../terminal/ghostty/PROVENANCE.md)); `clients/macos/scripts/build.sh working-tree` for uncommitted native deps.
-- **Prebuilt dev runtime**: [Runtime.lock](../Runtime.lock) pins CI-built dev libraries (`macos-arm64`, `ios-arm64-sim`, `android-arm64`) by source-input SHA-256. Dev builds download & verify automatically when Rust inputs match `Runtime.lock` and build from source automatically whenever Rust changes (or set `KODOSI_RUNTIME_FROM_SOURCE=1`). Release/dist/WorkingTreeValidation always compile from source.
 - **Pins**: [TalkModels.lock](../TalkModels.lock), [AgentBrowser.lock](../AgentBrowser.lock) (`python3 scripts/build-agent-browser.py --target "$(rustc -vV | sed -n 's/^host: //p')" --output-dir runtime/target/debug`).
 - **Browser**: `python3 browser/build/build-engine.py --debug --output-dir .tools/kodosi-browser` → `KODOSI_BROWSER_ENGINE`. Bump `VERSION` in `browser/crate/src/link.rs` (protocol) or `browser/engine/Cargo.toml` (engine).
 - **Screen**: `screen/build/build-helper.py` (`KODOSI_SCREEN_HELPER`). Linux needs `libpipewire-0.3-dev` and `libclang-dev`.

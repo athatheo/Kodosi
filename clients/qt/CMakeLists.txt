@@ -156,9 +156,11 @@ add_custom_target(kodosi-agent-browser-build ALL
 set(KODOSI_SCREEN_HELPER_DIR "${PROJECT_BINARY_DIR}/generated/screen-helper")
 set(KODOSI_SCREEN_HELPER_NAME "kodosi-screen${CMAKE_EXECUTABLE_SUFFIX}")
 set(KODOSI_SCREEN_HELPER "${KODOSI_SCREEN_HELPER_DIR}/bin/${KODOSI_SCREEN_HELPER_NAME}")
-set(screen_helper_notices "")
+set(screen_helper_args "")
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    set(screen_helper_notices --notices "${KODOSI_SCREEN_HELPER_DIR}/notices")
+    set(screen_helper_args --notices "${KODOSI_SCREEN_HELPER_DIR}/notices")
+else()
+    set(screen_helper_args --debug)
 endif()
 add_custom_target(kodosi-screen-helper-build ALL
     COMMAND
@@ -166,7 +168,7 @@ add_custom_target(kodosi-screen-helper-build ALL
         "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/screen/build/build-helper.py"
         --target "${KODOSI_RUST_TARGET}"
         --output-dir "${KODOSI_SCREEN_HELPER_DIR}/bin"
-        ${screen_helper_notices}
+        ${screen_helper_args}
     BYPRODUCTS "${KODOSI_SCREEN_HELPER}"
     COMMENT "Building Kodosi Screen"
     WORKING_DIRECTORY "${KODOSI_RUNTIME_ROOT}"

@@ -88,17 +88,19 @@ def prepare(recipe: str, computer: str, folder: str) -> tuple[str, list[bytes]]:
 
 
 REMOTE_COMMANDS = {
-    "linux-check": "clients/qt/scripts/build/check-linux.sh",
-    "windows-check": "clients/qt/scripts/build/check-windows.sh",
+    "linux-lint": ("linux-check", "clients/qt/scripts/build/lint-linux.sh"),
+    "linux-check": ("linux-check", "clients/qt/scripts/build/check-linux.sh"),
+    "windows-check": ("windows-check", "clients/qt/scripts/build/check-windows.sh"),
 }
 
 
 def main() -> None:
     recipe = sys.argv[1]
-    remote_script = REMOTE_COMMANDS.get(recipe)
-    if remote_script is None:
-        raise SystemExit(f"usage: {sys.argv[0]} <linux-check|windows-check>")
-    computer, folder = place(recipe)
+    target = REMOTE_COMMANDS.get(recipe)
+    if target is None:
+        raise SystemExit(f"usage: {sys.argv[0]} <linux-lint|linux-check|windows-check>")
+    host_key, remote_script = target
+    computer, folder = place(host_key)
     if not shutil.which("rsync"):
         raise SystemExit(
             f"{recipe} copies the working tree to {computer} with rsync, which this computer lacks. "
