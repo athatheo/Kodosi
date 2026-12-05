@@ -1,5 +1,5 @@
-runtime_inputs_sha256=76ca46d72be6e13e2f4d1b127fd82acd3dbcc66996733573e73b94f38e60c9c9
-release_tag=runtime-76ca46d72be6
+runtime_inputs_sha256=fc52e31726cee02a6c2479e9f1986438de0cbbca0db1dabb79efa547cf9d77f5
+release_tag=runtime-fc52e31726ce
 macos_arm64_sha256=
 ios_arm64_sim_sha256=
 android_arm64_sha256=

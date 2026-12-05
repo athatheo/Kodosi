@@ -204,7 +204,7 @@ final class CallListener {
             self.session = session
             since = Date()
             phase = .listening
-        } catch ListenFailure.microphoneDenied {
+        } catch CallListenFailure.microphoneDenied {
             guard !Task.isCancelled else { return }
             refusedMicrophone = true
             finish()
