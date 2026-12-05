@@ -2,6 +2,7 @@ import http.server
 import importlib.util
 import io
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -178,6 +179,14 @@ class RuntimePrebuiltContractTests(unittest.TestCase):
                 root, "macos-arm64", Path(tmp) / "out", profile="dev", env={}, base_url="http://127.0.0.1:1"
             )
             self.assertIsNone(result)
+
+    def test_cargo_env_macos_deployment_target_matches_macos_config(self) -> None:
+        repo = SCRIPTS_DIR.parent
+        expected = (repo / "clients/macos/Config/macOSDeploymentTarget").read_text(encoding="utf-8").strip()
+        cargo_config = (repo / ".cargo/config.toml").read_text(encoding="utf-8")
+        match = re.search(r'MACOSX_DEPLOYMENT_TARGET\s*=\s*\{\s*value\s*=\s*"([^"]+)"', cargo_config)
+        self.assertIsNotNone(match, ".cargo/config.toml must pin MACOSX_DEPLOYMENT_TARGET")
+        self.assertEqual(match.group(1), expected)
 
 
 if __name__ == "__main__":

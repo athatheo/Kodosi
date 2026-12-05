@@ -30,7 +30,6 @@ on:
       - scripts/rust-tools.env
       - scripts/build-runtime-library.py
       - scripts/runtime_prebuilt.py
-      - .github/workflows/runtime-prebuilt.yml
   workflow_dispatch:
 
 permissions:
@@ -50,18 +49,32 @@ jobs:
     outputs:
       inputs_sha256: ${{ steps.hash.outputs.inputs_sha256 }}
       tag: ${{ steps.hash.outputs.tag }}
+      already_published: ${{ steps.hash.outputs.already_published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: hash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           sha=$(python3 scripts/runtime_prebuilt.py hash)
+          tag="runtime-${sha:0:12}"
           echo "inputs_sha256=$sha" >> "$GITHUB_OUTPUT"
-          echo "tag=runtime-${sha:0:12}" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # Tags are immutable: if all 3 dev archives are already published for this input hash,
+          # never rebuild or overwrite them (rebuilt archives can differ byte-for-byte and break pinned SHA-256s).
+          assets=$(gh release view "$tag" --json assets --jq '[.assets[].name] | sort | join(",")' 2>/dev/null || true)
+          expected="kodosi-runtime-dev-android-arm64.tar.gz,kodosi-runtime-dev-ios-arm64-sim.tar.gz,kodosi-runtime-dev-macos-arm64.tar.gz"
+          if [ "$assets" = "$expected" ]; then
+            echo "already_published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "already_published=false" >> "$GITHUB_OUTPUT"
+          fi
 
   apple:
     needs: meta
+    if: ${{ needs.meta.outputs.already_published != 'true' }}
     runs-on: macos-26
     timeout-minutes: 60
     outputs:
@@ -118,6 +131,7 @@ jobs:
 
   android:
     needs: meta
+    if: ${{ needs.meta.outputs.already_published != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs:
@@ -136,11 +150,13 @@ jobs:
         with:
           tool: ${{ steps.versions.outputs.cargo_ndk }}
           fallback: none
-      - run: |
+      - env:
+          NDK_VERSION: ${{ steps.versions.outputs.ndk }}
+        run: |
           rustup toolchain install
           rustup target add aarch64-linux-android
           sdkmanager="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$sdkmanager" "ndk;${{ steps.versions.outputs.ndk }}" >/dev/null
+          yes | "$sdkmanager" "ndk;${NDK_VERSION}" >/dev/null
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: runtime -> target/lane-android
@@ -165,6 +181,7 @@ jobs:
 
   publish:
     needs: [meta, apple, android]
+    if: ${{ !cancelled() && needs.meta.result == 'success' && (needs.meta.outputs.already_published == 'true' || (needs.apple.result == 'success' && needs.android.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -174,39 +191,67 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          token: ${{ secrets.RUNTIME_LOCK_PR_TOKEN || secrets.GITHUB_TOKEN }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ needs.meta.outputs.already_published != 'true' }}
         with:
           pattern: runtime-prebuilt-*
           merge-multiple: true
           path: dist
-      - name: Publish prerelease and prune old runtime prereleases
+      - name: Publish immutable prerelease and prune unreferenced runtime prereleases
+        id: release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.meta.outputs.tag }}
           SHA: ${{ needs.meta.outputs.inputs_sha256 }}
+          ALREADY_PUBLISHED: ${{ needs.meta.outputs.already_published }}
+          MACOS_SHA: ${{ needs.apple.outputs.macos_arm64_sha256 }}
+          IOS_SHA: ${{ needs.apple.outputs.ios_arm64_sim_sha256 }}
+          ANDROID_SHA: ${{ needs.android.outputs.android_arm64_sha256 }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/*.tar.gz --clobber
-          else
-            gh release create "$TAG" dist/*.tar.gz \
-              --prerelease \
-              --title "Dev runtime ${TAG}" \
-              --notes "Prebuilt dev runtime libraries for runtime_inputs_sha256=${SHA}."
+          if [ "$ALREADY_PUBLISHED" != "true" ]; then
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              existing=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+              for file in dist/*.tar.gz; do
+                name=$(basename "$file")
+                if ! printf '%s\n' "$existing" | grep -qxF "$name"; then
+                  gh release upload "$TAG" "$file"
+                fi
+              done
+            else
+              gh release create "$TAG" dist/*.tar.gz \
+                --prerelease \
+                --title "Dev runtime ${TAG}" \
+                --notes "Prebuilt dev runtime libraries for runtime_inputs_sha256=${SHA}."
+            fi
           fi
+          # Always derive lock digests from the immutable release assets (handles partial prior runs and already_published).
+          rm -rf verified && mkdir -p verified
+          gh release download "$TAG" --dir verified --pattern 'kodosi-runtime-dev-*.tar.gz'
+          echo "macos_sha=$(sha256sum verified/kodosi-runtime-dev-macos-arm64.tar.gz | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+          echo "ios_sha=$(sha256sum verified/kodosi-runtime-dev-ios-arm64-sim.tar.gz | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+          echo "android_sha=$(sha256sum verified/kodosi-runtime-dev-android-arm64.tar.gz | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+
+          pinned_tag=$(sed -n 's/^release_tag=//p' Runtime.lock 2>/dev/null || true)
           gh release list --limit 50 --json tagName,isPrerelease --jq \
             '[.[] | select(.isPrerelease and (.tagName | startswith("runtime-")))] | .[5:] | .[].tagName' |
             while read -r old; do
-              [ -n "$old" ] && gh release delete "$old" --yes --cleanup-tag || true
+              if [ -n "$old" ] && [ "$old" != "$TAG" ] && [ "$old" != "$pinned_tag" ]; then
+                gh release delete "$old" --yes --cleanup-tag || true
+              fi
             done
       - name: Open or update PR bumping Runtime.lock
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RUNTIME_LOCK_PR_TOKEN || secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.meta.outputs.tag }}
+          MACOS_SHA: ${{ steps.release.outputs.macos_sha }}
+          IOS_SHA: ${{ steps.release.outputs.ios_sha }}
+          ANDROID_SHA: ${{ steps.release.outputs.android_sha }}
         run: |
           python3 scripts/runtime_prebuilt.py write-lock \
-            --macos-arm64-sha256 "${{ needs.apple.outputs.macos_arm64_sha256 }}" \
-            --ios-arm64-sim-sha256 "${{ needs.apple.outputs.ios_arm64_sim_sha256 }}" \
-            --android-arm64-sha256 "${{ needs.android.outputs.android_arm64_sha256 }}"
+            --macos-arm64-sha256 "$MACOS_SHA" \
+            --ios-arm64-sim-sha256 "$IOS_SHA" \
+            --android-arm64-sha256 "$ANDROID_SHA"
           if git diff --quiet -- Runtime.lock; then
             echo "Runtime.lock is already up to date."
             exit 0
@@ -220,5 +265,8 @@ jobs:
           if ! gh pr view runtime-prebuilt/bump >/dev/null 2>&1; then
             gh pr create --base main --head runtime-prebuilt/bump \
               --title "Update Runtime.lock to ${TAG}" \
-              --body "Pins the CI-built dev runtime libraries for \`${TAG}\`."
+              --body "Pins the CI-built dev runtime libraries for \`${TAG}\`." || {
+              echo "::error::Enable 'Allow GitHub Actions to create and approve pull requests' in repository Settings -> Actions -> General, or configure RUNTIME_LOCK_PR_TOKEN." >&2
+              exit 1
+            }
           fi
