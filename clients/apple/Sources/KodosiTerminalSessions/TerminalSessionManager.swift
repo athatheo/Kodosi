@@ -264,6 +264,19 @@ public final class TerminalSessionManager {
             },
         )
 
+        #if os(macOS)
+            renderer.onLeftViewEvicted = { [weak self, token] in
+                Task { @MainActor [weak self, token] in
+                    guard let self,
+                          token.isActive,
+                          let managed = sessions[sessionId],
+                          managed.token === token,
+                          !managed.renderer.hasLiveView
+                    else { return }
+                    releaseSession(for: sessionId)
+                }
+            }
+        #endif
         renderer.pasteFiles = { [weak self, token] files in
             guard token.isActive else { return }
             self?.pasteFiles(files, sessionId: sessionId)

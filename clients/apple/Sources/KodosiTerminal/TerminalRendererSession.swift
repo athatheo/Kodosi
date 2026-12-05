@@ -4,7 +4,9 @@ import GhosttyTerminal
 import KodosiKit
 import Observation
 import Synchronization
-#if os(iOS)
+#if os(macOS)
+    import AppKit
+#elseif os(iOS)
     import UIKit
 #endif
 
@@ -228,11 +230,16 @@ public final class TerminalRendererSession: ObservableObject {
 
             private struct Entry {
                 weak var session: TerminalRendererSession?
+                var deadline: ContinuousClock.Instant
             }
 
             private static let limit = 4
+            private static let idleLimit: Duration = .seconds(60)
             private var kept: [Entry] = []
             private var pressure: any DispatchSourceMemoryPressure?
+            private var hideObserver: any NSObjectProtocol?
+            private var expiry: Task<Void, Never>?
+            private var expiryGeneration = 0
 
             private init() {
                 let source = DispatchSource.makeMemoryPressureSource(
@@ -246,27 +253,118 @@ public final class TerminalRendererSession: ObservableObject {
                 }
                 source.resume()
                 pressure = source
+                hideObserver = NotificationCenter.default.addObserver(
+                    forName: NSApplication.didHideNotification,
+                    object: nil,
+                    queue: .main,
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.releaseAll()
+                    }
+                }
             }
 
             func record(_ session: TerminalRendererSession) {
                 kept.removeAll { $0.session == nil || $0.session === session }
-                kept.append(Entry(session: session))
+                kept.append(Entry(session: session, deadline: .now + Self.idleLimit))
                 while kept.count > Self.limit {
-                    kept.removeFirst().session?.releaseLeftView()
+                    kept.removeFirst().session?.evictLeftView()
                 }
+                scheduleExpiry()
             }
 
             func forget(_ session: TerminalRendererSession) {
+                let before = kept.count
                 kept.removeAll { $0.session == nil || $0.session === session }
+                if kept.count != before, kept.isEmpty {
+                    cancelExpiry()
+                }
+            }
+
+            private func cancelExpiry() {
+                expiryGeneration &+= 1
+                expiry?.cancel()
+                expiry = nil
+            }
+
+            private func scheduleExpiry() {
+                guard expiry == nil, !kept.isEmpty else { return }
+                let mine = expiryGeneration
+                expiry = Task { [weak self] in
+                    await self?.expireLoop(mine)
+                }
+            }
+
+            private func expireLoop(_ mine: Int) async {
+                defer {
+                    if expiryGeneration == mine {
+                        expiry = nil
+                    }
+                }
+                while expiryGeneration == mine, !Task.isCancelled {
+                    kept.removeAll { $0.session == nil }
+                    guard let earliest = kept.map(\.deadline).min() else { return }
+                    let wait = ContinuousClock.now.duration(to: earliest)
+                    if wait > .zero {
+                        try? await Task.sleep(for: wait)
+                        guard expiryGeneration == mine, !Task.isCancelled else { return }
+                    }
+                    let now = ContinuousClock.now
+                    var expired: [TerminalRendererSession] = []
+                    kept.removeAll { entry in
+                        guard let session = entry.session else { return true }
+                        if entry.deadline <= now {
+                            expired.append(session)
+                            return true
+                        }
+                        return false
+                    }
+                    for session in expired {
+                        session.evictLeftView()
+                    }
+                }
             }
 
             private func releaseAll() {
+                cancelExpiry()
                 let all = kept
                 kept.removeAll()
                 for entry in all {
-                    entry.session?.releaseLeftView()
+                    entry.session?.evictLeftView()
                 }
             }
+        }
+
+        public var onLeftViewEvicted: (@MainActor () -> Void)?
+        private var mountedViews: Set<ObjectIdentifier> = []
+
+        public var hasLiveView: Bool {
+            !mountedViews.isEmpty || leftView != nil
+        }
+
+        var isDetached: Bool {
+            mountedViews.isEmpty
+        }
+
+        func mountView(_ view: TerminalRendererHostedView) {
+            mountedViews.insert(ObjectIdentifier(view))
+        }
+
+        func unmountView(_ view: TerminalRendererHostedView) {
+            mountedViews.remove(ObjectIdentifier(view))
+        }
+
+        func evictLeftView() {
+            guard let view = takeLeftView() else { return }
+            view.tearDownSurface()
+            if !hasLiveView {
+                onLeftViewEvicted?()
+            }
+        }
+
+        func notifySurfaceEvicted() {
+            guard !hasLiveView else { return }
+            onLeftViewEvicted?()
         }
     #endif
 

@@ -404,16 +404,26 @@
             }
             view.resetDetachedState()
             view.delegate = nil
-            if let owner = view.owner, view.showsSession {
+            let owner = view.owner
+            owner?.unmountView(view)
+            if let owner, owner.isDetached, view.showsSession, NSApp?.isHidden != true {
                 view.setSurfaceVisible(false)
                 owner.keep(view)
             } else {
+                let wasShown = view.showsSession
                 view.tearDownSurface()
+                if wasShown, let owner {
+                    owner.notifySurfaceEvicted()
+                }
             }
         }
 
         private func configure(_ view: TerminalRendererHostedView) {
+            if let previous = view.owner, previous !== session {
+                previous.unmountView(view)
+            }
             view.owner = session
+            session.mountView(view)
             session.setAllowsInput(allowsInput)
             view.allowsFocus = allowsFocus
             view.allowsInput = allowsInput
