@@ -1,11 +1,4 @@
-import {
-  type Kind,
-  MOST_NAME_CHARS,
-  type PageEntry,
-  type Reach,
-  type ToNotes,
-  type ToView,
-} from "@notes/contract";
+import type { Kind, PageEntry, Reach, ToNotes, ToView } from "@notes/contract";
 import { say } from "@notes/words";
 import { Book } from "./book";
 import { dayOf, mondayOf } from "./dates";
@@ -404,8 +397,7 @@ export class Sheet {
     else this.head.page(this.tab, this.page()?.name ?? "");
   }
 
-  private rename(written: string): void {
-    const name = [...written].slice(0, MOST_NAME_CHARS).join("");
+  private rename(name: string): void {
     const pages = this.book.pages.map((page) => (page.id === this.tab ? { ...page, name } : page));
     if (!this.book.list(pages, true)) return;
     this.tabs.rename(this.tab, name);
