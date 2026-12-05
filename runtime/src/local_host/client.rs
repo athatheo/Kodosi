@@ -197,7 +197,7 @@ async fn handshake(
 
 pub async fn connect_or_start(root: &Path, kind: ClientKind) -> Result<Client> {
     let mut client = connect_or_spawn(root, kind).await?;
-    if kind != ClientKind::Command {
+    if kind == ClientKind::App {
         return Ok(client);
     }
     let deadline = tokio::time::Instant::now() + ACCOUNT_TIMEOUT;

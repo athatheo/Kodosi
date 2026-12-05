@@ -44,6 +44,7 @@ pub(super) use relay::Grant;
 const STUN_WAIT: Duration = Duration::from_millis(800);
 const STUN_GRACE: Duration = Duration::from_millis(150);
 const STUN_KEPT: Duration = Duration::from_secs(30);
+const RELAY_DNS_KEPT: Duration = Duration::from_secs(300);
 const STUN_COOKIE: [u8; 4] = [0x21, 0x12, 0xA4, 0x42];
 const DIAL: Duration = Duration::from_secs(2);
 const RELAY_HEAD_START: Duration = Duration::from_millis(500);
@@ -76,6 +77,7 @@ pub(crate) struct Peers {
     keys: Arc<ChannelKeys>,
     networks: fn() -> Vec<Network>,
     relay: Locked<Option<String>>,
+    relay_address: Locked<Option<(String, tokio::time::Instant, SocketAddr)>>,
     grants: Locked<HashMap<Uuid, Option<Grant>>>,
     grants_notify: Notify,
     bound: Mutex<Option<Arc<Bound>>>,
@@ -440,6 +442,7 @@ impl Peers {
             keys,
             networks,
             relay: Locked::new(None),
+            relay_address: Locked::new(None),
             grants: Locked::new(HashMap::new()),
             grants_notify: Notify::new(),
             bound: Mutex::new(None),
@@ -461,6 +464,9 @@ impl Peers {
     pub(crate) fn relay_at(&self, relay: Option<String>) {
         if let Ok(mut kept) = self.relay.lock() {
             *kept = relay;
+        }
+        if let Ok(mut address) = self.relay_address.lock() {
+            *address = None;
         }
     }
 
@@ -531,12 +537,14 @@ impl Peers {
         let stand_in = tokio::select! {
             lane = &mut direct => {
                 if let Some(lane) = lane {
+                    self.release_unused_relay(pipe, &bound);
                     return Some(lane);
                 }
                 prebind.await?
             }
             stand_in = &mut prebind => {
                 if let Some(lane) = direct.await {
+                    self.release_unused_relay(pipe, &bound);
                     return Some(lane);
                 }
                 stand_in?
@@ -703,6 +711,9 @@ impl Peers {
         if let Ok(mut kept) = self.reflexive.lock() {
             *kept = None;
         }
+        if let Ok(mut address) = self.relay_address.lock() {
+            *address = None;
+        }
     }
 
     fn client(&self) -> Result<noq::ClientConfig> {
@@ -754,7 +765,10 @@ impl Peers {
             && (self.networks)().iter().any(|network| {
                 matches!(
                     network.ip,
-                    IpAddr::V6(ip) if !ip.is_unicast_link_local() && !ip.is_loopback()
+                    IpAddr::V6(ip)
+                        if !ip.is_unicast_link_local()
+                            && !ip.is_unique_local()
+                            && !ip.is_loopback()
                 )
             });
         let ipv6 = servers
@@ -776,28 +790,8 @@ impl Peers {
         };
         tokio::pin!(seen4_fut, seen6_fut);
         let (seen4, seen6) = tokio::select! {
-            seen4 = &mut seen4_fut => {
-                let seen6 = if seen4.is_some() {
-                    tokio::time::timeout(STUN_GRACE, seen6_fut)
-                        .await
-                        .ok()
-                        .flatten()
-                } else {
-                    seen6_fut.await
-                };
-                (seen4, seen6)
-            }
-            seen6 = &mut seen6_fut => {
-                let seen4 = if seen6.is_some() {
-                    tokio::time::timeout(STUN_GRACE, seen4_fut)
-                        .await
-                        .ok()
-                        .flatten()
-                } else {
-                    seen4_fut.await
-                };
-                (seen4, seen6)
-            }
+            seen4 = &mut seen4_fut => (seen4, await_second_stun(seen4, seen6_fut).await),
+            seen6 = &mut seen6_fut => (await_second_stun(seen6, seen4_fut).await, seen6),
         };
         let addresses = seen4.into_iter().chain(seen6).collect::<Vec<_>>();
         if let Ok(mut kept) = self.reflexive.lock() {
@@ -837,6 +831,20 @@ impl Peers {
             dialing.retain(|_, turn| Arc::strong_count(turn) > 1);
         }
         busy
+    }
+}
+
+async fn await_second_stun(
+    first: Option<SocketAddr>,
+    second: impl Future<Output = Option<SocketAddr>>,
+) -> Option<SocketAddr> {
+    if first.is_some() {
+        tokio::time::timeout(STUN_GRACE, second)
+            .await
+            .ok()
+            .flatten()
+    } else {
+        second.await
     }
 }
 
@@ -1226,11 +1234,26 @@ impl Demux {
             aws_lc_rs::rand::fill(&mut id).ok()?;
             let (sender, answer) = oneshot::channel();
             self.0.asked.lock().ok()?.insert(id, sender);
-            if let Err(error) = self.send_to(server, &stun_request(id))
-                && error.kind() != io::ErrorKind::WouldBlock
-            {
+            if let Err(error) = self.send_to(server, &stun_request(id)) {
                 self.0.asked.lock().ok()?.remove(&id);
-                return None;
+                if error.kind() == io::ErrorKind::WouldBlock {
+                    if tokio::time::timeout(STUN_WAIT, self.0.io.writable())
+                        .await
+                        .is_err()
+                    {
+                        return None;
+                    }
+                    continue;
+                }
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::NetworkUnreachable
+                        | io::ErrorKind::HostUnreachable
+                        | io::ErrorKind::AddrNotAvailable
+                ) {
+                    return None;
+                }
+                continue;
             }
             let answered = tokio::time::timeout(STUN_WAIT, answer).await;
             self.0.asked.lock().ok()?.remove(&id);

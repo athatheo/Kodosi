@@ -337,6 +337,29 @@ impl Peers {
         self.relay.lock().is_ok_and(|relay| relay.is_some())
     }
 
+    pub(super) fn release_unused_relay(&self, pipe: Uuid, bound: &Bound) {
+        let Some(allocation) = self.grants.lock().ok().and_then(|grants| {
+            let allocation = grants.get(&pipe)?.as_ref()?.allocation;
+            let shared = grants.iter().any(|(other, grant)| {
+                *other != pipe && grant.as_ref().is_some_and(|g| g.allocation == allocation)
+            });
+            (!shared).then_some(allocation)
+        }) else {
+            return;
+        };
+        let in_use = self.dialed.lock().is_ok_and(|dialed| {
+            dialed.values().any(|joined| {
+                joined.open()
+                    && joined.stand_in.is_some_and(|stand_in| {
+                        bound.socket.stand_in_of(allocation) == Some(stand_in)
+                    })
+            })
+        });
+        if !in_use {
+            let _ = bound.socket.forget_route(allocation);
+        }
+    }
+
     pub(super) async fn wait_relay_route(&self, pipe: Uuid, bound: &Bound) -> Option<SocketAddr> {
         let grant = loop {
             let notified = self.grants_notify.notified();
@@ -352,7 +375,10 @@ impl Peers {
     }
 
     pub(super) async fn through_relay(&self, pipe: Uuid, bound: &Bound) -> Option<SocketAddr> {
-        let stand_in = self.wait_relay_route(pipe, bound).await?;
+        let stand_in = tokio::time::timeout(ARRIVAL, self.wait_relay_route(pipe, bound))
+            .await
+            .ok()
+            .flatten()?;
         let until = tokio::time::Instant::now() + REBIND * 2;
         loop {
             let notified = bound.socket.0.bound_notify.notified();
@@ -367,16 +393,27 @@ impl Peers {
 
     async fn relay_server(&self) -> Option<SocketAddr> {
         let relay = self.relay.lock().ok()?.clone()?;
+        if let Ok(cached) = self.relay_address.lock()
+            && let Some((host, at, address)) = cached.as_ref()
+            && *host == relay
+            && at.elapsed() < RELAY_DNS_KEPT
+        {
+            return Some(*address);
+        }
         let found = tokio::time::timeout(STUN_WAIT, tokio::net::lookup_host(relay.as_str()))
             .await
             .ok()?
             .ok()?
             .collect::<Vec<_>>();
-        found
+        let chosen = found
             .iter()
             .find(|address| address.is_ipv4())
             .or_else(|| found.first())
-            .copied()
+            .copied()?;
+        if let Ok(mut cached) = self.relay_address.lock() {
+            *cached = Some((relay, tokio::time::Instant::now(), chosen));
+        }
+        Some(chosen)
     }
 }
 
@@ -396,6 +433,16 @@ impl Demux {
             ));
         }
         stand_in
+    }
+
+    fn stand_in_of(&self, allocation: [u8; ALLOCATION]) -> Option<SocketAddr> {
+        self.0
+            .relays
+            .lock()
+            .ok()?
+            .by_allocation
+            .get(&allocation)
+            .copied()
     }
 
     fn forget_route(&self, allocation: [u8; ALLOCATION]) -> Option<SocketAddr> {

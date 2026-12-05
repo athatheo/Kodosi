@@ -109,6 +109,49 @@ async fn initial_checkpoint_before_subscribe_fulfills_without_refresh() {
         .expect("replayed frame");
     assert_eq!(frame.sequence, 0);
     assert_eq!(frame.bytes.as_ref(), b" tail");
+    terminal.disconnect();
+}
+
+#[tokio::test]
+async fn resize_after_initial_checkpoint_forces_fresh_capture() {
+    let (connection, mut requests, updates) = test_remote_connection(session());
+    let (changes, _receiver) = mpsc::channel(16);
+    let terminal = RemoteTerminal::spawn(connection, changes);
+    updates
+        .send(RemoteUpdate::Checkpoint {
+            checkpoint: checkpoint(4, 20, b"first"),
+            next_sequence: 0,
+        })
+        .await
+        .expect("initial checkpoint");
+    updates
+        .send(RemoteUpdate::Resize {
+            rows: 8,
+            cols: 40,
+            cell: CellPixels {
+                width: 9,
+                height: 18,
+            },
+            at_sequence: 0,
+        })
+        .await
+        .expect("resize invalidating cached checkpoint");
+    let pending = terminal.subscribe();
+    assert!(matches!(
+        next_request(&mut requests).await,
+        TestRemoteRequest::Checkpoint
+    ));
+    updates
+        .send(RemoteUpdate::Checkpoint {
+            checkpoint: checkpoint(8, 40, b"resized"),
+            next_sequence: 0,
+        })
+        .await
+        .expect("fresh resized checkpoint");
+    let subscription = pending.await.expect("subscription");
+    assert_eq!(subscription.checkpoint.rows(), 8);
+    assert_eq!(subscription.checkpoint.cols(), 40);
+    terminal.disconnect();
 }
 
 #[tokio::test]

@@ -15,7 +15,7 @@ const WAITING_ASKS: usize = 16;
 #[cfg(feature = "host")]
 const HOST_IDLE: Duration = Duration::from_mins(2);
 #[cfg(feature = "host")]
-const AT_ONCE: usize = WAITING_ASKS;
+const AT_ONCE: usize = 16;
 #[cfg(feature = "host")]
 const CALLS: usize = crate::protocol::CALLS_MOST;
 

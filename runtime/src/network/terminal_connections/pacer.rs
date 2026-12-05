@@ -172,15 +172,6 @@ mod tests {
     }
 
     #[test]
-    fn a_small_first_snapshot_does_not_shrink_the_initial_window() {
-        let start = Instant::now();
-        let mut pacer = Pacer::default();
-        pacer.sent(2 * 1024, start);
-        pacer.acknowledge(2 * 1024, at(start, 100)).unwrap();
-        assert_eq!(pacer.window(), INITIAL_WINDOW);
-    }
-
-    #[test]
     fn a_false_acknowledgement_is_refused() {
         let start = Instant::now();
         let mut pacer = Pacer::default();

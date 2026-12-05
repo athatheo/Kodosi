@@ -2,14 +2,16 @@ use std::{
     collections::HashMap,
     fmt::Write as _,
     path::{Path, PathBuf},
+    pin::Pin,
     process::Stdio,
+    task::{Context, Poll},
     time::Duration,
 };
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use tokio::{
-    io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _},
+    io::{AsyncRead, AsyncWrite, ReadBuf},
     sync::{mpsc, oneshot, watch},
     task::JoinSet,
 };
@@ -162,58 +164,68 @@ async fn relay(
     socket: PathBuf,
     ready: Option<oneshot::Sender<()>>,
 ) {
-    let Ok(mut server) = kodosi_os::ipc::connect_file(&socket).await else {
+    let Ok(server) = kodosi_os::ipc::connect_file(&socket).await else {
         return;
     };
-    let Some(ready) = ready else {
-        drop(tokio::io::copy_bidirectional(&mut codex, &mut server).await);
-        return;
+    let mut server = Answered {
+        inner: server,
+        ready,
+        matched: 0,
     };
-    let (mut codex_read, mut codex_write) = tokio::io::split(codex);
-    let (mut server_read, mut server_write) = tokio::io::split(server);
-    let mut ready = Some(ready);
-    let to_server = tokio::io::copy(&mut codex_read, &mut server_write);
-    let to_codex = async {
-        let mut buf = [0_u8; 4096];
-        let mut upgrade_done = false;
-        let mut matched = 0_usize;
-        while let Some(signal) = ready.take() {
-            match server_read.read(&mut buf).await {
-                Ok(0) | Err(_) => return,
-                Ok(count) => {
-                    let chunk = &buf[..count];
-                    let mut answered = upgrade_done;
-                    if !upgrade_done {
-                        for (index, &byte) in chunk.iter().enumerate() {
-                            matched = match (matched, byte) {
-                                (0 | 2, b'\r') => matched + 1,
-                                (1 | 3, b'\n') => matched + 1,
-                                (_, b'\r') => 1,
-                                _ => 0,
-                            };
-                            if matched == 4 {
-                                upgrade_done = true;
-                                if index + 1 < count {
-                                    answered = true;
-                                }
-                                break;
-                            }
-                        }
-                    }
-                    if answered {
+    drop(tokio::io::copy_bidirectional(&mut codex, &mut server).await);
+}
+
+/// Signals once the server sends its first WebSocket byte after the HTTP 101 upgrade.
+struct Answered<S> {
+    inner: S,
+    ready: Option<oneshot::Sender<()>>,
+    matched: u8,
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for Answered<S> {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let this = self.get_mut();
+        let before = buf.filled().len();
+        let poll = Pin::new(&mut this.inner).poll_read(cx, buf);
+        if matches!(poll, Poll::Ready(Ok(()))) && this.ready.is_some() {
+            for &byte in &buf.filled()[before..] {
+                if this.matched == 4 {
+                    if let Some(signal) = this.ready.take() {
                         let _ = signal.send(());
-                    } else {
-                        ready = Some(signal);
                     }
-                    if codex_write.write_all(chunk).await.is_err() {
-                        return;
-                    }
+                    break;
                 }
+                this.matched = match (this.matched, byte) {
+                    (0 | 2, b'\r') | (1 | 3, b'\n') => this.matched + 1,
+                    (_, b'\r') => 1,
+                    _ => 0,
+                };
             }
         }
-        drop(tokio::io::copy(&mut server_read, &mut codex_write).await);
-    };
-    let (_, ()) = tokio::join!(to_server, to_codex);
+        poll
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Answered<S> {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.get_mut().inner).poll_write(cx, buf)
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.get_mut().inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.get_mut().inner).poll_shutdown(cx)
+    }
 }
 
 struct Server {
@@ -339,8 +351,9 @@ async fn follow(
     ready: oneshot::Receiver<()>,
 ) {
     tokio::select! {
+        biased;
         () = left.cancelled() => return,
-        _ = ready => {}
+        Ok(()) = ready => {}
         () = tokio::time::sleep(AFTER_CODEX) => {}
     }
     let Ok(stream) = kodosi_os::ipc::connect_file(&socket).await else {

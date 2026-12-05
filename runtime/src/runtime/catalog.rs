@@ -71,6 +71,7 @@ impl Catalog {
                     return true;
                 };
                 (entry.status == SessionStatus::Closing && before.status != SessionStatus::Closing)
+                    || entry.shown_face != before.shown_face
                     || entry.face != before.face
                     || !crate::canvas::shows_alike(entry.canvas.as_ref(), before.canvas.as_ref())
             })
