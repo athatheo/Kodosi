@@ -62,7 +62,6 @@ jobs:
       - wait: system-libraries
       - run: clients/qt/scripts/build/lint-linux.sh
       - run: clients/qt/scripts/build/check-linux.sh
-      - run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
       - if: ${{ github.ref == 'refs/heads/main' && steps.qt-tools.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

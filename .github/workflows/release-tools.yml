@@ -1,0 +1,32 @@
+name: Build and release scripts
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - scripts/release/**
+      - scripts/tests/**
+      - clients/qt/packaging/linux/kodosi-archive-keyring.pgp
+      - clients/qt/packaging/windows/Kodosi.cer
+      - .cargo/config.toml
+      - clients/macos/Config/macOSDeploymentTarget
+      - .github/workflows/release-tools.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
