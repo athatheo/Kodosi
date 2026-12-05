@@ -99,7 +99,7 @@ targets:
       - name: Install Talk Models
         basedOnDependencyAnalysis: false
         script: |
-          python3 "$PROJECT_DIR/../../scripts/fetch-talk-models.py" --output-dir "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Talk" >/dev/null
+          python3 "$PROJECT_DIR/../../scripts/dev/fetch-talk-models.py" --output-dir "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Talk" >/dev/null
     dependencies:
       - package: KodosiMobileCore
       - target: KodosiNotifications

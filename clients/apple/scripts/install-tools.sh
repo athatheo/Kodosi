@@ -7,7 +7,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # shellcheck disable=SC1091
 source Tools.env
 
-TOOLS="$(python3 ../../scripts/worktree.py root)/clients/apple/.tools"
+TOOLS="$(python3 ../../scripts/dev/worktree.py root)/clients/apple/.tools"
 DOWNLOADS="$TOOLS/downloads"
 
 download() {
@@ -35,7 +35,7 @@ install_tool() {
     fi
     if [[ -z ${KODOSI_APPLE_TOOLS_LOCKED:-} ]]; then
         mkdir -p "$TOOLS"
-        KODOSI_APPLE_TOOLS_LOCKED=1 exec python3 ../../scripts/worktree.py lock "$TOOLS/.install.lock" "$script"
+        KODOSI_APPLE_TOOLS_LOCKED=1 exec python3 ../../scripts/dev/worktree.py lock "$TOOLS/.install.lock" "$script"
     fi
     echo "[*] installing $name $version in $TOOLS" >&2
     archive=$(download "$url" "$sha256")

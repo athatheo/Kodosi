@@ -14,7 +14,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "generate-update-site.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "release/generate-update-site.py"
 WINDOWS_CERTIFICATE = Path(__file__).resolve().parents[2] / "clients/qt/packaging/windows/Kodosi.cer"
 VERSION = "1.2.3"
 ENGINE_FEED = '{"version": "156.0.1-0.1.0", "link": 7, "engines": {"linux-x64": {"url": "https://example.org/e.tar.gz", "sha256": "00", "program": "kodosi-browser/kodosi-browser"}}}\n'

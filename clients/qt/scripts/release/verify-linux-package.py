@@ -21,7 +21,7 @@ from package_evidence import translation_files, verify_rust_licenses, verify_sou
 from release_source import product_version, source_identity
 
 ROOT = Path(__file__).resolve().parents[2]
-GHOSTTY = ROOT.parents[1] / "terminal/ghostty"
+GHOSTTY = ROOT.parents[1] / "third_party/ghostty"
 KINDS = {".deb": "deb", ".tar.gz": "tgz", ".pkg.tar.zst": "arch"}
 DOC = "usr/share/doc/kodosi"
 PRIVATE = "usr/lib/kodosi"
@@ -427,7 +427,7 @@ def check_evidence(root: Path, build_dir: Path) -> None:
 
     for source in sorted((ROOT / "packaging/licenses/provider-icons").iterdir()):
         same(root, f"usr/share/licenses/kodosi-qt/provider-icons/{source.name}", source)
-    for source in sorted((ROOT.parents[1] / "clients/fonts").glob("*.txt")):
+    for source in sorted((ROOT.parents[1] / "clients/assets/fonts").glob("*.txt")):
         same(root, f"usr/share/licenses/kodosi-qt/fonts/{source.name}", source)
     same(
         root,

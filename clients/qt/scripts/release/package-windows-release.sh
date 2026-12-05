@@ -6,7 +6,7 @@ root=$(cd "$qt/../.." && pwd)
 cd "$qt"
 
 ./scripts/build/install-tools.sh
-source "$root/scripts/windows-env.sh"
+source "$root/scripts/dev/windows-env.sh"
 kodosi_windows_env
 
 cmake="$qt/.tools/cmake/bin/cmake.exe"

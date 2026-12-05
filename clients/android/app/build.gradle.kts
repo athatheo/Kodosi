@@ -22,7 +22,7 @@ plugins {
 val productVersion = rootDir.resolve("../../VERSION").readText().trim()
 val buildNumber = providers.environmentVariable("KODOSI_BUILD").orElse("1").get().toIntOrNull()?.takeIf { it in 1..99 }
     ?: error("KODOSI_BUILD must be a number from 1 to 99.")
-val ghostty = rootDir.resolve("../../terminal/ghostty")
+val ghostty = rootDir.resolve("../../third_party/ghostty")
 val certificateVerifier = Regex("name = \"rustls-platform-verifier-android\"\nversion = \"([^\"]+)\"")
     .find(rootDir.resolve("../../runtime/Cargo.lock").readText())?.groupValues?.get(1)
 check(certificateVerifier == libs.versions.rustlsPlatformVerifier.get()) {
@@ -415,7 +415,7 @@ val collectNotices = tasks.register<CollectNotices>("collectNotices") {
     documentViews = layout.buildDirectory.dir("document-views")
     notesViews = layout.buildDirectory.dir("notes-views")
     notices.from(rootDir.resolve("../apple/Notices").listFiles { file -> file.extension == "txt" })
-    notices.from(rootDir.resolve("../talk").listFiles { file -> file.extension == "txt" })
+    notices.from(rootDir.resolve("../assets/talk").listFiles { file -> file.extension == "txt" })
     notices.from(ghostty.resolve("ThirdPartyNotices/licenses/jetbrains-mono-OFL-1.1.txt"))
     ghosttyNotices.from(ghostty.resolve("LICENSE-GHOSTTY"))
     ghosttyNotices.from(ghostty.resolve("THIRD_PARTY_NOTICES.md"))
@@ -426,7 +426,7 @@ val collectNotices = tasks.register<CollectNotices>("collectNotices") {
 
 val collectFonts = tasks.register<CollectFonts>("collectFonts") {
     letters.from(
-        rootDir.resolve("../fonts").listFiles { file ->
+        rootDir.resolve("../assets/fonts").listFiles { file ->
             file.name.startsWith("KodosiNF-") &&
                 file.extension == "otf"
         }

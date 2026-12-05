@@ -3,6 +3,7 @@ import Foundation
 struct RuntimeStorageBootstrap {
     static let dataRootEnvironmentKey = "KODOSI_DATA_ROOT"
     static let productionDataRootEnvironmentKey = "KODOSI_PRODUCTION_DATA_ROOT"
+    static let xctestEnvironmentKey = "XCTestConfigurationFilePath"
 
     let dataRoot: URL?
     let defaultWorkingDirectory: URL?
@@ -29,9 +30,13 @@ struct RuntimeStorageBootstrap {
         fileManager: FileManager = .default,
         installEnvironment: Bool = true,
     ) throws -> RuntimeStorageBootstrap {
+        let isHostedTest = environment[xctestEnvironmentKey] != nil
         let productionHome = fileManager.homeDirectoryForCurrentUser.standardizedFileURL
         let productionRoot = productionRoot(home: productionHome)
         guard let configured = environment[dataRootEnvironmentKey] else {
+            guard !isHostedTest else {
+                throw BootstrapError.missingTestDataRoot
+            }
             return RuntimeStorageBootstrap(
                 dataRoot: nil,
                 defaultWorkingDirectory: nil,
@@ -39,12 +44,15 @@ struct RuntimeStorageBootstrap {
             )
         }
 
-        let root = try validateRoot(
+        let base = try validateRoot(
             configured,
             fileManager: fileManager,
             productionHome: productionHome,
             productionRoot: productionRoot,
         )
+        let root = isHostedTest
+            ? base.appending(path: "run-\(processIdentifier)-\(UUID().uuidString)", directoryHint: .isDirectory)
+            : base
         let harnessHome = root.appending(path: "harness-home", directoryHint: .isDirectory)
         let runtimeDirectory = root.appending(path: "runtime", directoryHint: .isDirectory)
         let defaultWorkingDirectory = root.appending(
@@ -226,12 +234,15 @@ struct RuntimeStorageBootstrap {
     }
 
     enum BootstrapError: LocalizedError, Equatable {
+        case missingTestDataRoot
         case invalidDataRoot(String)
         case environmentUpdateFailed(String)
         case preferencesUnavailable
 
         var errorDescription: String? {
             switch self {
+            case .missingTestDataRoot:
+                "Hosted tests require an explicit KODOSI_DATA_ROOT before app startup."
             case let .invalidDataRoot(reason):
                 "Invalid KODOSI_DATA_ROOT: \(reason)."
             case let .environmentUpdateFailed(key):

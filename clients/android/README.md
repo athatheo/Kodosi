@@ -10,7 +10,7 @@ See [PRODUCT.md](PRODUCT.md) for product behavior and [DESIGN.md](DESIGN.md) for
 Requires JDK 21, the Android SDK at `~/Library/Android/sdk` (override with `ANDROID_HOME`) with
 `platform-tools` plus the exact `compileSdk`, `buildTools`, `ndk`, and `cmake` versions pinned in
 [libs.versions.toml](gradle/libs.versions.toml), and the pinned Rust toolchain with the Android
-target and `cargo-ndk` (`scripts/install-rust-tools.sh --android`). On Linux, default paths are
+target and `cargo-ndk` (`scripts/dev/install-rust-tools.sh --android`). On Linux, default paths are
 `.tools/android/sdk/` and `.tools/java/` (overridable via `ANDROID_HOME` and `JAVA_HOME`).
 
 Setup on macOS from the repository root:
@@ -21,7 +21,7 @@ brew install --cask android-commandlinetools
 pin() { sed -n "s/^$1 = \"\(.*\)\"\$/\1/p" clients/android/gradle/libs.versions.toml; }
 android --sdk="$HOME/Library/Android/sdk" sdk install platform-tools \
   "platforms/android-$(pin compileSdk)" "build-tools/$(pin buildTools)" "ndk/$(pin ndk)" "cmake/$(pin cmake)"
-scripts/install-rust-tools.sh --android
+scripts/dev/install-rust-tools.sh --android
 ```
 
 To use an emulator, also install `emulator` and an ARM64 system image.
@@ -32,12 +32,12 @@ To use an emulator, also install `emulator` and an ARM64 system image.
 stores its cache and daemons in `.tools/gradle/` inside the main checkout so worktrees share them.
 `clients/android/scripts/build.sh run` installs and launches the app on the connected device or emulator via `adb`.
 
-The app's icons come from [`clients/icons/svg`](../icons/README.md). After an icon changes there, or
+The app's icons come from [`clients/assets/icons/svg`](../assets/icons/README.md). After an icon changes there, or
 when the app needs another one, run `python3 clients/android/scripts/generate-icons.py` and commit
 what it writes.
 
 Debug builds point to a [local backend](../../docs/DEVELOPMENT.md#local-backend--isolated-validation) at
-`127.0.0.1:5180` and the disposable Keycloak from `sign-in/keycloak.sh` at `127.0.0.1:8284`
+`127.0.0.1:5180` and the disposable Keycloak from `server/sign-in/keycloak.sh` at `127.0.0.1:8284`
 (overridable via `KODOSI__BACKEND__API` and `KODOSI__AUTH__ISSUER` at build time). On an emulator,
 forward both ports first with `adb reverse tcp:5180 tcp:5180` and `adb reverse tcp:8284 tcp:8284`.
 Release builds point to the production Kodosi backend.

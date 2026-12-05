@@ -97,7 +97,7 @@ finished, and the person's last words can only say that it is not. Dosi starts t
 guess, but the talk makes no sound until a longer silence confirms it, so a person who pauses in a
 thought hears nothing, and their words stay one message. A voice model says Dosi's answer sentence
 by sentence while Dosi still writes it. The three models run in the runtime on the processor, from
-files that the app carries and [TalkModels.lock](../TalkModels.lock) pins. The app is only the ears
+files that the app carries and [TalkModels.lock](../clients/assets/talk/TalkModels.lock) pins. The app is only the ears
 and the mouth: it gives the runtime the microphone's sound and the words that the system's own
 recognizer hears in it, and plays the sound that the runtime gives back, with the system's echo
 cancelling between the two.
@@ -159,7 +159,7 @@ the memory and the last messages.
 
 ### Live documents
 
-[documents/](../documents/) is a standalone library. On the host, one task owns each open document
+[libs/documents/](../libs/documents/) is a standalone library. On the host, one task owns each open document
 and applies edits in order. There is no CRDT: an edit that crossed another is rebased by its client
 and sent again, and the host applies each batch at most once. The host also merges changes that other
 programs make to the file. The editors are a static page in a locked-down web view without network
@@ -168,7 +168,7 @@ access, and nothing in them evaluates text as code. Agents edit through the same
 
 ### Shared browser
 
-[browser/](../browser/) is a standalone library. The host runs one offscreen Kodosi Browser
+[libs/browser/](../libs/browser/) is a standalone library. The host runs one offscreen Kodosi Browser
 (Chromium through prebuilt CEF) per session, which it downloads from a signed feed and links over a
 versioned local protocol. A Mac that views its own session composites the browser's layer directly;
 other views share one video stream. The agent drives its window through `agent-browser`, limited to
@@ -177,7 +177,7 @@ throwaway one.
 
 ### Screens
 
-[screen/](../screen/) is a standalone library. Kodosi Screen is a child helper program
+[libs/screen/](../libs/screen/) is a standalone library. Kodosi Screen is a child helper program
 (`kodosi-screen`, in `Contents/Helpers/` on a Mac and next to `kodosi` on Linux and Windows) that
 captures the screen and plays viewers' input over pipes from the host. Only the owner's devices ever
 see a computer's screen. A Linux account without a display can get its desktop on a virtual screen,
@@ -185,14 +185,14 @@ which only the owner's devices start.
 
 ### Video streams
 
-[stream/](../stream/) is a standalone library for live video: the protocol between a stream and its
+[libs/stream/](../libs/stream/) is a standalone library for live video: the protocol between a stream and its
 viewers, flow control, and encoders chosen at run time from what the computer has. Each viewer says
 what it decodes, and a stream uses HEVC only while every viewer decodes it in hardware, and H.264
 otherwise. The viewer's runtime keeps the rules for frames, so the apps only decode and draw.
 
 ## Notes
 
-[notes/](../notes/) is a standalone library for one person's notebook. Every device keeps the whole
+[libs/notes/](../libs/notes/) is a standalone library for one person's notebook. Every device keeps the whole
 notebook, and the runtime syncs it in small units through the backend rather than through a
 computer, so a phone syncs while every computer is off. The units are encrypted items of a hidden
 project that only that person belongs to, and a device that loses a race to write one merges and
@@ -217,7 +217,7 @@ person's computer with their own Git or CLI credentials. See [Security](SECURITY
 Each part localizes its own strings. The runtime gives clients English templates with named
 parameters, which each device fills in its language, while the `kodosi` command and logs stay in
 English. The backend's refusals stay in English, and the runtime maps them to translated texts.
-Sign-in pages, the account page, and emails live in [sign-in/](../sign-in/).
+Sign-in pages, the account page, and emails live in [server/sign-in/](../server/sign-in/).
 
 ## Protocol contracts
 

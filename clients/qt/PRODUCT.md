@@ -1,6 +1,6 @@
 # Kodosi for Linux and Windows
 
-See [PRODUCT.md](../../PRODUCT.md) for shared product decisions and [DESIGN.md](DESIGN.md) for
+See [PRODUCT.md](../../docs/PRODUCT.md) for shared product decisions and [DESIGN.md](DESIGN.md) for
 the visual system.
 
 The Qt desktop app mirrors the [macOS app](../macos/PRODUCT.md) in layout and behavior. Every

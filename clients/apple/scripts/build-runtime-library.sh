@@ -62,7 +62,7 @@ if [[ $profile == dev ]]; then
         cargo_target_dir="$repository/runtime/target/lane-ios"
     fi
 fi
-folder=$(python3 "$repository/scripts/build-runtime-library.py" \
+folder=$(python3 "$repository/scripts/dev/build-runtime-library.py" \
     --manifest "$repository/runtime/Cargo.toml" \
     --output-dir "$repository/runtime/target/runtime-library" \
     --cargo-target-dir "$cargo_target_dir" \

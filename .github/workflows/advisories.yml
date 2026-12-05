@@ -6,12 +6,12 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - browser/engine/Cargo.lock
+      - libs/browser/engine/Cargo.lock
       - runtime/Cargo.lock
-      - screen/Cargo.lock
-      - documents/views/bun.lock
-      - notes/views/bun.lock
-      - sign-in/bun.lock
+      - libs/screen/Cargo.lock
+      - libs/documents/views/bun.lock
+      - libs/notes/views/bun.lock
+      - server/sign-in/bun.lock
       - deny.toml
       - .github/workflows/advisories.yml
   workflow_dispatch:
@@ -36,21 +36,21 @@ jobs:
           persist-credentials: false
       - id: versions
         run: |
-          source scripts/rust-tools.env
+          source scripts/dev/rust-tools.env
           echo "tool=cargo-deny@${CARGO_DENY_VERSION}" >> "$GITHUB_OUTPUT"
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: ${{ steps.versions.outputs.tool }}
           fallback: none
       - run: |
-          cargo deny --manifest-path browser/engine/Cargo.toml --locked check --hide-inclusion-graph advisories
+          cargo deny --manifest-path libs/browser/engine/Cargo.toml --locked check --hide-inclusion-graph advisories
           cargo deny --manifest-path runtime/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
-          cargo deny --manifest-path screen/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
+          cargo deny --manifest-path libs/screen/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
       - if: ${{ !cancelled() }}
         run: |
-          bun=$(python3 scripts/bun.py)
+          bun=$(python3 scripts/dev/bun.py)
           failed=0
-          (cd documents/views && "$bun" audit) || failed=1
-          (cd notes/views && "$bun" audit) || failed=1
-          (cd sign-in && "$bun" audit) || failed=1
+          (cd libs/documents/views && "$bun" audit) || failed=1
+          (cd libs/notes/views && "$bun" audit) || failed=1
+          (cd server/sign-in && "$bun" audit) || failed=1
           exit "$failed"

@@ -111,5 +111,5 @@ von dieser Lizenz nicht abgedeckt; die Nutzungsregeln stehen in den
 [Markenrichtlinien](../../TRADEMARKS.md) (Englisch). Kodosi baut auf
 [Ghostty](https://ghostty.org), Rust, Swift, Qt und ASP.NET Core auf. Weitere Angaben zu Urhebern
 und Lizenzen findest du in den
-[Hinweisen zu Drittanbietern](../../terminal/ghostty/THIRD_PARTY_NOTICES.md) und den
+[Hinweisen zu Drittanbietern](../../third_party/ghostty/THIRD_PARTY_NOTICES.md) und den
 [Bildnachweisen](../media/README.md).

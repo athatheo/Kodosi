@@ -1,6 +1,6 @@
 # Kodosi for iPhone and iPad
 
-See [PRODUCT.md](../../PRODUCT.md) for shared product decisions and [DESIGN.md](DESIGN.md) for
+See [PRODUCT.md](../../docs/PRODUCT.md) for shared product decisions and [DESIGN.md](DESIGN.md) for
 the visual system.
 
 The iOS app lets you watch, answer, and control sessions running on your computers or shared by

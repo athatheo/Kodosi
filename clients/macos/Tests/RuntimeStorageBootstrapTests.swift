@@ -63,6 +63,16 @@ private func canonicalTemporaryTestDirectory(_ name: String) throws -> URL {
     }
 }
 
+@Test func `hosted bootstrap requires explicit data root`() {
+    #expect(throws: RuntimeStorageBootstrap.BootstrapError.missingTestDataRoot) {
+        try RuntimeStorageBootstrap.resolve(
+            environment: [RuntimeStorageBootstrap.xctestEnvironmentKey: "/tmp/test.xctestconfiguration"],
+            processIdentifier: 42,
+            installEnvironment: false,
+        )
+    }
+}
+
 @Test func `storage bootstrap rejects unsafe roots`() {
     for candidate in [
         "",
@@ -126,3 +136,34 @@ private func canonicalTemporaryTestDirectory(_ name: String) throws -> URL {
     #expect(permissions?.intValue == 0o755)
 }
 
+@Test func `hosted bootstrap creates unique contained paths`() throws {
+    let parent = URL(
+        fileURLWithPath: "/private/var/tmp/KodosiBootstrapTests-\(UUID().uuidString)",
+        isDirectory: true,
+    )
+    defer { try? FileManager.default.removeItem(at: parent) }
+    let environment = [
+        RuntimeStorageBootstrap.xctestEnvironmentKey: "/tmp/test.xctestconfiguration",
+        RuntimeStorageBootstrap.dataRootEnvironmentKey: parent.path,
+    ]
+
+    let first = try RuntimeStorageBootstrap.resolve(
+        environment: environment,
+        processIdentifier: 101,
+        installEnvironment: false,
+    )
+    let second = try RuntimeStorageBootstrap.resolve(
+        environment: environment,
+        processIdentifier: 102,
+        installEnvironment: false,
+    )
+    let firstRoot = try #require(first.dataRoot)
+    let secondRoot = try #require(second.dataRoot)
+
+    #expect(firstRoot != secondRoot)
+    #expect(firstRoot.path.hasPrefix(parent.path + "/"))
+    #expect(secondRoot.path.hasPrefix(parent.path + "/"))
+    #expect(first.defaultWorkingDirectory?.path.hasPrefix(firstRoot.path + "/") == true)
+    #expect(first.defaults !== UserDefaults.standard)
+    #expect(first.defaults is EphemeralUserDefaults)
+}

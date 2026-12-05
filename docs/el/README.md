@@ -111,5 +111,5 @@
 Το Kodosi διατίθεται με την [Άδεια Apache 2.0](../../LICENSE). Το όνομα και το λογότυπο του Kodosi
 δεν καλύπτονται από αυτή την άδεια: δείτε τα [Εμπορικά σήματα](../../TRADEMARKS.md) (στα αγγλικά)
 για τους κανόνες χρήσης. Το Kodosi είναι φτιαγμένο με [Ghostty](https://ghostty.org), Rust, Swift,
-Qt και ASP.NET Core. Δείτε τις [σημειώσεις τρίτων](../../terminal/ghostty/THIRD_PARTY_NOTICES.md)
+Qt και ASP.NET Core. Δείτε τις [σημειώσεις τρίτων](../../third_party/ghostty/THIRD_PARTY_NOTICES.md)
 και τις [πηγές των πολυμέσων](../media/README.md) για τις αναφορές δημιουργών.

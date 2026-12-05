@@ -1,4 +1,4 @@
-// Generated from clients/icons/svg for the icons that the app's code names. To update it, run
+// Generated from clients/assets/icons/svg for the icons that the app's code names. To update it, run
 // python3 clients/qt/scripts/build/generate-icons.py
 pragma Singleton
 

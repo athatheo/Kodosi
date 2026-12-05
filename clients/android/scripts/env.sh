@@ -2,9 +2,9 @@
 
 kodosi_android_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 kodosi_root=$(cd "$kodosi_android_dir/../.." && pwd)
-kodosi_main=$(python3 "$kodosi_root/scripts/worktree.py" root)
+kodosi_main=$(python3 "$kodosi_root/scripts/dev/worktree.py" root)
 
-source "$kodosi_root/scripts/rust-tools.env"
+source "$kodosi_root/scripts/dev/rust-tools.env"
 
 kodosi_ndk_version=$(sed -n 's/^ndk = "\(.*\)"$/\1/p' "$kodosi_android_dir/gradle/libs.versions.toml")
 kodosi_min_sdk=$(sed -n 's/^minSdk = "\(.*\)"$/\1/p' "$kodosi_android_dir/gradle/libs.versions.toml")

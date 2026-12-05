@@ -3,7 +3,7 @@ set -euo pipefail
 
 client=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(cd "$client/../.." && pwd)
-main=$(python3 "$root/scripts/worktree.py" root)
+main=$(python3 "$root/scripts/dev/worktree.py" root)
 
 mode="debug"
 check_strings=0
@@ -58,7 +58,7 @@ case "$mode" in
             build
         ;;
     working-tree)
-        python3 "$root/terminal/ghostty/scripts/verify-ghostty-pins.py" --working-tree
+        python3 "$root/third_party/ghostty/scripts/verify-ghostty-pins.py" --working-tree
         KODOSI_WORKING_TREE_VALIDATION=1 swift test --package-path "$root/clients/apple"
         KODOSI_WORKING_TREE_VALIDATION=1 xcodebuild -project KodosiDesktop.xcodeproj \
             -scheme WorkingTreeValidation \

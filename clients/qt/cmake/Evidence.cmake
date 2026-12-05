@@ -41,7 +41,7 @@ function(kodosi_install_evidence doc_dir)
         DESTINATION "${KODOSI_PROVIDER_ICON_LICENSE_DIR}"
     )
     install(
-        DIRECTORY "${KODOSI_RUNTIME_ROOT}/clients/fonts/"
+        DIRECTORY "${KODOSI_RUNTIME_ROOT}/clients/assets/fonts/"
         DESTINATION "${KODOSI_FONT_LICENSE_DIR}"
         FILES_MATCHING PATTERN "*.txt"
     )
@@ -53,7 +53,7 @@ function(kodosi_install_evidence doc_dir)
     add_custom_target(kodosi-rust-license-inventory ALL
         COMMAND
             "${Python3_EXECUTABLE}"
-            "${KODOSI_RUNTIME_ROOT}/scripts/generate-rust-license-inventory.py"
+            "${KODOSI_RUNTIME_ROOT}/scripts/release/generate-rust-license-inventory.py"
             --manifest "${KODOSI_RUNTIME_MANIFEST}"
             --target "${KODOSI_RUST_TARGET}"
             --output-dir "${rust_license_dir}"

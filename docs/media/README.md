@@ -13,7 +13,7 @@ against a local backend. When replacing an asset:
 
 The Kodosi logo, color palette, and UI artwork are project assets. Terminal text uses JetBrains
 Mono under the
-[SIL Open Font License](../../terminal/ghostty/ThirdPartyNotices/licenses/jetbrains-mono-OFL-1.1.txt).
+[SIL Open Font License](../../third_party/ghostty/ThirdPartyNotices/licenses/jetbrains-mono-OFL-1.1.txt).
 Claude and Codex icons come from LobeHub under the
 [MIT license](../../clients/apple/Notices/LobeHub-Icons-MIT.txt); see
 [provider icon attributions](../../clients/apple/Notices/Provider-Icons.txt). All third-party

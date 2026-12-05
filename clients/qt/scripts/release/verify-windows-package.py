@@ -222,7 +222,7 @@ def same(files: dict[str, zipfile.ZipInfo], read: Reader, name: str, source: Pat
 
 def verify_evidence(files: dict[str, zipfile.ZipInfo], read: Reader, build_dir: Path, qt_root: Path) -> None:
     same(files, read, "doc/provenance/dependencies.lock.json", ROOT / "dependencies.lock.json")
-    ghostty = REPOSITORY / "terminal/ghostty"
+    ghostty = REPOSITORY / "third_party/ghostty"
     for name in ("LICENSE", "LICENSE-GHOSTTY", "WindowsGhostty.ref", "THIRD_PARTY_NOTICES.md"):
         same(files, read, f"doc/ghostty/{name}", ghostty / name)
     texts = [name for name in files if name.startswith("doc/ghostty/ThirdPartyNotices/licenses/")]
@@ -231,10 +231,10 @@ def verify_evidence(files: dict[str, zipfile.ZipInfo], read: Reader, build_dir: 
     for name in texts:
         same(files, read, name, ghostty / "ThirdPartyNotices/licenses" / PurePosixPath(name).name)
     for name in ("LICENSE", "ConPTY.lock"):
-        same(files, read, f"doc/conpty/{name}", REPOSITORY / "terminal/conpty" / name)
+        same(files, read, f"doc/conpty/{name}", REPOSITORY / "third_party/conpty" / name)
     for notice in sorted((ROOT / "packaging/licenses/provider-icons").iterdir()):
         same(files, read, f"doc/provider-icons/{notice.name}", notice)
-    for notice in sorted((REPOSITORY / "clients/fonts").glob("*.txt")):
+    for notice in sorted((REPOSITORY / "clients/assets/fonts").glob("*.txt")):
         same(files, read, f"doc/fonts/{notice.name}", notice)
     for name in ("conpty.dll", "OpenConsole.exe"):
         same(files, read, name, build_dir / "conpty" / name)
