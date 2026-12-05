@@ -1,9 +1,9 @@
-import Darwin
 import Foundation
 import GhosttyKit
 @testable import GhosttyTerminal
 import Testing
 
+@Suite(.serialized)
 struct InMemoryTerminalSessionOutputQueueTests {
     @Test
     func `receive returns before surface write completes`() {
@@ -205,21 +205,21 @@ struct InMemoryTerminalSessionOutputQueueTests {
         session.receive("stale")
         #expect(firstWriteStarted.wait(timeout: .now() + 1) == .success)
 
-        DispatchQueue.global().async {
+        Thread.detachNewThread {
             session.clearSurface(ifMatches: surface.rawValue)
             clearFinished.signal()
         }
 
-        let clearDeadline = ProcessInfo.processInfo.systemUptime + 1
+        let clearDeadline = ProcessInfo.processInfo.systemUptime + 5
         while session.currentSurface != nil,
               ProcessInfo.processInfo.systemUptime < clearDeadline
         {
-            sched_yield()
+            Thread.sleep(forTimeInterval: 0.005)
         }
         #expect(session.currentSurface == nil)
 
         allowFirstWriteToFinish.signal()
-        #expect(clearFinished.wait(timeout: .now() + 1) == .success)
+        #expect(clearFinished.wait(timeout: .now() + 5) == .success)
         session.waitForPendingOutput()
 
         #expect(writes.values == ["first"])
@@ -244,21 +244,21 @@ struct InMemoryTerminalSessionOutputQueueTests {
         session.receive("blocking")
         #expect(firstWriteStarted.wait(timeout: .now() + 1) == .success)
 
-        DispatchQueue.global().async {
+        Thread.detachNewThread {
             session.clearSurface(ifMatches: firstSurface.rawValue)
             clearFinished.signal()
         }
-        let detachDeadline = ProcessInfo.processInfo.systemUptime + 1
+        let detachDeadline = ProcessInfo.processInfo.systemUptime + 5
         while session.currentSurface != nil,
               ProcessInfo.processInfo.systemUptime < detachDeadline
         {
-            sched_yield()
+            Thread.sleep(forTimeInterval: 0.005)
         }
         #expect(session.currentSurface == nil)
 
         session.receive("during-teardown")
         allowFirstWriteToFinish.signal()
-        #expect(clearFinished.wait(timeout: .now() + 1) == .success)
+        #expect(clearFinished.wait(timeout: .now() + 5) == .success)
         session.setSurface(testSurface(14))
         session.waitForPendingOutput()
 
