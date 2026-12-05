@@ -10,7 +10,7 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import IO, Any
 
@@ -28,7 +28,7 @@ def shared_root(root: Path) -> Path:
     return common.parent if common.name == ".git" and common.parent.is_dir() else resolved
 
 
-def _lock_handle(handle: IO[bytes], *, shared: bool = False) -> bool:
+def _lock_handle(handle: IO[bytes]) -> bool:
     try:
         if sys.platform == "win32":
             import msvcrt
@@ -36,7 +36,7 @@ def _lock_handle(handle: IO[bytes], *, shared: bool = False) -> bool:
             msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             import fcntl
-            fcntl.flock(handle.fileno(), (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError as error:
         if error.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES):
             return False
@@ -55,13 +55,10 @@ def _unlock_handle(handle: IO[bytes]) -> None:
 
 
 @contextlib.contextmanager
-def file_lock(path: Path, waiting: Callable[[], None] | None = None) -> Iterator[None]:
+def file_lock(path: Path) -> Iterator[None]:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+b") as handle:
         while not _lock_handle(handle):
-            if waiting:
-                waiting()
-                waiting = None
             time.sleep(0.2)
         try:
             yield
@@ -70,10 +67,10 @@ def file_lock(path: Path, waiting: Callable[[], None] | None = None) -> Iterator
 
 
 @contextlib.contextmanager
-def try_file_lock(path: Path, *, shared: bool = False) -> Iterator[bool]:
+def try_file_lock(path: Path) -> Iterator[bool]:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+b") as handle:
-        if not _lock_handle(handle, shared=shared):
+        if not _lock_handle(handle):
             yield False
             return
         try:

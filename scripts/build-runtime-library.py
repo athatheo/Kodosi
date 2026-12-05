@@ -14,7 +14,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-from runtime_prebuilt import prebuilt_target_for_cargo, try_fetch
 from worktree import clone_or_copy
 
 
@@ -45,11 +44,6 @@ def build(
     features: str | None = None,
 ) -> Path:
     bundle = output.resolve() / target / profile
-    prebuilt = prebuilt_target_for_cargo(target, default_features, features, program)
-    if prebuilt is not None:
-        fetched = try_fetch(manifest.parent.parent, prebuilt, bundle, profile=profile)
-        if fetched is not None:
-            return fetched
     cargo = cargo_target_dir.resolve() if cargo_target_dir else output.resolve() / "cargo"
     command = ["cargo", "build", "--locked", "--manifest-path", str(manifest),
         "--target-dir", str(cargo), "--profile", profile,
