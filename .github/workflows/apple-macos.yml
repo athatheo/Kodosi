@@ -8,6 +8,7 @@ on:
       - clients/macos/**
       - "!clients/macos/Listen/**"
       - clients/icons/**
+      - clients/fonts/KodosiNF-*.otf
       - clients/.swiftlint.yml
       - clients/.swiftformat
       - protocol/desktop-runtime.json

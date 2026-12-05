@@ -6,9 +6,9 @@ on:
     paths:
       - clients/macos/Listen/**
       - clients/macos/scripts/lint.sh
+      - clients/macos/.swiftlint.yml
       - clients/apple/Tools.env
       - clients/apple/scripts/install-tools.sh
-      - clients/apple/scripts/apple-platform.sh
       - clients/.swiftlint.yml
       - clients/.swiftformat
       - scripts/worktree.py

@@ -21,18 +21,18 @@ dotnet package update <package>@<version> --project backend/Kodosi.slnx
 
 Run only the native command for the area you touched. PR workflows run path-filtered unit/lint checks; Linux/Windows Qt apps run on schedule/dispatch and release builds qualify shipping packages.
 
-| Area | Format / lint (fast) | Test / clippy / build |
+| Area | Lint / format | Test / build |
 | --- | --- | --- |
-| Runtime (Rust) | `cargo fmt --manifest-path runtime/Cargo.toml --all` · `scripts/check-rust-deps.sh` | `cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins -- -D warnings` · `cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests` |
-| Runtime viewer | — | `cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings` · `cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests` |
+| Runtime (Rust) | `cargo fmt --manifest-path runtime/Cargo.toml --all` · `scripts/check-rust-deps.sh` · `cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins -- -D warnings` | `cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests` |
+| Runtime viewer | `cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings` | `cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests` |
 | Standalone libs | `cargo fmt --manifest-path <lib>/Cargo.toml --all` | `cargo test --manifest-path <lib>/Cargo.toml --locked --workspace --tests` (`documents`, `notes`, `browser/crate`, `stream`, `screen`); views: `cd {documents,notes}/views && "$(python3 ../../scripts/bun.py)" run test` |
 | Backend (.NET) | `python3 backend/scripts/verify-sdk-pin.py` | `cd backend && dotnet restore Kodosi.slnx --locked-mode && dotnet test --solution Kodosi.slnx --no-restore` |
 | Sign-in | `cd sign-in && "$(python3 ../scripts/bun.py)" run lint` | `cd sign-in && "$(python3 ../scripts/bun.py)" run build && extension/maven.sh -q verify` |
 | Apple packages | `clients/macos/scripts/lint.sh` (`--desktop`, `--listen`) | `swift test --package-path clients/apple` · `swift test --package-path clients/macos` · `swift test --package-path clients/macos/Listen` |
 | macOS app | `clients/macos/scripts/lint.sh --desktop` | `clients/macos/scripts/build.sh` (`--check-strings`, `release`, `working-tree`) |
 | iOS app | `clients/ios/scripts/lint.sh` | `clients/ios/scripts/test.sh` · `clients/ios/scripts/build.sh` (`--check-strings`, `device`) |
-| Android | `clients/android/scripts/lint.sh` (`--sdk` for `lintDebug`) | `clients/android/scripts/test.sh` · `clients/android/scripts/build.sh` · `clients/android/scripts/build-runtime.sh --lint` |
-| Qt (Linux / Win) | `clients/qt/scripts/build/lint-linux.sh` · `clients/qt/scripts/build/verify-dependency-pins.py` | `clients/qt/scripts/build/check-linux.sh` · `clients/qt/scripts/build/check-windows.sh` (or `cmake --build --preset dev && ctest --preset dev` in `clients/qt`) |
+| Android | `clients/android/scripts/lint.sh` (`--sdk` for `lintDebug`) · `clients/android/scripts/build-runtime.sh --lint` | `clients/android/scripts/test.sh` · `clients/android/scripts/build.sh` |
+| Qt (Linux / Win) | `clients/qt/scripts/build/lint-linux.sh` · `clients/qt/scripts/build/verify-dependency-pins.py` | `clients/qt/scripts/build/check-linux.sh` · `clients/qt/scripts/build/check-windows.sh` |
 | Ghostty / Strings / Scripts | `scripts/check-ghostty.sh` · `python3 scripts/check-translations.py` | `swift test --package-path terminal/ghostty` · `python3 -m unittest discover -s scripts/tests -p 'test_*.py'` |
 
 - Remote Qt checks: `git config kodosi.{linux,windows}-check <user>@<host>:<dedicated-folder>`, then `python3 scripts/remote-check.py linux-lint`, `linux-check`, or `windows-check` (or `gh workflow run "Linux app" --ref <branch>`).

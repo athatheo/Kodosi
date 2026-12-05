@@ -70,14 +70,14 @@ def copy(computer: str, folder: str, names: list[bytes], *options: str) -> None:
     )
 
 
-def prepare(recipe: str, computer: str, folder: str) -> tuple[str, list[bytes]]:
+def prepare(recipe: str, host_key: str, computer: str, folder: str) -> tuple[str, list[bytes]]:
     script = PREPARE.format(folder=for_shell(folder), copied=COPIED)
     prepared = subprocess.run([*SSH, computer, f"sh -c {shlex.quote(script)}"], check=False, stdout=subprocess.PIPE)
     if prepared.returncode == 3:
         raise SystemExit(
             f"{recipe} does not copy the working tree to {folder} on {computer}: "
             f"{prepared.stdout.decode(errors='replace').strip()}. Name a folder that only this check uses:\n"
-            f"  git config kodosi.{recipe} <user>@<computer>:<folder>"
+            f"  git config kodosi.{host_key} <user>@<computer>:<folder>"
         )
     if prepared.returncode != 0:
         sys.exit(prepared.returncode)
@@ -113,15 +113,15 @@ def main() -> None:
     files = [name for name, path in paths if path.is_file() and not path.is_symlink()]
     links = [name for name, path in paths if path.is_symlink()]
     copied = b"\0".join(files + links)
-    lock_path = shared_root(ROOT) / ".tools" / f"{recipe}.elsewhere.lock"
-    holder_path = shared_root(ROOT) / ".tools" / f"{recipe}.elsewhere.holder"
+    lock_path = shared_root(ROOT) / ".tools" / f"{host_key}.elsewhere.lock"
+    holder_path = shared_root(ROOT) / ".tools" / f"{host_key}.elsewhere.holder"
     with try_file_lock(lock_path) as acquired:
         if not acquired:
             holder = holder_path.read_text(encoding="utf-8", errors="replace").strip() if holder_path.is_file() else "another worktree"
             print(f"Remote host busy ({holder}); skipping {recipe}.", file=sys.stderr)
             sys.exit(75)
-        holder_path.write_text(f"{ROOT} (pid {os.getpid()})\n", encoding="utf-8")
-        folder, before = prepare(recipe, computer, folder)
+        holder_path.write_text(f"{ROOT} ({recipe}, pid {os.getpid()})\n", encoding="utf-8")
+        folder, before = prepare(recipe, host_key, computer, folder)
         remote = shlex.quote(folder)
         gone = b"\0".join(sorted(set(before) - {*files, *links, b""}))
         if gone:
