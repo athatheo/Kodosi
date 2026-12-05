@@ -37,8 +37,11 @@ them.
 
 The launcher represents the session about to open: choose the host computer, folder, agent
 (along with its account and options), and an optional first prompt. Each agent remembers its last
-options for the next launch, and you can edit those defaults in Settings. Quick Terminal, Same
-Agent, and a folder's `+` button bypass the launcher to open a session immediately.
+options for the next launch, and you can edit those defaults in Settings. An agent whose terminal
+and chat are separate conversations shows Start in terminal and Start in chat, with one line that
+says so. Return starts the view that Settings keeps for it, and the other key starts once without
+changing that. Quick Terminal, Same Agent, and a folder's `+` button bypass the launcher to open a
+session immediately.
 
 Each session's header holds its controls: adjust the running agent, share the session, toggle its
 canvas, and rename it. A session on its own branch shows how many lines the branch changed, and

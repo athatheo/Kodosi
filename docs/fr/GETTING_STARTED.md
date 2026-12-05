@@ -220,10 +220,13 @@ place. Tout ce que vous faites dans le chat se répercute aussi dans le terminal
 
 Sur un Mac ou un ordinateur Linux, Antigravity CLI peut s'ouvrir dans le chat plutôt que dans sa
 propre app dans le terminal. Dans le chat, il travaille dans sa propre conversation, visible
-seulement là, et il se connecte avec ses propres étapes dans le terminal.
+seulement là, et il se connecte avec ses propres étapes dans le terminal. Une session ne peut pas
+passer de l'un à l'autre ensuite, donc sur un Mac le lanceur affiche **Lancer dans le terminal** et
+**Lancer dans le chat** pour lui, et Retour lance celui défini dans **Réglages › Agents**.
 
-Chaque fois que vous lancez l'un de ces agents, Kodosi vous demande s'il s'ouvre dans son terminal
-ou dans son chat, jusqu'à ce que vous gardiez votre réponse pour tous les agents : choisissez
+Chaque fois que vous lancez l'un de ces agents, sauf Antigravity CLI sur un Mac, Kodosi vous demande
+s'il s'ouvre dans son terminal ou dans son chat, jusqu'à ce que vous gardiez votre réponse pour tous
+les agents : choisissez
 **Définir par défaut** sur un Mac, ou laissez **En faire mon choix par défaut pour tous les agents**
 coché sur les autres appareils. Vous pourrez la modifier plus tard sous **S’ouvre dans** en lançant une
 session, dans **Réglages › Agents** sur un ordinateur, ou sous **Les agents s’ouvrent dans** dans les

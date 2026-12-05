@@ -339,6 +339,10 @@ public struct LaunchPlan {
         info?.installed == true && info?.chat == true && !viewChosen
     }
 
+    public var offersBothViews: Bool {
+        info?.installed == true && info?.chat == true && info?.ownChat == true
+    }
+
     public var shown: AgentPick? {
         info.map {
             AgentPick(

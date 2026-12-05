@@ -214,10 +214,13 @@ avviene anche nel terminale sottostante.
 
 Su un Mac o su un computer Linux, Antigravity CLI può aprirsi nella chat invece che nella sua app
 nel terminale. Nella chat lavora in una conversazione tutta sua, che si vede solo lì, e accede con
-i suoi passaggi nel terminale.
+i suoi passaggi nel terminale. Una sessione non può passare dall'uno all'altro in seguito, quindi
+su un Mac il launcher mostra **Avvia nel terminale** e **Avvia nella chat**, e Invio avvia quello
+impostato in **Impostazioni › Agenti**.
 
-Ogni volta che avvii uno di questi agenti, Kodosi chiede se si apre nel suo terminale o nella sua
-chat, finché non mantieni la tua risposta per tutti gli agenti: scegli **Imposta come predefinito**
+Ogni volta che avvii uno di questi agenti, tranne Antigravity CLI su un Mac, Kodosi chiede se si
+apre nel suo terminale o nella sua chat, finché non mantieni la tua risposta per tutti gli agenti:
+scegli **Imposta come predefinito**
 su un Mac, oppure lascia selezionato **Usalo come predefinito per tutti gli agenti** sugli altri
 dispositivi. Puoi cambiarla più tardi in **Si apre in** quando avvii una sessione, in
 **Impostazioni › Agenti** su un computer, oppure in **Gli agenti si aprono in** nelle Impostazioni di

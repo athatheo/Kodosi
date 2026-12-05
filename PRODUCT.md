@@ -32,9 +32,11 @@ the pictures themselves: yours, those pasted into the agent's terminal, those th
 agent, inside that step, and those that the agent draws or that a tool addresses to you, on their
 own. Opening one shows it large in place, from where you move through the chat's pictures.
 You can switch freely between its terminal and its chat, and anything you do in one shows
-up in the other. Each time you start an agent that has a chat, Kodosi asks whether it opens in
-its terminal or in its chat, until you set the answer as the default for every agent, which
-Settings changes later. Typing `@` in a chat
+up in the other, except with an agent whose chat is a conversation of its own, such as
+Antigravity CLI, whose session stays in the one that it starts in. On a Mac, such an agent has a
+start key for each. Any other time that you start an agent that has a chat, Kodosi asks whether it
+opens in its terminal or in its chat, until you set the answer as the default for every agent,
+which Settings changes later. Typing `@` in a chat
 names another of your running agents so the two can talk, and you can hand an agent's work to the
 chat's agent, which reads the first agent's conversation and carries on without disturbing it.
 

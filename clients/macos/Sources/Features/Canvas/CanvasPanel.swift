@@ -85,11 +85,12 @@ struct CanvasStage<Terminal: View>: View {
                     .transformEnvironment(\.terminalInteractionEnabled) { $0 = $0 && !zoomed }
                     .modifier(ZoomedOut(away: zoomed, look: look, zoom: zoom, radius: radius,
                                         offset: CGSize(width: size.width - Self.corner - tile.width, height: -Self.corner),
-                                        name: canvas?.name ?? "", chat: chat) { wide = false })
+                                        name: canvas?.name ?? "", chat: chat, narrow: pair.narrow,
+                                        grow: pair.narrow ? hide : { wide = false }))
                     .padding(.trailing, beside ? pair.panel : 0)
                     .zIndex(open ? 2 : 0)
                 if let canvas {
-                    CanvasPanel(session: canvas, look: look, wide: zoomed, widen: { wide = $0 }, hide: hide)
+                    CanvasPanel(session: canvas, look: look, wide: zoomed, widen: pair.narrow ? nil : { wide = $0 }, hide: hide)
                         .frame(width: zoomed ? nil : pair.panel)
                         .id(canvas.id)
                         .zIndex(1)
@@ -299,7 +300,11 @@ struct CanvasPanel: View {
                 } else {
                     try await deps.mutateSession("session.input", session: session, fields: ["text": .string(question)])
                 }
-                widen?(false)
+                if let widen {
+                    widen(false)
+                } else {
+                    hide()
+                }
                 deps.workbench.selectSession(session.id)
             } catch { deps.errorMessage = error.localizedDescription }
         }
@@ -383,6 +388,7 @@ private struct ZoomedOut: ViewModifier {
     let offset: CGSize
     let name: String
     let chat: Bool
+    let narrow: Bool
     let grow: () -> Void
     @State private var hovered = false
 
@@ -402,9 +408,9 @@ private struct ZoomedOut: ViewModifier {
                     Button(action: grow) { Color.clear.contentShape(RoundedRectangle(cornerRadius: radius)) }
                         .buttonStyle(.plain)
                         .onHover { hovered = $0 }
-                        .help("Side by side")
+                        .help(narrow ? Text("Hide canvas") : Text("Side by side"))
                         .accessibilityLabel(Text(name))
-                        .accessibilityHint(Text("Shows the session beside its canvas"))
+                        .accessibilityHint(narrow ? Text("Hide canvas") : Text("Shows the session beside its canvas"))
                         .accessibilityIdentifier("canvas.terminal")
                 }
             }

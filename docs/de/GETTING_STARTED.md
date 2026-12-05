@@ -219,12 +219,16 @@ machst, passiert zugleich im zugrunde liegenden Terminal.
 
 Auf einem Mac oder einem Linux-Computer kann sich Antigravity CLI statt in seiner eigenen App im
 Terminal im Chat öffnen. Im Chat arbeitet es in einem eigenen Gespräch, das nur dort zu sehen ist,
-und es meldet sich mit seinen eigenen Schritten im Terminal an.
+und es meldet sich mit seinen eigenen Schritten im Terminal an. Eine Session kann später nicht
+zwischen beiden wechseln, deshalb zeigt der Launcher auf einem Mac dafür **Im Terminal starten**
+und **Im Chat starten**, und die Eingabetaste startet die Variante, die unter
+**Einstellungen › Agents** festgelegt ist.
 
-Jedes Mal, wenn du einen dieser Agents startest, fragt Kodosi, ob er in seinem Terminal oder in
-seinem Chat geöffnet wird, bis du deine Antwort für alle Agents festlegst: Wähle auf einem Mac
-**Als Standard festlegen** oder lass auf anderen Geräten **Für alle Agents als Standard verwenden**
-angehakt. Ändern kannst du sie später unter **Öffnet in**, wenn du eine Session startest,
+Jedes Mal, wenn du einen dieser Agents startest, außer Antigravity CLI auf einem Mac, fragt Kodosi,
+ob er in seinem Terminal oder in seinem Chat geöffnet wird, bis du deine Antwort für alle Agents
+festlegst: Wähle auf einem Mac **Als Standard festlegen** oder lass auf anderen Geräten
+**Für alle Agents als Standard verwenden** angehakt. Ändern kannst du sie später unter **Öffnet in**,
+wenn du eine Session startest,
 auf einem Computer unter **Einstellungen › Agents** oder auf einem Smartphone oder Tablet in den
 Einstellungen unter **Agents öffnen in**.
 
