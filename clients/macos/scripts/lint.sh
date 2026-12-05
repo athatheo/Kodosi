@@ -12,11 +12,11 @@ swiftformat="$main/clients/apple/.tools/swiftformat-$SWIFTFORMAT_VERSION/swiftfo
 swiftlint="$main/clients/apple/.tools/swiftlint-$SWIFTLINT_VERSION/swiftlint"
 
 cd "$client"
-paths=(Sources Tests Listen/Sources Listen/Tests Listen/Package.swift ../apple/Sources ../apple/Tests ../apple/Package.swift)
+paths=(App Sources Tests Package.swift Listen/Sources Listen/Tests Listen/Package.swift ../apple/Sources ../apple/Tests ../apple/Package.swift)
 if [[ -n ${CI:-} ]]; then
     "$swiftformat" "${paths[@]}" --lint
 else
     "$swiftformat" "${paths[@]}" --quiet
 fi
-"$swiftlint" lint --strict --quiet Sources Tests Listen/Sources Listen/Tests ../apple/Sources ../apple/Tests
+"$swiftlint" lint --strict --quiet App Sources Tests Listen/Sources Listen/Tests ../apple/Sources ../apple/Tests
 python3 "$root/clients/apple/scripts/generate-icons.py" --check

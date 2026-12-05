@@ -15,6 +15,8 @@ configs:
 packages:
   KodosiApple:
     path: ../apple
+  KodosiDesktopCore:
+    path: .
   KodosiListen:
     path: Listen
   Sparkle:
@@ -91,7 +93,7 @@ targets:
           - -lresolv
         ENABLE_DEBUG_DYLIB: NO
     sources:
-      - path: Sources
+      - path: App
       - path: Resources/Assets.xcassets
         buildPhase: resources
       - path: Resources/Localizable.xcstrings
@@ -106,16 +108,11 @@ targets:
       - target: RuntimeLibrary
         link: false
         embed: false
+      - package: KodosiDesktopCore
       - package: KodosiApple
         product: KodosiKit
       - package: KodosiApple
         product: KodosiBridge
-      - package: KodosiApple
-        product: KodosiDesign
-      - package: KodosiApple
-        product: KodosiTerminal
-      - package: KodosiApple
-        product: KodosiTerminalSessions
       - package: KodosiListen
       - package: Sparkle
     preBuildScripts:
@@ -141,40 +138,13 @@ targets:
         script: |
           "$PROJECT_DIR/scripts/build/install-screen-helper.sh" "$CONFIGURATION" "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
 
-  KodosiDesktopTests:
-    type: bundle.unit-test
-    platform: macOS
-    deploymentTarget: "${KODOSI_MACOS_DEPLOYMENT_TARGET}"
-    settings:
-      groups:
-        - appBase
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.kodosi.desktop.tests
-        PRODUCT_NAME: KodosiDesktopTests
-        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Kodosi.app/Contents/MacOS/Kodosi
-        BUNDLE_LOADER: $(TEST_HOST)
-        GENERATE_INFOPLIST_FILE: YES
-    sources:
-      - path: Tests
-    dependencies:
-      - target: KodosiDesktop
-
 schemes:
   KodosiDesktop:
     build:
       targets:
         KodosiDesktop: all
-        KodosiDesktopTests: [test]
     run:
       config: Debug
-    test:
-      gatherCoverageData: false
-      environmentVariables:
-        - variable: KODOSI_DATA_ROOT
-          value: __KODOSI_XCTEST_TMPDIR__
-          isEnabled: true
-      targets:
-        - KodosiDesktopTests
     profile:
       config: Release
     archive:

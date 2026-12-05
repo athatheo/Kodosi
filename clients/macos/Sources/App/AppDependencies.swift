@@ -62,7 +62,7 @@ final class AppDependencies {
     var openedSignInPage: URL?
     var errorMessage: String?
     var doneMessage: String?
-    let updater = AppUpdater()
+    let updater: AppUpdater
     var restartStops = 0
     var updateRequired = false
     var updateNoticeDismissed = false
@@ -108,8 +108,11 @@ final class AppDependencies {
 
     init(defaults: UserDefaults, storageBootstrap: RuntimeStorageBootstrap,
          notificationDriver: any DesktopNotificationDriving = SystemNotificationDriver(),
-         presenceSource: PresenceSource = .system)
+         presenceSource: PresenceSource = .system,
+         updateDriver: any AppUpdateDriver = NoopUpdateDriver(),
+         listenDriver: any CallListenDriver = NoopListenDriver())
     {
+        updater = AppUpdater(driver: updateDriver)
         sessionNotifications = SessionNotifications(driver: notificationDriver)
         self.storageBootstrap = storageBootstrap
         let settings = DesktopSettings(defaults: defaults)
@@ -130,7 +133,8 @@ final class AppDependencies {
         power = PowerStore(commands: commands)
         people = PeopleStore(commands: commands)
         dosi = DosiStore(commands: commands)
-        listener = CallListener(dosi: dosi, folder: storageBootstrap.root.appending(path: "listen-models"), defaults: defaults)
+        listener = CallListener(dosi: dosi, folder: storageBootstrap.root.appending(path: "listen-models"),
+                                defaults: defaults, driver: listenDriver)
         projects = ProjectStore(commands: commands)
         approvals = SharingApprovals(commands: commands)
         notes = MyNotes(commands: commands)

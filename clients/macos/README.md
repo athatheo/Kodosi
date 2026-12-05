@@ -19,7 +19,7 @@ against the disposable Keycloak from `sign-in/keycloak.sh` at `localhost:8284` (
 `KODOSI__AUTH__ISSUER`). Run `clients/macos/scripts/build.sh release` to build against the
 production service.
 
-Run `clients/macos/scripts/lint.sh` for Swift formatting, SwiftLint, and icons, `swift test --package-path clients/apple` and `swift test --package-path clients/macos/Listen` for package tests, and `clients/macos/scripts/build.sh --check-strings` to verify the app build and string catalogs.
+Run `clients/macos/scripts/lint.sh` for Swift formatting, SwiftLint, and icons, `swift test --package-path clients/apple`, `swift test --package-path clients/macos`, and `swift test --package-path clients/macos/Listen` for host-less unit tests, and `clients/macos/scripts/build.sh --check-strings` to verify the app build and string catalogs.
 
 ## CLI integration
 

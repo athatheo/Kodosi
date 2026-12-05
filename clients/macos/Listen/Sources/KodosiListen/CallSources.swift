@@ -17,6 +17,13 @@ public struct ListenSource: Identifiable, Hashable, Sendable {
         kind
     }
 
+    public init(kind: Kind, name: String, bundle: URL?, playing: Bool) {
+        self.kind = kind
+        self.name = name
+        self.bundle = bundle
+        self.playing = playing
+    }
+
     public static let everything = ListenSource(kind: .everything, name: "", bundle: nil, playing: false)
     public static let room = ListenSource(kind: .room, name: "", bundle: nil, playing: false)
 }

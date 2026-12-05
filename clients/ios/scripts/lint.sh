@@ -13,9 +13,9 @@ swiftlint="$main/clients/apple/.tools/swiftlint-$SWIFTLINT_VERSION/swiftlint"
 
 cd "$client"
 if [[ -n ${CI:-} ]]; then
-    "$swiftformat" Sources Tests Notifications Talk --lint
+    "$swiftformat" App Sources Tests TestHost Notifications Talk Package.swift --lint
 else
-    "$swiftformat" Sources Tests Notifications Talk --quiet
+    "$swiftformat" App Sources Tests TestHost Notifications Talk Package.swift --quiet
 fi
-"$swiftlint" lint --strict --quiet Sources Tests Notifications Talk
+"$swiftlint" lint --strict --quiet App Sources Tests TestHost Notifications Talk
 python3 "$root/clients/apple/scripts/generate-icons.py" --check

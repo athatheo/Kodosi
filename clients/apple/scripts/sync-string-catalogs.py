@@ -16,7 +16,17 @@ APPS = {
     "macos": ("KodosiDesktop.xcodeproj", "KodosiDesktop"),
     "ios": ("KodosiMobile.xcodeproj", "KodosiMobile"),
 }
-MORE_CATALOGS = {"ios": (("Resources/AppShortcuts.xcstrings", "KodosiMobile"), ("Talk/Localizable.xcstrings", "KodosiTalk"))}
+CORE_PACKAGES = {
+    "macos": ("KodosiDesktopCore", "KodosiDesktopCore"),
+    "ios": ("KodosiMobileCore", "KodosiMobileCore"),
+}
+MORE_CATALOGS = {
+    "ios": (
+        ("Resources/AppShortcuts.xcstrings", "KodosiMobile", "KodosiMobile"),
+        ("Resources/AppShortcuts.xcstrings", "KodosiMobileCore", "KodosiMobileCore"),
+        ("Talk/Localizable.xcstrings", "KodosiMobile", "KodosiTalk"),
+    ),
+}
 
 
 def intermediates(folder: str, project: str, scheme: str) -> list[Path]:
@@ -80,8 +90,10 @@ def main() -> int:
             continue
         catalog = CLIENTS / folder / "Resources/Localizable.xcstrings"
         catalogs.setdefault(catalog, []).extend(newest_texts(folder_roots, selected[folder][1], selected[folder][1]))
-        for name, target in MORE_CATALOGS.get(folder, ()):
-            catalogs.setdefault(CLIENTS / folder / name, []).extend(newest_texts(folder_roots, selected[folder][1], target))
+        if folder in CORE_PACKAGES:
+            catalogs.setdefault(catalog, []).extend(newest_texts(folder_roots, *CORE_PACKAGES[folder]))
+        for name, project, target in MORE_CATALOGS.get(folder, ()):
+            catalogs.setdefault(CLIENTS / folder / name, []).extend(newest_texts(folder_roots, project, target))
         for module in (CLIENTS / "apple/Sources").glob("*/Resources/Localizable.xcstrings"):
             texts = newest_texts(folder_roots, "KodosiApple", module.parent.parent.name)
             catalogs.setdefault(module, []).extend(texts)

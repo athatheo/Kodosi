@@ -23,7 +23,7 @@ physical device cannot.
 
 ## Checks and distribution
 
-Run `clients/ios/scripts/lint.sh` for Swift formatting, SwiftLint, and icons, `clients/ios/scripts/build.sh --check-strings` to compile for the iOS simulator and verify string catalogs, and `clients/ios/scripts/build.sh device` to build the Release app for devices.
+Run `clients/ios/scripts/lint.sh` for Swift formatting, SwiftLint, and icons, `clients/ios/scripts/test.sh` for unit tests (runs against a lightweight Rust-less test host on `KODOSI_IOS_SIMULATOR`), `clients/ios/scripts/build.sh --check-strings` to compile for the iOS simulator and verify string catalogs, and `clients/ios/scripts/build.sh device` to build the Release app for devices.
 
 Device builds require the App IDs `com.kodosi.mobile` and `com.kodosi.mobile.notifications` with
 Push Notifications enabled and the App Group `group.com.kodosi.mobile`, and the App ID

@@ -28,9 +28,9 @@ Run each subsystem's native tool directly; CI enforces the full matrix per path 
 | Standalone libs | `cargo fmt --manifest-path <lib>/Cargo.toml --all` | `cargo test --manifest-path <lib>/Cargo.toml --locked --workspace --tests` (`documents`, `notes`, `browser/crate`, `stream`, `screen`); views: `cd {documents,notes}/views && "$(python3 ../../scripts/bun.py)" run test` |
 | Backend (.NET) | `python3 backend/scripts/verify-sdk-pin.py` | `cd backend && dotnet restore Kodosi.slnx --locked-mode && dotnet test --solution Kodosi.slnx --no-restore` |
 | Sign-in | `cd sign-in && "$(python3 ../scripts/bun.py)" run lint` | `cd sign-in && "$(python3 ../scripts/bun.py)" run build && extension/maven.sh -q verify` |
-| Apple packages | `clients/macos/scripts/lint.sh` | `swift test --package-path clients/apple` · `swift test --package-path clients/macos/Listen` |
+| Apple packages | `clients/macos/scripts/lint.sh` | `swift test --package-path clients/apple` · `swift test --package-path clients/macos` · `swift test --package-path clients/macos/Listen` |
 | macOS app | `clients/macos/scripts/lint.sh` | `clients/macos/scripts/build.sh` (`--check-strings`, `release`, `working-tree`) |
-| iOS app | `clients/ios/scripts/lint.sh` | `clients/ios/scripts/build.sh` (`--check-strings`, `device`) |
+| iOS app | `clients/ios/scripts/lint.sh` | `clients/ios/scripts/build.sh` (`--check-strings`, `device`) · `clients/ios/scripts/test.sh` |
 | Android | `clients/android/scripts/lint.sh` | `clients/android/scripts/test.sh` · `clients/android/scripts/build.sh` |
 | Qt (Linux / Win) | `clients/qt/scripts/build/verify-dependency-pins.py` | `clients/qt/scripts/build/check-linux.sh` · `clients/qt/scripts/build/check-windows.sh` |
 | Ghostty / Strings / Scripts | `scripts/check-ghostty.sh` · `python3 scripts/check-translations.py` | `swift test --package-path terminal/ghostty` · `python3 -m unittest discover -s scripts/tests -p 'test_*.py'` |

@@ -1,10 +1,37 @@
 import AppKit
 import KodosiBridge
 import os
-import Sparkle
+
+@MainActor
+public protocol AppUpdateDriver: AnyObject {
+    func setHandlers(
+        willInstallOnQuit: @escaping @MainActor (_ critical: Bool, _ install: @escaping () -> Void) -> Void,
+        willInstall: @escaping @MainActor () -> Void,
+    )
+    func start() throws -> Bool
+    func setAutomatic(_ automatic: Bool)
+    func check()
+    func checkInBackground()
+}
+
+@MainActor
+final class NoopUpdateDriver: AppUpdateDriver {
+    func setHandlers(
+        willInstallOnQuit _: @escaping @MainActor (Bool, @escaping () -> Void) -> Void,
+        willInstall _: @escaping @MainActor () -> Void,
+    ) {}
+
+    func start() throws -> Bool {
+        false
+    }
+
+    func setAutomatic(_: Bool) {}
+    func check() {}
+    func checkInBackground() {}
+}
 
 @Observable
-final class AppUpdater: NSObject, SPUUpdaterDelegate {
+final class AppUpdater {
     private(set) var started = false
     private(set) var waiting = false
     private(set) var critical = false
@@ -17,7 +44,7 @@ final class AppUpdater: NSObject, SPUUpdaterDelegate {
     var automatic = false {
         didSet {
             if configured {
-                controller.updater.automaticallyDownloadsUpdates = automatic
+                driver.setAutomatic(automatic)
             }
         }
     }
@@ -29,16 +56,25 @@ final class AppUpdater: NSObject, SPUUpdaterDelegate {
     }()
 
     @ObservationIgnored private var install: (() -> Void)?
-    @ObservationIgnored private lazy var controller = SPUStandardUpdaterController(
-        startingUpdater: false, updaterDelegate: self, userDriverDelegate: nil,
-    )
+    @ObservationIgnored private let driver: any AppUpdateDriver
+
+    init(driver: any AppUpdateDriver = NoopUpdateDriver()) {
+        self.driver = driver
+        driver.setHandlers(
+            willInstallOnQuit: { [weak self] critical, install in
+                self?.willInstallOnQuit(critical: critical, install: install)
+            },
+            willInstall: { [weak self] in
+                self?.restarting = true
+            },
+        )
+    }
 
     func start() {
         guard configured else { return }
         do {
-            try controller.updater.start()
+            automatic = try driver.start()
             started = true
-            automatic = controller.updater.automaticallyDownloadsUpdates
         } catch {
             Logger.app.error("The updater did not start: \(error.localizedDescription)")
         }
@@ -46,12 +82,12 @@ final class AppUpdater: NSObject, SPUUpdaterDelegate {
 
     func check() {
         guard started else { return }
-        controller.checkForUpdates(nil)
+        driver.check()
     }
 
     func checkInBackground() {
         guard started, !waiting else { return }
-        controller.updater.checkForUpdatesInBackground()
+        driver.checkInBackground()
     }
 
     var actionTitle: String {
@@ -75,17 +111,10 @@ final class AppUpdater: NSObject, SPUUpdaterDelegate {
         restart()
     }
 
-    func updater(_: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
-                 immediateInstallationBlock: @escaping () -> Void) -> Bool
-    {
-        install = immediateInstallationBlock
-        critical = item.isCriticalUpdate
+    private func willInstallOnQuit(critical: Bool, install: @escaping () -> Void) {
+        self.install = install
+        self.critical = critical
         waiting = true
         restartIfQuiet()
-        return true
-    }
-
-    func updater(_: SPUUpdater, willInstallUpdate _: SUAppcastItem) {
-        restarting = true
     }
 }

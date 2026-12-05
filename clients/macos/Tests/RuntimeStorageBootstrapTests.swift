@@ -1,6 +1,6 @@
 import Foundation
 import KodosiBridge
-@testable import KodosiDesktop
+@testable import KodosiDesktopCore
 import Testing
 
 private func canonicalTemporaryTestDirectory(_ name: String) throws -> URL {

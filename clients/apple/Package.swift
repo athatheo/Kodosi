@@ -80,7 +80,7 @@ let package = Package(
         ),
         .testTarget(
             name: "KodosiBridgeTests",
-            dependencies: ["KodosiBridge", "KodosiDesign", "KodosiKit", "KodosiTerminalSessions"],
+            dependencies: ["KodosiBridge", "KodosiDesign", "KodosiKit", "KodosiLinks", "KodosiTerminalSessions"],
             swiftSettings: swiftSettings,
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup"]),

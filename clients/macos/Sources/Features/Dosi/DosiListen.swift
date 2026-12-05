@@ -1,7 +1,6 @@
 import AppKit
 import KodosiBridge
 import KodosiDesign
-import KodosiListen
 import SwiftUI
 
 struct DosiListenKey: View {
@@ -32,9 +31,9 @@ struct DosiListenKey: View {
 private struct DosiListenStart: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
-    let start: (ListenSource) -> Void
-    @State private var sources: [ListenSource] = []
-    @State private var chosen: ListenSource.Kind?
+    let start: (CallListenSource) -> Void
+    @State private var sources: [CallListenSource] = []
+    @State private var chosen: CallListenSource.Kind?
     @State private var known = false
 
     var body: some View {
@@ -91,14 +90,14 @@ private struct DosiListenStart: View {
         .padding(14).frame(width: 300)
         .task {
             while !Task.isCancelled {
-                sources = CallSources.apps()
+                sources = deps.listener.driver.apps()
                 try? await Task.sleep(for: .seconds(2))
             }
         }
         .task(id: listener.language) { await listener.prepare() }
     }
 
-    private func row(_ source: ListenSource, selected: Bool) -> some View {
+    private func row(_ source: CallListenSource, selected: Bool) -> some View {
         Button { chosen = source.kind } label: {
             HStack(spacing: 9) {
                 Group {
@@ -132,7 +131,7 @@ private struct DosiListenStart: View {
         .accessibilityIdentifier("dosi.listen.source.\(Self.token(of: source))")
     }
 
-    private static func name(of source: ListenSource) -> String {
+    private static func name(of source: CallListenSource) -> String {
         switch source.kind {
         case .everything: String(localized: "All sound of this Mac")
         case .room: String(localized: "People in this room")
@@ -140,7 +139,7 @@ private struct DosiListenStart: View {
         }
     }
 
-    private static func token(of source: ListenSource) -> String {
+    private static func token(of source: CallListenSource) -> String {
         switch source.kind {
         case .everything: "everything"
         case .room: "room"
@@ -208,7 +207,7 @@ struct DosiListeningBar: View {
         .accessibilityIdentifier("dosi.listening")
     }
 
-    private static func listening(to source: ListenSource) -> String {
+    private static func listening(to source: CallListenSource) -> String {
         switch source.kind {
         case .everything: String(localized: "Listening to this Mac")
         case .room: String(localized: "Listening to this room")

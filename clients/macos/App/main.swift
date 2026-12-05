@@ -1,7 +1,6 @@
-import AppKit
 import Foundation
+import KodosiDesktopCore
 import KodosiKit
-import SwiftUI
 
 let cliStatus = UnsafeRawPointer(CommandLine.unsafeArgv).withMemoryRebound(
     to: UnsafePointer<CChar>?.self, capacity: Int(CommandLine.argc),
@@ -13,13 +12,6 @@ if cliStatus != KODOSI_CLI_NOT_INVOKED {
     exit(cliStatus)
 }
 
-if ProcessInfo.processInfo.environment[RuntimeStorageBootstrap.xctestEnvironmentKey] != nil {
-    struct XCTestHostApp: App {
-        var body: some Scene {
-            Settings { EmptyView() }
-        }
-    }
-    XCTestHostApp.main()
-} else {
-    KodosiDesktopApp.main()
-}
+DesktopApp.makeUpdateDriver = { SparkleUpdateDriver() }
+DesktopApp.makeListenDriver = { KodosiListenDriver() }
+DesktopApp.main()
