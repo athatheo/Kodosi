@@ -78,7 +78,7 @@ struct SidebarView: View {
         .environment(\.sidebarFolding, workbench.folding && !theme.motion.reduced)
         .animation(theme.motion.soft, value: workbench.dosiOpen)
         .animation(theme.motion.soft, value: workbench.sidebarCollapsed)
-        .animation(theme.motion.snappy, value: selection)
+        .animation(theme.motion.snappy?.speed(1.45), value: selection)
         .animation(theme.motion.spring, value: deps.listedSessions.map(\.id))
         .animation(theme.motion.spring, value: deps.projects.invitations.map(\.id))
         .animation(theme.motion.spring, value: deps.projects.entries.map(\.id))

@@ -43,15 +43,14 @@ says so. Return starts the view that Settings keeps for it, and the other key st
 changing that. Quick Terminal, Same Agent, and a folder's `+` button bypass the launcher to open a
 session immediately.
 
-Each session's header holds its controls: adjust the running agent, share the session, toggle its
-canvas, and rename it. A session on its own branch shows how many lines the branch changed, and
+Each session's header lets you share or rename the session and open or close its canvas.
+A session on its own branch shows how many lines the branch changed, and
 clicking the count shows the diff on the canvas. When a restart stopped its agent in the middle of a
 task, the header offers to continue it.
 
-A session supports both a terminal screen view and a chat view. The header switches between them,
-the terminal screen stays live while chat is shown, and you can switch the agent's model from
-either view. The answer that ends a turn has a key under it that copies it whole, as written, and
-pointing at a message of yours shows that key
+A session supports both a terminal screen view and a chat view. The header switches between them
+without stopping the terminal. The model key in the chat composer shows the running agent's settings.
+The answer that ends a turn has a key under it that copies it whole, as written, and pointing at a message of yours shows that key
 beside it. Typing `@` lists your other running agents to mention, and dropping a session from the sidebar or its
 header onto a chat asks whether to mention its agent or hand its work over. Pasting pictures or
 other files into the message field, or dropping them on the chat, adds them to your next message.

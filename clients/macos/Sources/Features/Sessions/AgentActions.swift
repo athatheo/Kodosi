@@ -15,7 +15,7 @@ struct AgentActions: View {
     let live: AgentLive
     let stageId: String
     @Binding var flyout: Flyout?
-    var divided = true
+    var inSessionMenu = false
 
     private var settings: AgentSettings {
         session.programSettings ?? AgentSettings()
@@ -74,10 +74,17 @@ struct AgentActions: View {
     }
 
     var body: some View {
-        if changesModel || live.fast || !live.permissions.isEmpty || output != nil {
+        let showModel = !inSessionMenu && changesModel
+        let showFast = !inSessionMenu && live.fast
+        let shownOutput = inSessionMenu ? nil : output
+        if showModel || showFast || !live.permissions.isEmpty || shownOutput != nil {
             PanelMenuHeader(verbatim: agent.label)
-                .task { await launcher?.loadModels(agent.rawValue) }
-            if changesModel {
+                .task {
+                    if showModel {
+                        await launcher?.loadModels(agent.rawValue)
+                    }
+                }
+            if showModel {
                 FlyoutRow(
                     title: Text("Model"), icon: .agent, value: modelValue, waits: pending.model != nil || pending.effort != nil || pending.context != nil,
                     agent: agent, open: flyoutBinding(.model), identifier: "\(stageId).agent.model",
@@ -88,19 +95,23 @@ struct AgentActions: View {
                 }
                 .kodosiFlyout(isPresented: flyout == .model) { modelFlyout.chromeScope() }
             }
-            if live.fast {
-                PanelMenuRow(Text("Fast mode"), icon: .symbol(.bolt), identifier: "\(stageId).agent.fast") {
-                    change(AgentSettings(fast: !fast))
-                } trailing: {
-                    if pending.fast != nil {
-                        Image(icon: .clock).font(scaled: 10, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
-                            .help(String(localized: "\(agent.label) changes when it finishes its turn."))
-                    }
-                    if fast {
-                        Image(icon: .check).font(scaled: 11, weight: .bold).foregroundStyle(theme.colors.accentStrong)
+            if showFast {
+                Toggle(isOn: Binding(get: { fast }, set: { deps.changeAgent(AgentSettings(fast: $0), in: session) })) {
+                    HStack(spacing: 9) {
+                        Image(icon: .bolt).font(scaled: 12.5, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
+                            .frame(width: 18)
+                        Text("Fast mode").font(scaled: 13, weight: .medium)
+                        if pending.fast != nil {
+                            Image(icon: .clock).font(scaled: 10, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
+                                .help(String(localized: "\(agent.label) changes when it finishes its turn."))
+                        }
                     }
                 }
-                .accessibilityAddTraits(fast ? .isSelected : [])
+                .toggleStyle(KodosiSwitchStyle())
+                .padding(.horizontal, 8).frame(height: 30)
+                .accessibilityLabel(Text("Fast mode"))
+                .accessibilityAddTraits(.isToggle)
+                .accessibilityIdentifier("\(stageId).agent.fast")
                 .closesFlyout($flyout)
             }
             if !live.permissions.isEmpty {
@@ -111,14 +122,14 @@ struct AgentActions: View {
                 ) { EmptyView() }
                     .kodosiFlyout(isPresented: flyout == .permissions) { permissionsFlyout.chromeScope() }
             }
-            if let output {
+            if let output = shownOutput {
                 FlyoutRow(
                     title: Text("Verbosity"), icon: .lines, value: output.label, waits: false, agent: agent,
                     open: flyoutBinding(.output), identifier: "\(stageId).agent.output",
                 ) { EmptyView() }
                     .kodosiFlyout(isPresented: flyout == .output) { outputFlyout(output).chromeScope() }
             }
-            if divided {
+            if inSessionMenu {
                 PanelMenuDivider()
             }
         }
