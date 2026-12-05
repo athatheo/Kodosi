@@ -10,6 +10,7 @@ pub(super) struct SubscriptionState {
     pub(super) cancel: CancellationToken,
     pub(super) refresh: tokio::sync::Notify,
     pub(super) gate: Gate,
+    pub(super) serial: Mutex<()>,
     pub(super) connected: Mutex<Option<Connected>>,
 }
 impl SubscriptionState {

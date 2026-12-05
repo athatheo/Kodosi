@@ -197,7 +197,7 @@ async fn current_publication(
     publication: &Publication,
     credentials: &Credentials,
 ) -> Result<SessionDto> {
-    let _operation = network.inner.operations.lock().await;
+    let _operation = network.inner.operations.read().await;
     network.check_credentials(credentials)?;
     let info = publication.info.read().await.clone();
     match network

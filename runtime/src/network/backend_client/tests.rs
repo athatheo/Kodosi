@@ -25,7 +25,7 @@ pub(super) fn fixture() -> (tempfile::TempDir, BackendClient) {
 #[tokio::test]
 async fn queued_command_never_becomes_a_new_account_request() {
     let (_root, network) = fixture();
-    let guard = network.inner.operations.lock().await;
+    let guard = network.inner.operations.write().await;
     let operation = network.execute("friends.refresh", request());
     tokio::pin!(operation);
     assert!(futures_util::poll!(&mut operation).is_pending());

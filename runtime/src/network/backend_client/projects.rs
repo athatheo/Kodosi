@@ -1409,43 +1409,60 @@ impl BackendClient {
         Ok(page)
     }
 
+    async fn load_kind(
+        &self,
+        credentials: &Credentials,
+        project: Uuid,
+        kind: &str,
+    ) -> Result<Vec<ContentPage>> {
+        let mut pages = Vec::new();
+        let mut after = 0;
+        loop {
+            let query = if kind == "message" {
+                format!("kind=message&limit={SHOWN_MESSAGES}&before={}", i64::MAX)
+            } else {
+                format!("kind={kind}&limit={PAGE_LIMIT}&after={after}")
+            };
+            let page = self.read_page(credentials, project, &query).await?;
+            let has_more = page.has_more;
+            let next = page.items.last().map_or(after, |item| item.sequence);
+            pages.push(page);
+            if kind == "message" || !has_more {
+                break;
+            }
+            if next <= after {
+                return Err(invalid("Project history did not advance."));
+            }
+            after = next;
+        }
+        Ok(pages)
+    }
+
     async fn load_project(&self, credentials: &Credentials, project: Uuid) -> Result<()> {
+        let (messages, tasks, repositories) = tokio::try_join!(
+            self.load_kind(credentials, project, "message"),
+            self.load_kind(credentials, project, "task"),
+            self.load_kind(credentials, project, "repository"),
+        )?;
         let mut content = Content::default();
         let mut first = None;
-        for kind in ["message", "task", "repository"] {
-            let mut after = 0;
-            loop {
-                let query = if kind == "message" {
-                    format!("kind=message&limit={SHOWN_MESSAGES}&before={}", i64::MAX)
-                } else {
-                    format!("kind={kind}&limit={PAGE_LIMIT}&after={after}")
-                };
-                let page = self.read_page(credentials, project, &query).await?;
+        let mut cache = self.inner.projects.lock().await;
+        for (is_message, pages) in [
+            (true, messages),
+            (false, tasks),
+            (false, repositories),
+        ] {
+            for page in pages {
                 first.get_or_insert(page.sequence);
                 content.history_trimmed |= page.history_trimmed;
                 content.cleared_position = content.cleared_position.max(page.cleared_position);
-                self.inner.projects.lock().await.decrypt(
-                    credentials,
-                    project,
-                    &mut content,
-                    &page.items,
-                )?;
-                if kind == "message" {
+                cache.decrypt(credentials, project, &mut content, &page.items)?;
+                if is_message {
                     content.has_older = page.has_more;
-                    break;
                 }
-                let next = page.items.last().map_or(after, |item| item.sequence);
-                if !page.has_more {
-                    break;
-                }
-                if next <= after {
-                    return Err(invalid("Project history did not advance."));
-                }
-                after = next;
             }
         }
         content.sequence = first.unwrap_or_default();
-        let mut cache = self.inner.projects.lock().await;
         cache.current(credentials)?;
         cache.contents.insert(project, content);
         drop(cache);
@@ -1683,13 +1700,12 @@ impl BackendClient {
         {
             self.sync_project(&credentials, project, None).await?;
         }
-        let mut snapshot = self.project_view(&credentials, project).await?;
-        let mut written = if cfg!(feature = "host") && matches!(action, Action::Read { .. }) {
-            self.sync_linked_issues(&credentials, project, &mut snapshot)
-                .await?
-        } else {
-            None
-        };
+        let snapshot = self.project_view(&credentials, project).await?;
+        let mut written = None;
+        if cfg!(feature = "host") && matches!(action, Action::Read { before: None }) {
+            self.spawn_linked_issues_sync(&credentials, project, &snapshot)
+                .await;
+        }
         let name = self.identity().map_or_else(
             || credentials.user_id.clone(),
             |identity| identity.display_name,
@@ -1991,56 +2007,132 @@ impl BackendClient {
         })
     }
 
-    async fn sync_linked_issues(
+    #[cfg(feature = "host")]
+    async fn spawn_linked_issues_sync(
         &self,
         credentials: &Credentials,
         project: Uuid,
-        snapshot: &mut Snapshot,
-    ) -> Result<Option<u64>> {
+        snapshot: &Snapshot,
+    ) {
+        let linked_tasks: Vec<(projects::Task, projects::Repository)> = snapshot
+            .tasks
+            .iter()
+            .filter_map(|task| {
+                let linked = task.issue.as_ref()?;
+                let repository = snapshot
+                    .repositories
+                    .iter()
+                    .find(|repo| repo.id == linked.repository_id)?
+                    .clone();
+                Some((task.clone(), repository))
+            })
+            .collect();
+        if linked_tasks.is_empty() {
+            return;
+        }
         {
             let mut cache = self.inner.projects.lock().await;
             let Some(cached) = cache.projects.get_mut(&project) else {
-                return Ok(None);
+                return;
             };
             if cached
                 .issues_checked
                 .is_some_and(|checked| checked.elapsed() < Duration::from_secs(30))
             {
-                return Ok(None);
+                return;
             }
             cached.issues_checked = Some(tokio::time::Instant::now());
-            drop(cache);
         }
-        let mut written = None;
-        for task in &mut snapshot.tasks {
-            let Some(linked) = &task.issue else {
-                continue;
-            };
-            let Some(repository) = snapshot
-                .repositories
-                .iter()
-                .find(|repo| repo.id == linked.repository_id)
+        let this = self.clone();
+        let credentials = credentials.clone();
+        tokio::spawn(async move {
+            let _operation = this.inner.operations.read().await;
+            if this.check_credentials(&credentials).is_err() {
+                return;
+            }
+            let Ok(Some(written)) = this
+                .sync_linked_issues(&credentials, project, linked_tasks)
+                .await
             else {
-                continue;
+                return;
             };
-            let latest = match projects::providers::issues(
-                &self.inner.http.client,
-                repository,
-                Some(linked.number),
-            )
-            .await
+            if this
+                .sync_project(&credentials, project, Some(written))
+                .await
+                .is_ok()
+                && let Ok(view) = this.show_project(&credentials, project).await
             {
-                Ok(mut issues) if !issues.is_empty() => issues.remove(0),
-                Ok(_) => continue,
-                Err(error) => {
-                    tracing::debug!(%error, "linked issue refresh will retry");
-                    continue;
-                }
+                this.emit_for(
+                    credentials.generation,
+                    Some(credentials.user_id.clone()),
+                    json!({"type":"project.snapshot","content":view}),
+                );
+            }
+        });
+    }
+
+    #[cfg(not(feature = "host"))]
+    async fn spawn_linked_issues_sync(&self, _: &Credentials, _: Uuid, _: &Snapshot) {}
+
+    #[cfg(feature = "host")]
+    async fn sync_linked_issues(
+        &self,
+        credentials: &Credentials,
+        project: Uuid,
+        linked_tasks: Vec<(projects::Task, projects::Repository)>,
+    ) -> Result<Option<u64>> {
+        use futures_util::stream::{self, StreamExt as _};
+
+        let mut tokens: BTreeMap<(String, String), Option<Arc<Zeroizing<String>>>> =
+            BTreeMap::new();
+        for (_, repository) in &linked_tasks {
+            let key = (repository.provider.clone(), repository.host.clone());
+            if !tokens.contains_key(&key) {
+                let auth = projects::providers::token_for(repository)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(Arc::new);
+                tokens.insert(key, auth);
+            }
+        }
+        let client = self.inner.http.client.clone();
+        let fetched: Vec<_> = stream::iter(linked_tasks.into_iter().map(|(task, repository)| {
+            let key = (repository.provider.clone(), repository.host.clone());
+            let auth = tokens.get(&key).cloned().flatten();
+            let client = client.clone();
+            async move {
+                let number = task.issue.as_ref().map(|linked| linked.number);
+                let latest = match projects::providers::issues_with_token(
+                    &client,
+                    &repository,
+                    number,
+                    auth.as_deref().map(|value| value.as_str()),
+                )
+                .await
+                {
+                    Ok(mut issues) if !issues.is_empty() => Some(issues.remove(0)),
+                    Ok(_) => None,
+                    Err(error) => {
+                        tracing::debug!(%error, "linked issue refresh will retry");
+                        None
+                    }
+                };
+                (task, repository, latest)
+            }
+        }))
+        .buffer_unordered(4)
+        .collect()
+        .await;
+        let mut written = None;
+        for (mut task, repository, latest) in fetched {
+            let Some(latest) = latest else {
+                continue;
             };
             if task.issue.as_ref() == Some(&latest) {
                 continue;
             }
-            Self::apply_linked_issue(task, repository, latest);
+            Self::apply_linked_issue(&mut task, &repository, latest);
             let id = Uuid::parse_str(&task.id).map_err(|_| invalid("Invalid task identity."))?;
             match self
                 .project_write(
@@ -2054,7 +2146,6 @@ impl BackendClient {
                 .await
             {
                 Ok(sequence) => {
-                    task.version += 1;
                     written = written.max(Some(sequence));
                 }
                 Err(Error::Backend { status: 409, .. }) => {}

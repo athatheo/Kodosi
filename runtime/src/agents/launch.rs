@@ -387,11 +387,23 @@ impl Launcher {
 
     /// A start does not wait for the person's shell to list the agents again: an older list serves
     /// it, and the new one comes in the background.
-    async fn known_catalog(self: &Arc<Self>, refresh: bool) -> Result<AgentCatalog, String> {
+    pub(crate) async fn known_catalog(
+        self: &Arc<Self>,
+        refresh: bool,
+    ) -> Result<AgentCatalog, String> {
         let known = if refresh {
             None
         } else {
-            self.state().catalog.clone()
+            let state = self.state();
+            state.catalog.as_ref().map(|(at, catalog)| {
+                (
+                    *at,
+                    AgentCatalog {
+                        choice: state.resolved(),
+                        ..catalog.clone()
+                    },
+                )
+            })
         };
         let Some((at, catalog)) = known else {
             return self.catalog().await;

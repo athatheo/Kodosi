@@ -148,6 +148,10 @@ pub(super) fn claude_directory(file: &mut File, maximum: u64) -> Result<Option<P
     file.take(maximum)
         .read_to_end(&mut bytes)
         .map_err(|error| format!("Could not read conversation identity: {error}"))?;
+    claude_directory_from_bytes(&bytes)
+}
+
+fn claude_directory_from_bytes(bytes: &[u8]) -> Result<Option<PathBuf>, String> {
     for line in bytes.split(|byte| *byte == b'\n').take(32) {
         let Ok(value) = serde_json::from_slice::<serde_json::Value>(line) else {
             continue;
@@ -161,45 +165,58 @@ pub(super) fn claude_directory(file: &mut File, maximum: u64) -> Result<Option<P
 
 pub(super) fn claude_conversation(file: &mut File, id: &str) -> Option<ConversationRef> {
     let metadata = file.metadata().ok()?;
-    let directory = claude_directory(file, MAX_IDENTITY_BYTES).ok().flatten()?;
+    let mut bytes = Vec::new();
+    file.take(MAX_IDENTITY_BYTES).read_to_end(&mut bytes).ok()?;
+    let mut directory = None;
+    let mut title = None;
+    for (index, line) in bytes.split(|byte| *byte == b'\n').enumerate() {
+        let Ok(value) = serde_json::from_slice::<serde_json::Value>(line) else {
+            continue;
+        };
+        if directory.is_none()
+            && index < 32
+            && let Some(cwd) = value.get("cwd").and_then(serde_json::Value::as_str)
+        {
+            directory = canonical_directory(cwd).ok();
+        }
+        if title.is_none() {
+            title = claude_title_from_value(&value);
+        }
+        if directory.is_some() && title.is_some() {
+            break;
+        }
+    }
+    let directory = directory?;
     Some(ConversationRef {
         provider: Provider::Claude,
         native_conversation_id: id.to_owned(),
         working_directory: directory.to_string_lossy().into_owned(),
-        title: claude_title(file),
+        title,
         created_at: metadata.created().ok().and_then(timestamp),
         updated_at: metadata.modified().ok().and_then(timestamp),
     })
 }
 
-fn claude_title(file: &mut File) -> Option<String> {
-    file.rewind().ok()?;
-    let mut bytes = Vec::new();
-    file.take(MAX_IDENTITY_BYTES).read_to_end(&mut bytes).ok()?;
-    bytes
-        .split(|byte| *byte == b'\n')
-        .filter_map(|line| serde_json::from_slice::<serde_json::Value>(line).ok())
-        .find_map(|value| {
-            let text = value
-                .get("customTitle")
-                .and_then(serde_json::Value::as_str)
-                .or_else(|| value.get("summary").and_then(serde_json::Value::as_str))
-                .or_else(|| {
-                    if value.get("type").and_then(serde_json::Value::as_str) == Some("user") {
-                        value
-                            .pointer("/message/content")
-                            .and_then(serde_json::Value::as_str)
-                    } else {
-                        None
-                    }
-                })?;
-            let title = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            if title.is_empty() {
-                None
+fn claude_title_from_value(value: &serde_json::Value) -> Option<String> {
+    let text = value
+        .get("customTitle")
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| value.get("summary").and_then(serde_json::Value::as_str))
+        .or_else(|| {
+            if value.get("type").and_then(serde_json::Value::as_str) == Some("user") {
+                value
+                    .pointer("/message/content")
+                    .and_then(serde_json::Value::as_str)
             } else {
-                Some(title.chars().take(160).collect())
+                None
             }
-        })
+        })?;
+    let title = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if title.is_empty() {
+        None
+    } else {
+        Some(title.chars().take(160).collect())
+    }
 }
 
 pub(super) fn copilot_index(state_root: &Path) -> Result<Option<Connection>, String> {

@@ -239,19 +239,25 @@ fn api_url(repo: &Repository, path: &str) -> Result<Url> {
 }
 
 #[cfg(feature = "host")]
-async fn api(
+pub(crate) async fn token_for(repo: &Repository) -> Result<Option<Zeroizing<String>>> {
+    token(repo).await
+}
+
+#[cfg(feature = "host")]
+async fn api_with_token(
     client: &Client,
     repo: &Repository,
     method: Method,
     path: &str,
     body: Option<Value>,
+    auth: Option<&str>,
 ) -> Result<Value> {
     let mut request = client
         .request(method, api_url(repo, path)?)
         .header(USER_AGENT, "Kodosi")
         .header("Accept", "application/json");
-    if let Some(token) = token(repo).await? {
-        request = request.bearer_auth(token.as_str());
+    if let Some(token) = auth {
+        request = request.bearer_auth(token);
     }
     if let Some(body) = body {
         request = request.json(&body);
@@ -330,6 +336,17 @@ pub(crate) async fn issues(
     repo: &Repository,
     number: Option<u64>,
 ) -> Result<Vec<Issue>> {
+    let auth = token(repo).await?;
+    issues_with_token(client, repo, number, auth.as_deref().map(String::as_str)).await
+}
+
+#[cfg(feature = "host")]
+pub(crate) async fn issues_with_token(
+    client: &Client,
+    repo: &Repository,
+    number: Option<u64>,
+    auth: Option<&str>,
+) -> Result<Vec<Issue>> {
     let path = format!(
         "repos/{}/{}/issues{}",
         repo.owner,
@@ -337,7 +354,7 @@ pub(crate) async fn issues(
         number.map_or_else(String::new, |n| format!("/{n}"))
     );
     if number.is_some() {
-        let value = api(client, repo, Method::GET, &path, None).await?;
+        let value = api_with_token(client, repo, Method::GET, &path, None, auth).await?;
         return Ok(vec![issue(repo, &value)?]);
     }
     let size = if repo.provider == "github" {
@@ -345,12 +362,13 @@ pub(crate) async fn issues(
     } else {
         "limit"
     };
-    let value = api(
+    let value = api_with_token(
         client,
         repo,
         Method::GET,
         &format!("{path}?state=open&{size}={LISTED_ISSUES}"),
         None,
+        auth,
     )
     .await?;
     value
@@ -369,12 +387,14 @@ pub(crate) async fn update_issue(
     number: u64,
     change: TaskChange,
 ) -> Result<Issue> {
+    let auth = token(repo).await?;
+    let auth = auth.as_deref().map(String::as_str);
     let path = format!("repos/{}/{}/issues/{number}", repo.owner, repo.repository);
     let change = match change {
         TaskChange::Close => json!({"state":"closed"}),
         TaskChange::Reopen => json!({"state":"open"}),
         TaskChange::Claim => {
-            let user = api(client, repo, Method::GET, "user", None).await?;
+            let user = api_with_token(client, repo, Method::GET, "user", None, auth).await?;
             let login = user["login"]
                 .as_str()
                 .ok_or_else(|| Error::Text(text!("Your provider account is unavailable.")))?;
@@ -384,7 +404,7 @@ pub(crate) async fn update_issue(
     };
     issue(
         repo,
-        &api(client, repo, Method::PATCH, &path, Some(change)).await?,
+        &api_with_token(client, repo, Method::PATCH, &path, Some(change), auth).await?,
     )
 }
 
@@ -395,16 +415,17 @@ pub(crate) async fn create_issue(
     title: &str,
     body: &str,
 ) -> Result<Issue> {
-    if token(repo).await?.is_none() {
+    let Some(auth) = token(repo).await? else {
         return Err(Error::Text(connect_message(repo)));
-    }
+    };
     let path = format!("repos/{}/{}/issues", repo.owner, repo.repository);
-    let created = api(
+    let created = api_with_token(
         client,
         repo,
         Method::POST,
         &path,
         Some(json!({"title":title,"body":body})),
+        Some(auth.as_str()),
     )
     .await?;
     issue(repo, &created)
@@ -415,8 +436,8 @@ const CHOICE_FOLDERS: usize = 16;
 
 #[cfg(feature = "host")]
 pub(crate) async fn choices(client: &Client, folders: Vec<String>) -> Result<RepositoryList> {
-    let mut repositories = folder_choices(folders).await;
-    let (github, account) = account_repositories(client).await;
+    let (mut repositories, (github, account)) =
+        tokio::join!(folder_choices(folders), account_repositories(client));
     for choice in account {
         if !repositories
             .iter()
@@ -433,12 +454,17 @@ pub(crate) async fn choices(client: &Client, folders: Vec<String>) -> Result<Rep
 
 #[cfg(feature = "host")]
 async fn folder_choices(folders: Vec<String>) -> Vec<RepositoryChoice> {
-    let mut repositories: Vec<RepositoryChoice> = Vec::new();
-    for folder in folders.into_iter().take(CHOICE_FOLDERS) {
-        let Some(repo) = origin(&folder)
+    let candidates: Vec<String> = folders.into_iter().take(CHOICE_FOLDERS).collect();
+    let probed = futures_util::future::join_all(candidates.into_iter().map(|folder| async move {
+        let repo = origin(&folder)
             .await
-            .and_then(|remote| repository(&remote, None).ok())
-        else {
+            .and_then(|remote| repository(&remote, None).ok());
+        (folder, repo)
+    }))
+    .await;
+    let mut repositories: Vec<RepositoryChoice> = Vec::new();
+    for (folder, repo) in probed {
+        let Some(repo) = repo else {
             continue;
         };
         if !repositories
@@ -481,18 +507,19 @@ async fn account_repositories(client: &Client) -> (GitHubState, Vec<RepositoryCh
     let Some(gh) = gh().await else {
         return (GitHubState::Missing, Vec::new());
     };
-    if !matches!(gh_token(&gh, "github.com").await, Ok(Some(_))) {
+    let Ok(Some(auth)) = gh_token(&gh, "github.com").await else {
         return (GitHubState::SignedOut, Vec::new());
-    }
+    };
     let Ok(github) = repository("https://github.com/github/github", Some("github")) else {
         return (GitHubState::Ready, Vec::new());
     };
-    let listed = api(
+    let listed = api_with_token(
         client,
         &github,
         Method::GET,
         "user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member",
         None,
+        Some(auth.as_str()),
     )
     .await;
     let items = match listed {

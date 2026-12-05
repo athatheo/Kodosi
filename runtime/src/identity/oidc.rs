@@ -1,4 +1,7 @@
-use std::time::Duration;
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use aws_lc_rs::digest::{SHA256, digest};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -9,18 +12,23 @@ use zeroize::{Zeroize as _, Zeroizing};
 
 use crate::network::{Error, Result, invalid};
 
+const DISCOVERY_LIFE: Duration = Duration::from_hours(1);
+
+pub(crate) type DiscoveryCache = Arc<Mutex<Option<(tokio::time::Instant, Discovery)>>>;
+
 #[derive(Clone)]
 pub(crate) struct Oidc {
     client: Client,
     issuer: Url,
     client_id: String,
     scope: String,
+    discovery: DiscoveryCache,
 }
 
 pub(crate) const APP_REDIRECT: &str = "com.kodosi:/auth";
 
-#[derive(Deserialize)]
-struct Discovery {
+#[derive(Clone, Deserialize)]
+pub(crate) struct Discovery {
     issuer: String,
     authorization_endpoint: String,
     token_endpoint: String,
@@ -164,10 +172,22 @@ impl Oidc {
             issuer,
             client_id,
             scope: scopes.join(" "),
+            discovery: Arc::default(),
         })
     }
 
+    pub(crate) fn with_cache(mut self, discovery: DiscoveryCache) -> Self {
+        self.discovery = discovery;
+        self
+    }
+
     async fn discover(&self) -> Result<Discovery> {
+        if let Ok(kept) = self.discovery.lock()
+            && let Some((at, discovery)) = kept.as_ref()
+            && at.elapsed() < DISCOVERY_LIFE
+        {
+            return Ok(discovery.clone());
+        }
         let endpoint = format!(
             "{}/.well-known/openid-configuration",
             self.issuer.as_str().trim_end_matches('/')
@@ -191,6 +211,9 @@ impl Oidc {
                     "Sign-in endpoints must belong to the configured issuer.",
                 ));
             }
+        }
+        if let Ok(mut kept) = self.discovery.lock() {
+            *kept = Some((tokio::time::Instant::now(), discovery.clone()));
         }
         Ok(discovery)
     }

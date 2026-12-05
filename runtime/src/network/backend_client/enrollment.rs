@@ -401,7 +401,7 @@ impl BackendClient {
                 .await
                 .is_some()
             {
-                let _operation = this.inner.operations.lock().await;
+                let _operation = this.inner.operations.write().await;
                 let current = this.inner.state.lock().await.link.clone();
                 if current.is_none_or(|link| link.device_code != watched.device_code) {
                     break;
@@ -635,7 +635,7 @@ impl BackendClient {
                 .await
                 .is_some()
             {
-                let _operation = this.inner.operations.lock().await;
+                let _operation = this.inner.operations.write().await;
                 let current = this.inner.state.lock().await.offer.clone();
                 let Some(current) = current.filter(|offer| Arc::ptr_eq(&offer.secret, &watched))
                 else {

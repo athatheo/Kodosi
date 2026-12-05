@@ -118,12 +118,13 @@ impl BackendClient {
     }
 
     pub(super) fn oidc(&self) -> Result<Oidc> {
-        Oidc::new(
+        Ok(Oidc::new(
             self.inner.http.client.clone(),
             &self.inner.config.issuer,
             self.inner.config.client_id.clone(),
             &self.inner.config.scopes,
-        )
+        )?
+        .with_cache(Arc::clone(&self.inner.oidc_discovery)))
     }
 
     pub(super) async fn finish_login(
@@ -206,6 +207,20 @@ impl BackendClient {
     }
 
     pub(super) async fn renew_token(&self) -> Result<()> {
+        drop(self.credentials()?);
+        let fresh = {
+            let state = self.inner.state.lock().await;
+            match state.tokens.as_ref() {
+                None => return Ok(()),
+                Some(tokens) => {
+                    tokens.expires_at > identity::now_ms() + 60_000 && !state.unsaved_tokens
+                }
+            }
+        };
+        if fresh {
+            return Ok(());
+        }
+        let _refresh = self.inner.token_refresh.lock().await;
         let credentials = self.credentials()?;
         let previous = { self.inner.state.lock().await.tokens.clone() };
         let Some(previous) = previous else {
@@ -503,7 +518,7 @@ impl BackendClient {
                     () = credentials.cancel.cancelled() => break Err(text!("The account changed before you confirmed the deletion.")),
                     () = tokio::time::sleep(DELETION_POLL) => {}
                 }
-                let _operation = this.inner.operations.lock().await;
+                let _operation = this.inner.operations.write().await;
                 if this.inner.state.lock().await.deletion != Some(started) {
                     break Err(text!("The account deletion was cancelled."));
                 }
@@ -582,7 +597,7 @@ impl BackendClient {
         if let Ok(cancel) = self.inner.login_interrupt.lock() {
             cancel.cancel();
         }
-        let _operation = self.inner.operations.lock().await;
+        let _operation = self.inner.operations.write().await;
         let _outcome = self.retire_account(false).await;
     }
 }

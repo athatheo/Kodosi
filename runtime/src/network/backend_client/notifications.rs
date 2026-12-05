@@ -213,7 +213,7 @@ impl BackendClient {
                     failure.worked();
                 }
                 if matches!(result, Err(Error::AccountBanned)) {
-                    let _operation = network.inner.operations.lock().await;
+                    let _operation = network.inner.operations.write().await;
                     if let Err(error) = network.sign_in_kept(result).await {
                         tracing::warn!(%error, "the banned account was not signed out");
                     }
@@ -244,7 +244,7 @@ impl BackendClient {
         cancel: &CancellationToken,
     ) -> Result<()> {
         let credentials = {
-            let _operation = self.inner.operations.lock().await;
+            let _operation = self.inner.operations.read().await;
             self.renew_token().await?;
             self.credentials()?
         };
@@ -315,13 +315,13 @@ impl BackendClient {
         waiting: &mut Waiting,
     ) -> Result<()> {
         waiting.told_at_once(self, admitted);
-        let _operation = self.inner.operations.lock().await;
+        let _operation = self.inner.operations.read().await;
         self.check_credentials(admitted)?;
         let credentials = self.credentials()?;
         let emit =
             |event| self.emit_for(admitted.generation, Some(admitted.user_id.clone()), event);
         let mut again = None;
-        for surface in ["devices", "friends", "sessions"] {
+        for surface in ["sessions", "devices", "friends"] {
             if !waiting.surfaces.contains(surface) {
                 continue;
             }

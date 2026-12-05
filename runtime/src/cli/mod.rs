@@ -1077,7 +1077,14 @@ async fn start_command(
     prompt: Option<String>,
 ) -> Result<Value> {
     let project = if let Some(reference) = project {
-        Some(project_id(&projects(client, context).await?, &reference)?)
+        let cached = context
+            .latest
+            .get("projects.snapshot")
+            .and_then(|catalog| project_id(catalog, &reference).ok());
+        match cached {
+            Some(id) => Some(id),
+            None => Some(project_id(&projects(client, context).await?, &reference)?),
+        }
     } else {
         None
     };
@@ -1106,6 +1113,13 @@ async fn device_id(
     reference: &str,
     kind: &str,
 ) -> Result<String> {
+    if let Some(list) = context.latest.get("devices.list") {
+        let devices = list["devices"].as_array().into_iter().flatten();
+        let matches = referred(devices, ("deviceId", "label"), reference);
+        if let Ok(found) = only(&matches, kind, reference, "kodosi devices list") {
+            return Ok(found.to_owned());
+        }
+    }
     request(client, context, json!({"type":"devices.refresh"}), true).await?;
     let list = context
         .latest
@@ -1563,8 +1577,41 @@ async fn request(
     wait_answer(client, context, &operation, &request_id, json_output).await
 }
 
+fn targeted_session(action: &SessionAction) -> Option<&str> {
+    match action {
+        SessionAction::List | SessionAction::Start { .. } | SessionAction::Resume { .. } => None,
+        SessionAction::Info { session }
+        | SessionAction::Show { session }
+        | SessionAction::Read { session, .. }
+        | SessionAction::Keys { session, .. }
+        | SessionAction::Wait { session, .. }
+        | SessionAction::Run { session, .. }
+        | SessionAction::Attach { session }
+        | SessionAction::Message { session, .. }
+        | SessionAction::Agent { session, .. }
+        | SessionAction::Input { session, .. }
+        | SessionAction::File { session, .. }
+        | SessionAction::Rename { session, .. }
+        | SessionAction::Close { session }
+        | SessionAction::Interrupt { session }
+        | SessionAction::Share { session, .. }
+        | SessionAction::Unshare { session, .. }
+        | SessionAction::Leave { session } => Some(session),
+    }
+}
+
 async fn list_sessions(action: &Action, client: &mut local_host::Client, context: &mut Context) {
-    if context.user.is_some() && matches!(action, Action::Status | Action::Session(_)) {
+    if context.user.is_none() {
+        return;
+    }
+    let needs_refresh = match action {
+        Action::Status | Action::Session(SessionAction::List) => true,
+        Action::Session(session_action) => {
+            targeted_session(session_action).is_some_and(|target| context.session_id(target).is_err())
+        }
+        _ => false,
+    };
+    if needs_refresh {
         drop(
             tokio::time::timeout(
                 Duration::from_secs(5),
