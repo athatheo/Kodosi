@@ -270,7 +270,8 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                     }
                                 }
                             }
-                            if ((!state.loaded || (agent != null && !state.modelsLoaded)) && failure == null) {
+                            val modelsPending = !state.modelsLoaded || state.askingModels == agent?.agent
+                            if ((!state.loaded || (agent != null && modelsPending)) && failure == null) {
                                 item { ProgressCaption(stringResource(R.string.loading)) }
                             }
                             item {
@@ -554,13 +555,15 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             scope.launch { model.runAction { launcher.choose(pick.copy(account = it)) } }
         }
     }
-    if (state.models.isNotEmpty() || pick.model != null) {
+    if (state.models.isNotEmpty() || pick.model != null || (state.modelsLoaded && !state.modelsListed)) {
+        val askModels: () -> Unit = { scope.launch { model.runAction { launcher.models(agent.agent, ask = true) } } }
         MenuPicker(
             stringResource(R.string.model),
             state.models.firstOrNull { it.id == pick.model }?.label ?: stringResource(R.string.default_value),
             listOf("" to stringResource(R.string.default_value)) + state.models.map { it.id to it.label },
             leading = { IconTile(AppSymbol.SPARKLE, AgentKind.of(agent.agent).tint()) },
-            enabled = enabled
+            enabled = enabled,
+            onOpen = askModels.takeIf { !state.modelsListed }
         ) {
             val change = pick.copy(model = it.ifBlank { null }, effort = null, context = null)
             scope.launch { model.runAction { launcher.choose(change) } }

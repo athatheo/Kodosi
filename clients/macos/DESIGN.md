@@ -117,10 +117,11 @@ two subtle downward-right shadows; recessed wells carry an inner shadow.
 Sheets rise centered over a dimmed window and popovers anchor to their trigger. Clicking outside
 or pressing Escape dismisses either, unless the sheet requires an explicit decision.
 
-The window of Notes has one quiet row at its top, with the window's buttons and the pin and no
-title. Its page is paper in `lifted`. A wide window lays the paper on a desk in `surface`, with
-index tabs that hang on the paper's edge and the tab of the open page joined to the paper. A narrow
-window is all paper, with the tabs along its top.
+The window of Notes has one quiet row at its top, with the window's buttons, the title Notes in its
+middle, and the pin, which reads On top in copper while it keeps the window above other windows. Its
+page is paper in `lifted`. A wide window lays the paper on a desk in `surface`, with index tabs that
+hang on the paper's edge and the tab of the open page joined to the paper. A narrow window is all
+paper, with the tabs along its top.
 
 ## Shapes
 
@@ -131,7 +132,7 @@ tiles are squircles, and people are circles. Empty fillable slots use a dashed o
 
 ### Icons and avatars
 Icons are the [Kodosi icons](../icons/README.md): each concept has the icon and the form that their
-README gives it, and people's initials are set in Kodosi NF. Agents use a squircle in the provider's color with its
+README gives it, and people's initials are set in Kodosi NF SemiBold. Agents use a squircle in the provider's color with its
 glyph, and each helper an agent started shows as a small squircle in that color before the status
 indicator while the helper works. People are circles colored from their identifier (your own avatar
 is copper). Projects use a squircle of four colored tiles derived deterministically from the project

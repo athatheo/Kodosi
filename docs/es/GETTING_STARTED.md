@@ -219,8 +219,9 @@ En un Mac o en un ordenador con Linux, Antigravity CLI puede abrirse en el chat 
 propia app en el terminal. En el chat trabaja en una conversación propia que solo se ve ahí, e
 inicia sesión con sus propios pasos en el terminal.
 
-La primera vez que inicias uno de estos agentes, Kodosi te pregunta si se abre en su terminal o en
-su chat. Deja marcado **Usarlo por defecto con todos los agentes** para conservar tu respuesta.
+Cada vez que inicias uno de estos agentes, Kodosi te pregunta si se abre en su terminal o en su
+chat, hasta que conserves tu respuesta para todos los agentes: elige **Establecer como predeterminado**
+en un Mac o deja marcado **Usarlo por defecto con todos los agentes** en otros dispositivos.
 Puedes cambiarla más tarde en **Se abre en** al iniciar una sesión, en **Ajustes › Agentes** en un
 ordenador, o en **Los agentes se abren en** de los Ajustes de un teléfono o una tableta.
 
@@ -569,7 +570,7 @@ aparecen en la app al instante.
 | `kodosi session start --directory <repository> --branch <name>` | Empieza una sesión en una rama nueva dentro de su propio worktree de Git. |
 | `kodosi session start --computer <computer> --directory <folder>` | Empieza una sesión en otro de tus ordenadores. Las rutas relativas y `~` se resuelven respecto a tu directorio personal en esa máquina. Usa `kodosi devices list` para ver qué ordenadores están en línea. |
 | `kodosi agent list` | Lista los agentes instalados, sus cuentas y tus últimos ajustes. |
-| `kodosi agent usage` | Muestra el uso actual del plan y las horas de restablecimiento de las cuentas de Claude Code, Codex y Copilot CLI a las que has accedido. |
+| `kodosi agent usage` | Muestra el uso actual del plan y las horas de restablecimiento de las cuentas de Claude Code, Codex y Copilot CLI a las que has accedido, y el uso que informan las sesiones de Antigravity CLI en marcha. |
 | `kodosi session list` | Lista las sesiones con sus nombres e ID (puedes pasar cualquiera de los dos como `<session>`). |
 | `kodosi session read <session>` | Imprime el contenido actual de la pantalla. Añade `--history` para incluir el historial de desplazamiento, o `--conversation` para imprimir en su lugar la conversación del agente tal como la muestra el chat. |
 | `kodosi session message <session> "Can you review my branch?"` | Envía un mensaje al agente de una sesión, etiquetado con el remitente y el origen. |

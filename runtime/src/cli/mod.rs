@@ -719,7 +719,8 @@ async fn internal_title() -> Result<()> {
             .get("conversation_id")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        crate::chat::report_shown(&session, conversation).await;
+        let status = json!({"email": state.get("email"), "quota": state.get("quota")});
+        crate::chat::report_shown(&session, conversation, &status).await;
     }
     Ok(())
 }
@@ -1041,7 +1042,7 @@ async fn command(
         Action::Session(action) => session_command(action, &request, client, context).await?,
         Action::Agent(AgentAction::List) => json!({"type":"provider.agents","requestId":request}),
         Action::Agent(AgentAction::Models { agent }) => {
-            json!({"type":"provider.agentModels","requestId":request,"agent":agent_name(&agent)?})
+            json!({"type":"provider.agentModels","requestId":request,"agent":agent_name(&agent)?,"ask":true})
         }
         Action::Agent(AgentAction::Usage) => json!({"type":"provider.usage","requestId":request}),
         Action::Auth(AuthAction::Login) => json!({"type":"auth.login.start"}),

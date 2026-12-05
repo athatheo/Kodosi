@@ -4569,6 +4569,7 @@ impl Runtime {
                         self.launcher.release_quiet(id);
                     }
                     local.entry.program.clone_from(&program);
+                    local.terminal.chat.forget_app_plan();
                     local.entry.program_account = None;
                     local.account_folder = None;
                     local.entry.program_outside = false;

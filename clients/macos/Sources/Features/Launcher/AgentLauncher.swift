@@ -363,8 +363,8 @@ struct AgentLauncher: View {
             .disabled(starting || !ready)
             .accessibilityIdentifier("launcher.start")
             .kodosiPopover(isPresented: $asking, alignment: centered ? .center : .leading) {
-                if let info {
-                    ViewQuestion(agent: info, chat: plan.chat, answer: answer)
+                if info != nil {
+                    ViewQuestion(chat: plan.chat, answer: answer)
                 }
             }
             .onChange(of: asking) { _, asking in
@@ -411,6 +411,7 @@ struct AgentLauncher: View {
     }
 
     private func answer(chat: Bool, always: Bool) {
+        guard asking else { return }
         asking = false
         guard !starting, ready else { return }
         launch(launcher.answerView(chat: chat, always: always, for: plan))
@@ -532,6 +533,7 @@ private extension AgentLauncher {
                 plan: plan, fast: info.fast, directory: directory, loading: launcher.loadingModels.contains(info.agent),
                 pick: pick, choose: choosePick, close: closeMenu,
             )
+            .task { await launcher.loadModels(info.agent, ask: true) }
         }
     }
 }

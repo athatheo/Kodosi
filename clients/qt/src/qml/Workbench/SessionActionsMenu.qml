@@ -37,7 +37,8 @@ KMenu {
     AgentChoiceMenu {
         title: qsTr("Model")
         objectName: root.identifier + ".agent.model"
-        available: agentChanges.shown && agentChanges.live.model === true && agentChanges.models !== null
+        available: agentChanges.shown && agentChanges.changesModel && agentChanges.live.model === true
+        onAboutToShow: agentChanges.launcher.loadModels(agentChanges.agent, true)
         hint: agentChanges.modelHint
         options: agentChanges.modelOptions
         current: agentChanges.model
@@ -201,7 +202,7 @@ KMenu {
         readonly property var models: changesModel ? launcher.models[agent] || null : null
         readonly property string output: settings.output ?? ""
         readonly property bool shown: root.session.canControl === true
-            && (models !== null || changesModes || output.length > 0 || live.fast === true)
+            && (changesModel || changesModes || output.length > 0 || live.fast === true)
         readonly property string model: pending.model ?? settings.model ?? ""
         readonly property var modelEntry: (models ? models.models || [] : []).find(option => option.id === model) || ({})
         readonly property string effort: pending.model !== undefined ? pending.effort ?? "" : pending.effort ?? settings.effort ?? ""

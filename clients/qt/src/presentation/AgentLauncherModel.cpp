@@ -238,10 +238,21 @@ void AgentLauncherModel::refresh(bool force)
     send(Request::Agents, {}, { { QStringLiteral("type"), QStringLiteral("provider.agents") } });
 }
 
-void AgentLauncherModel::loadModels(const QString& agent)
+void AgentLauncherModel::loadModels(const QString& agent, bool ask)
 {
-    if (agent.isEmpty() || m_models.contains(agent) || m_loading.contains(agent))
+    if (agent.isEmpty() || m_models.contains(agent))
         return;
+    if (m_loading.contains(agent)) {
+        if (ask) {
+            for (auto& pending : m_pending) {
+                if (pending.request == Request::Models && pending.agent == agent && pending.modelIntent == ModelIntent::Passive) {
+                    pending.modelIntent = ModelIntent::AskAfterReply;
+                    break;
+                }
+            }
+        }
+        return;
+    }
     const auto installed = std::ranges::any_of(m_agents, [&](const QVariant& value) {
         const auto info = value.toMap();
         return info.value(QStringLiteral("agent")).toString() == agent && info.value(QStringLiteral("installed")).toBool();
@@ -249,7 +260,8 @@ void AgentLauncherModel::loadModels(const QString& agent)
     if (!installed)
         return;
     if (!send(Request::Models, agent,
-            { { QStringLiteral("type"), QStringLiteral("provider.agentModels") }, { QStringLiteral("agent"), agent } })
+            { { QStringLiteral("type"), QStringLiteral("provider.agentModels") }, { QStringLiteral("agent"), agent },
+                { QStringLiteral("ask"), ask } })
              .isEmpty()) {
         m_loading.append(agent);
         emit modelsChanged();
@@ -275,9 +287,7 @@ bool AgentLauncherModel::usageAvailable() const
     return std::ranges::any_of(m_agents, [](const QVariant& value) {
         const auto info = value.toMap();
         return info.value(QStringLiteral("installed")).toBool() && info.value(QStringLiteral("reportsUsage")).toBool()
-            && std::ranges::any_of(info.value(QStringLiteral("accounts")).toList(), [](const QVariant& account) {
-                   return !account.toMap().value(QStringLiteral("identity")).toString().isEmpty();
-               });
+            && !info.value(QStringLiteral("accounts")).toList().isEmpty();
     });
 }
 
@@ -294,12 +304,17 @@ QVariantList AgentLauncherModel::usageSections() const
         QVariantList windows;
         QStringList seen;
         const auto accounts = info.value(QStringLiteral("accounts")).toList();
+        const auto readable = std::ranges::any_of(accounts, [this, &agent](const QVariant& entry) {
+            const auto account = entry.toMap();
+            return !account.value(QStringLiteral("identity")).toString().isEmpty()
+                || m_usage.contains(agent + u'/' + account.value(QStringLiteral("name")).toString());
+        });
         for (qsizetype place = 0; place < accounts.size(); ++place) {
             const auto account = accounts.at(place).toMap();
             const auto name = account.value(QStringLiteral("name")).toString();
             const auto identity = account.value(QStringLiteral("identity")).toString();
             const auto usage = m_usage.value(agent + u'/' + name);
-            if (identity.isEmpty() || (!usage.isValid() && m_usageRead))
+            if (readable ? (!usage.isValid() && (identity.isEmpty() || m_usageRead)) : place > 0)
                 continue;
             for (const auto& limit : usage.toMap().value(QStringLiteral("limits")).toList()) {
                 const auto id = limit.toMap().value(QStringLiteral("id")).toString();
@@ -529,11 +544,14 @@ void AgentLauncherModel::apply(const QJsonObject& event)
     case Request::Models:
         m_loading.removeAll(pending.agent);
         if (!failed) {
-            m_models.insert(pending.agent,
-                QVariantMap { { QStringLiteral("models"), result.value(QStringLiteral("models")).toArray().toVariantList() },
-                    { QStringLiteral("efforts"), result.value(QStringLiteral("efforts")).toArray().toVariantList() } });
+            if (result.value(QStringLiteral("listed")).toBool())
+                m_models.insert(pending.agent,
+                    QVariantMap { { QStringLiteral("models"), result.value(QStringLiteral("models")).toArray().toVariantList() },
+                        { QStringLiteral("efforts"), result.value(QStringLiteral("efforts")).toArray().toVariantList() } });
             adopt(result.value(QStringLiteral("choice")).toObject(), pending.asOf);
         }
+        if (pending.modelIntent == ModelIntent::AskAfterReply && !m_models.contains(pending.agent))
+            loadModels(pending.agent, true);
         emit modelsChanged();
         break;
     case Request::Account:
@@ -623,7 +641,8 @@ QString AgentLauncherModel::send(Request request, const QString& agent, QJsonObj
         }
         return {};
     }
-    m_pending.insert(requestId, { request, values.value(QStringLiteral("type")).toString(), agent, m_changes, browse });
+    const auto modelIntent = values.value(QStringLiteral("ask")).toBool() ? ModelIntent::Explicit : ModelIntent::Passive;
+    m_pending.insert(requestId, { request, values.value(QStringLiteral("type")).toString(), agent, m_changes, browse, modelIntent });
     return requestId;
 }
 

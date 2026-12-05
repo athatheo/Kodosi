@@ -14,6 +14,7 @@
 "An existing trusted device must approve this device.": "Ein bestehendes vertrauenswürdiges Gerät muss dieses Gerät freigeben.",
 "Another Kodosi account has this user name.": "Ein anderes Kodosi-Konto hat diesen Benutzernamen.",
 "Another member has this task. Take another task, or ask them to release it.": "Ein anderes Mitglied hat diese Aufgabe. Nimm eine andere oder frag, ob sie abgegeben werden kann.",
+"Antigravity CLI could not reopen this conversation.": "Antigravity CLI konnte diese Unterhaltung nicht wieder öffnen.",
 "Another terminal view controls the size. Focus this view to resize it.": "Eine andere Terminalansicht bestimmt die Größe. Fokussiere diese Ansicht, um die Größe zu ändern.",
 "Another version of Kodosi is running. Quit it, then open Kodosi again.": "Eine andere Kodosi-Version läuft. Beende sie und öffne Kodosi dann erneut.",
 "Approve": "Freigeben",

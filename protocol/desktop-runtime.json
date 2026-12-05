@@ -10581,6 +10581,9 @@
               }
             ]
           },
+          "ask": {
+            "type": "boolean"
+          },
           "computer": {
             "anyOf": [
               {
@@ -19183,6 +19186,9 @@
                     },
                     "type": "array"
                   },
+                  "listed": {
+                    "type": "boolean"
+                  },
                   "models": {
                     "items": {
                       "additionalProperties": false,
@@ -19241,7 +19247,8 @@
                 "required": [
                   "models",
                   "efforts",
-                  "choice"
+                  "choice",
+                  "listed"
                 ],
                 "type": "object"
               },

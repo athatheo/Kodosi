@@ -626,6 +626,16 @@ impl Runtime {
                 let result = serde_json::to_value(launcher.choice()).map_err(Error::from);
                 Completion::Provider { command, result }
             });
+        } else if let Command::InspectUsage { .. } = &command {
+            let reported = self.plans_shown();
+            self.spawn(async move {
+                let result = launcher
+                    .usage(&reported)
+                    .await
+                    .map_err(Error::Invalid)
+                    .and_then(|usage| serde_json::to_value(usage).map_err(Error::from));
+                Completion::Provider { command, result }
+            });
         } else {
             let home = self.config.home.clone();
             let shell = shell(&self.config);
@@ -635,6 +645,24 @@ impl Runtime {
             });
         }
         Ok(())
+    }
+
+    #[cfg(feature = "host")]
+    fn plans_shown(&self) -> Vec<crate::agents::PlanReading> {
+        let mut plans = Vec::new();
+        for local in self.local.values() {
+            let chat = &local.terminal.chat;
+            if local.entry.program.as_deref() == Some(crate::agents::Agent::Antigravity.name()) {
+                plans.extend(chat.app_plan());
+            }
+            plans.extend(
+                chat.linked()
+                    .borrow()
+                    .as_ref()
+                    .and_then(|agent| agent.plan.clone()),
+            );
+        }
+        plans
     }
 
     fn read(&mut self, command: &Command) -> Result<()> {
@@ -2881,13 +2909,8 @@ async fn provider_reply(
                 launcher.cached_catalog().await.map_err(Error::Invalid)?,
             )?);
         }
-        Command::InspectAgentModels { agent, .. } => {
-            return Ok(serde_json::to_value(launcher.models(*agent).await)?);
-        }
-        Command::InspectUsage { .. } => {
-            return Ok(serde_json::to_value(
-                launcher.usage().await.map_err(Error::Invalid)?,
-            )?);
+        Command::InspectAgentModels { agent, ask, .. } => {
+            return Ok(serde_json::to_value(launcher.models(*agent, *ask).await)?);
         }
         Command::AddAgentAccount { agent, name, .. } => {
             return Ok(serde_json::to_value(

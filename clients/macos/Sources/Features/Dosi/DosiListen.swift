@@ -34,13 +34,13 @@ private struct DosiListenStart: View {
     let start: (CallListenSource) -> Void
     @State private var sources: [CallListenSource] = []
     @State private var chosen: CallListenSource.Kind?
-    @State private var known = false
+    @State private var acknowledged: CallListenSource.Kind?
 
     var body: some View {
         @Bindable var listener = deps.listener
         let offered = sources + [.everything, .room]
-        let choice = chosen.flatMap { kind in offered.contains { $0.kind == kind } ? kind : nil }
-            ?? sources.first(where: \.playing)?.kind
+        let choice = chosen ?? sources.first(where: \.playing)?.kind
+        let selected = offered.first { $0.kind == choice }
         VStack(alignment: .leading, spacing: 10) {
             Text("Listen to a call or meeting").appTextStyle(.headline).foregroundStyle(theme.colors.ink)
             VStack(alignment: .leading, spacing: 1) {
@@ -60,16 +60,26 @@ private struct DosiListenStart: View {
             Toggle(isOn: $listener.notes) { Text("Write notes at the end") }
                 .toggleStyle(TickStyle())
                 .accessibilityIdentifier("dosi.listen.notes")
-            Toggle(isOn: $known) { Text("Everyone who speaks knows that Dosi writes it down") }
+            Toggle(isOn: Binding(get: { selected != nil && acknowledged == selected?.kind }, set: { knows in
+                acknowledged = knows ? selected?.kind : nil
+                if knows {
+                    chosen = selected?.kind
+                }
+            })) { Text("Everyone who speaks knows that Dosi writes it down") }
                 .toggleStyle(TickStyle())
+                .disabled(selected == nil)
                 .accessibilityIdentifier("dosi.listen.known")
             if let share = listener.downloading {
-                HStack(spacing: 7) {
-                    ProgressRing(value: share, size: 12, lineWidth: 2)
-                    Text("Downloading the speech models (\(listener.downloadSize))")
-                        .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).fixedSize(horizontal: false, vertical: true)
+                ModelDownloadProgress(share: share, label: Text("Downloading the speech models (\(listener.downloadSize))"))
+                    .accessibilityIdentifier("dosi.listen.downloading")
+            } else if let error = listener.downloadError {
+                HStack {
+                    Text(verbatim: error.message).appTextStyle(.footnote).foregroundStyle(theme.colors.caution)
+                    if error.retryable {
+                        Button("Try again") { Task { await listener.prepare(retry: true) } }
+                            .buttonStyle(.kodosi(.secondary, size: .small))
+                    }
                 }
-                .accessibilityIdentifier("dosi.listen.downloading")
             } else if listener.modelsReady == false {
                 Text("The first start downloads the speech models (\(listener.downloadSize)).")
                     .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).fixedSize(horizontal: false, vertical: true)
@@ -77,17 +87,18 @@ private struct DosiListenStart: View {
             HStack {
                 Spacer()
                 Button("Start") {
-                    if let source = offered.first(where: { $0.kind == choice }) {
-                        start(source)
+                    if let selected, acknowledged == selected.kind {
+                        start(selected)
                     }
                 }
                 .buttonStyle(.kodosi(.primary, size: .small))
                 .keyboardShortcut(.defaultAction)
-                .disabled(!known || choice == nil)
+                .disabled(selected == nil || acknowledged != selected?.kind || listener.downloadError?.retryable == false)
                 .accessibilityIdentifier("dosi.listen.start")
             }
         }
         .padding(14).frame(width: 300)
+        .onChange(of: selected?.kind) { acknowledged = nil }
         .task {
             while !Task.isCancelled {
                 sources = deps.listener.driver.apps()
@@ -148,6 +159,26 @@ private struct DosiListenStart: View {
     }
 }
 
+private struct ModelDownloadProgress: View {
+    @Environment(\.theme) private var theme
+    let share: Double
+    let label: Text
+
+    var body: some View {
+        HStack(spacing: 7) {
+            if share > 0 {
+                ProgressRing(value: share, size: 14, lineWidth: 2)
+            } else {
+                Spinner(size: 14)
+            }
+            label.fixedSize(horizontal: false, vertical: true)
+            Text(share, format: .percent.precision(.fractionLength(0))).monospacedDigit().fixedSize()
+        }
+        .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct DosiListeningBar: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
@@ -158,9 +189,12 @@ struct DosiListeningBar: View {
             HStack(spacing: 8) {
                 switch listener.phase {
                 case let .preparing(share):
-                    ProgressRing(value: share, size: 14, lineWidth: 2)
-                    Text(share < 1 ? "Downloading the speech models" : "Starting").appTextStyle(.footnote)
-                        .foregroundStyle(theme.colors.inkMuted)
+                    if share < 1 {
+                        ModelDownloadProgress(share: share, label: Text("Downloading the speech models"))
+                    } else {
+                        Spinner(size: 14)
+                        Text("Starting").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    }
                 case .listening, .stopping:
                     if listener.phase == .listening {
                         BreathingDot(color: theme.colors.danger, size: 7)

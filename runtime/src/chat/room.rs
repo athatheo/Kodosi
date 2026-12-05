@@ -78,6 +78,10 @@ pub(super) enum Job {
         conversation: Option<String>,
         process_session: Option<u32>,
     },
+    AppPlan {
+        plan: Option<crate::agents::PlanReading>,
+        process_session: Option<u32>,
+    },
     AppConversation {
         reply: oneshot::Sender<Option<String>>,
     },
@@ -96,6 +100,7 @@ pub(super) enum Asked {
 pub(crate) struct ChatHandle {
     jobs: mpsc::Sender<Job>,
     linked: watch::Receiver<Option<ChatAgent>>,
+    plan: watch::Receiver<Option<crate::agents::PlanReading>>,
 }
 
 impl ChatHandle {
@@ -107,6 +112,7 @@ impl ChatHandle {
     ) -> Self {
         let (jobs, receiver) = mpsc::channel(JOBS);
         let (linked, linking) = watch::channel(None);
+        let (plan, planning) = watch::channel(None);
         let mut room = Room {
             id,
             peers,
@@ -115,6 +121,7 @@ impl ChatHandle {
             jobs: receiver,
             own: jobs.downgrade(),
             linked,
+            plan,
             chat: Chat::at_home(
                 kodosi_os::fs::home_dir()
                     .ok()
@@ -141,6 +148,7 @@ impl ChatHandle {
         Self {
             jobs,
             linked: linking,
+            plan: planning,
         }
     }
 
@@ -150,6 +158,17 @@ impl ChatHandle {
 
     pub(crate) fn linked(&self) -> watch::Receiver<Option<ChatAgent>> {
         self.linked.clone()
+    }
+
+    pub(crate) fn app_plan(&self) -> Option<crate::agents::PlanReading> {
+        self.plan.borrow().clone()
+    }
+
+    pub(crate) fn forget_app_plan(&self) {
+        drop(self.jobs.try_send(Job::AppPlan {
+            plan: None,
+            process_session: None,
+        }));
     }
 
     pub(crate) async fn conversation(&self) -> Option<String> {
@@ -206,6 +225,7 @@ struct Room {
     jobs: mpsc::Receiver<Job>,
     own: mpsc::WeakSender<Job>,
     linked: watch::Sender<Option<ChatAgent>>,
+    plan: watch::Sender<Option<crate::agents::PlanReading>>,
     chat: Chat,
     agent: Option<Box<dyn Agent>>,
     link: Option<String>,
@@ -368,12 +388,16 @@ impl Room {
                 conversation,
                 process_session,
             } => {
-                if self
-                    .process_session
-                    .zip(process_session)
-                    .is_none_or(|(own, sender)| own == sender)
-                {
+                if self.from_own_terminal(process_session) {
                     self.shown = conversation;
+                }
+            }
+            Job::AppPlan {
+                plan,
+                process_session,
+            } => {
+                if self.from_own_terminal(process_session) {
+                    self.plan.send_replace(plan);
                 }
             }
             #[cfg(unix)]
@@ -415,6 +439,12 @@ impl Room {
 
     fn is_linked(&self) -> bool {
         self.agent.as_ref().is_some_and(|agent| agent.is_linked())
+    }
+
+    fn from_own_terminal(&self, process_session: Option<u32>) -> bool {
+        self.process_session
+            .zip(process_session)
+            .is_none_or(|(own, sender)| own == sender)
     }
 
     fn hears(&mut self, link: &str) -> bool {
@@ -710,6 +740,7 @@ impl Room {
                 },
                 helpers: self.chat.helpers(),
                 runs: runs(agent.as_ref(), &self.chat),
+                plan: agent.plan(),
             });
         self.linked.send_if_modified(|current| {
             let changed = *current != linked;

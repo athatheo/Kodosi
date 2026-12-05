@@ -50,13 +50,13 @@ pub(super) struct Antigravity {
     modes: Vec<String>,
     models: Vec<String>,
     plan: Vec<UsageGroup>,
+    plan_read_at: u64,
     now: Option<ChatNow>,
     shown: HashSet<String>,
 }
 
 #[derive(Default, Clone, Copy)]
 struct Offers {
-    loads: bool,
     unrestricted: bool,
     pictures: bool,
 }
@@ -134,7 +134,6 @@ impl Antigravity {
         *self = Self {
             linked: true,
             offers: Offers {
-                loads: capabilities.get("loadSession").and_then(Value::as_bool) == Some(true),
                 unrestricted: list(event, "arguments")
                     .any(|argument| argument == "--dangerously-skip-permissions"),
                 pictures: capabilities
@@ -155,16 +154,16 @@ impl Antigravity {
                 ..super::ChatFacts::default()
             };
         });
-        match words(&self.start, "resume") {
-            Some(conversation) if self.offers.loads => {
-                let params = self.session_params(json!({"sessionId": conversation}));
-                self.conversation = Some(conversation);
-                self.call("session:load", "session/load", params);
-            }
-            _ => {
-                let params = self.session_params(json!({}));
-                self.call("session:new", "session/new", params);
-            }
+        if let Some(error) = restore_failure(event) {
+            let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
+            self.fail_restore(chat, at, &error, None);
+        } else if let Some(conversation) = words(&self.start, "resume") {
+            let params = self.session_params(json!({"sessionId": conversation}));
+            self.conversation = Some(conversation);
+            self.call("session:load", "session/load", params);
+        } else {
+            let params = self.session_params(json!({}));
+            self.call("session:new", "session/new", params);
         }
         closed
     }
@@ -188,7 +187,7 @@ impl Antigravity {
                 self.took(chat, result);
                 self.starting = self.choose(result);
             }
-            ("session", None) => self.not_started(chat, name, event, at),
+            ("session", None) => self.not_started(chat, event, at),
             ("prompt", result) if self.is_latest(name) => self.end_turn(chat, result, event, at),
             ("mode" | "option", Some(result)) => {
                 self.took(chat, result);
@@ -207,7 +206,7 @@ impl Antigravity {
         }
     }
 
-    fn not_started(&mut self, chat: &mut Chat, name: &str, event: &Value, at: u64) {
+    fn not_started(&mut self, chat: &mut Chat, event: &Value, at: u64) {
         self.starting = false;
         if event.pointer("/e/code").and_then(Value::as_i64) == Some(SIGNED_OUT) {
             chat.push(
@@ -220,16 +219,38 @@ impl Antigravity {
             self.calls.push_back(json!({"m": SIGN_IN}));
             return;
         }
-        if name == "load" {
-            chat.reset();
-            let params = self.session_params(json!({}));
-            self.conversation = None;
-            self.starting = true;
-            self.call("session:new", "session/new", params);
+        if let Some(error) = restore_failure(event) {
+            self.fail_restore(
+                chat,
+                at,
+                &error,
+                event.pointer("/e/message").and_then(Value::as_str),
+            );
             return;
         }
         failed(chat, event, at);
         self.conversation = None;
+    }
+
+    fn fail_restore(
+        &mut self,
+        chat: &mut Chat,
+        at: u64,
+        error: &crate::text::Text,
+        reason: Option<&str>,
+    ) {
+        self.linked = false;
+        self.starting = false;
+        self.conversation = None;
+        chat.push(
+            at,
+            ChatBody::Note {
+                note: ChatNote::Failed {
+                    error: error.in_language(crate::text::language()),
+                    text: start_of(reason.unwrap_or_default(), MOST_TARGET).to_owned(),
+                },
+            },
+        );
     }
 
     fn choose(&mut self, result: &Value) -> bool {
@@ -769,10 +790,14 @@ impl Agent for Antigravity {
 
     fn apply(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
         let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
-        if matches!(text(event, "k"), "note" | "request" | "reply") {
+        let kind = text(event, "k");
+        if !self.linked && !matches!(kind, "hello" | "end") {
+            return Vec::new();
+        }
+        if matches!(kind, "note" | "request" | "reply") {
             self.begin(chat, at);
         }
-        let closed = match text(event, "k") {
+        let closed = match kind {
             "hello" => self.hello(chat, event),
             "note" => self.note(chat, event, at),
             "request" => {
@@ -792,6 +817,7 @@ impl Agent for Antigravity {
                     event.get("usage").unwrap_or(&Value::Null),
                     crate::identity::now_ms(),
                 );
+                self.plan_read_at = at;
                 self.show_options(chat);
                 Vec::new()
             }
@@ -836,6 +862,20 @@ impl Agent for Antigravity {
 
     fn works_in(&self) -> TerminalFace {
         TerminalFace::Chat
+    }
+
+    fn plan(&self) -> Option<crate::agents::PlanReading> {
+        let limits = self
+            .plan
+            .iter()
+            .flat_map(|group| group.limits.iter().cloned())
+            .collect::<Vec<_>>();
+        (!limits.is_empty()).then(|| crate::agents::PlanReading {
+            agent: crate::agents::Agent::Antigravity,
+            account: None,
+            read_at_ms: self.plan_read_at,
+            limits,
+        })
     }
 
     fn retry(&mut self) {}
@@ -1014,6 +1054,28 @@ impl Agent for Antigravity {
         }
         self.setting(line)
     }
+}
+
+pub(super) fn restore_failure(event: &Value) -> Option<crate::text::Text> {
+    let refused = match text(event, "k") {
+        "hello" => {
+            event
+                .pointer("/start/resume")
+                .and_then(Value::as_str)
+                .is_some_and(|id| !id.is_empty())
+                && event
+                    .pointer("/started/agentCapabilities/loadSession")
+                    .and_then(Value::as_bool)
+                    != Some(true)
+        }
+        "reply" => {
+            text(event, "tag") == "session:load"
+                && event.get("r").is_none_or(Value::is_null)
+                && event.pointer("/e/code").and_then(Value::as_i64) != Some(SIGNED_OUT)
+        }
+        _ => false,
+    };
+    refused.then(|| text!("Antigravity CLI could not reopen this conversation."))
 }
 
 fn failed(chat: &mut Chat, event: &Value, at: u64) {

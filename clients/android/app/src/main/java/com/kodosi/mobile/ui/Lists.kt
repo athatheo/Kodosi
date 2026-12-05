@@ -133,10 +133,12 @@ fun MenuPicker(
     enabled: Boolean = true,
     subtitle: String? = null,
     details: Map<String, String> = emptyMap(),
+    onOpen: (() -> Unit)? = null,
     choose: (String) -> Unit
 ) {
     val colors = KodosiTheme.colors
     var expanded by remember { mutableStateOf(false) }
+    val opens = options.size > 1 || onOpen != null
     Box {
         val row: @Composable () -> Unit = {
             ListLine(title, subtitle = subtitle, leading = leading) {
@@ -152,12 +154,15 @@ fun MenuPicker(
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
-                    if (options.size > 1) AppIcon(AppSymbol.CHEVRONS, Modifier.size(10.dp), tint = colors.inkFaint)
+                    if (opens) AppIcon(AppSymbol.CHEVRONS, Modifier.size(10.dp), tint = colors.inkFaint)
                 }
             }
         }
-        if (options.size > 1) {
-            ListButton(onClick = { expanded = true }, enabled = enabled, content = row)
+        if (opens) {
+            ListButton(onClick = {
+                expanded = true
+                onOpen?.invoke()
+            }, enabled = enabled, content = row)
         } else {
             row()
         }

@@ -768,6 +768,48 @@ fn a_restored_antigravity_loads_its_conversation_with_its_history() {
     assert_eq!(play.answers(), ["a.txt now says two."]);
 }
 
+#[test]
+fn an_antigravity_restore_never_substitutes_a_new_conversation() {
+    let (replay, _) = split_at(antigravity!("load"), "\"tag\":\"session:load\"");
+    let mut rejected = Play::antigravity(&replay, &[]);
+    let history = rejected
+        .people()
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    rejected.more(
+        r#"{"k":"reply","tag":"session:load","t":2,"e":{"message":"The requested conversation could not be loaded."}}"#,
+        &[],
+    );
+    rejected.more(
+        r#"{"k":"note","m":"session/update","p":{"sessionId":"unrelated","update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"late update"}}}}"#,
+        &[],
+    );
+
+    let mut hello: Value = serde_json::from_str(replay.lines().next().unwrap()).unwrap();
+    hello["started"]["agentCapabilities"]["loadSession"] = json!(false);
+    let unsupported = Play::antigravity(&hello.to_string(), &[]);
+    for play in [&rejected, &unsupported] {
+        assert!(
+            calls(play, "session/new").is_empty(),
+            "a restore is not a new conversation"
+        );
+        assert!(play.view.items.iter().any(|item| matches!(
+            &item.body, ChatBody::Note { note: ChatNote::Failed { error, .. } } if !error.is_empty()
+        )), "the failure is visible");
+        assert!(
+            !play.agent.is_linked(),
+            "no prompts go to an unloaded conversation"
+        );
+    }
+    assert!(!history.is_empty());
+    assert_eq!(
+        rejected.people(),
+        history,
+        "keep history that the provider already replayed"
+    );
+}
+
 const PICTURE: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\0\0\0\x0bIDATx\x9cc`\0\x02\0\0\x05\0\x01z^\xab?\0\0\0\0IEND\xaeB`\x82";
 
 async fn send(viewer: &crate::canvas::PipeEnds, request: &ChatRequest) {

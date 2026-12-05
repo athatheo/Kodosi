@@ -5,9 +5,12 @@ import SwiftUI
 
 struct NotesWindowView: View {
     private static let keysHeight: CGFloat = 32
+    private static let windowButtonsWidth: CGFloat = 78
 
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
+    @Environment(\.appearsActive) private var appearsActive
+    @State private var pinWidth: CGFloat = 0
 
     var body: some View {
         let pinned = deps.settings.notesKeepOnTop
@@ -16,14 +19,20 @@ struct NotesWindowView: View {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     Color.clear.titleBarGap()
-                    IconButton(
-                        title: "Keep on top", symbol: pinned ? .pin.fill : .pin, identifier: "notes.pin", size: 26, active: pinned,
-                    ) {
-                        deps.settings.notesKeepOnTop.toggle()
-                    }
-                    .padding(.trailing, 8)
+                    NotesPin(pinned: pinned) { deps.settings.notesKeepOnTop.toggle() }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pinWidth = $0 }
+                        .padding(.trailing, 8)
                 }
                 .frame(height: Self.keysHeight)
+                .overlay {
+                    Text("Notes")
+                        .appTextStyle(.subhead)
+                        .foregroundStyle(appearsActive ? theme.colors.ink : theme.colors.inkFaint)
+                        .lineLimit(1)
+                        .padding(.horizontal, max(Self.windowButtonsWidth, pinWidth + 16))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
                 if deps.notes.notebook != nil {
                     NotesView(notes: deps.notes)
                         .onAppear { deps.notes.raise() }
@@ -38,6 +47,7 @@ struct NotesWindowView: View {
             }
         }
         .ignoresSafeArea()
+        .kodosiPopoverLayer()
         .titleBarDrag()
         .frame(minWidth: 360, minHeight: 420)
         .animation(theme.motion.fade, value: deps.question == .notes)
@@ -54,5 +64,32 @@ struct NotesWindowView: View {
                 window.collectionBehavior.insert(.fullScreenPrimary)
             }
         }
+    }
+}
+
+private struct NotesPin: View {
+    @Environment(\.theme) private var theme
+    let pinned: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            if pinned {
+                Button(action: toggle) {
+                    Label("On top", icon: .pin.fill).labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(.kodosi(.tinted, size: .small))
+                .tip("Keep on top")
+                .accessibilityLabel(Text("Keep on top"))
+                .accessibilityAddTraits([.isToggle, .isSelected])
+                .accessibilityIdentifier("notes.pin")
+                .transition(.opacity)
+            } else {
+                IconButton(title: "Keep on top", symbol: .pin, identifier: "notes.pin", action: toggle)
+                    .accessibilityAddTraits(.isToggle)
+                    .transition(.opacity)
+            }
+        }
+        .animation(theme.motion.fade, value: pinned)
     }
 }

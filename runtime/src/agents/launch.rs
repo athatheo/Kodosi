@@ -181,14 +181,36 @@ impl Launcher {
         account
     }
 
-    pub async fn models(&self, agent: Agent) -> AgentModelsReply {
-        let models = super::models(&self.shell, &self.home, agent).await;
-        let mut state = self.state();
-        state.models.insert(agent, models.clone());
+    pub async fn models(&self, agent: Agent, ask: bool) -> AgentModelsReply {
+        // Antigravity CLI opens the browser to sign in when it runs without a sign-in, so it runs
+        // for its models only when the person asks, and only a list that it gave is kept.
+        let asked_first = agent == Agent::Antigravity;
+        let known = asked_first
+            .then(|| self.state().models.get(&agent).cloned())
+            .flatten()
+            .filter(|known| !known.models.is_empty());
+        let models = if known.is_some() {
+            known
+        } else if asked_first && !ask {
+            None
+        } else {
+            let models = super::models(&self.shell, &self.home, agent).await;
+            (!asked_first || !models.models.is_empty()).then(|| {
+                self.state().models.insert(agent, models.clone());
+                models
+            })
+        };
+        let listed = models.is_some();
+        let models = models.unwrap_or(AgentModels {
+            models: Vec::new(),
+            efforts: Vec::new(),
+        });
+        let state = self.state();
         AgentModelsReply {
             models: models.models,
             efforts: models.efforts,
             choice: state.resolved(),
+            listed,
         }
     }
 
@@ -196,9 +218,15 @@ impl Launcher {
         self.state().resolved()
     }
 
-    pub async fn usage(self: &Arc<Self>) -> Result<AgentUsageReply, String> {
+    pub(crate) async fn usage(
+        self: &Arc<Self>,
+        reported: &[usage::PlanReading],
+    ) -> Result<AgentUsageReply, String> {
         let catalog = self.known_catalog(false).await?;
-        Ok(self.usage.refresh(&catalog, &self.shell, &self.home).await)
+        Ok(self
+            .usage
+            .refresh(&catalog, &self.shell, &self.home, reported)
+            .await)
     }
 
     pub fn choose(&self, change: &AgentChoiceChange) {

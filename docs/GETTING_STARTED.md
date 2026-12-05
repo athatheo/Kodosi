@@ -198,9 +198,10 @@ On a Mac or a Linux computer, Antigravity CLI can open in its chat instead of it
 terminal. In the chat, it works in a conversation of its own that shows only there, and it signs in
 with its own steps in the terminal.
 
-The first time you start one of these agents, Kodosi asks whether it opens in its terminal or in
-its chat. Leave **Make this my default for every agent** ticked to keep your answer. You can change
-it later under **Opens in** when you start a session, in **Settings › Agents** on a computer, or under
+Each time you start one of these agents, Kodosi asks whether it opens in its terminal or in its
+chat, until you keep your answer for every agent: choose **Set as default** on a Mac, or leave
+**Make this my default for every agent** ticked on other devices. You can change it later under
+**Opens in** when you start a session, in **Settings › Agents** on a computer, or under
 **Agents open in** in Settings on a phone or tablet.
 
 To send pictures or other files with your message, paste them into the message field, drop them on
@@ -520,7 +521,7 @@ app immediately.
 | `kodosi session start --directory <repository> --branch <name>` | Starts a session on a new branch inside its own Git worktree. |
 | `kodosi session start --computer <computer> --directory <folder>` | Starts a session on another of your computers. Relative paths and `~` resolve against your home directory there. Use `kodosi devices list` to see which computers are online. |
 | `kodosi agent list` | Lists installed agents, their accounts, and your last-used settings. |
-| `kodosi agent usage` | Shows current plan usage and reset times for signed-in Claude Code, Codex, and Copilot CLI accounts. |
+| `kodosi agent usage` | Shows current plan usage and reset times for signed-in Claude Code, Codex, and Copilot CLI accounts, and the usage that running Antigravity CLI sessions report. |
 | `kodosi session list` | Lists sessions with their names and IDs (pass either as `<session>`). |
 | `kodosi session read <session>` | Prints the current screen contents. Add `--history` to include scrollback, or `--conversation` to print the agent's conversation as its chat shows it. |
 | `kodosi session message <session> "Can you review my branch?"` | Sends a message to the agent in a session, tagged with sender and origin. |

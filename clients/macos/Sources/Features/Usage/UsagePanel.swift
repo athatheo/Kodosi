@@ -73,7 +73,7 @@ struct UsagePanel: View {
         var sections: [Section] = []
         for (info, account) in launcher.usageAccounts {
             let usage = launcher.usage(of: info.agent, account: account.name)
-            guard usage != nil || !launcher.usageRead else { continue }
+            guard usage != nil || !launcher.usageRead || account.identity == nil else { continue }
             if sections.last?.info.agent != info.agent {
                 sections.append(Section(info: info))
             }
@@ -107,7 +107,7 @@ struct UsagePanel: View {
                 ForEach(section.rows, id: \.account.name) { row in
                     UsageAccountRow(
                         info: section.info, account: row.account, usage: row.usage, windows: windows, dial: Self.dial,
-                        column: Self.column, loading: row.usage == nil && launcher.loadingUsage,
+                        column: Self.column, loading: row.usage == nil && row.account.identity != nil && launcher.loadingUsage,
                     ) {
                         start(section.info, row.account)
                     }

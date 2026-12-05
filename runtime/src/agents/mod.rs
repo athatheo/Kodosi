@@ -26,7 +26,8 @@ pub(crate) use live::live_of;
 pub use live::{AgentLive, AgentSettings};
 #[cfg(feature = "host")]
 pub(crate) use usage::{
-    UsageGroup, antigravity_plan, claude_limits, codex as codex_limits, copilot_limits,
+    PlanReading, UsageGroup, antigravity_plan, antigravity_status, claude_limits,
+    codex as codex_limits, copilot_limits,
 };
 
 #[cfg(feature = "host")]
@@ -1299,6 +1300,7 @@ pub struct AgentModelsReply {
     pub models: Vec<AgentModel>,
     pub efforts: Vec<AgentOption>,
     pub choice: AgentChoice,
+    pub listed: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

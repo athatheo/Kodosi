@@ -56,7 +56,7 @@ extension AvatarLetters {
             return String(plain).uppercased()
         }
 
-        private static let kodosi = KodosiFont.ctFont(.heavy, size: 100)
+        private static let kodosi = KodosiFont.ctFont(.semibold, size: 100)
 
         private static func has(_ letters: String, in font: CTFont) -> Bool {
             let units = Array(letters.utf16)

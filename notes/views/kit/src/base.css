@@ -69,8 +69,9 @@
   --row: 1.875rem;
   --margin: 2.375rem;
   --gap: 0.625rem;
-  --tab-inline: 6.75rem;
+  --tab-inline: 8rem;
   --tab-block: 1.375rem;
+  --tab-text: 0.8125rem;
 
   --kept-top: env(safe-area-inset-top, 0px);
   --kept-right: env(safe-area-inset-right, 0px);
@@ -101,6 +102,7 @@
     --margin: 2.75rem;
     --tab-inline: 7.625rem;
     --tab-block: 2.25rem;
+    --tab-text: 0.75rem;
   }
 }
 
@@ -219,7 +221,7 @@ svg {
   border-radius: 0.5rem;
   overflow: hidden;
   color: var(--ink-soft);
-  font: 500 var(--caption) / 1 var(--sans);
+  font: 500 var(--tab-text) / 1 var(--sans);
   text-overflow: ellipsis;
   white-space: nowrap;
   transition: color 0.12s;
@@ -254,8 +256,10 @@ svg {
   background: var(--accent);
 }
 
-.tab.apart {
-  margin-inline-start: 0.5rem;
+@media (width < 42rem) {
+  .tab.apart {
+    margin-inline-start: 0.5rem;
+  }
 }
 
 .tab.add {
@@ -268,11 +272,11 @@ svg {
 }
 
 .tab.add svg {
-  inline-size: 0.6875rem;
-  block-size: 0.6875rem;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
+  stroke-width: 1.6;
   stroke-linecap: round;
 }
 
@@ -333,7 +337,7 @@ svg {
     z-index: 1;
     inline-size: var(--tab-inline);
     max-inline-size: none;
-    block-size: var(--tab-block);
+    block-size: max(var(--tab-block), 1.75rem);
     margin: 0.125rem 0 0.125rem -0.75rem;
     padding: 0 0.5625rem 0 1.3125rem;
     border: 0;

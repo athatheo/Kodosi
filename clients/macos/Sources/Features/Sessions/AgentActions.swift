@@ -174,7 +174,7 @@ struct AgentActions: View {
             note(keeps: live.keeps)
         }
         .frame(width: 260)
-        .task { await launcher?.loadModels(agent.rawValue) }
+        .task { await launcher?.loadModels(agent.rawValue, ask: true) }
     }
 
     private var modelRows: [PickerRow] {

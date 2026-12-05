@@ -289,6 +289,10 @@ struct NewSessionSheet: View {
             loading: plan.models == nil && launcher.loadingModels.contains(agent.agent),
             values: ids, selection: plan.modelId, label: label,
             choose: { model in choosePick(plan, launcher) { $0.model = model } },
+            actions: plan.models == nil ? [ChoiceAction(
+                id: "terminals.new.models", title: String(localized: "Load models"),
+                disabled: launcher.loadingModels.contains(agent.agent),
+            ) { Task { await launcher.loadModels(agent.agent, ask: true) } }] : [],
             leading: { IconTile(symbol: .agent, tint: agent.kind.tint, size: 28) },
         )
         .accessibilityIdentifier("terminals.new.model")

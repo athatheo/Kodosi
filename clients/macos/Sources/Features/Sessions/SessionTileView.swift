@@ -43,6 +43,10 @@ struct SessionTileView: View {
         deps.workbench.showsChat(session)
     }
 
+    private var headerFill: Color {
+        joinsCanvas ? theme.colors.band : theme.colors.band.mix(with: theme.colors.terminal, by: lit ? 0.15 : 0.5)
+    }
+
     private var chatKeys: Int? {
         isSelected && showsChat && !renaming && interactionEnabled && stageVisible && tileVisible
             ? deps.workbench.picks : nil
@@ -53,13 +57,13 @@ struct SessionTileView: View {
         VStack(spacing: 0) {
             SessionTileHeader(
                 session: session, isFocused: isFocused, projectEmbedded: projectEmbedded, inTitleBar: inTitleBar,
-                showsActions: hovered || lit && !joinsCanvas, viewers: viewers, isClosing: isClosing,
+                showsActions: hovered || lit && !joinsCanvas, viewers: viewers, fill: headerFill, isClosing: isClosing,
                 renaming: $renaming, select: select, close: askToClose,
             )
             .background {
                 if !joinsCanvas {
                     UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius, style: .continuous)
-                        .fill(theme.colors.band.mix(with: theme.colors.terminal, by: lit ? 0.15 : 0.5))
+                        .fill(headerFill)
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { inTitleBar = $0 < Metrics.titleBarHeight }

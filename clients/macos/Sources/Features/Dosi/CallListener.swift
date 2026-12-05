@@ -21,12 +21,18 @@ final class CallListener {
     var refusedMicrophone = false
     private(set) var modelsReady: Bool?
     private(set) var downloading: Double?
+    private(set) var downloadError: (message: String, retryable: Bool)?
     var notes: Bool {
         didSet { defaults.set(notes, forKey: Self.notesKey) }
     }
 
     var language: String {
-        didSet { defaults.set(language, forKey: Self.languageKey) }
+        didSet {
+            guard language != oldValue else { return }
+            defaults.set(language, forKey: Self.languageKey)
+            modelsReady = nil
+            downloadError = nil
+        }
     }
 
     var failed: ((String) -> Void)?
@@ -41,7 +47,7 @@ final class CallListener {
     @ObservationIgnored private var starting: Task<Void, Never>?
     @ObservationIgnored private var events: AsyncStream<CallListenEvent>.Continuation?
     @ObservationIgnored private var sleeps: any NSObjectProtocol?
-    @ObservationIgnored private var download: (language: String, task: Task<any Sendable?, Never>)?
+    @ObservationIgnored private var download: (language: String, task: Task<any Sendable, any Error>)?
     @ObservationIgnored private let network = NWPathMonitor()
     @ObservationIgnored private var thrifty = false
 
@@ -80,42 +86,65 @@ final class CallListener {
     }
 
     var downloadSize: String {
-        ByteCountFormatter.string(fromByteCount: driver.modelSize(for: Locale.Language(identifier: language)), countStyle: .file)
+        let locale = Locale.Language(identifier: download?.language ?? language)
+        return ByteCountFormatter.string(fromByteCount: driver.modelSize(for: locale), countStyle: .file)
     }
 
     var busy: Bool {
         phase != .off
     }
 
-    func prepare() async {
-        _ = await download?.task.value
+    func prepare(retry: Bool = false) async {
+        if let active = download {
+            guard active.language != language else { return }
+            _ = await active.task.result
+            guard !Task.isCancelled else { return }
+            if download?.task == active.task {
+                download = nil
+                downloading = nil
+            }
+        }
+        guard !Task.isCancelled else { return }
         let chosen = language
         let locale = Locale.Language(identifier: chosen)
         let ready = await driver.modelsReady(in: folder, language: locale)
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, chosen == language else { return }
         modelsReady = ready
-        guard !ready, download == nil, !thrifty, phase == .off else { return }
+        if ready {
+            downloadError = nil
+        }
+        guard !ready, download == nil, phase == .off, !thrifty || retry,
+              downloadError == nil || (retry && downloadError?.retryable == true) else { return }
         let driver = driver
-        let task = Task<any Sendable?, Never> { [folder, weak self] in
-            try? await driver.loadModels(in: folder, language: locale) { share in
-                Task { @MainActor in self?.downloaded(share) }
+        let task = Task<any Sendable, any Error> { [folder, weak self] in
+            try await driver.loadModels(in: folder, language: locale) { share in
+                Task { @MainActor in self?.downloaded(share, for: chosen) }
             }
         }
         download = (chosen, task)
+        downloadError = nil
         downloading = 0
-        _ = await task.value
-        if download?.task == task {
-            download = nil
-            downloading = nil
+        let result = await task.result
+        guard download?.task == task else { return }
+        download = nil
+        downloading = nil
+        guard chosen == language else { return }
+        if case let .failure(error) = result {
+            if case .languageUnsupported = error as? CallListenFailure {
+                downloadError = (Self.message(error), false)
+            } else {
+                downloadError = (String(localized: "Could not prepare the speech models."), true)
+            }
+            return
         }
         let done = await driver.modelsReady(in: folder, language: locale)
-        if !Task.isCancelled {
+        if !Task.isCancelled, chosen == language {
             modelsReady = done
         }
     }
 
     func start(_ source: CallListenSource) {
-        guard phase == .off else { return }
+        guard phase == .off, downloadError?.retryable != false else { return }
         self.source = source
         silent = false
         refusedMicrophone = false
@@ -177,11 +206,13 @@ final class CallListener {
             let locale = Locale.Language(identifier: chosen)
             var loaded: any Sendable?
             if let active = download {
-                let preloaded = await active.task.value
                 if active.language == chosen {
-                    loaded = preloaded
+                    loaded = try await active.task.value
+                } else {
+                    _ = await active.task.result
                 }
             }
+            try Task.checkCancellation()
             let models: any Sendable = if let loaded {
                 loaded
             } else {
@@ -250,8 +281,8 @@ final class CallListener {
         }
     }
 
-    private func downloaded(_ share: Double) {
-        guard download != nil else { return }
+    private func downloaded(_ share: Double, for chosen: String) {
+        guard download?.language == chosen else { return }
         downloading = share
         if case .preparing = phase {
             phase = .preparing(share)

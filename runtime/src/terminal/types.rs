@@ -201,6 +201,7 @@ pub(crate) struct ChatAgent {
     pub face: TerminalFace,
     pub helpers: u8,
     pub runs: Option<AgentRuns>,
+    pub plan: Option<crate::agents::PlanReading>,
 }
 
 #[cfg(feature = "host")]

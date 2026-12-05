@@ -221,9 +221,10 @@ Auf einem Mac oder einem Linux-Computer kann sich Antigravity CLI statt in seine
 Terminal im Chat öffnen. Im Chat arbeitet es in einem eigenen Gespräch, das nur dort zu sehen ist,
 und es meldet sich mit seinen eigenen Schritten im Terminal an.
 
-Wenn du einen dieser Agents zum ersten Mal startest, fragt Kodosi, ob er in seinem Terminal oder in
-seinem Chat geöffnet wird. Lass **Für alle Agents als Standard verwenden** angehakt, um deine
-Antwort zu behalten. Ändern kannst du sie später unter **Öffnet in**, wenn du eine Session startest,
+Jedes Mal, wenn du einen dieser Agents startest, fragt Kodosi, ob er in seinem Terminal oder in
+seinem Chat geöffnet wird, bis du deine Antwort für alle Agents festlegst: Wähle auf einem Mac
+**Als Standard festlegen** oder lass auf anderen Geräten **Für alle Agents als Standard verwenden**
+angehakt. Ändern kannst du sie später unter **Öffnet in**, wenn du eine Session startest,
 auf einem Computer unter **Einstellungen › Agents** oder auf einem Smartphone oder Tablet in den
 Einstellungen unter **Agents öffnen in**.
 
@@ -589,7 +590,7 @@ der App sofort sichtbar.
 | `kodosi session start --directory <repository> --branch <name>` | Startet eine Session auf einem neuen Branch in einem eigenen Git-Worktree. |
 | `kodosi session start --computer <computer> --directory <folder>` | Startet eine Session auf einem anderen deiner Computer. Relative Pfade und `~` werden dort relativ zu deinem Home-Verzeichnis aufgelöst. Mit `kodosi devices list` siehst du, welche Computer online sind. |
 | `kodosi agent list` | Listet installierte Agents, ihre Konten und deine zuletzt genutzten Einstellungen auf. |
-| `kodosi agent usage` | Zeigt die aktuelle Tarifnutzung und die Rücksetzzeiten für angemeldete Konten von Claude Code, Codex und Copilot CLI an. |
+| `kodosi agent usage` | Zeigt die aktuelle Tarifnutzung und die Rücksetzzeiten für angemeldete Konten von Claude Code, Codex und Copilot CLI an, dazu die Nutzung, die laufende Sessions von Antigravity CLI melden. |
 | `kodosi session list` | Listet Sessions mit ihren Namen und IDs auf (beides lässt sich als `<session>` angeben). |
 | `kodosi session read <session>` | Gibt den aktuellen Bildschirminhalt aus. Mit `--history` wird auch der Scrollback-Verlauf eingeschlossen, mit `--conversation` stattdessen die Unterhaltung des Agents ausgegeben, wie der Chat sie zeigt. |
 | `kodosi session message <session> "Can you review my branch?"` | Sendet eine Nachricht mit Absender und Herkunft an den Agent in einer Session. |

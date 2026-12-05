@@ -880,6 +880,8 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
         agent: Agent,
+        #[serde(default)]
+        ask: bool,
     },
     #[serde(rename = "provider.usage")]
     InspectUsage {

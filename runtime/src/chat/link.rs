@@ -343,11 +343,18 @@ async fn respond(
             }
         }
         "/v1/conversation" => {
-            let job = Job::AppShows {
+            let process_session = peer.and_then(process_session_of);
+            let shows = Job::AppShows {
                 conversation: name("conversation"),
-                process_session: peer.and_then(process_session_of),
+                process_session,
             };
-            if room.send(job).await.is_ok() {
+            let plan = Job::AppPlan {
+                plan: body.get("status").and_then(|status| {
+                    crate::agents::antigravity_status(status, crate::identity::now_ms())
+                }),
+                process_session,
+            };
+            if room.send(shows).await.is_ok() && room.send(plan).await.is_ok() {
                 (204, None)
             } else {
                 (404, None)
@@ -390,7 +397,7 @@ async fn respond(
     })
 }
 
-pub(crate) async fn report_shown(session: &str, conversation: &str) {
+pub(crate) async fn report_shown(session: &str, conversation: &str, status: &Value) {
     const REPORT_TIME: Duration = Duration::from_secs(1);
     let Some(socket) = std::env::var_os(super::LINK_VARIABLE) else {
         return;
@@ -400,6 +407,7 @@ pub(crate) async fn report_shown(session: &str, conversation: &str) {
         "terminal": session,
         "link": "title",
         "conversation": conversation,
+        "status": status,
     })
     .to_string();
     let request = format!(

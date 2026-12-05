@@ -18,7 +18,7 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::antigravity::{Antigravity, FORM, SIGN_IN, ask_name, unanswered};
+use super::antigravity::{Antigravity, FORM, SIGN_IN, ask_name, restore_failure, unanswered};
 use crate::{identity::now_ms, text::Text};
 
 const START: Duration = Duration::from_secs(60);
@@ -100,7 +100,7 @@ fn agent_of(program: &str) -> Option<(&'static str, &'static str)> {
 }
 
 fn say(text: &Text) {
-    write_out(&format!("{text}\n"));
+    write_out(&format!("{}\n", text.in_language(crate::text::language())));
 }
 
 async fn sign_in(program: &str) -> bool {
@@ -448,6 +448,7 @@ async fn relay(
         "folder": std::env::current_dir().ok(),
         "start": start,
     });
+    let refusal = restore_failure(&greeting);
     let followed = link
         .call("/v1/events", json!({"batch": 1, "events": [greeting]}))
         .await
@@ -455,6 +456,10 @@ async fn relay(
     if !followed {
         server.end().await;
         return Err(text!("This session's chat does not take the agent."));
+    }
+    if let Some(error) = refusal {
+        server.end().await;
+        return Err(error);
     }
     let mut interrupts = signal(SignalKind::interrupt())
         .map_err(|error| Text::plain(format!("The interrupt is not taken: {error}")))?;
@@ -584,10 +589,14 @@ impl Relay {
         if let Some(title) = heard.title {
             write_out(&format!("\x1b]2;{title}\x07"));
         }
-        match heard.event {
-            Some(event) => self.tell(event).await,
-            None => None,
+        let event = heard.event?;
+        let refusal = restore_failure(&event);
+        let ended = self.tell(event).await;
+        if let Some(error) = refusal {
+            say(&error);
+            return Some(Ended::Code(1));
         }
+        ended
     }
 
     async fn command(&mut self, command: &Value, typed: &Typed) -> Option<Ended> {
