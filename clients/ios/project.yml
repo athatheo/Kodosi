@@ -222,6 +222,7 @@ schemes:
       targets:
         KodosiMobileTestHost: [test]
         KodosiMobileTests: [test]
+        KodosiTalk: [test]
     test:
       gatherCoverageData: false
       targets:
