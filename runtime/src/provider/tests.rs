@@ -215,6 +215,47 @@ async fn copilot_catalog_reader_and_resume_are_read_only() {
     assert_eq!(fs::read(&database).unwrap(), database_bytes);
 }
 
+#[test]
+fn claude_history_names_the_conversation_not_local_command_output() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = workspace(home.path());
+    let path = claude_transcript(
+        home.path(),
+        &dir,
+        1,
+        r#"{"type":"user","message":{"content":"<local-command-caveat>A local command ran.</local-command-caveat>"}}
+{"type":"user","message":{"content":"<local-command-stdout>Private command output</local-command-stdout>"}}
+{"type":"user","message":{"content":"<command-name>/model</command-name>"}}
+{"type":"user","isMeta":true,"message":{"content":"Provider bookkeeping."}}
+{"type":"user","message":{"content":[{"type":"text","text":"Count the yellow pears."}]}}
+"#,
+    );
+    let title = || {
+        let mut file = fs::File::open(&path).unwrap();
+        storage::claude_conversation(&mut file, &id(1))
+            .unwrap()
+            .title
+    };
+    assert_eq!(title().as_deref(), Some("Count the yellow pears."));
+
+    let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+    writeln!(
+        file,
+        "{}",
+        serde_json::json!({"type":"progress","text":"x".repeat(40_000)})
+    )
+    .unwrap();
+    writeln!(file, r#"{{"type":"ai-title","aiTitle":"Orchard report"}}"#).unwrap();
+    assert_eq!(title().as_deref(), Some("Orchard report"));
+    writeln!(
+        file,
+        r#"{{"type":"custom-title","customTitle":"My pear inventory"}}"#
+    )
+    .unwrap();
+    writeln!(file, r#"{{"type":"summary","summary":"A later summary"}}"#).unwrap();
+    assert_eq!(title().as_deref(), Some("My pear inventory"));
+}
+
 #[tokio::test]
 async fn copilot_missing_columns_or_active_session_is_not_resumed() {
     let home = tempfile::tempdir().unwrap();

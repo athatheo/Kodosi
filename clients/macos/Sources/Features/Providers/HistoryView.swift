@@ -8,6 +8,7 @@ struct HistoryView: View {
     @Environment(\.theme) private var theme
     @State private var browser: ConversationBrowser?
     @State private var resuming = false
+    @State private var foldersOpen = false
 
     var body: some View {
         Group {
@@ -42,24 +43,7 @@ struct HistoryView: View {
                 SegmentedPill(selection: $browser.provider, options: Provider.allCases.map {
                     SegmentOption(value: $0, title: $0.name)
                 }, compact: true, identifier: "panel.resume.provider")
-                Button {
-                    Task {
-                        if let directory = await pickWorkingDirectory(initialDirectory: browser.directory) {
-                            browser.directory = directory
-                            browser.load()
-                        }
-                    }
-                } label: {
-                    Label(browser.directory.isEmpty ? String(localized: "All folders") : HostPath.folderName(browser.directory),
-                          icon: .folder)
-                }
-                .buttonStyle(.kodosi(.secondary, size: .small)).help("Choose a folder")
-                .accessibilityIdentifier("panel.resume.folder")
-                if !browser.directory.isEmpty {
-                    IconButton(title: "All folders", symbol: .close, identifier: "panel.resume.allProjects", size: 24) {
-                        browser.directory = ""; browser.load()
-                    }
-                }
+                folderKey(browser)
                 IconButton(title: "Close", symbol: .close, identifier: "panel.resume.done") { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
@@ -98,6 +82,34 @@ struct HistoryView: View {
         .onChange(of: browser.provider) { _, provider in
             deps.workbench.historyProvider = provider
             browser.load()
+        }
+    }
+
+    private func folderKey(_ browser: ConversationBrowser) -> some View {
+        PickerKey(title: browser.directory.isEmpty ? String(localized: "All folders") : HostPath.folderName(browser.directory),
+                  open: foldersOpen, identifier: "panel.resume.folder", label: String(localized: "Choose a folder"))
+        {
+            Image(icon: .folder).font(scaled: 11, weight: .semibold)
+        } action: {
+            foldersOpen.toggle()
+        }
+        .kodosiPopover(isPresented: $foldersOpen, alignment: .trailing) {
+            VStack(alignment: .leading, spacing: 2) {
+                PanelMenuRow(Text("All folders"), icon: .symbol(.folder), identifier: "panel.resume.allProjects") {
+                    browser.directory = ""
+                    browser.load()
+                }
+                .disabled(browser.directory.isEmpty)
+                PanelMenuRow(Text("Choose a folder…"), icon: .symbol(.folder.fill), identifier: "panel.resume.chooseFolder") {
+                    Task {
+                        if let directory = await pickWorkingDirectory(initialDirectory: browser.directory) {
+                            browser.directory = directory
+                            browser.load()
+                        }
+                    }
+                }
+            }
+            .padding(6).panelMenuWidth(190)
         }
     }
 

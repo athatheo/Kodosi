@@ -109,7 +109,7 @@ fn claude_page(
             continue;
         };
         let length = file.metadata().map_err(|error| error.to_string())?.len();
-        scan_bytes += length.min(storage::MAX_IDENTITY_BYTES);
+        scan_bytes += length.min(storage::MAX_CATALOG_BYTES);
         if scan_bytes > MAX_SCAN_BYTES {
             return Err("Claude conversation scan exceeds its byte limit".to_owned());
         }

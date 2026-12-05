@@ -1,17 +1,18 @@
 use std::{
     fs::File,
-    io::{Read, Seek},
+    io::{Read, Seek, SeekFrom},
     path::{Component, Path, PathBuf},
     time::SystemTime,
 };
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 
-use super::{ConversationRef, Provider};
+use super::{ConversationRef, Provider, decode};
 
 pub(super) const MAX_DIRECTORY_ENTRIES: usize = 4_096;
 const COPILOT_INDEX: &str = "session-store.db";
 pub(super) const MAX_IDENTITY_BYTES: u64 = 16 * 1024;
+pub(super) const MAX_CATALOG_BYTES: u64 = MAX_IDENTITY_BYTES * 2 + 1;
 
 pub(super) fn canonical_directory(value: &str) -> Result<PathBuf, String> {
     let path = Path::new(value);
@@ -165,52 +166,70 @@ fn claude_directory_from_bytes(bytes: &[u8]) -> Result<Option<PathBuf>, String> 
 
 pub(super) fn claude_conversation(file: &mut File, id: &str) -> Option<ConversationRef> {
     let metadata = file.metadata().ok()?;
-    let mut bytes = Vec::new();
-    file.take(MAX_IDENTITY_BYTES).read_to_end(&mut bytes).ok()?;
-    let mut directory = None;
-    let mut title = None;
-    for (index, line) in bytes.split(|byte| *byte == b'\n').enumerate() {
+    let split = metadata.len() > MAX_CATALOG_BYTES;
+    let mut head = Vec::new();
+    let head_bytes = if split {
+        MAX_IDENTITY_BYTES
+    } else {
+        metadata.len()
+    };
+    file.take(head_bytes).read_to_end(&mut head).ok()?;
+    let directory =
+        claude_directory_from_bytes(&head[..head.len().min(MAX_IDENTITY_BYTES as usize)])
+            .ok()??;
+    let mut tail = Vec::new();
+    if split {
+        // Claude appends title changes. The extra byte lets us skip a partial JSONL record.
+        file.seek(SeekFrom::Start(metadata.len() - MAX_IDENTITY_BYTES - 1))
+            .ok()?;
+        file.take(MAX_IDENTITY_BYTES + 1)
+            .read_to_end(&mut tail)
+            .ok()?;
+    }
+
+    let (mut custom, mut automatic, mut summary, mut prompt) = (None, None, None, None);
+    let newline = |byte: &u8| *byte == b'\n';
+    for line in head.split(newline).chain(tail.split(newline).skip(1)) {
         let Ok(value) = serde_json::from_slice::<serde_json::Value>(line) else {
             continue;
         };
-        if directory.is_none()
-            && index < 32
-            && let Some(cwd) = value.get("cwd").and_then(serde_json::Value::as_str)
+        let label = |key| {
+            value
+                .get(key)
+                .and_then(serde_json::Value::as_str)
+                .and_then(claude_label)
+        };
+        if let Some(name) = label("customTitle") {
+            custom = Some(name);
+        }
+        if let Some(name) = label("aiTitle") {
+            automatic = Some(name);
+        }
+        if let Some(name) = label("summary") {
+            summary = Some(name);
+        }
+        if prompt.is_none()
+            && value["type"] == "user"
+            && value["isMeta"] != true
+            && let Some(text) = decode::claude_user_text(&value)
         {
-            directory = Some(canonical_directory(cwd).ok()?);
-        }
-        if title.is_none() {
-            title = claude_title_from_value(&value);
-        }
-        if directory.is_some() && title.is_some() {
-            break;
+            let words = text.trim_start();
+            if !words.starts_with("<command-name>") && !words.starts_with("<command-message>") {
+                prompt = claude_label(words);
+            }
         }
     }
-    let directory = directory?;
     Some(ConversationRef {
         provider: Provider::Claude,
         native_conversation_id: id.to_owned(),
         working_directory: directory.to_string_lossy().into_owned(),
-        title,
+        title: custom.or(automatic).or(summary).or(prompt),
         created_at: metadata.created().ok().and_then(timestamp),
         updated_at: metadata.modified().ok().and_then(timestamp),
     })
 }
 
-fn claude_title_from_value(value: &serde_json::Value) -> Option<String> {
-    let text = value
-        .get("customTitle")
-        .and_then(serde_json::Value::as_str)
-        .or_else(|| value.get("summary").and_then(serde_json::Value::as_str))
-        .or_else(|| {
-            if value.get("type").and_then(serde_json::Value::as_str) == Some("user") {
-                value
-                    .pointer("/message/content")
-                    .and_then(serde_json::Value::as_str)
-            } else {
-                None
-            }
-        })?;
+fn claude_label(text: &str) -> Option<String> {
     let title = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if title.is_empty() {
         None
