@@ -51,6 +51,7 @@ pub(crate) struct Inner {
     pub(crate) state: Mutex<State>,
     pub(crate) operations: AsyncRwLock<()>,
     token_refresh: Mutex<()>,
+    friends_sync: Mutex<()>,
     oidc_discovery: DiscoveryCache,
     pub(crate) events: broadcast::Sender<BackendEvent>,
     pub(crate) shutdown: CancellationToken,
@@ -175,6 +176,7 @@ impl BackendClient {
                 }),
                 operations: AsyncRwLock::new(()),
                 token_refresh: Mutex::new(()),
+                friends_sync: Mutex::new(()),
                 oidc_discovery: Arc::default(),
                 events,
                 shutdown: CancellationToken::new(),
@@ -528,13 +530,10 @@ impl BackendClient {
     }
 
     async fn operation_guard(&self, operation: &str) -> OperationGuard<'_> {
-        if operation.starts_with("auth.")
-            || operation.starts_with("devices.")
-            || (operation.starts_with("friends.") && operation != "friends.refresh")
-        {
-            OperationGuard::Write(self.inner.operations.write().await)
-        } else {
+        if is_read_operation(operation) {
             OperationGuard::Read(self.inner.operations.read().await)
+        } else {
+            OperationGuard::Write(self.inner.operations.write().await)
         }
     }
 
@@ -1533,12 +1532,9 @@ impl BackendClient {
 
     pub(crate) async fn connect_remote(&self, id: Uuid) -> Result<RemoteConnection> {
         let generation = self.generation();
-        let credentials = {
-            let _operation = self.inner.operations.read().await;
-            terminal_connections::check_generation(self, generation)?;
-            self.renew_token().await?;
-            self.credentials()?
-        };
+        terminal_connections::check_generation(self, generation)?;
+        self.renew_token().await?;
+        let credentials = self.credentials()?;
         if credentials.generation != generation {
             return Err(Error::Stale);
         }
@@ -1558,6 +1554,35 @@ impl BackendClient {
     pub(crate) fn answer_calls(&self, answering: terminal_connections::Answering) {
         terminal_connections::answer_calls(self.clone(), answering);
     }
+}
+
+fn is_read_operation(operation: &str) -> bool {
+    matches!(
+        operation,
+        "friends.refresh"
+            | "push.register"
+            | "push.unregister"
+            | "project.list"
+            | "project.open"
+            | "project.act"
+            | "project.create"
+            | "project.rename"
+            | "project.delete"
+            | "project.unread"
+            | "project.invite"
+            | "project.invitation.accept"
+            | "project.invitation.reject"
+            | "project.removeMember"
+            | "project.leave"
+            | "session.list"
+            | "session.share"
+            | "session.leave"
+            | "session.unread"
+            | "session.hide"
+            | "session.close"
+            | "session.rename"
+            | "session.attachProject"
+    )
 }
 
 fn path_segment(value: &str) -> Result<String> {

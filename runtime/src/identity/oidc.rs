@@ -181,6 +181,12 @@ impl Oidc {
         self
     }
 
+    fn clear_discovery(&self) {
+        if let Ok(mut kept) = self.discovery.lock() {
+            *kept = None;
+        }
+    }
+
     async fn discover(&self) -> Result<Discovery> {
         if let Ok(kept) = self.discovery.lock()
             && let Some((at, discovery)) = kept.as_ref()
@@ -228,13 +234,20 @@ impl Oidc {
             ("code_challenge", challenge.as_str()),
             ("code_challenge_method", "S256"),
         ];
-        let response = self
+        let response = match self
             .client
             .post(&discovery.device_authorization_endpoint)
             .form(&form)
             .send()
-            .await?
-            .error_for_status()?;
+            .await
+            .and_then(reqwest::Response::error_for_status)
+        {
+            Ok(response) => response,
+            Err(error) => {
+                self.clear_discovery();
+                return Err(error.into());
+            }
+        };
         let mut login: DeviceLogin =
             serde_json::from_slice(&read_bounded(response, 256 * 1024).await?)?;
         let page = Url::parse(&login.verification_uri)
@@ -336,7 +349,7 @@ impl Oidc {
 
     pub(crate) async fn redeem(&self, login: &BrowserLogin, answer: &Url) -> Result<Tokens> {
         let code = login.code(answer)?;
-        let response = self
+        let response = match self
             .client
             .post(&login.token_endpoint)
             .form(&[
@@ -347,7 +360,14 @@ impl Oidc {
                 ("code_verifier", login.verifier.as_str()),
             ])
             .send()
-            .await?;
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => {
+                self.clear_discovery();
+                return Err(error.into());
+            }
+        };
         let status = response.status();
         let bytes = Zeroizing::new(read_bounded(response, 256 * 1024).await?);
         if status.is_success() {
@@ -358,6 +378,7 @@ impl Oidc {
                 "The sign-in has expired. Sign in again."
             )));
         }
+        self.clear_discovery();
         Err(Error::Text(text!(
             "The sign-in server could not complete this request."
         )))
@@ -366,7 +387,7 @@ impl Oidc {
     pub(crate) async fn refresh(&self, previous: &Tokens) -> Result<Tokens> {
         let refresh = previous.refresh_token.as_deref().ok_or(Error::SignedOut)?;
         let discovery = self.discover().await?;
-        let response = self
+        let response = match self
             .client
             .post(&discovery.token_endpoint)
             .form(&[
@@ -375,7 +396,14 @@ impl Oidc {
                 ("client_id", self.client_id.as_str()),
             ])
             .send()
-            .await?;
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => {
+                self.clear_discovery();
+                return Err(error.into());
+            }
+        };
         let failure = response.error_for_status_ref().err();
         let bytes = Zeroizing::new(read_bounded(response, 256 * 1024).await?);
         let Some(failure) = failure else {
@@ -384,6 +412,7 @@ impl Oidc {
         if grant_ended(&bytes) {
             return Err(Error::SignedOut);
         }
+        self.clear_discovery();
         Err(failure.into())
     }
 }

@@ -454,13 +454,17 @@ pub(crate) async fn choices(client: &Client, folders: Vec<String>) -> Result<Rep
 
 #[cfg(feature = "host")]
 async fn folder_choices(folders: Vec<String>) -> Vec<RepositoryChoice> {
+    use futures_util::stream::{self, StreamExt as _};
+
     let candidates: Vec<String> = folders.into_iter().take(CHOICE_FOLDERS).collect();
-    let probed = futures_util::future::join_all(candidates.into_iter().map(|folder| async move {
+    let probed: Vec<_> = stream::iter(candidates.into_iter().map(|folder| async move {
         let repo = origin(&folder)
             .await
             .and_then(|remote| repository(&remote, None).ok());
         (folder, repo)
     }))
+    .buffered(4)
+    .collect()
     .await;
     let mut repositories: Vec<RepositoryChoice> = Vec::new();
     for (folder, repo) in probed {

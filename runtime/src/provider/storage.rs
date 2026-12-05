@@ -177,7 +177,7 @@ pub(super) fn claude_conversation(file: &mut File, id: &str) -> Option<Conversat
             && index < 32
             && let Some(cwd) = value.get("cwd").and_then(serde_json::Value::as_str)
         {
-            directory = canonical_directory(cwd).ok();
+            directory = Some(canonical_directory(cwd).ok()?);
         }
         if title.is_none() {
             title = claude_title_from_value(&value);

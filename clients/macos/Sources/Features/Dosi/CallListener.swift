@@ -178,11 +178,10 @@ final class CallListener {
                     loaded = preloaded
                 }
             }
-            let models: ListenModels
-            if let loaded {
-                models = loaded
+            let models: ListenModels = if let loaded {
+                loaded
             } else {
-                models = try await ListenModels.load(in: folder, language: locale) { [weak self] share in
+                try await ListenModels.load(in: folder, language: locale) { [weak self] share in
                     Task { @MainActor in
                         if case .preparing = self?.phase {
                             self?.phase = .preparing(share)

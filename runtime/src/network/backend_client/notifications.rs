@@ -243,11 +243,9 @@ impl BackendClient {
         admitted: &Credentials,
         cancel: &CancellationToken,
     ) -> Result<()> {
-        let credentials = {
-            let _operation = self.inner.operations.read().await;
-            self.renew_token().await?;
-            self.credentials()?
-        };
+        self.check_credentials(admitted)?;
+        self.renew_token().await?;
+        let credentials = self.credentials()?;
         self.check_credentials(admitted)?;
         let (sender, mut notices) = tokio::sync::mpsc::unbounded_channel::<Notice>();
         let refresh = async {
@@ -315,9 +313,7 @@ impl BackendClient {
         waiting: &mut Waiting,
     ) -> Result<()> {
         waiting.told_at_once(self, admitted);
-        let _operation = self.inner.operations.read().await;
         self.check_credentials(admitted)?;
-        let credentials = self.credentials()?;
         let emit =
             |event| self.emit_for(admitted.generation, Some(admitted.user_id.clone()), event);
         let mut again = None;
@@ -325,14 +321,18 @@ impl BackendClient {
             if !waiting.surfaces.contains(surface) {
                 continue;
             }
-            let refreshed = match surface {
-                "sessions" => self.session_event().await.map(|event| vec![event]),
-                "friends" => self.friend_event().await.map(|event| vec![event]),
-                _ => match self.settle_enrollment().await {
-                    Ok(true) => self.device_events().await,
-                    Ok(false) => self.enrollment_events().await,
-                    Err(error) => Err(error),
-                },
+            let refreshed = {
+                let _operation = self.inner.operations.read().await;
+                self.check_credentials(admitted)?;
+                match surface {
+                    "sessions" => self.session_event().await.map(|event| vec![event]),
+                    "friends" => self.friend_event().await.map(|event| vec![event]),
+                    _ => match self.settle_enrollment().await {
+                        Ok(true) => self.device_events().await,
+                        Ok(false) => self.enrollment_events().await,
+                        Err(error) => Err(error),
+                    },
+                }
             };
             match refreshed {
                 Ok(events) => {
@@ -351,10 +351,7 @@ impl BackendClient {
             emit(self.terminal_event(&notice));
         }
         if let Some(scope) = waiting.projects.take() {
-            match self
-                .refresh_projects(admitted, &credentials, waiting, scope)
-                .await
-            {
+            match self.refresh_projects(admitted, waiting, scope).await {
                 Ok(()) => {
                     waiting.reported.remove("projects");
                 }
@@ -367,8 +364,11 @@ impl BackendClient {
         let projects = std::mem::take(&mut waiting.content);
         let mut pending = projects.clone();
         for (project, wanted) in projects {
-            match self
-                .refresh_project(
+            let refreshed = {
+                let _operation = self.inner.operations.read().await;
+                self.check_credentials(admitted)?;
+                let credentials = self.credentials()?;
+                self.refresh_project(
                     &credentials,
                     project,
                     wanted,
@@ -376,7 +376,8 @@ impl BackendClient {
                     &mut Lookups::default(),
                 )
                 .await
-            {
+            };
+            match refreshed {
                 Err(error) if retried(&error) => {
                     waiting.content = pending;
                     return Err(error);
@@ -386,6 +387,7 @@ impl BackendClient {
             }
             pending.remove(&project);
         }
+        self.check_credentials(admitted)?;
         if !self.credentials()?.enrolled {
             return Err(Error::EnrollmentRequired);
         }
@@ -407,14 +409,17 @@ impl BackendClient {
     async fn refresh_projects(
         &self,
         admitted: &Credentials,
-        credentials: &Credentials,
         waiting: &mut Waiting,
         scope: Scope,
     ) -> Result<()> {
-        let listed = self.project_list().await.and_then(|catalog| {
-            let listed = Self::listed_projects(&catalog)?;
-            Ok((catalog, listed))
-        });
+        let listed = {
+            let _operation = self.inner.operations.read().await;
+            self.check_credentials(admitted)?;
+            self.project_list().await.and_then(|catalog| {
+                let listed = Self::listed_projects(&catalog)?;
+                Ok((catalog, listed))
+            })
+        };
         let (catalog, (listed, complete)) = match listed {
             Ok(listed) => listed,
             Err(error) => {
@@ -435,10 +440,14 @@ impl BackendClient {
         let mut pending = self.projects_to_refresh(listed, scope.as_ref()).await;
         let mut lookups = Lookups::default();
         for project in pending.clone() {
-            match self
-                .refresh_project(credentials, project, None, true, &mut lookups)
-                .await
-            {
+            let refreshed = {
+                let _operation = self.inner.operations.read().await;
+                self.check_credentials(admitted)?;
+                let credentials = self.credentials()?;
+                self.refresh_project(&credentials, project, None, true, &mut lookups)
+                    .await
+            };
+            match refreshed {
                 Err(error) if retried(&error) => {
                     waiting.projects = Some(Scope::Projects(pending));
                     return Err(error);
@@ -451,7 +460,10 @@ impl BackendClient {
         }
         if whole {
             if complete {
-                self.drop_recovery_project_key(credentials).await;
+                let _operation = self.inner.operations.read().await;
+                self.check_credentials(admitted)?;
+                let credentials = self.credentials()?;
+                self.drop_recovery_project_key(&credentials).await;
             }
             waiting.content.clear();
         }

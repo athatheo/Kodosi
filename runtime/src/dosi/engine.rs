@@ -1720,29 +1720,18 @@ async fn prepare(
             .agents
             .iter()
             .find(|info| info.agent == agent)
-            .filter(|info| info.installed)?;
-        let chosen = account
+            .filter(|info| info.installed)
+            .ok_or_else(|| format!("{} is not installed on this computer.", agent.label()))?;
+        account
             .and_then(|name| info.accounts.iter().find(|account| account.name == name))
-            .or_else(|| info.accounts.first())?;
-        Some(chosen.clone())
+            .or_else(|| info.accounts.first())
+            .cloned()
+            .ok_or_else(|| format!("{} has no account.", agent.label()))
     };
-    let mut catalog = launcher.known_catalog(false).await?;
+    let catalog = launcher.known_catalog(false).await?;
     let account = match find(&catalog) {
-        Some(account) => account,
-        None => {
-            catalog = launcher.known_catalog(true).await?;
-            let info = catalog
-                .agents
-                .iter()
-                .find(|info| info.agent == agent)
-                .filter(|info| info.installed)
-                .ok_or_else(|| format!("{} is not installed on this computer.", agent.label()))?;
-            account
-                .and_then(|name| info.accounts.iter().find(|account| account.name == name))
-                .or_else(|| info.accounts.first())
-                .cloned()
-                .ok_or_else(|| format!("{} has no account.", agent.label()))?
-        }
+        Ok(account) => account,
+        Err(_) => find(&launcher.known_catalog(true).await?)?,
     };
     agents::runner(shell, home, agent, &account)
         .await

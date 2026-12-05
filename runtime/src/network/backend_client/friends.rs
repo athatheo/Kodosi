@@ -62,6 +62,14 @@ impl BackendClient {
         &self,
         credentials: &Credentials,
     ) -> Result<(FriendList, Head)> {
+        let _friends = self.inner.friends_sync.lock().await;
+        self.sync_friends_locked(credentials).await
+    }
+
+    async fn sync_friends_locked(
+        &self,
+        credentials: &Credentials,
+    ) -> Result<(FriendList, Head)> {
         for _ in 0..3 {
             match self.follow_friends(credentials).await {
                 Err(Error::Backend { status: 409, .. }) => {}
@@ -178,8 +186,9 @@ impl BackendClient {
         credentials: &Credentials,
         change: impl Fn(&mut FriendList) -> bool,
     ) -> Result<FriendList> {
+        let _friends = self.inner.friends_sync.lock().await;
         for _ in 0..3 {
-            let (mut list, head) = self.sync_friends(credentials).await?;
+            let (mut list, head) = self.sync_friends_locked(credentials).await?;
             if !change(&mut list) {
                 return Ok(list);
             }
@@ -193,7 +202,8 @@ impl BackendClient {
     }
 
     pub(super) async fn resign_friends(&self, credentials: &Credentials) -> Result<()> {
-        let (list, head) = self.sync_friends(credentials).await?;
+        let _friends = self.inner.friends_sync.lock().await;
+        let (list, head) = self.sync_friends_locked(credentials).await?;
         if head.revision > 0 {
             let expected = head.revision;
             self.put_friends(credentials, list, &head, expected).await?;

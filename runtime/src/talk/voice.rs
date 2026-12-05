@@ -207,13 +207,12 @@ fn speak(
     failed: &impl Fn(Option<u64>, String),
 ) -> ptts::Result<()> {
     static THREADS: Once = Once::new();
-    // Keep workers bounded to HELPERS; xn parks idle workers on Condvar after spin_budget, while
-    // Some(0) forces per-op kernel wakeups during active token decode.
+    // Keep workers bounded to HELPERS; spin_budget 0 avoids idle burning on pocket Talk.
     THREADS.call_once(|| {
         xn::threadpool::start_pool_with(
             xn::threadpool::PoolConfig {
                 workers: HELPERS,
-                spin_budget: Some(500),
+                spin_budget: Some(0),
             },
             |work| {
                 let helper = std::thread::Builder::new()

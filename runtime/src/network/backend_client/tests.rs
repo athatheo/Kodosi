@@ -1053,3 +1053,52 @@ async fn a_device_uploads_its_kept_friend_list_only_to_a_server_without_one() {
         }
     }
 }
+
+#[test]
+fn credential_and_identity_operations_take_write_lock() {
+    for exclusive in [
+        "auth.login.start",
+        "auth.login.finish",
+        "auth.login.cancel",
+        "auth.logout",
+        "auth.deleteAccount",
+        "auth.refresh",
+        "devices.refresh",
+        "devices.reset",
+        "devices.revoke",
+        "devices.link.approve",
+        "devices.recovery.use",
+        "friends.request",
+        "friends.accept",
+        "friends.remove",
+        "friends.block",
+        "future.unknown.operation",
+    ] {
+        assert!(
+            !is_read_operation(exclusive),
+            "{exclusive} must require exclusive write lock"
+        );
+    }
+    for concurrent in [
+        "friends.refresh",
+        "session.list",
+        "project.list",
+        "project.act",
+    ] {
+        assert!(
+            is_read_operation(concurrent),
+            "{concurrent} should allow concurrent read lock"
+        );
+    }
+}
+
+#[test]
+fn parallel_project_load_keeps_earliest_page_sequence() {
+    // Tasks served at head 100 before a concurrent write at 101 that messages saw:
+    // sync_project must resume from 100 so item 101 is never skipped.
+    let mut head = None;
+    for page_sequence in [101, 100, 102] {
+        head = Some(projects::earliest_sequence(head, page_sequence));
+    }
+    assert_eq!(head, Some(100));
+}
