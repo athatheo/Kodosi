@@ -95,10 +95,10 @@ def notices(folder: Path, target: str, output: Path) -> None:
     shutil.copyfile(folder / "LICENSE", output / "LICENSE")
     shutil.copyfile(ROOT / "AgentBrowser.lock", output / "AgentBrowser.lock")
     subprocess.run(
-        [sys.executable, str(ROOT / "clients/qt/scripts/release/generate-rust-license-inventory.py"),
+        [sys.executable, str(ROOT / "scripts/generate-rust-license-inventory.py"),
          "--manifest", str(folder / "cli/Cargo.toml"), "--target", target,
          "--root", "agent-browser",
-         "--overrides", str(ROOT / "clients/qt/packaging/licenses/agent-browser-license-overrides.json"),
+         "--overrides", str(ROOT / "scripts/licenses/agent-browser-license-overrides.json"),
          "--output-dir", str(output / "rust")],
         cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
 

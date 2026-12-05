@@ -21,9 +21,17 @@ python3 "$kodosi_root/scripts/build-views.py" notes --output-dir "$kodosi_androi
 
 out="$kodosi_android_dir/app/build/rust-notices"
 stamp="$out/.cargo-lock.sha256"
-key=$(shasum -a 256 "$kodosi_root/runtime/Cargo.lock" "$kodosi_root/runtime/Cargo.toml" "$kodosi_root"/runtime/crates/*/Cargo.toml "$kodosi_root/clients/qt/scripts/release/generate-rust-license-inventory.py" | awk '{print $1}' | paste -sd: -)
+key=$(shasum -a 256 \
+    "$kodosi_root/runtime/Cargo.lock" \
+    "$kodosi_root/runtime/Cargo.toml" \
+    "$kodosi_root"/runtime/crates/*/Cargo.toml \
+    "$kodosi_root/scripts/canonical_json.py" \
+    "$kodosi_root/scripts/generate-rust-license-inventory.py" \
+    "$kodosi_root/scripts/licenses/rust-license-overrides.json" \
+    "$kodosi_root"/scripts/licenses/rust-overrides/* \
+    | awk '{print $1}' | paste -sd: -)
 if [[ $profile == dist || ! -f $stamp || $(<"$stamp") != "$key" ]]; then
-    python3 "$kodosi_root/clients/qt/scripts/release/generate-rust-license-inventory.py" \
+    python3 "$kodosi_root/scripts/generate-rust-license-inventory.py" \
         --manifest "$kodosi_root/runtime/Cargo.toml" --target aarch64-linux-android \
         --no-default-features --features kodosi-ffi-c/talk \
         --output-dir "$out"

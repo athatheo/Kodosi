@@ -1,0 +1,50 @@
+name: Apple macOS
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - clients/apple/**
+      - clients/macos/**
+      - "!clients/macos/Listen/**"
+      - clients/icons/**
+      - clients/fonts/KodosiNF-*.otf
+      - clients/.swiftlint.yml
+      - clients/.swiftformat
+      - protocol/desktop-runtime.json
+      - terminal/ghostty/Package.swift
+      - terminal/ghostty/Sources/**
+      - terminal/ghostty/Vendor/GhosttyKit.xcframework/**
+      - scripts/worktree.py
+      - .github/workflows/apple-macos.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select Xcode 27.2
+        run: |
+          if [ -d /Applications/Xcode_27.2.app ]; then
+            sudo xcode-select -s /Applications/Xcode_27.2.app
+          fi
+          xcodebuild -version
+          swift --version
+      - name: Lint Apple and macOS Swift and icons
+        run: clients/macos/scripts/lint.sh --desktop
+      - name: Test Apple and macOS Swift packages (host-less, no Rust)
+        run: |
+          swift test --package-path clients/apple
+          swift test --package-path clients/macos

@@ -5,11 +5,16 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - runtime/**
-      - documents/**
-      - notes/**
-      - browser/**
-      - stream/**
-      - screen/**
+      - documents/Cargo.toml
+      - documents/crates/**
+      - notes/Cargo.toml
+      - notes/crates/**
+      - browser/crate/**
+      - stream/Cargo.toml
+      - stream/crates/**
+      - screen/Cargo.toml
+      - screen/Cargo.lock
+      - screen/crates/**
       - protocol/**
       - terminal/ghostty/**
       - Ghostty.lock
@@ -20,14 +25,14 @@ on:
       - scripts/check-ghostty.sh
       - scripts/check-rust-deps.sh
       - scripts/worktree.py
+      - scripts/canonical_json.py
+      - scripts/generate-rust-license-inventory.py
+      - scripts/licenses/**
       - VERSION
       - clients/apple/Sources/KodosiKit/kodosi_runtime.h
       - clients/apple/Sources/KodosiBridge/RuntimeHandle.swift
       - clients/qt/src/runtime/RuntimeBridge.hpp
       - clients/android/app/src/main/java/com/kodosi/mobile/runtime/NativeRuntime.kt
-      - clients/qt/packaging/licenses/**
-      - clients/qt/scripts/release/canonical_json.py
-      - clients/qt/scripts/release/generate-rust-license-inventory.py
       - README.md
       - docs/GETTING_STARTED.md
       - docs/ARCHITECTURE.md

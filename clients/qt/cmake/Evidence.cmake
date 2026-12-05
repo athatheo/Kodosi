@@ -53,12 +53,12 @@ function(kodosi_install_evidence doc_dir)
     add_custom_target(kodosi-rust-license-inventory ALL
         COMMAND
             "${Python3_EXECUTABLE}"
-            "${PROJECT_SOURCE_DIR}/scripts/release/generate-rust-license-inventory.py"
+            "${KODOSI_RUNTIME_ROOT}/scripts/generate-rust-license-inventory.py"
             --manifest "${KODOSI_RUNTIME_MANIFEST}"
             --target "${KODOSI_RUST_TARGET}"
             --output-dir "${rust_license_dir}"
             --overrides
-            "${PROJECT_SOURCE_DIR}/packaging/licenses/rust-license-overrides.json"
+            "${KODOSI_RUNTIME_ROOT}/scripts/licenses/rust-license-overrides.json"
         BYPRODUCTS
             "${rust_license_dir}/rust-dependency-licenses.json"
         COMMENT "Generating the locked ${KODOSI_RUST_TARGET} Rust dependency license inventory"

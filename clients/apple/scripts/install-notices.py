@@ -86,7 +86,7 @@ def rust_notices(platform: str, output: Path) -> dict[str, Path]:
     root = repository_root()
     inventory = [
         sys.executable,
-        str(root / "clients/qt/scripts/release/generate-rust-license-inventory.py"),
+        str(root / "scripts/generate-rust-license-inventory.py"),
         "--manifest",
         str(root / "runtime/Cargo.toml"),
         "--target",
@@ -95,7 +95,7 @@ def rust_notices(platform: str, output: Path) -> dict[str, Path]:
         str(output),
     ]
     if platform != "macosx":
-        inventory += ["--features", "kodosi-ffi-c/talk"]
+        inventory += ["--no-default-features", "--features", "kodosi-ffi-c/talk"]
     path = f"{Path.home() / '.cargo/bin'}{os.pathsep}{os.environ.get('PATH', '')}"
     if subprocess.run(inventory, stdout=subprocess.DEVNULL, env={**os.environ, "PATH": path}).returncode != 0:
         raise SystemExit("[!] notices: the licenses of the Rust crates could not be collected")

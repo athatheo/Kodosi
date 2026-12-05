@@ -46,7 +46,7 @@ Run checks from the repository root:
 
 | Command | Purpose |
 | --- | --- |
-| `clients/android/scripts/lint.sh` | Check icons and format Kotlin (`ktlintCheck` in CI) |
+| `clients/android/scripts/lint.sh` | Check icons and format Kotlin (`ktlintCheck` in CI); pass `--sdk` for Android `lintDebug` |
 | `clients/android/scripts/test.sh` | Run JVM unit tests and compile debug Kotlin (no Rust build) |
 | `clients/android/scripts/build.sh` | Build Debug APK (`release`, `bundle`, `run`, `device-test`) |
 | `clients/android/scripts/build-runtime.sh` | Build Android Rust runtime (`dev`, `dist`, `--lint`) |

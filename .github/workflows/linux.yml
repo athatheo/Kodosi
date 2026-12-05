@@ -60,6 +60,7 @@ jobs:
           path: .tools/agent-browser
           key: agent-browser-linux-${{ hashFiles('AgentBrowser.lock', 'rust-toolchain.toml', 'scripts/build-agent-browser.py', 'scripts/worktree.py') }}
       - wait: system-libraries
+      - run: clients/qt/scripts/build/lint-linux.sh
       - run: clients/qt/scripts/build/check-linux.sh
       - run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
       - if: ${{ github.ref == 'refs/heads/main' && steps.qt-tools.outputs.cache-hit != 'true' }}
