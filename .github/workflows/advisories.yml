@@ -7,6 +7,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - libs/browser/engine/Cargo.lock
+      - libs/documents/app/Cargo.lock
       - runtime/Cargo.lock
       - libs/screen/Cargo.lock
       - libs/documents/views/bun.lock
@@ -44,6 +45,7 @@ jobs:
           fallback: none
       - run: |
           cargo deny --manifest-path libs/browser/engine/Cargo.toml --locked check --hide-inclusion-graph advisories
+          cargo deny --manifest-path libs/documents/app/Cargo.toml --locked check --hide-inclusion-graph advisories
           cargo deny --manifest-path runtime/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
           cargo deny --manifest-path libs/screen/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
       - if: ${{ !cancelled() }}

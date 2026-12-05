@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+import tempfile
 import zipfile
 from email.utils import formatdate
 from xml.etree import ElementTree
@@ -130,60 +131,21 @@ def browser_feed(folder: Path) -> tuple[int, list[Path]]:
     return link, [feed, signature]
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("release", type=Path, help="the folder with the files of the release")
-    parser.add_argument("site", type=Path, help="the folder of the update site to write")
-    parser.add_argument("--version", required=True)
-    parser.add_argument("--appcast", type=Path, required=True, help="appcast.xml from generate-appcast.sh")
-    parser.add_argument(
-        "--browser", type=Path, required=True, help="the folder with engine.json and engine.json.sig from generate-engine-feed.py"
-    )
-    parser.add_argument(
-        "--sign", metavar="FINGERPRINT", required=True, help="the OpenPGP key that signs SHA256SUMS and the apt index"
-    )
-    arguments = parser.parse_args()
-    version, release, site = arguments.version, arguments.release, arguments.site
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
-        fail("the version must be MAJOR.MINOR.PATCH")
-    files = {
-        "macos": release / f"Kodosi-{version}.dmg",
-        "linux": release / f"kodosi_{version}_amd64.deb",
-        "linuxArchive": release / f"kodosi-{version}-linux-x86_64.tar.gz",
-        "archLinux": release / f"kodosi-bin-{version}-1-x86_64.pkg.tar.zst",
-        "android": release / f"kodosi-{version}-android-arm64.apk",
-    }
-    for path in files.values():
-        if not path.is_file():
-            fail(f"{path} is missing")
-    bundle = release / f"Kodosi-{version}.msixbundle"
-    if bundle.is_file():
-        files["windows"] = bundle
-    if site.exists():
-        fail(f"{site} exists; give a new folder")
-    link, engine_feed = browser_feed(arguments.browser)
-    sums, signature = release / "SHA256SUMS", release / "SHA256SUMS.asc"
-    sums.unlink(missing_ok=True)
-    signature.unlink(missing_ok=True)
-    sums.write_text(
-        "".join(f"{file_sha256(path)}  {path.name}\n" for path in sorted(release.iterdir()) if path.is_file()),
-        encoding="utf-8",
-    )
-    sign(arguments.sign, sums, signature, "--detach-sign", "--armor")
+def write_site(site: Path, version: str, files: dict[str, Path], appcast: Path, browser: Path) -> None:
+    link, engine_feed = browser_feed(browser)
     download = f"https://github.com/{REPOSITORY}/releases/download/v{version}"
     (site / "macos").mkdir(parents=True)
-    shutil.copyfile(arguments.appcast, site / "macos/appcast.xml")
+    shutil.copyfile(appcast, site / "macos/appcast.xml")
     (site / "browser" / str(link)).mkdir(parents=True)
     for path in engine_feed:
         shutil.copyfile(path, site / "browser" / str(link) / path.name)
     apt = site / "apt"
     apt_repository(files["linux"], version, apt)
     shutil.copyfile(APT_KEY, apt / "kodosi-archive-keyring.pgp")
-    sign(arguments.sign, apt / "dists/stable/Release", apt / "dists/stable/InRelease", "--clearsign")
     downloads = ["macos", "linux", "android"]
     if "windows" in files:
         (site / "windows").mkdir()
-        (site / "windows/Kodosi.appinstaller").write_bytes(windows_appinstaller(bundle, version))
+        (site / "windows/Kodosi.appinstaller").write_bytes(windows_appinstaller(files["windows"], version))
         shutil.copyfile(WINDOWS_CERTIFICATE, site / "windows/Kodosi.cer")
         (site / "_headers").write_text(
             "/windows/Kodosi.appinstaller\n  Content-Type: application/appinstaller\n", encoding="utf-8"
@@ -215,6 +177,61 @@ def main() -> None:
         + "".join(f"/download/{platform} {download}/{files[platform].name} 302\n" for platform in downloads),
         encoding="utf-8",
     )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("release", type=Path, help="the folder with the files of the release")
+    parser.add_argument("site", type=Path, help="the folder of the update site to write")
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--appcast", type=Path, required=True, help="appcast.xml from generate-appcast.sh")
+    parser.add_argument(
+        "--browser", type=Path, required=True, help="the folder with engine.json and engine.json.sig from generate-engine-feed.py"
+    )
+    parser.add_argument(
+        "--sign", metavar="FINGERPRINT", required=True, help="the OpenPGP key that signs SHA256SUMS and the apt index"
+    )
+    arguments = parser.parse_args()
+    version, release, site = arguments.version, arguments.release, arguments.site
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        fail("the version must be MAJOR.MINOR.PATCH")
+    files = {
+        "macos": release / f"Kodosi-{version}.dmg",
+        "linux": release / f"kodosi_{version}_amd64.deb",
+        "linuxArchive": release / f"kodosi-{version}-linux-x86_64.tar.gz",
+        "archLinux": release / f"kodosi-bin-{version}-1-x86_64.pkg.tar.zst",
+        "android": release / f"kodosi-{version}-android-arm64.apk",
+    }
+    for path in files.values():
+        if not path.is_file():
+            fail(f"{path} is missing")
+    bundle = release / f"Kodosi-{version}.msixbundle"
+    if bundle.is_file():
+        files["windows"] = bundle
+    if site.exists():
+        fail(f"{site} exists; give a new folder")
+    site.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=site.parent) as tmp_site, tempfile.TemporaryDirectory(dir=release) as tmp_sums:
+        staged = Path(tmp_site) / "site"
+        write_site(staged, version, files, arguments.appcast, arguments.browser)
+        sums = Path(tmp_sums) / "SHA256SUMS"
+        signature = sums.with_suffix(".asc")
+        sums.write_text(
+            "".join(f"{file_sha256(p)}  {p.name}\n" for p in sorted(release.iterdir())
+                    if p.is_file() and p.name not in (sums.name, signature.name)),
+            encoding="utf-8",
+        )
+        index = staged / "apt/dists/stable/InRelease"
+        sign(arguments.sign, sums, signature, "--detach-sign", "--armor")
+        sign(arguments.sign, index.with_name("Release"), index, "--clearsign")
+        # Verify as a client, against the keyring we distribute, not the signer's keychain.
+        keyring = (staged / "apt/kodosi-archive-keyring.pgp").resolve()
+        for signed in ((signature, sums), (index,)):
+            if subprocess.run(["gpgv", "--keyring", keyring, *signed], check=False).returncode:
+                fail(f"{signed[0].name} does not verify with the published apt keyring")
+        sums.replace(release / sums.name)
+        signature.replace(release / signature.name)
+        staged.rename(site)
     print(f"[*] Wrote the update site of {version} in {site}")
 
 

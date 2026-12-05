@@ -93,44 +93,23 @@ def clone_or_copy(source: Path, destination: Path) -> None:
         tmp.unlink(missing_ok=True)
 
 
-def own_stack(stack: str, action: str) -> None:
-    repo = Path(__file__).resolve().parents[2].resolve()
-    tools = shared_root(repo) / ".tools"
-    owner = tools / f"stack.{stack}.owner"
-
-    def running() -> bool:
-        return stack == "backend" and bool(
-            subprocess.run(["docker", "ps", "-q", "--filter", "label=com.docker.compose.project=kodosi-local"], capture_output=True, text=True, check=True).stdout.strip()
-        )
-
-    with file_lock(tools / f"stack.{stack}.lock"):
-        current = owner.read_text(encoding="utf-8").strip() if owner.is_file() else ""
-        other_alive = bool(current) and current != str(repo) and Path(current).is_dir() and running()
-        if action == "claim":
-            if other_alive:
-                raise SystemExit(f"Local {stack} stack is already owned by {current}.")
-            owner.write_text(f"{repo}\n", encoding="utf-8")
-        elif action == "release":
-            if other_alive:
-                raise SystemExit(f"Refusing to stop {stack} stack owned by {current}.")
-            owner.unlink(missing_ok=True)
+def run_locked(handle: IO[bytes], command: list[str]) -> int:
+    if os.name == "posix":
+        # The command keeps the lock if its caller is interrupted.
+        os.set_inheritable(handle.fileno(), True)
+        os.execvp(command[0], command)
+    return subprocess.run(command, check=False).returncode
 
 
 def main() -> None:
     args = sys.argv[1:]
     if args == ["root"]:
         print(shared_root(Path(__file__).resolve().parents[2]).as_posix())
-    elif len(args) == 3 and args[0] == "own":
-        own_stack(args[1], args[2])
     elif len(args) >= 3 and args[0] == "lock":
         with file_lock(Path(args[1])) as handle:
-            if os.name == "posix":
-                # The installer owns the lock even if its caller is interrupted.
-                os.set_inheritable(handle.fileno(), True)
-                os.execvp(args[2], args[2:])
-            sys.exit(subprocess.run(args[2:], check=False).returncode)
+            sys.exit(run_locked(handle, args[2:]))
     else:
-        raise SystemExit("usage: worktree.py root | own <stack> <claim|release> | lock <file> <cmd>...")
+        raise SystemExit("usage: worktree.py root | lock <file> <cmd>...")
 
 
 if __name__ == "__main__":

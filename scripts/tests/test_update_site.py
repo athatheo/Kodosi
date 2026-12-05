@@ -14,8 +14,9 @@ import unittest
 import zipfile
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "release/generate-update-site.py"
-WINDOWS_CERTIFICATE = Path(__file__).resolve().parents[2] / "clients/qt/packaging/windows/Kodosi.cer"
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts/release/generate-update-site.py"
+WINDOWS_CERTIFICATE = ROOT / "clients/qt/packaging/windows/Kodosi.cer"
 VERSION = "1.2.3"
 ENGINE_FEED = '{"version": "156.0.1-0.1.0", "link": 7, "engines": {"linux-x64": {"url": "https://example.org/e.tar.gz", "sha256": "00", "program": "kodosi-browser/kodosi-browser"}}}\n'
 RELEASE_FILES = {
@@ -40,6 +41,14 @@ def setUpModule() -> None:
         ["gpg", "--batch", "--with-colons", "--list-secret-keys"], env=GNUPG, check=True, capture_output=True, text=True
     ).stdout
     GNUPG["fingerprint"] = next(line.split(":")[9] for line in keys.splitlines() if line.startswith("fpr:"))
+    checkout = Path(home) / "checkout"
+    for source in (SCRIPT, SCRIPT.with_name("appinstaller-worker.js"), WINDOWS_CERTIFICATE):
+        destination = checkout / source.relative_to(ROOT)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
+    keyring = checkout / "clients/qt/packaging/linux/kodosi-archive-keyring.pgp"
+    keyring.parent.mkdir(parents=True)
+    keyring.write_bytes(subprocess.check_output(["gpg", "--export", GNUPG["fingerprint"]], env=GNUPG))
 
 
 def tearDownModule() -> None:
@@ -47,8 +56,8 @@ def tearDownModule() -> None:
     shutil.rmtree(GNUPG["GNUPGHOME"])
 
 
-def verified(signature: Path, data: Path) -> bool:
-    return subprocess.run(["gpg", "--batch", "--verify", str(signature), str(data)], env=GNUPG, capture_output=True).returncode == 0
+def verified(keyring: Path, *files: Path) -> bool:
+    return subprocess.run(["gpgv", "--keyring", keyring, *files], env=GNUPG, capture_output=True).returncode == 0
 
 
 def ar_member(name: str, data: bytes) -> bytes:
@@ -91,6 +100,7 @@ def generate(
     browser: bool = True,
     site: str = "site",
     key: str | None = None,
+    script: Path | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     release = root / "release"
     release.mkdir(exist_ok=True)
@@ -107,8 +117,9 @@ def generate(
     (release / f"kodosi-bin-{VERSION}-1-x86_64.pkg.tar.zst").write_bytes(b"arch package")
     (release / f"kodosi-{VERSION}-android-arm64.apk").write_bytes(b"android package")
     (root / "appcast.xml").write_text("<rss/>", encoding="utf-8")
+    generator = script or Path(GNUPG["GNUPGHOME"]) / "checkout" / SCRIPT.relative_to(ROOT)
     return subprocess.run(
-        [sys.executable, str(SCRIPT), str(release), str(root / site), "--version", VERSION,
+        [sys.executable, generator, str(release), str(root / site), "--version", VERSION,
          "--appcast", str(root / "appcast.xml"), "--browser", str(feed), "--sign", key or GNUPG["fingerprint"]],
         capture_output=True,
         env=GNUPG,
@@ -135,8 +146,9 @@ class UpdateSiteTest(unittest.TestCase):
             sums = (root / "release/SHA256SUMS").read_text(encoding="utf-8")
             self.assertIn(f"{hashlib.sha256(b'disk image').hexdigest()}  Kodosi-{VERSION}.dmg\n", sums)
             self.assertEqual({line.split("  ")[1] for line in sums.splitlines()}, RELEASE_FILES)
-            self.assertTrue(verified(root / "release/SHA256SUMS.asc", root / "release/SHA256SUMS"))
-            self.assertIn("-----BEGIN PGP SIGNED MESSAGE-----", (site / "apt/dists/stable/InRelease").read_text(encoding="utf-8"))
+            keyring = site / "apt/kodosi-archive-keyring.pgp"
+            self.assertTrue(verified(keyring, root / "release/SHA256SUMS.asc", root / "release/SHA256SUMS"))
+            self.assertTrue(verified(keyring, site / "apt/dists/stable/InRelease"))
             self.assertEqual((site / "macos/appcast.xml").read_text(encoding="utf-8"), "<rss/>")
             self.assertEqual((site / "robots.txt").read_text(encoding="utf-8"), "User-agent: *\nDisallow: /\n")
             self.assertEqual((site / "browser/7/engine.json").read_text(encoding="utf-8"), ENGINE_FEED)
@@ -149,7 +161,21 @@ class UpdateSiteTest(unittest.TestCase):
             self.assertEqual(generate(root, VERSION, site="site-again").returncode, 0)
             sums = (root / "release/SHA256SUMS").read_text(encoding="utf-8")
             self.assertEqual({line.split("  ")[1] for line in sums.splitlines()}, RELEASE_FILES)
-            self.assertTrue(verified(root / "release/SHA256SUMS.asc", root / "release/SHA256SUMS"))
+            self.assertTrue(verified(root / "site-again/apt/kodosi-archive-keyring.pgp", root / "release/SHA256SUMS.asc", root / "release/SHA256SUMS"))
+
+    def test_a_signer_outside_the_distributed_keyring_cannot_replace_a_release(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.assertEqual(generate(root, VERSION).returncode, 0)
+            sums = root / "release/SHA256SUMS"
+            signature = sums.with_suffix(".asc")
+            published = (sums.read_bytes(), signature.read_bytes())
+            # The real checkout trusts the release key, not our otherwise valid disposable signer.
+            result = generate(root, VERSION, windows_version=VERSION, site="rejected", script=SCRIPT)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"keyring", result.stderr)
+            self.assertFalse((root / "rejected").exists())
+            self.assertEqual((sums.read_bytes(), signature.read_bytes()), published)
 
     def test_a_release_without_its_signing_key_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

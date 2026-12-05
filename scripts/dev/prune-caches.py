@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import plistlib
 import re
 import shutil
@@ -12,7 +13,7 @@ import sys
 import time
 from pathlib import Path
 
-from worktree import shared_root
+from worktree import shared_root, try_file_lock
 
 ROOT = Path(__file__).resolve().parents[2]
 LEFTOVER = re.compile(r"\.stage[.-]|^\.fetch-|\.tmp\.\d+$")
@@ -42,35 +43,34 @@ def format_size(size: int) -> str:
 
 
 def checkouts(root: Path) -> list[Path]:
-    listed = subprocess.run(
-        ["git", "-C", str(root), "worktree", "list", "--porcelain"], check=False, capture_output=True, text=True
-    ).stdout
-    paths = [Path(line.removeprefix("worktree ")) for line in listed.splitlines() if line.startswith("worktree ")]
-    return [path for path in paths if path.is_dir()] or [root]
+    listed = subprocess.check_output(["git", "-C", str(root), "worktree", "list", "--porcelain", "-z"])
+    paths = (Path(os.fsdecode(field.removeprefix(b"worktree ")))
+             for field in listed.split(b"\0") if field.startswith(b"worktree "))
+    return [path.resolve() for path in paths if path.is_dir()]
+
+
+def tracked_files(root: Path, name: str) -> list[Path]:
+    listed = subprocess.check_output(["git", "-C", str(root), "ls-files", "-z", "--", f":(glob)**/{name}"])
+    return [root / os.fsdecode(field) for field in listed.split(b"\0") if field]
 
 
 def checkout_pin(root: Path, name: str) -> Path | None:
-    # Other worktrees can have the same pin at a different source path.
-    result = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "-z", "--", f":(glob)**/{name}"], capture_output=True, check=False
-    )
-    matches = result.stdout.split(b"\0")
-    if result.returncode == 0 and len(matches) == 2:
-        path = root / matches[0].decode("utf-8")
-        if path.is_file():
-            return path
-    return None
+    matches = tracked_files(root, name)
+    return matches[0] if len(matches) == 1 and matches[0].is_file() else None
 
 
-def pinned_agent_browser_commit(root: Path) -> str | None:
+def pinned_agent_browser(root: Path) -> set[str]:
     lock = checkout_pin(root, "AgentBrowser.lock")
     if lock is None:
-        return None
+        return set()
+    commits = set()
     for line in lock.read_text(encoding="utf-8").splitlines():
         key, _, value = line.partition("=")
         if key.strip() == "commit":
-            return value.strip()
-    return None
+            if not re.fullmatch(r"[0-9a-f]{40}", value.strip()):
+                return set()
+            commits.add(value.strip())
+    return commits if len(commits) == 1 else set()
 
 
 def apple_pins(root: Path) -> dict[str, str]:
@@ -99,6 +99,8 @@ def pinned_cargo_tools(root: Path) -> set[str]:
         for line in env.read_text(encoding="utf-8").splitlines():
             key, sep, value = line.partition("=")
             if sep and key.endswith("_VERSION"):
+                if not value.strip():
+                    return set()
                 tools.add(f"{key.removesuffix('_VERSION').lower().replace('_', '-')}-{value.strip()}")
     return tools
 
@@ -111,6 +113,36 @@ def prune_others(folder: Path, kept: set[str], reason: str, dry_run: bool) -> in
         for entry in sorted(folder.iterdir())
         if entry.is_dir() and not entry.name.startswith(".") and ".stage." not in entry.name and entry.name not in kept
     )
+
+
+def prune_pinned(folder: Path, pins: dict[Path, set[str]], filename: str, reason: str, dry_run: bool) -> int:
+    missing = [str(root) for root, values in pins.items() if not values]
+    if missing:
+        print(f"Keeping {folder}: unresolved {filename} in {', '.join(missing)}")
+        return 0
+    return prune_others(folder, set().union(*pins.values()), reason, dry_run) if pins else 0
+
+
+def prune_incremental(checkout: Path, cutoff: float, dry_run: bool) -> int:
+    reclaimed = 0
+    for cargo_lock in tracked_files(checkout, "Cargo.lock"):
+        target = cargo_lock.with_name("target")
+        if not cargo_lock.is_file() or not cargo_lock.with_name("Cargo.toml").is_file() or not target.is_dir() or target.resolve() != target:
+            continue
+        for inc in target.glob("**/incremental"):
+            if not inc.is_dir() or inc.stat().st_mtime >= cutoff or inc.resolve() != inc:
+                continue
+            lock = inc.parent / ".cargo-build-lock"
+            if not lock.is_file():
+                lock = inc.parent / ".cargo-lock"
+            if not lock.is_file():
+                continue
+            with try_file_lock(lock) as acquired:
+                if not acquired or not inc.is_dir() or inc.stat().st_mtime >= cutoff:
+                    continue
+                if not any(p.lstat().st_mtime >= cutoff for p in inc.rglob("*")):
+                    reclaimed += prune_path(inc, "stale Cargo incremental cache (>7d)", dry_run)
+    return reclaimed
 
 
 def prune_leftovers(folder: Path, dry_run: bool) -> int:
@@ -149,6 +181,7 @@ def main() -> None:
 
     reclaimed = 0
     main_root = shared_root(ROOT)
+    pinning = checkouts(main_root)
 
     if sys.platform == "darwin":
         derived_data = Path.home() / "Library/Developer/Xcode/DerivedData"
@@ -174,10 +207,10 @@ def main() -> None:
                 else:
                     print(f"Keeping {shared_dir} ({format_size(directory_bytes(shared_dir))}) — pass --include-xcode-caches to clear")
 
-    pinning = checkouts(main_root)
-    commits = list(map(pinned_agent_browser_commit, pinning))
-    if all(commits):
-        reclaimed += prune_others(main_root / ".tools/agent-browser", {c for c in commits if c}, "old agent-browser commit", arguments.dry_run)
+    reclaimed += prune_pinned(
+        main_root / ".tools/agent-browser", {root: pinned_agent_browser(root) for root in pinning},
+        "AgentBrowser.lock", "old agent-browser commit", arguments.dry_run,
+    )
     bun_versions = {
         (checkout / ".bun-version").read_text(encoding="utf-8").strip()
         for checkout in pinning
@@ -190,9 +223,10 @@ def main() -> None:
         reclaimed += prune_others(
             main_root / "clients/apple/.tools", apple_tools | {"downloads"}, "old Apple tool version", arguments.dry_run
         )
-    cargo_tools = list(map(pinned_cargo_tools, pinning))
-    if all(cargo_tools):
-        reclaimed += prune_others(main_root / ".tools/rust", set().union(*cargo_tools), "old Cargo tool version", arguments.dry_run)
+    reclaimed += prune_pinned(
+        main_root / ".tools/rust", {root: pinned_cargo_tools(root) for root in pinning},
+        "rust-tools.env", "old Cargo tool version", arguments.dry_run,
+    )
     downloads = main_root / "clients/apple/.tools/downloads"
     pinned_downloads = set().union(*map(pinned_apple_downloads, pinning))
     if pinned_downloads and downloads.is_dir():
@@ -205,13 +239,7 @@ def main() -> None:
 
     stale_inc = time.time() - 7 * 24 * 60 * 60
     for checkout in pinning:
-        for ws in ("runtime", "libs/documents", "libs/documents/app", "libs/notes", "libs/browser/crate", "libs/stream", "libs/screen"):
-            target = checkout / ws / "target"
-            if not target.is_dir():
-                continue
-            for inc in target.glob("**/incremental"):
-                if inc.is_dir() and inc.stat().st_mtime < stale_inc:
-                    reclaimed += prune_path(inc, "stale Cargo incremental cache (>7d)", arguments.dry_run)
+        reclaimed += prune_incremental(checkout, stale_inc, arguments.dry_run)
 
     verb = "Reclaimable" if arguments.dry_run else "Reclaimed"
     print(f"{verb}: {format_size(reclaimed)}")

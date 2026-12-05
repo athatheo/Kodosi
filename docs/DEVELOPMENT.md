@@ -55,9 +55,11 @@ Run only the native command for the area you touched. PR workflows run path-filt
 ```sh
 docker volume create kodosi-dev-postgres
 export KODOSI_POSTGRES_VOLUME=kodosi-dev-postgres
-python3 scripts/dev/worktree.py own backend claim && docker compose -f server/backend/compose.yaml up --build --detach --wait   # :5180
-# Stop: docker compose -f server/backend/compose.yaml down && python3 scripts/dev/worktree.py own backend release
+python3 server/backend/scripts/local-stack.py up   # :5180
+# Stop from the same worktree: python3 server/backend/scripts/local-stack.py down
 ```
+Use the helper in each worktree; a raw `docker compose` command bypasses its ownership check and lock.
+If the owning checkout was deleted, inspect the stack and its volume before stopping it manually.
 Disposable Keycloak: `server/sign-in/keycloak.sh` (`:8284`). Debug Apple/Android builds target `127.0.0.1:5180` / `:8284`; Qt/CLI use `KODOSI__BACKEND__API` and `KODOSI__AUTH__ISSUER`.
 
 Validate against disposable `KODOSI_DATA_ROOT`, real `KODOSI_PRODUCTION_DATA_ROOT`, and disposable `HOME` (`KODOSI__RUNTIME__INITIAL_SHELL` on non-macOS; bogus `DBUS_SESSION_BUS_ADDRESS` on Linux). For `runtime/links/` changes, run `claude plugin validate`.
