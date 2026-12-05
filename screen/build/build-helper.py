@@ -60,10 +60,6 @@ def main() -> None:
         environment["PATH"] = os.pathsep.join(
             entry for entry in environment["PATH"].split(os.pathsep) if "/Contents/Developer/" not in entry
         )
-    environment.setdefault("SCCACHE_ALLOW_INCREMENTAL", "1")
-    if mac:
-        minimum = (ROOT / "clients/macos/Config/macOSDeploymentTarget").read_text(encoding="utf-8").strip()
-        environment["MACOSX_DEPLOYMENT_TARGET"] = minimum
     subprocess.run(command, cwd=ROOT, check=True, env=environment)
     name = EXECUTABLE + (".exe" if arguments.target.endswith("-windows-msvc") else "")
     built = (target_dir / profile / name) if use_host_dir else (target_dir / arguments.target / profile / name)

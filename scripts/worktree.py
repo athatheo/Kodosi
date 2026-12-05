@@ -6,13 +6,12 @@ import contextlib
 import errno
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import time
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
-from typing import IO, Any
+from typing import IO
 
 
 def shared_root(root: Path) -> Path:
@@ -79,106 +78,6 @@ def try_file_lock(path: Path) -> Iterator[bool]:
             _unlock_handle(handle)
 
 
-def _descendant_pids(root_pids: Iterable[int]) -> list[int]:
-    if sys.platform == "win32":
-        return []
-    ps = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True, check=False)
-    if ps.returncode != 0:
-        return []
-    children: dict[int, list[int]] = {}
-    for line in ps.stdout.splitlines():
-        parts = line.split()
-        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
-            children.setdefault(int(parts[1]), []).append(int(parts[0]))
-    ordered: list[int] = []
-    stack = list(root_pids)
-    seen = set(stack)
-    while stack:
-        for child in children.get(stack.pop(), ()):
-            if child not in seen:
-                seen.add(child)
-                ordered.append(child)
-                stack.append(child)
-    ordered.reverse()
-    return ordered
-
-
-def _pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-
-
-def _kill_pids(pids: Iterable[int], sig: int) -> None:
-    for pid in pids:
-        try:
-            os.kill(pid, sig)
-        except OSError:
-            pass
-
-
-class _Terminated(BaseException):
-    def __init__(self, signum: int) -> None:
-        super().__init__(signum)
-        self.signum = signum
-
-
-def terminate_tree(procs: Iterable[subprocess.Popen[Any]], *, timeout: float = 2.0) -> None:
-    active = [p for p in procs if p.returncode is None]
-    if not active:
-        return
-    if sys.platform == "win32":
-        for p in active:
-            p.terminate()
-        deadline = time.monotonic() + timeout
-        for p in active:
-            try:
-                p.wait(timeout=max(0.0, deadline - time.monotonic()))
-            except subprocess.TimeoutExpired:
-                p.kill()
-        return
-
-    descendants = _descendant_pids(p.pid for p in active)
-    _kill_pids(descendants, signal.SIGTERM)
-    _kill_pids((p.pid for p in active), signal.SIGTERM)
-    deadline = time.monotonic() + timeout
-    for p in active:
-        try:
-            p.wait(timeout=max(0.0, deadline - time.monotonic()))
-        except subprocess.TimeoutExpired:
-            pass
-    while time.monotonic() < deadline and any(_pid_alive(pid) for pid in descendants):
-        time.sleep(0.05)
-    _kill_pids(_descendant_pids(p.pid for p in active) + descendants, signal.SIGKILL)
-    for p in active:
-        if p.returncode is None:
-            _kill_pids([p.pid], signal.SIGKILL)
-            try:
-                p.wait(timeout=1.0)
-            except subprocess.TimeoutExpired:
-                pass
-
-
-def _run_forwarded(command: list[str], env: dict[str, str] | None = None) -> int:
-    proc = subprocess.Popen(command, env=env)
-    sigs = [signal.SIGINT, signal.SIGTERM] + ([signal.SIGHUP] if hasattr(signal, "SIGHUP") else [])
-    prev = {s: signal.signal(s, lambda signum, _f: (_ for _ in ()).throw(_Terminated(signum))) for s in sigs}
-    try:
-        return proc.wait()
-    except _Terminated as exc:
-        for s in sigs:
-            signal.signal(s, signal.SIG_IGN)
-        terminate_tree([proc])
-        return 128 + exc.signum
-    finally:
-        for s, handler in prev.items():
-            signal.signal(s, handler)
-
-
 def clone_or_copy(source: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     tmp = destination.with_name(f".{destination.name}.tmp.{os.getpid()}")
@@ -225,7 +124,7 @@ def main() -> None:
         own_stack(args[1], args[2])
     elif len(args) >= 3 and args[0] == "lock":
         with file_lock(Path(args[1])):
-            sys.exit(_run_forwarded(args[2:]))
+            sys.exit(subprocess.run(args[2:], check=False).returncode)
     else:
         raise SystemExit("usage: worktree.py root | own <stack> <claim|release> | lock <file> <cmd>...")
 

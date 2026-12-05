@@ -9,7 +9,6 @@ from __future__ import annotations
 import argparse
 import filecmp
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -56,10 +55,7 @@ def build(
         command.append("--no-default-features")
     if features:
         command += ["--features", features]
-    env = os.environ.copy()
-    if profile == "dev":
-        env.setdefault("SCCACHE_ALLOW_INCREMENTAL", "1")
-    process = subprocess.Popen(command, cwd=manifest.parent, env=env, stdout=subprocess.PIPE, text=True)
+    process = subprocess.Popen(command, cwd=manifest.parent, stdout=subprocess.PIPE, text=True)
     assert process.stdout is not None
     archives: dict[str, Path] = {}
     out_dirs: dict[str, Path] = {}

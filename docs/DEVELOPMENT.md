@@ -6,8 +6,8 @@ See [AGENTS.md](../AGENTS.md) for layout/rules and [ARCHITECTURE.md](ARCHITECTUR
 
 Install Python 3.12+ and only the toolchains you touch (all project-local):
 - **Rust**: [rust-toolchain.toml](../rust-toolchain.toml); `scripts/install-rust-tools.sh` (`--android` adds Android target + `cargo-ndk`) installs tools pinned in [scripts/rust-tools.env](../scripts/rust-tools.env) into `.tools/rust/`. Set `rustc-wrapper = "sccache"` in `~/.cargo/config.toml` (`SCCACHE_ALLOW_INCREMENTAL=1` and `MACOSX_DEPLOYMENT_TARGET` are set in [.cargo/config.toml](../.cargo/config.toml)).
-- **.NET / Bun / Maven**: [backend/global.json](../backend/global.json) (`backend/.tools/dotnet/`), [.bun-version](../.bun-version) (`python3 scripts/bun.py` → `.tools/bun/`), `.tools/maven/`.
-- **Clients**: [macOS](../clients/macos/README.md), [iOS](../clients/ios/README.md), [Android](../clients/android/README.md), [Qt](../clients/qt/README.md). On Windows, run scripts in Git Bash.
+- **.NET / Bun / Maven**: install the SDK pinned in [backend/global.json](../backend/global.json) (system-wide, or `dotnet-install.sh --jsonfile backend/global.json --install-dir backend/.tools/dotnet` and put that folder on `PATH`); `python3 scripts/bun.py` installs the Bun pinned in [.bun-version](../.bun-version) into `.tools/bun/` and prints its path (`documents` tests need it on `PATH`: `export PATH="$(dirname "$(python3 scripts/bun.py)"):$PATH"`); `.tools/maven/`.
+- **Clients**: [macOS](../clients/macos/README.md), [iOS](../clients/ios/README.md), [Android](../clients/android/README.md), [Qt](../clients/qt/README.md). On Windows, run scripts in Git Bash, and install the pinned ConPTY once before Rust tests or `--bin kodosi`: `python3 terminal/conpty/install-conpty.py --arch "$(source scripts/windows-env.sh && kodosi_windows_arch)" --output runtime/target/debug`.
 - **Worktrees**: share `.tools/` with isolated build dirs. Clean stale caches with `python3 scripts/prune-caches.py --dry-run`.
 
 Override publish-age cooldowns ([.cargo/config.toml](../.cargo/config.toml), `bunfig.toml`, [backend/NuGet.Config](../backend/NuGet.Config)) for urgent security fixes:
@@ -37,7 +37,6 @@ Run only the native command for the area you touched. PR workflows run path-filt
 
 - Remote Qt checks: `git config kodosi.{linux,windows}-check <user>@<host>:<dedicated-folder>`, then `python3 scripts/remote-check.py linux-lint`, `linux-check`, or `windows-check` (or `gh workflow run "Linux app" --ref <branch>`).
 - Windows cross-lint from macOS/Linux: `scripts/check-windows-rust.sh`.
-- Secret scan: `gitleaks git` ([.gitleaksignore](../.gitleaksignore)).
 
 ## Local backend & isolated validation
 

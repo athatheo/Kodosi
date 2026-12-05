@@ -54,7 +54,6 @@ elif [[ -n $xcode_developer_dir ]] && ! xcrun --sdk "$1" --show-sdk-path >/dev/n
     export DEVELOPER_DIR="$xcode_developer_dir"
 fi
 export PATH="$HOME/.cargo/bin:$PATH"
-export SCCACHE_ALLOW_INCREMENTAL="${SCCACHE_ALLOW_INCREMENTAL:-1}"
 cargo_target_dir="$repository/runtime/target"
 if [[ $profile == dev ]]; then
     if [[ $1 == macosx ]]; then

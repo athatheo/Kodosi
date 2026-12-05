@@ -16,7 +16,7 @@ distribution.
 - `Toolchain.env` pins Zig, and `scripts/install-zig.sh` applies `Patches/zig`.
 - `VERSION` tracks this wrapper package version, not Ghostty's version.
 
-Run `scripts/check-ghostty.sh` to verify pins, digests, and notices without rebuilding. On macOS,
+Run `../../scripts/check-ghostty.sh` to verify pins, digests, and notices without rebuilding. On macOS,
 `./scripts/build.sh` also runs the Zig tests that the patches add, in Ghostty's tests and in
 libghostty-vt's, and fails when one of them does not run. The Windows Ghostty library workflow
 rebuilds the Windows x64 artifact from a clean checkout and compares its manifest and headers
@@ -34,7 +34,7 @@ against the committed copy.
    network access, `libclang`, and `rustfmt`).
 5. Update `ghostty_version!` in `runtime/crates/kodosi-pty/src/lib.rs` to match the version in the
    new commit's `build.zig.zon` (reported to programs running inside terminals).
-6. Refresh `Ghostty.lock` from the `.version` files, run `./scripts/test.sh`, `scripts/check-ghostty.sh`,
+6. Refresh `Ghostty.lock` from the `.version` files, run `./scripts/test.sh`, `../../scripts/check-ghostty.sh`,
    and `cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests`, and test terminals interactively in the apps.
 7. Commit the patches, prebuilt artifacts, notices, bindings, and caller changes together.
 

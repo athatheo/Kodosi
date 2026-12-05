@@ -44,7 +44,7 @@ Realm configuration:
 
 Requires [Node.js](https://nodejs.org) 22.12+ and Docker. `python3 ../scripts/bun.py` prints the
 path of the Bun pinned in [.bun-version](../.bun-version), installing it into `.tools/bun/` first;
-the recipes and `./keycloak.sh` use that Bun.
+the commands below and `./keycloak.sh` use that Bun.
 
 - `"$(python3 ../scripts/bun.py)" run dev`: preview every page with mock data at
   `http://localhost:3184`. Use `?scene=<name>` for a single page, `?sheet=0,12` for a 12-up
