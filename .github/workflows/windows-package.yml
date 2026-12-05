@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: just,uv
+          tool: uv
           fallback: none
       - name: Install Rust and NASM
         run: |
@@ -50,13 +50,15 @@ jobs:
           Import-PfxCertificate -FilePath "$env:RUNNER_TEMP\certificate\Kodosi.pfx" `
             -CertStoreLocation Cert:\CurrentUser\My -Password (New-Object System.Security.SecureString) | Out-Null
       - name: Build, test and package the app
-        run: KODOSI_MSIX_PUBLISHER="CN=Kodosi" just --justfile clients/qt/justfile windows-package
+        run: KODOSI_MSIX_PUBLISHER="CN=Kodosi" clients/qt/scripts/release/package-windows-release.sh
       - name: Bundle the package and sign the bundle
         working-directory: clients/qt
         run: |
-          just windows-bundle
+          source ../../scripts/windows-env.sh && kodosi_windows_env
+          version=$(python3 scripts/release/product-version.py)
+          ./scripts/release/bundle-msix.sh "build/release/Kodosi-$version.msixbundle" build/release/kodosi-"$version"-windows-*.msix
           KODOSI_SIGNING_CERTIFICATE="$(cygpath -u "$RUNNER_TEMP")/certificate/Kodosi.cer" \
-            just windows-sign "build/release/Kodosi-$(cat ../../VERSION).msixbundle"
+            ./scripts/release/sign-msix.sh "build/release/Kodosi-$version.msixbundle"
       - name: Trust the certificate, install the bundle and run kodosi
         shell: pwsh
         run: |

@@ -17,6 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE = ROOT / "screen"
+sys.path.insert(0, str(ROOT / "scripts"))
+from worktree import clone_or_copy
+
 EXECUTABLE = "kodosi-screen"
 
 
@@ -52,6 +55,11 @@ def main() -> None:
     environment = os.environ.copy()
     for xcode_var in ("SDKROOT", "DEVELOPER_DIR", "TOOLCHAINS", "CC", "CXX", "LD", "AR", "CFLAGS", "CXXFLAGS", "LDFLAGS", "CPATH", "IPHONEOS_DEPLOYMENT_TARGET"):
         environment.pop(xcode_var, None)
+    if mac and "PATH" in environment:
+        # Xcode prepends its toolchain bin/ ahead of /usr/bin, which fails to find macOS headers once SDKROOT is cleared.
+        environment["PATH"] = os.pathsep.join(
+            entry for entry in environment["PATH"].split(os.pathsep) if "/Contents/Developer/" not in entry
+        )
     environment.setdefault("SCCACHE_ALLOW_INCREMENTAL", "1")
     if mac:
         minimum = (ROOT / "clients/macos/Config/macOSDeploymentTarget").read_text(encoding="utf-8").strip()
@@ -62,7 +70,7 @@ def main() -> None:
     program = arguments.output_dir.resolve() / name
     program.parent.mkdir(parents=True, exist_ok=True)
     if not program.is_file() or not filecmp.cmp(built, program, shallow=False):
-        shutil.copy2(built, program)
+        clone_or_copy(built, program)
     write_notices(arguments.target, arguments.notices)
     print(program)
 

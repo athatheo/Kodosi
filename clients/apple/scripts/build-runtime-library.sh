@@ -39,15 +39,34 @@ xcode_developer_dir=${DEVELOPER_DIR:-}
 unset SDKROOT DEVELOPER_DIR TOOLCHAINS CC CXX LD AR CFLAGS CXXFLAGS LDFLAGS CPATH
 if [[ $1 == macosx ]]; then
     unset IPHONEOS_DEPLOYMENT_TARGET
+    # Xcode prepends XcodeDefault.xctoolchain/usr/bin to PATH; with SDKROOT unset, raw clang
+    # inside the toolchain cannot find system headers (stdlib.h) unless /usr/bin/cc (xcrun shim) runs.
+    cleaned_path=""
+    IFS=':' read -r -a path_parts <<< "${PATH:-}"
+    for part in "${path_parts[@]}"; do
+        case "$part" in
+            */Contents/Developer/* | "") ;;
+            *) cleaned_path="${cleaned_path:+$cleaned_path:}$part" ;;
+        esac
+    done
+    PATH="$cleaned_path"
 elif [[ -n $xcode_developer_dir ]] && ! xcrun --sdk "$1" --show-sdk-path >/dev/null 2>&1; then
     export DEVELOPER_DIR="$xcode_developer_dir"
 fi
 export PATH="$HOME/.cargo/bin:$PATH"
 export SCCACHE_ALLOW_INCREMENTAL="${SCCACHE_ALLOW_INCREMENTAL:-1}"
+cargo_target_dir="$repository/runtime/target"
+if [[ $profile == dev ]]; then
+    if [[ $1 == macosx ]]; then
+        cargo_target_dir="$repository/runtime/target/lane-mac"
+    else
+        cargo_target_dir="$repository/runtime/target/lane-ios"
+    fi
+fi
 folder=$(python3 "$repository/scripts/build-runtime-library.py" \
     --manifest "$repository/runtime/Cargo.toml" \
     --output-dir "$repository/runtime/target/runtime-library" \
-    --cargo-target-dir "$repository/runtime/target" \
+    --cargo-target-dir "$cargo_target_dir" \
     --target "$KODOSI_RUST_TARGET" \
     --profile "$profile" \
     ${viewer[@]+"${viewer[@]}"})

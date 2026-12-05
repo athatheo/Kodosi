@@ -103,7 +103,7 @@ def main() -> int:
         if not check:
             print(f"{catalog.relative_to(CLIENTS.parent)}: {len(texts)} files of texts")
     for catalog in behind:
-        print(f"{catalog.relative_to(CLIENTS.parent)} misses texts of the last build: run just apple-strings-sync.", file=sys.stderr)
+        print(f"{catalog.relative_to(CLIENTS.parent)} misses texts of the last build: run python3 clients/apple/scripts/sync-string-catalogs.py.", file=sys.stderr)
     return 1 if behind else 0
 
 

@@ -10,11 +10,10 @@ import argparse
 import filecmp
 import hashlib
 import os
-import shutil
 import urllib.request
 from pathlib import Path
 
-from worktree import file_lock, shared_root
+from worktree import clone_or_copy, file_lock, shared_root
 
 ROOT = Path(__file__).resolve().parents[1]
 PIN = ROOT / "TalkModels.lock"
@@ -92,7 +91,7 @@ def install(folder: Path, output: Path) -> None:
     for source in [*(folder / name for name, _, _ in FILES), PIN]:
         copy = output / source.name
         if not copy.is_file() or not filecmp.cmp(source, copy):
-            shutil.copy2(source, copy)
+            clone_or_copy(source, copy)
 
 
 def main() -> None:

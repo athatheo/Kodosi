@@ -16,7 +16,9 @@ on:
       - rust-toolchain.toml
       - .cargo/config.toml
       - deny.toml
-      - justfile
+      - scripts/rust-tools.env
+      - scripts/check-ghostty.sh
+      - scripts/check-rust-deps.sh
       - scripts/worktree.py
       - VERSION
       - clients/apple/Sources/KodosiKit/kodosi_runtime.h
@@ -53,12 +55,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: just
-          fallback: none
       - id: versions
-        run: echo "tools=cargo-deny@$(just --evaluate cargo_deny_version),cargo-machete@$(just --evaluate cargo_machete_version)" >> "$GITHUB_OUTPUT"
+        run: |
+          source scripts/rust-tools.env
+          echo "tools=cargo-deny@${CARGO_DENY_VERSION},cargo-machete@${CARGO_MACHETE_VERSION}" >> "$GITHUB_OUTPUT"
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: ${{ steps.versions.outputs.tools }}
@@ -68,5 +68,12 @@ jobs:
         with:
           workspaces: runtime
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just ghostty-check rust-dependency-check rust-check
-      - run: just rust-viewer-test
+      - run: |
+          scripts/check-ghostty.sh
+          scripts/check-rust-deps.sh
+          cargo fmt --manifest-path runtime/Cargo.toml --all -- --check
+          cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins -- -D warnings
+          cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests --no-fail-fast
+      - run: |
+          cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings
+          cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests --no-fail-fast

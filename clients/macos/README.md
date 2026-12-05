@@ -10,18 +10,16 @@ downloads the pinned SwiftLint, SwiftFormat, and XcodeGen versions (defined in
 [Tools.env](../apple/Tools.env)) into `clients/apple/.tools/`.
 
 ```sh
-just mac-build
+clients/macos/scripts/build.sh
 ```
 
 Then open and run the `KodosiDesktop` scheme in Xcode. Debug builds connect to a
 [local backend](../../docs/DEVELOPMENT.md#local-backend--isolated-validation) at `127.0.0.1:5180` and authenticate
 against the disposable Keycloak from `sign-in/keycloak.sh` at `localhost:8284` (override via
-`KODOSI__AUTH__ISSUER`). Run `just release-build` inside `clients/macos/` to build against the
+`KODOSI__AUTH__ISSUER`). Run `clients/macos/scripts/build.sh release` to build against the
 production service.
 
-From the repo root, `just mac-check` lints and tests the app, and `just mac-release-build` builds
-the Release app as a release does. Inside `clients/macos/`, `just lint`, `just test`, and
-`just format` run individual steps.
+Run `clients/macos/scripts/lint.sh` for Swift formatting, SwiftLint, and icons, `swift test --package-path clients/apple` and `swift test --package-path clients/macos/Listen` for package tests, and `clients/macos/scripts/build.sh --check-strings` to verify the app build and string catalogs.
 
 ## CLI integration
 
@@ -36,9 +34,9 @@ ln -s /absolute/path/Kodosi.app/Contents/MacOS/Kodosi ~/.local/bin/kodosi
 ## Releases
 
 Release builds auto-update via [Sparkle](https://sparkle-project.org), configured with the feed
-URL and public key in `Config/Release.xcconfig`. Inside `clients/macos/`, `just release-package`
-builds the notarized DMG, `just cask-gen` updates the Homebrew cask, and
-`scripts/release/generate-appcast.sh` generates the signed Sparkle appcast.
+URL and public key in `Config/Release.xcconfig`. Run `clients/macos/scripts/release/package.sh`
+to build the notarized DMG, `clients/macos/scripts/release/generate-cask.sh` to update the Homebrew cask, and
+`clients/macos/scripts/release/generate-appcast.sh` to generate the signed Sparkle appcast.
 
 `scripts/release/make-dmg.py` draws the DMG's window from Kodosi's colors and arrow icon, gives
 the disk the app's icon, and writes the window's layout without Finder, so packaging opens no

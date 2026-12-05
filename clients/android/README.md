@@ -10,7 +10,7 @@ See [PRODUCT.md](PRODUCT.md) for product behavior and [DESIGN.md](DESIGN.md) for
 Requires JDK 21, the Android SDK at `~/Library/Android/sdk` (override with `ANDROID_HOME`) with
 `platform-tools` plus the exact `compileSdk`, `buildTools`, `ndk`, and `cmake` versions pinned in
 [libs.versions.toml](gradle/libs.versions.toml), and the pinned Rust toolchain with the Android
-target and `cargo-ndk` (`just android-tools-install`). On Linux, default paths are
+target and `cargo-ndk` (`scripts/install-rust-tools.sh --android`). On Linux, default paths are
 `.tools/android/sdk/` and `.tools/java/` (overridable via `ANDROID_HOME` and `JAVA_HOME`).
 
 Setup on macOS from the repository root:
@@ -21,16 +21,16 @@ brew install --cask android-commandlinetools
 pin() { sed -n "s/^$1 = \"\(.*\)\"\$/\1/p" clients/android/gradle/libs.versions.toml; }
 android --sdk="$HOME/Library/Android/sdk" sdk install platform-tools \
   "platforms/android-$(pin compileSdk)" "build-tools/$(pin buildTools)" "ndk/$(pin ndk)" "cmake/$(pin cmake)"
-just android-tools-install
+scripts/install-rust-tools.sh --android
 ```
 
 To use an emulator, also install `emulator` and an ARM64 system image.
 
 ## Building and running
 
-`just android-build` compiles the Rust runtime with `cargo-ndk` and builds the Debug APK. Gradle
+`clients/android/scripts/build.sh` compiles the Rust runtime with `cargo-ndk` and builds the Debug APK. Gradle
 stores its cache and daemons in `.tools/gradle/` inside the main checkout so worktrees share them.
-`just android-run` installs and launches the app on the connected device or emulator via `adb`.
+`clients/android/scripts/build.sh run` installs and launches the app on the connected device or emulator via `adb`.
 
 The app's icons come from [`clients/icons/svg`](../icons/README.md). After an icon changes there, or
 when the app needs another one, run `python3 clients/android/scripts/generate-icons.py` and commit
@@ -46,12 +46,10 @@ Run checks from the repository root:
 
 | Command | Purpose |
 | --- | --- |
-| `just android-check` | Build, format/check Kotlin, run JVM tests and icon check (`lintDebug` in CI or with `KODOSI_ANDROID_LINT=1`) |
-| `just android-format` | Format Kotlin and Gradle Kotlin scripts |
-| `just android-test` | Run JVM unit tests |
-| `just android-device-test` | Run terminal, MediaCodec, and Keystore tests on an attached ARM64 device |
-| `just android-release-build` | Build an optimized release APK |
-| `just android-bundle-build` | Build an optimized Android App Bundle (AAB) |
+| `clients/android/scripts/lint.sh` | Check icons and format Kotlin (`ktlintCheck` in CI) |
+| `clients/android/scripts/test.sh` | Run JVM unit tests and compile debug Kotlin (no Rust build) |
+| `clients/android/scripts/build.sh` | Build Debug APK (`release`, `bundle`, `run`, `device-test`) |
+| `clients/android/scripts/build-runtime.sh` | Build Android Rust runtime (`dev`, `dist`, `--lint`) |
 
 Outputs:
 

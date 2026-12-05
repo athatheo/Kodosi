@@ -19,7 +19,7 @@ Native app for people and coding agents sharing terminals, canvas, and projects.
 - Terminology: `session` = Kodosi session, `terminal` = its screen/process, `conversation` = provider session, `device session` = device sign-in.
 - Keep code self-explanatory (comment only platform bugs or security invariants). Delete unused code, settings, strings, assets, scripts, and tests.
 - Keep tests only for security, encryption, consent, auth/sharing boundaries, protocol/FFI contracts, provider-data safety, or data loss. No smoke drivers, constant/default/mock tests, or slow timing tests.
-- Keep dependencies project-local. Validate changes in the running app on the target platform, then run `just check` once before PR (it auto-formats locally and runs checks for touched subsystems in parallel).
-- Translate new user-facing strings into all 8 languages before merge ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#texts-and-languages)); run `just translations-check` when ready.
+- Keep dependencies project-local. Validate changes in the running app on the target platform, and run the native lint/test/build commands for the areas you touched ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#commands)).
+- Translate new user-facing strings into all 8 languages before merge ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#texts-and-languages)); run `python3 scripts/check-translations.py` when ready.
 - Stop simulators/emulators/containers you start; remove worktrees after merge.
 - State each doc fact once without walkthroughs or changelogs: user docs + `docs/<lang>/` (`README.md`, `docs/GETTING_STARTED.md`, `docs/SECURITY.md`), design (`PRODUCT.md`, client `PRODUCT.md`/`DESIGN.md`, `docs/ARCHITECTURE.md`, `docs/CRYPTOGRAPHY.md`), dev (`docs/DEVELOPMENT.md`, `docs/SELF-HOSTING.md`, subproject `README.md`).

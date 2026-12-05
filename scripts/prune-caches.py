@@ -81,13 +81,12 @@ def pinned_apple_downloads(root: Path) -> set[str]:
 
 def pinned_cargo_tools(root: Path) -> set[str]:
     tools = set()
-    for justfile in (root / "justfile", root / "clients/android/justfile"):
-        if justfile.is_file():
-            for line in justfile.read_text(encoding="utf-8").splitlines():
-                if pin := re.fullmatch(r'(cargo_\w+)_version := "(.+)"', line):
-                    tools.add(f"{pin[1].replace('_', '-')}-{pin[2]}")
-                elif line.startswith("cargo_tools_bin := "):
-                    tools.add("bin")
+    env = root / "scripts/rust-tools.env"
+    if env.is_file():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            key, sep, value = line.partition("=")
+            if sep and key.endswith("_VERSION"):
+                tools.add(f"{key.removesuffix('_VERSION').lower().replace('_', '-')}-{value.strip()}")
     return tools
 
 

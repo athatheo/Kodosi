@@ -34,16 +34,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: just
-          fallback: none
       - id: versions
-        run: echo "tool=cargo-deny@$(just --evaluate cargo_deny_version)" >> "$GITHUB_OUTPUT"
+        run: |
+          source scripts/rust-tools.env
+          echo "tool=cargo-deny@${CARGO_DENY_VERSION}" >> "$GITHUB_OUTPUT"
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: ${{ steps.versions.outputs.tool }}
           fallback: none
-      - run: just rust-advisories-check
+      - run: |
+          cargo deny --manifest-path browser/engine/Cargo.toml --locked check --hide-inclusion-graph advisories
+          cargo deny --manifest-path runtime/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
+          cargo deny --manifest-path screen/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
       - if: ${{ !cancelled() }}
-        run: just bun-advisories-check
+        run: |
+          bun=$(python3 scripts/bun.py)
+          failed=0
+          (cd documents/views && "$bun" audit) || failed=1
+          (cd notes/views && "$bun" audit) || failed=1
+          (cd sign-in && "$bun" audit) || failed=1
+          exit "$failed"

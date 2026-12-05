@@ -40,7 +40,7 @@ jobs:
             libpipewire-0.3-dev libclang-dev
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: just,uv
+          tool: uv
           fallback: none
       - run: rustup toolchain install
       - id: qt-tools
@@ -60,8 +60,8 @@ jobs:
           path: .tools/agent-browser
           key: agent-browser-linux-${{ hashFiles('AgentBrowser.lock', 'rust-toolchain.toml', 'scripts/build-agent-browser.py', 'scripts/worktree.py') }}
       - wait: system-libraries
-      - run: just linux-check
-      - run: just scripts-test
+      - run: clients/qt/scripts/build/check-linux.sh
+      - run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
       - if: ${{ github.ref == 'refs/heads/main' && steps.qt-tools.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

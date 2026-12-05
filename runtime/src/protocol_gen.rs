@@ -440,7 +440,7 @@ mod tests {
     fn the_contract_file_is_what_the_rust_definitions_give() {
         assert!(
             fs::read_to_string(contract_file()).unwrap() == rendered().unwrap(),
-            "protocol/desktop-runtime.json is stale. Run just protocol-gen."
+            "protocol/desktop-runtime.json is stale. Run: cargo run --manifest-path runtime/Cargo.toml --locked --bin protocol-gen"
         );
     }
 

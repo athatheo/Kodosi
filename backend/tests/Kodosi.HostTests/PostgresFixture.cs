@@ -13,7 +13,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     private const string Migrated = "migrated";
     private readonly SemaphoreSlim createLock = new(1, 1);
     private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:19.0-alpine@sha256:8b0ff4cdf221f0c53d7fcda681d3b461be725c492cd881c5ec9c0ad25023f188")
-        .WithCommand("-c", "max_connections=300")
+        .WithCommand("-c", "max_connections=300", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off")
         .Build();
 
     public async ValueTask InitializeAsync()

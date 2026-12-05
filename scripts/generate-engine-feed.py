@@ -58,7 +58,7 @@ def feed(folder: Path) -> dict:
 def sign_update() -> Path:
     project = ROOT / "clients/macos/KodosiDesktop.xcodeproj"
     if not (project / "project.pbxproj").exists():
-        subprocess.run(["just", "--justfile", str(ROOT / "clients/macos/justfile"), "xcode-gen"], stdin=subprocess.DEVNULL, check=True)
+        subprocess.run([str(ROOT / "clients/macos/scripts/xcode-gen.sh")], stdin=subprocess.DEVNULL, check=True)
     packages = ROOT / "clients/macos/build/packages"
     subprocess.run(
         ["xcodebuild", "-resolvePackageDependencies", "-onlyUsePackageVersionsFromResolvedFile", "-project", str(project),

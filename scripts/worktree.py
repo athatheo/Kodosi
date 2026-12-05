@@ -14,8 +14,6 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import IO, Any
 
-TURN = "KODOSI_CHECK_TURN"
-
 
 def shared_root(root: Path) -> Path:
     resolved = root.resolve()
@@ -184,23 +182,12 @@ def _run_forwarded(command: list[str], env: dict[str, str] | None = None) -> int
             signal.signal(s, handler)
 
 
-def take_turn(command: list[str], lane: str = "turn") -> int:
-    if os.environ.get(TURN) == lane or os.environ.get("KODOSI_NO_TURN") == "1":
-        return _run_forwarded(command)
-    tools = shared_root(Path(__file__).resolve().parents[1]) / ".tools"
-    lock_name = "check.turn" if lane == "turn" else f"check.{lane}.turn"
-    holder = tools / f"{lock_name}.holder"
-    with file_lock(tools / lock_name, lambda: print(f"[*] Waiting for {lane} lane...", file=sys.stderr, flush=True)):
-        holder.write_text(f"{' '.join(command)} in {Path.cwd()} (pid {os.getpid()})\n", encoding="utf-8")
-        return _run_forwarded(command, env={**os.environ, TURN: lane})
-
-
 def clone_or_copy(source: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     tmp = destination.with_name(f".{destination.name}.tmp.{os.getpid()}")
     try:
         if sys.platform == "darwin" and subprocess.run(
-            ["/bin/cp", "-c", str(source), str(tmp)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
+            ["/bin/cp", "-cp", str(source), str(tmp)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
         ).returncode == 0:
             os.replace(tmp, destination)
             return
@@ -239,17 +226,11 @@ def main() -> None:
         print(shared_root(Path(__file__).resolve().parents[1]).as_posix())
     elif len(args) == 3 and args[0] == "own":
         own_stack(args[1], args[2])
-    elif len(args) >= 2 and args[0] == "turn":
-        lane = "turn"
-        rest = args[1:]
-        if len(rest) >= 3 and rest[0] == "--lane":
-            lane, rest = rest[1], rest[2:]
-        sys.exit(take_turn(rest, lane=lane))
     elif len(args) >= 3 and args[0] == "lock":
         with file_lock(Path(args[1])):
             sys.exit(_run_forwarded(args[2:]))
     else:
-        raise SystemExit("usage: worktree.py root | own <stack> <claim|release> | turn [--lane <name>] <cmd>... | lock <file> <cmd>...")
+        raise SystemExit("usage: worktree.py root | own <stack> <claim|release> | lock <file> <cmd>...")
 
 
 if __name__ == "__main__":

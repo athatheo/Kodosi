@@ -87,13 +87,22 @@ def prepare(recipe: str, computer: str, folder: str) -> tuple[str, list[bytes]]:
     return full.decode(), copied
 
 
+REMOTE_COMMANDS = {
+    "linux-check": "clients/qt/scripts/build/check-linux.sh",
+    "windows-check": "clients/qt/scripts/build/check-windows.sh",
+}
+
+
 def main() -> None:
     recipe = sys.argv[1]
+    remote_script = REMOTE_COMMANDS.get(recipe)
+    if remote_script is None:
+        raise SystemExit(f"usage: {sys.argv[0]} <linux-check|windows-check>")
     computer, folder = place(recipe)
     if not shutil.which("rsync"):
         raise SystemExit(
             f"{recipe} copies the working tree to {computer} with rsync, which this computer lacks. "
-            f"Install rsync, or run just {recipe} on {computer}."
+            f"Install rsync, or run {remote_script} on {computer}."
         )
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT, check=True, capture_output=True
@@ -120,7 +129,7 @@ def main() -> None:
         if links:
             copy(computer, folder, links, "--links", "--rsync-path=MSYS=winsymlinks:sys rsync")
         there(computer, f"head -c {len(copied)} > {remote}/{COPIED}", given=copied)
-        command = f"cd {remote} && exec bash -lc {shlex.quote('just ' + recipe)}"
+        command = f"cd {remote} && exec bash -lc {shlex.quote(remote_script)}"
         check = subprocess.run([*SSH, computer, command], check=False)
     sys.exit(check.returncode)
 
