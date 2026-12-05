@@ -9,7 +9,7 @@ use std::{
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use tokio::{
-    io::{AsyncRead, AsyncWrite},
+    io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _},
     sync::{mpsc, oneshot, watch},
     task::JoinSet,
 };
@@ -25,7 +25,7 @@ use super::{
 /// The app-server records its first client as its primary user agent, so Codex connects first.
 const AFTER_CODEX: Duration = Duration::from_millis(600);
 const START: Duration = Duration::from_secs(15);
-const START_STEP: Duration = Duration::from_millis(50);
+const START_STEP: Duration = Duration::from_millis(10);
 const END: Duration = Duration::from_secs(2);
 const ASK_AGAIN: Duration = Duration::from_secs(20);
 const MOST_WAITING: usize = 64;
@@ -129,15 +129,22 @@ async fn session(
         }
     };
     let mut relays = JoinSet::new();
-    relays.spawn(relay(first, socket.to_owned()));
+    let (codex_ready, ready) = oneshot::channel();
+    relays.spawn(relay(first, socket.to_owned(), Some(codex_ready)));
     let left = CancellationToken::new();
-    let mut ours = tokio::spawn(follow(socket.to_owned(), room, left.clone(), pictures));
+    let mut ours = tokio::spawn(follow(
+        socket.to_owned(),
+        room,
+        left.clone(),
+        pictures,
+        ready,
+    ));
     let mut listens = true;
     while !relays.is_empty() {
         tokio::select! {
             accepted = listener.accept(), if listens => match accepted {
                 Ok(stream) => {
-                    relays.spawn(relay(stream, socket.to_owned()));
+                    relays.spawn(relay(stream, socket.to_owned(), None));
                 }
                 Err(_) => listens = false,
             },
@@ -150,11 +157,63 @@ async fn session(
     server.stop().await;
 }
 
-async fn relay(mut codex: kodosi_os::ipc::Stream, socket: PathBuf) {
+async fn relay(
+    mut codex: kodosi_os::ipc::Stream,
+    socket: PathBuf,
+    ready: Option<oneshot::Sender<()>>,
+) {
     let Ok(mut server) = kodosi_os::ipc::connect_file(&socket).await else {
         return;
     };
-    drop(tokio::io::copy_bidirectional(&mut codex, &mut server).await);
+    let Some(ready) = ready else {
+        drop(tokio::io::copy_bidirectional(&mut codex, &mut server).await);
+        return;
+    };
+    let (mut codex_read, mut codex_write) = tokio::io::split(codex);
+    let (mut server_read, mut server_write) = tokio::io::split(server);
+    let mut ready = Some(ready);
+    let to_server = tokio::io::copy(&mut codex_read, &mut server_write);
+    let to_codex = async {
+        let mut buf = [0_u8; 4096];
+        let mut upgrade_done = false;
+        let mut matched = 0_usize;
+        while let Some(signal) = ready.take() {
+            match server_read.read(&mut buf).await {
+                Ok(0) | Err(_) => return,
+                Ok(count) => {
+                    let chunk = &buf[..count];
+                    let mut answered = upgrade_done;
+                    if !upgrade_done {
+                        for (index, &byte) in chunk.iter().enumerate() {
+                            matched = match (matched, byte) {
+                                (0 | 2, b'\r') => matched + 1,
+                                (1 | 3, b'\n') => matched + 1,
+                                (_, b'\r') => 1,
+                                _ => 0,
+                            };
+                            if matched == 4 {
+                                upgrade_done = true;
+                                if index + 1 < count {
+                                    answered = true;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    if answered {
+                        let _ = signal.send(());
+                    } else {
+                        ready = Some(signal);
+                    }
+                    if codex_write.write_all(chunk).await.is_err() {
+                        return;
+                    }
+                }
+            }
+        }
+        drop(tokio::io::copy(&mut server_read, &mut codex_write).await);
+    };
+    let (_, ()) = tokio::join!(to_server, to_codex);
 }
 
 struct Server {
@@ -277,8 +336,13 @@ async fn follow(
     room: mpsc::Sender<Job>,
     left: CancellationToken,
     pictures: Option<PathBuf>,
+    ready: oneshot::Receiver<()>,
 ) {
-    tokio::time::sleep(AFTER_CODEX).await;
+    tokio::select! {
+        () = left.cancelled() => return,
+        _ = ready => {}
+        () = tokio::time::sleep(AFTER_CODEX) => {}
+    }
     let Ok(stream) = kodosi_os::ipc::connect_file(&socket).await else {
         return;
     };

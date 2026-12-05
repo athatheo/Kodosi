@@ -629,6 +629,7 @@ struct RemoteActor {
     grid: Option<(TerminalSize, CellPixels)>,
     last_resize: Option<u64>,
     future_checkpoint: Option<CheckpointCut>,
+    initial_checkpoint: Option<CheckpointCut>,
     resyncing: bool,
     shared_link: Arc<AtomicU8>,
     hidden: watch::Receiver<bool>,
@@ -681,6 +682,7 @@ impl RemoteActor {
             grid: None,
             last_resize: None,
             future_checkpoint: None,
+            initial_checkpoint: None,
             resyncing: false,
             shared_link: Arc::new(AtomicU8::new(Link::Open as u8)),
             hidden,
@@ -712,6 +714,7 @@ impl RemoteActor {
         }
         self.recent.clear();
         self.future_checkpoint = None;
+        self.initial_checkpoint = None;
         self.last_resize = None;
         self.resyncing = true;
     }
@@ -734,7 +737,7 @@ impl RemoteActor {
         {
             drop(reply.send(Err(refuse())));
         }
-        for waiting in self.pending.drain(..) {
+        for waiting in std::mem::take(&mut self.pending) {
             waiting.reply.reject(refuse());
         }
         if let Some(sending) = self.sending.take() {
@@ -908,6 +911,17 @@ impl RemoteActor {
             reply.reject(Error::Stale);
             return Ok(());
         }
+        if matches!(reply, CaptureReply::Subscribe(_))
+            && self.subscribers.is_empty()
+            && let Some(kept) = self.initial_checkpoint.take()
+        {
+            if self.can_replay(kept.next_sequence) {
+                if let CaptureReply::Subscribe(reply) = reply {
+                    self.subscribe_from(reply, &kept.checkpoint, kept.next_sequence);
+                }
+                return Ok(());
+            }
+        }
         self.pending.push(PendingCapture {
             reply,
             minimum_cut: self.next_sequence.unwrap_or(0),
@@ -925,8 +939,56 @@ impl RemoteActor {
                 at_sequence: cut,
             });
             self.last_resize = Some(cut);
+            if self
+                .initial_checkpoint
+                .as_ref()
+                .is_some_and(|kept| kept.next_sequence <= cut)
+            {
+                self.initial_checkpoint = None;
+            }
         }
         self.grid = Some((size, cell));
+    }
+
+    fn can_replay(&self, cut: u64) -> bool {
+        let Some(current) = self.next_sequence else {
+            return false;
+        };
+        cut <= current
+            && (cut == current
+                || (self.recent.reaches(cut)
+                    && self.last_resize.is_none_or(|sequence| sequence < cut)))
+    }
+
+    fn subscribe_from(
+        &mut self,
+        reply: oneshot::Sender<Result<Subscription>>,
+        checkpoint: &Checkpoint,
+        cut: u64,
+    ) {
+        let result =
+            self.subscribers
+                .subscribe(self.connection.session.incarnation_id, checkpoint.clone(), cut);
+        match result {
+            Ok(subscription) => {
+                let id = subscription.connection_id;
+                let frames = self.recent.since(cut);
+                if !self.subscribers.replay(id, &frames) {
+                    self.subscribers.remove(id);
+                    drop(reply.send(Err(Error::Busy)));
+                    return;
+                }
+                let lifetime = self.subscribers.authorization(id);
+                if reply.send(Ok(subscription)).is_err() {
+                    self.subscribers.remove(id);
+                } else if let Ok(lifetime) = lifetime {
+                    self.leaving.push(lifetime.cancelled_owned());
+                }
+            }
+            Err(error) => {
+                drop(reply.send(Err(error)));
+            }
+        }
     }
 
     fn fulfill(&mut self, checkpoint: &Checkpoint, cut: u64) {
@@ -934,12 +996,9 @@ impl RemoteActor {
         if cut == current {
             self.subscribers.refresh(checkpoint, cut);
         }
-        let replayable = cut <= current
-            && (cut == current
-                || (self.recent.reaches(cut)
-                    && self.last_resize.is_none_or(|sequence| sequence < cut)));
+        let replayable = self.can_replay(cut);
         let mut pending = Vec::new();
-        for waiting in self.pending.drain(..) {
+        for waiting in std::mem::take(&mut self.pending) {
             if waiting.reply.is_closed() {
                 continue;
             }
@@ -966,35 +1025,23 @@ impl RemoteActor {
                         });
                         continue;
                     }
-                    let result = self.subscribers.subscribe(
-                        self.connection.session.incarnation_id,
-                        checkpoint.clone(),
-                        cut,
-                    );
-                    match result {
-                        Ok(subscription) => {
-                            let id = subscription.connection_id;
-                            let frames = self.recent.since(cut);
-                            if !self.subscribers.replay(id, &frames) {
-                                self.subscribers.remove(id);
-                                drop(reply.send(Err(Error::Busy)));
-                                continue;
-                            }
-                            let lifetime = self.subscribers.authorization(id);
-                            if reply.send(Ok(subscription)).is_err() {
-                                self.subscribers.remove(id);
-                            } else if let Ok(lifetime) = lifetime {
-                                self.leaving.push(lifetime.cancelled_owned());
-                            }
-                        }
-                        Err(error) => {
-                            drop(reply.send(Err(error)));
-                        }
-                    }
+                    self.subscribe_from(reply, checkpoint, cut);
                 }
             }
         }
         self.pending = pending;
+        if self.subscribers.is_empty()
+            && replayable
+            && self
+                .initial_checkpoint
+                .as_ref()
+                .is_none_or(|kept| kept.next_sequence <= cut)
+        {
+            self.initial_checkpoint = Some(CheckpointCut {
+                checkpoint: checkpoint.clone(),
+                next_sequence: cut,
+            });
+        }
     }
 
     fn update(&mut self, update: RemoteUpdate) -> Result<()> {
@@ -1013,6 +1060,13 @@ impl RemoteActor {
                 })?;
                 let frame = DataFrame { sequence, bytes };
                 self.recent.push(frame.clone());
+                if self
+                    .initial_checkpoint
+                    .as_ref()
+                    .is_some_and(|kept| !self.recent.reaches(kept.next_sequence))
+                {
+                    self.initial_checkpoint = None;
+                }
                 self.subscribers.data(&frame);
                 self.next_sequence = Some(next);
                 if self
@@ -1522,7 +1576,7 @@ impl RemoteActor {
         }
         let now = tokio::time::Instant::now();
         let mut pending = Vec::new();
-        for waiting in self.pending.drain(..) {
+        for waiting in std::mem::take(&mut self.pending) {
             if waiting.reply.is_closed() {
                 continue;
             }

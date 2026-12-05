@@ -2276,6 +2276,9 @@ impl LocalActor {
         let mut upkeep = tokio::time::Instant::now() + BUSY_UPKEEP;
         let mut host_open = true;
         let mut canvas_open = true;
+        let mut chat_open = true;
+        let mut look_open = true;
+        let mut screen_open = true;
         let reason = loop {
             if self.cancellation.is_cancelled() {
                 break text!("The session stopped.");
@@ -2297,6 +2300,9 @@ impl LocalActor {
                 },
                 Some(saved) = self.saving.join_next(), if !self.saving.is_empty() => { if let Ok(saved) = saved { self.paste_saved(saved).await; } false }
                 changed = self.canvas_state.changed(), if canvas_open => { if changed.is_ok() { self.canvas_due = true; } else { canvas_open = false; } false }
+                changed = self.chat_linked.changed(), if chat_open => { if changed.is_ok() { self.publish_chat(); } else { chat_open = false; } false }
+                changed = self.host_look.changed(), if look_open => { if changed.is_ok() { self.follow_look().await; } else { look_open = false; } false }
+                changed = self.screen_available.changed(), if screen_open => { if changed.is_ok() { self.metadata_dirty = true; } else { screen_open = false; } false }
                 transfer = self.reader.transfer(&mut buffer, input.as_deref()) => match transfer {
                     Ok(Transfer::Read(0)) => break text!("The session ended."),
                     Ok(Transfer::Read(count)) => {

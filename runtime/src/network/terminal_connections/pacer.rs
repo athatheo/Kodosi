@@ -5,7 +5,7 @@ use tokio::time::Instant;
 use crate::network::{Result, invalid};
 use crate::terminal::{TERMINAL_REMOTE_IMAGE_DATA_MAX_BYTES, TERMINAL_REMOTE_IMAGE_DATA_MIN_BYTES};
 
-const INITIAL_WINDOW: u64 = 16 * 1024;
+const INITIAL_WINDOW: u64 = 64 * 1024;
 const MINIMUM_WINDOW: u64 = 4 * 1024;
 const MAXIMUM_WINDOW: u64 = 8 * 1024 * 1024;
 const TRANSIT_SECONDS: f64 = 0.5;
@@ -100,9 +100,10 @@ impl Pacer {
         if self.in_transit() == 0
             && let Some((started, from)) = self.busy.take()
         {
+            let burst = received - from;
             let elapsed = now.saturating_duration_since(started).as_secs_f64();
-            if elapsed > 0.0 {
-                self.rate = self.rate.max((received - from) as f64 / elapsed);
+            if elapsed > 0.0 && (self.rate > 0.0 || burst >= INITIAL_WINDOW) {
+                self.rate = self.rate.max(burst as f64 / elapsed);
             }
         }
         match self.sample {
@@ -168,6 +169,15 @@ mod tests {
         slow.acknowledge(1024, at(start, 1000)).unwrap();
         slow.acknowledge(2048, at(start, 2000)).unwrap();
         assert_eq!(slow.window(), MINIMUM_WINDOW);
+    }
+
+    #[test]
+    fn a_small_first_snapshot_does_not_shrink_the_initial_window() {
+        let start = Instant::now();
+        let mut pacer = Pacer::default();
+        pacer.sent(2 * 1024, start);
+        pacer.acknowledge(2 * 1024, at(start, 100)).unwrap();
+        assert_eq!(pacer.window(), INITIAL_WINDOW);
     }
 
     #[test]
