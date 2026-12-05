@@ -51,6 +51,7 @@ struct ChatDock<ModelKey: View>: View {
         let away = chat.chat != nil && chat.state == .away
         let tasks = chat.tasks.contains { $0.state != .done } ? chat.tasks : []
         let helpers = chat.items.workingHelpers
+        let waiting = chat.queued.filter { !$0.starting }
         VStack(alignment: .leading, spacing: 8) {
             if !tasks.isEmpty {
                 ChatTasks(tasks: tasks).transition(AnyTransition.rise)
@@ -58,7 +59,7 @@ struct ChatDock<ModelKey: View>: View {
             if !helpers.isEmpty {
                 ChatHelpers(helpers: helpers, agent: agent).transition(AnyTransition.rise)
             }
-            ForEach(chat.queued) { queued in
+            ForEach(waiting) { queued in
                 ChatQueuedRow(chat: chat, queued: queued, agent: agent, showTerminal: showTerminal).transition(AnyTransition.rise)
             }
             if let ask {
@@ -103,7 +104,7 @@ struct ChatDock<ModelKey: View>: View {
         .chatColumn()
         .animation(theme.motion.spring, value: tasks.isEmpty)
         .animation(theme.motion.spring, value: helpers.map(\.id))
-        .animation(theme.motion.spring, value: chat.queued.map(\.id))
+        .animation(theme.motion.spring, value: waiting.map(\.id))
         .animation(theme.motion.spring, value: ask?.id)
         .animation(theme.motion.fade, value: chat.state)
         .animation(theme.motion.fade, value: chat.failure)
@@ -233,8 +234,8 @@ struct ChatDock<ModelKey: View>: View {
     }
 
     private func startTalking() {
-        focused.wrappedValue = false
         guard !meetingUsesMicrophone else { return }
+        focused.wrappedValue = false
         talk.begin(in: chat, names: [agent.label] + names)
     }
 

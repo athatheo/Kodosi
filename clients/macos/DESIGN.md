@@ -224,6 +224,8 @@ stop.
   and a note under a terminal.
 - A segmented control and a section's tabs move only their thumb. What the choice changes, such as
   the layout of the stage, shows at once.
+- A chat keeps earlier turns in place. Sending from earlier in the thread goes straight to the
+  new turn when it starts; a message waiting for a busy agent stays beside the composer.
 - A page on the canvas keeps its placeholder until it is drawn, and the two change in one fade. A
   picture or a document that the canvas read before shows in the first frame.
 - The sidebar and the rail show whole: their parts never fade in one after another.

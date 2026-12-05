@@ -26,7 +26,7 @@ struct ChatRow: Identifiable, Equatable {
     let kind: Kind
     let at: UInt64
 
-    static func rows(_ items: [ChatItem], live: Bool) -> [ChatRow] {
+    static func rows(_ items: [ChatItem], live: Bool, starting: ChatQueued? = nil) -> [ChatRow] {
         var rows: [ChatRow] = []
         var turn: [ChatItem] = []
         func fold(ended: Bool, close: ChatItem? = nil, end: End = End()) {
@@ -83,6 +83,9 @@ struct ChatRow: Identifiable, Equatable {
             }
         }
         fold(ended: !live)
+        if let starting {
+            rows.append(ChatRow(id: starting.id, kind: .person(starting.said, by: starting.by), at: 0))
+        }
         return rows
     }
 

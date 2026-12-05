@@ -888,6 +888,57 @@ fn message(id: &str, text: &str) -> ChatRequest {
     }
 }
 
+#[test]
+fn claude_keeps_the_starting_prompt_identifiable_until_it_reads_or_returns_it() {
+    let mut play = Play::default();
+    play.take(&json!({"k": "hello", "agent": "claude"}));
+    let first = play
+        .chat
+        .queue("first".to_owned(), Some(sam()), vec![])
+        .unwrap();
+    let second = play.chat.queue("second".to_owned(), None, vec![]).unwrap();
+    let commands = play.agent.commands(&mut play.chat);
+    assert_eq!(commands.len(), 2);
+    assert!(play.chat.queued()[0].starting);
+    assert!(!play.chat.queued()[1].starting);
+    assert!(play.chat.items().is_empty());
+
+    play.take(&json!({"k":"turn"}));
+    assert!(play.chat.queued()[0].starting);
+    play.take(
+        &json!({"k":"row", "door":"prompt", "origin":{"kind":"plugin","asUser":true},
+        "uuid":"one", "content":[{"type":"text","text":"rewritten first"}]}),
+    );
+    assert_eq!(play.chat.items()[0].id, first);
+    assert!(matches!(&play.chat.items()[0].body,
+        ChatBody::Person { text, by, .. } if text == "rewritten first" && *by == Some(sam())));
+    assert_eq!(play.chat.queued()[0].id, second);
+    assert!(!play.chat.queued()[0].starting);
+
+    play.take(&json!({"k":"did", "n":commands[1]["n"], "drop":"the prompt was removed from the queue before it ran"}));
+    assert_eq!(play.chat.queued()[0].given, None);
+    assert_eq!(play.chat.items().len(), 1);
+}
+
+#[test]
+fn retrying_a_returned_start_does_not_pass_a_prompt_that_claude_still_has() {
+    let mut play = Play::default();
+    play.take(&json!({"k":"hello","agent":"claude"}));
+    for words in ["first", "second"] {
+        play.chat.queue(words.to_owned(), None, vec![]);
+    }
+    let given = play.agent.commands(&mut play.chat);
+    play.take(&json!({"k":"did", "n":given[0]["n"], "drop":"the prompt was removed from the queue before it ran"}));
+    assert!(!play.chat.queued()[0].starting);
+    assert_eq!(play.chat.queued()[0].given, None);
+
+    play.agent.retry();
+    let retried = play.agent.commands(&mut play.chat);
+    assert_eq!(retried[0]["text"], "first");
+    assert!(!play.chat.queued().iter().any(|entry| entry.starting));
+    assert!(play.chat.items().is_empty());
+}
+
 async fn answered_and_waiting(
     viewer: &mut crate::canvas::PipeEnds,
     answers: usize,

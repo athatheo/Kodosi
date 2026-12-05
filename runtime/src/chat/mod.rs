@@ -493,6 +493,8 @@ pub struct ChatQueued {
     pub terminal: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub given: Option<ChatGiven>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub starting: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

@@ -17,7 +17,7 @@ public struct SessionChatView<ModelKey: View>: View {
     let showTerminal: () -> Void
     let modelKey: (_ model: String, _ effort: String?, _ open: Binding<Bool>) -> ModelKey
     @FocusState private var focused: Bool
-    @State private var sent = 0
+    @State private var wantsNextTurn = false
     @State private var opened: ChatPictureOpening?
     @State private var refocus = false
 
@@ -44,11 +44,13 @@ public struct SessionChatView<ModelKey: View>: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            ChatThread(chat: chat, agent: chat.facts.agent.flatMap(AgentKind.init(rawValue:)) ?? agent, me: me, sent: sent)
+            ChatThread(chat: chat, agent: chat.facts.agent.flatMap(AgentKind.init(rawValue:)) ?? agent, me: me, wantsNextTurn: $wantsNextTurn)
             ChatDock(chat: chat, agent: agent, names: names, focused: $focused, modelKey: modelKey, goOn: goOn,
                      showTerminal: showTerminal)
             {
-                sent += 1
+                if !chat.working, chat.queued.isEmpty {
+                    wantsNextTurn = true
+                }
             }
             .layoutPriority(1)
         }

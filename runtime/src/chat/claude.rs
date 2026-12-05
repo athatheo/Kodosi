@@ -508,11 +508,11 @@ impl Claude {
                 self.handed.remove(same.unwrap_or_default())
             })
             .flatten();
-        let by = handed.and_then(|handed| {
-            chat.unqueue(&handed.queued);
-            handed.by
-        });
-        chat.push(at, pictured(words, by, pictures));
+        if let Some(handed) = handed {
+            chat.read_queued(handed.queued, at, pictured(words, handed.by, pictures));
+        } else {
+            chat.push(at, pictured(words, None, pictures));
+        }
     }
 
     fn write(&mut self, chat: &mut Chat, event: &Value, at: u64) {
@@ -1026,9 +1026,8 @@ impl Claude {
     }
 
     fn ran_command(&mut self, chat: &mut Chat, handed: Handed, at: u64) {
-        chat.unqueue(&handed.queued);
         self.end_writing(chat, None);
-        chat.push(at, person(&handed.text, handed.by));
+        chat.read_queued(handed.queued, at, person(&handed.text, handed.by));
         self.ran = Some(handed.text);
     }
 

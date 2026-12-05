@@ -1798,6 +1798,9 @@
                           }
                         ]
                       },
+                      "starting": {
+                        "type": "boolean"
+                      },
                       "terminal": {
                         "type": "boolean"
                       },
@@ -3408,6 +3411,9 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "starting": {
+                                  "type": "boolean"
                                 },
                                 "terminal": {
                                   "type": "boolean"

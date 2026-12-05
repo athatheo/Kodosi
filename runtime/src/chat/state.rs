@@ -75,8 +75,18 @@ impl Chat {
 
     pub(super) fn push(&mut self, at: u64, body: ChatBody) -> String {
         let id = self.name('i');
+        self.push_named(id.clone(), at, body);
+        id
+    }
+
+    pub(super) fn read_queued(&mut self, id: String, at: u64, body: ChatBody) {
+        self.unqueue(&id);
+        self.push_named(id, at, body);
+    }
+
+    fn push_named(&mut self, id: String, at: u64, body: ChatBody) {
         let item = ChatItem {
-            id: id.clone(),
+            id,
             at,
             body: self.sized(body),
         };
@@ -87,7 +97,6 @@ impl Chat {
             self.forget(&oldest.id);
             self.changes.push(ChatChange::Remove { id: oldest.id });
         }
-        id
     }
 
     fn forget(&mut self, id: &str) {
@@ -279,6 +288,7 @@ impl Chat {
             refused: None,
             terminal: false,
             given: None,
+            starting: false,
         });
         self.tell_queued();
         Some(id)
@@ -332,11 +342,21 @@ impl Chat {
     }
 
     pub(super) fn give(&mut self, id: &str, given: ChatGiven) {
-        self.change_queued(id, |queued| queued.given = Some(given));
+        let starts = self.state == ChatState::Idle
+            && given == ChatGiven::Turn
+            && self.queued.first().is_some_and(|first| first.id == id)
+            && self.queued.iter().skip(1).all(|next| next.given.is_none());
+        self.change_queued(id, |queued| {
+            queued.given = Some(given);
+            queued.starting = starts && !queued.terminal && queued.refused.is_none();
+        });
     }
 
     pub(super) fn take_back(&mut self, id: &str) {
-        self.change_queued(id, |queued| queued.given = None);
+        self.change_queued(id, |queued| {
+            queued.given = None;
+            queued.starting = false;
+        });
     }
 
     fn change_queued(&mut self, id: &str, change: impl FnOnce(&mut ChatQueued)) {

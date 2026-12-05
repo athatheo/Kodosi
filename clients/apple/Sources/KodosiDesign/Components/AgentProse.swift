@@ -6,6 +6,7 @@ struct AgentProse: View {
     @Environment(\.theme) private var theme
     @Environment(\.proseFolder) private var folder
     @Environment(\.proseShown) private var shown
+    @Environment(\.measuresProseBlocks) private var measuresBlocks
     let text: String
     let live: Bool
     @State private var reading = ProseReading()
@@ -13,7 +14,7 @@ struct AgentProse: View {
     var body: some View {
         let words = ProseReading.Words(text: text, folder: folder, shown: shown)
         let blocks = reading.blocks(of: words, cacheable: !live)
-        LazyVStack(alignment: .leading, spacing: 0) {
+        let rows = Group {
             ForEach(blocks.indices, id: \.self) { index in
                 ProseRow(
                     block: blocks[index], before: index > 0 ? blocks[index - 1] : nil,
@@ -22,6 +23,13 @@ struct AgentProse: View {
             }
             if live, let last = blocks.last, !last.holdsCursor {
                 CursorBlock(width: 6, height: 14, blink: .typing).padding(.top, 8).transition(.opacity)
+            }
+        }
+        Group {
+            if measuresBlocks {
+                VStack(alignment: .leading, spacing: 0) { rows }
+            } else {
+                LazyVStack(alignment: .leading, spacing: 0) { rows }
             }
         }
         .animation(theme.motion.fade, value: live)

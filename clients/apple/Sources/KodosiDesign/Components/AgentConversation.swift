@@ -5,6 +5,7 @@ import SwiftUI
 extension EnvironmentValues {
     @Entry var proseFolder: String?
     @Entry var proseShown: [String] = []
+    @Entry var measuresProseBlocks = false
     @Entry var messageMenu = false
 }
 
@@ -189,7 +190,7 @@ struct PersonBubble: View {
 struct FollowsEnd: ViewModifier {
     @Binding var following: Bool
     @Binding var position: ScrollPosition
-    @Binding var viewport: CGFloat
+    var viewport: Binding<CGFloat>?
     @State private var phase = ScrollPhase.idle
     @State private var aim: CGFloat?
 
@@ -198,7 +199,7 @@ struct FollowsEnd: ViewModifier {
             .scrollPosition($position)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { old, new in
-                viewport = new.containerSize.height
+                viewport?.wrappedValue = new.containerSize.height
                 let end = max(0, new.contentSize.height - new.containerSize.height)
                 let offset = new.contentOffset.y + new.contentInsets.top
                 if new.contentSize != old.contentSize || new.containerSize != old.containerSize || new.contentInsets != old.contentInsets {
@@ -239,7 +240,7 @@ struct FollowsEnd: ViewModifier {
 }
 
 extension View {
-    func followsEnd(_ following: Binding<Bool>, position: Binding<ScrollPosition>, viewport: Binding<CGFloat>) -> some View {
+    func followsEnd(_ following: Binding<Bool>, position: Binding<ScrollPosition>, viewport: Binding<CGFloat>? = nil) -> some View {
         modifier(FollowsEnd(following: following, position: position, viewport: viewport))
     }
 }
