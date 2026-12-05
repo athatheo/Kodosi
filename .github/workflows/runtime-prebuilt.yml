@@ -75,7 +75,7 @@ jobs:
   apple:
     needs: meta
     if: ${{ needs.meta.outputs.already_published != 'true' }}
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     outputs:
       macos_arm64_sha256: ${{ steps.pack.outputs.macos_arm64_sha256 }}
@@ -84,6 +84,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Select Xcode 27.2
+        run: |
+          if [ -d /Applications/Xcode_27.2.app ]; then
+            sudo xcode-select -s /Applications/Xcode_27.2.app
+          fi
+          xcodebuild -version
       - run: |
           rustup toolchain install
           rustup target add aarch64-apple-ios-sim

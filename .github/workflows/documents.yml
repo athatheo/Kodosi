@@ -41,7 +41,8 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: |
           bun=$(python3 scripts/bun.py)
-          (cd documents/views && "$bun" ci && "$bun" run build && "$bun" run format:check && "$bun" run test)
+          export PATH="$(dirname "$bun"):$PATH"
+          (cd documents/views && bun ci && bun run build && bun run format:check && bun run test)
           cargo fmt --manifest-path documents/Cargo.toml --all -- --check
           cargo clippy --manifest-path documents/Cargo.toml --locked --workspace --lib --bins -- -D warnings
           cargo test --manifest-path documents/Cargo.toml --locked --workspace --tests --no-fail-fast
@@ -66,6 +67,7 @@ jobs:
       - wait: system-libraries
       - run: |
           bun=$(python3 scripts/bun.py)
-          (cd documents/views && "$bun" ci && "$bun" run build)
+          export PATH="$(dirname "$bun"):$PATH"
+          (cd documents/views && bun ci && bun run build)
           cargo fmt --manifest-path documents/app/Cargo.toml --all -- --check
           cargo clippy --manifest-path documents/app/Cargo.toml --locked --bins -- -D warnings
