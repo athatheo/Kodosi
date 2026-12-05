@@ -41,7 +41,7 @@ final class CallListener {
     @ObservationIgnored private var starting: Task<Void, Never>?
     @ObservationIgnored private var events: AsyncStream<CallListenEvent>.Continuation?
     @ObservationIgnored private var sleeps: any NSObjectProtocol?
-    @ObservationIgnored private var download: (language: String, task: Task<(any Sendable)?, Never>)?
+    @ObservationIgnored private var download: (language: String, task: Task<any Sendable?, Never>)?
     @ObservationIgnored private let network = NWPathMonitor()
     @ObservationIgnored private var thrifty = false
 
@@ -96,7 +96,7 @@ final class CallListener {
         modelsReady = ready
         guard !ready, download == nil, !thrifty, phase == .off else { return }
         let driver = driver
-        let task = Task<(any Sendable)?, Never> { [folder, weak self] in
+        let task = Task<any Sendable?, Never> { [folder, weak self] in
             try? await driver.loadModels(in: folder, language: locale) { share in
                 Task { @MainActor in self?.downloaded(share) }
             }
@@ -175,7 +175,7 @@ final class CallListener {
             try await driver.allowMicrophone()
             let chosen = language
             let locale = Locale.Language(identifier: chosen)
-            var loaded: (any Sendable)?
+            var loaded: any Sendable?
             if let active = download {
                 let preloaded = await active.task.value
                 if active.language == chosen {
