@@ -336,22 +336,22 @@ public final class TerminalRendererSession: ObservableObject {
         }
 
         public var onLeftViewEvicted: (@MainActor () -> Void)?
-        private var mountedViews: Set<ObjectIdentifier> = []
+        private let mountedViews = NSHashTable<TerminalRendererHostedView>.weakObjects()
 
         public var hasLiveView: Bool {
-            !mountedViews.isEmpty || leftView != nil
+            mountedViews.anyObject != nil || leftView != nil
         }
 
         var isDetached: Bool {
-            mountedViews.isEmpty
+            mountedViews.anyObject == nil
         }
 
         func mountView(_ view: TerminalRendererHostedView) {
-            mountedViews.insert(ObjectIdentifier(view))
+            mountedViews.add(view)
         }
 
         func unmountView(_ view: TerminalRendererHostedView) {
-            mountedViews.remove(ObjectIdentifier(view))
+            mountedViews.remove(view)
         }
 
         func evictLeftView() {
