@@ -3,3 +3,4 @@ terminal/conpty/LICENSE -text
 terminal/ghostty/Vendor/** -whitespace linguist-vendored
 terminal/ghostty/ThirdPartyNotices/** -whitespace linguist-vendored
 clients/qt/packaging/licenses/** -whitespace linguist-vendored
+scripts/licenses/** -whitespace linguist-vendored

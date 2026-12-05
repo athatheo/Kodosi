@@ -80,10 +80,10 @@ def write_notices(target: str, notices: Path | None) -> None:
         return
     shutil.rmtree(notices, ignore_errors=True)
     subprocess.run(
-        [sys.executable, str(ROOT / "clients/qt/scripts/release/generate-rust-license-inventory.py"),
+        [sys.executable, str(ROOT / "scripts/generate-rust-license-inventory.py"),
          "--manifest", str(WORKSPACE / "Cargo.toml"), "--target", target,
          "--root", "screen-helper",
-         "--overrides", str(ROOT / "clients/qt/packaging/licenses/screen-license-overrides.json"),
+         "--overrides", str(ROOT / "scripts/licenses/screen-license-overrides.json"),
          "--output-dir", str(notices)],
         cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
 
