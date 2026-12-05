@@ -396,7 +396,7 @@
             view.delegateProxy.clipboardReadRequested = nil
             view.delegateProxy.filesPasted = nil
             view.delegateProxy.picturePasted = nil
-            view.takesDroppedFiles = false
+            view.takesDrops = false
             view.delegateProxy.linkReviewRequested = nil
             if view.window?.firstResponder === view {
                 view.window?.makeFirstResponder(nil)
@@ -436,7 +436,7 @@
             }
             view.delegateProxy.filesPasted = allowsInput ? session.pasteFiles : nil
             view.delegateProxy.picturePasted = allowsInput ? session.pastePicture : nil
-            view.takesDroppedFiles = allowsInput
+            view.takesDrops = allowsInput
             view.delegateProxy.linkReviewRequested = { [weak view] link in
                 view?.review(link)
             }

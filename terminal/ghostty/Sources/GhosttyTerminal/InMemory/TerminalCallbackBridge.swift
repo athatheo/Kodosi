@@ -24,9 +24,29 @@ final class TerminalCallbackBridge {
     var surfaceConfig: ghostty_config_t?
     var hoverLink: String?
     var managedConfigURL: URL?
+    private var droppedPaste: DroppedPaste?
+
+    private enum DroppedPaste {
+        case pasting
+        case declined
+    }
 
     init(delegate: (any TerminalSurfaceViewDelegate)? = nil) {
         self.delegate = delegate
+    }
+
+    /// Returns false when Ghostty's paste protection found the dropped text unsafe and it was declined.
+    func pasteDropped(_ paste: () -> Void) -> Bool {
+        droppedPaste = .pasting
+        defer { droppedPaste = nil }
+        paste()
+        return droppedPaste == .pasting
+    }
+
+    func declineDroppedPaste() -> Bool {
+        guard droppedPaste != nil else { return false }
+        droppedPaste = .declined
+        return true
     }
 
     func clearSurfaceConfig() {

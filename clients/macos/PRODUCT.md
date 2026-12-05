@@ -107,7 +107,9 @@ Settings allows Kodosi to hear it, with a key that opens it there.
 ## Shortcuts, permissions, and trust
 
 App shortcuts match Ghostty's defaults for shared actions and are customizable in Settings. All
-other keystrokes go directly to the program running in the terminal.
+other keystrokes go directly to the program running in the terminal. Text dropped on a terminal is
+pasted there and never presses Return: text with line breaks goes in only when the program takes
+it as one paste (bracketed paste), and is refused otherwise.
 
 Programs running inside Kodosi inherit the macOS permissions granted to Kodosi, just like any
 other terminal app. Settings displays permission status and triggers macOS permission prompts.
