@@ -24,7 +24,7 @@ The first build downloads pinned Qt (with Qt WebEngine), CMake, Ninja, and Pytho
 `clients/qt/.tools/`, and compiles Kodosi Screen and the pinned `agent-browser` binary next to the
 app.
 
-`clients/qt/scripts/build/check-linux.sh` builds, tests, and lints. `clients/qt/scripts/release/package-linux-release.sh` builds
+`clients/qt/scripts/build/lint-linux.sh` runs pin, license, icon, QML, and translation checks; `clients/qt/scripts/build/check-linux.sh` builds and runs CTest. `clients/qt/scripts/release/package-linux-release.sh` builds
 the Debian, Arch, and portable packages into `build/release/` (requires `patchelf`, `dpkg-deb`,
 `binutils`, `zstd`, `desktop-file-utils`, and `appstream`). The `.deb` package targets glibc 2.39+
 and configures the Kodosi apt repository so OS updates update Kodosi too.
@@ -59,4 +59,4 @@ workflow), so Windows builds target x64 only.
 
 Release packages install `kodosi` alongside `kodosi-qt`. In a development checkout, run
 `cargo build --manifest-path runtime/Cargo.toml --locked --bin kodosi` to produce `./runtime/target/debug/kodosi`. Third-party notices live in
-[packaging/licenses](packaging/licenses/).
+[packaging/licenses](packaging/licenses/) (shared Rust license overrides live in [scripts/licenses](../../scripts/licenses/)).

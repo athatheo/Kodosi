@@ -13,7 +13,7 @@ from pathlib import Path
 from canonical_json import canonical_json
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 MAX_EVIDENCE_BYTES = 2 * 1024 * 1024
 EVIDENCE_NAME = re.compile(r"^(?:licen[cs]e|copying|notice)", re.I)
 
@@ -123,7 +123,7 @@ def main() -> None:
     parser.add_argument(
         "--overrides",
         type=Path,
-        default=ROOT / "packaging/licenses/rust-license-overrides.json",
+        default=ROOT / "scripts/licenses/rust-license-overrides.json",
     )
     parser.add_argument(
         "--root",

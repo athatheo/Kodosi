@@ -49,17 +49,6 @@ def checkouts(root: Path) -> list[Path]:
     return [path for path in paths if path.is_dir()] or [root]
 
 
-def pinned_runtime_prebuilt(root: Path) -> str | None:
-    lock = root / "Runtime.lock"
-    if not lock.is_file():
-        return None
-    for line in lock.read_text(encoding="utf-8").splitlines():
-        key, _, value = line.partition("=")
-        if key.strip() == "runtime_inputs_sha256":
-            return value.strip()[:12] or None
-    return None
-
-
 def pinned_agent_browser_commit(root: Path) -> str | None:
     lock = root / "AgentBrowser.lock"
     if not lock.is_file():
@@ -176,9 +165,6 @@ def main() -> None:
     commits = {commit for commit in map(pinned_agent_browser_commit, pinning) if commit}
     if commits:
         reclaimed += prune_others(main_root / ".tools/agent-browser", commits, "old agent-browser commit", arguments.dry_run)
-    runtime_hashes = {h for h in map(pinned_runtime_prebuilt, pinning) if h}
-    if runtime_hashes:
-        reclaimed += prune_others(main_root / ".tools/runtime-prebuilt", runtime_hashes, "old prebuilt runtime", arguments.dry_run)
     bun_versions = {
         (checkout / ".bun-version").read_text(encoding="utf-8").strip()
         for checkout in pinning
@@ -201,7 +187,7 @@ def main() -> None:
             if entry.is_file() and not LEFTOVER.search(entry.name) and entry.name not in pinned_downloads:
                 reclaimed += prune_path(entry, "download of an old Apple tool", arguments.dry_run)
     tools = main_root / ".tools"
-    for folder in (tools / "agent-browser", tools / "runtime-prebuilt", *sorted((tools / "views").glob("*")), downloads.parent, downloads):
+    for folder in (tools / "agent-browser", *sorted((tools / "views").glob("*")), downloads.parent, downloads):
         reclaimed += prune_leftovers(folder, arguments.dry_run)
 
     stale_inc = time.time() - 7 * 24 * 60 * 60

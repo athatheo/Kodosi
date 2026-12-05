@@ -21,7 +21,7 @@ cargo deny --manifest-path "$root/screen/Cargo.toml" --workspace --locked check 
 cargo machete --skip-target-dir "$root/runtime" "$root/screen"
 
 for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
-    python3 "$root/clients/qt/scripts/release/generate-rust-license-inventory.py" \
+    python3 "$root/scripts/generate-rust-license-inventory.py" \
         --manifest "$root/runtime/Cargo.toml" \
         --target "$target" \
         --output-dir "$root/runtime/target/rust-license-check/$target"

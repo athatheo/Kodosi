@@ -1,20 +1,14 @@
-name: Apple tests
+name: Apple Ghostty
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - clients/apple/**
-      - clients/macos/**
-      - clients/ios/**
-      - clients/icons/**
-      - clients/.swiftlint.yml
-      - clients/.swiftformat
-      - protocol/desktop-runtime.json
       - terminal/ghostty/Package.swift
       - terminal/ghostty/Sources/**
+      - terminal/ghostty/Tests/**
       - terminal/ghostty/Vendor/GhosttyKit.xcframework/**
-      - .github/workflows/apple-tests.yml
+      - .github/workflows/ghostty-apple.yml
   workflow_dispatch:
 
 permissions:
@@ -28,7 +22,7 @@ jobs:
   check:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,14 +34,5 @@ jobs:
           fi
           xcodebuild -version
           swift --version
-      - name: Lint macOS and iOS Swift and icons
-        run: |
-          clients/macos/scripts/lint.sh
-          clients/ios/scripts/lint.sh
-      - name: Test Apple and macOS Swift packages (host-less, no Rust)
-        run: |
-          swift test --package-path clients/apple
-          swift test --package-path clients/macos
-          swift test --package-path clients/macos/Listen
-      - name: Test iOS unit tests (Rust-less test host, including LockAnchor)
-        run: clients/ios/scripts/test.sh
+      - name: Test Ghostty Swift package
+        run: swift test --package-path terminal/ghostty
