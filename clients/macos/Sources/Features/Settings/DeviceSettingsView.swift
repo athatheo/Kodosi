@@ -105,11 +105,21 @@ struct DeviceSettingsView: View {
                             .accessibilityIdentifier("settings.devices.code")
                             Button("Approve", action: approve)
                                 .buttonStyle(.kodosi(.primary))
-                                .disabled(!DeviceCode.isComplete(code) || deps.account.approval?.isBusy == true)
+                                .disabled(!DeviceCode.isComplete(code))
                                 .accessibilityIdentifier("settings.devices.approve")
                         }
                         .padding(.leading, 16).padding(.trailing, 6).frame(height: 46)
                         .raisedCapsule()
+                        .disabled(deps.account.approval?.isBusy == true)
+                        .onChange(of: confirmingLabel) { _, label in
+                            if label != nil {
+                                code = ""
+                            }
+                        }
+                        if case let .failed(message) = deps.account.approval {
+                            ErrorNote(message: message)
+                                .accessibilityIdentifier("settings.devices.approvalError")
+                        }
                     }
                 }
                 if deps.account.localDeviceEnrolled {
@@ -230,6 +240,5 @@ struct DeviceSettingsView: View {
     private func approve() {
         guard DeviceCode.isComplete(code) else { return }
         deps.account.checkDevice(code: code)
-        code = ""
     }
 }
