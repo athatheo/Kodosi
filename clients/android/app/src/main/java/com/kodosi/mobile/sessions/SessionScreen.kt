@@ -208,18 +208,27 @@ fun SessionScreen(
     }
 
     val typing = WindowInsets.isImeVisible
+    val closeComposer: () -> Unit = {
+        composing = false
+        keyboard?.hide()
+    }
+    BackHandler(composing && !chatShown && !typing, onBack = closeComposer)
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val textSize = (if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 14f else 12f) + preferences.textSize
     val awake = if (preferences.keepScreenOn) Modifier.keepScreenOn() else Modifier
     Column(Modifier.fillMaxSize().then(awake).background(colors.surface).statusBarsPadding().imePadding()) {
         if (!(typing && landscape) || chatShown) {
-            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.End,
+                itemVerticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f).widthIn(min = 208.dp)) {
                     Header(
                         session,
                         online,
                         model.account::retryConnection,
-                        back,
+                        if (composing && !chatShown) closeComposer else back,
                         rename = { renaming = true },
                         showChanges = {
                             session?.let { shown ->
@@ -229,33 +238,35 @@ fun SessionScreen(
                         system = session?.hostDeviceId?.let { account.power[it]?.system }
                     )
                 }
-                if (typing && !landscape && !composing && !chatShown) {
-                    ActionIcon(
-                        AppSymbol.COMPOSE,
-                        R.string.compose,
-                        { composing = true },
-                        enabled = session?.canControl == true
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (typing && !landscape && !composing && !chatShown) {
+                        ActionIcon(
+                            AppSymbol.COMPOSE,
+                            R.string.compose,
+                            { composing = true },
+                            enabled = session?.canControl == true
+                        )
+                    }
+                    if (session != null && (session.face != null || chatting)) {
+                        FaceSwitch(chatting) { shown ->
+                            composing = false
+                            focus.clearFocus()
+                            keyboard?.hide()
+                            model.sessions.pick(if (shown) SessionFace.CHAT else SessionFace.TERMINAL, sessionId)
+                        }
+                    }
+                    if (session?.canvas != null) ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(null) })
+                    SessionActions(
+                        model,
+                        session,
+                        view.takeUnless { chatShown },
+                        back,
+                        canvas,
+                        { renaming = true },
+                        { sharing = true },
+                        { closing = true }
                     )
                 }
-                if (session != null && (session.face != null || chatting)) {
-                    FaceSwitch(chatting) { shown ->
-                        composing = false
-                        focus.clearFocus()
-                        keyboard?.hide()
-                        model.sessions.pick(if (shown) SessionFace.CHAT else SessionFace.TERMINAL, sessionId)
-                    }
-                }
-                if (session?.canvas != null) ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(null) })
-                SessionActions(
-                    model,
-                    session,
-                    view.takeUnless { chatShown },
-                    back,
-                    canvas,
-                    { renaming = true },
-                    { sharing = true },
-                    { closing = true }
-                )
             }
         }
         news[sessionId]?.let { key ->
@@ -350,10 +361,7 @@ fun SessionScreen(
                         composing = false
                         view?.showKeyboard()
                     })
-                    ActionIcon(AppSymbol.CLOSE, R.string.close, {
-                        composing = false
-                        keyboard?.hide()
-                    })
+                    ActionIcon(AppSymbol.CLOSE, R.string.close, closeComposer)
                 }
             } else if (typing) {
                 KeyRow(view, control, look) {

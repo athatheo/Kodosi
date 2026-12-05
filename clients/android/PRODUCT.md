@@ -39,10 +39,11 @@ something else by now. The phone lets go of a kept screen when its session close
 or when its owner or the account changes.
 
 You can type directly into the terminal (with an accessory row for extra keys) or use the composer
-to send a paste plus Return on tap. While an agent is waiting, quick-answer buttons `1`, `2`, and
-`3` respond without bringing up the soft keyboard, and an agent that a restart stopped in the middle
-of a task goes on with one tap. Hardware keyboards type directly into the
-terminal, and landscape mode hides the header while typing.
+to send a paste plus Return on tap. Back hides the keyboard, then closes the composer without
+discarding its text while you stay in the session. While an agent is waiting, quick-answer buttons
+`1`, `2`, and `3` respond without bringing up the soft keyboard, and an agent that a restart stopped
+in the middle of a task goes on with one tap. Hardware keyboards type directly into the terminal,
+and landscape mode hides the header while typing.
 
 Sessions with chat-capable agents support toggling between the terminal screen and chat view in the
 header. Dragging scrolls the terminal (or sends scroll-wheel events when a program enables mouse
@@ -75,10 +76,10 @@ one question at a time; when the owner says no, the change ends without a messag
 
 ## Canvas
 
-The canvas opens full screen only when requested. New or updated agent items display a banner with
-the item name and open on tap, without interrupting your view. While open, the canvas follows
-explicit agent `show` events rather than background file edits, and closed panels stay hidden on
-this device until updated.
+The canvas opens full screen only when requested. Items already there when the phone first sees the session's canvas
+stay quiet; new or updated items display a banner with the item name and open on tap, without
+interrupting your view. While open, the canvas follows explicit agent `show` events rather than
+background file edits, and closed panels stay hidden on this device until updated.
 
 Files open as tabs or cards, with support for adding files via the system file picker, saving a
 copy, removing items, or asking the agent about selected content. Documents, spreadsheets,

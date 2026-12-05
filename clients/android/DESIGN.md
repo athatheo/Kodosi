@@ -21,7 +21,7 @@ and ergonomics:
   regardless of the app's theme, using JetBrains Mono at 12 dp on phones and 14 dp on tablets
   (scaled by the terminal font setting rather than system font scale). Accessory keys above the
   keyboard render as small raised caps in the terminal's theme. A session's chat follows the app's
-  theme.
+  theme. The session header places its controls below the name when they do not fit beside it.
 - The places (**Sessions**, **Projects**, **Dosi**, **Machines**, and **Settings**) maintain
   independent back stacks via Navigation3 with predictive back. **Friends** lives under Settings
   with a pending-request count. Navigation sits on the base ground with copper active icons (no
