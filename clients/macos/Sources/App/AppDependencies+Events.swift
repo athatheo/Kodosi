@@ -30,6 +30,8 @@ extension AppDependencies {
             sessionNotifications.reconcile(sessions: [], accountEpoch: event.accountEpoch)
             account.reset(userId: event.accountUserId)
             people.reset(userId: event.accountUserId); inviteRequested = nil
+            dosiDictation.end(keepingWords: false)
+            listener.drop()
             dosi.reset()
             projects.reset(userId: event.accountUserId); projectWorkspaces.removeAll()
             approvals.reset()
@@ -85,10 +87,16 @@ extension AppDependencies {
     }
 
     private func receiveDosi(_ event: RuntimeEvent) throws {
+        let conversation = dosi.snapshot?.conversation?.id
         try dosi.receive(event)
         if event.type == "dosi.item" {
             try touch(by: event.value("item"))
         } else if event.type == "dosi.snapshot" {
+            if conversation != dosi.snapshot?.conversation?.id {
+                dosiDictation.end(keepingWords: false)
+            } else if !canAskDosi {
+                dosiDictation.end()
+            }
             workbench.dosiOn = dosi.state != .off
             listener.follow(dosi.snapshot?.listen, on: dosi.state != .off)
         }

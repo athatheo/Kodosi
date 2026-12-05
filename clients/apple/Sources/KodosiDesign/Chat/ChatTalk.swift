@@ -5,59 +5,80 @@ import SwiftUI
 
 @MainActor
 @Observable
-final class ChatTalk {
-    enum Phase: Equatable {
+public final class ChatTalk {
+    public enum Phase: Equatable {
         case off, starting, listening
     }
 
-    private(set) var phase = Phase.off
+    public private(set) var phase = Phase.off
     private(set) var turn = TalkTurn(at: Date())
-    private(set) var level = 0.0
+    public private(set) var level = 0.0
     private(set) var sent = 0
-    var trouble: TalkTrouble?
+    public var trouble: TalkTrouble?
+    public private(set) var available: Bool
 
     @ObservationIgnored private weak var chat: SessionChat?
-    @ObservationIgnored private var listener: TalkListener?
+    @ObservationIgnored private var append: ((String) -> Void)?
+    @ObservationIgnored private let input: any TalkInput.Type
+    @ObservationIgnored private var listener: any TalkInput?
     @ObservationIgnored private var opening: Task<Void, Never>?
-    @ObservationIgnored private var stopping: Task<Void, Never>?
     @ObservationIgnored private var pacing: Task<Void, Never>?
     @ObservationIgnored private var attempt = 0
 
     private weak static var current: ChatTalk?
+    /// Permission can arrive after a composer closes. The next owner waits for that input to stop.
+    private static var closing: Task<Void, Never>?
 
-    var holds: Bool {
-        chat?.question != nil
+    init(input: any TalkInput.Type) {
+        self.input = input
+        available = input.knownAvailable ?? false
     }
 
-    private(set) static var available: Bool?
+    public convenience init() {
+        self.init(input: TalkListener.self)
+    }
 
-    static func findAvailable() async -> Bool {
-        if let available {
-            return available
-        }
-        let found = await TalkListener.available()
-        available = found
-        return found
+    var holds: Bool {
+        append != nil || chat?.question != nil
+    }
+
+    public var words: String {
+        turn.words.text
+    }
+
+    public func findAvailable() async {
+        available = await input.available()
+    }
+
+    public static func releaseMicrophone() async {
+        current?.end()
+        await closing?.value
     }
 
     func begin(in chat: SessionChat, names: [String]) {
         guard phase == .off else { return }
-        var earlier = [opening, stopping]
-        if let other = Self.current, other !== self {
-            other.end()
-            earlier += [other.opening, other.stopping]
-        }
-        Self.current = self
         self.chat = chat
+        begin(names: names)
+    }
+
+    public func dictate(names: [String], append: @escaping (String) -> Void) {
+        guard phase == .off else { return }
+        self.append = append
+        begin(names: names)
+    }
+
+    private func begin(names: [String]) {
+        Self.current?.end()
+        Self.current = self
+        let earlier = Self.closing
         trouble = nil
         turn = TalkTurn(at: Date())
         phase = .starting
         attempt += 1
         let attempt = attempt
         opening = Task {
-            for task in earlier {
-                await task?.value
-            }
+            await earlier?.value
+            guard opens(attempt), !Task.isCancelled else { return }
             await open(names: names, attempt: attempt)
         }
     }
@@ -67,7 +88,7 @@ final class ChatTalk {
         apply(turn.askToSend(at: Date(), holding: holds))
     }
 
-    func end() {
+    public func end(keepingWords: Bool = true) {
         guard phase != .off else { return }
         phase = .off
         if Self.current === self {
@@ -75,21 +96,29 @@ final class ChatTalk {
         }
         opening?.cancel()
         pacing?.cancel()
-        keep(turn.takeUnsent())
-        level = 0
-        if let listener {
-            self.listener = nil
-            stopping = Task { await listener.stop() }
+        let words = turn.takeUnsent()
+        if keepingWords {
+            keep(words)
         }
+        append = nil
+        chat = nil
+        level = 0
+        Self.closing = Task { [opening, listener] in
+            await opening?.value
+            await listener?.stop()
+        }
+        opening = nil
+        listener = nil
+        pacing = nil
     }
 
     private func open(names: [String], attempt: Int) async {
         do {
-            let listener = try await TalkListener.open(
+            let listener = try await input.open(
                 names: names,
-                heard: { [weak self] heard in self?.hear(heard) },
-                loudness: { [weak self] decibels in self?.hearSound(decibels) },
-                ended: { [weak self] error in self?.listenerEnded(error) },
+                heard: { [weak self] heard in self?.hear(heard, attempt: attempt) },
+                loudness: { [weak self] decibels in self?.hearSound(decibels, attempt: attempt) },
+                ended: { [weak self] error in self?.listenerEnded(error, attempt: attempt) },
             )
             guard opens(attempt) else {
                 await listener.stop()
@@ -99,7 +128,11 @@ final class ChatTalk {
             turn = TalkTurn(at: Date())
             phase = .listening
             pacing = Task { await pace() }
-        } catch TalkListener.Failure.microphoneDenied {
+        } catch is CancellationError {
+            if opens(attempt) {
+                end()
+            }
+        } catch TalkInputFailure.microphoneDenied {
             fail(.microphone, attempt: attempt)
         } catch TalkRecognizer.Failure.unsupported {
             fail(.unsupported, attempt: attempt)
@@ -113,13 +146,13 @@ final class ChatTalk {
         self.attempt == attempt && phase == .starting
     }
 
-    private func hear(_ result: TalkResult) {
-        guard phase == .listening else { return }
+    private func hear(_ result: TalkResult, attempt: Int) {
+        guard self.attempt == attempt, phase == .listening else { return }
         apply(turn.hear(result, at: Date(), holding: holds))
     }
 
-    private func hearSound(_ decibels: Double) {
-        guard phase == .listening else { return }
+    private func hearSound(_ decibels: Double, attempt: Int) {
+        guard self.attempt == attempt, phase == .listening else { return }
         level = min(max((decibels + 50) / 45, 0), 1)
         turn.sound(decibels, at: Date())
     }
@@ -127,7 +160,7 @@ final class ChatTalk {
     private func pace() async {
         while phase == .listening, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(100))
-            guard phase == .listening else { return }
+            guard phase == .listening, !Task.isCancelled else { return }
             apply(turn.tick(at: Date(), holding: holds))
         }
     }
@@ -156,14 +189,21 @@ final class ChatTalk {
     }
 
     private func keep(_ words: String) {
-        guard let chat, !words.isEmpty else { return }
-        chat.draft = TalkWords.joined(chat.draft, words)
+        guard !words.isEmpty else { return }
+        if let append {
+            append(words)
+        } else if let chat {
+            chat.draft = TalkWords.joined(chat.draft, words)
+        }
     }
 
-    private func listenerEnded(_ error: any Error?) {
-        guard phase == .listening else { return }
+    private func listenerEnded(_ error: any Error?, attempt: Int) {
+        guard self.attempt == attempt, phase != .off else { return }
         if let error, !(error is CancellationError) {
             Logger.app.error("Talking stopped: \(error.localizedDescription, privacy: .public)")
+            if append != nil {
+                trouble = .failed
+            }
         }
         end()
     }
@@ -176,15 +216,28 @@ final class ChatTalk {
 }
 
 @MainActor
-private final class TalkListener {
-    enum Failure: Error {
-        case microphoneDenied, noMicrophone
-    }
+protocol TalkInput: AnyObject {
+    static var knownAvailable: Bool? { get }
+    static func available() async -> Bool
+    static func open(
+        names: [String], heard: @escaping @MainActor (TalkResult) -> Void, loudness: @escaping @MainActor (Double) -> Void,
+        ended: @escaping @MainActor (any Error?) -> Void,
+    ) async throws -> Self
+    func stop() async
+}
 
+enum TalkInputFailure: Error {
+    case microphoneDenied, noMicrophone
+}
+
+@MainActor
+private final class TalkListener: TalkInput {
     private let recognizer: TalkRecognizer
     private let microphone: Microphone
     private let audio: TalkAudio
     private var observers: [any NSObjectProtocol] = []
+    private var stopped = false
+    static var knownAvailable: Bool?
 
     private init(recognizer: TalkRecognizer, microphone: Microphone) {
         self.recognizer = recognizer
@@ -198,7 +251,8 @@ private final class TalkListener {
         loudness: @escaping @MainActor (Double) -> Void,
         ended: @escaping @MainActor (any Error?) -> Void,
     ) async throws -> TalkListener {
-        guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
+        guard await AVAudioApplication.requestRecordPermission() else { throw TalkInputFailure.microphoneDenied }
+        try Task.checkCancellation()
         let recognizer = try await TalkRecognizer.prepare(languages: Locale.preferredLanguages, names: names)
         let microphone = Microphone(
             format: recognizer.format, feed: { recognizer.hear($0) },
@@ -208,6 +262,7 @@ private final class TalkListener {
         do {
             try listener.audio.take()
             try await recognizer.start(heard: heard, ended: ended)
+            try Task.checkCancellation()
             try microphone.start()
         } catch {
             await listener.stop()
@@ -218,6 +273,8 @@ private final class TalkListener {
     }
 
     func stop() async {
+        guard !stopped else { return }
+        stopped = true
         for observer in observers {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -228,7 +285,12 @@ private final class TalkListener {
     }
 
     static func available() async -> Bool {
-        await TalkRecognizer.available(languages: Locale.preferredLanguages)
+        if let knownAvailable {
+            return knownAvailable
+        }
+        let found = await TalkRecognizer.available(languages: Locale.preferredLanguages)
+        knownAvailable = found
+        return found
     }
 
     private func watch(ended: @escaping @MainActor (any Error?) -> Void) {
@@ -236,8 +298,9 @@ private final class TalkListener {
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: microphone.engine, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
+                guard let self, !self.stopped else { return }
                 do {
-                    try self?.microphone.restart()
+                    try self.microphone.restart()
                 } catch {
                     ended(error)
                 }
@@ -252,6 +315,7 @@ private final class Microphone: @unchecked Sendable {
     private let feed: @Sendable (AVAudioPCMBuffer) -> Void
     private let loudness: @Sendable (Double) -> Void
     private var converter: TalkConverter?
+    private var tapped = false
 
     init(format: AVAudioFormat, feed: @escaping @Sendable (AVAudioPCMBuffer) -> Void, loudness: @escaping @Sendable (Double) -> Void) {
         self.format = format
@@ -262,24 +326,27 @@ private final class Microphone: @unchecked Sendable {
     func start() throws {
         let node = engine.inputNode
         let hardware = node.outputFormat(forBus: 0)
-        guard hardware.sampleRate > 0, hardware.channelCount > 0 else { throw TalkListener.Failure.noMicrophone }
+        guard hardware.sampleRate > 0, hardware.channelCount > 0 else { throw TalkInputFailure.noMicrophone }
         converter = TalkConverter(from: hardware, to: format)
         node.installTap(onBus: 0, bufferSize: 4096, format: hardware) { [weak self] buffer, _ in
             self?.take(buffer)
         }
+        tapped = true
         engine.prepare()
         try engine.start()
     }
 
     func restart() throws {
-        engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+        stop()
         try start()
     }
 
     func stop() {
         engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+        if tapped {
+            engine.inputNode.removeTap(onBus: 0)
+            tapped = false
+        }
     }
 
     private func take(_ buffer: AVAudioPCMBuffer) {

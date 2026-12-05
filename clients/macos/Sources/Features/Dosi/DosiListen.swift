@@ -6,25 +6,31 @@ import SwiftUI
 struct DosiListenKey: View {
     @Environment(AppDependencies.self) private var deps
     @State private var choosing = false
+    @State private var epoch: UInt64 = 0
 
     var body: some View {
         let listener = deps.listener
         IconButton(
-            title: listener.busy ? "Stop listening" : "Listen to a call or meeting", symbol: .listen, identifier: "dosi.listen",
+            title: listener.busy ? "Stop listening" : "Record meeting", symbol: .listen, identifier: "dosi.listen",
             active: listener.busy, open: choosing,
         ) {
             if listener.busy {
                 listener.stop()
             } else {
+                deps.dosiDictation.end()
+                epoch = deps.accountEpoch
                 choosing = true
             }
         }
-        .kodosiPopover(isPresented: $choosing, arrowEdge: .bottom, alignment: .trailing) {
+        .kodosiPopover(isPresented: $choosing, arrowEdge: .top, alignment: .trailing) {
             DosiListenStart { source in
                 choosing = false
+                guard deps.accountEpoch == epoch, deps.canAskDosi else { return }
+                deps.workbench.openDosi()
                 listener.start(source)
             }
         }
+        .onChange(of: deps.accountEpoch) { choosing = false }
     }
 }
 
@@ -238,6 +244,7 @@ struct DosiListeningBar: View {
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background { BezelBackground(shape: RoundedRectangle(cornerRadius: 14, style: .continuous), fill: theme.colors.raised, bezel: .quiet) }
         .padding(.horizontal, 10)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("dosi.listening")
     }
 

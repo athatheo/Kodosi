@@ -88,7 +88,11 @@ opens it there, and it opens by itself only while you write to Dosi. If Dosi ask
 specific session, that prompt also appears directly on the session. Settings list the lines that
 Dosi remembers about you: you remove a line there and add a limit in your own words.
 
-A Listen key at the top of Dosi's conversation lets Dosi listen to a call or a meeting: you pick the
+The mic beside **Ask Dosi**, in the sidebar and in the conversation, dictates into your message.
+Your words appear after any you typed. Stop keeps them to edit, Cancel discards only the dictation,
+and only Send or Return sends the message. Dosi does not answer aloud on the Mac.
+
+The separate **Record meeting** key beside the mic lets Dosi listen to a call or a meeting: you pick the
 app that plays the call, with the apps that play sound now first, all the sound of this Mac, or the
 people in this room, whom only the microphone hears; choose whether Dosi writes notes at the end;
 and confirm that everyone who speaks knows. Opening the popover starts the download of the speech

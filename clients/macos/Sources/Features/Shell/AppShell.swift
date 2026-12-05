@@ -51,6 +51,7 @@ struct AppShell: View {
             }
         }
         .ignoresSafeArea()
+        .environment(\.meetingUsesMicrophone, deps.listener.busy)
         .kodosiPopoverLayer()
         .overlay {
             if deps.question == .main {

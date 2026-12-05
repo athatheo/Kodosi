@@ -1,5 +1,6 @@
 import AppKit
 import KodosiBridge
+import KodosiDesign
 import Network
 import Observation
 
@@ -46,6 +47,7 @@ final class CallListener {
     @ObservationIgnored private var call: DosiListen?
     @ObservationIgnored private var starting: Task<Void, Never>?
     @ObservationIgnored private var events: AsyncStream<CallListenEvent>.Continuation?
+    @ObservationIgnored private var hearing: Task<Void, Never>?
     @ObservationIgnored private var sleeps: any NSObjectProtocol?
     @ObservationIgnored private var download: (language: String, task: Task<any Sendable, any Error>)?
     @ObservationIgnored private let network = NWPathMonitor()
@@ -152,8 +154,9 @@ final class CallListener {
         phase = .preparing(downloading ?? (modelsReady == true ? 1 : 0))
         let (stream, events) = AsyncStream<CallListenEvent>.makeStream()
         self.events = events
-        Task { [weak self] in
+        hearing = Task { [weak self] in
             for await event in stream {
+                guard !Task.isCancelled else { return }
                 self?.take(event)
             }
         }
@@ -201,6 +204,9 @@ final class CallListener {
 
     private func open(_ source: CallListenSource, events: AsyncStream<CallListenEvent>.Continuation) async {
         do {
+            try Task.checkCancellation()
+            await ChatTalk.releaseMicrophone()
+            try Task.checkCancellation()
             try await driver.allowMicrophone()
             let chosen = language
             let locale = Locale.Language(identifier: chosen)
@@ -298,6 +304,8 @@ final class CallListener {
         session = nil
         events?.finish()
         events = nil
+        hearing?.cancel()
+        hearing = nil
         since = nil
         levels = [:]
         silent = false
