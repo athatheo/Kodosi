@@ -1,5 +1,6 @@
 package com.kodosi.mobile.dosi
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.util.Log
@@ -46,16 +48,7 @@ class DosiTalkService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        // Android shows a notification on a locked screen only from a channel that is not silent by its importance.
-        val channel = NotificationChannel(
-            CHANNEL,
-            getString(R.string.dosi_talk_notification),
-            NotificationManager.IMPORTANCE_DEFAULT
-        )
-        channel.setSound(null, null)
-        channel.enableVibration(false)
-        channel.setShowBadge(false)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        ensureChannel(this)
         since = System.currentTimeMillis()
         try {
             startForeground(NOTIFICATION, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
@@ -80,6 +73,7 @@ class DosiTalkService : Service() {
             .build()
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_dosi)
+            .setContentTitle(getString(R.string.dosi))
             .setStyle(
                 NotificationCompat.CallStyle.forOngoingCall(
                     dosi,
@@ -118,12 +112,30 @@ class DosiTalkService : Service() {
         private var turn: DosiTalk.Turn? = null
         private var running: DosiTalkService? = null
 
+        fun ensureChannel(context: Context) {
+            // Android shows a notification on a locked screen only from a channel that is not silent by its importance.
+            val channel = NotificationChannel(
+                CHANNEL,
+                context.getString(R.string.dosi_talk_notification),
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+            channel.setSound(null, null)
+            channel.enableVibration(false)
+            channel.setShowBadge(false)
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+
         // Android lets an app start a microphone service only while the app is on the screen.
         fun start(context: Context) {
+            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                talks = false
+                return
+            }
             talks = true
             turn = null
             try {
-                context.startForegroundService(Intent(context, DosiTalkService::class.java))
+                // Starting via startService avoids a ForegroundServiceDidNotStartInTime crash if startForeground throws.
+                context.startService(Intent(context, DosiTalkService::class.java))
             } catch (error: RuntimeException) {
                 Log.w(TAG, "A talk with Dosi cannot go on off the screen.", error)
                 talks = false
@@ -133,6 +145,10 @@ class DosiTalkService : Service() {
         internal fun show(turn: DosiTalk.Turn?) {
             if (this.turn == turn) return
             this.turn = turn
+            refresh()
+        }
+
+        internal fun refresh() {
             running?.run { getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification()) }
         }
 

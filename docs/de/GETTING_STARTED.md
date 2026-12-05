@@ -202,7 +202,8 @@ einmal auf dem Gerät, das du gerade nutzt:
   Mitteilung dann an dein Smartphone weitergeleitet.
 
 Nur wartende Sessions spielen einen Benachrichtigungston ab. In den **Einstellungen** kannst du
-Mitteilungen pro Gerät stummschalten. Programme melden ihren Status über das
+Mitteilungen pro Gerät stummschalten. Ein Telefon oder Tablet fragt, ob Kodosi dich benachrichtigen
+darf, wenn du dort zum ersten Mal eine Session verlässt. Programme melden ihren Status über das
 [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status) oder
 standardmäßige Terminal-Fortschrittssequenzen; Programme ohne Statusmeldung zeigen einfach keine
 Anzeige.
@@ -339,10 +340,9 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
   schalte auf diesem Computer das Teilen ein: auf einem Mac **Meine anderen Geräte diesen Mac sehen
   und steuern lassen** unter **Einstellungen › Allgemein**, auf Linux- und Windows-Computern **Meine
   anderen Geräte diesen Computer sehen und steuern lassen** unter **Einstellungen › Konto**.
-  - Auf einem Mac fragt dich macOS dann, ob Kodosi den Bildschirm aufnehmen und steuern darf. Nur
-    ein separater Teil von Kodosi bekommt diese Berechtigungen, die Programme in deinen Terminals
-    also nicht. Fragt macOS nicht nach, zeigt **Erlauben…** in denselben Einstellungen, wo du sie
-    einschaltest.
+  - Auf einem Mac fragt dich macOS dann, ob Kodosi den Bildschirm aufnehmen darf, und sobald es das
+    darf, ob es ihn steuern darf. Fragt macOS nicht nach, zeigt **Erlauben…** in denselben
+    Einstellungen oder im Canvas dieses Mac, wo du sie einschaltest.
   - Unter Linux funktioniert das Teilen mit KDE Plasma 6 und GNOME unter Wayland sowie mit jedem
     Desktop unter X11, etwa Xfce, auch einem, den du über RDP oder VNC erreichst. Unter KDE und
     unter X11 genügt es, das Teilen einzuschalten; GNOME fragt einmal, ob Kodosi den Bildschirm
@@ -509,7 +509,9 @@ Ein Computer wacht über ein Netzwerkkabel auf, nicht über WLAN, und nur mit ak
 **Rechner** zeigt, ob Kodosi jeden Computer aufwecken kann.
 
 Ein Mac sendet das Wecksignal nur, wenn Kodosi das lokale Netzwerk nutzen darf. Erlaube es in den
-Systemeinstellungen unter **Datenschutz & Sicherheit**.
+Systemeinstellungen unter **Datenschutz & Sicherheit**. Ab Android 17 braucht ein Telefon oder
+Tablet dasselbe: Schalte in den **Einstellungen** von Kodosi **Lokales Netzwerk** ein, das Android
+„Geräte in der Nähe“ nennt.
 
 Um sicherzugehen, klicke in **Rechner** bei einem wachen Computer neben **Aufwecken aus dem
 Ruhezustand** auf **Prüfen…** (auf einem Smartphone auf seiner Seite). Kodosi versetzt ihn in den

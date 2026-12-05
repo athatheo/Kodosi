@@ -1,6 +1,6 @@
 import Foundation
-@testable import Kodosi
 import KodosiBridge
+@testable import KodosiMobileCore
 import SwiftUI
 import Testing
 import UIKit
@@ -33,6 +33,20 @@ struct SettingsTests {
         lock.sceneChanged(to: .active, now: left + .seconds(1))
         await settle()
         #expect(questions == 2)
+    }
+
+    @Test func `a lock that the device can no longer prove turns off instead of staying on`() throws {
+        let suite = "SettingsTests.passcode"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: AppLock.storageKey)
+        var proves = true
+        let lock = AppLock(defaults: defaults, canProve: { proves }, ask: { .refused })
+        #expect(lock.enabled && lock.locked)
+        proves = false
+        lock.sceneChanged(to: .active)
+        #expect(!lock.enabled && !lock.locked)
+        #expect(!defaults.bool(forKey: AppLock.storageKey))
     }
 
     @Test func `the lock covers what Kodosi presents and takes the keys only while it is locked`() throws {

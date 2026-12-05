@@ -181,7 +181,127 @@
         }
       }
     },
+    "NSCalendarsFullAccessUsageDescription" : {
+      "comment" : "The reason that macOS shows when a program in a terminal asks for this.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Programm in einem Kodosi-Terminal möchte deine Kalender verwenden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ένα πρόγραμμα σε ένα τερματικό του Kodosi θέλει να χρησιμοποιήσει τα ημερολόγιά σας."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A program in a Kodosi terminal wants to use your calendars."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un programa de un terminal de Kodosi quiere usar tus calendarios."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un programme d'un terminal Kodosi veut utiliser vos calendriers."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un programma in un terminale di Kodosi vuole usare i tuoi calendari."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi のターミナルのプログラムがカレンダーを使おうとしています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 터미널의 프로그램이 캘린더를 사용하려고 해요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 终端中的程序想要使用你的日历。"
+          }
+        }
+      }
+    },
     "NSCalendarsUsageDescription" : {
+      "comment" : "The reason that macOS shows when a program in a terminal asks for this.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Programm in einem Kodosi-Terminal möchte deine Kalender verwenden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ένα πρόγραμμα σε ένα τερματικό του Kodosi θέλει να χρησιμοποιήσει τα ημερολόγιά σας."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A program in a Kodosi terminal wants to use your calendars."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un programa de un terminal de Kodosi quiere usar tus calendarios."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un programme d'un terminal Kodosi veut utiliser vos calendriers."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un programma in un terminale di Kodosi vuole usare i tuoi calendari."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi のターミナルのプログラムがカレンダーを使おうとしています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 터미널의 프로그램이 캘린더를 사용하려고 해요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 终端中的程序想要使用你的日历。"
+          }
+        }
+      }
+    },
+    "NSCalendarsWriteOnlyAccessUsageDescription" : {
       "comment" : "The reason that macOS shows when a program in a terminal asks for this.",
       "extractionState" : "manual",
       "localizations" : {
@@ -657,6 +777,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kodosi 终端中的程序想要使用你的照片。"
+          }
+        }
+      }
+    },
+    "NSRemindersFullAccessUsageDescription" : {
+      "comment" : "The reason that macOS shows when a program in a terminal asks for this.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Programm in einem Kodosi-Terminal möchte deine Erinnerungen verwenden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ένα πρόγραμμα σε ένα τερματικό του Kodosi θέλει να χρησιμοποιήσει τις υπενθυμίσεις σας."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A program in a Kodosi terminal wants to use your reminders."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un programa de un terminal de Kodosi quiere usar tus recordatorios."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un programme d'un terminal Kodosi veut utiliser vos rappels."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un programma in un terminale di Kodosi vuole usare i tuoi promemoria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi のターミナルのプログラムがリマインダーを使おうとしています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 터미널의 프로그램이 미리 알림을 사용하려고 해요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 终端中的程序想要使用你的提醒事项。"
           }
         }
       }

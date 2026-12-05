@@ -282,6 +282,7 @@ final class CanvasLinks: NSObject, WKScriptMessageHandler {
 
     var open = OpenURLAction { _ in .discarded }
     var otherComputer: String?
+    var decide: (String, String?) -> ClickedLink = { ClickedLink($0, otherComputer: $1) }
     var review: (ClickedLink) -> Void = { link in
         link.reviewInKeyWindow(from: .canvas)
     }
@@ -301,7 +302,7 @@ final class CanvasLinks: NSObject, WKScriptMessageHandler {
     func follow(_ url: URL) {
         guard let gesture, gesture.duration(to: .now) < Self.gestureLasts else { return }
         self.gesture = nil
-        let link = ClickedLink(url.absoluteString, otherComputer: otherComputer)
+        let link = decide(url.absoluteString, otherComputer)
         switch link.decision {
         case let .open(target):
             open(target)

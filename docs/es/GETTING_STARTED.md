@@ -200,10 +200,11 @@ que estés usando en ese momento:
   reenvía entonces a tu teléfono.
 
 Solo las sesiones en espera reproducen sonido de notificación. Puedes silenciar las notificaciones
-en cada dispositivo desde **Ajustes**. Los programas comunican su estado mediante el
+en cada dispositivo desde **Ajustes**. Un teléfono o una tableta te pregunta si Kodosi puede
+avisarte la primera vez que sales de una sesión en él. Los programas comunican su estado mediante el
 [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status) o las
-secuencias estándar de progreso de terminal; los programas que no comunican su estado simplemente
-no muestran ningún indicador.
+secuencias estándar de progreso de terminal; los programas que no comunican su estado simplemente no
+muestran ningún indicador.
 
 ### Vista de chat
 
@@ -327,10 +328,9 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
   compartir en ese ordenador: en un Mac, **Dejar que mis otros dispositivos vean y controlen este
   Mac** en **Ajustes › General**, y en Linux y Windows, **Dejar que mis otros dispositivos vean y
   controlen este ordenador** en **Ajustes › Cuenta**.
-  - En un Mac, macOS te pide entonces que dejes que Kodosi grabe y controle la pantalla. Solo una
-    parte independiente de Kodosi tiene estos permisos, así que los programas de tus terminales no
-    los reciben. Si macOS no te lo pide, **Permitir…** en los mismos ajustes te muestra dónde
-    activarlos.
+  - En un Mac, macOS te pide entonces que dejes que Kodosi grabe la pantalla y, cuando pueda, que la
+    controle. Si macOS no te lo pide, **Permitir…** en los mismos ajustes o en el lienzo de ese Mac
+    te muestra dónde activarlos.
   - En Linux, compartir funciona con KDE Plasma 6 y GNOME en Wayland, y con cualquier escritorio en
     X11, como Xfce, también uno al que accedes por RDP o VNC. En KDE y en X11 basta con activar la
     función de compartir; GNOME pregunta una vez si Kodosi puede compartir la pantalla y recuerda tu
@@ -492,7 +492,8 @@ Un ordenador se reactiva por cable de red, no por Wi-Fi, y solo con Wake-on-LAN 
 equipos** muestra si Kodosi puede reactivar cada ordenador.
 
 Un Mac envía la señal de reactivación solo si Kodosi puede usar la red local. Permítelo en Ajustes
-del Sistema, en **Privacidad y seguridad**.
+del Sistema, en **Privacidad y seguridad**. Desde Android 17, un teléfono o una tableta necesita lo
+mismo: activa **Red local** en los **Ajustes** de Kodosi, que Android llama «Dispositivos cercanos».
 
 Para asegurarte, haz clic en **Comprobar…** junto a **Reactivación desde la suspensión** en un
 ordenador despierto, en **Equipos** (en un teléfono, en su página). Kodosi lo suspende, lo

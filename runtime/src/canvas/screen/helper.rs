@@ -27,13 +27,7 @@ impl Screens {
         let helper = std::env::var_os("KODOSI_SCREEN_HELPER")
             .map(PathBuf::from)
             .or_else(beside_the_host)
-            .filter(|helper| {
-                if cfg!(target_os = "macos") {
-                    helper.is_dir()
-                } else {
-                    helper.is_file()
-                }
-            })?;
+            .filter(|helper| helper.is_file())?;
         let arguments = if cfg!(target_os = "linux") {
             vec!["--grant".into(), data_root.join("screen-grant.json").into()]
         } else {
@@ -94,24 +88,8 @@ impl Screens {
         }
     }
 
-    pub(super) async fn allow(&self, question: screen::Question, vouch: Option<String>) -> bool {
-        self.0
-            .allow(question, vouch)
-            .await
-            .unwrap_or_else(|problem| {
-                tracing::warn!(%problem, "Kodosi Screen did not allow this account");
-                false
-            })
-    }
-
     pub(super) fn keeps_a_desktop(&self) -> bool {
         self.0.keeps_a_desktop()
-    }
-
-    pub(super) async fn forget(self) {
-        if let Err(problem) = self.0.forget().await {
-            tracing::warn!(%problem, "Kodosi Screen could not forget the accounts that were allowed");
-        }
     }
 }
 
@@ -120,7 +98,7 @@ fn beside_the_host() -> Option<PathBuf> {
     let program = kodosi_os::fs::canonicalize(&program).unwrap_or(program);
     let folder = program.parent()?;
     Some(if cfg!(target_os = "macos") {
-        folder.parent()?.join("Helpers/Kodosi.app")
+        folder.parent()?.join("Helpers/kodosi-screen")
     } else {
         folder.join(format!("kodosi-screen{}", std::env::consts::EXE_SUFFIX))
     })

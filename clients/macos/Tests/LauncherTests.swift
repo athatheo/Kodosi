@@ -1,5 +1,5 @@
 import Foundation
-@testable import KodosiDesktop
+@testable import KodosiDesktopCore
 import Testing
 
 @Test func `the command link needs no question and keeps other files`() throws {

@@ -18,7 +18,6 @@ use screen::{Notice, link::Source};
 use tokio::sync::mpsc;
 
 use super::{
-    alert,
     hand::Tap,
     layout,
     pointer::Pointing,
@@ -38,7 +37,7 @@ struct Shell {
     hand: RefCell<Option<Tap>>,
 }
 
-pub(super) fn run(main: MainThreadMarker, link: String, token: String) {
+pub(super) fn run(main: MainThreadMarker, token: String) {
     let app = NSApplication::sharedApplication(main);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     let (say, saying) = mpsc::channel(session::MESSAGES);
@@ -58,7 +57,7 @@ pub(super) fn run(main: MainThreadMarker, link: String, token: String) {
     let linked = std::thread::Builder::new()
         .name("kodosi-screen-link".to_owned())
         .spawn(move || {
-            session::serve(&link, token, say, saying, events, hearing);
+            session::serve(token, say, saying, events, hearing);
             DispatchQueue::main().exec_async(|| with(Shell::quit));
         });
     if linked.is_ok() {
@@ -72,11 +71,12 @@ pub(super) fn notice(notice: Option<Notice>) {
 
 pub(super) fn follow(source: Option<Source>) {
     DispatchQueue::main().exec_async(move || {
-        with(|shell| {
-            shell.pointer.borrow_mut().follow(source);
-            shell.listen(source.is_some());
-        });
+        with(|shell| shell.pointer.borrow_mut().follow(source));
     });
+}
+
+pub(super) fn listen(on: bool) {
+    DispatchQueue::main().exec_async(move || with(|shell| shell.listen(on)));
 }
 
 pub(super) fn listen_again() {
@@ -152,9 +152,7 @@ impl Shell {
     }
 
     fn quit(&self) {
-        if !alert::quit_after() {
-            NSApplication::sharedApplication(self.main).terminate(None);
-        }
+        NSApplication::sharedApplication(self.main).terminate(None);
     }
 }
 

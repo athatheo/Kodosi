@@ -10,11 +10,13 @@ import filecmp
 import hashlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path, PurePosixPath
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from worktree import clone_or_copy
 
 IOS_SLICES = {"iphoneos": "ios-arm64", "iphonesimulator": "ios-arm64-simulator"}
 RUST_TARGETS = {
@@ -151,8 +153,7 @@ def install(platform: str, configuration: str, resources: Path) -> None:
             destination = resources / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             if not destination.is_file() or not filecmp.cmp(source, destination, shallow=False):
-                shutil.copyfile(source, destination)
-                shutil.copymode(source, destination)
+                clone_or_copy(source, destination)
                 updated += 1
         for directory in managed_dirs:
             if not directory.is_dir():

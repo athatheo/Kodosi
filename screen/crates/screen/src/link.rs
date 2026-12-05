@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use stream::{Codec, Encoded, Format, FrameKind, Pace, Region, viewer::Input};
 use tokio::io::{AsyncRead, AsyncReadExt as _};
 
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 7;
 const MOST_MESSAGE: usize = 16 * 1024 * 1024;
 pub const MOST_CLIPBOARD: usize = 1024 * 1024;
 const JSON: u8 = 0;
@@ -53,27 +53,11 @@ pub enum ToHelper {
         notice: Option<Notice>,
     },
     Ask,
+    Look,
     Clipboard {
         text: String,
     },
-    Owner {
-        key: String,
-    },
-    Allow {
-        question: Question,
-        vouch: Option<String>,
-    },
-    Forget,
     Quit,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Question {
-    pub message: String,
-    pub detail: String,
-    pub allow: String,
-    pub refuse: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,13 +105,6 @@ pub enum FromHelper {
         problem: String,
     },
     Unnoticed,
-    Owner {
-        allowed: bool,
-    },
-    Allowed {
-        allowed: bool,
-        problem: Option<String>,
-    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -2,13 +2,37 @@ import AppKit
 import Foundation
 import KodosiBridge
 import KodosiDesign
-@testable import KodosiDesktop
+@testable import KodosiDesktopCore
 import Testing
 
-@Test func `a remote terminal that is not on the stage when it opens is disconnected`() async throws {
-    let defaults = try #require(EphemeralUserDefaults(prefix: "OpenedOffStage"))
+private func testApp(prefix: String) throws -> AppDependencies {
+    let defaults = try #require(EphemeralUserDefaults(prefix: prefix))
     let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
     let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
+    app.workbench.stageStep = { before, action in
+        var state = (try? JSONSerialization.jsonObject(with: before) as? [String: Any]) ?? [:]
+        guard let asked = try? JSONSerialization.jsonObject(with: action) as? [String: Any],
+              let type = asked["type"] as? String
+        else { return nil }
+        switch type {
+        case "show":
+            if let id = asked["id"] as? String {
+                state["staged"] = [id]
+                state["selected"] = id
+                state["focused"] = id
+            }
+        case "switchAccount":
+            state = ["staged": [], "layout": "single"]
+        default:
+            break
+        }
+        return try? JSONSerialization.data(withJSONObject: ["stage": state, "effects": []])
+    }
+    return app
+}
+
+@Test func `a remote terminal that is not on the stage when it opens is disconnected`() async throws {
+    let app = try testApp(prefix: "OpenedOffStage")
     defer { app.shutdownProcess() }
     var sent: [[String: JSONValue]] = []
     app.commandSink.transport { data in
@@ -43,9 +67,7 @@ import Testing
 }
 
 @Test func `changed account drops old catalog and directory state`() throws {
-    let defaults = try #require(EphemeralUserDefaults(prefix: "AccountFence"))
-    let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
-    let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
+    let app = try testApp(prefix: "AccountFence")
     app.commandSink.transport = { _ in 0 }
     try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner")]))
     app.sessions = try [runtimeSession()]
@@ -67,9 +89,7 @@ import Testing
 }
 
 @Test func `keys in the notes window close it or go to the workbench, and never act on a session behind it`() throws {
-    let defaults = try #require(EphemeralUserDefaults(prefix: "NotesWindowKeys"))
-    let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
-    let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
+    let app = try testApp(prefix: "NotesWindowKeys")
     defer { app.shutdownProcess() }
     app.commandSink.transport = { _ in 0 }
     var shown = (main: 0, notes: 0)
@@ -105,9 +125,7 @@ import Testing
 }
 
 @Test func `the notes window opens with no account, and stays open while the sign-in changes`() throws {
-    let defaults = try #require(EphemeralUserDefaults(prefix: "NotesWindowAccount"))
-    let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
-    let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
+    let app = try testApp(prefix: "NotesWindowAccount")
     defer { app.shutdownProcess() }
     app.commandSink.transport = { _ in 0 }
     var shown = 0

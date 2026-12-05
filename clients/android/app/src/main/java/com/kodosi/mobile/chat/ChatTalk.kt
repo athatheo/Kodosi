@@ -7,8 +7,6 @@ import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.speech.SpeechRecognizer
 import android.util.Log
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -22,6 +20,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.kodosi.mobile.sessions.RuntimeSession
 import com.kodosi.mobile.sessions.agentLabel
+import com.kodosi.mobile.ui.RuntimePermission
+import com.kodosi.mobile.ui.appPreferences
+import com.kodosi.mobile.ui.rememberRuntimePermission
 import java.util.Locale
 import kotlinx.coroutines.delay
 
@@ -198,15 +199,18 @@ internal fun rememberChatTalk(
     return talk
 }
 
+internal class TalkStart(val microphone: RuntimePermission, private val run: () -> Unit) {
+    operator fun invoke() = run()
+}
+
 @Composable
-internal fun rememberTalkStart(permitted: () -> Boolean, denied: () -> Unit, start: () -> Unit): () -> Unit {
-    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+internal fun rememberTalkStart(permitted: () -> Boolean, denied: () -> Unit, start: () -> Unit): TalkStart {
+    val context = LocalContext.current
+    val preferences = remember(context) { appPreferences(context) }
+    val microphone = rememberRuntimePermission(Manifest.permission.RECORD_AUDIO, preferences) { granted ->
         if (granted) start() else denied()
     }
-    return {
-        when {
-            permitted() -> start()
-            else -> microphone.launch(Manifest.permission.RECORD_AUDIO)
-        }
+    return TalkStart(microphone) {
+        if (permitted() || microphone.granted) start() else microphone.request()
     }
 }

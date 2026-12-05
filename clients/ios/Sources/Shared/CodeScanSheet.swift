@@ -68,7 +68,8 @@ struct CodeScanView: View {
             switch AVCaptureDevice.authorizationStatus(for: .video) {
             case .authorized: camera = .ready
             case .notDetermined: camera = await AVCaptureDevice.requestAccess(for: .video) ? .ready : .denied
-            default: camera = .denied
+            case .denied: camera = .denied
+            default: camera = .unavailable
             }
         }
     }
@@ -80,7 +81,7 @@ struct CodeScanView: View {
                 CodeScanner(accepts: scan.accepts, found: scan.found) {
                     otherCode = true
                 } failed: {
-                    camera = AVCaptureDevice.authorizationStatus(for: .video) == .authorized ? .unavailable : .denied
+                    camera = AVCaptureDevice.authorizationStatus(for: .video) == .denied ? .denied : .unavailable
                 }
             }
         }

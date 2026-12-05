@@ -265,15 +265,13 @@ impl Session {
                 }
             }
             ToHelper::Ask => self.ask().await,
-            ToHelper::Owner { .. } => self.tell(FromHelper::Owner { allowed: true }).await,
-            ToHelper::Allow { .. } => {
-                self.tell(FromHelper::Allowed {
-                    allowed: true,
-                    problem: None,
+            ToHelper::Look => {
+                self.access = self.granted();
+                self.tell(FromHelper::Access {
+                    access: self.access,
                 })
                 .await;
             }
-            ToHelper::Forget => {}
             ToHelper::Quit => return false,
         }
         true

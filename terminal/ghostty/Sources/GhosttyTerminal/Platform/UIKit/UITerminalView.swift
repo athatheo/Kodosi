@@ -117,7 +117,7 @@ open class UITerminalView: UIView {
         return window?.windowScene?.screen.scale ?? 2
     }
 
-    open func selectionMenuElements() -> [UIMenuElement] {
+    open func selectionMenuElements(suggested: [UIMenuElement] = []) -> [UIMenuElement] {
         var elements: [UIMenuElement] = []
         if surface?.hasSelection() == true {
             elements.append(UIAction(
@@ -128,7 +128,8 @@ open class UITerminalView: UIView {
             })
         }
         if surface != nil, TerminalPasteboardContent.canPaste() {
-            elements.append(UIAction(
+            // iOS asks before a paste that it did not offer itself.
+            elements.append(Self.command(#selector(paste(_:)), in: suggested) ?? UIAction(
                 title: "Paste",
                 image: UIImage(systemName: "doc.on.clipboard")
             ) { [weak self] _ in
@@ -136,6 +137,18 @@ open class UITerminalView: UIView {
             })
         }
         return elements
+    }
+
+    private static func command(_ action: Selector, in elements: [UIMenuElement]) -> UIMenuElement? {
+        for element in elements {
+            if let command = element as? UICommand, command.action == action {
+                return command
+            }
+            if let menu = element as? UIMenu, let found = Self.command(action, in: menu.children) {
+                return found
+            }
+        }
+        return nil
     }
 
     func presentSelectionMenu(at point: CGPoint) {
@@ -174,12 +187,7 @@ open class UITerminalView: UIView {
     }
 
     override open func paste(_: Any?) {
-        if let text = UIPasteboard.general.string {
-            TerminalDebugLog.log(
-                .input,
-                "paste binding bytes=\(text.utf8.count) lines=\(TerminalInputText.lineCount(in: text))"
-            )
-        }
+        TerminalDebugLog.log(.input, "paste binding")
         _ = surface?.performBindingAction("paste_from_clipboard")
     }
 

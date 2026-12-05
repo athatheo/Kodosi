@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, HashSet},
     sync::{Arc, PoisonError},
     time::{Duration, Instant},
 };
@@ -15,10 +15,10 @@ use tokio::{
 };
 
 use crate::{
-    host::{Error, Reading, Showing, Started, desktop_ended},
+    host::{Reading, Showing, Started, desktop_ended},
     link::{
-        self, Access, Away, FromHelper, MOST_CLIPBOARD, Message, Notice, Pointer, Question, Shape,
-        Source, Sources, ToHelper, Window,
+        self, Access, Away, FromHelper, MOST_CLIPBOARD, Message, Notice, Pointer, Shape, Source,
+        Sources, ToHelper, Window,
     },
     wire::{State, ToScreen},
 };
@@ -27,6 +27,8 @@ const TICK: Duration = Duration::from_millis(100);
 const HELPER_MESSAGES: usize = 256;
 const RETRY_CAPTURE: Duration = Duration::from_secs(1);
 const IDLE: Duration = Duration::from_mins(1);
+const RENEW_IDLE: Duration = Duration::from_secs(3);
+const ASK_SETTLES: Duration = Duration::from_secs(10);
 const QUIT_LIMIT: Duration = Duration::from_secs(2);
 const SMALLEST_REGION: f64 = 32.0;
 const CONTROL: u8 = 2;
@@ -53,13 +55,10 @@ pub(crate) enum Event {
     },
     Show(Wanted),
     Access(oneshot::Sender<Access>),
-    Ask,
-    Allow {
-        question: Question,
-        vouch: Option<String>,
-        reply: oneshot::Sender<Result<bool, Error>>,
-    },
-    Forget,
+    /// Answers whether the question of control still waits for the screen.
+    Ask(oneshot::Sender<bool>),
+    /// Answers whether the helper ends, so that a new one reads a newer answer of macOS.
+    Renew(oneshot::Sender<bool>),
     Stop,
 }
 
@@ -210,9 +209,6 @@ pub(crate) struct Live {
     helper: mpsc::Sender<Bytes>,
     owner: Option<String>,
     owners: watch::Receiver<Option<String>>,
-    owned: bool,
-    waiting_for_owner: Vec<oneshot::Sender<Access>>,
-    asking: VecDeque<oneshot::Sender<Result<bool, Error>>>,
     child: Option<tokio::process::Child>,
     showing: Option<Showing>,
     encodable: Vec<Codec>,
@@ -238,6 +234,8 @@ pub(crate) struct Live {
     next_frame: u32,
     dirty: bool,
     idle_since: Option<Instant>,
+    asked: Option<Instant>,
+    access_waiters: Vec<oneshot::Sender<Access>>,
 }
 
 impl Live {
@@ -260,11 +258,8 @@ impl Live {
         let now = tokio_now();
         let live = Self {
             helper,
-            owned: owner.is_none(),
             owner,
             owners,
-            waiting_for_owner: Vec::new(),
-            asking: VecDeque::new(),
             child: started.child,
             showing: started.showing,
             encodable: started.encodable,
@@ -290,10 +285,9 @@ impl Live {
             next_frame: 0,
             dirty: false,
             idle_since: Some(now),
+            asked: None,
+            access_waiters: Vec::new(),
         };
-        if let Some(key) = &live.owner {
-            live.say(&ToHelper::Owner { key: key.clone() });
-        }
         (live, started.reader)
     }
 
@@ -383,35 +377,40 @@ impl Live {
                 self.show(self.pick());
             }
             Event::Access(reply) => {
-                if self.owned {
+                if self.access_waiters.is_empty()
+                    && self.helper.try_send(link::json(&ToHelper::Look)).is_err()
+                {
                     let _ = reply.send(self.access);
                 } else {
-                    self.waiting_for_owner.push(reply);
+                    self.access_waiters.push(reply);
                 }
             }
-            Event::Ask => self.say(&ToHelper::Ask),
-            Event::Allow {
-                question,
-                vouch,
-                reply,
-            } => {
-                if self
-                    .helper
-                    .try_send(link::json(&ToHelper::Allow { question, vouch }))
-                    .is_ok()
-                {
-                    self.asking.push_back(reply);
-                } else {
-                    drop(reply.send(Err(Error::Stopped)));
-                }
+            Event::Ask(reply) => {
+                let _ = reply.send(!self.access.screen && !self.access.input);
+                self.asked = Some(tokio_now());
+                self.say(&ToHelper::Ask);
             }
-            Event::Forget => {
-                self.say(&ToHelper::Forget);
-                return false;
+            Event::Renew(reply) => {
+                let renews = self.renews(tokio_now());
+                let _ = reply.send(renews);
+                return !renews;
             }
             Event::Stop => return false,
         }
         true
+    }
+
+    // Ending the helper must not end a question of macOS that it just asked.
+    fn renews(&self, now: Instant) -> bool {
+        !self.access.screen
+            && self.seats.is_empty()
+            && self.flow.is_empty()
+            && self
+                .asked
+                .is_none_or(|at| now.duration_since(at) >= ASK_SETTLES)
+            && self
+                .idle_since
+                .is_some_and(|since| now.duration_since(since) >= RENEW_IDLE)
     }
 
     fn message(&mut self, viewer: &str, message: ToScreen) {
@@ -575,10 +574,16 @@ impl Live {
                     }
                 }
                 FromHelper::Access { access } => {
+                    let changed = access != self.access;
                     self.access = access;
-                    self.capture_failed_at = None;
-                    self.update_capture();
-                    self.dirty = true;
+                    for reply in self.access_waiters.drain(..) {
+                        let _ = reply.send(access);
+                    }
+                    if changed {
+                        self.capture_failed_at = None;
+                        self.update_capture();
+                        self.dirty = true;
+                    }
                 }
                 FromHelper::Away { away } => {
                     self.away = away;
@@ -614,22 +619,6 @@ impl Live {
                 FromHelper::Unnoticed => (self.calls.problem)(
                     "nothing on the computer says who watches its screen: its desktop shows no tray and no notifications",
                 ),
-                FromHelper::Owner { allowed } => {
-                    if !allowed {
-                        (self.calls.stopped)();
-                    }
-                    self.owned = true;
-                    for reply in std::mem::take(&mut self.waiting_for_owner) {
-                        let _ = reply.send(self.access);
-                    }
-                }
-                FromHelper::Allowed { allowed, problem } => {
-                    if let Some(reply) = self.asking.pop_front() {
-                        drop(reply.send(
-                            problem.map_or(Ok(allowed), |problem| Err(Error::Helper(problem))),
-                        ));
-                    }
-                }
             },
         }
         true
@@ -1057,7 +1046,6 @@ mod tests {
         helper: DuplexStream,
         events: mpsc::Sender<Event>,
         owner: watch::Sender<Option<String>>,
-        stopped: Arc<std::sync::atomic::AtomicUsize>,
     }
 
     impl Computer {
@@ -1066,6 +1054,17 @@ mod tests {
         }
 
         async fn serving(owner: Option<&str>) -> Self {
+            Self::with(
+                owner,
+                Access {
+                    screen: true,
+                    input: true,
+                },
+            )
+            .await
+        }
+
+        async fn with(owner: Option<&str>, access: Access) -> Self {
             let (host, mut helper) = tokio::io::duplex(1 << 20);
             let (reader, writer) = tokio::io::split(host);
             let started = Started {
@@ -1075,24 +1074,15 @@ mod tests {
                 showing: None,
                 encodable: vec![Codec::H264, Codec::Hevc],
                 largest: (4096, 2304),
-                access: Access {
-                    screen: true,
-                    input: true,
-                },
+                access,
                 away: None,
             };
-            let stopped = Arc::new(std::sync::atomic::AtomicUsize::new(0));
             let calls = Calls {
                 notice: Arc::new(|names| Notice {
                     watching: names.join(", "),
                     stop: "Stop".to_owned(),
                 }),
-                stopped: Arc::new({
-                    let stopped = Arc::clone(&stopped);
-                    move || {
-                        stopped.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    }
-                }),
+                stopped: Arc::new(|| {}),
                 problem: Arc::new(|_| {}),
             };
             let owner = owner.map(str::to_owned);
@@ -1118,12 +1108,13 @@ mod tests {
                 helper,
                 events,
                 owner: owners,
-                stopped,
             }
         }
 
-        fn stops(&self) -> usize {
-            self.stopped.load(std::sync::atomic::Ordering::Relaxed)
+        async fn renews(&self) -> bool {
+            let (reply, renews) = oneshot::channel();
+            self.events.send(Event::Renew(reply)).await.unwrap();
+            renews.await.unwrap()
         }
 
         async fn watch(
@@ -1225,71 +1216,31 @@ mod tests {
         }
     }
 
-    fn question() -> Question {
-        Question {
-            message: "Let the devices of Maya see and control this Mac?".to_owned(),
-            detail: "Kodosi asks once for each account.".to_owned(),
-            allow: "Allow".to_owned(),
-            refuse: "Don't Allow".to_owned(),
-        }
-    }
+    #[tokio::test(start_paused = true)]
+    async fn a_helper_that_may_not_record_ends_for_a_newer_answer_only_while_no_question_waits() {
+        let mut computer = Computer::with(
+            None,
+            Access {
+                screen: false,
+                input: false,
+            },
+        )
+        .await;
+        tokio::time::advance(ASK_SETTLES).await;
 
-    #[tokio::test]
-    async fn a_helper_that_does_not_serve_the_account_turns_the_sharing_off_before_it_says_more() {
-        let mut computer = Computer::serving(Some("maya")).await;
-        let key = computer
-            .next(|said| match said {
-                ToHelper::Owner { key } => Some(key),
-                _ => None,
-            })
+        let (reply, waits) = oneshot::channel();
+        computer.events.send(Event::Ask(reply)).await.unwrap();
+        assert!(waits.await.unwrap());
+        computer
+            .next(|said| matches!(said, ToHelper::Ask).then_some(()))
             .await;
-        assert_eq!(key, "maya");
-        let (reply, access) = oneshot::channel();
-        computer.events.send(Event::Access(reply)).await.unwrap();
-        computer.tell(FromHelper::Owner { allowed: false }).await;
-        access.await.unwrap();
-        assert_eq!(computer.stops(), 1);
-    }
+        assert!(!computer.renews().await);
 
-    #[tokio::test]
-    async fn the_switch_waits_for_the_answer_of_the_person_at_the_computer() {
-        let mut computer = Computer::serving(Some("maya")).await;
-        let mut answers = Vec::new();
-        for _ in 0..2 {
-            let (reply, answer) = oneshot::channel();
-            computer
-                .events
-                .send(Event::Allow {
-                    question: question(),
-                    vouch: None,
-                    reply,
-                })
-                .await
-                .unwrap();
-            answers.push(answer);
-            computer
-                .next(|said| matches!(said, ToHelper::Allow { .. }).then_some(()))
-                .await;
-        }
+        tokio::time::advance(ASK_SETTLES).await;
+        assert!(computer.renews().await);
         computer
-            .tell(FromHelper::Allowed {
-                allowed: true,
-                problem: None,
-            })
+            .next(|said| matches!(said, ToHelper::Quit).then_some(()))
             .await;
-        computer
-            .tell(FromHelper::Allowed {
-                allowed: false,
-                problem: Some("the keychain refused the answer".to_owned()),
-            })
-            .await;
-        let mut answers = answers.into_iter();
-        assert!(matches!(answers.next().unwrap().await, Ok(Ok(true))));
-        assert!(matches!(
-            answers.next().unwrap().await,
-            Ok(Err(Error::Helper(_)))
-        ));
-        assert_eq!(computer.stops(), 0);
     }
 
     #[tokio::test]

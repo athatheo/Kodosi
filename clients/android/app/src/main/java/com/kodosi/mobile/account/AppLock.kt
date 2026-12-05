@@ -32,6 +32,13 @@ class AppLock(private val preferences: AppPreferences) {
         left = null
     }
 
+    fun settle(activity: Activity) {
+        if (preferences.state.value.lock && !canLock(activity)) {
+            preferences.update { it.copy(lock = false) }
+            locked.value = false
+        }
+    }
+
     suspend fun unlock(activity: Activity, automatic: Boolean = false) {
         if (!locked.value || asking || (automatic && asked)) return
         asking = true

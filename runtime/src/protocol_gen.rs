@@ -310,7 +310,7 @@ fn invalid(message: impl Into<String>) -> Error {
 fn rendered() -> Result<String> {
     let value = json!({
         "protocolVersion":protocol::VERSION,
-        "ffiAbiVersion":15,
+        "ffiAbiVersion":16,
         "commands":schema::<protocol::CommandEnvelope>(Direction::Input)?,
         "events":shape::<protocol::Event>()?,
         "chat":{"pipe":kodosi_runtime::chat::CHAT_PIPE,"frames":shape::<kodosi_runtime::chat::ChatFrame>()?,"requests":schema::<kodosi_runtime::chat::ChatRequest>(Direction::Input)?},
@@ -440,7 +440,7 @@ mod tests {
     fn the_contract_file_is_what_the_rust_definitions_give() {
         assert!(
             fs::read_to_string(contract_file()).unwrap() == rendered().unwrap(),
-            "protocol/desktop-runtime.json is stale. Run just protocol-gen."
+            "protocol/desktop-runtime.json is stale. Run: cargo run --manifest-path runtime/Cargo.toml --locked --bin protocol-gen"
         );
     }
 

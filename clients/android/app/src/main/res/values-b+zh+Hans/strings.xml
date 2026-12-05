@@ -184,6 +184,8 @@
     <string name="scanner_unavailable">二维码扫描器不可用。请改为粘贴对方的邀请。</string>
     <string name="point_at_invite">将相机对准对方的邀请二维码。</string>
     <string name="camera_off">请在“设置”中为 Kodosi 打开相机</string>
+    <string name="camera_rationale">Kodosi 需要使用相机来扫描二维码。</string>
+    <string name="allow_camera">允许使用相机</string>
     <string name="share">分享</string>
     <string name="verify_identity">验证身份</string>
     <string name="verified">已验证</string>
@@ -431,7 +433,9 @@
     <string name="notifications_ended">已完成或失败</string>
     <string name="notifications_ended_description">Agent 完成或失败时</string>
     <string name="session_notification_title">你的会话</string>
-    <string name="enable_notifications">启用通知</string>
+    <string name="notifications_off_system">请在“设置”中打开 Kodosi 的通知</string>
+    <string name="notifications_waiting_off">“等待你处理”在设置中已关闭</string>
+    <string name="notifications_channels_off">通知类别在设置中已关闭</string>
     <string name="clipboard_request">允许此终端读取剪贴板？</string>
     <string name="webview_update">请更新 Android System WebView 以打开实时文档。</string>
     <string name="canvas_question">关于 %1$s：</string>
@@ -449,6 +453,8 @@
     <string name="document_stopped">文档视图已停止。请重试。</string>
     <string name="local_network">本地网络</string>
     <string name="local_network_message">直接连接同一 Wi-Fi 下的电脑，速度更快。</string>
+    <string name="local_network_off_system">请在“设置”中为 Kodosi 打开“附近的设备”</string>
+    <string name="permission_allow">允许</string>
     <string name="open_settings">打开设置</string>
     <string name="size">大小</string>
     <string name="title">标题</string>
@@ -674,12 +680,16 @@
     <string name="talk_tap_send">轻点“发送”来回答</string>
     <string name="talk_unsent">你的消息，尚未发送</string>
     <string name="talk_allow_microphone">请在“设置”中允许 Kodosi 使用麦克风。</string>
+    <string name="talk_microphone_rationale">Kodosi 需要使用麦克风来听你说话。</string>
+    <string name="dosi_talk_notifications_off">允许通知，即可在锁屏上查看并结束此次通话。</string>
     <string name="talk_unavailable">这台设备无法将你的语音转成文字。</string>
     <string name="talk_failed">Kodosi 无法开始聆听。</string>
     <string name="dosi_talk_notification">正在与 Dosi 交谈</string>
     <string name="dosi_talk_start">与 Dosi 说话</string>
     <string name="local_network_title">直接连接你的电脑</string>
     <string name="local_network_reason">在同一 Wi-Fi 下，手机会直接连接你自己的电脑，速度更快。Android 将此权限称为“附近的设备”。</string>
+    <string name="local_network_wake_title">通过此网络唤醒</string>
+    <string name="local_network_wake_reason">为了唤醒它，手机会通过此 Wi-Fi 发送信号。Android 将此权限称为“附近的设备”。</string>
     <string name="local_network_continue">继续</string>
     <string name="continue_task">继续</string>
     <string name="show_changes">显示更改</string>

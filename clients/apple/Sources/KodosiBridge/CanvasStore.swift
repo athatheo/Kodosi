@@ -490,8 +490,12 @@ public final class CanvasStore {
         }
     }
 
-    func shareScreen() async throws {
-        _ = try await commands.shareScreen(true)
+    func shareScreen() async throws -> ScreenSharing {
+        try await commands.shareScreen(true)
+    }
+
+    func screenSharing() async throws -> ScreenSharing {
+        try await commands.screenSharing()
     }
 
     public func act(_ act: BrowserAct, in session: String) async throws {

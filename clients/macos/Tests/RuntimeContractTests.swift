@@ -1,6 +1,6 @@
 import Foundation
 import KodosiBridge
-@testable import KodosiDesktop
+@testable import KodosiDesktopCore
 
 extension CommandSink {
     func transport(_ answer: @escaping @MainActor (Data) -> Int32?) {

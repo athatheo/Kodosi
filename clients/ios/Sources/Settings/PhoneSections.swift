@@ -132,24 +132,31 @@ struct NotificationsSection: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        let denied = model.push.permission == .denied
+        let push = model.push
         ListGroup(title: "Notifications") {
             SwitchRow(String(localized: "Your sessions"),
-                      subtitle: denied ? String(localized: "Turn on notifications for Kodosi in Settings")
+                      subtitle: push.permission == .denied ? String(localized: "Turn on notifications for Kodosi in Settings")
                           : String(localized: "When an agent needs you, finishes or fails"),
                       symbol: .bell, tint: TileTint.orange,
-                      isOn: Binding(get: { model.push.enabled && !denied }, set: { on in
-                          if on, denied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-                              openURL(url)
-                          } else {
-                              model.push.enabled = on
+                      isOn: Binding(get: { push.enabled && push.permission == .allowed }, set: { on in
+                          push.enabled = on
+                          guard on else { return }
+                          Task {
+                              switch await push.current() {
+                              case .denied:
+                                  if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                                      openURL(url)
+                                  }
+                              case .notAsked:
+                                  push.askOnce()
+                              case .unknown, .allowed:
+                                  break
+                              }
                           }
                       }))
                       .accessibilityIdentifier("settings.notifications")
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            model.push.register()
-        }
+        .task { push.refresh() }
     }
 }
 

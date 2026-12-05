@@ -269,7 +269,7 @@ fun ReconnectingNotice(shown: Boolean, modifier: Modifier = Modifier, patience: 
 }
 
 @Composable
-fun ErrorNote(message: String, modifier: Modifier = Modifier) {
+fun ErrorNote(message: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     val colors = KodosiTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -280,7 +280,11 @@ fun ErrorNote(message: String, modifier: Modifier = Modifier) {
     ) {
         StatusSign(StatusForm.FAILED, size = 14.dp)
         Spacer(Modifier.width(10.dp))
-        Text(message, style = KodosiType.footnote, color = colors.ink)
+        Text(message, style = KodosiType.footnote, color = colors.ink, modifier = Modifier.weight(1f))
+        if (action != null) {
+            Spacer(Modifier.width(8.dp))
+            action()
+        }
     }
 }
 

@@ -1,6 +1,5 @@
 import AppKit
 import KodosiBridge
-import KodosiListen
 import Network
 import Observation
 
@@ -15,10 +14,11 @@ final class CallListener {
     }
 
     private(set) var phase = Phase.off
-    private(set) var source: ListenSource?
+    private(set) var source: CallListenSource?
     private(set) var since: Date?
-    private(set) var levels: [ListenSide: Double] = [:]
+    private(set) var levels: [CallListenSide: Double] = [:]
     private(set) var silent = false
+    var refusedMicrophone = false
     private(set) var modelsReady: Bool?
     private(set) var downloading: Double?
     var notes: Bool {
@@ -35,22 +35,24 @@ final class CallListener {
     @ObservationIgnored private let dosi: DosiStore
     @ObservationIgnored private let folder: URL
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var session: ListenSession?
+    @ObservationIgnored let driver: any CallListenDriver
+    @ObservationIgnored private var session: any CallListenSessionHandle?
     @ObservationIgnored private var call: DosiListen?
     @ObservationIgnored private var starting: Task<Void, Never>?
-    @ObservationIgnored private var events: AsyncStream<ListenEvent>.Continuation?
+    @ObservationIgnored private var events: AsyncStream<CallListenEvent>.Continuation?
     @ObservationIgnored private var sleeps: any NSObjectProtocol?
-    @ObservationIgnored private var download: (language: String, task: Task<ListenModels?, Never>)?
+    @ObservationIgnored private var download: (language: String, task: Task<(any Sendable)?, Never>)?
     @ObservationIgnored private let network = NWPathMonitor()
     @ObservationIgnored private var thrifty = false
 
     private static let notesKey = "listen.notes"
     private static let languageKey = "listen.language"
 
-    init(dosi: DosiStore, folder: URL, defaults: UserDefaults) {
+    init(dosi: DosiStore, folder: URL, defaults: UserDefaults, driver: any CallListenDriver = NoopListenDriver()) {
         self.dosi = dosi
         self.folder = folder
         self.defaults = defaults
+        self.driver = driver
         notes = defaults.object(forKey: Self.notesKey) as? Bool ?? true
         language = defaults.string(forKey: Self.languageKey) ?? Self.languages.first ?? "en"
         sleeps = NSWorkspace.shared.notificationCenter.addObserver(
@@ -78,7 +80,7 @@ final class CallListener {
     }
 
     var downloadSize: String {
-        ByteCountFormatter.string(fromByteCount: ListenModels.size(for: Locale.Language(identifier: language)), countStyle: .file)
+        ByteCountFormatter.string(fromByteCount: driver.modelSize(for: Locale.Language(identifier: language)), countStyle: .file)
     }
 
     var busy: Bool {
@@ -89,12 +91,13 @@ final class CallListener {
         _ = await download?.task.value
         let chosen = language
         let locale = Locale.Language(identifier: chosen)
-        let ready = await ListenModels.ready(in: folder, language: locale)
+        let ready = await driver.modelsReady(in: folder, language: locale)
         guard !Task.isCancelled else { return }
         modelsReady = ready
         guard !ready, download == nil, !thrifty, phase == .off else { return }
-        let task = Task<ListenModels?, Never> { [folder, weak self] in
-            try? await ListenModels.load(in: folder, language: locale) { share in
+        let driver = driver
+        let task = Task<(any Sendable)?, Never> { [folder, weak self] in
+            try? await driver.loadModels(in: folder, language: locale) { share in
                 Task { @MainActor in self?.downloaded(share) }
             }
         }
@@ -105,19 +108,20 @@ final class CallListener {
             download = nil
             downloading = nil
         }
-        let done = await ListenModels.ready(in: folder, language: locale)
+        let done = await driver.modelsReady(in: folder, language: locale)
         if !Task.isCancelled {
             modelsReady = done
         }
     }
 
-    func start(_ source: ListenSource) {
+    func start(_ source: CallListenSource) {
         guard phase == .off else { return }
         self.source = source
         silent = false
+        refusedMicrophone = false
         levels = [:]
         phase = .preparing(downloading ?? (modelsReady == true ? 1 : 0))
-        let (stream, events) = AsyncStream<ListenEvent>.makeStream()
+        let (stream, events) = AsyncStream<CallListenEvent>.makeStream()
         self.events = events
         Task { [weak self] in
             for await event in stream {
@@ -166,22 +170,22 @@ final class CallListener {
         }
     }
 
-    private func open(_ source: ListenSource, events: AsyncStream<ListenEvent>.Continuation) async {
+    private func open(_ source: CallListenSource, events: AsyncStream<CallListenEvent>.Continuation) async {
         do {
-            try await ListenSession.allowMicrophone()
+            try await driver.allowMicrophone()
             let chosen = language
             let locale = Locale.Language(identifier: chosen)
-            var loaded: ListenModels?
+            var loaded: (any Sendable)?
             if let active = download {
                 let preloaded = await active.task.value
                 if active.language == chosen {
                     loaded = preloaded
                 }
             }
-            let models: ListenModels = if let loaded {
+            let models: any Sendable = if let loaded {
                 loaded
             } else {
-                try await ListenModels.load(in: folder, language: locale) { [weak self] share in
+                try await driver.loadModels(in: folder, language: locale) { [weak self] share in
                     Task { @MainActor in
                         if case .preparing = self?.phase {
                             self?.phase = .preparing(share)
@@ -204,7 +208,7 @@ final class CallListener {
             }
             self.call = call
             started?()
-            let session = try await ListenSession.start(source, language: locale, models: models) { events.yield($0) }
+            let session = try await driver.start(source, language: locale, models: models) { events.yield($0) }
             guard !Task.isCancelled else {
                 await session.stop()
                 return
@@ -212,6 +216,10 @@ final class CallListener {
             self.session = session
             since = Date()
             phase = .listening
+        } catch CallListenFailure.microphoneDenied {
+            guard !Task.isCancelled else { return }
+            refusedMicrophone = true
+            finish()
         } catch {
             guard !Task.isCancelled else { return }
             failed?(Self.message(error))
@@ -219,7 +227,7 @@ final class CallListener {
         }
     }
 
-    private func take(_ event: ListenEvent) {
+    private func take(_ event: CallListenEvent) {
         switch event {
         case let .heard(side, words, until):
             guard let call else { return }
@@ -270,7 +278,7 @@ final class CallListener {
     }
 
     private static func message(_ error: any Error) -> String {
-        switch error as? ListenFailure {
+        switch error as? CallListenFailure {
         case .microphoneDenied:
             String(localized: "Allow the microphone for Kodosi in System Settings.")
         case .noMicrophone:

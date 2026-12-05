@@ -115,7 +115,8 @@ pub fn wake(from: &Link, sleepers: &[Hardware]) -> io::Result<()> {
 }
 
 pub fn refused_on_local_network(error: &io::Error) -> bool {
-    cfg!(target_os = "macos") && error.kind() == io::ErrorKind::HostUnreachable
+    (cfg!(target_os = "macos") && error.kind() == io::ErrorKind::HostUnreachable)
+        || (cfg!(target_os = "android") && error.kind() == io::ErrorKind::PermissionDenied)
 }
 
 const PLAIN: usize = 6 + 16 * 6;

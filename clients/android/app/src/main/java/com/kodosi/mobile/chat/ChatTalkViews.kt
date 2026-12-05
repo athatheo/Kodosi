@@ -1,9 +1,6 @@
 package com.kodosi.mobile.chat
 
-import android.content.Intent
-import android.net.Uri
 import android.os.SystemClock
-import android.provider.Settings
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -35,7 +32,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -229,18 +225,21 @@ private fun HeardBubble(typed: String, words: HeardWords, type: () -> Unit) {
 }
 
 @Composable
-internal fun TalkNoteLine(note: TalkNote?, dismiss: () -> Unit) {
+internal fun TalkNoteLine(note: TalkNote?, startTalk: TalkStart, dismiss: () -> Unit) {
     val leaving = remember { mutableStateOf(note) }
     SideEffect { if (note != null) leaving.value = note }
-    Unfolding(note != null) { (note ?: leaving.value)?.let { NoteLine(it, dismiss) } }
+    LaunchedEffect(note, startTalk.microphone.granted) {
+        if (note == TalkNote.MICROPHONE && startTalk.microphone.granted) dismiss()
+    }
+    Unfolding(note != null) { (note ?: leaving.value)?.let { NoteLine(it, startTalk, dismiss) } }
 }
 
 @Composable
-private fun NoteLine(note: TalkNote, dismiss: () -> Unit) {
+private fun NoteLine(note: TalkNote, startTalk: TalkStart, dismiss: () -> Unit) {
     val colors = KodosiTheme.colors
-    val context = LocalContext.current
+    val explain = note == TalkNote.MICROPHONE && startTalk.microphone.shouldExplain
     val words = when (note) {
-        TalkNote.MICROPHONE -> R.string.talk_allow_microphone
+        TalkNote.MICROPHONE -> if (explain) R.string.talk_microphone_rationale else R.string.talk_allow_microphone
         TalkNote.UNAVAILABLE -> R.string.talk_unavailable
         TalkNote.FAILED -> R.string.talk_failed
     }
@@ -257,14 +256,13 @@ private fun NoteLine(note: TalkNote, dismiss: () -> Unit) {
         )
         if (note == TalkNote.MICROPHONE) {
             KodosiTextButton(onClick = {
-                context.startActivity(
-                    Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", context.packageName, null)
-                    )
-                )
                 dismiss()
-            }) { Text(stringResource(R.string.open_settings)) }
+                if (explain) {
+                    startTalk()
+                } else {
+                    startTalk.microphone.openSettings()
+                }
+            }) { Text(stringResource(if (explain) R.string.permission_allow else R.string.open_settings)) }
         }
         ActionIcon(AppSymbol.CLOSE, R.string.close, dismiss, face = 24.dp)
     }

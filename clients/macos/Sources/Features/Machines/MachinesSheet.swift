@@ -155,7 +155,15 @@ private struct MachinePage: View {
         VStack(alignment: .leading, spacing: 18) {
             hero
             if let problem = machine.power?.problem {
-                ErrorNote(message: problem).transition(AnyTransition.rise)
+                VStack(alignment: .leading, spacing: 8) {
+                    ErrorNote(message: problem)
+                    if machine.power?.localNetworkRefused == true {
+                        Button("Open System Settings") { Privacy.open(.localNetwork) }
+                            .buttonStyle(.kodosi(.secondary, size: .small))
+                            .accessibilityIdentifier("panel.machines.localNetwork")
+                    }
+                }
+                .transition(AnyTransition.rise)
             }
             let agents = machine.online ? launcher.installed : []
             let wakes = machine.power?.wakes

@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 import KodosiBridge
-@testable import KodosiDesktop
+@testable import KodosiDesktopCore
 import KodosiTerminal
 import KodosiTerminalSessions
 import Testing

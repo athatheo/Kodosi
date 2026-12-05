@@ -1,0 +1,278 @@
+name: Prebuilt dev runtime
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - runtime/**
+      - documents/Cargo.toml
+      - documents/crates/**
+      - notes/Cargo.toml
+      - notes/crates/**
+      - browser/crate/**
+      - stream/Cargo.toml
+      - stream/crates/**
+      - screen/Cargo.toml
+      - screen/crates/**
+      - protocol/**
+      - VERSION
+      - Ghostty.lock
+      - terminal/ghostty/*Ghostty.ref
+      - terminal/ghostty/NativeBuild.env
+      - terminal/ghostty/Vendor/libghostty*.version
+      - terminal/ghostty/Vendor/GhosttyVt/android-arm64.version
+      - terminal/ghostty/Vendor/GhosttyVt/*/include/**
+      - rust-toolchain.toml
+      - .cargo/config.toml
+      - clients/macos/Config/macOSDeploymentTarget
+      - clients/apple/Config/iOSDeploymentTarget
+      - clients/android/gradle/libs.versions.toml
+      - scripts/rust-tools.env
+      - scripts/build-runtime-library.py
+      - scripts/runtime_prebuilt.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runtime-prebuilt-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KODOSI_RUNTIME_FROM_SOURCE: "1"
+
+jobs:
+  meta:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      inputs_sha256: ${{ steps.hash.outputs.inputs_sha256 }}
+      tag: ${{ steps.hash.outputs.tag }}
+      already_published: ${{ steps.hash.outputs.already_published }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: hash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sha=$(python3 scripts/runtime_prebuilt.py hash)
+          tag="runtime-${sha:0:12}"
+          echo "inputs_sha256=$sha" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # Tags are immutable: if all 3 dev archives are already published for this input hash,
+          # never rebuild or overwrite them (rebuilt archives can differ byte-for-byte and break pinned SHA-256s).
+          assets=$(gh release view "$tag" --json assets --jq '[.assets[].name] | sort | join(",")' 2>/dev/null || true)
+          expected="kodosi-runtime-dev-android-arm64.tar.gz,kodosi-runtime-dev-ios-arm64-sim.tar.gz,kodosi-runtime-dev-macos-arm64.tar.gz"
+          if [ "$assets" = "$expected" ]; then
+            echo "already_published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "already_published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  apple:
+    needs: meta
+    if: ${{ needs.meta.outputs.already_published != 'true' }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    outputs:
+      macos_arm64_sha256: ${{ steps.pack.outputs.macos_arm64_sha256 }}
+      ios_arm64_sim_sha256: ${{ steps.pack.outputs.ios_arm64_sim_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select Xcode 27.2
+        run: |
+          if [ -d /Applications/Xcode_27.2.app ]; then
+            sudo xcode-select -s /Applications/Xcode_27.2.app
+          fi
+          xcodebuild -version
+      - run: |
+          rustup toolchain install
+          rustup target add aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            runtime -> target/lane-mac
+            runtime -> target/lane-ios
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - id: pack
+        run: |
+          mkdir -p dist
+          mac_dir=$(python3 scripts/build-runtime-library.py \
+            --manifest runtime/Cargo.toml \
+            --output-dir runtime/target/runtime-library \
+            --cargo-target-dir runtime/target/lane-mac \
+            --target aarch64-apple-darwin \
+            --profile dev)
+          mac_sha=$(python3 scripts/runtime_prebuilt.py pack \
+            --target macos-arm64 \
+            --source-dir "$mac_dir" \
+            --output dist/kodosi-runtime-dev-macos-arm64.tar.gz)
+          echo "macos_arm64_sha256=$mac_sha" >> "$GITHUB_OUTPUT"
+
+          ios_dir=$(IPHONEOS_DEPLOYMENT_TARGET=$(<clients/apple/Config/iOSDeploymentTarget) \
+            python3 scripts/build-runtime-library.py \
+            --manifest runtime/Cargo.toml \
+            --output-dir runtime/target/runtime-library \
+            --cargo-target-dir runtime/target/lane-ios \
+            --target aarch64-apple-ios-sim \
+            --profile dev \
+            --no-default-features \
+            --features kodosi-ffi-c/talk)
+          ios_sha=$(python3 scripts/runtime_prebuilt.py pack \
+            --target ios-arm64-sim \
+            --source-dir "$ios_dir" \
+            --output dist/kodosi-runtime-dev-ios-arm64-sim.tar.gz)
+          echo "ios_arm64_sim_sha256=$ios_sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-prebuilt-apple
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  android:
+    needs: meta
+    if: ${{ needs.meta.outputs.already_published != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      android_arm64_sha256: ${{ steps.pack.outputs.android_arm64_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: versions
+        run: |
+          source scripts/rust-tools.env
+          echo "cargo_ndk=cargo-ndk@${CARGO_NDK_VERSION}" >> "$GITHUB_OUTPUT"
+          ndk=$(sed -n 's/^ndk = "\(.*\)"$/\1/p' clients/android/gradle/libs.versions.toml)
+          echo "ndk=$ndk" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: ${{ steps.versions.outputs.cargo_ndk }}
+          fallback: none
+      - env:
+          NDK_VERSION: ${{ steps.versions.outputs.ndk }}
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-linux-android
+          sdkmanager="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" "ndk;${NDK_VERSION}" >/dev/null
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: runtime -> target/lane-android
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - id: pack
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ steps.versions.outputs.ndk }}
+        run: |
+          mkdir -p dist
+          clients/android/scripts/build-runtime.sh dev
+          android_sha=$(python3 scripts/runtime_prebuilt.py pack \
+            --target android-arm64 \
+            --source-dir clients/android/app/build/runtime/dev \
+            --output dist/kodosi-runtime-dev-android-arm64.tar.gz)
+          echo "android_arm64_sha256=$android_sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-prebuilt-android
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [meta, apple, android]
+    if: ${{ !cancelled() && needs.meta.result == 'success' && (needs.meta.outputs.already_published == 'true' || (needs.apple.result == 'success' && needs.android.result == 'success')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RUNTIME_LOCK_PR_TOKEN || secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ needs.meta.outputs.already_published != 'true' }}
+        with:
+          pattern: runtime-prebuilt-*
+          merge-multiple: true
+          path: dist
+      - name: Publish immutable prerelease and prune unreferenced runtime prereleases
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          SHA: ${{ needs.meta.outputs.inputs_sha256 }}
+          ALREADY_PUBLISHED: ${{ needs.meta.outputs.already_published }}
+          MACOS_SHA: ${{ needs.apple.outputs.macos_arm64_sha256 }}
+          IOS_SHA: ${{ needs.apple.outputs.ios_arm64_sim_sha256 }}
+          ANDROID_SHA: ${{ needs.android.outputs.android_arm64_sha256 }}
+        run: |
+          if [ "$ALREADY_PUBLISHED" != "true" ]; then
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              existing=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+              for file in dist/*.tar.gz; do
+                name=$(basename "$file")
+                if ! printf '%s\n' "$existing" | grep -qxF "$name"; then
+                  gh release upload "$TAG" "$file"
+                fi
+              done
+            else
+              gh release create "$TAG" dist/*.tar.gz \
+                --prerelease \
+                --title "Dev runtime ${TAG}" \
+                --notes "Prebuilt dev runtime libraries for runtime_inputs_sha256=${SHA}."
+            fi
+          fi
+          # Always derive lock digests from the immutable release assets (handles partial prior runs and already_published).
+          rm -rf verified && mkdir -p verified
+          gh release download "$TAG" --dir verified --pattern 'kodosi-runtime-dev-*.tar.gz'
+          echo "macos_sha=$(sha256sum verified/kodosi-runtime-dev-macos-arm64.tar.gz | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+          echo "ios_sha=$(sha256sum verified/kodosi-runtime-dev-ios-arm64-sim.tar.gz | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+          echo "android_sha=$(sha256sum verified/kodosi-runtime-dev-android-arm64.tar.gz | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+
+          pinned_tag=$(sed -n 's/^release_tag=//p' Runtime.lock 2>/dev/null || true)
+          gh release list --limit 50 --json tagName,isPrerelease --jq \
+            '[.[] | select(.isPrerelease and (.tagName | startswith("runtime-")))] | .[5:] | .[].tagName' |
+            while read -r old; do
+              if [ -n "$old" ] && [ "$old" != "$TAG" ] && [ "$old" != "$pinned_tag" ]; then
+                gh release delete "$old" --yes --cleanup-tag || true
+              fi
+            done
+      - name: Open or update PR bumping Runtime.lock
+        env:
+          GH_TOKEN: ${{ secrets.RUNTIME_LOCK_PR_TOKEN || secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          MACOS_SHA: ${{ steps.release.outputs.macos_sha }}
+          IOS_SHA: ${{ steps.release.outputs.ios_sha }}
+          ANDROID_SHA: ${{ steps.release.outputs.android_sha }}
+        run: |
+          python3 scripts/runtime_prebuilt.py write-lock \
+            --macos-arm64-sha256 "$MACOS_SHA" \
+            --ios-arm64-sim-sha256 "$IOS_SHA" \
+            --android-arm64-sha256 "$ANDROID_SHA"
+          if git diff --quiet -- Runtime.lock; then
+            echo "Runtime.lock is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B runtime-prebuilt/bump
+          git add Runtime.lock
+          git commit -m "Update Runtime.lock to ${TAG}"
+          git push --force-with-lease origin runtime-prebuilt/bump
+          if ! gh pr view runtime-prebuilt/bump >/dev/null 2>&1; then
+            gh pr create --base main --head runtime-prebuilt/bump \
+              --title "Update Runtime.lock to ${TAG}" \
+              --body "Pins the CI-built dev runtime libraries for \`${TAG}\`." || {
+              echo "::error::Enable 'Allow GitHub Actions to create and approve pull requests' in repository Settings -> Actions -> General, or configure RUNTIME_LOCK_PR_TOKEN." >&2
+              exit 1
+            }
+          fi

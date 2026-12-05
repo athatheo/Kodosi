@@ -98,40 +98,30 @@ pas vous reconnaître sur les différents sites que vous visitez.
 ### L'écran d'un ordinateur
 
 Activer le partage d'écran dans les réglages Kodosi d'un ordinateur permet à chacun de vos appareils
-approuvés de voir et de contrôler tout l'écran de cet ordinateur, pas seulement ses sessions,
-depuis le canvas de ses sessions. Vos amis ne le voient jamais, même dans une session que vous
-partagez avec eux, et la vidéo, les saisies et le texte du presse-papiers circulent chiffrés de bout
-en bout comme les sessions elles-mêmes. Une partie distincte de Kodosi se charge de la capture et des
-saisies. Sur un Mac, elle détient les autorisations d'enregistrement de l'écran et d'accessibilité
-nécessaires, afin que les programmes de vos terminaux ne les obtiennent pas. Sous Linux, le bureau
-accorde le partage à Kodosi via son portail de partage d'écran et affiche sa propre notification
-pendant que l'écran est partagé. Un bureau sous X11 n'a pas ce portail et laisse chaque programme du
-bureau voir et contrôler l'écran ; il suffit alors d'activer le partage dans Kodosi. Kodosi ne
-partage qu'un affichage de votre propre compte, jamais celui d'un autre compte du même ordinateur.
-Tant que quelqu'un regarde, la barre des menus ou la zone de notification de l'ordinateur, ou une
-notification sur un bureau X11 sans zone de notification, indique quels appareils regardent ;
-désactiver le partage, ou cliquer sur **Arrêter le partage** à cet endroit, met fin à chaque
-affichage.
+approuvés de voir et de contrôler tout l'écran de cet ordinateur, pas seulement ses sessions, depuis
+le canvas de ses sessions. Vos amis ne le voient jamais, même dans une session que vous partagez
+avec eux, et la vidéo, les entrées et le texte du presse-papiers circulent chiffrés de bout en bout
+comme les sessions elles-mêmes. Sur un Mac, cela demande les autorisations d'enregistrement d'écran
+et d'accessibilité, dont les programmes de vos terminaux héritent comme des autres autorisations de
+Kodosi. Sous Linux, le bureau accorde le partage à Kodosi via son portail de partage d'écran et
+affiche son propre avis pendant le partage. Un bureau X11 n'a pas de tel portail et laisse tout
+programme du bureau voir et contrôler l'écran, il suffit donc d'activer le partage dans Kodosi.
+Kodosi ne partage qu'un écran de votre propre compte, jamais celui d'un autre compte sur le même
+ordinateur. Tant que quelqu'un regarde, la barre des menus ou la zone de notification de
+l'ordinateur, ou une notification sur un bureau X11 sans zone de notification, indique quels
+appareils regardent ; désactiver le partage ou cliquer sur **Arrêter le partage** met fin à chaque
+vue.
 
 Sous Linux, un compte qui n'est connecté à aucun bureau n'a pas besoin de ce réglage. Quand l'un de
-vos appareils approuvés ouvre l'écran, Kodosi démarre le bureau de ce compte sur un écran virtuel,
+vos appareils approuvés ouvre l'écran, Kodosi démarre le bureau de ce compte sur un écran virtuel
 devant lequel personne n'est assis. Vos appareils peuvent voir et contrôler ce bureau. Cela ne leur
-donne rien de plus que ce que les terminaux de ce compte leur donnent déjà.
+donne rien de plus que ce que donnent déjà les terminaux de ce compte.
 
-Sur un Mac, cette partie de Kodosi demande en outre à la personne devant le Mac, dans sa propre
-alerte, avant de servir un compte : une fois pour chaque compte, quand le partage est activé. Aucun
-programme ne peut faire apparaître cette alerte : seul votre propre clic sur l'interrupteur de
-Kodosi le peut. L'alerte nomme le compte, et son serveur quand ce n'est pas celui de Kodosi : un
-programme du Mac qui lance son propre Kodosi avec un autre compte n'obtient donc rien tant que cette
-personne n'autorise pas ce compte. Seule cette partie de Kodosi peut lire ou modifier les réponses,
-qui restent sur ce Mac, et désactiver le partage, ou **Arrêter le partage**, les retire toutes.
-
-Pendant qu'un appareil contrôle l'écran, le texte copié sur l'ordinateur va vers cet appareil, et un
-collage sur celui-ci donne à l'ordinateur le texte de cet appareil. Le texte qu'un gestionnaire de
-mots de passe marque comme privé reste sur l'ordinateur. Lorsque la personne devant l'ordinateur
-utilise sa souris ou son clavier, les saisies des personnes qui regardent patientent un instant, et
-un écran verrouillé reste verrouillé : ces personnes voient qu'il est verrouillé, pas ce qu'il
-affiche.
+Pendant qu'un appareil contrôle l'écran, le texte copié sur l'ordinateur va vers cet appareil, et
+coller sur cet appareil envoie son texte à l'ordinateur. Le texte qu'un gestionnaire de mots de passe
+marque comme privé reste sur l'ordinateur. Pendant que la personne devant l'ordinateur utilise sa
+souris ou son clavier, les entrées des spectateurs attendent un instant, et un écran verrouillé reste
+verrouillé : les spectateurs voient qu'il est verrouillé, pas ce qu'il affiche.
 
 ### Un appel que Dosi écoute
 

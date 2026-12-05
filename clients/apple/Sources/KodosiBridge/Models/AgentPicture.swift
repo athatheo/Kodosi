@@ -2,9 +2,18 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import KodosiKit
+import Synchronization
 import UniformTypeIdentifiers
 
 public enum AgentPicture {
+    private static let decideSide = Mutex<@Sendable ([UInt8], UInt32, UInt32, UInt64) -> UInt32> { head, width, height, length in
+        kodosi_picture_side(head, UInt(head.count), width, height, length)
+    }
+
+    static func setPictureSide(_ decide: @escaping @Sendable ([UInt8], UInt32, UInt32, UInt64) -> UInt32) {
+        decideSide.withLock { $0 = decide }
+    }
+
     @concurrent
     public static func ready(_ data: Data) async -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -13,7 +22,8 @@ public enum AgentPicture {
               let height = properties[kCGImagePropertyPixelHeight] as? Int
         else { return nil }
         let head = [UInt8](data.prefix(Int(KODOSI_PICTURE_HEAD_BYTES)))
-        let side = kodosi_picture_side(head, UInt(head.count), UInt32(clamping: width), UInt32(clamping: height), UInt64(data.count))
+        let decide = decideSide.withLock { $0 }
+        let side = decide(head, UInt32(clamping: width), UInt32(clamping: height), UInt64(data.count))
         let alpha = properties[kCGImagePropertyHasAlpha] as? Bool == true
         return side == 0 ? data : encoded(source, side: Int(side), alpha: alpha)
     }

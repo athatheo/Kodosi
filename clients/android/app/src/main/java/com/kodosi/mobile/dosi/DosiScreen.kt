@@ -1,5 +1,6 @@
 package com.kodosi.mobile.dosi
 
+import android.Manifest
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -49,6 +50,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -92,9 +96,11 @@ import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.SelectableWords
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.fade
+import com.kodosi.mobile.ui.notificationSettingsIntent
 import com.kodosi.mobile.ui.paperEdge
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.rememberEndFollowing
+import com.kodosi.mobile.ui.rememberRuntimePermission
 import com.kodosi.mobile.ui.snappy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -132,20 +138,40 @@ fun DosiScreen(
     val scope = rememberCoroutineScope()
     val scroll = rememberLazyListState()
     var visible by remember { mutableStateOf(false) }
+    var notificationsEnabled by remember { mutableStateOf(model.notifications.notificationsEnabled) }
+    var dismissedNotificationNote by remember { mutableStateOf(false) }
+    val notificationPermission = rememberRuntimePermission(
+        Manifest.permission.POST_NOTIFICATIONS,
+        model.preferences,
+        ::notificationSettingsIntent
+    ) { granted ->
+        notificationsEnabled = model.notifications.notificationsEnabled
+        if (granted) {
+            DosiTalkService.refresh()
+            model.updatePush(force = true)
+        }
+    }
     LifecycleResumeEffect(Unit) {
         visible = true
+        notificationsEnabled = model.notifications.notificationsEnabled
+        if (notificationPermission.granted && notificationsEnabled && DosiTalkService.talks) {
+            DosiTalkService.refresh()
+        }
         model.dosi.see()
         onPauseOrDispose { visible = false }
     }
     val talk = model.dosiTalk
     val talking = talk.phase != DosiTalk.Phase.OFF
+    LaunchedEffect(talking) {
+        if (!talking) dismissedNotificationNote = false
+    }
     val canTalk = talk.available && computer != null && state.connected
     val startTalk = rememberTalkStart({ talk.permitted }, { talk.note = TalkNote.MICROPHONE }) {
         computer?.let { talk.start(it, model.talkNames()) }
     }
     val talkWanted by model.talkWanted.collectAsStateWithLifecycle()
-    LaunchedEffect(talkWanted, canTalk) {
-        if (talkWanted && canTalk) {
+    LaunchedEffect(talkWanted, canTalk, visible) {
+        if (talkWanted && canTalk && visible) {
             model.talkWanted.value = false
             if (!talking) startTalk()
         }
@@ -296,7 +322,41 @@ fun DosiScreen(
             }
         }
         Unfolding(failure) { ErrorNote(it, Modifier.padding(horizontal = 12.dp)) }
-        TalkNoteLine(talk.note) { talk.note = null }
+        TalkNoteLine(talk.note, startTalk) { talk.note = null }
+        val showNotificationNote = talking &&
+            (!notificationPermission.granted || !notificationsEnabled) &&
+            !dismissedNotificationNote
+        Unfolding(showNotificationNote) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    stringResource(R.string.dosi_talk_notifications_off),
+                    style = KodosiType.footnote,
+                    color = KodosiTheme.colors.inkMuted,
+                    modifier = Modifier.weight(1f)
+                )
+                val canAsk = !notificationPermission.granted && !notificationPermission.permanentlyDenied
+                KodosiTextButton(onClick = {
+                    if (!notificationPermission.granted) {
+                        model.preferences.notificationPermissionAsked()
+                        notificationPermission.request(openSettingsOnSilentReject = true)
+                    } else {
+                        notificationPermission.openSettings()
+                    }
+                }) {
+                    Text(stringResource(if (canAsk) R.string.permission_allow else R.string.open_settings))
+                }
+                ActionIcon(
+                    AppSymbol.CLOSE,
+                    R.string.close,
+                    { dismissedNotificationNote = true },
+                    face = 24.dp
+                )
+            }
+        }
         AnimatedContent(
             talking,
             transitionSpec = {

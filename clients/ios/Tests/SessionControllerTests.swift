@@ -1,7 +1,7 @@
 import Foundation
-@testable import Kodosi
 import KodosiBridge
 import KodosiKit
+@testable import KodosiMobileCore
 import Testing
 import UIKit
 

@@ -7,8 +7,6 @@ on:
       - browser/**
       - rust-toolchain.toml
       - .cargo/config.toml
-      - scripts/worktree.py
-      - justfile
       - .github/workflows/browser.yml
   schedule:
     - cron: "41 3 * * *"
@@ -35,7 +33,7 @@ jobs:
           persist-credentials: false
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: just,uv
+          tool: uv
           fallback: none
       - run: rustup toolchain install
       - id: cef
@@ -49,7 +47,12 @@ jobs:
             browser/crate
             browser/engine
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just browser-check
+      - run: |
+          cargo fmt --manifest-path browser/crate/Cargo.toml --all -- --check
+          cargo clippy --manifest-path browser/crate/Cargo.toml --locked --lib --bins -- -D warnings
+          cargo clippy --manifest-path browser/crate/Cargo.toml --locked --no-default-features --lib -- -D warnings
+          cargo test --manifest-path browser/crate/Cargo.toml --locked --tests --no-fail-fast
+          python3 browser/build/build-engine.py --check
       - if: ${{ github.ref == 'refs/heads/main' && steps.cef.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

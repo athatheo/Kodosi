@@ -41,7 +41,7 @@ Set these environment variables:
 | `Relay__Address` | Host name or IP address at which devices reach the backend's UDP port |
 | `Relay__Port` | That UDP port, `3478` unless set |
 
-Run the binary once with `migrate`, then start it normally (`just backend-run` does both). Run a
+Run the binary once with `migrate`, then start it normally (`dotnet run --project backend/src/Kodosi.Host -- migrate` then `dotnet run --project backend/src/Kodosi.Host`). Run a
 single backend instance and back up PostgreSQL before upgrading. Terminate HTTPS at a reverse proxy
 that forwards WebSockets. `/health/live` checks process liveness and `/health/ready` checks serving
 readiness.
@@ -136,7 +136,7 @@ the ban timestamp; clear it to `NULL` to unban an account.
 ## Container image
 
 ```sh
-just backend-package linux/amd64 registry.example.com/kodosi/backend:1
+docker buildx build --platform linux/amd64 --file backend/Dockerfile --tag registry.example.com/kodosi/backend:1 --load .
 ```
 
 Builds and loads a single-platform Docker image (with an optional tag) into your local Docker

@@ -203,8 +203,9 @@ l'appareil que vous utilisez réellement :
   ordinateur, la notification est alors relayée sur votre téléphone.
 
 Seules les sessions en attente émettent un son de notification. Vous pouvez couper les notifications
-par appareil dans **Réglages**. Les programmes signalent leur état à l'aide du
-[Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status) ou des
+par appareil dans **Réglages**. Un téléphone ou une tablette vous demande si Kodosi peut vous
+avertir la première fois que vous y quittez une session. Les programmes signalent leur état à l'aide
+du [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status) ou des
 séquences standard de progression de terminal ; les programmes qui ne remontent pas d'état
 n'affichent simplement aucun indicateur.
 
@@ -340,10 +341,9 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
   partage sur cet ordinateur : sur un Mac, **Permettre à mes autres appareils de voir et contrôler
   ce Mac** dans **Réglages › Général** ; sous Linux et Windows, **Permettre à mes autres appareils
   de voir et contrôler cet ordinateur** dans **Réglages › Compte**.
-  - Sur un Mac, macOS vous demande alors de laisser Kodosi enregistrer et contrôler l'écran. Seule
-    une partie distincte de Kodosi obtient ces autorisations, donc les programmes de vos terminaux
-    ne les obtiennent pas. Si macOS ne vous le demande pas, **Autoriser…** dans ces mêmes réglages
-    indique où les activer.
+  - Sur un Mac, macOS vous demande alors de laisser Kodosi enregistrer l'écran puis, dès qu'il le
+    peut, le contrôler. Si macOS ne vous le demande pas, **Autoriser…** dans ces mêmes réglages ou
+    sur le canvas de ce Mac indique où les activer.
   - Sous Linux, le partage fonctionne avec KDE Plasma 6 et GNOME sous Wayland, ainsi qu'avec tout
     bureau sous X11, comme Xfce, y compris un bureau auquel vous accédez par RDP ou VNC. Sous KDE et
     sous X11, il suffit d'activer le partage ; GNOME demande une seule fois si Kodosi peut partager
@@ -511,7 +511,9 @@ Un ordinateur se réveille par un câble réseau, pas en Wi-Fi, et seulement ave
 **Machines** indique si Kodosi peut réveiller chaque ordinateur.
 
 Un Mac n'envoie le signal de réveil que si Kodosi peut utiliser le réseau local. Autorisez-le dans
-Réglages Système, sous **Confidentialité et sécurité**.
+Réglages Système, sous **Confidentialité et sécurité**. À partir d'Android 17, un téléphone ou une
+tablette en a besoin aussi : activez **Réseau local** dans les **Réglages** de Kodosi, qu'Android
+appelle « Appareils à proximité ».
 
 Pour en être sûr, cliquez sur **Vérifier…** à côté de **Réveil depuis la veille** sur un ordinateur
 éveillé, dans **Machines** (sur un téléphone, sur sa page). Kodosi le met en veille, le réveille

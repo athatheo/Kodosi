@@ -36,6 +36,10 @@
     <string>A program in a Kodosi terminal wants to use Bluetooth.</string>
     <key>NSCalendarsUsageDescription</key>
     <string>A program in a Kodosi terminal wants to use your calendars.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>A program in a Kodosi terminal wants to use your calendars.</string>
+    <key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+    <string>A program in a Kodosi terminal wants to use your calendars.</string>
     <key>NSCameraUsageDescription</key>
     <string>A program in a Kodosi terminal wants to use the camera.</string>
     <key>NSContactsUsageDescription</key>
@@ -50,12 +54,14 @@
     <string>A program in a Kodosi terminal wants to use your photos.</string>
     <key>NSRemindersUsageDescription</key>
     <string>A program in a Kodosi terminal wants to use your reminders.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>A program in a Kodosi terminal wants to use your reminders.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>A program in a Kodosi terminal wants to use speech recognition.</string>
     <key>NSSystemAdministrationUsageDescription</key>
     <string>A program in a Kodosi terminal wants to change settings of this Mac.</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Kodosi connects straight to your other computers on this network, so that their terminals and shared browsers answer at once, and it can wake them from sleep.</string>
+    <string>Kodosi connects straight to your other computers on this network, so that their sessions and shared browsers answer at once, and it can wake them from sleep.</string>
     <key>LSMinimumSystemVersion</key>
     <string>$(MACOSX_DEPLOYMENT_TARGET)</string>
     <key>LSApplicationCategoryType</key>

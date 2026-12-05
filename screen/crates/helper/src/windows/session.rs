@@ -193,12 +193,13 @@ impl Session {
                 }
             }
             ToHelper::Clipboard { text } => self.clipboard.put(self.window, &text),
-            ToHelper::Ask | ToHelper::Forget => {}
-            ToHelper::Owner { .. } => self.tell(FromHelper::Owner { allowed: true }).await,
-            ToHelper::Allow { .. } => {
-                self.tell(FromHelper::Allowed {
-                    allowed: true,
-                    problem: None,
+            ToHelper::Ask => {}
+            ToHelper::Look => {
+                self.tell(FromHelper::Access {
+                    access: Access {
+                        screen: true,
+                        input: true,
+                    },
                 })
                 .await;
             }

@@ -282,22 +282,6 @@ impl BackendClient {
         self.inner.owner.subscribe()
     }
 
-    #[cfg(feature = "host")]
-    pub(crate) fn account(&self) -> Option<String> {
-        let (name, handle) = self
-            .inner
-            .credentials
-            .read()
-            .ok()?
-            .as_ref()
-            .map(|credentials| (credentials.display_name.clone(), credentials.handle.clone()))?;
-        Some(match (name.trim(), handle.as_str()) {
-            (name, "") => name.to_owned(),
-            ("", handle) => format!("@{handle}"),
-            (name, handle) => format!("{name} (@{handle})"),
-        })
-    }
-
     pub(crate) fn identity(&self) -> Option<Identity> {
         if !self.inner.identity_settled.load(Ordering::Acquire) {
             return None;
@@ -1342,7 +1326,6 @@ impl BackendClient {
         *self.inner.credentials.write().expect("credentials") = Some(Credentials {
             user_id: identity.user_id,
             display_name: identity.display_name,
-            handle: String::new(),
             token: Zeroizing::new(String::new()),
             keys: Arc::new(keys),
             enrolled: identity.enrolled,
