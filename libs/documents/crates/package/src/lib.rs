@@ -1,6 +1,8 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
+    fmt::Write as _,
     io::{Cursor, Read as _, Write as _},
+    ops::Range,
 };
 
 use zip::{CompressionMethod, ExtraField, ZipArchive, ZipWriter, write::SimpleFileOptions};
@@ -337,6 +339,29 @@ pub fn escape(text: &str) -> String {
         }
     }
     escaped
+}
+
+pub fn spliced(xml: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
+    edits.sort_by_key(|(range, _)| (range.start, range.end));
+    let mut new_xml = String::with_capacity(xml.len());
+    let mut at = 0;
+    for (range, text) in edits {
+        new_xml.push_str(&xml[at..range.start]);
+        new_xml.push_str(&text);
+        at = range.end;
+    }
+    new_xml.push_str(&xml[at..]);
+    new_xml
+}
+
+pub fn namespaces_of(root: roxmltree::Node<'_, '_>) -> String {
+    let mut text = String::new();
+    for namespace in root.namespaces() {
+        if let Some(name) = namespace.name() {
+            let _ = write!(text, r#" xmlns:{name}="{}""#, escape(namespace.uri()));
+        }
+    }
+    text
 }
 
 #[cfg(test)]

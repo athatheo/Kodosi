@@ -1,7 +1,7 @@
 use std::{collections::HashMap, fmt::Write as _};
 
 use document::{Assets, Unreadable, Unwritable};
-use package::{Package, Parts, RELATIONSHIPS, escape, rewrite};
+use package::{Package, Parts, RELATIONSHIPS, escape, namespaces_of, rewrite, spliced};
 use roxmltree::{Document, Node as Xml};
 use serde_json::Value;
 use text::{Mark, Node};
@@ -264,16 +264,6 @@ fn new_run_props(look: &RunLook, tag: &str, kept: &str) -> String {
     xml
 }
 
-fn namespaces_of(root: Xml<'_, '_>) -> String {
-    let mut text = String::new();
-    for namespace in root.namespaces() {
-        if let Some(name) = namespace.name() {
-            let _ = write!(text, r#" xmlns:{name}="{}""#, escape(namespace.uri()));
-        }
-    }
-    text
-}
-
 fn shape_id(element: Xml<'_, '_>) -> Option<String> {
     let names = element
         .children()
@@ -505,20 +495,7 @@ fn patch_slide(
     if edits.is_empty() {
         return Ok(None);
     }
-    Ok(Some(with_edits(xml, edits)))
-}
-
-fn with_edits(xml: &str, mut edits: Vec<(std::ops::Range<usize>, String)>) -> String {
-    edits.sort_by_key(|(range, _)| (range.start, range.end));
-    let mut new_xml = String::with_capacity(xml.len());
-    let mut at = 0;
-    for (range, text) in edits {
-        new_xml.push_str(&xml[at..range.start]);
-        new_xml.push_str(&text);
-        at = range.end;
-    }
-    new_xml.push_str(&xml[at..]);
-    new_xml
+    Ok(Some(spliced(xml, edits)))
 }
 
 fn shape_xml(out: &Out<'_>, slide: &Slide, shape: &Shape) -> Result<String, String> {
@@ -546,7 +523,7 @@ fn shape_xml(out: &Out<'_>, slide: &Slide, shape: &Shape) -> Result<String, Stri
         shape,
         &mut edits,
     )?;
-    Ok(with_edits(piece, edits))
+    Ok(spliced(piece, edits))
 }
 
 fn new_slide_xml(out: &Out<'_>, slide: &Slide) -> Result<String, String> {
