@@ -609,6 +609,7 @@ svg {
 }
 
 .cat-menu-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.125rem;
@@ -695,6 +696,19 @@ svg {
 .cat-menu-row:hover .cat-menu-del,
 .cat-menu-row:focus-within .cat-menu-del {
   opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cat-menu-del {
+    position: absolute;
+    inset-inline-end: 0.25rem;
+    pointer-events: none;
+  }
+  .cat-menu-row:has(.cat-menu-del):hover .cat-menu-count,
+  .cat-menu-row:has(.cat-menu-del):focus-within .cat-menu-count {
+    opacity: 0;
+  }
 }
 
 @media (pointer: coarse) {
@@ -3671,6 +3685,8 @@ svg {
 /* ── E-Paper Mode (BOOX & E-Ink Tablets) ─────────────────────────────────── */
 
 :root[data-paper="on"] {
+  --accent-soft: #e6e6e6;
+  --on-accent: #ffffff;
   --bevel: linear-gradient(var(--ink), var(--ink));
   --shade-low: none;
   --shade-high: none;
