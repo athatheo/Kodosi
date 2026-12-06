@@ -53,15 +53,29 @@ fn reference() -> &'static str {
         .trim_start()
 }
 
-/// The `description` line of a skill file's front matter.
 fn description(skill: &str) -> Option<String> {
-    let (matter, _) = skill.strip_prefix("---")?.split_once("\n---")?;
-    let words = matter
-        .lines()
-        .find_map(|line| line.strip_prefix("description:"))?
-        .trim()
-        .trim_matches(['"', '\'']);
-    (!words.is_empty()).then(|| clip(words, MAX_DESCRIPTION_BYTES))
+    #[derive(serde::Deserialize)]
+    struct FrontMatter {
+        description: String,
+    }
+    let (open, rest) = skill.split_once('\n')?;
+    if open.trim_end_matches('\r') != "---" {
+        return None;
+    }
+    let mut end = 0;
+    for line in rest.split_inclusive('\n') {
+        if line.trim_end_matches(['\r', '\n']) == "---" {
+            let matter: FrontMatter = serde_yaml::from_str(&rest[..end]).ok()?;
+            let words = matter
+                .description
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            return (!words.is_empty()).then(|| clip(&words, MAX_DESCRIPTION_BYTES));
+        }
+        end += line.len();
+    }
+    None
 }
 
 /// The skills in Dosi's folder that say what they are for, as a section of its instructions.

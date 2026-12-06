@@ -19,6 +19,7 @@ class DosiModel final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString state READ state NOTIFY changed FINAL)
     Q_PROPERTY(bool busy READ busy NOTIFY changed FINAL)
+    Q_PROPERTY(bool workingHere READ workingHere NOTIFY changed FINAL)
     Q_PROPERTY(QString mood READ mood NOTIFY changed FINAL)
     Q_PROPERTY(QString line READ line NOTIFY changed FINAL)
     Q_PROPERTY(bool unseen READ unseen NOTIFY changed FINAL)
@@ -40,6 +41,7 @@ public:
 
     QString state() const;
     bool busy() const;
+    bool workingHere() const;
     QString mood() const;
     QString line() const;
     bool unseen() const;

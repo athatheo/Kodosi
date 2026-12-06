@@ -643,6 +643,8 @@ async fn a_turn_on_another_computer_holds_new_messages_and_stops_from_here() {
     studio.until(running).await;
     laptop.nudge();
     assert_eq!(laptop.snapshot()["state"], "working");
+    assert_eq!(studio.snapshot()["workingHere"], true);
+    assert_eq!(laptop.snapshot()["workingHere"], false);
     assert_eq!(laptop.snapshot()["remote"]["computer"], "Studio");
     laptop.send("What needs me?");
     assert_eq!(laptop.snapshot()["queued"].as_array().unwrap().len(), 1);
@@ -910,6 +912,7 @@ async fn a_call_is_work_until_another_account_takes_dosi_which_ends_it_with_no_n
         .unwrap();
     rig.apply(out);
     assert!(rig.engine.works());
+    assert_eq!(rig.snapshot()["workingHere"], true);
 
     rig.shared = Some(Shared {
         server: Arc::clone(&server),
@@ -919,6 +922,7 @@ async fn a_call_is_work_until_another_account_takes_dosi_which_ends_it_with_no_n
     rig.join("Studio");
     assert!(rig.snapshot()["listen"].is_null());
     assert!(!rig.engine.works());
+    assert_eq!(rig.snapshot()["workingHere"], false);
     assert!(
         std::fs::read_to_string(&transcript)
             .unwrap()

@@ -2919,6 +2919,10 @@
         <source>You can change it later in Settings.</source>
         <translation>Μπορείτε να το αλλάξετε αργότερα στις Ρυθμίσεις.</translation>
     </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>Η εργασία του Dosi σε αυτόν τον υπολογιστή σταματά.</translation>
+    </message>
 </context>
 <context>
     <name>KeyboardSettings</name>
@@ -3953,6 +3957,10 @@
             <numerusform>%n πρόγραμμα που εκτελείται σταματά.</numerusform>
             <numerusform>%n προγράμματα που εκτελούνται σταματούν.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>Η εργασία του Dosi σε αυτόν τον υπολογιστή σταματά.</translation>
     </message>
 </context>
 <context>

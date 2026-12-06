@@ -8,6 +8,77 @@ use super::{
 };
 use crate::agents::Agent;
 
+#[test]
+fn a_skill_description_reaches_the_provider_as_one_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let skill = dir.path().join("skills").join("compare");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(
+        skill.join("SKILL.md"),
+        "---\r\nname: compare\r\ndescription: >-\r\n  Compare two files\r\n  before editing.\r\n---\r\nDon't put the body in the index.",
+    )
+    .unwrap();
+    let instructions = super::folder::agents_file(dir.path(), "", "");
+    assert!(instructions.contains("`skills/compare/SKILL.md`: Compare two files before editing."));
+    assert!(!instructions.contains("Don't put the body in the index."));
+}
+
+#[test]
+fn reading_a_search_hit_stays_in_the_visible_exchange() {
+    use super::{DosiAction, DosiBody, DosiToolStatus, conversation::Conversation};
+
+    let mut chat = Conversation::begun(Uuid::now_v7().to_string());
+    let withdrawn = chat.begin("withdrawn".into(), Some("old answer")).unwrap();
+    chat.withdraw("withdrawn");
+    chat.begin("earlier".into(), Some("Outside the window."));
+    let before = chat.push(DosiBody::Text {
+        text: "Two options.".into(),
+        live: false,
+    });
+    let question = chat.begin("current".into(), Some("Which option?")).unwrap();
+    let tool = chat.push(DosiBody::Tool {
+        action: DosiAction::Read,
+        target: None,
+        text: None,
+        status: DosiToolStatus::Done,
+        output: Some("private tool output".into()),
+    });
+    chat.push(DosiBody::Reasoning {
+        text: "private reasoning".into(),
+        live: false,
+        seconds: None,
+    });
+    let answer = chat.push(DosiBody::Text {
+        text: format!(
+            "{} Chosen option. {}",
+            "\u{212a}".repeat(900),
+            "z".repeat(4_000)
+        ),
+        live: false,
+    });
+    let next = chat.begin("next".into(), Some("Thank you.")).unwrap();
+    let after = chat.push(DosiBody::Text {
+        text: "Welcome.".into(),
+        live: false,
+    });
+    chat.begin("later".into(), Some("New subject."));
+    let hits = chat.search("CHOSEN");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, answer.id);
+    assert!(hits[0].text.contains("Chosen option."));
+    let exchange = chat.read(&hits[0].id).unwrap();
+    assert_eq!(
+        exchange
+            .iter()
+            .map(|message| &message.id)
+            .collect::<Vec<_>>(),
+        [&before.id, &question.id, &answer.id, &next.id, &after.id]
+    );
+    assert!(exchange[2].text.ends_with('…'));
+    assert!(chat.read(&withdrawn.id).is_none());
+    assert!(chat.read(&tool.id).is_none());
+}
+
 #[cfg(unix)]
 mod turns;
 

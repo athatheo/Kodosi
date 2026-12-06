@@ -2919,6 +2919,10 @@
         <source>You can change it later in Settings.</source>
         <translation>Du kannst das später in den Einstellungen ändern.</translation>
     </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>Die Arbeit von Dosi auf diesem Computer wird beendet.</translation>
+    </message>
 </context>
 <context>
     <name>KeyboardSettings</name>
@@ -3953,6 +3957,10 @@
             <numerusform>%n laufendes Programm wird beendet.</numerusform>
             <numerusform>%n laufende Programme werden beendet.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>Die Arbeit von Dosi auf diesem Computer wird beendet.</translation>
     </message>
 </context>
 <context>

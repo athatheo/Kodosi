@@ -1,6 +1,6 @@
 use std::collections::{HashSet, VecDeque};
 #[cfg(feature = "host")]
-use std::{collections::HashMap, time::Instant};
+use std::{borrow::Cow, collections::HashMap, time::Instant};
 
 use uuid::Uuid;
 
@@ -23,6 +23,10 @@ const PAGE_ITEMS: usize = 40;
 const FOUND: usize = 8;
 #[cfg(feature = "host")]
 const FOUND_BYTES: usize = 600;
+#[cfg(feature = "host")]
+const NEIGHBORS: usize = 2;
+#[cfg(feature = "host")]
+const READ_MESSAGE_BYTES: usize = 3 * 1024;
 
 struct Entry {
     item: DosiItem,
@@ -75,6 +79,18 @@ fn around(text: &str, at: usize) -> String {
         if start > 0 { "…" } else { "" },
         if end < text.len() { "…" } else { "" }
     )
+}
+
+#[cfg(feature = "host")]
+fn original_byte(text: &str, lowercase_byte: usize) -> usize {
+    let mut end = 0;
+    for (at, ch) in text.char_indices() {
+        end += ch.to_lowercase().map(char::len_utf8).sum::<usize>();
+        if end > lowercase_byte {
+            return at;
+        }
+    }
+    text.len()
 }
 
 pub(super) fn clip(text: &str, bytes: usize) -> String {
@@ -146,6 +162,26 @@ impl Conversation {
         })
     }
 
+    #[cfg(feature = "host")]
+    fn messages(&self) -> impl DoubleEndedIterator<Item = (&DosiItem, bool, Cow<'_, str>)> {
+        self.items().filter_map(|item| {
+            let (person, text) = match &item.body {
+                DosiBody::Person { text } => (true, Cow::Borrowed(text.as_str())),
+                DosiBody::Text { text, live: false } => (false, Cow::Borrowed(text.as_str())),
+                DosiBody::Question {
+                    question,
+                    answer: Some(answer),
+                    ..
+                } => (
+                    false,
+                    Cow::Owned(format!("{question} ({})", answer.join(", "))),
+                ),
+                _ => return None,
+            };
+            Some((item, person, text))
+        })
+    }
+
     /// The newest words of the person and of Dosi that have every one of `words`.
     #[cfg(feature = "host")]
     pub(super) fn search(&self, words: &str) -> Vec<super::DosiFound> {
@@ -153,29 +189,37 @@ impl Conversation {
             .split_whitespace()
             .map(str::to_lowercase)
             .collect::<Vec<_>>();
-        self.items()
+        self.messages()
             .rev()
-            .filter_map(|item| {
-                let (person, text) = match &item.body {
-                    DosiBody::Person { text } => (true, text.clone()),
-                    DosiBody::Text { text, live: false } => (false, text.clone()),
-                    DosiBody::Question {
-                        question,
-                        answer: Some(answer),
-                        ..
-                    } => (false, format!("{question} ({})", answer.join(", "))),
-                    _ => return None,
-                };
+            .filter_map(|(item, person, text)| {
                 let lower = text.to_lowercase();
                 let first = words.iter().map(|word| lower.find(word)).min()??;
                 Some(super::DosiFound {
+                    id: item.id.clone(),
                     at: item.at,
                     person,
-                    text: around(&text, first.min(text.len())),
+                    text: around(&text, original_byte(&text, first)),
                 })
             })
             .take(FOUND)
             .collect()
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) fn read(&self, id: &str) -> Option<Vec<super::DosiFound>> {
+        let at = self.messages().position(|(item, _, _)| item.id == id)?;
+        Some(
+            self.messages()
+                .skip(at.saturating_sub(NEIGHBORS))
+                .take(at.min(NEIGHBORS) + 1 + NEIGHBORS)
+                .map(|(item, person, text)| super::DosiFound {
+                    id: item.id.clone(),
+                    at: item.at,
+                    person,
+                    text: clip(&text, READ_MESSAGE_BYTES),
+                })
+                .collect(),
+        )
     }
 
     pub(super) fn item(&self, id: &str) -> Option<&DosiItem> {

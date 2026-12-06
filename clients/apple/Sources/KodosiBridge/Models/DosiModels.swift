@@ -6,6 +6,7 @@ public struct DosiSnapshot: Decodable, Equatable, Sendable {
     }
 
     public var state: State
+    public var workingHere: Bool
     public var setup: AgentChoice
     public var agents: [DosiAgent]
     public var instructionsEdited: Bool

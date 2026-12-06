@@ -2899,6 +2899,10 @@
         <source>You can change it later in Settings.</source>
         <translation>你之后可以在设置中更改。</translation>
     </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>Dosi 在这台电脑上的工作将停止。</translation>
+    </message>
 </context>
 <context>
     <name>KeyboardSettings</name>
@@ -3926,6 +3930,10 @@
         <translation>
             <numerusform>%n 个正在运行的程序将停止。</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>Dosi 在这台电脑上的工作将停止。</translation>
     </message>
 </context>
 <context>

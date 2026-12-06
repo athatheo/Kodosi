@@ -2899,6 +2899,10 @@
         <source>You can change it later in Settings.</source>
         <translation>나중에 설정에서 바꿀 수 있어요.</translation>
     </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>이 컴퓨터에서 진행 중인 Dosi의 작업이 멈춰요.</translation>
+    </message>
 </context>
 <context>
     <name>KeyboardSettings</name>
@@ -3926,6 +3930,10 @@
         <translation>
             <numerusform>실행 중인 프로그램 %n개가 중지됩니다.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>이 컴퓨터에서 진행 중인 Dosi의 작업이 멈춰요.</translation>
     </message>
 </context>
 <context>

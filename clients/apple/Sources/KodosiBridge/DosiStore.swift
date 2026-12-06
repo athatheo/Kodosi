@@ -27,6 +27,10 @@ public final class DosiStore {
         state == .working || state == .stopping
     }
 
+    public var workingHere: Bool {
+        snapshot?.workingHere == true
+    }
+
     public var queued: [DosiQueued] {
         snapshot?.queued ?? []
     }

@@ -82,6 +82,7 @@ pub enum DosiState {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DosiSnapshot {
     pub state: DosiState,
+    pub working_here: bool,
     pub setup: AgentChoice,
     pub agents: Vec<DosiAgent>,
     pub instructions_edited: bool,
@@ -430,6 +431,7 @@ pub enum DosiTone {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DosiFound {
+    pub id: String,
     pub at: i64,
     pub person: bool,
     pub text: String,

@@ -322,6 +322,7 @@ impl Engine {
         let (conversation, items, earlier) = self.chat.conversation_snapshot();
         let snapshot = DosiSnapshot {
             state,
+            working_here: self.works(),
             setup: AgentChoice {
                 agent: self.agent(),
                 picks: AGENTS.map(|agent| self.saved.setup.pick(agent)).to_vec(),
@@ -1608,6 +1609,15 @@ impl Engine {
         self.chat
             .conversation()
             .map_or_default(|conversation| conversation.search(words))
+    }
+
+    pub(crate) fn read(&self, id: &str) -> Result<Vec<DosiFound>> {
+        self.chat
+            .conversation()
+            .and_then(|conversation| conversation.read(id))
+            .ok_or_else(|| {
+                Error::Invalid("That message is not in Dosi's retained conversation.".to_owned())
+            })
     }
 
     /// Dosi adds a line with its token. The person adds one from the app, with no token.

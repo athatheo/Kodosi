@@ -156,9 +156,10 @@ Kodosi puts the list of your skills into your instructions at the start of a con
 The user has one conversation with you on all of their computers. After some hours of silence you
 start fresh: you get your memory and the last messages, not everything that was said.
 
-- `kodosi dosi search "<words>"` finds the earlier words of the user and of you that have every
-  word, the newest first, each with its age. Search before you say that you do not know what was
-  said or decided.
+- `kodosi dosi search "<words>"` finds retained messages containing every word, newest first,
+  with each message's ID. Use `kodosi dosi read <id>` to read that message and up to two on either
+  side, oldest first. Long messages are clipped. These commands return the person's and your
+  words, not tool output or reasoning. Search before you say you do not know what was decided.
 
 ## Waiting
 
