@@ -30,10 +30,8 @@ core-foundation = "0.10.1"
 trash = "5.4.0"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring-core = "1.0.1"
+secret-service = { version = "6.0.0", default-features = false, features = ["crypto-rust", "rt-default"] }
 zbus = { version = "6.5.0", default-features = false, features = ["proxy", "tokio"] }
-zbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust"] }
-zbus5 = { package = "zbus", version = "5.19.0", default-features = false }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = { workspace = true }
