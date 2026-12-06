@@ -1041,7 +1041,7 @@ async fn local_soul_and_user_file_edits_sync_across_computers_and_restart_idle_c
     let mut voice_out = Output::default();
     studio
         .engine
-        .send("Status check", None, None, true, &mut voice_out)
+        .send("Status check", Vec::new(), None, None, true, &mut voice_out)
         .unwrap();
     studio.apply(voice_out);
     studio.idle().await;
