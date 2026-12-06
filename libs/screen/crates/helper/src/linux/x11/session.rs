@@ -14,14 +14,14 @@ use super::{
     desk::Desk,
 };
 use crate::{
-    common::lets_go,
+    common::{lets_go, read, write},
     linux::{
         Told,
         away::Watch,
         frames::Frames,
         hand::Hand,
         notice::Tray,
-        session::{FIRST_LOOK, LOOK_EVERY, MESSAGES, read, same_size, write},
+        session::{FIRST_LOOK, LOOK_EVERY, MESSAGES, same_size},
     },
 };
 

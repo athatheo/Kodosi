@@ -6,10 +6,10 @@ use objc2_application_services::{
 };
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFString, CGPoint};
 use objc2_core_graphics::{CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess};
-use screen::link::{self, Access, Away, FromHelper, Message, Source, Sources, ToHelper, VERSION};
+use screen::link::{self, Access, Away, FromHelper, Source, Sources, ToHelper, VERSION};
 use stream::viewer::{Input, MouseAction};
 use stream_encode::{Encoder, Settings};
-use tokio::{io::AsyncWriteExt as _, sync::mpsc};
+use tokio::sync::mpsc;
 
 use super::{
     app,
@@ -21,7 +21,7 @@ use super::{
     raise,
     sources::{self, Content},
 };
-use crate::common::lets_go;
+use crate::common::{lets_go, read, write};
 
 pub(super) const MESSAGES: usize = 64;
 const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -66,26 +66,6 @@ pub(super) fn serve(
         session.hello(token).await;
         session.run(hearing).await;
     });
-}
-
-async fn write(mut saying: mpsc::Receiver<Bytes>) {
-    let mut output = tokio::io::stdout();
-    while let Some(message) = saying.recv().await {
-        if output.write_all(&message).await.is_err() || output.flush().await.is_err() {
-            return;
-        }
-    }
-}
-
-async fn read(heard: mpsc::Sender<ToHelper>) {
-    let mut input = tokio::io::stdin();
-    while let Ok(Some(message)) = link::read::<ToHelper>(&mut input).await {
-        if let Message::Said(said) = message
-            && heard.send(said).await.is_err()
-        {
-            return;
-        }
-    }
 }
 
 struct Session {
