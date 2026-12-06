@@ -694,4 +694,11 @@
     <string name="continue_task">続ける</string>
     <string name="show_changes">変更を表示</string>
     <string name="branch_changes">追加した行: %1$d。削除した行: %2$d。</string>
+    <string name="dosi_share_sign_in">Kodosi にサインインしてから、もう一度共有してください。</string>
+    <string name="dosi_share_pending">Dosi で開いている共有内容を確認してから、もう一度共有してください。</string>
+    <string name="dosi_share_unreadable">共有された項目を開けません。項目を減らすか、Dosi でファイルを選んでください。</string>
+    <string name="dosi_share_text_too_long">Dosi のメッセージ 1 件に収まらない長さです。文章を短くしてから、もう一度共有してください。</string>
+    <string name="dosi_share_merge_title">Dosi の下書きに追加しますか？</string>
+    <string name="dosi_share_merge_message">下書きにある文章と添付ファイルはそのまま残ります。</string>
+    <string name="dosi_share_add">下書きに追加</string>
 </resources>

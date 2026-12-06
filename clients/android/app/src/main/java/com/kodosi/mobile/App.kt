@@ -132,7 +132,8 @@ fun App(model: AppModel, openSignIn: (String) -> Unit) {
     val notebook by model.notes.notebook.collectAsStateWithLifecycle()
     var notesShown by rememberSaveable { mutableStateOf(false) }
     val target by model.sessionTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(target) { if (target != null) notesShown = false }
+    val share = model.sharedDraft
+    LaunchedEffect(target, share) { if (target != null || share != null) notesShown = false }
     val openNotes = { notesShown = true }.takeIf { notebook != null }
     val home = rememberSaveableStateHolder()
     var previousUser by rememberSaveable { mutableStateOf(account.userId) }
@@ -194,7 +195,9 @@ fun App(model: AppModel, openSignIn: (String) -> Unit) {
                     Stage.Locked -> Locked(model)
 
                     // Home content hides as soon as the app locks, so it does not show during the transition.
-                    is Stage.Home -> if (!locked) home.SaveableStateProvider(shown.userId) { Home(model) }
+                    is Stage.Home -> if (!locked && account.isReady && account.userId == shown.userId) {
+                        home.SaveableStateProvider(shown.userId) { Home(model) }
+                    }
 
                     Stage.Onboarding -> OnboardingScreen(model.account, openSignIn, openNotes)
                 }
@@ -341,8 +344,10 @@ private fun Home(model: AppModel) {
         if (model.sessionTarget.value == requested) model.sessionTarget.value = null
     }
     val talkWanted by model.talkWanted.collectAsStateWithLifecycle()
-    LaunchedEffect(talkWanted) {
-        if (!talkWanted) return@LaunchedEffect
+    val share = model.sharedDraft?.takeIf { it.account == account.userId }
+    LaunchedEffect(talkWanted, share) {
+        if (!talkWanted && share == null) return@LaunchedEffect
+        starting = null
         show(Place.DOSI)
         val entries = stacks[Place.DOSI.ordinal]
         while (entries.size > 1) entries.removeAt(entries.lastIndex)

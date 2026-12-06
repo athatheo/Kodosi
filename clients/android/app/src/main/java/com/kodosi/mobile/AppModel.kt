@@ -1,7 +1,12 @@
 package com.kodosi.mobile
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
 import android.os.PowerManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.google.firebase.messaging.FirebaseMessaging
 import com.kodosi.mobile.account.AccountStore
 import com.kodosi.mobile.account.AppLock
@@ -10,6 +15,7 @@ import com.kodosi.mobile.canvas.CanvasStore
 import com.kodosi.mobile.canvas.DocumentPages
 import com.kodosi.mobile.canvas.StreamingWifi
 import com.kodosi.mobile.canvas.VideoPipes
+import com.kodosi.mobile.dosi.DosiShare
 import com.kodosi.mobile.dosi.DosiStore
 import com.kodosi.mobile.dosi.DosiTalk
 import com.kodosi.mobile.dosi.DosiTalkService
@@ -116,7 +122,49 @@ class AppModel(
     val projects = ProjectStore(commands)
     val people = PeopleStore(commands)
     val sharing = SharingApprovals(commands)
-    val dosi = DosiStore(commands)
+    val dosi = DosiStore(commands, scope)
+    internal var sharedDraft by mutableStateOf<DosiShare?>(null)
+        private set
+
+    internal fun receiveShare(intent: Intent, grantedByCaller: (Uri) -> Boolean): Int? {
+        val current = account.state.value
+        val owner = when {
+            current.isReady -> current.userId
+            !current.authResolved -> current.userId ?: preferences.lastAccount
+            else -> null
+        }
+        if (owner == null) return R.string.dosi_share_sign_in
+        if (sharedDraft != null) return R.string.dosi_share_pending
+        sharedDraft = try {
+            DosiShare.read(application, intent, owner, grantedByCaller)
+        } catch (_: DosiShare.TextTooLong) {
+            return R.string.dosi_share_text_too_long
+        } catch (_: RuntimeException) {
+            return R.string.dosi_share_unreadable
+        }
+        return null
+    }
+
+    internal fun takeShare(share: DosiShare, side: Int, addToDraft: Boolean) {
+        val current = account.state.value
+        if (share !== sharedDraft || lock.locked.value || !current.isReady || share.account != current.userId) return
+        val draft = dosi.draft
+        if (draft.sending || (!addToDraft && draft.occupied)) return
+        sharedDraft = null
+        draft.addShare(application, share, side).invokeOnCompletion { share.released.complete(Unit) }
+    }
+
+    internal fun dismissShare(share: DosiShare) {
+        if (sharedDraft === share) {
+            sharedDraft = null
+            share.released.complete(Unit)
+        }
+    }
+
+    internal fun closeDosiDraft() {
+        sharedDraft?.let(::dismissShare)
+        if (!dosi.draft.sending) dosi.clearDraft()
+    }
     internal val dosiTalk = DosiTalk(application, commands, scope, ::notify).also { it.changed = ::talkChanged }
 
     internal fun talkNames(): List<String> = listOf("Dosi", "Kodosi") +
@@ -150,6 +198,7 @@ class AppModel(
     private val network = NetworkWatch(application) { networkChanged() }
 
     init {
+        scope.launch(Dispatchers.IO) { SentFiles.keep(application) }
         commands.onFailure = ::notify
         account.notify = ::notify
         canvas.unreadableChatFrame = RuntimeEventFaults()::unreadableChatFrame
@@ -372,16 +421,18 @@ class AppModel(
         val establishes = event.type in setOf("auth.ready", "auth.required", "system.ready")
         if (!accountKnown || event.accountEpoch > accountEpoch) {
             if (!establishes) return false
+            val restoring = !accountKnown && event.type == "system.ready" && event.accountUserId == null
             accountKnown = true
             accountEpoch = event.accountEpoch
             if (event.type != "system.ready" || event.accountUserId != null) preferences.account(event.accountUserId)
-            resetStores(event.accountUserId)
+            resetStores(event.accountUserId, restoring)
             commands.setAccount(event.accountUserId, event.accountEpoch)
         }
         return event.accountEpoch == accountEpoch && event.accountUserId == account.state.value.userId
     }
 
-    private fun resetStores(userId: String?) {
+    private fun resetStores(userId: String?, restoring: Boolean = false) {
+        if (!restoring) sharedDraft?.takeIf { it.account != userId }?.let(::dismissShare)
         releaseKeptTerminals()
         terminals.clear()
         account.reset(userId)
@@ -430,6 +481,12 @@ class AppModel(
 
             "auth" -> {
                 account.receiveAuth(event)
+                if (sharedDraft != null &&
+                    (event.type == "auth.required" || (event.type == "auth.ready" && !account.state.value.isReady))
+                ) {
+                    sharedDraft?.let(::dismissShare)
+                    notify(application.getString(R.string.dosi_share_sign_in))
+                }
                 updatePush(force = event.type == "auth.ready")
                 if (event.type == "auth.ready" || event.type == "auth.required") sessions.list()
                 if (event.type == "auth.ready") {
@@ -492,6 +549,7 @@ class AppModel(
 
     private fun fail(message: String) {
         if (phase.value == Phase.Failed(message)) return
+        sharedDraft?.let(::dismissShare)
         stop()
         phase.value = Phase.Failed(message)
     }

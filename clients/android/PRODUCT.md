@@ -117,6 +117,10 @@ block or report users from their profile, request, project member list, or chat 
 **Dosi** provides your synced conversation, choice prompts, and target-computer picker (any online
 computer, or the one that answered last, which is the default). Messages for an offline computer
 queue until it returns, and you can stop a turn, cancel a queued message, or start a new chat.
+Pictures and files use the same picker, previews, and remove keys as session chat. A message with
+attachments waits in the composer until its computer is online. Sharing text, links, or files to
+Kodosi from another Android app opens a Dosi draft after the app unlocks. If a draft is already
+there, Dosi asks before adding to it. Nothing goes to the computer until you tap Send.
 While Dosi's screen is in front, it follows the canvas of that computer's Dosi: a key in its header
 opens the canvas once it shows something, a notice names what Dosi just showed, and a step that
 showed something opens it there.

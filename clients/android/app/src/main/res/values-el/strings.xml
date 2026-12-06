@@ -721,4 +721,11 @@
     <string name="continue_task">Συνέχεια</string>
     <string name="show_changes">Εμφάνιση των αλλαγών</string>
     <string name="branch_changes">Γραμμές που προστέθηκαν: %1$d. Γραμμές που αφαιρέθηκαν: %2$d.</string>
+    <string name="dosi_share_sign_in">Συνδέσου στο Kodosi και δοκίμασε ξανά την κοινοποίηση.</string>
+    <string name="dosi_share_pending">Ολοκλήρωσε πρώτα την ανοιχτή κοινοποίηση στο Dosi και δοκίμασε ξανά.</string>
+    <string name="dosi_share_unreadable">Το Kodosi δεν μπορεί να ανοίξει αυτά τα στοιχεία. Κοινοποίησε λιγότερα στοιχεία ή επίλεξε τα αρχεία μέσα από το Dosi.</string>
+    <string name="dosi_share_text_too_long">Το κείμενο είναι πολύ μεγάλο για ένα μήνυμα στο Dosi. Συντόμευσέ το και δοκίμασε ξανά την κοινοποίηση.</string>
+    <string name="dosi_share_merge_title">Προσθήκη στο πρόχειρο μήνυμά σου στο Dosi;</string>
+    <string name="dosi_share_merge_message">Το κείμενο και τα συνημμένα σου θα παραμείνουν στο πρόχειρο μήνυμα.</string>
+    <string name="dosi_share_add">Προσθήκη στο πρόχειρο</string>
 </resources>

@@ -80,6 +80,22 @@
         </activity>
 
         <activity
+            android:name=".dosi.DosiShareActivity"
+            android:exported="true"
+            android:documentLaunchMode="always"
+            android:excludeFromRecents="true"
+            android:persistableMode="persistNever"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".dosi.DosiTalkStartActivity"
             android:exported="false"
             android:excludeFromRecents="true"

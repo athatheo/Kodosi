@@ -21,8 +21,6 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 
@@ -96,13 +94,10 @@ class SessionChat internal constructor(
     val written: StateFlow<String>
         field = MutableStateFlow("")
 
-    val attached: StateFlow<List<DraftAttachment>>
-        field = MutableStateFlow(emptyList())
-
-    val preparing: StateFlow<Int>
-        field = MutableStateFlow(0)
-
-    private val readying = Mutex()
+    internal val attachments = DraftAttachments({ sending.value }) {
+        attempt.value = null
+        unsent.value = null
+    }
 
     val sending: StateFlow<Boolean>
         field = MutableStateFlow(false)
@@ -216,9 +211,13 @@ class SessionChat internal constructor(
             done(true)
             return true
         }
-        val sent = attached.value
+        val sent = attachments.items
         val pipe = link?.pipe
-        if ((words.isEmpty() && sent.isEmpty()) || preparing.value > 0 || sending.value || pipe == null) return false
+        if ((words.isEmpty() && sent.isEmpty()) || attachments.preparing > 0 || sending.value ||
+            pipe == null
+        ) {
+            return false
+        }
         val files = sent.map { it.file.absolutePath }
         val message = attempt.value?.takeIf { it.words == words && it.files == files }
             ?: Attempt(UuidV7.generate(), words, files)
@@ -234,7 +233,7 @@ class SessionChat internal constructor(
                     sent.filterIsInstance<DraftPicture>().map { it.file },
                     sent.filterIsInstance<DraftFile>().map { it.file }
                 )
-                attached.update { held -> held - sent.toSet() }
+                attachments.discard(sent)
                 attempt.value = null
                 true
             } catch (failure: RuntimeFailure) {
@@ -244,37 +243,8 @@ class SessionChat internal constructor(
                 sending.value = false
             }
             done(taken)
-            if (taken) sent.forEach { it.discard() }
         }
         return true
-    }
-
-    suspend fun attach(
-        prepare: suspend (attached: List<DraftAttachment>) -> DraftAttachment,
-        fits: (attached: List<DraftAttachment>, added: DraftAttachment) -> Boolean
-    ): Boolean {
-        preparing.update { it + 1 }
-        try {
-            return readying.withLock {
-                val added = prepare(attached.value)
-                if (!fits(attached.value, added)) {
-                    added.discard()
-                    return@withLock false
-                }
-                attached.update { it + added }
-                attempt.value = null
-                unsent.value = null
-                true
-            }
-        } finally {
-            preparing.update { it - 1 }
-        }
-    }
-
-    suspend fun detach(attachment: DraftAttachment) {
-        attached.update { held -> held.filterNot { it === attachment } }
-        attempt.value = null
-        attachment.discard()
     }
 
     internal suspend fun pictureFile(name: String, small: Boolean): File {

@@ -102,6 +102,11 @@ class MainActivity : ComponentActivity() {
         receive(intent)
     }
 
+    override fun onDestroy() {
+        if (isFinishing) model.closeDosiDraft()
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
         model.lock.foreground()
@@ -140,6 +145,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receive(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) return
         val opened = intent.data?.takeIf { it.scheme == KODOSI_SCHEME }?.toString()
         opened?.let(PeopleStore::invite)?.let { invite ->
             model.friendInvite.value = invite

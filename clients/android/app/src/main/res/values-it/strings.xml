@@ -748,4 +748,11 @@
     <string name="continue_task">Continua</string>
     <string name="show_changes">Mostra le modifiche</string>
     <string name="branch_changes">Righe aggiunte: %1$d. Righe rimosse: %2$d.</string>
+    <string name="dosi_share_sign_in">Accedi a Kodosi, poi riprova a condividere.</string>
+    <string name="dosi_share_pending">Completa la condivisione già aperta in Dosi, poi riprova.</string>
+    <string name="dosi_share_unreadable">Kodosi non riesce ad aprire questi elementi. Prova a condividerne meno o seleziona i file in Dosi.</string>
+    <string name="dosi_share_text_too_long">Il testo è troppo lungo per un messaggio a Dosi. Accorcialo e condividilo di nuovo.</string>
+    <string name="dosi_share_merge_title">Aggiungere alla bozza in Dosi?</string>
+    <string name="dosi_share_merge_message">Il testo e gli allegati già presenti resteranno nella bozza.</string>
+    <string name="dosi_share_add">Aggiungi alla bozza</string>
 </resources>

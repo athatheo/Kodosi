@@ -694,4 +694,11 @@
     <string name="continue_task">继续</string>
     <string name="show_changes">显示更改</string>
     <string name="branch_changes">新增行：%1$d。删除行：%2$d。</string>
+    <string name="dosi_share_sign_in">请先登录 Kodosi，然后重新分享。</string>
+    <string name="dosi_share_pending">请先处理已在 Dosi 中打开的分享内容，然后重新分享。</string>
+    <string name="dosi_share_unreadable">Kodosi 无法打开这些分享内容。请减少分享的项目，或在 Dosi 中选取文件。</string>
+    <string name="dosi_share_text_too_long">这段文字超出了一条 Dosi 消息的长度限制。请缩短文字后重新分享。</string>
+    <string name="dosi_share_merge_title">添加到 Dosi 草稿？</string>
+    <string name="dosi_share_merge_message">草稿中已有的文字和附件都会保留。</string>
+    <string name="dosi_share_add">添加到草稿</string>
 </resources>

@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -51,14 +50,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AgentPictures
 import com.kodosi.mobile.R
 import com.kodosi.mobile.SentFiles
@@ -81,6 +78,8 @@ import com.kodosi.mobile.ui.bezel
 import com.kodosi.mobile.ui.snappy
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -104,17 +103,18 @@ internal object ChatAttachments {
     val MOST: Int by lazy { NativeRuntime.messageFiles() }
     val MOST_BYTES: Long by lazy { NativeRuntime.messageBytes() }
 
-    suspend fun ready(
-        context: Context,
-        uri: Uri,
-        side: Int,
-        attached: List<DraftAttachment>,
-        tooMany: String
-    ): DraftAttachment {
-        if (AgentPictures.decodes(context, uri)) return picture(context, uri, side)
-        val room = minOf(SentFiles.MOST_BYTES, MOST_BYTES - attached.sumOf { it.bytes })
-        val file = SentFiles.copy(context, uri, room, tooMany)
-        return DraftFile(file, withContext(Dispatchers.IO) { file.length() })
+    suspend fun ready(context: Context, uri: Uri, side: Int, tooMany: String): DraftAttachment {
+        if (!SentFiles.hasReadGrant(context, uri)) throw RuntimeFailure(context.getString(R.string.file_unreadable))
+        // A provider can change its answer between opens or understate its size. Decode only our bounded copy.
+        val source = SentFiles.copy(context, uri, SentFiles.MOST_BYTES, tooMany)
+        var kept = false
+        try {
+            if (AgentPictures.decodes(source)) return picture(context, Uri.fromFile(source), side)
+            val bytes = withContext(Dispatchers.IO) { source.length() }
+            return DraftFile(source, bytes).also { kept = true }
+        } finally {
+            if (!kept) withContext(NonCancellable) { SentFiles.discard(source) }
+        }
     }
 
     fun fits(attached: List<DraftAttachment>, added: DraftAttachment): Boolean =
@@ -144,15 +144,19 @@ internal object ChatAttachments {
 }
 
 internal class DockAttachments(
-    val attached: List<DraftAttachment>,
-    val preparing: Int,
-    refused: MutableState<String?>,
+    private val draft: DraftAttachments,
     private val take: (List<Uri>) -> Unit,
     private val pickPhotos: () -> Unit,
     private val pickFiles: () -> Unit,
     private val remove: (DraftAttachment) -> Unit
 ) {
-    var refusal: String? by refused
+    val attached get() = draft.items
+    val preparing get() = draft.preparing
+    var refusal: String?
+        get() = draft.refusal
+        set(value) {
+            draft.refusal = value
+        }
 
     fun composer(enabled: Boolean, sendable: Boolean, ready: Boolean) = ComposerAttachments(
         sendable,
@@ -166,36 +170,14 @@ internal class DockAttachments(
 }
 
 @Composable
-internal fun rememberDockAttachments(chat: SessionChat): DockAttachments {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+internal fun rememberDockAttachments(
+    draft: DraftAttachments,
+    scope: CoroutineScope = rememberCoroutineScope()
+): DockAttachments {
+    val context = LocalContext.current.applicationContext
     val side = with(LocalDensity.current) { DraftThumbnailSide.roundToPx() }
-    val tooMany = pluralStringResource(
-        R.plurals.chat_files_too_many,
-        ChatAttachments.MOST,
-        ChatAttachments.MOST,
-        ChatAttachments.MOST_BYTES shr 20
-    )
-    val attached by chat.attached.collectAsStateWithLifecycle()
-    val preparing by chat.preparing.collectAsStateWithLifecycle()
-    val refused = remember(chat) { mutableStateOf<String?>(null) }
     val take: (List<Uri>) -> Unit = { given ->
-        refused.value = null
-        val room = ChatAttachments.MOST - chat.attached.value.size - chat.preparing.value
-        if (given.size > room) refused.value = tooMany
-        for (uri in given.take(maxOf(room, 0))) {
-            scope.launch {
-                try {
-                    val joined = chat.attach(
-                        { held -> ChatAttachments.ready(context, uri, side, held, tooMany) },
-                        ChatAttachments::fits
-                    )
-                    if (!joined) refused.value = tooMany
-                } catch (failure: RuntimeFailure) {
-                    refused.value = failure.message
-                }
-            }
-        }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { draft.add(context, given, side) }
     }
     val photos = rememberLauncherForActivityResult(
         remember { ActivityResultContracts.PickMultipleVisualMedia(ChatAttachments.MOST) },
@@ -203,15 +185,12 @@ internal fun rememberDockAttachments(chat: SessionChat): DockAttachments {
     )
     val files = rememberLauncherForActivityResult(remember { ActivityResultContracts.OpenMultipleDocuments() }, take)
     return DockAttachments(
-        attached,
-        preparing,
-        refused,
+        draft,
         take,
         pickPhotos = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         pickFiles = { files.launch(arrayOf("*/*")) }
     ) { attachment ->
-        refused.value = null
-        scope.launch { chat.detach(attachment) }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { draft.remove(attachment) }
     }
 }
 
