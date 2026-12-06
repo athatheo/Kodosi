@@ -57,7 +57,7 @@ enum {
     ROW_CHANGED = 1 << 2,
 };
 
-#define FRAME_HEADER_BYTES 32
+#define FRAME_HEADER_BYTES 28
 #define CELL_BYTES 12
 #define MAX_GRAPHEME_BYTES 255
 #define MAX_VISIBLE_CELLS 1048576
@@ -603,10 +603,9 @@ static jint frame(Kernel *kernel, Output *output, bool every) {
         header[9] = (uint8_t)cursor.visual_style;
         header[10] = mouse_tracking;
         header[11] = cursor.viewport_has_value && cursor.wide_tail;
-        put32(header + 12, rgb(colors.foreground));
-        put32(header + 16, rgb(colors.background));
-        put32(header + 20, rgb(colors.cursor_has_value ? colors.cursor : colors.foreground));
-        put64(header + 24, placements);
+        put32(header + 12, rgb(colors.background));
+        put32(header + 16, rgb(colors.cursor_has_value ? colors.cursor : colors.foreground));
+        put64(header + 20, placements);
     }
 
     GhosttyRenderStateRowIterator row_iterator = NULL;
