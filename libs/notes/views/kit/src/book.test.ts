@@ -1,20 +1,154 @@
 import { expect, jest, test } from "bun:test";
-import type { ToNotes } from "@notes/contract";
+import { type Body, MOST_FRAME_BYTES, type ToNotes } from "@notes/contract";
 import { Book } from "./book";
+import { canonicalPage } from "./editor";
 
-function notebook(post: (frame: ToNotes) => void): Book {
+function notebook(
+  post: (frame: ToNotes) => void,
+  overrides: Partial<{
+    changed(leaf: string): void;
+    full(leaf: string): void;
+    missingFiles(leaf: string): void;
+    unsaved(leaf: string): void;
+  }> = {},
+): Book {
   const ignore = () => {};
   return new Book(post, {
     listed: ignore,
-    changed: ignore,
+    changed: overrides.changed ?? ignore,
     arrived: ignore,
-    full: ignore,
+    full: overrides.full ?? ignore,
+    missingFiles: overrides.missingFiles ?? ignore,
+    unsaved: overrides.unsaved ?? ignore,
     room: ignore,
     held: ignore,
     fileLoaded: ignore,
     searched: ignore,
   });
 }
+
+function opened(body: Body) {
+  const sent: Extract<ToNotes, { type: "edit" }>[] = [];
+  const book = notebook((m) => {
+    if (m.type === "edit") sent.push(m);
+  });
+  const leaf = "page:ideas";
+  book.take({
+    type: "book",
+    epoch: "original",
+    to: book.view,
+    rev: 1,
+    pages: [],
+    categories: [],
+    days: [],
+    full: false,
+    reach: "here",
+    unsent: false,
+    leaves: [{ leaf, rev: 5, body }],
+  });
+  return { book, leaf, sent };
+}
+
+test("editing a large leaf sends just the changed Unicode range or new stroke", () => {
+  const strokes = Array.from({ length: 500 }, (_, id) => ({ id, width: 3, points: [10, 4, 1] }));
+  const ink = { s: { height: 240, strokes } };
+  const words = "x".repeat(300 * 1024);
+  const before = `🖊${words}\n![](ink:s)`;
+  const after = `🖋${words}\n![](ink:s)`;
+  const { book, leaf, sent } = opened({ text: before, ink, files: {} });
+  expect(book.edited(leaf, after, ink, {})).toBe(true);
+  book.flush(leaf);
+  const first = sent[0]!;
+  expect(first.change).toEqual({ text: { at: 0, remove: 2, insert: "🖋" } });
+  book.take({ type: "saved", epoch: "original", to: book.view, seq: first.seq, leaf, rev: 6 });
+  const added = { id: 501, width: 4, points: [12, 4, 1] };
+  expect(book.edited(leaf, after, { s: { height: 240, strokes: [...strokes, added] } }, {})).toBe(
+    true,
+  );
+  book.flush(leaf);
+  const second = sent[1]!;
+  expect(second.change).toEqual({ ink: { s: { height: 240, insert: [[500, added]] } } });
+  book.take({ type: "saved", epoch: "original", to: book.view, leaf, rev: 7, seq: second.seq });
+  expect(book.body(leaf).ink.s?.strokes).toHaveLength(501);
+  book.close();
+});
+
+test("a forced save whose predecessor lost its acknowledgement recovers against the accepted writing", () => {
+  const body = { text: "start", ink: {}, files: {} };
+  const { book, leaf, sent } = opened(body);
+  book.edited(leaf, "start one", {}, {});
+  book.flush(leaf);
+  book.edited(leaf, "start one two", {}, {});
+  book.close();
+  const [first, second] = sent;
+  if (!first || !second) throw new Error("The view did not flush both edits on close.");
+  expect(second.base).toEqual({ after: first.seq });
+  book.take({
+    type: "rebase",
+    to: book.view,
+    leaf,
+    epoch: "reopened",
+    seq: second.seq,
+    seen: first.seq,
+    rev: 1,
+    body: { ...body, text: "new\nstart one" },
+  });
+  expect(sent[2]).toMatchObject({
+    base: 1,
+    epoch: "reopened",
+    restore: { text: { at: 0, remove: 4, insert: "" } },
+    change: { text: { at: 9, remove: 0, insert: " two" } },
+  });
+  expect(book.body(leaf).text).toBe("start one two");
+  book.take({
+    type: "saved",
+    epoch: "reopened",
+    to: book.view,
+    leaf,
+    seq: second.seq,
+    rev: 2,
+    body: { ...body, text: "new\nstart one two" },
+  });
+  expect(book.body(leaf).text).toBe("new\nstart one two");
+});
+
+test("typing at opposite ends of a large note does not turn two small edits into one oversized save", () => {
+  const text = "p".repeat(300 * 1024);
+  const { book, leaf, sent } = opened({ text, ink: {}, files: {} });
+  const start = `!${text}`;
+  expect(
+    book.edited(
+      leaf,
+      start,
+      {},
+      {},
+      {
+        before: text,
+        splice: { at: 0, remove: 0, insert: "!" },
+      },
+    ),
+  ).toBe(true);
+  expect(
+    book.edited(
+      leaf,
+      `${start}?`,
+      {},
+      {},
+      {
+        before: start,
+        splice: { at: start.length, remove: 0, insert: "?" },
+      },
+    ),
+  ).toBe(true);
+  const first = sent[0]!;
+  expect(first.change.text).toEqual({ at: 0, remove: 0, insert: "!" });
+  book.take({ type: "saved", to: book.view, leaf, seq: first.seq, epoch: "original", rev: 6 });
+  const second = sent[1]!;
+  expect(second.change.text).toEqual({ at: start.length, remove: 0, insert: "?" });
+  book.take({ type: "saved", to: book.view, leaf, seq: second.seq, epoch: "original", rev: 7 });
+  expect(book.body(leaf).text).toBe(`${start}?`);
+  book.close();
+});
 
 test("a day omitted from a partial opening is not writable as an empty note", () => {
   const sent: ToNotes[] = [];
@@ -27,6 +161,7 @@ test("a day omitted from a partial opening is not writable as an empty note", ()
     book.take({
       type: "book",
       to: book.view,
+      epoch: "store",
       rev: 1,
       pages: [],
       categories: [],
@@ -65,18 +200,367 @@ test("continuous typing saves a revision and keeps the edits made before its ack
     let words = "";
     for (let at = 0; at < 35; at++) {
       words += "x";
-      book.edited(leaf, words, {}, {}, false);
+      book.edited(leaf, words, {}, {});
       jest.advanceTimersByTime(100);
     }
     expect(sent).toHaveLength(1);
     const first = sent[0];
     if (!first) throw new Error("No edit reached the notebook during typing.");
-    expect(first.text.length).toBeLessThan(words.length);
-    book.take({ type: "saved", to: book.view, leaf, seq: first.seq, rev: 2 });
+    const written = first.change.text?.insert ?? "";
+    expect(written.length).toBeLessThan(words.length);
+    book.take({ type: "saved", epoch: "", to: book.view, leaf, seq: first.seq, rev: 2 });
     expect(sent).toHaveLength(2);
-    expect(sent[1]).toMatchObject({ leaf, base: 2, text: words });
+    expect(sent[1]).toMatchObject({
+      leaf,
+      base: 2,
+      change: { text: { at: written.length, remove: 0, insert: words.slice(written.length) } },
+    });
   } finally {
     jest.clearAllTimers();
     jest.useRealTimers();
   }
+});
+
+test("canonicalPage prunes orphan ink and file entries while keeping undo snapshots intact", () => {
+  const stroke = { id: 1, width: 3, points: [0, 0, 1] };
+  const fileMeta = { name: "doc.txt", mime: "text/plain", size: 5 };
+  const before = canonicalPage(
+    [
+      { kind: "text", text: "Hello" },
+      { kind: "ink", text: "d1" },
+      { kind: "file", text: "f1" },
+    ],
+    { d1: { height: 200, strokes: [stroke] } },
+    { f1: fileMeta },
+  );
+  expect(before.inks.d1?.strokes).toEqual([stroke]);
+  expect(before.files.f1).toEqual(fileMeta);
+
+  const after = canonicalPage([{ kind: "text", text: "Hello" }], before.inks, before.files);
+  expect(after.inks).toEqual({});
+  expect(after.files).toEqual({});
+  // Original snapshot used by Undo retains its strokes and file metadata.
+  expect(before.inks.d1?.strokes).toEqual([stroke]);
+  expect(before.files.f1).toEqual(fileMeta);
+});
+
+test("rebasing a small edit on a 270 KiB note after full remote replacement sends bounded editParts for one logical edit", () => {
+  const sent: ToNotes[] = [];
+  const fullCalls: string[] = [];
+  const unsavedCalls: string[] = [];
+  const book = notebook((m) => sent.push(m), {
+    full: (l) => fullCalls.push(l),
+    unsaved: (l) => unsavedCalls.push(l),
+  });
+  const leaf = "page:large";
+  const initialBody = `Title\n${"a".repeat(270 * 1024)}`;
+  const remoteBody = `RemoteTitle\n${"b".repeat(270 * 1024)}`;
+  book.take({
+    type: "book",
+    epoch: "e1",
+    to: book.view,
+    rev: 1,
+    pages: [],
+    categories: [],
+    days: [],
+    full: false,
+    reach: "here",
+    unsent: false,
+    leaves: [{ leaf, rev: 1, body: { text: initialBody, ink: {}, files: {} } }],
+  });
+
+  // Local 1-char edit at start of title goes as a compact direct Edit frame.
+  sent.length = 0;
+  expect(book.edited(leaf, `!${initialBody}`, {}, {})).toBe(true);
+  book.flush(leaf);
+  const first = sent[0] as Extract<ToNotes, { type: "edit" }>;
+  expect(first.type).toBe("edit");
+  expect(JSON.stringify(first).length).toBeLessThan(512);
+
+  // Remote replaced the entire 270 KiB body and evicted base revision.
+  sent.length = 0;
+  book.take({
+    type: "rebase",
+    to: book.view,
+    leaf,
+    epoch: "e1",
+    seq: first.seq,
+    seen: 0,
+    rev: 16,
+    body: { text: remoteBody, ink: {}, files: {} },
+  });
+
+  expect(fullCalls).toEqual([]);
+  expect(unsavedCalls).toEqual([]);
+  const parts = sent.filter(
+    (m): m is Extract<ToNotes, { type: "editPart" }> => m.type === "editPart",
+  );
+  expect(parts.length).toBeGreaterThanOrEqual(2);
+  for (const [i, part] of parts.entries()) {
+    expect(part.seq).toBe(first.seq);
+    expect(part.index).toBe(i);
+    expect(part.total).toBe(parts.length);
+    expect(new TextEncoder().encode(JSON.stringify(part)).length).toBeLessThanOrEqual(
+      MOST_FRAME_BYTES,
+    );
+  }
+  const assembled = JSON.parse(parts.map((p) => p.part).join("")) as Extract<
+    ToNotes,
+    { type: "edit" }
+  >;
+  expect(assembled.type).toBe("edit");
+  expect(assembled.base).toBe(16);
+  expect(assembled.restore).toBeDefined();
+
+  // Rust answers with one authoritative Saved containing the merged body.
+  const merged = `RemoteTitle\n!Title\n${"b".repeat(270 * 1024)}`;
+  book.take({
+    type: "saved",
+    to: book.view,
+    epoch: "e1",
+    leaf,
+    seq: first.seq,
+    rev: 17,
+    body: { text: merged, ink: {}, files: {} },
+  });
+  expect(book.body(leaf).text).toBe(merged);
+
+  // Follow-up typing remains writable as a compact direct frame.
+  sent.length = 0;
+  expect(book.edited(leaf, `${merged}?`, {}, {})).toBe(true);
+  book.flush(leaf);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.type).toBe("edit");
+  expect(fullCalls).toEqual([]);
+  book.close();
+});
+
+test("rebasing simultaneous edits at opposite ends of a 300 KiB note sends bounded editParts for one logical edit", () => {
+  const sent: ToNotes[] = [];
+  const book = notebook((m) => sent.push(m));
+  const leaf = "page:ends";
+  const middle = Array.from({ length: 3000 }, (_, i) => `line-${i}-${"x".repeat(95)}`).join("\n");
+  const initial = `first\n${middle}\nlast`;
+  book.take({
+    type: "book",
+    epoch: "e1",
+    to: book.view,
+    rev: 1,
+    pages: [],
+    categories: [],
+    days: [],
+    full: false,
+    reach: "here",
+    unsent: false,
+    leaves: [{ leaf, rev: 1, body: { text: initial, ink: {}, files: {} } }],
+  });
+
+  const withStart = `!${initial}`;
+  expect(book.edited(leaf, withStart, {}, {})).toBe(true);
+  const withBoth = `${withStart}?`;
+  expect(book.edited(leaf, withBoth, {}, {})).toBe(true);
+  book.flush(leaf, true);
+  const edits = sent.filter((m): m is Extract<ToNotes, { type: "edit" }> => m.type === "edit");
+  expect(edits).toHaveLength(2);
+
+  sent.length = 0;
+  const remoteLines = initial.split("\n");
+  remoteLines[1500] = "remote-middle-edit";
+  const remoteText = remoteLines.join("\n");
+  book.take({
+    type: "rebase",
+    to: book.view,
+    leaf,
+    epoch: "e1",
+    seq: edits[1]!.seq,
+    seen: 0,
+    rev: 20,
+    body: { text: remoteText, ink: {}, files: {} },
+  });
+
+  const parts = sent.filter(
+    (m): m is Extract<ToNotes, { type: "editPart" }> => m.type === "editPart",
+  );
+  expect(parts.length).toBeGreaterThanOrEqual(2);
+  for (const part of parts) {
+    expect(part.seq).toBe(edits[1]!.seq);
+    expect(new TextEncoder().encode(JSON.stringify(part)).length).toBeLessThanOrEqual(
+      MOST_FRAME_BYTES,
+    );
+  }
+  book.close();
+});
+
+test("eight in-flight edits apply transport backpressure without dropping typing and flush on close", () => {
+  const sent: Extract<ToNotes, { type: "edit" }>[] = [];
+  const unsaved: string[] = [];
+  const book = notebook(
+    (m) => {
+      if (m.type === "edit") sent.push(m);
+    },
+    { unsaved: (l) => unsaved.push(l) },
+  );
+  const leaf = "page:busy";
+  book.take({
+    type: "book",
+    epoch: "e1",
+    to: book.view,
+    rev: 1,
+    pages: [],
+    categories: [],
+    days: [],
+    full: false,
+    reach: "here",
+    unsent: false,
+    leaves: [{ leaf, rev: 1, body: { text: "start", ink: {}, files: {} } }],
+  });
+
+  let text = "start";
+  for (let i = 0; i < 8; i += 1) {
+    text += String(i);
+    expect(book.edited(leaf, text, {}, {})).toBe(true);
+    book.flush(leaf, true);
+  }
+  expect(sent).toHaveLength(8);
+
+  // Additional typing while 8 flights are in transit is accepted and coalesced without sending a 9th frame.
+  for (const ch of "abcdef") {
+    text += ch;
+    expect(book.edited(leaf, text, {}, {})).toBe(true);
+  }
+  expect(unsaved).toEqual([]);
+  expect(sent).toHaveLength(8);
+  expect(book.body(leaf).text).toBe(text);
+
+  // Closing drains the coalesced draft so no accepted text is lost.
+  book.close();
+  expect(sent).toHaveLength(9);
+  expect(sent[8]!.change.text).toEqual({ at: "start01234567".length, remove: 0, insert: "abcdef" });
+});
+
+test("rebasing a 2.25 MiB legal note emits bounded editPart frames without failing", () => {
+  const sent: ToNotes[] = [];
+  const unsaved: string[] = [];
+  const full: string[] = [];
+  const book = notebook((m) => sent.push(m), {
+    unsaved: (l) => unsaved.push(l),
+    full: (l) => full.push(l),
+  });
+  const leaf = "page:huge";
+  const initial = `Title\n${"a".repeat(2_359_296)}`;
+  const remote = `Remote\n${"b".repeat(2_359_296)}`;
+  book.take({
+    type: "book",
+    epoch: "e1",
+    to: book.view,
+    rev: 1,
+    pages: [],
+    categories: [],
+    days: [],
+    full: false,
+    reach: "here",
+    unsent: false,
+    leaves: [{ leaf, rev: 1, body: { text: initial, ink: {}, files: {} } }],
+  });
+
+  sent.length = 0;
+  expect(book.edited(leaf, `!${initial}`, {}, {})).toBe(true);
+  book.flush(leaf);
+  const first = sent[0] as Extract<ToNotes, { type: "edit" }>;
+  expect(first.type).toBe("edit");
+
+  sent.length = 0;
+  book.take({
+    type: "rebase",
+    to: book.view,
+    leaf,
+    epoch: "e1",
+    seq: first.seq,
+    seen: 0,
+    rev: 20,
+    body: { text: remote, ink: {}, files: {} },
+  });
+  expect(unsaved).toEqual([]);
+  expect(full).toEqual([]);
+  const parts = sent.filter(
+    (m): m is Extract<ToNotes, { type: "editPart" }> => m.type === "editPart",
+  );
+  expect(parts.length).toBeGreaterThanOrEqual(9);
+  for (const part of parts) {
+    expect(new TextEncoder().encode(JSON.stringify(part)).length).toBeLessThanOrEqual(
+      MOST_FRAME_BYTES,
+    );
+  }
+  book.close();
+});
+
+test("undoing 13 downloaded files re-uploads all 13 blobs from fileCache before the edit, and missingFiles reverts cleanly", () => {
+  const sent: ToNotes[] = [];
+  const missing: string[] = [];
+  const book = notebook((m) => sent.push(m), { missingFiles: (l) => missing.push(l) });
+  const leaf = "page:manyfiles";
+  const files: Record<string, { name: string; mime: string; size: number }> = {};
+  const lines: string[] = [];
+  for (let i = 0; i < 13; i += 1) {
+    const id = `f${i}`;
+    files[id] = { name: `${id}.txt`, mime: "text/plain", size: 4 };
+    lines.push(`![](file:${id})`);
+  }
+  const initialText = lines.join("\n");
+  book.take({
+    type: "book",
+    epoch: "e1",
+    to: book.view,
+    rev: 1,
+    pages: [],
+    categories: [],
+    days: [],
+    full: false,
+    reach: "here",
+    unsent: false,
+    leaves: [{ leaf, rev: 1, body: { text: initialText, ink: {}, files } }],
+  });
+  for (let i = 0; i < 13; i += 1) {
+    const id = `f${i}`;
+    book.take({
+      type: "file",
+      to: book.view,
+      id,
+      name: `${id}.txt`,
+      mime: "text/plain",
+      size: 4,
+      data: btoa(`d${i}!!`),
+    });
+  }
+
+  // Delete all 13 files and acknowledge.
+  sent.length = 0;
+  expect(book.edited(leaf, "", {}, {})).toBe(true);
+  book.flush(leaf);
+  const del = sent[0] as Extract<ToNotes, { type: "edit" }>;
+  book.take({ type: "saved", to: book.view, epoch: "e1", leaf, seq: del.seq, rev: 2 });
+
+  // Undo all 13: all 13 putFile frames are posted synchronously before the edit.
+  sent.length = 0;
+  expect(book.edited(leaf, initialText, {}, files)).toBe(true);
+  book.flush(leaf);
+  const puts = sent.filter((m): m is Extract<ToNotes, { type: "putFile" }> => m.type === "putFile");
+  expect(puts).toHaveLength(13);
+  const undoEdit = sent.at(-1) as Extract<ToNotes, { type: "edit" }>;
+  expect(undoEdit.type).toBe("edit");
+
+  // If Rust still refuses with missingFiles, the draft is reverted and surfaced truthfully.
+  book.take({
+    type: "missingFiles",
+    to: book.view,
+    leaf,
+    seq: undoEdit.seq,
+    epoch: "e1",
+    seen: del.seq,
+    rev: 2,
+    body: { text: "", ink: {}, files: {} },
+  });
+  expect(missing).toEqual([leaf]);
+  expect(book.body(leaf).text).toBe("");
+  book.close();
 });

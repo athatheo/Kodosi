@@ -2,6 +2,7 @@ import type { Color, FileMeta, Ink, Paper, Stroke } from "@notes/contract";
 import { say } from "@notes/words";
 import { fileBadge, formatBytes, isImageMime, showLightbox } from "./attachments";
 import type { LoadedFile } from "./book";
+import { splice, type TextStep } from "./changes";
 import { arrange, button, iconButton, make } from "./dom";
 import { capture, captureShape, erases, finished, NEW_DRAWING, redrawn, tall } from "./drawing";
 import {
@@ -33,6 +34,8 @@ import {
   type LineKind,
   nearest,
   type Place,
+  print,
+  printSingleLine,
   setLineKind,
   split,
   toggled,
@@ -54,7 +57,7 @@ export interface Page {
 }
 
 interface Hooks {
-  changed(drew: boolean, filesChanged?: boolean): void;
+  changed(step?: TextStep): void;
   copied(line: number): void;
   getFile(id: string): LoadedFile | undefined;
   saveFile(id: string, meta: FileMeta): void;
@@ -163,6 +166,43 @@ function tidy(element: HTMLElement): boolean {
   return only instanceof HTMLElement && only.tagName === "BR";
 }
 
+export function canonicalPage(lines: readonly Line[], inks: Inks, files: Files): Page {
+  const safeLines = lines.length ? lines : [BLANK];
+  let nextInks = inks;
+  const inkKeys = Object.keys(inks);
+  if (inkKeys.length) {
+    const shownInk = new Set<string>();
+    for (const line of safeLines) {
+      if (line.kind === "ink") shownInk.add(line.text);
+    }
+    if (inkKeys.some((id) => !shownInk.has(id))) {
+      const pruned: Record<string, Ink> = {};
+      for (const id of inkKeys) {
+        const ink = inks[id];
+        if (ink && shownInk.has(id)) pruned[id] = ink;
+      }
+      nextInks = pruned;
+    }
+  }
+  let nextFiles = files;
+  const fileKeys = Object.keys(files);
+  if (fileKeys.length) {
+    const shownFiles = new Set<string>();
+    for (const line of safeLines) {
+      if (line.kind === "file") shownFiles.add(line.text);
+    }
+    if (fileKeys.some((id) => !shownFiles.has(id))) {
+      const pruned: Record<string, FileMeta> = {};
+      for (const id of fileKeys) {
+        const file = files[id];
+        if (file && shownFiles.has(id)) pruned[id] = file;
+      }
+      nextFiles = pruned;
+    }
+  }
+  return { lines: safeLines, inks: nextInks, files: nextFiles };
+}
+
 export class Editor {
   readonly root = document.createElement("div");
   readonly rest = document.createElement("div");
@@ -174,6 +214,10 @@ export class Editor {
   nib: Nib = nibOf("pen", FIRST.pen);
   private readonly hooks: Hooks;
   private page: Page = { lines: [BLANK], inks: {}, files: {} };
+  private printed:
+    | { lines: readonly Line[]; text: string; line: number; offset: number }
+    | undefined;
+  private typingLine: number | undefined;
   private elements: HTMLElement[] = [];
   private past: Moment[] = [];
   private future: Moment[] = [];
@@ -238,6 +282,13 @@ export class Editor {
 
   get lines(): readonly Line[] {
     return this.page.lines;
+  }
+
+  get markdown(): string {
+    const lines = this.page.lines;
+    if (this.printed?.lines !== lines)
+      this.printed = { lines, text: print(lines), line: 0, offset: 0 };
+    return this.printed.text;
   }
 
   get inks(): Inks {
@@ -495,7 +546,7 @@ export class Editor {
     };
     this.page = { ...this.page, inks: { ...this.page.inks, [targetId]: updated } };
     this.render();
-    this.hooks.changed(true);
+    this.hooks.changed();
   }
 
   activePaper(): Paper | undefined {
@@ -524,7 +575,7 @@ export class Editor {
     };
     this.render();
     this.lineAt(insertAt)?.scrollIntoView({ block: "nearest" });
-    this.hooks.changed(true);
+    this.hooks.changed();
   }
 
   insertAttachment(id: string, meta: FileMeta): void {
@@ -543,7 +594,7 @@ export class Editor {
     };
     this.render();
     this.put({ line: Math.min(insertAt + 1, lines.length - 1), at: 0 });
-    this.hooks.changed(false, true);
+    this.hooks.changed();
   }
 
   paint(color: Color | undefined): boolean {
@@ -633,11 +684,12 @@ export class Editor {
   }
 
   show(page: Page, keepCaret: boolean): void {
+    const clean = canonicalPage(page.lines, page.inks, page.files);
     if (keepCaret && this.gesture) {
-      this.held = page;
+      this.held = clean;
       return;
     }
-    if (keepCaret && alike(page, this.page)) return;
+    if (keepCaret && alike(clean, this.page)) return;
     const caret = keepCaret ? this.selected()?.to : undefined;
     const line = caret ? this.page.lines[caret.line] : undefined;
     if (
@@ -646,17 +698,17 @@ export class Editor {
       this.root.contains(document.activeElement)
     )
       document.activeElement.blur();
-    this.page = page;
+    this.page = clean;
     [this.past, this.future] = [[], []];
     this.activeLine = keepCaret ? (caret?.line ?? -1) : -1;
     this.render();
     if (!caret || !line) return;
-    const near = nearest(page.lines, line, caret.line);
+    const near = nearest(clean.lines, line, caret.line);
     const at =
       near >= 0 && Math.abs(near - caret.line) <= 8
         ? near
-        : Math.min(caret.line, page.lines.length - 1);
-    this.put({ line: at, at: Math.min(caret.at, page.lines[at]?.text.length ?? 0) });
+        : Math.min(caret.line, clean.lines.length - 1);
+    this.put({ line: at, at: Math.min(caret.at, clean.lines[at]?.text.length ?? 0) });
   }
 
   focusEnd(): void {
@@ -795,9 +847,15 @@ export class Editor {
     this.hooks.slashChanged(line.text.slice(1), rect);
   }
 
+  private disarm(): void {
+    if (this.armed < 0) return;
+    this.lineAt(this.armed)?.classList.remove("armed");
+    this.armed = -1;
+  }
+
   private render(): void {
     this.abandon();
-    this.armed = -1;
+    this.disarm();
     const runs = [...this.root.querySelectorAll<HTMLElement>(":scope > .text")];
     const children: HTMLElement[] = [];
     const drawings = this.drawings;
@@ -833,7 +891,7 @@ export class Editor {
             // Keep element mapping in sync without tearing down the focused table widget.
             const mapped = new Array(replacement.length).fill(widget) as HTMLElement[];
             this.elements.splice(curStart, span, ...mapped);
-            this.hooks.changed(false);
+            this.hooks.changed();
           },
           onRemove: () => {
             const curStart = this.elements.indexOf(widget);
@@ -997,7 +1055,7 @@ export class Editor {
           : l,
       );
       this.page = { ...this.page, lines: updated };
-      this.hooks.changed(false);
+      this.hooks.changed();
     });
 
     const actions = make("div", "code-actions");
@@ -1036,7 +1094,7 @@ export class Editor {
           at === idx ? { ...cur, text: body.textContent ?? "" } : l,
         );
         this.page = { ...this.page, lines: updated };
-        this.hooks.changed(false);
+        this.hooks.changed();
       });
       body.addEventListener("keydown", (event) => {
         if (event.key === "Tab") {
@@ -1186,7 +1244,7 @@ export class Editor {
     };
     this.page = { ...this.page, inks: { ...this.page.inks, [id]: updated } };
     this.render();
-    this.hooks.changed(true);
+    this.hooks.changed();
   }
 
   private later(element: HTMLElement): void {
@@ -1331,15 +1389,11 @@ export class Editor {
   private apply(change: Change, focus = true): void {
     this.remember();
     this.typedAt = 0;
-    this.page = {
-      lines: change.lines.length ? change.lines : [BLANK],
-      inks: this.page.inks,
-      files: this.page.files,
-    };
+    this.page = canonicalPage(change.lines, this.page.inks, this.page.files);
     this.activeLine = focus ? change.caret.line : -1;
     this.render();
     if (focus) this.put(change.caret);
-    this.hooks.changed(false, true);
+    this.hooks.changed();
   }
 
   private step(from: Moment[], to: Moment[], focus = true): void {
@@ -1354,7 +1408,7 @@ export class Editor {
     const caret = moment.caret ?? here.caret;
     if (focus && caret)
       this.put({ line: Math.min(caret.line, this.page.lines.length - 1), at: caret.at });
-    this.hooks.changed(true, true);
+    this.hooks.changed();
   }
 
   private onPaste(event: ClipboardEvent): void {
@@ -1370,14 +1424,62 @@ export class Editor {
   }
 
   private onInput(event: Event): void {
+    const at = this.typingLine;
+    this.typingLine = undefined;
     if (event.target instanceof Element && event.target.closest(".table-wrap, .code-block")) {
       return;
     }
-    this.read();
+    this.disarm();
+    if (at === undefined || !this.readTypedLine(at)) this.read();
     this.hooks.typed();
   }
 
+  private readTypedLine(at: number): boolean {
+    const node = this.elements[at];
+    const line = this.page.lines[at];
+    const selection = getSelection();
+    if (
+      this.composing ||
+      !node ||
+      !line ||
+      !node.isConnected ||
+      !selection?.isCollapsed ||
+      !node.contains(selection.anchorNode) ||
+      node.dataset.preview === "true" ||
+      !tidy(node)
+    )
+      return false;
+    const text = node.textContent ?? "";
+    const next = { ...line, text };
+    if (!text.isWellFormed() || typed(next, this.tasks) !== next) return false;
+    const change = splice(printSingleLine(line), printSingleLine(next));
+    if (!change) return true;
+    const before = this.markdown;
+    const cache = this.printed;
+    let offset = cache?.line === at ? cache.offset : 0;
+    if (cache?.line !== at) {
+      for (let i = 0; i < at; i++) {
+        const row = this.page.lines[i];
+        if (row) offset += printSingleLine(row).length + 1;
+      }
+    }
+    change.at += offset;
+    const lines = this.page.lines.with(at, next);
+    this.page = { ...this.page, lines };
+    this.printed = {
+      lines,
+      line: at,
+      offset,
+      text: before.slice(0, change.at) + change.insert + before.slice(change.at + change.remove),
+    };
+    this.hooks.changed({ before, splice: change });
+    const caret = this.selected(this.elements);
+    if (caret) this.checkSlash(caret);
+    return true;
+  }
+
   private before(event: InputEvent): void {
+    this.typingLine = undefined;
     if (event.target instanceof Element && event.target.closest(".table-wrap, .code-block")) {
       return;
     }
@@ -1448,6 +1550,24 @@ export class Editor {
     const now = event.timeStamp;
     if (now - this.typedAt > TYPING_PAUSE) this.remember();
     this.typedAt = now;
+    if (
+      !this.composing &&
+      selected.from.line === selected.to.line &&
+      (type === "insertText" || type === "deleteContentBackward" || type === "deleteContentForward")
+    ) {
+      const at = selected.from.line;
+      const node = this.elements[at];
+      const line = this.page.lines[at];
+      const ranges = event.getTargetRanges();
+      if (
+        node &&
+        line &&
+        isTextLine(line) &&
+        ranges.length === 1 &&
+        ranges.every((r) => node.contains(r.startContainer) && node.contains(r.endContainer))
+      )
+        this.typingLine = at;
+    }
   }
 
   private back(line: number): void {
@@ -1564,10 +1684,7 @@ export class Editor {
       }
     }
 
-    if (this.armed >= 0) {
-      this.lineAt(this.armed)?.classList.remove("armed");
-      this.armed = -1;
-    }
+    this.disarm();
 
     let moved = caret;
     if (caret && !this.composing) {
@@ -1596,11 +1713,7 @@ export class Editor {
         node.dataset.preview !== "true" &&
         !tidy(node),
     );
-    this.page = {
-      lines: lines.length ? lines : [BLANK],
-      inks: this.page.inks,
-      files: this.page.files,
-    };
+    this.page = canonicalPage(lines, this.page.inks, this.page.files);
     if ((!kept || untidy || moved !== caret) && !this.composing) {
       this.activeLine = moved?.line ?? -1;
       this.render();
@@ -1611,7 +1724,7 @@ export class Editor {
         });
       }
     }
-    this.hooks.changed(false);
+    this.hooks.changed();
     const sel = this.selected();
     if (sel) this.checkSlash(sel);
   }
@@ -1818,11 +1931,7 @@ export class Editor {
     gesture.cancel();
     if (this.page.inks[gesture.id]?.strokes.length !== 0) return;
     const lines = this.page.lines.filter((line) => line.kind !== "ink" || line.text !== gesture.id);
-    this.page = {
-      lines: lines.length ? lines : [BLANK],
-      inks: this.page.inks,
-      files: this.page.files,
-    };
+    this.page = canonicalPage(lines, this.page.inks, this.page.files);
   }
 
   private lifted(id: string, from: Ink, drawn: Ink | undefined, before: Moment): void {
@@ -1844,14 +1953,14 @@ export class Editor {
         ? held.lines
         : [...held.lines, { kind: "ink", text: id } as const];
     this.show(
-      {
-        lines: lines.length ? lines : [BLANK],
-        inks: { ...held.inks, [id]: ink },
-        files: held.files,
-      },
+      canonicalPage(
+        lines,
+        ink.strokes.length ? { ...held.inks, [id]: ink } : held.inks,
+        held.files,
+      ),
       true,
     );
-    this.hooks.changed(true);
+    this.hooks.changed();
   }
 
   private begin(): number {
@@ -1892,17 +2001,13 @@ export class Editor {
     } else if (line >= 0) {
       const lines = this.page.lines.toSpliced(line, 1);
       const caret = this.typing();
-      this.page = {
-        lines: lines.length ? lines : [BLANK],
-        inks: this.page.inks,
-        files: this.page.files,
-      };
+      this.page = canonicalPage(lines, this.page.inks, this.page.files);
       this.render();
       if (caret) this.put({ line: caret.line - (caret.line > line ? 1 : 0), at: caret.at }, false);
     }
     if (unchanged(before.page, this.page, id)) return;
     this.remember(before);
-    this.hooks.changed(true);
+    this.hooks.changed();
   }
 
   private choose(id: string, strokes: readonly number[]): void {

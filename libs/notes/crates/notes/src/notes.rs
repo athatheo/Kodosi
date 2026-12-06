@@ -6,13 +6,16 @@ use std::{
 };
 
 use crate::{
-    body::{Body, FileMeta, OPEN, subsequence, task},
+    body::{Body, OPEN, subsequence, task},
     book::{self, PAGES, PageEntry, Unit},
     contract::{
-        DayEntry, LeafState, MOST_FILE_BYTES, MOST_NAME_CHARS, MOST_PAGES, Reach, ToNotes, ToView,
+        DayEntry, LeafState, MOST_EDIT_BYTES, MOST_EDIT_PARTS, MOST_FILE_BYTES, MOST_NAME_CHARS,
+        MOST_PAGES, Reach, ToNotes, ToView,
     },
-    date, merge,
-    store::{Replica, Store},
+    date,
+    edit::{Changes, EditBase},
+    merge,
+    store::{Receipt, Replica, Store},
 };
 
 const MOST_UNIT_BYTES: usize = 30 * 1024;
@@ -24,14 +27,40 @@ const MOST_PAST: usize = 96;
 const MOST_PAST_OF_LEAF: usize = 12;
 const MOST_PAST_LISTS: usize = 16;
 const MOST_UNANSWERED: usize = 4;
+const MOST_PARTIAL_EDITS: usize = 4;
+const MOST_PARTIAL_BYTES: usize = MOST_EDIT_BYTES;
+const MOST_RECLAIMED_FILES: usize = 12;
 
 struct Edit {
     seq: u32,
-    base: u32,
-    was: Option<String>,
-    text: String,
-    ink: Option<BTreeMap<String, crate::Ink>>,
-    files: Option<BTreeMap<String, FileMeta>>,
+    epoch: String,
+    base: EditBase,
+    restore: Option<Changes>,
+    change: Changes,
+}
+
+impl Edit {
+    fn apply(self, base: Body, now: &Body) -> Option<(Body, Body)> {
+        let from = match self.restore {
+            Some(restore) => restore.apply(base)?,
+            None => base,
+        };
+        let mine = self.change.apply(from.clone())?;
+        let merged = if &from == now {
+            let mut clean = mine.clone();
+            clean.tidy();
+            clean
+        } else {
+            merge::body(&from, &mine, now)
+        };
+        Some((mine, merged))
+    }
+}
+
+#[derive(Debug)]
+enum Submitted {
+    Revision(u32),
+    BeforeMerge(Body),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,8 +84,31 @@ pub struct Answer {
 }
 
 #[derive(Debug)]
+struct PreparedPut {
+    name: String,
+    next: Replica,
+    local: Unit,
+    was: Body,
+    body: Body,
+    changed: bool,
+}
+
+#[derive(Debug)]
+struct PartialEdit {
+    seq: u32,
+    epoch: String,
+    total: u16,
+    bytes: usize,
+    parts: Vec<Option<String>>,
+}
+
+#[derive(Debug)]
 pub struct Notes {
     store: Store,
+    epoch: String,
+    submitted: VecDeque<(Receipt, Submitted)>,
+    partials: BTreeMap<(String, String), PartialEdit>,
+    reclaimed_files: VecDeque<(String, Unit)>,
     units: BTreeMap<String, Replica>,
     revs: BTreeMap<String, u32>,
     past: VecDeque<(String, u32, Body)>,
@@ -75,8 +127,14 @@ impl Notes {
     pub fn open(folder: &Path) -> io::Result<Self> {
         let (store, mut units) = Store::open(folder)?;
         units.retain(|name, _| Unit::blank(name).is_some());
+        let mut nonce = [0; 16];
+        getrandom::fill(&mut nonce).map_err(io::Error::other)?;
         Ok(Self {
             store,
+            epoch: format!("{:032x}", u128::from_le_bytes(nonce)),
+            submitted: VecDeque::new(),
+            partials: BTreeMap::new(),
+            reclaimed_files: VecDeque::new(),
             units,
             revs: BTreeMap::new(),
             past: VecDeque::new(),
@@ -124,6 +182,9 @@ impl Notes {
     }
 
     pub fn frame(&mut self, frame: &str) -> io::Result<Answer> {
+        if frame.len() > crate::MOST_FRAME_BYTES {
+            return Ok(Answer::default());
+        }
         let Ok(message) = serde_json::from_str::<ToNotes>(frame) else {
             return Ok(Answer::default());
         };
@@ -142,6 +203,7 @@ impl Notes {
                 self.told = Some((reach, unsent, oversized.clone()));
                 let mut used = serde_json::to_vec(&ToView::Book {
                     to: view.clone(),
+                    epoch: self.epoch.clone(),
                     rev: self.rev(PAGES),
                     pages: pages.clone(),
                     categories: categories.clone(),
@@ -184,6 +246,7 @@ impl Notes {
                     0,
                     ToView::Book {
                         to: view,
+                        epoch: self.epoch.clone(),
                         rev: self.rev(PAGES),
                         pages,
                         categories,
@@ -221,22 +284,34 @@ impl Notes {
                 view,
                 leaf,
                 seq,
+                epoch,
                 base,
-                was,
-                text,
-                ink,
-                files,
+                restore,
+                change,
             } => {
+                if let Some(partial) = self.partials.get(&(view.clone(), leaf.clone()))
+                    && partial.seq <= seq
+                {
+                    self.partials.remove(&(view.clone(), leaf.clone()));
+                }
                 let mine = Edit {
                     seq,
+                    epoch,
                     base,
-                    was,
-                    text,
-                    ink,
-                    files,
+                    restore,
+                    change,
                 };
                 self.edit(view, &leaf, mine, &mut out)?;
             }
+            ToNotes::EditPart {
+                view,
+                leaf,
+                seq,
+                epoch,
+                index,
+                total,
+                part,
+            } => self.edit_part(view, leaf, seq, epoch, index, total, part, &mut out)?,
             ToNotes::Pages {
                 view,
                 base,
@@ -256,6 +331,7 @@ impl Notes {
             ToNotes::Search { view, query } => self.search(view, &query, &mut out),
             ToNotes::Close { view } => {
                 self.views.remove(&view);
+                self.partials.retain(|(v, _), _| v != &view);
             }
             ToNotes::Add { day, text } => self.add(&day, &text, &mut out)?,
         }
@@ -517,15 +593,11 @@ impl Notes {
         }
     }
 
-    fn put(&mut self, leaf: &str, body: Body) -> io::Result<bool> {
-        let Some((name, day)) = book::unit_of(leaf) else {
-            return Ok(false);
-        };
-        let Some(blank) = Unit::blank(&name) else {
-            return Ok(false);
-        };
+    fn prepare_put(&self, leaf: &str, body: Body, receipt: Option<Receipt>) -> Option<PreparedPut> {
+        let (name, day) = book::unit_of(leaf)?;
+        let blank = Unit::blank(&name)?;
         let was = self.body(leaf);
-        let next = self
+        let mut next = self
             .units
             .get(&name)
             .cloned()
@@ -539,26 +611,52 @@ impl Notes {
             (Unit::Week { days }, Some(day)) => {
                 days.insert(day.to_owned(), body.clone());
             }
-            _ => return Ok(false),
+            _ => return None,
         }
-        if local == next.local {
-            return Ok(true);
+        if let Some(receipt) = receipt {
+            next.record(receipt);
         }
-        if !self.fits_edit(&name, &local, || body.only_removes_from(&was)) {
+        let changed = local != next.local;
+        if changed && !self.fits_edit(&name, &local, || body.only_removes_from(&was)) {
+            return None;
+        }
+        Some(PreparedPut {
+            name,
+            next,
+            local,
+            was,
+            body,
+            changed,
+        })
+    }
+
+    fn commit_put(&mut self, leaf: &str, prepared: PreparedPut, record: bool) -> io::Result<()> {
+        if !prepared.changed {
+            if record {
+                self.store.keep(&prepared.name, &prepared.next)?;
+                self.units.insert(prepared.name, prepared.next);
+            }
+            return Ok(());
+        }
+        self.write_local(prepared.name, prepared.next, prepared.local)?;
+        self.turn(leaf, prepared.was, prepared.body);
+        Ok(())
+    }
+
+    fn put(&mut self, leaf: &str, body: Body) -> io::Result<bool> {
+        let Some(prepared) = self.prepare_put(leaf, body, None) else {
             return Ok(false);
-        }
-        self.write_local(name, next, local)?;
-        self.turn(leaf, was, body);
+        };
+        self.commit_put(leaf, prepared, false)?;
         Ok(true)
     }
 
     fn fits_edit(&self, name: &str, local: &Unit, only_removes: impl FnOnce() -> bool) -> bool {
-        let size = local.encode().len();
-        size <= MOST_UNIT_BYTES
-            || self.units.get(name).is_some_and(|r| {
-                let previous = r.local.encode().len();
-                size <= previous || (previous > MOST_UNIT_BYTES && only_removes())
-            })
+        local.fits_edit(
+            self.units.get(name).map(|r| &r.local),
+            MOST_UNIT_BYTES,
+            only_removes,
+        )
     }
 
     fn write_local(&mut self, name: String, mut next: Replica, local: Unit) -> io::Result<()> {
@@ -649,6 +747,26 @@ impl Notes {
         self.reclaim_files(&dropped_files)
     }
 
+    fn edit_base(&self, view: &str, leaf: &str, edit: &Edit) -> Option<Body> {
+        if edit.epoch != self.epoch || (!self.views.contains(view) && edit.restore.is_none()) {
+            return None;
+        }
+        match edit.base {
+            EditBase::Revision(rev) => self.at(leaf, rev),
+            EditBase::After { after } => {
+                let (_, submitted) = self
+                    .submitted
+                    .iter()
+                    .rev()
+                    .find(|(r, _)| r.view == view && r.leaf == leaf && r.seq == after)?;
+                match submitted {
+                    Submitted::Revision(rev) => self.at(leaf, *rev),
+                    Submitted::BeforeMerge(body) => Some(body.clone()),
+                }
+            }
+        }
+    }
+
     fn edit(
         &mut self,
         view: String,
@@ -656,39 +774,93 @@ impl Notes {
         edit: Edit,
         out: &mut Vec<ToView>,
     ) -> io::Result<()> {
-        if book::unit_of(leaf).is_none() {
+        let Some((unit, _)) = book::unit_of(leaf) else {
+            return Ok(());
+        };
+        let seq = edit.seq;
+        if !book::is_id(&view) || seq == 0 {
             return Ok(());
         }
-        let now = self.body(leaf);
-        let mut mine = Body {
-            text: edit.text,
-            ink: edit.ink.unwrap_or_else(|| now.ink.clone()),
-            files: edit.files.unwrap_or_else(|| now.files.clone()),
-        };
-        mine.tidy();
         let seen = self
-            .views
-            .contains(&view)
-            .then(|| self.at(leaf, edit.base))
-            .flatten();
-        let merged = if edit.was.is_none() && edit.base == self.rev(leaf) && seen.is_some() {
-            mine.clone()
-        } else {
-            let mut from = seen.unwrap_or_else(|| merge::shared(&mine, &now));
-            if let Some(was) = &edit.was {
-                from.text.clone_from(was);
-            }
-            merge::body(&from, &mine, &now)
+            .units
+            .get(&unit)
+            .and_then(|replica| {
+                replica
+                    .receipts
+                    .iter()
+                    .find(|r| r.view == view && r.leaf == leaf)
+            })
+            .map_or(0, |r| r.seq);
+        let now = self.body(leaf);
+        let rev = self.rev(leaf);
+        if seen >= seq && edit.epoch == self.epoch {
+            out.push(ToView::Saved {
+                to: view,
+                epoch: self.epoch.clone(),
+                leaf: leaf.to_owned(),
+                seq,
+                rev,
+                body: Some(now),
+            });
+            return Ok(());
+        }
+        let Some(base) = self.edit_base(&view, leaf, &edit) else {
+            out.push(ToView::Rebase {
+                to: view,
+                leaf: leaf.to_owned(),
+                seq,
+                epoch: self.epoch.clone(),
+                rev,
+                body: now,
+                seen,
+            });
+            return Ok(());
         };
-        if !self.put(leaf, merged.clone())? {
+        let receipt = Receipt {
+            leaf: leaf.to_owned(),
+            view: view.clone(),
+            seq,
+        };
+        let Some((mine, merged)) = edit.apply(base, &now) else {
             out.push(ToView::Full {
                 to: view,
                 leaf: leaf.to_owned(),
-                seq: edit.seq,
-                rev: self.rev(leaf),
+                seq,
+                epoch: self.epoch.clone(),
+                seen,
+                rev,
                 body: now,
             });
             return Ok(());
+        };
+        let Some(prepared) = self.prepare_put(leaf, merged.clone(), Some(receipt.clone())) else {
+            out.push(ToView::Full {
+                to: view,
+                leaf: leaf.to_owned(),
+                seq,
+                epoch: self.epoch.clone(),
+                seen,
+                rev,
+                body: now,
+            });
+            return Ok(());
+        };
+        let Some(staged_files) = self.stage_reclaimed_files(&now, &merged) else {
+            out.push(ToView::MissingFiles {
+                to: view,
+                leaf: leaf.to_owned(),
+                seq,
+                epoch: self.epoch.clone(),
+                seen,
+                rev,
+                body: now,
+            });
+            return Ok(());
+        };
+        let restored_files = self.commit_reclaimed_files(staged_files)?;
+        self.commit_put(leaf, prepared, true)?;
+        for id in restored_files {
+            out.push(ToView::FileChanged { id });
         }
         let removed_files: Vec<String> = now
             .files
@@ -698,14 +870,29 @@ impl Notes {
             .collect();
         self.reclaim_files(&removed_files)?;
         let rev = self.rev(leaf);
+        let corrected = merged != mine;
+        self.submitted
+            .retain(|(r, _)| r.view != view || r.leaf != leaf);
+        if self.submitted.len() == MOST_PAST {
+            self.submitted.pop_front();
+        }
+        self.submitted.push_back((
+            receipt,
+            if corrected {
+                Submitted::BeforeMerge(mine)
+            } else {
+                Submitted::Revision(rev)
+            },
+        ));
         // The view that made the edit learns the result from `Saved`.
         let others = self.views.iter().any(|other| *other != view);
         out.push(ToView::Saved {
             to: view,
+            epoch: self.epoch.clone(),
             leaf: leaf.to_owned(),
-            seq: edit.seq,
+            seq,
             rev,
-            body: (merged != mine).then(|| merged.clone()),
+            body: corrected.then(|| merged.clone()),
         });
         if merged != now && others {
             out.push(ToView::Leaf {
@@ -714,10 +901,187 @@ impl Notes {
                 body: merged.clone(),
             });
         }
-        if merged != now && leaf.starts_with("day:") {
+        if let Some(day) = leaf.strip_prefix("day:")
+            && merged != now
+            && (merged.ink.is_empty() != now.ink.is_empty()
+                || merged.files.is_empty() != now.files.is_empty()
+                || (merged.text != now.text
+                    && (merged.is_blank() != now.is_blank()
+                        || summarize_day(day, &merged) != summarize_day(day, &now))))
+        {
             out.push(ToView::Days { days: self.days() });
         }
         Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn edit_part(
+        &mut self,
+        view: String,
+        leaf: String,
+        seq: u32,
+        epoch: String,
+        index: u16,
+        total: u16,
+        part: String,
+        out: &mut Vec<ToView>,
+    ) -> io::Result<()> {
+        let Some((unit, _)) = book::unit_of(&leaf) else {
+            return Ok(());
+        };
+        if !book::is_id(&view)
+            || seq == 0
+            || total < 2
+            || total > MOST_EDIT_PARTS
+            || index >= total
+            || part.is_empty()
+        {
+            return Ok(());
+        }
+        let seen = self
+            .units
+            .get(&unit)
+            .and_then(|replica| {
+                replica
+                    .receipts
+                    .iter()
+                    .find(|r| r.view == view && r.leaf == leaf)
+            })
+            .map_or(0, |r| r.seq);
+        if epoch != self.epoch {
+            if index + 1 == total {
+                out.push(ToView::Rebase {
+                    to: view,
+                    leaf: leaf.clone(),
+                    seq,
+                    epoch: self.epoch.clone(),
+                    rev: self.rev(&leaf),
+                    body: self.body(&leaf),
+                    seen,
+                });
+            }
+            return Ok(());
+        }
+        if seen >= seq {
+            if index + 1 == total {
+                out.push(ToView::Saved {
+                    to: view,
+                    epoch: self.epoch.clone(),
+                    leaf: leaf.clone(),
+                    seq,
+                    rev: self.rev(&leaf),
+                    body: Some(self.body(&leaf)),
+                });
+            }
+            return Ok(());
+        }
+        let key = (view.clone(), leaf.clone());
+        let reset = match self.partials.get(&key) {
+            Some(existing) if existing.seq > seq => return Ok(()),
+            Some(existing)
+                if existing.seq == seq && existing.epoch == epoch && existing.total == total =>
+            {
+                false
+            }
+            _ => true,
+        };
+        if reset {
+            self.partials.remove(&key);
+            if self.partials.len() >= MOST_PARTIAL_EDITS
+                && let Some(oldest) = self.partials.keys().next().cloned()
+            {
+                self.partials.remove(&oldest);
+            }
+            self.partials.insert(
+                key.clone(),
+                PartialEdit {
+                    seq,
+                    epoch: epoch.clone(),
+                    total,
+                    bytes: 0,
+                    parts: vec![None; usize::from(total)],
+                },
+            );
+        }
+        let Some(entry) = self.partials.get_mut(&key) else {
+            return Ok(());
+        };
+        let slot = usize::from(index);
+        if let Some(prev) = &entry.parts[slot] {
+            if prev == &part {
+                return Ok(());
+            }
+            self.partials.remove(&key);
+            return Ok(());
+        }
+        if entry.bytes.saturating_add(part.len()) > MOST_EDIT_BYTES {
+            self.partials.remove(&key);
+            if index + 1 == total {
+                out.push(ToView::Full {
+                    to: view,
+                    leaf: leaf.clone(),
+                    seq,
+                    epoch: self.epoch.clone(),
+                    seen,
+                    rev: self.rev(&leaf),
+                    body: self.body(&leaf),
+                });
+            }
+            return Ok(());
+        }
+        let needed = part.len();
+        while self.partial_bytes().saturating_add(needed) > MOST_PARTIAL_BYTES {
+            let Some(victim) = self.partials.keys().find(|other| *other != &key).cloned() else {
+                break;
+            };
+            self.partials.remove(&victim);
+        }
+        let Some(entry) = self.partials.get_mut(&key) else {
+            return Ok(());
+        };
+        entry.bytes += part.len();
+        entry.parts[slot] = Some(part);
+        if entry.parts.iter().any(Option::is_none) {
+            return Ok(());
+        }
+        let Some(complete) = self.partials.remove(&key) else {
+            return Ok(());
+        };
+        let mut assembled = String::with_capacity(complete.bytes);
+        for piece in complete.parts.into_iter().flatten() {
+            assembled.push_str(&piece);
+        }
+        let Ok(ToNotes::Edit {
+            view: inner_view,
+            leaf: inner_leaf,
+            seq: inner_seq,
+            epoch: inner_epoch,
+            base,
+            restore,
+            change,
+        }) = serde_json::from_str::<ToNotes>(&assembled)
+        else {
+            return Ok(());
+        };
+        if inner_view != view || inner_leaf != leaf || inner_seq != seq || inner_epoch != epoch {
+            return Ok(());
+        }
+        self.edit(
+            view,
+            &leaf,
+            Edit {
+                seq,
+                epoch,
+                base,
+                restore,
+                change,
+            },
+            out,
+        )
+    }
+
+    fn partial_bytes(&self) -> usize {
+        self.partials.values().map(|entry| entry.bytes).sum()
     }
 
     fn file_referenced(&self, id: &str) -> bool {
@@ -726,6 +1090,49 @@ impl Notes {
             Unit::Week { days } => days.values().any(|body| body.files.contains_key(id)),
             _ => false,
         })
+    }
+
+    fn stage_reclaimed_files(&self, now: &Body, merged: &Body) -> Option<Vec<(String, Unit)>> {
+        let mut staged = Vec::new();
+        for (id, meta) in &merged.files {
+            if now.files.contains_key(id) {
+                continue;
+            }
+            let unit_name = format!("file:{id}");
+            let unit = self.units.get(&unit_name);
+            if unit.is_some_and(|replica| !replica.local.is_blank()) {
+                continue;
+            }
+            if let Some((_, saved)) = self.reclaimed_files.iter().find(|(kept, _)| kept == id) {
+                staged.push((id.clone(), saved.clone()));
+                continue;
+            }
+            // Intentionally path-only attachments never had a blob unit; blob-backed or tombstoned ones require bytes.
+            if meta.local_path.is_some() && unit.is_none() {
+                continue;
+            }
+            return None;
+        }
+        Some(staged)
+    }
+
+    fn commit_reclaimed_files(&mut self, staged: Vec<(String, Unit)>) -> io::Result<Vec<String>> {
+        let mut restored = Vec::with_capacity(staged.len());
+        for (id, saved) in staged {
+            let unit_name = format!("file:{id}");
+            let Some(blank) = Unit::blank(&unit_name) else {
+                continue;
+            };
+            let next = self
+                .units
+                .get(&unit_name)
+                .cloned()
+                .unwrap_or_else(|| Replica::new(blank));
+            self.write_local(unit_name, next, saved)?;
+            self.reclaimed_files.retain(|(kept, _)| kept != &id);
+            restored.push(id);
+        }
+        Ok(restored)
     }
 
     fn reclaim_files(&mut self, ids: &[String]) -> io::Result<()> {
@@ -737,6 +1144,14 @@ impl Notes {
             let Some(next) = self.units.get(&unit_name).cloned() else {
                 continue;
             };
+            if !next.local.is_blank() {
+                self.reclaimed_files.retain(|(kept, _)| kept != id);
+                if self.reclaimed_files.len() >= MOST_RECLAIMED_FILES {
+                    self.reclaimed_files.pop_front();
+                }
+                self.reclaimed_files
+                    .push_back((id.clone(), next.local.clone()));
+            }
             if next.version == 0 && next.unanswered.is_empty() {
                 self.store.forget(&unit_name)?;
                 self.units.remove(&unit_name);
@@ -812,6 +1227,7 @@ impl Notes {
             .unwrap_or_else(|| Replica::new(blank));
         if next.local != local {
             self.write_local(unit_name, next, local)?;
+            self.reclaimed_files.retain(|(kept, _)| kept != id);
         }
         out.push(ToView::FileSaved {
             to: view,
@@ -1272,15 +1688,32 @@ mod tests {
     }
 
     fn edit(notes: &mut Notes, view: &str, leaf: &str, base: u32, text: &str) -> Vec<ToView> {
+        let unit = book::unit_of(leaf).unwrap().0;
+        let seq = notes
+            .units
+            .get(&unit)
+            .and_then(|r| r.receipts.iter().find(|r| r.view == view && r.leaf == leaf))
+            .map_or(1, |r| r.seq + 1);
         let message = ToNotes::Edit {
             view: view.to_owned(),
             leaf: leaf.to_owned(),
-            seq: 1,
-            base,
-            was: None,
-            text: text.to_owned(),
-            ink: None,
-            files: None,
+            seq,
+            epoch: notes.epoch.clone(),
+            base: EditBase::Revision(base),
+            restore: None,
+            change: Changes {
+                text: Some(crate::Splice {
+                    at: 0,
+                    remove: notes
+                        .at(leaf, base)
+                        .unwrap_or_default()
+                        .text
+                        .encode_utf16()
+                        .count() as u32,
+                    insert: text.to_owned(),
+                }),
+                ..Changes::default()
+            },
         };
         said(
             &notes
@@ -1497,17 +1930,24 @@ mod tests {
         let mut notes = Notes::open(folder.path()).unwrap();
         open(&mut notes, "a", "2026-11-28");
         edit(&mut notes, "a", "page:ideas", 1, "One");
+        open(&mut notes, "b", "2026-11-28");
         edit(&mut notes, "b", "page:ideas", 2, "One\nfrom b");
         edit(&mut notes, "a", "page:ideas", 2, "One coupon");
         let went_on = ToNotes::Edit {
             view: "a".to_owned(),
             leaf: "page:ideas".to_owned(),
-            seq: 1,
-            base: 4,
-            was: Some("One coupon".to_owned()),
-            text: "One coupon each".to_owned(),
-            ink: None,
-            files: None,
+            seq: 3,
+            epoch: notes.epoch.clone(),
+            base: EditBase::After { after: 2 },
+            restore: None,
+            change: Changes {
+                text: Some(crate::Splice {
+                    at: 10,
+                    remove: 0,
+                    insert: " each".to_owned(),
+                }),
+                ..Changes::default()
+            },
         };
         notes
             .frame(&serde_json::to_string(&went_on).unwrap())
@@ -1612,6 +2052,86 @@ mod tests {
             ToView::Saved { .. }
         ));
         assert_eq!(text(&notes, "page:ideas"), words);
+    }
+
+    #[test]
+    fn a_retried_delete_cannot_cut_the_next_character_even_after_the_notebook_reopens() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-28");
+        let leaf = "page:ideas";
+        let before = format!("A🖊Z{}", "p".repeat(300 * 1024));
+        notes
+            .put(
+                leaf,
+                Body {
+                    text: before.clone(),
+                    ..Body::default()
+                },
+            )
+            .unwrap();
+        let request = |seq, at, remove| {
+            serde_json::json!({
+            "type":"edit","view":"v","leaf":leaf,"epoch":notes.epoch,"base":notes.rev(leaf),"seq":seq,
+            "change":{"text":{"at":at,"remove":remove,"insert":""}}
+        }).to_string()
+        };
+        let (invalid, delete) = (request(1, 2, 1), request(1, 1, 2));
+        assert!(matches!(
+            said(&notes.frame(&invalid).unwrap().frames)[0],
+            ToView::Full { .. }
+        ));
+        assert_eq!(text(&notes, leaf), before);
+        assert!(notes.frame(&delete).unwrap().changed);
+        open(&mut notes, "other", "2026-11-28");
+        let rev = notes.rev(leaf);
+        let restored = before.replace("🖊", "new");
+        let other = serde_json::json!({"type":"edit","view":"other","leaf":leaf,"seq":1,"base":rev,"epoch":notes.epoch,
+            "change":{"text":{"at":1,"remove":0,"insert":"new"}}});
+        assert!(notes.frame(&other.to_string()).unwrap().changed);
+        assert!(!notes.frame(&delete).unwrap().changed);
+        assert_eq!(text(&notes, leaf), restored);
+        drop(notes);
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-28");
+        let answer = notes.frame(&delete).unwrap();
+        assert!(!answer.changed);
+        assert!(
+            matches!(&said(&answer.frames)[0], ToView::Rebase { seen: 1, body, .. } if body.text == restored)
+        );
+        assert_eq!(text(&notes, leaf), restored);
+    }
+
+    #[test]
+    fn recovering_an_evicted_base_keeps_the_other_views_text_and_the_order_of_ink() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        let leaf = "page:ideas";
+        open(&mut notes, "v", "2026-11-28");
+        let body: Body = serde_json::from_value(serde_json::json!({
+            "text":"remote\nfirst\n![](ink:s)", "ink":{"s":{"height":240,"strokes":[
+                {"id":1,"width":1,"points":[0,0,0]}, {"id":2,"width":1,"points":[1,1,1]}
+            ]}}
+        }))
+        .unwrap();
+        notes.put(leaf, body).unwrap();
+        let recovery = serde_json::json!({
+            "type":"edit", "view":"v", "leaf":leaf, "epoch":notes.epoch, "seq":2, "base":notes.rev(leaf),
+            "restore":{"text":{"at":0,"remove":7,"insert":""}},
+            "change":{"text":{"at":5,"remove":0,"insert":"!"},"ink":{"s":{"height":240, "remove":[1],
+            "insert":[[0,{"id":9007199254740991_u64,"width":3,"points":[4,4,0]}]]}}}
+        });
+        assert!(notes.frame(&recovery.to_string()).unwrap().changed);
+        let merged = notes.body(leaf);
+        assert_eq!(merged.text, "remote\nfirst!\n![](ink:s)");
+        assert_eq!(
+            merged.ink["s"]
+                .strokes
+                .iter()
+                .map(|s| s.id.0)
+                .collect::<Vec<_>>(),
+            [9007199254740991, 2]
+        );
     }
 
     #[test]
@@ -1751,6 +2271,400 @@ mod tests {
         );
         notes.fetched("page:ideas", 2, &lost.bytes).unwrap();
         assert_eq!(text(&notes, "page:ideas"), "One coupon for each order");
+    }
+
+    fn edit_parts(edit: &serde_json::Value, chunk_size: usize) -> Vec<String> {
+        let json = edit.to_string();
+        let chunks: Vec<&str> = json
+            .as_bytes()
+            .chunks(chunk_size)
+            .map(|bytes| std::str::from_utf8(bytes).unwrap())
+            .collect();
+        let total = chunks.len();
+        chunks
+            .into_iter()
+            .enumerate()
+            .map(|(index, part)| {
+                serde_json::json!({
+                    "type": "editPart",
+                    "view": edit["view"],
+                    "leaf": edit["leaf"],
+                    "seq": edit["seq"],
+                    "epoch": edit["epoch"],
+                    "index": index,
+                    "total": total,
+                    "part": part
+                })
+                .to_string()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn canonical_block_deletion_and_first_undo_without_put_file_restores_synced_bytes() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-28");
+        let leaf = "page:ideas";
+        let put_file = serde_json::json!({
+            "type": "putFile",
+            "view": "v",
+            "id": "paper",
+            "name": "practice.txt",
+            "mime": "text/plain",
+            "size": 11,
+            "data": "QXR0YWNobWUh"
+        });
+        assert!(matches!(
+            said(&notes.frame(&put_file.to_string()).unwrap().frames)[0],
+            ToView::FileSaved { ok: true, .. }
+        ));
+        // Mark the file as synced (version > 0) so reclamation writes a tombstone.
+        notes.push().unwrap().unwrap();
+        notes.pushed(1).unwrap();
+
+        let original = "Before\n![](file:paper)\nAfter";
+        let add = serde_json::json!({
+            "type": "edit", "view": "v", "leaf": leaf, "seq": 1, "epoch": notes.epoch, "base": 1,
+            "change": {
+                "text": {"at": 0, "remove": 0, "insert": original},
+                "files": {"paper": {"name": "practice.txt", "mime": "text/plain", "size": 11}}
+            }
+        });
+        assert!(matches!(
+            said(&notes.frame(&add.to_string()).unwrap().frames)[0],
+            ToView::Saved { body: None, .. }
+        ));
+        let rev = notes.rev(leaf);
+        // Canonical deletion removes both the marker and the file map entry: no correction body!
+        let del = serde_json::json!({
+            "type": "edit", "view": "v", "leaf": leaf, "seq": 2, "epoch": notes.epoch, "base": rev,
+            "change": {
+                "text": {"at": 7, "remove": 16, "insert": ""},
+                "files": {"paper": null}
+            }
+        });
+        assert!(matches!(
+            said(&notes.frame(&del.to_string()).unwrap().frames)[0],
+            ToView::Saved { body: None, .. }
+        ));
+        // First Undo with ZERO client putFile frames (e.g. delayed or unseen getFile reply).
+        let rev = notes.rev(leaf);
+        let undo = serde_json::json!({
+            "type": "edit", "view": "v", "leaf": leaf, "seq": 3, "epoch": notes.epoch, "base": rev,
+            "change": {
+                "text": {"at": 7, "remove": 0, "insert": "![](file:paper)\n"},
+                "files": {"paper": {"name": "practice.txt", "mime": "text/plain", "size": 11}}
+            }
+        });
+        let undo_out = said(&notes.frame(&undo.to_string()).unwrap().frames);
+        assert!(
+            undo_out
+                .iter()
+                .any(|m| matches!(m, ToView::FileChanged { id } if id == "paper"))
+        );
+        assert!(
+            undo_out
+                .iter()
+                .any(|m| matches!(m, ToView::Saved { body: None, .. }))
+        );
+        drop(notes);
+
+        // Immediately open a fresh store/view: both the leaf and the file bytes are durably intact.
+        let mut reopened = Notes::open(folder.path()).unwrap();
+        open(&mut reopened, "v2", "2026-11-28");
+        assert_eq!(text(&reopened, leaf), original);
+        let get_file = serde_json::json!({"type": "getFile", "view": "v2", "id": "paper"});
+        assert!(matches!(
+            &said(&reopened.frame(&get_file.to_string()).unwrap().frames)[0],
+            ToView::File { data, .. } if data == "QXR0YWNobWUh"
+        ));
+    }
+
+    #[test]
+    fn fragmented_over_quota_paste_rejects_atomically_without_overwriting_saved_note() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-28");
+        let leaf = "page:ideas";
+        let original = "Keep this exact 42-byte saved note intact!";
+        assert_eq!(original.len(), 42);
+        edit(&mut notes, "v", leaf, 1, original);
+        let rev = notes.rev(leaf);
+
+        let mut seed = 0x9E37_79B9_u32;
+        let random_tail: String = (0..80_000)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                char::from(b'a' + (seed % 26) as u8)
+            })
+            .collect();
+        let huge_paste = format!("{}{random_tail}", "a".repeat(270 * 1024));
+        let edit_json = serde_json::json!({
+            "type": "edit",
+            "view": "v",
+            "leaf": leaf,
+            "seq": 2,
+            "epoch": notes.epoch,
+            "base": rev,
+            "change": {"text": {"at": 0, "remove": original.len(), "insert": huge_paste}}
+        });
+        let parts = edit_parts(&edit_json, 180 * 1024);
+        assert!(parts.len() >= 2);
+        for part in &parts[..parts.len() - 1] {
+            assert!(part.len() <= crate::MOST_FRAME_BYTES);
+            let ans = notes.frame(part).unwrap();
+            assert!(!ans.changed && ans.frames.is_empty());
+        }
+        let last = notes.frame(parts.last().unwrap()).unwrap();
+        assert!(!last.changed);
+        assert!(matches!(
+            &said(&last.frames)[0],
+            ToView::Full { body, .. } if body.text == original
+        ));
+        assert_eq!(text(&notes, leaf), original);
+        drop(notes);
+
+        let reopened = Notes::open(folder.path()).unwrap();
+        assert_eq!(text(&reopened, leaf), original);
+    }
+
+    #[test]
+    fn fragmented_edit_handles_270k_rebase_retries_and_rejects_interrupted_or_mismatched_parts() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-28");
+        let leaf = "page:ideas";
+        let initial = format!("Title\n{}", "a".repeat(270 * 1024));
+        let remote = format!("RemoteTitle\n{}", "b".repeat(270 * 1024));
+        notes
+            .put(
+                leaf,
+                Body {
+                    text: remote.clone(),
+                    ..Body::default()
+                },
+            )
+            .unwrap();
+        let rev = notes.rev(leaf);
+
+        // Interrupted transfer: part 0 sent, then view closes -> partial buffer dropped, no mutation.
+        let rebase = serde_json::json!({
+            "type": "edit",
+            "view": "v",
+            "leaf": leaf,
+            "seq": 1,
+            "epoch": notes.epoch,
+            "base": rev,
+            "restore": {"text": {"at": 0, "remove": remote.len(), "insert": initial}},
+            "change": {"text": {"at": 0, "remove": 0, "insert": "!"}}
+        });
+        let parts = edit_parts(&rebase, 180 * 1024);
+        assert!(parts.len() >= 2);
+        assert!(notes.frame(&parts[0]).unwrap().frames.is_empty());
+        notes
+            .frame(&serde_json::json!({"type": "close", "view": "v"}).to_string())
+            .unwrap();
+        assert!(notes.partials.is_empty());
+
+        // Reopen and reject mismatched inner identity or nested non-edit payloads.
+        open(&mut notes, "v", "2026-11-28");
+        let nested = serde_json::json!({
+            "type": "editPart", "view": "v", "leaf": leaf, "seq": 1, "epoch": notes.epoch,
+            "index": 0, "total": 2, "part": "{\"type\":\"close\","
+        });
+        let nested2 = serde_json::json!({
+            "type": "editPart", "view": "v", "leaf": leaf, "seq": 1, "epoch": notes.epoch,
+            "index": 1, "total": 2, "part": "\"view\":\"v\"}"
+        });
+        assert!(!notes.frame(&nested.to_string()).unwrap().changed);
+        assert!(!notes.frame(&nested2.to_string()).unwrap().changed);
+        assert_eq!(text(&notes, leaf), remote);
+
+        // Retry with duplicate part 0 + completion merges both sides atomically with one receipt.
+        assert!(notes.frame(&parts[0]).unwrap().frames.is_empty());
+        assert!(notes.frame(&parts[0]).unwrap().frames.is_empty());
+        let mut final_frames = Vec::new();
+        for part in &parts[1..] {
+            final_frames.extend(notes.frame(part).unwrap().frames);
+        }
+        assert!(matches!(
+            &said(&final_frames)[0],
+            ToView::Saved { body: Some(body), .. }
+                if body.text == format!("RemoteTitle\n!Title\n{}", "b".repeat(270 * 1024))
+        ));
+        // Retrying the last part after commit is idempotent via the durable receipt.
+        let dup = notes.frame(parts.last().unwrap()).unwrap();
+        assert!(!dup.changed);
+        assert!(matches!(&said(&dup.frames)[0], ToView::Saved { .. }));
+    }
+
+    #[test]
+    fn reintroducing_missing_blob_file_is_refused_truthfully_while_path_only_attachment_is_allowed()
+    {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-28");
+        let leaf = "page:ideas";
+        let put_file = serde_json::json!({
+            "type": "putFile", "view": "v", "id": "paper",
+            "name": "practice.txt", "mime": "text/plain", "size": 11, "data": "QXR0YWNobWUh"
+        });
+        notes.frame(&put_file.to_string()).unwrap();
+        let add = serde_json::json!({
+            "type": "edit", "view": "v", "leaf": leaf, "seq": 1, "epoch": notes.epoch, "base": 1,
+            "change": {
+                "text": {"at": 0, "remove": 0, "insert": "![](file:paper)"},
+                "files": {"paper": {"name": "practice.txt", "mime": "text/plain", "size": 11}}
+            }
+        });
+        notes.frame(&add.to_string()).unwrap();
+        let rev = notes.rev(leaf);
+        let del = serde_json::json!({
+            "type": "edit", "view": "v", "leaf": leaf, "seq": 2, "epoch": notes.epoch, "base": rev,
+            "change": {"text": {"at": 0, "remove": 15, "insert": ""}, "files": {"paper": null}}
+        });
+        notes.frame(&del.to_string()).unwrap();
+        drop(notes);
+
+        // Restart Rust (in-memory reclaimed_files is empty) and attempt Undo with NO putFile.
+        let mut restarted = Notes::open(folder.path()).unwrap();
+        open(&mut restarted, "v", "2026-11-28");
+        let rev = restarted.rev(leaf);
+        let ghost = serde_json::json!({
+            "type": "edit", "view": "v", "leaf": leaf, "seq": 3, "epoch": restarted.epoch, "base": rev,
+            "change": {
+                "text": {"at": 0, "remove": 0, "insert": "![](file:paper)"},
+                "files": {"paper": {"name": "practice.txt", "mime": "text/plain", "size": 11}}
+            }
+        });
+        let ans = restarted.frame(&ghost.to_string()).unwrap();
+        assert!(!ans.changed);
+        assert!(matches!(
+            &said(&ans.frames)[0],
+            ToView::MissingFiles { body, .. } if body.text.is_empty() && body.files.is_empty()
+        ));
+        assert_eq!(text(&restarted, leaf), "");
+
+        // Intentionally path-only attachment (localPath set, never had a blob unit) is allowed.
+        let path_only = serde_json::json!({
+            "type": "edit", "view": "v", "leaf": leaf, "seq": 4, "epoch": restarted.epoch, "base": rev,
+            "change": {
+                "text": {"at": 0, "remove": 0, "insert": "![](file:local1)"},
+                "files": {"local1": {"name": "big.bin", "mime": "application/octet-stream", "size": 99999, "localPath": "/Users/test/big.bin"}}
+            }
+        });
+        let ans = restarted.frame(&path_only.to_string()).unwrap();
+        assert!(ans.changed);
+        assert!(matches!(
+            &said(&ans.frames)[0],
+            ToView::Saved { body: None, .. }
+        ));
+    }
+
+    #[test]
+    fn fragmented_2250k_rebase_merges_and_persists_atomically() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-28");
+        let leaf = "page:ideas";
+        let initial = format!("Title\n{}", "a".repeat(2_359_296));
+        let remote = format!("RemoteTitle\n{}", "b".repeat(2_359_296));
+        notes
+            .put(
+                leaf,
+                Body {
+                    text: remote.clone(),
+                    ..Body::default()
+                },
+            )
+            .unwrap();
+        let rev = notes.rev(leaf);
+        let rebase = serde_json::json!({
+            "type": "edit",
+            "view": "v",
+            "leaf": leaf,
+            "seq": 1,
+            "epoch": notes.epoch,
+            "base": rev,
+            "restore": {"text": {"at": 0, "remove": remote.len(), "insert": initial}},
+            "change": {"text": {"at": 0, "remove": 0, "insert": "!"}}
+        });
+        let parts = edit_parts(&rebase, 200 * 1024);
+        assert!(parts.len() >= 10);
+        let mut out = Vec::new();
+        for part in &parts {
+            assert!(part.len() <= crate::MOST_FRAME_BYTES);
+            out.extend(notes.frame(part).unwrap().frames);
+        }
+        assert!(matches!(
+            &said(&out)[0],
+            ToView::Saved { body: Some(body), .. }
+                if body.text == format!("RemoteTitle\n!Title\n{}", "b".repeat(2_359_296))
+        ));
+    }
+
+    #[test]
+    fn failed_put_file_write_preserves_reclaimed_blob_for_undo_after_disk_recovers() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-28");
+        let leaf = "page:ideas";
+        let put_file = serde_json::json!({
+            "type": "putFile", "view": "v", "id": "paper",
+            "name": "practice.txt", "mime": "text/plain", "size": 11, "data": "QXR0YWNobWUh"
+        });
+        assert!(notes.frame(&put_file.to_string()).is_ok());
+        notes.push().unwrap().unwrap();
+        notes.pushed(1).unwrap();
+        let add = serde_json::json!({
+            "type": "edit", "view": "v", "leaf": leaf, "seq": 1, "epoch": notes.epoch, "base": 1,
+            "change": {
+                "text": {"at": 0, "remove": 0, "insert": "![](file:paper)"},
+                "files": {"paper": {"name": "practice.txt", "mime": "text/plain", "size": 11}}
+            }
+        });
+        notes.frame(&add.to_string()).unwrap();
+        let rev = notes.rev(leaf);
+        let del = serde_json::json!({
+            "type": "edit", "view": "v", "leaf": leaf, "seq": 2, "epoch": notes.epoch, "base": rev,
+            "change": {"text": {"at": 0, "remove": 15, "insert": ""}, "files": {"paper": null}}
+        });
+        notes.frame(&del.to_string()).unwrap();
+
+        // Simulate an I/O failure on writing `file-paper.new` during proactive client `putFile`.
+        let blocker = folder.path().join("file-paper.new");
+        std::fs::create_dir(&blocker).unwrap();
+        assert!(notes.frame(&put_file.to_string()).is_err());
+        std::fs::remove_dir(&blocker).unwrap();
+
+        // Once disk recovers, Undo still restores the blob from `reclaimed_files` without MissingFiles.
+        let rev = notes.rev(leaf);
+        let undo = serde_json::json!({
+            "type": "edit", "view": "v", "leaf": leaf, "seq": 3, "epoch": notes.epoch, "base": rev,
+            "change": {
+                "text": {"at": 0, "remove": 0, "insert": "![](file:paper)"},
+                "files": {"paper": {"name": "practice.txt", "mime": "text/plain", "size": 11}}
+            }
+        });
+        let ans = notes.frame(&undo.to_string()).unwrap();
+        assert!(ans.changed);
+        assert!(
+            said(&ans.frames)
+                .iter()
+                .any(|m| matches!(m, ToView::Saved { body: None, .. }))
+        );
+        drop(notes);
+
+        let mut reopened = Notes::open(folder.path()).unwrap();
+        open(&mut reopened, "v2", "2026-11-28");
+        let get_file = serde_json::json!({"type": "getFile", "view": "v2", "id": "paper"});
+        assert!(matches!(
+            &said(&reopened.frame(&get_file.to_string()).unwrap().frames)[0],
+            ToView::File { data, .. } if data == "QXR0YWNobWUh"
+        ));
     }
 
     #[test]
@@ -1910,18 +2824,21 @@ mod tests {
         let mut notes = Notes::open(folder.path()).unwrap();
         open(&mut notes, "a", "2026-11-28");
         edit(&mut notes, "a", "page:ideas", 1, "kept\nalso kept");
-        edit(&mut notes, "a", "page:ideas", 9, "kept\nfrom long ago");
-        edit(
-            &mut notes,
-            "early",
-            "page:ideas",
-            3,
-            "kept\nfrom a view that never opened",
-        );
-        assert_eq!(
-            text(&notes, "page:ideas"),
-            "kept\nalso kept\nfrom long ago\nfrom a view that never opened"
-        );
+        assert!(matches!(
+            edit(&mut notes, "a", "page:ideas", 9, "kept\nfrom long ago")[0],
+            ToView::Rebase { seen: 1, .. }
+        ));
+        assert!(matches!(
+            edit(
+                &mut notes,
+                "early",
+                "page:ideas",
+                3,
+                "kept\nfrom a view that never opened",
+            )[0],
+            ToView::Rebase { seen: 0, .. }
+        ));
+        assert_eq!(text(&notes, "page:ideas"), "kept\nalso kept");
     }
 
     #[test]

@@ -53,11 +53,16 @@ impl Body {
     }
 
     pub(crate) fn tidy(&mut self) {
-        let shown_ink: Vec<&str> = self.text.lines().filter_map(drawing).collect();
-        self.ink.retain(|id, _| shown_ink.contains(&id.as_str()));
-        let shown_files: Vec<&str> = self.text.lines().filter_map(attachment).collect();
-        self.files
-            .retain(|id, _| shown_files.contains(&id.as_str()));
+        if !self.ink.is_empty() {
+            let shown: std::collections::BTreeSet<_> =
+                self.text.lines().filter_map(drawing).collect();
+            self.ink.retain(|id, _| shown.contains(id.as_str()));
+        }
+        if !self.files.is_empty() {
+            let shown: std::collections::BTreeSet<_> =
+                self.text.lines().filter_map(attachment).collect();
+            self.files.retain(|id, _| shown.contains(id.as_str()));
+        }
     }
 }
 

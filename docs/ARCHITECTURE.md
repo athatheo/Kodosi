@@ -197,7 +197,10 @@ notebook, and the runtime syncs it in small units through the backend rather tha
 computer, so a phone syncs while every computer is off. The units are encrypted items of a hidden
 project that only that person belongs to, and a device that loses a race to write one merges and
 tries again, so nothing that either device wrote is lost. The editor is a static page in a
-locked-down web view.
+locked-down web view. On the device it sends changed text ranges, strokes and attachment
+references against a known revision, not the whole page. The notebook saves the edit and its
+receipt together before answering. If it no longer has the revision, it returns the current page
+so the editor can reconcile its draft rather than applying a range to different text.
 
 The notebook belongs to the device, not to the sign-in. The runtime keeps one open whatever the
 sign-in does and gives the apps a name for it, which each page sends back with what it writes, so a

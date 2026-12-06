@@ -207,6 +207,11 @@ export class Sidebar {
   private syncedCalDay = "";
   private dragDepth = 0;
   private lastData: SidebarData | undefined;
+  private lastCalTabDay = "";
+  private readonly previewCache = new Map<
+    string,
+    { text: string; name: string; info: ReturnType<typeof extractPreview> }
+  >();
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(hooks: Hooks) {
@@ -449,13 +454,16 @@ export class Sidebar {
     this.calPane.hidden = !isCal;
 
     // Live solid mini Desk-Calendar leaf inside the clearly labeled "Calendar" tab
-    const todayInfo = formatDayHeading(data.today);
-    const tinyLeaf = make("span", "cal-tiny");
-    tinyLeaf.append(
-      make("span", "cal-tiny-month", todayInfo.monthShort),
-      make("span", "cal-tiny-day", todayInfo.number),
-    );
-    this.calTabBtn.replaceChildren(tinyLeaf, make("span", "", say("Calendar")));
+    if (data.today !== this.lastCalTabDay) {
+      this.lastCalTabDay = data.today;
+      const todayInfo = formatDayHeading(data.today);
+      const tinyLeaf = make("span", "cal-tiny");
+      tinyLeaf.append(
+        make("span", "cal-tiny-month", todayInfo.monthShort),
+        make("span", "cal-tiny-day", todayInfo.number),
+      );
+      this.calTabBtn.replaceChildren(tinyLeaf, make("span", "", say("Calendar")));
+    }
 
     if (isCal) {
       if (data.activeLeaf.startsWith("day:")) {
@@ -603,14 +611,23 @@ export class Sidebar {
   }
 
   private collectNoteItems(data: SidebarData): NoteItem[] {
-    return data.pages.map((page) => {
+    const active = new Set<string>();
+    const items = data.pages.map((page) => {
       const leaf = `page:${page.id}`;
+      active.add(leaf);
       const body = data.bodyOf(leaf);
-      const info = extractPreview(body.text, page.name);
+      const cached = this.previewCache.get(leaf);
+      const info =
+        cached && cached.text === body.text && cached.name === page.name
+          ? cached.info
+          : extractPreview(body.text, page.name);
+      if (!cached || cached.text !== body.text || cached.name !== page.name) {
+        this.previewCache.set(leaf, { text: body.text, name: page.name, info });
+      }
       const ts = page.updatedAt || page.createdAt;
       return {
         leaf,
-        kind: page.kind === "copy" ? "prompt" : "note",
+        kind: (page.kind === "copy" ? "prompt" : "note") as "note" | "prompt",
         id: page.id,
         title: info.title || say("New note"),
         summary: info.summary,
@@ -623,6 +640,12 @@ export class Sidebar {
         hasFiles: body.hasFiles,
       };
     });
+    if (this.previewCache.size > active.size) {
+      for (const leaf of this.previewCache.keys()) {
+        if (!active.has(leaf)) this.previewCache.delete(leaf);
+      }
+    }
+    return items;
   }
 
   private applyNoteFilters(items: NoteItem[], data: SidebarData): NoteItem[] {

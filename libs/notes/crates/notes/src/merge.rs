@@ -209,20 +209,37 @@ pub(crate) fn shared(one: &Body, other: &Body) -> Body {
 }
 
 fn drawing(base: Option<&Ink>, mine: &Ink, theirs: &Ink) -> Ink {
-    let has = |ink: &Ink, id| ink.strokes.iter().any(|stroke| stroke.id == id);
-    let had = |id| base.is_some_and(|base| has(base, id));
-    let mut strokes: Vec<_> = theirs
-        .strokes
-        .iter()
-        .filter(|stroke| !had(stroke.id) || has(mine, stroke.id))
-        .cloned()
-        .collect();
-    strokes.extend(
-        mine.strokes
-            .iter()
-            .filter(|stroke| !had(stroke.id) && !has(theirs, stroke.id))
-            .cloned(),
-    );
+    if base == Some(mine) || theirs == mine {
+        return theirs.clone();
+    }
+    if base == Some(theirs) {
+        return mine.clone();
+    }
+    let ids = |strokes: &[crate::Stroke]| strokes.iter().map(|s| s.id).collect::<BTreeSet<_>>();
+    let old = base.map(|b| ids(&b.strokes)).unwrap_or_default();
+    let my = ids(&mine.strokes);
+    let their = ids(&theirs.strokes);
+    let mut before = BTreeMap::new();
+    let mut pending = Vec::new();
+    for stroke in &mine.strokes {
+        if their.contains(&stroke.id) {
+            if !pending.is_empty() {
+                before.insert(stroke.id, std::mem::take(&mut pending));
+            }
+        } else if !old.contains(&stroke.id) {
+            pending.push(stroke.clone());
+        }
+    }
+    let mut strokes = Vec::new();
+    for stroke in &theirs.strokes {
+        if let Some(new) = before.remove(&stroke.id) {
+            strokes.extend(new);
+        }
+        if !old.contains(&stroke.id) || my.contains(&stroke.id) {
+            strokes.push(stroke.clone());
+        }
+    }
+    strokes.extend(pending);
     let paper = match base.and_then(|b| b.paper) {
         was if mine.paper == was => theirs.paper,
         _ => mine.paper,
@@ -385,9 +402,9 @@ mod tests {
         );
     }
 
-    fn stroke(id: u32) -> Stroke {
+    fn stroke(id: u64) -> Stroke {
         Stroke {
-            id,
+            id: crate::StrokeId(id),
             width: 8,
             points: vec![0, 0, 0],
             tool: None,
@@ -395,7 +412,7 @@ mod tests {
         }
     }
 
-    fn sketch(ids: &[u32]) -> Body {
+    fn sketch(ids: &[u64]) -> Body {
         Body {
             text: "![](ink:s)".to_owned(),
             ink: BTreeMap::from([(
@@ -413,10 +430,10 @@ mod tests {
     #[test]
     fn strokes_from_two_devices_all_stay_and_an_erased_one_stays_erased() {
         let merged = body(&sketch(&[1, 2]), &sketch(&[2, 3]), &sketch(&[1, 2, 4]));
-        let ids: Vec<u32> = merged.ink["s"]
+        let ids: Vec<u64> = merged.ink["s"]
             .strokes
             .iter()
-            .map(|stroke| stroke.id)
+            .map(|stroke| stroke.id.0)
             .collect();
         assert_eq!(ids, [2, 4, 3]);
     }

@@ -4374,14 +4374,13 @@ async fn the_notebook_of_a_computer_is_open_whatever_the_sign_in_does_and_each_a
         runtime.synchronize_account().unwrap();
     };
     let open = json!({"type": "open", "view": "view", "today": "2026-11-28"});
-    let write = json!({"type": "edit", "view": "view", "leaf": "day:2026-11-28", "seq": 1, "base": 1,
-        "text": "Finish the total"});
-
     runtime.notes_account();
     assert_eq!(named(), runtime.notes.state());
     let before_sign_in = said(&runtime, &open);
     send(&mut runtime, before_sign_in.clone());
     let book = &notes_frames(&mut runtime).await[0];
+    let write = json!({"type": "edit", "view": "view", "leaf": "day:2026-11-28", "seq": 1, "epoch": book["epoch"], "base": 1,
+        "change": {"text": {"at": 0, "remove": 0, "insert": "Finish the total"}}});
     assert_eq!(
         (&book["leaves"], &book["reach"]),
         (&json!([]), &json!("here"))
