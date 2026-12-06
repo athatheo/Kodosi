@@ -52,24 +52,25 @@ struct AgentPictureTests {
         }
     }
 
-    @Test(.enabled("Requires access to temporary files with complete file protection.", protectedFilesAvailable))
-    func `a photo pasted into a terminal goes to the agent as it would in a message`() async throws {
+    @Test(.enabled("Requires access to temporary files with complete file protection.", protectedFilesAvailable), arguments: [false, true])
+    func `a photo pasted into a terminal goes to the agent as it would in a message`(refused: Bool) async throws {
         let defaults = try #require(EphemeralUserDefaults(prefix: "PastedPicture"))
         let commands = CommandSink()
         defer { commands.transport = nil }
-        var pasted: Result<Data, any Error>?
+        var pasted: Result<(Data, URL), any Error>?
         commands.transport { data in
             do {
                 let command = try JSONDecoder().decode([String: JSONValue].self, from: data)
                 guard command["type"]?.stringValue == "session.picture" else { return Int32(KODOSI_FFI_DESER_FAILED) }
                 let path = try #require(command["path"]?.stringValue)
                 let request = try #require(command["requestId"])
-                let bytes = try Data(contentsOf: URL(filePath: path))
-                let reply = try runtimeEvent("session.result", fields: [
+                let file = URL(filePath: path)
+                let bytes = try Data(contentsOf: file)
+                let reply = try runtimeEvent(refused ? "session.error" : "session.result", fields: [
                     "operation": .string("session.picture"), "requestId": request,
                 ])
                 guard commands.receive(reply) == .caller else { return Int32(KODOSI_FFI_DESER_FAILED) }
-                pasted = .success(bytes)
+                pasted = .success((bytes, file))
                 return Int32(KODOSI_FFI_OK)
             } catch {
                 pasted = .failure(error)
@@ -84,7 +85,10 @@ struct AgentPictureTests {
         let photo = try picture(.heic, width: 2560, height: 1920, turned: true)
         let paste = try #require(manager.pastePicture(photo, sessionId: id))
         await paste.value
-        let sent = try Sent(#require(pasted, "\(manager.inputError(for: id) ?? "No picture was sent.")").get())
+        let (bytes, file) = try #require(pasted, "\(manager.inputError(for: id) ?? "No picture was sent.")").get()
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect((manager.inputError(for: id) != nil) == refused)
+        let sent = try Sent(bytes)
         #expect(sent.type == UTType.jpeg.identifier)
         #expect((sent.width, sent.height) == (1536, 2048))
         #expect(sent.upright && !sent.located)
