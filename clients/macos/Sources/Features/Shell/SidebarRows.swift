@@ -324,7 +324,7 @@ struct SidebarSessionRow: View {
         .animation(theme.motion.hover, value: hovered)
         .animation(theme.motion.snappy, value: deps.sign(of: session))
         .animation(theme.motion.snappy, value: session.workingHelpers > 0)
-        .help(session.isConnected && !troubled ? (staged ? String(localized: "Open") : String(localized: "Minimized")) : deps.statusLabel(of: session))
+        .help(session.isConnected && !troubled ? (staged ? String(localized: "Open") : String(localized: "Minimized")) : session.statusLabel(online: deps.account.online))
         .contextMenu { menu }
         .sessionDrag(session, fromSidebar: true)
         .confirmationDialog("Close \(session.name)?", isPresented: $confirmingClose, titleVisibility: .visible) {
@@ -372,7 +372,7 @@ struct SidebarSessionRow: View {
                 }
                 let active = session.activity != nil || session.progress != nil
                 if session.status == .offline {
-                    Text(deps.statusLabel(of: session)).appTextStyle(.caption).fontWeight(.regular).foregroundStyle(theme.colors.inkFaint)
+                    Text(session.statusLabel(online: deps.account.online)).appTextStyle(.caption).fontWeight(.regular).foregroundStyle(theme.colors.inkFaint)
                         .lineLimit(1)
                 } else if session.place != nil || active {
                     HStack(spacing: 4) {

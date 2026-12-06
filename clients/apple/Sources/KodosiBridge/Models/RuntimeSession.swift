@@ -174,6 +174,10 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
         kind == .remote && status == .offline
     }
 
+    public func unreachable(online: Bool) -> Bool {
+        kind == .remote && !online && connectionState != .blocked
+    }
+
     public var canClose: Bool {
         canControl || hostOffline
     }
@@ -213,5 +217,9 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
         case (_, .reconnecting): String(localized: "Reconnecting", bundle: .module)
         case (_, .closing): String(localized: "Closing", bundle: .module)
         }
+    }
+
+    public func statusLabel(online: Bool) -> String {
+        unreachable(online: online) ? String(localized: "Offline", bundle: .module) : statusLabel
     }
 }

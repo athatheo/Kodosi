@@ -205,8 +205,8 @@ struct SessionSharingSheet: View {
     }
 
     private func hostState(_ session: RuntimeSession) -> String? {
-        if session.status == .offline || model.unreachable(session) {
-            return model.statusLabel(of: session)
+        if session.status == .offline || session.unreachable(online: model.account.online) {
+            return session.statusLabel(online: model.account.online)
         }
         return session.isConnected ? session.pathLabel : session.message ?? session.statusLabel
     }

@@ -9,16 +9,7 @@ extension AppDependencies {
     }
 
     func personName(_ id: String) -> String {
-        if id == account.userId {
-            return account.selfName
-        }
-        if let name = people.name(of: id) {
-            return name
-        }
-        if let member = projects.member(id) {
-            return member.personName
-        }
-        return String(localized: "Guest")
+        people.name(of: id, account: account, projects: projects) ?? String(localized: "Guest")
     }
 
     func viewers(of session: RuntimeSession) -> [AvatarStack.Person] {
@@ -39,14 +30,6 @@ extension AppDependencies {
 
     func sign(of session: RuntimeSession) -> StatusSign.Form? {
         session.sign(unseen: session.unseen)
-    }
-
-    func unreachable(_ session: RuntimeSession) -> Bool {
-        session.kind == .remote && !account.online && session.connectionState != .blocked
-    }
-
-    func statusLabel(of session: RuntimeSession) -> String {
-        unreachable(session) ? String(localized: "Offline") : session.statusLabel
     }
 
     func rename(_ session: RuntimeSession, to name: String) {

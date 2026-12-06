@@ -3,16 +3,6 @@ import KodosiDesign
 import KodosiTerminalSessions
 import SwiftUI
 
-extension AppModel {
-    func unreachable(_ session: RuntimeSession) -> Bool {
-        session.kind == .remote && !account.online && session.connectionState != .blocked
-    }
-
-    func statusLabel(of session: RuntimeSession) -> String {
-        unreachable(session) ? String(localized: "Offline") : session.statusLabel
-    }
-}
-
 struct SessionCover: Equatable {
     enum Action: Equatable {
         case connect, reconnect, retry, wake, waking

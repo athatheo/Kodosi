@@ -65,8 +65,11 @@ public final class PeopleStore {
         settle()
     }
 
-    public func name(of id: String) -> String? {
-        friend(id)?.personName
+    public func name(of id: String, account: AccountStore, projects: ProjectStore) -> String? {
+        if id == account.userId {
+            return account.selfName
+        }
+        return friend(id)?.personName ?? projects.member(id)?.personName
     }
 
     public func friend(_ id: String) -> FriendEntry? {

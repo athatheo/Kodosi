@@ -118,7 +118,7 @@ struct SessionTileView: View {
 
     @ContentBuilder
     private var terminal: some View {
-        if !session.isConnected, deps.unreachable(session) {
+        if !session.isConnected, session.unreachable(online: deps.account.online) {
             SessionStateCard(
                 symbol: .offline, title: String(localized: "Offline"),
                 message: String(localized: "The session opens when the connection is back."), working: false,

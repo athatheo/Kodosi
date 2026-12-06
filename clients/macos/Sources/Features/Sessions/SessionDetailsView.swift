@@ -91,8 +91,8 @@ struct SessionDetailsView: View {
     }
 
     private func hostState(_ current: RuntimeSession) -> String? {
-        if current.status == .offline || deps.unreachable(current) {
-            return deps.statusLabel(of: current)
+        if current.status == .offline || current.unreachable(online: deps.account.online) {
+            return current.statusLabel(online: deps.account.online)
         }
         return current.isConnected ? current.pathLabel : current.message ?? current.statusLabel
     }
