@@ -748,11 +748,16 @@
     <string name="continue_task">Continuer</string>
     <string name="show_changes">Afficher les modifications</string>
     <string name="branch_changes">Lignes ajoutées : %1$d. Lignes supprimées : %2$d.</string>
-    <string name="dosi_share_sign_in">Connectez-vous à Kodosi, puis relancez le partage.</string>
-    <string name="dosi_share_pending">Terminez le partage en cours dans Dosi, puis réessayez.</string>
-    <string name="dosi_share_unreadable">Kodosi ne peut pas ouvrir ces éléments. Partagez moins d’éléments ou choisissez les fichiers dans Dosi.</string>
-    <string name="dosi_share_text_too_long">Ce texte est trop long pour un message dans Dosi. Raccourcissez-le, puis partagez-le à nouveau.</string>
-    <string name="dosi_share_merge_title">Ajouter au brouillon dans Dosi ?</string>
-    <string name="dosi_share_merge_message">Le texte et les pièces jointes déjà présents resteront dans le brouillon.</string>
-    <string name="dosi_share_add">Ajouter au brouillon</string>
+    <string name="share_sign_in">Connectez-vous à Kodosi, puis partagez à nouveau.</string>
+    <string name="share_pending">Terminez le partage déjà ouvert dans Kodosi, puis partagez à nouveau.</string>
+    <string name="share_unreadable">Kodosi ne peut pas ouvrir ces éléments partagés. Essayez d’en partager moins ou de les choisir dans Kodosi.</string>
+    <string name="share_text_too_long">Ce texte est trop long pour un seul message. Raccourcissez-le et partagez à nouveau.</string>
+    <string name="share_send_title">Envoyer à Kodosi</string>
+    <string name="share_add_message">Ajouter un message</string>
+    <string name="share_choose_computer">Choisir un ordinateur</string>
+    <string name="share_session_unavailable">Cette session n’est plus disponible.</string>
+    <plurals name="share_items_count">
+        <item quantity="one">%d fichier</item>
+        <item quantity="other">%d fichiers</item>
+    </plurals>
 </resources>

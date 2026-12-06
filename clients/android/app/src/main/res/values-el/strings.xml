@@ -721,11 +721,16 @@
     <string name="continue_task">Συνέχεια</string>
     <string name="show_changes">Εμφάνιση των αλλαγών</string>
     <string name="branch_changes">Γραμμές που προστέθηκαν: %1$d. Γραμμές που αφαιρέθηκαν: %2$d.</string>
-    <string name="dosi_share_sign_in">Συνδέσου στο Kodosi και δοκίμασε ξανά την κοινοποίηση.</string>
-    <string name="dosi_share_pending">Ολοκλήρωσε πρώτα την ανοιχτή κοινοποίηση στο Dosi και δοκίμασε ξανά.</string>
-    <string name="dosi_share_unreadable">Το Kodosi δεν μπορεί να ανοίξει αυτά τα στοιχεία. Κοινοποίησε λιγότερα στοιχεία ή επίλεξε τα αρχεία μέσα από το Dosi.</string>
-    <string name="dosi_share_text_too_long">Το κείμενο είναι πολύ μεγάλο για ένα μήνυμα στο Dosi. Συντόμευσέ το και δοκίμασε ξανά την κοινοποίηση.</string>
-    <string name="dosi_share_merge_title">Προσθήκη στο πρόχειρο μήνυμά σου στο Dosi;</string>
-    <string name="dosi_share_merge_message">Το κείμενο και τα συνημμένα σου θα παραμείνουν στο πρόχειρο μήνυμα.</string>
-    <string name="dosi_share_add">Προσθήκη στο πρόχειρο</string>
+    <string name="share_sign_in">Συνδέσου στο Kodosi και δοκίμασε ξανά να μοιραστείς.</string>
+    <string name="share_pending">Ολοκλήρωσε την κοινοποίηση που είναι ήδη ανοιχτή στο Kodosi και δοκίμασε ξανά.</string>
+    <string name="share_unreadable">Το Kodosi δεν μπορεί να ανοίξει αυτά τα στοιχεία. Δοκίμασε λιγότερα στοιχεία ή επίλεξέ τα μέσα από το Kodosi.</string>
+    <string name="share_text_too_long">Αυτό το κείμενο είναι πολύ μεγάλο για ένα μήνυμα. Μίκρυνέ το και δοκίμασε ξανά.</string>
+    <string name="share_send_title">Αποστολή στο Kodosi</string>
+    <string name="share_add_message">Προσθήκη μηνύματος</string>
+    <string name="share_choose_computer">Επιλογή υπολογιστή</string>
+    <string name="share_session_unavailable">Αυτή η συνεδρία δεν είναι πλέον διαθέσιμη.</string>
+    <plurals name="share_items_count">
+        <item quantity="one">%d αρχείο</item>
+        <item quantity="other">%d αρχεία</item>
+    </plurals>
 </resources>

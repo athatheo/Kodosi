@@ -721,11 +721,16 @@
     <string name="continue_task">Weiter</string>
     <string name="show_changes">Änderungen zeigen</string>
     <string name="branch_changes">Hinzugefügte Zeilen: %1$d. Entfernte Zeilen: %2$d.</string>
-    <string name="dosi_share_sign_in">Melde dich bei Kodosi an und teile die Inhalte erneut.</string>
-    <string name="dosi_share_pending">Schließe zuerst den offenen Vorgang in Dosi ab und teile die Inhalte erneut.</string>
-    <string name="dosi_share_unreadable">Kodosi kann diese Inhalte nicht öffnen. Teile weniger Elemente oder wähle die Dateien in Dosi aus.</string>
-    <string name="dosi_share_text_too_long">Der Text ist zu lang für eine Dosi-Nachricht. Kürze ihn und teile ihn erneut.</string>
-    <string name="dosi_share_merge_title">Zu deinem Dosi-Entwurf hinzufügen?</string>
-    <string name="dosi_share_merge_message">Dein bisheriger Text und deine Anhänge bleiben im Entwurf.</string>
-    <string name="dosi_share_add">Zum Entwurf hinzufügen</string>
+    <string name="share_sign_in">Melde dich bei Kodosi an und teile dann erneut.</string>
+    <string name="share_pending">Schließe das bereits in Kodosi geöffnete Teilen ab und teile dann erneut.</string>
+    <string name="share_unreadable">Kodosi kann diese geteilten Elemente nicht öffnen. Teile weniger Elemente oder wähle sie direkt in Kodosi aus.</string>
+    <string name="share_text_too_long">Dieser Text ist zu lang für eine Nachricht. Kürze ihn und teile erneut.</string>
+    <string name="share_send_title">An Kodosi senden</string>
+    <string name="share_add_message">Nachricht hinzufügen</string>
+    <string name="share_choose_computer">Computer auswählen</string>
+    <string name="share_session_unavailable">Diese Sitzung ist nicht mehr verfügbar.</string>
+    <plurals name="share_items_count">
+        <item quantity="one">%d Datei</item>
+        <item quantity="other">%d Dateien</item>
+    </plurals>
 </resources>

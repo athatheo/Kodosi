@@ -73,4 +73,23 @@ internal class DraftAttachments(private val sending: () -> Boolean, private val 
         changed()
         withContext(NonCancellable) { sent.forEach { it.discard() } }
     }
+
+    fun adopt(added: List<DraftAttachment>) {
+        if (added.isEmpty()) return
+        val kept = mutableListOf<DraftAttachment>()
+        val extra = mutableListOf<DraftAttachment>()
+        for (item in added) {
+            val held = items + kept
+            if (held.size < ChatAttachments.MOST && ChatAttachments.fits(held, item)) {
+                kept += item
+            } else {
+                extra += item
+            }
+        }
+        if (kept.isNotEmpty()) {
+            items = items + kept
+            changed()
+        }
+        extra.forEach { it.file.delete() }
+    }
 }

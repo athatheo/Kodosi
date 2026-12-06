@@ -20,7 +20,7 @@ extension AppModel {
     }
 
     var dosiCanvas: RuntimeSession? {
-        dosi.canvas(on: reviewDevice ?? dosiComputer?.device)
+        dosi.canvas(on: dosiComputer?.device)
     }
 
     func canvasSession(_ id: String) -> RuntimeSession? {

@@ -694,11 +694,15 @@
     <string name="continue_task">계속</string>
     <string name="show_changes">변경 사항 보기</string>
     <string name="branch_changes">추가된 줄: %1$d. 삭제된 줄: %2$d.</string>
-    <string name="dosi_share_sign_in">Kodosi에 로그인한 뒤 다시 공유하세요.</string>
-    <string name="dosi_share_pending">Dosi에서 먼저 지금 열려 있는 공유 내용을 확인한 뒤 다시 공유하세요.</string>
-    <string name="dosi_share_unreadable">Kodosi에서 공유된 항목을 열 수 없습니다. 항목 수를 줄이거나 Dosi에서 파일을 선택하세요.</string>
-    <string name="dosi_share_text_too_long">Dosi 메시지 하나에 담기에는 글이 너무 깁니다. 글을 줄인 뒤 다시 공유하세요.</string>
-    <string name="dosi_share_merge_title">Dosi 초안에 추가할까요?</string>
-    <string name="dosi_share_merge_message">초안에 있는 글과 첨부 파일은 그대로 유지됩니다.</string>
-    <string name="dosi_share_add">초안에 추가</string>
+    <string name="share_sign_in">Kodosi에 로그인한 다음 다시 공유하세요.</string>
+    <string name="share_pending">Kodosi에 이미 열려 있는 공유를 마친 다음 다시 공유하세요.</string>
+    <string name="share_unreadable">Kodosi에서 이 공유 항목을 열 수 없습니다. 항목 수를 줄이거나 Kodosi에서 직접 선택하세요.</string>
+    <string name="share_text_too_long">텍스트가 한 메시지에 담기에는 너무 깁니다. 줄인 다음 다시 공유하세요.</string>
+    <string name="share_send_title">Kodosi로 보내기</string>
+    <string name="share_add_message">메시지 추가</string>
+    <string name="share_choose_computer">컴퓨터 선택</string>
+    <string name="share_session_unavailable">이 세션은 더 이상 사용할 수 없습니다.</string>
+    <plurals name="share_items_count">
+        <item quantity="other">파일 %d개</item>
+    </plurals>
 </resources>

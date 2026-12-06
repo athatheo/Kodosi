@@ -1,578 +1,890 @@
 {
-  "sourceLanguage" : "en",
-  "strings" : {
-    "Add a message" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nachricht hinzufügen"
+  "sourceLanguage": "en",
+  "strings": {
+    "%lld file(s)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Datei(en)"
           }
         },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Προσθήκη μηνύματος"
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld αρχείο/α"
           }
         },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añadir un mensaje"
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld archivo(s)"
           }
         },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajouter un message"
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld fichier(s)"
           }
         },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aggiungi un messaggio"
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld file"
           }
         },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "メッセージを追加"
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld件のファイル"
           }
         },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "메시지 추가"
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 %lld개"
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加留言"
-          }
-        }
-      }
-    },
-    "Choose a computer" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Computer auswählen"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Επιλογή υπολογιστή"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elegir un ordenador"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisir un ordinateur"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scegli un computer"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コンピュータを選択"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "컴퓨터 선택"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选择电脑"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个文件"
           }
         }
       }
     },
-    "Kodosi could not read this share." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi konnte die geteilten Inhalte nicht lesen."
+    "%lld photo(s)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Foto(s)"
           }
         },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Kodosi δεν μπόρεσε να διαβάσει το κοινόχρηστο περιεχόμενο."
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld φωτογραφία/ες"
           }
         },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi no ha podido leer el contenido compartido."
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld foto(s)"
           }
         },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi n’a pas pu lire le contenu partagé."
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld photo(s)"
           }
         },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi non ha potuto leggere il contenuto condiviso."
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld foto"
           }
         },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "共有された内容をKodosiで読み込めませんでした。"
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld枚の写真"
           }
         },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi가 공유된 내용을 읽을 수 없습니다."
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사진 %lld장"
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 无法读取分享的内容。"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 张照片"
           }
         }
       }
     },
-    "Open Kodosi and sign in before sharing to Dosi." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öffne Kodosi und melde dich an, bevor du Inhalte mit Dosi teilst."
+    "%lld video(s)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Video(s)"
           }
         },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Άνοιξε το Kodosi και συνδέσου πριν μοιραστείς κάτι με το Dosi."
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld βίντεο"
           }
         },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abre Kodosi e inicia sesión antes de compartir con Dosi."
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld vídeo(s)"
           }
         },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvrez Kodosi et connectez-vous avant de partager avec Dosi."
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld vidéo(s)"
           }
         },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apri Kodosi e accedi prima di condividere con Dosi."
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld video"
           }
         },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosiに共有する前に、Kodosiを開いてサインインしてください。"
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld本のビデオ"
           }
         },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi에 공유하려면 먼저 Kodosi를 열고 로그인하세요."
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비디오 %lld개"
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "先打开 Kodosi 并登录，再分享给 Dosi。"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个视频"
           }
         }
       }
     },
-    "Open Kodosi on the selected computer to send files." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öffne Kodosi auf dem ausgewählten Computer, um Dateien zu senden."
+    "Add a message": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachricht hinzufügen"
           }
         },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Άνοιξε το Kodosi στον επιλεγμένο υπολογιστή για να στείλεις αρχεία."
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Προσθήκη μηνύματος"
           }
         },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abre Kodosi en el ordenador seleccionado para enviar archivos."
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir un mensaje"
           }
         },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvrez Kodosi sur l’ordinateur sélectionné pour envoyer des fichiers."
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter un message"
           }
         },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apri Kodosi sul computer selezionato per inviare i file."
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi un messaggio"
           }
         },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ファイルを送るには、選択したコンピュータでKodosiを開いてください。"
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メッセージを追加"
           }
         },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "파일을 보내려면 선택한 컴퓨터에서 Kodosi를 여세요."
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메시지 추가"
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "要发送文件，请在所选电脑上打开 Kodosi。"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加留言"
           }
         }
       }
     },
-    "Open Kodosi to choose a computer and send." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öffne Kodosi, um einen Computer auszuwählen und den Entwurf zu senden."
+    "Choose a computer": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computer auswählen"
           }
         },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Άνοιξε το Kodosi για να επιλέξεις υπολογιστή και να στείλεις το πρόχειρο."
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Επιλογή υπολογιστή"
           }
         },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abre Kodosi para elegir un ordenador y enviar el borrador."
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir un ordenador"
           }
         },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvrez Kodosi pour choisir un ordinateur et envoyer le brouillon."
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir un ordinateur"
           }
         },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apri Kodosi per scegliere un computer e inviare la bozza."
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scegli un computer"
           }
         },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosiを開き、送信先のコンピュータを選んで送信してください。"
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コンピュータを選択"
           }
         },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi를 열고 보낼 컴퓨터를 선택한 후 전송하세요."
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴퓨터 선택"
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开 Kodosi，选择电脑后即可发送。"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择电脑"
           }
         }
       }
     },
-    "Save draft" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Entwurf sichern"
+    "Done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fertig"
           }
         },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Αποθήκευση προχείρου"
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Τέλος"
           }
         },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guardar borrador"
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo"
           }
         },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistrer le brouillon"
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminé"
           }
         },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salva bozza"
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fine"
           }
         },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "下書きを保存"
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完了"
           }
         },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "초안 저장"
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료"
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "保存草稿"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成"
           }
         }
       }
     },
-    "Send or discard a shared draft in Kodosi first." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sende oder lösche zuerst einen geteilten Entwurf in Kodosi."
+    "Kodosi could not read this share.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kodosi konnte diesen geteilten Inhalt nicht lesen."
           }
         },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Στείλε ή διέγραψε πρώτα ένα κοινόχρηστο πρόχειρο στο Kodosi."
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Το Kodosi δεν μπόρεσε να διαβάσει αυτό το στοιχείο."
           }
         },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Primero envía o elimina un borrador compartido en Kodosi."
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kodosi no pudo leer este elemento compartido."
           }
         },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Envoyez ou supprimez d’abord un brouillon partagé dans Kodosi."
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kodosi n’a pas pu lire ce contenu partagé."
           }
         },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prima invia o elimina una bozza condivisa in Kodosi."
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kodosi non ha potuto leggere questo elemento condiviso."
           }
         },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "先にKodosiで共有済みの下書きを送信または削除してください。"
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kodosiはこの共有項目を読み込めませんでした。"
           }
         },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "먼저 Kodosi에서 공유된 초안을 보내거나 삭제하세요."
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kodosi가 이 공유 항목을 읽지 못했습니다."
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请先在 Kodosi 中发送或删除一份分享草稿。"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kodosi 无法读取此共享内容。"
           }
         }
       }
     },
-    "Share fewer items or smaller files." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Teile weniger Objekte oder kleinere Dateien."
+    "Open Kodosi and sign in before sharing.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne Kodosi und melde dich an, bevor du teilst."
           }
         },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Μοιράσου λιγότερα στοιχεία ή μικρότερα αρχεία."
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Άνοιξε το Kodosi και συνδέσου πριν μοιραστείς."
           }
         },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comparte menos elementos o archivos más pequeños."
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Kodosi e inicia sesión antes de compartir."
           }
         },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Partagez moins d’éléments ou des fichiers plus petits."
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez Kodosi et connectez-vous avant de partager."
           }
         },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Condividi meno elementi o file più piccoli."
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri Kodosi e accedi prima di condividere."
           }
         },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "項目数を減らすか、より小さいファイルを共有してください。"
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共有する前にKodosiを開いてサインインしてください。"
           }
         },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "공유할 항목 수를 줄이거나 더 작은 파일을 선택하세요."
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공유하기 전에 Kodosi를 열고 로그인하세요."
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请减少分享的项目数量，或选择较小的文件。"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享前请先打开 Kodosi 并登录。"
           }
         }
       }
     },
-    "Shared drafts" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geteilte Entwürfe"
+    "Open Kodosi on the selected computer to send files.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne Kodosi auf dem ausgewählten Computer, um Dateien zu senden."
           }
         },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Κοινόχρηστα πρόχειρα"
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Άνοιξε το Kodosi στον επιλεγμένο υπολογιστή για αποστολή αρχείων."
           }
         },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Borradores compartidos"
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Kodosi en el ordenador seleccionado para enviar archivos."
           }
         },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Brouillons partagés"
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez Kodosi sur l’ordinateur sélectionné pour envoyer des fichiers."
           }
         },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bozze condivise"
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri Kodosi sul computer selezionato per inviare file."
           }
         },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "共有された下書き"
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルを送信するには選択したコンピュータでKodosiを開いてください。"
           }
         },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "공유된 초안"
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일을 보내려면 선택한 컴퓨터에서 Kodosi를 여세요."
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "分享草稿"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在所选电脑上打开 Kodosi 以发送文件。"
           }
         }
       }
     },
-    "Shorten the shared text or your message." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kürze den geteilten Text oder deine Nachricht."
+    "Open Kodosi to finish sending earlier shares first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne Kodosi, um zuerst frühere geteilte Inhalte zu senden."
           }
         },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Συντόμευσε το κείμενο που μοιράζεσαι ή το μήνυμά σου."
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Άνοιξε το Kodosi για να ολοκληρώσεις πρώτα προηγούμενες αποστολές."
           }
         },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Acorta el texto compartido o tu mensaje."
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Kodosi para terminar de enviar los elementos anteriores primero."
           }
         },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Raccourcissez le texte partagé ou votre message."
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez Kodosi pour terminer d’abord les partages précédents."
           }
         },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Accorcia il testo condiviso o il tuo messaggio."
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri Kodosi per completare prima le condivisioni precedenti."
           }
         },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "共有するテキストかメッセージを短くしてください。"
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先にKodosiを開いて以前の共有を送信してください。"
           }
         },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "공유할 텍스트나 메시지를 줄이세요."
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 Kodosi를 열어 이전 공유 전송을 완료하세요."
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请缩短分享的文本或留言。"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先打开 Kodosi 完成之前共享内容的发送。"
+          }
+        }
+      }
+    },
+    "Open Kodosi to finish sending.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne Kodosi, um das Senden abzuschließen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Άνοιξε το Kodosi για να ολοκληρωθεί η αποστολή."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Kodosi para terminar de enviar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez Kodosi pour terminer l’envoi."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri Kodosi per completare l’invio."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信を完了するにはKodosiを開いてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전송을 완료하려면 Kodosi를 여세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请打开 Kodosi 完成发送。"
+          }
+        }
+      }
+    },
+    "Send to Kodosi": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An Kodosi senden"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Αποστολή στο Kodosi"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar a Kodosi"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer à Kodosi"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invia a Kodosi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kodosiに送信"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kodosi로 보내기"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送到 Kodosi"
+          }
+        }
+      }
+    },
+    "Sessions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitzungen"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Συνεδρίες"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sesiones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sessions"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sessioni"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッション"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话"
+          }
+        }
+      }
+    },
+    "Share fewer items or smaller files.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teile weniger Elemente oder kleinere Dateien."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Μοιράσου λιγότερα στοιχεία ή μικρότερα αρχεία."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparte menos elementos o archivos más pequeños."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partagez moins d’éléments ou des fichiers plus petits."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condividi meno elementi o file più piccoli."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "項目数を減らすか、小さいファイルを共有してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "항목 수를 줄이거나 더 작은 파일을 공유하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请减少项目数量或分享更小的文件。"
+          }
+        }
+      }
+    },
+    "Shorten the shared text or your message.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kürze den geteilten Text oder deine Nachricht."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Μίκρυνε το κοινόχρηστο κείμενο ή το μήνυμά σου."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acorta el texto compartido o tu mensaje."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raccourcissez le texte partagé ou votre message."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accorcia il testo condiviso o il tuo messaggio."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共有するテキストまたはメッセージを短くしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공유 텍스트나 메시지를 줄이세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请缩短分享的文本或留言。"
+          }
+        }
+      }
+    },
+    "Unlock Kodosi to see your sessions.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperre Kodosi, um deine Sitzungen zu sehen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ξεκλείδωσε το Kodosi για να δεις τις συνεδρίες σου."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloquea Kodosi para ver tus sesiones."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déverrouillez Kodosi pour voir vos sessions."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sblocca Kodosi per vedere le tue sessioni."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッションを表示するにはKodosiのロックを解除してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션을 보려면 Kodosi 잠금을 해제하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁 Kodosi 以查看你的会话。"
+          }
+        }
+      }
+    },
+    "Unlock to choose a session": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperren, um eine Sitzung zu wählen"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ξεκλείδωμα για επιλογή συνεδρίας"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloquear para elegir una sesión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déverrouiller pour choisir une session"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sblocca per scegliere una sessione"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ロック解除してセッションを選択"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잠금 해제하여 세션 선택"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁以选择会话"
           }
         }
       }
     }
   },
-  "version" : "1.0"
+  "version": "1.1"
 }

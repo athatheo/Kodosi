@@ -728,11 +728,16 @@
     <string name="continue_task">Continue</string>
     <string name="show_changes">Show the changes</string>
     <string name="branch_changes">Lines added: %1$d. Lines removed: %2$d.</string>
-    <string name="dosi_share_sign_in">Sign in to Kodosi, then share again.</string>
-    <string name="dosi_share_pending">Finish the share already open in Dosi, then share again.</string>
-    <string name="dosi_share_unreadable">Kodosi cannot open these shared items. Try sharing fewer items or picking the files in Dosi.</string>
-    <string name="dosi_share_text_too_long">This text is too long for one Dosi message. Shorten it and share again.</string>
-    <string name="dosi_share_merge_title">Add to your Dosi draft?</string>
-    <string name="dosi_share_merge_message">Your current text and attachments will stay in the draft.</string>
-    <string name="dosi_share_add">Add to draft</string>
+    <string name="share_sign_in">Sign in to Kodosi, then share again.</string>
+    <string name="share_pending">Finish the share already open in Kodosi, then share again.</string>
+    <string name="share_unreadable">Kodosi cannot open these shared items. Try sharing fewer items or picking them in Kodosi.</string>
+    <string name="share_text_too_long">This text is too long for one message. Shorten it and share again.</string>
+    <string name="share_send_title">Send to Kodosi</string>
+    <string name="share_add_message">Add a message</string>
+    <string name="share_choose_computer">Choose a computer</string>
+    <string name="share_session_unavailable">This session is no longer available.</string>
+    <plurals name="share_items_count">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
 </resources>

@@ -201,7 +201,7 @@ class DosiStore(private val commands: CommandSink, private val scope: CoroutineS
 
     suspend fun send(text: String, computer: DosiComputer) = send(text, computer, emptyList())
 
-    private suspend fun send(text: String, computer: DosiComputer, attachments: List<DraftAttachment>) {
+    internal suspend fun send(text: String, computer: DosiComputer, attachments: List<DraftAttachment>) {
         val paths = if (attachments.isEmpty()) {
             emptyMap()
         } else {

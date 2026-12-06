@@ -52,6 +52,8 @@ struct KodosiMobileApp: App {
                 .onOpenURL { url in
                     if url.scheme == "com.kodosi" {
                         model.account.finishSignIn(with: url)
+                    } else if let share = ShareInbox.itemId(from: url) {
+                        model.openShare(share)
                     } else if let invite = PeopleStore.invite(in: url.absoluteString) {
                         model.openedInvite = invite
                     } else if let code = DeviceCode.scanned(in: url.absoluteString, for: .join) {

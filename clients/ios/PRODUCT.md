@@ -75,10 +75,10 @@ a sheet that stays up when the sign-in comes back.
 
 ### Remote Dosi
 Dosi runs on your computers. You pick which of your computers to message and can attach photos or
-files to the message. Sharing from another app to Kodosi saves a private Dosi draft on this device
-for up to a week. Open Kodosi and unlock it to review the draft, choose a computer and send it.
-This keeps your current message separate; nothing sends from the share sheet. Dosi's page also
-follows the canvas of the selected computer's Dosi while it is in front:
+files to the message. Sharing text, links, photos, or files from another app to Kodosi lets you add
+an optional note and tap Dosi or any running session to send it straight there. If the selected
+computer is offline while sending files, the attachments stay in the composer for retry. Dosi's page
+also follows the canvas of the selected computer's Dosi while it is in front:
 a key at the top opens it over the page once it shows something, a banner names what Dosi just
 showed, and a step that showed something opens it there.
 

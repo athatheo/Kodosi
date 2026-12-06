@@ -1,4 +1,4 @@
-package com.kodosi.mobile.dosi
+package com.kodosi.mobile.share
 
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -12,9 +12,9 @@ import com.kodosi.mobile.KodosiApplication
 import com.kodosi.mobile.MainActivity
 import kotlinx.coroutines.launch
 
-class DosiShareActivity : ComponentActivity() {
+class ShareActivity : ComponentActivity() {
     class Grants : ViewModel() {
-        internal var share: DosiShare? = null
+        internal var share: IncomingShare? = null
     }
 
     private val grants by viewModels<Grants>()
@@ -31,7 +31,7 @@ class DosiShareActivity : ComponentActivity() {
                     PackageManager.PERMISSION_GRANTED
             }
             if (error == null) {
-                grants.share = model.sharedDraft?.takeIf { it.streams.isNotEmpty() }
+                grants.share = model.incomingShare?.takeIf { it.streams.isNotEmpty() }
             } else {
                 Toast.makeText(this, error, Toast.LENGTH_LONG).show()
             }

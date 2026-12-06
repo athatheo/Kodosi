@@ -2,16 +2,52 @@ import Darwin
 import Foundation
 import KodosiKit
 
-nonisolated struct DosiShareInbox: Sendable {
+nonisolated enum ShareDestination: Codable, Equatable, Hashable, Sendable {
+    case dosi(device: String?)
+    case session(id: String)
+}
+
+nonisolated struct ShareTargets: Codable, Equatable, Sendable {
+    struct Computer: Codable, Equatable, Identifiable, Sendable {
+        let device: String
+        let name: String
+
+        var id: String {
+            device
+        }
+    }
+
+    struct Session: Codable, Equatable, Identifiable, Sendable {
+        let id: String
+        let name: String
+        let subtitle: String
+        let agent: String
+        let chat: Bool
+        let waiting: Bool
+        let owner: Bool
+    }
+
+    var defaultComputer: String?
+    var computers: [Computer] = []
+    var sessions: [Session] = []
+    var locked = false
+
+    var preferredComputer: Computer? {
+        computers.first { $0.device == defaultComputer } ?? computers.first
+    }
+}
+
+nonisolated struct ShareInbox: Sendable {
     struct Owner: Codable, Equatable, Sendable {
         let account: String
         let generation: UUID
     }
 
-    struct Draft: Codable, Equatable, Identifiable, Sendable {
+    struct Item: Codable, Equatable, Identifiable, Sendable {
         let id: UUID
         let generation: UUID
         let created: Int
+        var destination: ShareDestination
         var text = ""
         var names: [String] = []
 
@@ -25,8 +61,8 @@ nonisolated struct DosiShareInbox: Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .signedOut: String(localized: "Open Kodosi and sign in before sharing to Dosi.", table: "Share")
-            case .full: String(localized: "Send or discard a shared draft in Kodosi first.", table: "Share")
+            case .signedOut: String(localized: "Open Kodosi and sign in before sharing.", table: "Share")
+            case .full: String(localized: "Open Kodosi to finish sending earlier shares first.", table: "Share")
             case .tooLarge: String(localized: "Share fewer items or smaller files.", table: "Share")
             case .longText: String(localized: "Shorten the shared text or your message.", table: "Share")
             case .unreadable: String(localized: "Kodosi could not read this share.", table: "Share")
@@ -37,7 +73,7 @@ nonisolated struct DosiShareInbox: Sendable {
     static let maxText = 24 * 1024
     static let maxFiles = Int(KODOSI_MESSAGE_MAX_FILES)
     static let maxBytes = Int(KODOSI_MESSAGE_MAX_BYTES)
-    private static let maxDrafts = 4
+    private static let maxItems = 4
     private static let lifetime = 7 * 24 * 3600
     private static var permissions: [FileAttributeKey: Any] {
         [.posixPermissions: 0o700, .protectionKey: FileProtectionType.complete]
@@ -45,7 +81,18 @@ nonisolated struct DosiShareInbox: Sendable {
 
     static var shared: Self? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.kodosi.mobile")
-            .map { Self(root: $0.appending(path: "DosiShares", directoryHint: .isDirectory)) }
+            .map { Self(root: $0.appending(path: "Shares", directoryHint: .isDirectory)) }
+    }
+
+    static func url(for id: UUID) -> URL {
+        URL(string: "kodosi://share/\(id.uuidString)")!
+    }
+
+    static func itemId(from url: URL) -> UUID? {
+        guard url.scheme?.lowercased() == "kodosi", url.host()?.lowercased() == "share" else { return nil }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard parts.count == 1 else { return nil }
+        return UUID(uuidString: parts[0])
     }
 
     let root: URL
@@ -85,68 +132,86 @@ nonisolated struct DosiShareInbox: Sendable {
         }
     }
 
-    func begin(for owner: Owner, now: Date = .now) throws -> Draft {
+    func updateTargets(_ targets: ShareTargets, for owner: Owner) throws {
         try locked {
             try verify(owner)
-            guard try directories(for: owner, now: now).count < Self.maxDrafts else { throw Failure.full }
-            let draft = Draft(id: UUID(), generation: owner.generation, created: Int(now.timeIntervalSince1970))
-            try manager.createDirectory(at: folder(draft), withIntermediateDirectories: false, attributes: Self.permissions)
-            return draft
+            try write(targets, to: targetsFile(owner.generation))
         }
     }
 
-    func publish(_ draft: Draft, for owner: Owner) throws {
+    func targets(for owner: Owner) throws -> ShareTargets {
         try locked {
             try verify(owner)
-            guard draft.generation == owner.generation, Self.valid(draft) else { throw Failure.unreadable }
-            try write(draft, to: folder(draft).appending(path: "draft"))
+            do {
+                return try JSONDecoder().decode(ShareTargets.self, from: Data(contentsOf: targetsFile(owner.generation)))
+            } catch CocoaError.fileReadNoSuchFile {
+                return ShareTargets()
+            }
         }
     }
 
-    func drafts(for owner: Owner, now: Date = .now) throws -> [Draft] {
+    func begin(for owner: Owner, destination: ShareDestination, now: Date = .now) throws -> Item {
         try locked {
             try verify(owner)
-            return try directories(for: owner, now: now).compactMap { folder -> Draft? in
-                let file = folder.appending(path: "draft")
+            guard try directories(for: owner, now: now).count < Self.maxItems else { throw Failure.full }
+            let item = Item(id: UUID(), generation: owner.generation, created: Int(now.timeIntervalSince1970), destination: destination)
+            try manager.createDirectory(at: folder(item), withIntermediateDirectories: false, attributes: Self.permissions)
+            return item
+        }
+    }
+
+    func publish(_ item: Item, for owner: Owner) throws {
+        try locked {
+            try verify(owner)
+            guard item.generation == owner.generation, Self.valid(item) else { throw Failure.unreadable }
+            try write(item, to: folder(item).appending(path: "item"))
+        }
+    }
+
+    func items(for owner: Owner, now: Date = .now) throws -> [Item] {
+        try locked {
+            try verify(owner)
+            return try directories(for: owner, now: now).compactMap { folder -> Item? in
+                let file = folder.appending(path: "item")
                 guard manager.fileExists(atPath: file.path) else { return nil }
-                let draft = try JSONDecoder().decode(Draft.self, from: Data(contentsOf: file))
-                guard draft.directory == folder.lastPathComponent, draft.generation == owner.generation, Self.valid(draft) else {
+                let item = try JSONDecoder().decode(Item.self, from: Data(contentsOf: file))
+                guard item.directory == folder.lastPathComponent, item.generation == owner.generation, Self.valid(item) else {
                     throw Failure.unreadable
                 }
-                return draft
+                return item
             }.sorted { ($0.created, $0.id.uuidString) < ($1.created, $1.id.uuidString) }
         }
     }
 
-    func remove(_ draft: Draft) throws {
+    func remove(_ item: Item) throws {
         try locked {
-            let folder = folder(draft)
+            let folder = folder(item)
             if manager.fileExists(atPath: folder.path) {
                 try manager.removeItem(at: folder)
             }
         }
     }
 
-    func files(of draft: Draft) -> [URL] {
-        draft.names.enumerated().map { index, name in folder(draft).appending(path: "\(index)", directoryHint: .isDirectory).appending(path: name) }
+    func files(of item: Item) -> [URL] {
+        item.names.enumerated().map { index, name in folder(item).appending(path: "\(index)", directoryHint: .isDirectory).appending(path: name) }
     }
 
-    private func destination(_ name: String, index: Int, into draft: Draft) throws -> URL {
+    private func destination(_ name: String, index: Int, into item: Item) throws -> URL {
         guard Self.validName(name), (0 ..< Self.maxFiles).contains(index) else { throw Failure.unreadable }
-        let directory = folder(draft).appending(path: "\(index)", directoryHint: .isDirectory)
+        let directory = folder(item).appending(path: "\(index)", directoryHint: .isDirectory)
         try manager.createDirectory(at: directory, withIntermediateDirectories: false, attributes: Self.permissions)
         return directory.appending(path: name)
     }
 
-    func store(_ data: Data, name: String, index: Int, into draft: Draft, remaining: Int) throws -> Int {
+    func store(_ data: Data, name: String, index: Int, into item: Item, remaining: Int) throws -> Int {
         guard (0 ... Self.maxBytes).contains(remaining), data.count <= remaining else { throw Failure.tooLarge }
-        let file = try destination(name, index: index, into: draft)
+        let file = try destination(name, index: index, into: item)
         try data.write(to: file, options: [.withoutOverwriting, .completeFileProtection])
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         return data.count
     }
 
-    func copy(_ source: URL, name: String, index: Int, into draft: Draft, remaining: Int, external: Bool = false) throws -> Int {
+    func copy(_ source: URL, name: String, index: Int, into item: Item, remaining: Int, external: Bool = false) throws -> Int {
         guard source.isFileURL, (0 ... Self.maxBytes).contains(remaining) else { throw Failure.unreadable }
         let path = try physicalPath(source)
         if external {
@@ -163,7 +228,7 @@ nonisolated struct DosiShareInbox: Sendable {
         var attributes = stat()
         guard fstat(descriptor, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG else { throw Failure.unreadable }
         guard attributes.st_size <= remaining else { throw Failure.tooLarge }
-        let destination = try destination(name, index: index, into: draft)
+        let destination = try destination(name, index: index, into: item)
         try Data().write(to: destination, options: [.withoutOverwriting, .completeFileProtection])
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
         let output = try FileHandle(forWritingTo: destination)
@@ -189,15 +254,16 @@ nonisolated struct DosiShareInbox: Sendable {
         return String(cString: path)
     }
 
-    private static func valid(_ draft: Draft) -> Bool {
-        (!draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !draft.names.isEmpty) && draft.text.utf8.count <= maxText &&
-            draft.names.count <= maxFiles && draft.names.allSatisfy(validName)
+    private static func valid(_ item: Item) -> Bool {
+        (!item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !item.names.isEmpty) && item.text.utf8.count <= maxText &&
+            item.names.count <= maxFiles && item.names.allSatisfy(validName)
     }
 
     private func directories(for owner: Owner, now: Date) throws -> [URL] {
         let entries = try manager.contentsOfDirectory(at: directory(owner.generation), includingPropertiesForKeys: nil)
         return try entries.filter { url in
-            let lifetime = manager.fileExists(atPath: url.appending(path: "draft").path) ? Self.lifetime : 3600
+            guard url.lastPathComponent != "targets" else { return false }
+            let lifetime = manager.fileExists(atPath: url.appending(path: "item").path) ? Self.lifetime : 3600
             guard let created = Int(url.lastPathComponent.prefix(while: \.isNumber)),
                   created > Int(now.timeIntervalSince1970) - lifetime
             else {
@@ -212,8 +278,12 @@ nonisolated struct DosiShareInbox: Sendable {
         root.appending(path: generation.uuidString, directoryHint: .isDirectory)
     }
 
-    private func folder(_ draft: Draft) -> URL {
-        directory(draft.generation).appending(path: draft.directory, directoryHint: .isDirectory)
+    private func targetsFile(_ generation: UUID) -> URL {
+        directory(generation).appending(path: "targets")
+    }
+
+    private func folder(_ item: Item) -> URL {
+        directory(item.generation).appending(path: item.directory, directoryHint: .isDirectory)
     }
 
     private func readOwner() throws -> Owner? {

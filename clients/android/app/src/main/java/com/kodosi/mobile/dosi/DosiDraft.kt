@@ -1,12 +1,10 @@
 package com.kodosi.mobile.dosi
 
-import android.content.Context
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.kodosi.mobile.R
 import com.kodosi.mobile.chat.DraftAttachment
 import com.kodosi.mobile.chat.DraftAttachments
 import com.kodosi.mobile.runtime.RuntimeFailure
@@ -25,25 +23,17 @@ internal class DosiDraft(private val parent: CoroutineScope) {
     var failure by mutableStateOf<String?>(null)
         private set
     val attachments = DraftAttachments({ sending }) { failure = null }
-    val occupied: Boolean get() = words.text.isNotEmpty() || attachments.items.isNotEmpty() || attachments.preparing > 0
 
-    fun addShare(context: Context, share: DosiShare, side: Int): Job =
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            attachments.add(context, share.streams, side) {
-                if (!share.fitsAfter(
-                        words.text
-                    )
-                ) {
-                    throw RuntimeFailure(context.getString(R.string.dosi_share_text_too_long))
-                }
-                if (share.text.isNotEmpty()) {
-                    words.edit {
-                        if (length > 0) append("\n")
-                        append(share.text)
-                    }
-                }
+    fun restore(text: String, items: List<DraftAttachment>, error: String?) {
+        if (text.isNotEmpty()) {
+            words.edit {
+                if (length > 0) append("\n")
+                append(text)
             }
         }
+        attachments.adopt(items)
+        failure = error
+    }
 
     fun submit(send: suspend (String, List<DraftAttachment>) -> Unit) {
         val text = words.text.toString()

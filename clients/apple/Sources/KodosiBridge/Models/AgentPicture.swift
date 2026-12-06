@@ -29,7 +29,7 @@ public enum AgentPicture {
     }
 
     @concurrent
-    package static func withFiles(_ pictures: [Data], _ send: @Sendable ([URL]) async throws -> Void) async throws {
+    public static func withFiles(_ pictures: [Data], _ send: @Sendable ([URL]) async throws -> Void) async throws {
         var files: [URL] = []
         defer {
             for file in files {

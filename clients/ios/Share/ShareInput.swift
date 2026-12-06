@@ -4,24 +4,70 @@ import UIKit
 import UniformTypeIdentifiers
 
 enum ShareInput {
-    private typealias Failure = DosiShareInbox.Failure
+    private typealias Failure = ShareInbox.Failure
 
-    static func read(_ inputs: [Any], caption: String, into draft: inout DosiShareInbox.Draft, inbox: DosiShareInbox) async throws {
+    static func summary(of inputs: [Any]) -> String? {
+        var images = 0
+        var videos = 0
+        var files = 0
+        var names: [String] = []
+        var preview: String?
+        for case let item as NSExtensionItem in inputs {
+            if preview == nil {
+                let candidate = [item.attributedTitle?.string, item.attributedContentText?.string]
+                    .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .first { !$0.isEmpty }
+                preview = candidate
+            }
+            for provider in item.attachments ?? [] {
+                if let name = provider.suggestedName, ShareInbox.validName(name) {
+                    names.append(name)
+                }
+                if provider.pictureType != nil {
+                    images += 1
+                } else if provider.registeredContentTypes.contains(where: { $0.conforms(to: .movie) }) {
+                    videos += 1
+                } else if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) || provider.fileType != nil {
+                    files += 1
+                }
+            }
+        }
+        let mediaCount = images + videos + files
+        if mediaCount == 1, let first = names.first {
+            return first
+        }
+        if mediaCount > 0 {
+            var parts: [String] = []
+            if images > 0 {
+                parts.append(String(localized: "\(images) photo(s)", table: "Share"))
+            }
+            if videos > 0 {
+                parts.append(String(localized: "\(videos) video(s)", table: "Share"))
+            }
+            if files > 0 {
+                parts.append(String(localized: "\(files) file(s)", table: "Share"))
+            }
+            return parts.joined(separator: ", ")
+        }
+        return preview
+    }
+
+    static func read(_ inputs: [Any], caption: String, into item: inout ShareInbox.Item, inbox: ShareInbox) async throws {
         guard !inputs.isEmpty, inputs.count <= 32 else { throw Failure.tooLarge }
         var words: [String] = []
         var bytes = 0
         var providers = 0
         func append(_ text: String?) throws {
             guard let text else { return }
-            guard text.utf8.count <= DosiShareInbox.maxText else { throw Failure.longText }
+            guard text.utf8.count <= ShareInbox.maxText else { throw Failure.longText }
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !words.contains(text) else { return }
-            guard text.utf8.count + words.reduce(0, { $0 + $1.utf8.count + 1 }) <= DosiShareInbox.maxText else { throw Failure.longText }
+            guard text.utf8.count + words.reduce(0, { $0 + $1.utf8.count + 1 }) <= ShareInbox.maxText else { throw Failure.longText }
             words.append(text)
         }
-        for case let item as NSExtensionItem in inputs {
-            try append(item.attributedTitle?.string)
-            try append(item.attributedContentText?.string)
-            for provider in item.attachments ?? [] {
+        for case let extItem as NSExtensionItem in inputs {
+            try append(extItem.attributedTitle?.string)
+            try append(extItem.attributedContentText?.string)
+            for provider in extItem.attachments ?? [] {
                 try Task.checkCancellation()
                 providers += 1
                 guard providers <= 32 else { throw Failure.tooLarge }
@@ -36,15 +82,15 @@ enum ShareInput {
                     handled = true
                 }
                 if fileURL {
-                    guard draft.names.count < DosiShareInbox.maxFiles else { throw Failure.tooLarge }
+                    guard item.names.count < ShareInbox.maxFiles else { throw Failure.tooLarge }
                     let url = try await url(from: provider)
-                    bytes += try await copyScoped(url, into: draft, inbox: inbox, remaining: DosiShareInbox.maxBytes - bytes)
-                    draft.names.append(url.lastPathComponent)
+                    bytes += try await copyScoped(url, into: item, inbox: inbox, remaining: ShareInbox.maxBytes - bytes)
+                    item.names.append(url.lastPathComponent)
                     handled = true
                 } else if let file, !webURL || !file.conforms(to: .text) {
-                    guard draft.names.count < DosiShareInbox.maxFiles else { throw Failure.tooLarge }
-                    let (name, count) = try await copy(provider, type: file, into: draft, inbox: inbox, remaining: DosiShareInbox.maxBytes - bytes)
-                    draft.names.append(name)
+                    guard item.names.count < ShareInbox.maxFiles else { throw Failure.tooLarge }
+                    let (name, count) = try await copy(provider, type: file, into: item, inbox: inbox, remaining: ShareInbox.maxBytes - bytes)
+                    item.names.append(name)
                     bytes += count
                     handled = true
                 }
@@ -57,9 +103,9 @@ enum ShareInput {
                         handled = true
                     case let .url(url):
                         if url.isFileURL {
-                            guard draft.names.count < DosiShareInbox.maxFiles else { throw Failure.tooLarge }
-                            bytes += try await copyScoped(url, into: draft, inbox: inbox, remaining: DosiShareInbox.maxBytes - bytes)
-                            draft.names.append(url.lastPathComponent)
+                            guard item.names.count < ShareInbox.maxFiles else { throw Failure.tooLarge }
+                            bytes += try await copyScoped(url, into: item, inbox: inbox, remaining: ShareInbox.maxBytes - bytes)
+                            item.names.append(url.lastPathComponent)
                         } else {
                             try append(url.absoluteString)
                         }
@@ -70,9 +116,9 @@ enum ShareInput {
                 guard handled else { throw Failure.unreadable }
             }
         }
-        guard !words.isEmpty || !draft.names.isEmpty else { throw Failure.unreadable }
+        guard !words.isEmpty || !item.names.isEmpty else { throw Failure.unreadable }
         try append(caption.trimmingCharacters(in: .whitespacesAndNewlines))
-        draft.text = words.joined(separator: "\n")
+        item.text = words.joined(separator: "\n")
     }
 
     private enum Supplied: Sendable {
@@ -95,7 +141,7 @@ enum ShareInput {
                         return .words(text.string)
                     }
                     guard let data = item as? Data else { return nil }
-                    guard data.count <= 2 * DosiShareInbox.maxText + 2 else { throw Failure.longText }
+                    guard data.count <= 2 * ShareInbox.maxText + 2 else { throw Failure.longText }
                     let unicode = type.conforms(to: .utf16PlainText) || type.conforms(to: .utf16ExternalPlainText) ||
                         data.starts(with: [0xFE, 0xFF]) || data.starts(with: [0xFF, 0xFE])
                     return String(data: data, encoding: unicode ? .utf16 : .utf8).map(Supplied.words)
@@ -105,14 +151,14 @@ enum ShareInput {
     }
 
     @concurrent
-    private static func copyScoped(_ url: URL, into draft: DosiShareInbox.Draft, inbox: DosiShareInbox, remaining: Int) async throws -> Int {
+    private static func copyScoped(_ url: URL, into item: ShareInbox.Item, inbox: ShareInbox, remaining: Int) async throws -> Int {
         let scoped = url.startAccessingSecurityScopedResource()
         defer {
             if scoped {
                 url.stopAccessingSecurityScopedResource()
             }
         }
-        return try inbox.copy(url, name: url.lastPathComponent, index: draft.names.count, into: draft, remaining: remaining, external: true)
+        return try inbox.copy(url, name: url.lastPathComponent, index: item.names.count, into: item, remaining: remaining, external: true)
     }
 
     private static func url(from provider: NSItemProvider) async throws -> URL {
@@ -127,10 +173,10 @@ enum ShareInput {
         }
     }
 
-    private static func copy(_ provider: NSItemProvider, type: UTType, into draft: DosiShareInbox.Draft,
-                             inbox: DosiShareInbox, remaining: Int) async throws -> (String, Int)
+    private static func copy(_ provider: NSItemProvider, type: UTType, into item: ShareInbox.Item,
+                             inbox: ShareInbox, remaining: Int) async throws -> (String, Int)
     {
-        let suggested = provider.suggestedName.flatMap { DosiShareInbox.validName($0) ? $0 : nil }
+        let suggested = provider.suggestedName.flatMap { ShareInbox.validName($0) ? $0 : nil }
         let file: (String, Int)? = try await withCheckedThrowingContinuation { answer in
             _ = provider.loadFileRepresentation(for: type) { url, _, error in
                 answer.resume(with: Result {
@@ -147,7 +193,7 @@ enum ShareInput {
                         actual = format
                     }
                     let name = Self.filename(suggested ?? url.lastPathComponent, type: actual)
-                    let bytes = try inbox.copy(url, name: name, index: draft.names.count, into: draft, remaining: remaining)
+                    let bytes = try inbox.copy(url, name: name, index: item.names.count, into: item, remaining: remaining)
                     return (name, bytes)
                 })
             }
@@ -157,9 +203,9 @@ enum ShareInput {
         }
         // A share host can supply a UIImage rather than an image file; its file representation can be a keyed archive.
         return try await withCheckedThrowingContinuation { answer in
-            provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { item, error in
+            provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { loaded, error in
                 answer.resume(with: Result {
-                    if let url = item as? URL, url.isFileURL {
+                    if let url = loaded as? URL, url.isFileURL {
                         let scoped = url.startAccessingSecurityScopedResource()
                         defer {
                             if scoped {
@@ -167,17 +213,17 @@ enum ShareInput {
                             }
                         }
                         let name = Self.filename(suggested ?? url.lastPathComponent, type: type)
-                        return try (name, inbox.copy(url, name: name, index: draft.names.count, into: draft, remaining: remaining, external: true))
+                        return try (name, inbox.copy(url, name: name, index: item.names.count, into: item, remaining: remaining, external: true))
                     }
-                    guard let image = item as? UIImage else { throw error ?? Failure.unreadable }
+                    guard let image = loaded as? UIImage else { throw error ?? Failure.unreadable }
                     let size = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
                     let pixels = size.width * size.height
                     guard pixels.isFinite, pixels > 0 else { throw Failure.unreadable }
-                    let scale = min(1, sqrt(CGFloat(DosiShareInbox.maxBytes / 4) / pixels))
+                    let scale = min(1, sqrt(CGFloat(ShareInbox.maxBytes / 4) / pixels))
                     let bounded = scale == 1 ? image : image.preparingThumbnail(of: CGSize(width: size.width * scale, height: size.height * scale))
                     guard let data = bounded?.pngData() else { throw Failure.unreadable }
                     let name = Self.filename(suggested ?? "image", type: .png)
-                    return try (name, inbox.store(data, name: name, index: draft.names.count, into: draft, remaining: remaining))
+                    return try (name, inbox.store(data, name: name, index: item.names.count, into: item, remaining: remaining))
                 })
             }
         }

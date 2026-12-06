@@ -174,7 +174,7 @@ targets:
       - path: Share
         excludes:
           - Info.plist
-      - path: Sources/Shared/DosiShareInbox.swift
+      - path: Sources/Shared/ShareInbox.swift
       - path: ../apple/Sources/KodosiBridge/Models/ItemProviderFiles.swift
       - path: Resources/Share.xcstrings
     dependencies:

@@ -7,7 +7,6 @@ struct DosiComposer: View {
     @Environment(\.theme) private var theme
     var focused: FocusState<Bool>.Binding
     @State private var sent = 0
-    @State private var reviewsShares = false
 
     private var typed: Bool {
         !model.dosi.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !model.dosi.attachments.isEmpty
@@ -30,16 +29,6 @@ struct DosiComposer: View {
         let connected = model.dosiConnected
         let computer = model.dosiComputer
         VStack(alignment: .leading, spacing: 8) {
-            if !model.sharedDrafts.isEmpty {
-                Button {
-                    reviewsShares = true
-                } label: {
-                    Label { Text("Shared drafts", tableName: "Share") } icon: { Image(icon: .folder) }
-                }
-                .buttonStyle(.kodosi(.secondary, size: .small))
-                .accessibilityIdentifier("dosi.shares")
-                .sheet(isPresented: $reviewsShares) { DosiSharedDrafts(computer: model.dosiComputer) }
-            }
             DosiQueue(dosi)
             ZStack(alignment: .leading) {
                 if !connected {
@@ -200,5 +189,14 @@ private struct DosiComputerMenu: View {
 
     private func name(_ computer: DosiComputer, away: Bool) -> Text {
         away ? Text("\(computer.name) is offline") : Text(verbatim: computer.name)
+    }
+}
+
+private struct DosiFileConnectionNote: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Label { Text("Open Kodosi on the selected computer to send files.", tableName: "Share") } icon: { Image(icon: .offline) }
+            .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
     }
 }

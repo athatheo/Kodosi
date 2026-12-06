@@ -189,8 +189,22 @@ public final class SessionChat {
         _ words: String,
         promptFor: (agent: String, incarnation: String)? = nil,
     ) async -> Bool {
+        do {
+            try await sendDirect(words, pictures: [], files: [], promptFor: promptFor)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    public func sendDirect(
+        _ words: String,
+        pictures: [Data] = [],
+        files: [URL] = [],
+        promptFor: (agent: String, incarnation: String)? = nil,
+    ) async throws {
         let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return false }
+        guard !text.isEmpty || !pictures.isEmpty || !files.isEmpty else { throw RuntimeError.unavailable }
         watchers += 1
         defer {
             watchers = max(0, watchers - 1)
@@ -203,7 +217,7 @@ public final class SessionChat {
         if link == nil {
             await connect()
         }
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + .seconds(8)
         while !Task.isCancelled, link != nil, failure == nil {
             let ready = linked && (promptFor == nil || facts.agent != nil)
             if ready || ContinuousClock.now >= deadline {
@@ -211,16 +225,13 @@ public final class SessionChat {
             }
             try? await Task.sleep(for: .milliseconds(30))
         }
-        guard linked, state != .away, question == nil, let link else { return false }
+        guard linked, state != .away, question == nil, let link else {
+            throw RuntimeError.unavailable
+        }
         if let promptFor, facts.agent != promptFor.agent {
-            return false
+            throw RuntimeError.unavailable
         }
-        do {
-            try await link.sendMessage(UUIDv7.generate(), text, pictures: [], files: [], promptFor: promptFor)
-            return true
-        } catch {
-            return false
-        }
+        try await link.sendMessage(UUIDv7.generate(), text, pictures: pictures, files: files, promptFor: promptFor)
     }
 
     /// Adds the words at the end of the draft, whose field then takes the focus for the rest of the

@@ -1,4 +1,4 @@
-package com.kodosi.mobile.dosi
+package com.kodosi.mobile.share
 
 import android.content.Context
 import android.content.Intent
@@ -7,22 +7,50 @@ import com.kodosi.mobile.SentFiles
 import com.kodosi.mobile.chat.ChatAttachments
 import kotlinx.coroutines.CompletableDeferred
 
-internal class DosiShare(val account: String, val text: String, val streams: List<Uri>) {
+sealed interface ShareDestination {
+    data class Dosi(val device: String?) : ShareDestination
+
+    data class Session(val id: String) : ShareDestination
+}
+
+internal class IncomingShare(
+    val account: String,
+    val text: String,
+    val streams: List<Uri>,
+    val shortcutId: String? = null
+) {
     val released = CompletableDeferred<Unit>()
 
     class TextTooLong : IllegalArgumentException()
 
-    fun fitsAfter(draft: CharSequence): Boolean {
-        if (text.isEmpty()) return true
-        if (draft.length > MAX_TEXT_BYTES) return false
-        val before = if (draft.isEmpty()) 0 else draft.toString().encodeToByteArray().size + 1
-        return before + text.encodeToByteArray().size <= MAX_TEXT_BYTES
+    val directDestination: ShareDestination?
+        get() = when {
+            shortcutId == ShareShortcuts.DOSI -> ShareDestination.Dosi(null)
+
+            shortcutId?.startsWith(ShareShortcuts.SESSION_PREFIX) == true ->
+                shortcutId.removePrefix(ShareShortcuts.SESSION_PREFIX)
+                    .takeIf { it.isNotEmpty() }
+                    ?.let(ShareDestination::Session)
+
+            else -> null
+        }
+
+    fun combine(note: CharSequence): String {
+        val trimmed = note.toString().trim()
+        if (trimmed.isEmpty()) return text
+        if (text.isEmpty()) {
+            if (trimmed.encodeToByteArray().size > MAX_TEXT_BYTES) throw TextTooLong()
+            return trimmed
+        }
+        val combined = "$text\n$trimmed"
+        if (combined.encodeToByteArray().size > MAX_TEXT_BYTES) throw TextTooLong()
+        return combined
     }
 
     companion object {
         private const val MAX_TEXT_BYTES = 24 * 1024
 
-        fun read(context: Context, intent: Intent, account: String, grantedByCaller: (Uri) -> Boolean): DosiShare {
+        fun read(context: Context, intent: Intent, account: String, grantedByCaller: (Uri) -> Boolean): IncomingShare {
             val mostFiles = ChatAttachments.MOST
             val streams = linkedSetOf<Uri>()
             val words = linkedSetOf<String>()
@@ -83,7 +111,8 @@ internal class DosiShare(val account: String, val text: String, val streams: Lis
             intent.data?.let(::addLinkOrStream)
             if (words.isEmpty()) addText(intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT))
             require(words.isNotEmpty() || streams.isNotEmpty())
-            return DosiShare(account, words.joinToString("\n"), streams.toList())
+            val shortcut = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID)
+            return IncomingShare(account, words.joinToString("\n"), streams.toList(), shortcut)
         }
     }
 }

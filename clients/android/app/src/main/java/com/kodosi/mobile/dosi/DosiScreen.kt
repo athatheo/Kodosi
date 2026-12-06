@@ -44,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -62,7 +61,6 @@ import com.kodosi.mobile.R
 import com.kodosi.mobile.canvas.CanvasNotice
 import com.kodosi.mobile.chat.ChatFile
 import com.kodosi.mobile.chat.ChatProse
-import com.kodosi.mobile.chat.DraftThumbnailSide
 import com.kodosi.mobile.chat.FileTiles
 import com.kodosi.mobile.chat.PersonWords
 import com.kodosi.mobile.chat.TalkNote
@@ -163,21 +161,6 @@ fun DosiScreen(
     }
     val talk = model.dosiTalk
     val talking = talk.phase != DosiTalk.Phase.OFF
-    val incoming = model.sharedDraft?.takeIf { it.account == account.userId }
-    val side = with(LocalDensity.current) { DraftThumbnailSide.roundToPx() }
-    if (incoming != null && visible && !talking && !draft.sending) {
-        if (draft.occupied) {
-            ConfirmDialog(
-                stringResource(R.string.dosi_share_merge_title),
-                stringResource(R.string.dosi_share_merge_message),
-                stringResource(R.string.dosi_share_add),
-                { model.dismissShare(incoming) },
-                { model.takeShare(incoming, side, addToDraft = true) }
-            )
-        } else {
-            LaunchedEffect(incoming) { model.takeShare(incoming, side, addToDraft = false) }
-        }
-    }
     LaunchedEffect(talking) {
         if (!talking) dismissedNotificationNote = false
     }

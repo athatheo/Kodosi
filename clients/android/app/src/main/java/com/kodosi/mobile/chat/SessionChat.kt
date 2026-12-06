@@ -167,29 +167,39 @@ class SessionChat internal constructor(
     }
 
     /** Sends a standalone prompt without touching composer drafts, attachments, or pending questions. */
-    suspend fun sendStandalone(text: String, promptFor: Pair<String, String>): Boolean {
+    suspend fun sendStandalone(text: String, promptFor: Pair<String, String>): Boolean = try {
+        sendDirect(text, promptFor = promptFor)
+        true
+    } catch (_: RuntimeFailure) {
+        false
+    }
+
+    suspend fun sendDirect(
+        text: String,
+        pictures: List<File> = emptyList(),
+        files: List<File> = emptyList(),
+        promptFor: Pair<String, String>? = null
+    ) {
         val words = text.trim()
-        if (words.isEmpty()) return false
+        if (words.isEmpty() && pictures.isEmpty() && files.isEmpty()) throw RuntimeFailure("")
         watchers += 1
-        return try {
+        try {
             if (link == null) {
                 connect()
             }
-            withTimeoutOrNull(5_000L) {
-                view.first { (it.linked && it.facts.agent != null) || it.failure != null || link == null }
+            withTimeoutOrNull(8_000L) {
+                view.first {
+                    (it.linked && (promptFor == null || it.facts.agent != null)) || it.failure != null || link == null
+                }
             }
             val current = view.value
             val pipe = link?.pipe
             if (!current.canWrite || current.question != null || pipe == null ||
-                current.facts.agent != promptFor.first
+                (promptFor != null && current.facts.agent != promptFor.first)
             ) {
-                false
-            } else {
-                store.sendMessage(pipe, UuidV7.generate(), words, emptyList(), emptyList(), promptFor)
-                true
+                throw RuntimeFailure(current.failure.orEmpty())
             }
-        } catch (_: RuntimeFailure) {
-            false
+            store.sendMessage(pipe, UuidV7.generate(), words, pictures, files, promptFor)
         } finally {
             watchers = (watchers - 1).coerceAtLeast(0)
             if (watchers == 0) {
