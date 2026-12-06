@@ -597,16 +597,14 @@ export class Book {
         for (const leaf of [...this.leaves.keys()]) {
           if (!this.drafts.has(leaf) && !loaded.has(leaf)) this.leaves.delete(leaf);
         }
-        // The answer has this week only, so the other weeks are requested again when they are shown.
-        for (const monday of [...this.weeks.keys()]) {
-          if (monday !== this.thisWeek) this.weeks.delete(monday);
-        }
-        this.weeks.set(this.thisWeek, true);
+        this.weeks.clear();
+        if (message.week === this.thisWeek) this.weeks.set(this.thisWeek, true);
         this.ready = true;
         this.full = message.full;
         this.oversized = message.oversized;
         this.held = message.unsent ? message.reach : undefined;
         this.keep(message.leaves, true);
+        if (message.week !== this.thisWeek) this.week(this.thisWeek);
         this.hooks.listed();
         break;
       }

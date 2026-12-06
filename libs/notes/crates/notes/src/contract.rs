@@ -123,6 +123,9 @@ pub enum ToView {
         categories: Vec<String>,
         days: Vec<DayEntry>,
         leaves: Vec<LeafState>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        week: Option<String>,
         full: bool,
         reach: Reach,
         unsent: bool,

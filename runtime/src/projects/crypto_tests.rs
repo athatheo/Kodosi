@@ -140,7 +140,10 @@ fn late_members_read_the_full_history_and_departed_members_cannot_open_future_co
     .unwrap();
     let bob_key = unwrap(&joined, &bob_identity.user_id, &bob).unwrap();
     assert_eq!(
-        message.decrypt(&bob_key).unwrap().as_slice(),
+        message
+            .decrypt(&bob_key, crate::protocol::PROJECT_ITEM_BYTES)
+            .unwrap()
+            .as_slice(),
         b"A message posted before Bob joined"
     );
     let second_key = secret().unwrap();
@@ -181,13 +184,24 @@ fn late_members_read_the_full_history_and_departed_members_cannot_open_future_co
     message
         .encrypt(&second_key, b"New project content")
         .unwrap();
-    assert!(message.decrypt(&bob_key).is_err());
+    assert!(
+        message
+            .decrypt(&bob_key, crate::protocol::PROJECT_ITEM_BYTES)
+            .is_err()
+    );
     assert_eq!(
-        message.decrypt(&second_key).unwrap().as_slice(),
+        message
+            .decrypt(&second_key, crate::protocol::PROJECT_ITEM_BYTES)
+            .unwrap()
+            .as_slice(),
         b"New project content"
     );
     message.project_id = Uuid::now_v7();
-    assert!(message.decrypt(&second_key).is_err());
+    assert!(
+        message
+            .decrypt(&second_key, crate::protocol::PROJECT_ITEM_BYTES)
+            .is_err()
+    );
 }
 
 #[test]

@@ -1427,7 +1427,7 @@ impl BackendClient {
             .keys
             .get(&content.epoch)
             .ok_or_else(|| Error::Text(text!("Project history keys are still arriving.")))?;
-        Ok(serde_json::from_slice(&content.decrypt(key)?)?)
+        Ok(serde_json::from_slice(&content.decrypt(key, bytes.len())?)?)
     }
 
     async fn read_page(

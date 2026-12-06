@@ -205,7 +205,7 @@ public sealed partial class ProjectService
         var device = signer is not null && signer.UserId == userId && signer.Id == request.DeviceId
             ? signer
             : await devices.RequireDeviceAsync(userId, request.DeviceId, ct);
-        var largeNote = request.Body?.Length >= 4 * ((MaximumItemBytes + 2) / 3)
+        var largeNote = request.Body?.Length >= System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(MaximumItemBytes)
             && await db.Projects.AnyAsync(p => p.Id == id && p.Notes && p.OwnerUserId == userId, ct);
         var limit = largeNote ? MaximumNoteBytes : MaximumItemBytes;
         var body = Limits.Base64(request.Body, "Project content", limit, largeNote ? "note-unit" : null);
@@ -220,8 +220,8 @@ public sealed partial class ProjectService
             || content.Id != itemId || content.AuthorId != userId
             || content.DeviceId != device.Id || request.ExpectedVersion < 0 || version != request.ExpectedVersion + 1)
             throw ApiException.Invalid("Invalid project content identity.");
-        if (Limits.Base64(content.Nonce, "Content nonce", 12).Length != 12
-            || Limits.Base64(content.Ciphertext, "Encrypted content", limit).Length < 16)
+        if (Limits.Base64Length(content.Nonce, "Content nonce", 12) != 12
+            || Limits.Base64Length(content.Ciphertext, "Encrypted content", limit) < 16)
             throw ApiException.Invalid("Invalid encrypted project content.");
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var project = await RequireMemberForUpdateAsync(id, userId, ct);

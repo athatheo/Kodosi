@@ -6,7 +6,7 @@ use std::{
 };
 
 use crate::{
-    body::{Body, FileMeta, OPEN, task},
+    body::{Body, FileMeta, OPEN, subsequence, task},
     book::{self, PAGES, PageEntry, Unit},
     contract::{
         DayEntry, LeafState, MOST_FILE_BYTES, MOST_NAME_CHARS, MOST_PAGES, Reach, ToNotes, ToView,
@@ -41,10 +41,10 @@ pub struct Push {
     pub bytes: Vec<u8>,
 }
 
-#[derive(Debug)]
-struct Refused {
-    sent: Unit,
-    oversized: bool,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Refusal {
+    Invalid,
+    TooLarge,
 }
 
 #[derive(Debug, Default)]
@@ -64,7 +64,7 @@ pub struct Notes {
     views: BTreeSet<String>,
     sending: Option<(String, Unit)>,
     pushed_last: String,
-    refused: BTreeMap<String, Refused>,
+    refused: BTreeMap<String, Refusal>,
     full: bool,
     reach: Reach,
     told: Option<(Reach, bool, Option<String>)>,
@@ -92,8 +92,7 @@ impl Notes {
         })
     }
 
-    /// Removes from `from` only what it merged, so that it can run again after a stop. A unit
-    /// that the merge makes too large stays whole, and the person shortens it.
+    /// Keep the merged copy on disk before removing the original, even when it exceeds an edit limit.
     pub fn take_in(folder: &Path, from: &Path) -> io::Result<()> {
         let (store, mut units) = Store::open(folder)?;
         let (theirs, taken) = Store::open(from)?;
@@ -132,48 +131,44 @@ impl Notes {
         let mut out = Vec::new();
         match message {
             ToNotes::Open { view, today } => {
-                if !date::is_day(&today) {
+                let Some(monday) = date::monday(&today) else {
                     return Ok(Answer::default());
-                }
+                };
                 self.views.insert(view.clone());
                 self.carry(&today, &mut out)?;
                 let pages = self.pages();
                 let categories = self.categories();
-                let mut days = self.days();
                 let (reach, unsent, oversized) = self.sync_state();
                 self.told = Some((reach, unsent, oversized.clone()));
-                // Measure real serialized JSON size so the opening Book frame stays strictly within MOST_BOOK_LEAF_BYTES.
-                let base_size = |days: &[DayEntry]| -> usize {
-                    serde_json::to_vec(&ToView::Book {
-                        to: view.clone(),
-                        rev: self.rev(PAGES),
-                        pages: pages.clone(),
-                        categories: categories.clone(),
-                        days: days.to_vec(),
-                        leaves: Vec::new(),
-                        full: self.full,
-                        reach,
-                        unsent,
-                        oversized: oversized.clone(),
-                    })
-                    .map_or(usize::MAX, |bytes| bytes.len())
-                };
-                let max_index = MOST_BOOK_LEAF_BYTES / 2;
-                while !days.is_empty() && base_size(&days) > max_index {
-                    days.pop();
-                }
-                let mut used = base_size(&days);
+                let mut used = serde_json::to_vec(&ToView::Book {
+                    to: view.clone(),
+                    rev: self.rev(PAGES),
+                    pages: pages.clone(),
+                    categories: categories.clone(),
+                    days: Vec::new(),
+                    leaves: Vec::new(),
+                    week: Some(monday.clone()),
+                    full: self.full,
+                    reach,
+                    unsent,
+                    oversized: oversized.clone(),
+                })?
+                .len();
+                let days = self
+                    .days()
+                    .into_iter()
+                    .take_while(|day| fits_opening(&mut used, day, MOST_BOOK_LEAF_BYTES / 2))
+                    .collect();
                 let mut leaves = Vec::new();
-                for state in self.week(&today) {
-                    let cost =
-                        serde_json::to_vec(&state).map_or(usize::MAX, |bytes| bytes.len()) + 1;
-                    if used.saturating_add(cost) > MOST_BOOK_LEAF_BYTES {
+                let mut week = Some(monday.clone());
+                for state in self.week(&monday) {
+                    if !fits_opening(&mut used, &state, MOST_BOOK_LEAF_BYTES) {
+                        week = None;
                         break;
                     }
-                    used += cost;
                     leaves.push(state);
                 }
-                let mut ordered_pages = pages.clone();
+                let mut ordered_pages: Vec<_> = pages.iter().collect();
                 ordered_pages.sort_by(|a, b| {
                     b.pinned
                         .cmp(&a.pinned)
@@ -181,13 +176,9 @@ impl Notes {
                 });
                 for page in ordered_pages {
                     let state = self.state(&format!("page:{}", page.id));
-                    let cost =
-                        serde_json::to_vec(&state).map_or(usize::MAX, |bytes| bytes.len()) + 1;
-                    if used.saturating_add(cost) > MOST_BOOK_LEAF_BYTES {
-                        continue;
+                    if fits_opening(&mut used, &state, MOST_BOOK_LEAF_BYTES) {
+                        leaves.push(state);
                     }
-                    used += cost;
-                    leaves.push(state);
                 }
                 out.insert(
                     0,
@@ -198,6 +189,7 @@ impl Notes {
                         categories,
                         days,
                         leaves,
+                        week,
                         full: self.full,
                         reach,
                         unsent,
@@ -290,14 +282,10 @@ impl Notes {
 
     fn sync_state(&self) -> (Reach, bool, Option<String>) {
         let unsent = self.units.values().any(|replica| replica.dirty);
-        let oversized = self.refused.iter().find_map(|(name, refused)| {
-            (refused.oversized
-                && self
-                    .units
-                    .get(name)
-                    .is_some_and(|replica| replica.dirty && replica.local == refused.sent))
-            .then(|| name.clone())
-        });
+        let oversized = self
+            .refused
+            .iter()
+            .find_map(|(name, why)| (*why == Refusal::TooLarge).then(|| name.clone()));
         (self.reach, unsent, oversized)
     }
 
@@ -325,26 +313,14 @@ impl Notes {
                 .units
                 .range::<str, _>(after)
                 .chain(self.units.iter())
-                .find(|(name, replica)| {
-                    replica.dirty
-                        && self
-                            .refused
-                            .get(*name)
-                            .is_none_or(|refused| refused.sent != replica.local)
-                })
+                .find(|(name, replica)| replica.dirty && !self.refused.contains_key(*name))
             else {
                 return Ok(None);
             };
             if let Some(bytes) = replica.local.for_sync()? {
                 break (name.clone(), bytes);
             }
-            self.refused.insert(
-                name.clone(),
-                Refused {
-                    sent: replica.local.clone(),
-                    oversized: true,
-                },
-            );
+            self.refused.insert(name.clone(), Refusal::TooLarge);
             self.pushed_last.clone_from(name);
         };
         let Some(replica) = self.units.get_mut(&name) else {
@@ -391,15 +367,15 @@ impl Notes {
             self.sending = None;
             Ok(())
         } else {
-            self.refuse(false)
+            self.refuse(Refusal::Invalid)
         }
     }
 
     pub fn too_large(&mut self) -> io::Result<()> {
-        self.refuse(true)
+        self.refuse(Refusal::TooLarge)
     }
 
-    fn refuse(&mut self, oversized: bool) -> io::Result<()> {
+    fn refuse(&mut self, why: Refusal) -> io::Result<()> {
         let Some((name, sent)) = self.sending.take() else {
             return Ok(());
         };
@@ -412,7 +388,9 @@ impl Notes {
             self.store.keep(&name, &next)?;
             *replica = next;
         }
-        self.refused.insert(name, Refused { sent, oversized });
+        if replica.local == sent {
+            self.refused.insert(name, why);
+        }
         Ok(())
     }
 
@@ -525,10 +503,7 @@ impl Notes {
         }
     }
 
-    fn week(&self, day: &str) -> Vec<LeafState> {
-        let Some(monday) = date::monday(day) else {
-            return Vec::new();
-        };
+    fn week(&self, monday: &str) -> Vec<LeafState> {
         match self
             .units
             .get(&format!("week:{monday}"))
@@ -550,7 +525,7 @@ impl Notes {
             return Ok(false);
         };
         let was = self.body(leaf);
-        let mut next = self
+        let next = self
             .units
             .get(&name)
             .cloned()
@@ -569,20 +544,34 @@ impl Notes {
         if local == next.local {
             return Ok(true);
         }
-        let size = local.encode().len();
-        if size > MOST_UNIT_BYTES && size > next.local.encode().len() {
+        if !self.fits_edit(&name, &local, || body.only_removes_from(&was)) {
             return Ok(false);
         }
+        self.write_local(name, next, local)?;
+        self.turn(leaf, was, body);
+        Ok(true)
+    }
+
+    fn fits_edit(&self, name: &str, local: &Unit, only_removes: impl FnOnce() -> bool) -> bool {
+        let size = local.encode().len();
+        size <= MOST_UNIT_BYTES
+            || self.units.get(name).is_some_and(|r| {
+                let previous = r.local.encode().len();
+                size <= previous || (previous > MOST_UNIT_BYTES && only_removes())
+            })
+    }
+
+    fn write_local(&mut self, name: String, mut next: Replica, local: Unit) -> io::Result<()> {
         if !next.dirty {
             next.base = (next.version > 0).then(|| next.local.clone());
         }
         next.local = local;
         next.dirty = true;
         self.store.keep(&name, &next)?;
+        self.refused.remove(&name);
         self.units.insert(name, next);
         self.wrote = true;
-        self.turn(leaf, was, body);
-        Ok(true)
+        Ok(())
     }
 
     fn turn(&mut self, leaf: &str, before: Body, after: Body) -> u32 {
@@ -745,30 +734,25 @@ impl Notes {
                 continue;
             }
             let unit_name = format!("file:{id}");
-            let Some(mut next) = self.units.get(&unit_name).cloned() else {
+            let Some(next) = self.units.get(&unit_name).cloned() else {
                 continue;
             };
             if next.version == 0 && next.unanswered.is_empty() {
-                drop(self.store.forget(&unit_name));
+                self.store.forget(&unit_name)?;
                 self.units.remove(&unit_name);
+                self.refused.remove(&unit_name);
                 continue;
             }
             if next.local.is_blank() {
                 continue;
             }
-            if !next.dirty {
-                next.base = (next.version > 0).then(|| next.local.clone());
-            }
-            next.local = Unit::File {
+            let empty = Unit::File {
                 name: String::new(),
                 mime: String::new(),
                 size: 0,
                 data: String::new(),
             };
-            next.dirty = true;
-            self.store.keep(&unit_name, &next)?;
-            self.units.insert(unit_name, next);
-            self.wrote = true;
+            self.write_local(unit_name, next, empty)?;
         }
         Ok(())
     }
@@ -821,19 +805,14 @@ impl Notes {
             });
             return Ok(());
         }
-        let mut next = self
+        let next = self
             .units
             .get(&unit_name)
             .cloned()
             .unwrap_or_else(|| Replica::new(blank));
-        if !next.dirty {
-            next.base = (next.version > 0).then(|| next.local.clone());
+        if next.local != local {
+            self.write_local(unit_name, next, local)?;
         }
-        next.local = local;
-        next.dirty = true;
-        self.store.keep(&unit_name, &next)?;
-        self.units.insert(unit_name, next);
-        self.wrote = true;
         out.push(ToView::FileSaved {
             to: view,
             id: id.to_owned(),
@@ -1013,16 +992,9 @@ impl Notes {
             pages: merged.clone(),
             categories: merged_cats.clone(),
         };
-        let size = candidate.encode().len();
-        if size > MOST_UNIT_BYTES
-            && size
-                > (Unit::Pages {
-                    pages: now.clone(),
-                    categories: now_cats.clone(),
-                })
-                .encode()
-                .len()
-        {
+        if !self.fits_edit(PAGES, &candidate, || {
+            subsequence(&now, &merged) && subsequence(&now_cats, &merged_cats)
+        }) {
             merged.clone_from(&now);
             merged_cats.clone_from(&now_cats);
         }
@@ -1039,23 +1011,17 @@ impl Notes {
         let before = self.pages();
         let before_cats = self.categories();
         if pages != before || categories != before_cats {
-            let mut next = self.units.get(PAGES).cloned().unwrap_or_else(|| {
+            let next = self.units.get(PAGES).cloned().unwrap_or_else(|| {
                 Replica::new(Unit::Pages {
                     pages: Vec::new(),
                     categories: Vec::new(),
                 })
             });
-            if !next.dirty {
-                next.base = (next.version > 0).then(|| next.local.clone());
-            }
-            next.local = Unit::Pages {
+            let local = Unit::Pages {
                 pages: pages.clone(),
                 categories: categories.clone(),
             };
-            next.dirty = true;
-            self.store.keep(PAGES, &next)?;
-            self.units.insert(PAGES.to_owned(), next);
-            self.wrote = true;
+            self.write_local(PAGES.to_owned(), next, local)?;
         }
         let rev = self.turn_list(before, before_cats, pages.clone(), categories.clone());
         out.push(ToView::Pages {
@@ -1269,6 +1235,18 @@ fn summarize_day(day: &str, body: &Body) -> DayEntry {
         has_ink: !body.ink.is_empty(),
         has_files: !body.files.is_empty(),
     }
+}
+
+fn fits_opening(used: &mut usize, item: &impl serde::Serialize, limit: usize) -> bool {
+    let Ok(bytes) = serde_json::to_vec(item) else {
+        return false;
+    };
+    let next = used.saturating_add(bytes.len() + 1);
+    if next > limit {
+        return false;
+    }
+    *used = next;
+    true
 }
 
 #[cfg(test)]
@@ -1612,6 +1590,28 @@ mod tests {
         let answer = edit(&mut phone, "p", day, at, &longer);
         assert!(matches!(&answer[0], ToView::Full { .. }));
         assert_eq!(text(&phone, day), shorter);
+    }
+
+    #[test]
+    fn deleting_one_letter_from_an_oversized_page_can_make_its_compressed_copy_larger() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        let mut words = lines(0x9E37_79B9, 1120).replace('\n', "");
+        let page = Unit::Page {
+            body: Body {
+                text: words.clone(),
+                ..Body::default()
+            },
+        };
+        notes.fetched("page:ideas", 1, &page.encode()).unwrap();
+        open(&mut notes, "v", "2026-11-28");
+        words.remove(10);
+        let rev = notes.rev("page:ideas");
+        assert!(matches!(
+            edit(&mut notes, "v", "page:ideas", rev, &words)[0],
+            ToView::Saved { .. }
+        ));
+        assert_eq!(text(&notes, "page:ideas"), words);
     }
 
     #[test]
@@ -2004,6 +2004,39 @@ mod tests {
             .frames,
         );
         assert!(matches!(&refused[0], ToView::FileSaved { id, ok: false, .. } if id == "big1"));
+    }
+
+    #[test]
+    fn a_partial_opening_does_not_lose_the_rest_of_the_week() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        let text = "a".repeat(220 * 1024);
+        for day in 23..=28 {
+            let leaf = format!("day:2026-11-{day}");
+            assert!(
+                notes
+                    .put(
+                        &leaf,
+                        Body {
+                            text: text.clone(),
+                            ..Body::default()
+                        }
+                    )
+                    .unwrap()
+            );
+        }
+        let opened = open(&mut notes, "v", "2026-11-28");
+        let ToView::Book { week, leaves, .. } = &opened[0] else {
+            panic!("no book")
+        };
+        assert!(week.is_none() && leaves.len() < 6);
+        let answer = notes
+            .frame(r#"{"type":"week","view":"v","monday":"2026-11-23"}"#)
+            .unwrap();
+        assert!(
+            matches!(said(&answer.frames).as_slice(), [ToView::Week { leaves, .. }]
+            if leaves.len() == 6 && leaves.last().unwrap().body.text == text)
+        );
     }
 
     #[test]

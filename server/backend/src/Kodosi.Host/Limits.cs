@@ -43,13 +43,19 @@ internal static class Limits
 
     public static byte[] Base64(string? text, string field, int max, string? quota = null)
     {
+        Base64Length(text, field, max, quota);
+        return Convert.FromBase64String(text!);
+    }
+
+    public static int Base64Length(string? text, string field, int max, string? quota = null)
+    {
         ApiException TooLarge(string message) => quota is null ? ApiException.Invalid(message) : ApiException.OverLimit(quota, max, message);
         if (string.IsNullOrEmpty(text))
             throw ApiException.Invalid($"{field} has an invalid length.");
-        if (text.Length > ((max + 2) / 3) * 4)
+        if (text.Length > System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(max))
             throw TooLarge($"{field} has an invalid length.");
         if (!System.Buffers.Text.Base64.IsValid(text, out var length))
             throw ApiException.Invalid($"{field} must be base64.");
-        return length <= max ? Convert.FromBase64String(text) : throw TooLarge($"{field} is too large.");
+        return length <= max ? length : throw TooLarge($"{field} is too large.");
     }
 }
