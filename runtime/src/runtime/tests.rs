@@ -4776,7 +4776,16 @@ async fn only_the_app_lets_dosi_listen_to_a_call_that_ends_at_the_latest_with_th
     );
     let started = answer(&mut runtime, start(), Origin::App);
     let call = started["listen"]["call"].as_str().unwrap().to_owned();
-    let file = started["listen"]["file"].as_str().unwrap().to_owned();
+    let calls = runtime.dosi.folder().unwrap().join("calls");
+    let transcripts = || {
+        std::fs::read_dir(&calls)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect::<Vec<_>>()
+    };
+    let [file]: [PathBuf; 1] = transcripts()
+        .try_into()
+        .expect("the call writes one transcript");
     let heard = answer(
         &mut runtime,
         Command::DosiListenHeard {
@@ -4804,18 +4813,20 @@ async fn only_the_app_lets_dosi_listen_to_a_call_that_ends_at_the_latest_with_th
     );
     assert_eq!(stopped["type"], "dosi.result");
     assert!(
-        std::fs::read_to_string(file)
+        std::fs::read_to_string(&file)
             .unwrap()
             .contains("Speaker 1:** We ship on Friday.")
     );
 
-    let started = answer(&mut runtime, start(), Origin::App);
-    let file = Path::new(started["listen"]["file"].as_str().unwrap()).to_owned();
-    assert!(file.exists());
+    answer(&mut runtime, start(), Origin::App);
+    let silent = transcripts()
+        .into_iter()
+        .find(|path| *path != file)
+        .expect("the second call writes its own transcript");
     app.cancel();
     runtime.consumer_left();
     assert!(runtime.dosi.snapshot()["dosi"]["listen"].is_null());
-    assert!(!file.exists());
+    assert!(!silent.exists());
 }
 
 #[cfg(feature = "host")]

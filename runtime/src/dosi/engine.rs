@@ -1507,7 +1507,7 @@ impl Engine {
         room: bool,
         app: CancellationToken,
         out: &mut Output,
-    ) -> Result<DosiListen> {
+    ) -> Result<(DosiListen, PathBuf)> {
         if !self.saved.on {
             return Err(Error::Refused(text!(
                 "Dosi is off on this computer. Turn it on in Settings."
@@ -1532,10 +1532,10 @@ impl Engine {
             app,
         )
         .map_err(Error::Io)?;
-        let state = listening.state();
+        let started = (listening.state(), listening.path().to_owned());
         self.listening = Some(listening);
         out.snapshot = true;
-        Ok(state)
+        Ok(started)
     }
 
     pub(crate) fn hear_call(

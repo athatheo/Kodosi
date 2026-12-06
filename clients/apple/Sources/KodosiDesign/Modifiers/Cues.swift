@@ -1,30 +1,6 @@
 import QuartzCore
 import SwiftUI
 
-private struct Glint<Value: Equatable>: ViewModifier {
-    @Environment(\.theme) private var theme
-    let trigger: Value
-    let delay: Double
-    let radius: CGFloat
-
-    func body(content: Content) -> some View {
-        content.overlay {
-            if !theme.motion.reduced {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(theme.colors.glowAmber)
-                    .keyframeAnimator(initialValue: 0.0, trigger: trigger) { view, value in
-                        view.opacity(value)
-                    } keyframes: { _ in
-                        LinearKeyframe(0, duration: delay)
-                        LinearKeyframe(0.4, duration: 0.14, timingCurve: AppTheme.Motion.outUnit)
-                        LinearKeyframe(0, duration: 0.5, timingCurve: AppTheme.Motion.outUnit)
-                    }
-                    .allowsHitTesting(false)
-            }
-        }
-    }
-}
-
 private struct RingFrame {
     var scale: CGFloat = 1
     var opacity: Double = 0
@@ -142,14 +118,6 @@ struct Spin: Hashable {
 }
 
 public extension View {
-    func glint(trigger: some Equatable, delay: Double = 0, radius: CGFloat = Radius.sm) -> some View {
-        modifier(Glint(trigger: trigger, delay: delay, radius: radius))
-    }
-
-    func ring(trigger: some Equatable, color: Color? = nil, radius: CGFloat = Radius.sm) -> some View {
-        ring(trigger: trigger, color: color, outline: RoundedRectangle(cornerRadius: radius, style: .continuous))
-    }
-
     func ring(trigger: some Equatable, color: Color? = nil, outline: some InsettableShape) -> some View {
         modifier(Ring(trigger: trigger, color: color, outline: outline))
     }

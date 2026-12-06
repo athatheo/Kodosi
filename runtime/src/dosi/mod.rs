@@ -435,14 +435,11 @@ pub struct DosiFound {
     pub text: String,
 }
 
-/// A call that Dosi listens to on this computer. Its transcript grows in `file`.
+/// A call that Dosi listens to on this computer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DosiListen {
     pub call: String,
-    pub since: i64,
-    pub source: String,
-    pub file: String,
 }
 
 /// The sound that words came from: the person's microphone, or the call.

@@ -21076,23 +21076,10 @@
                     "properties": {
                       "call": {
                         "type": "string"
-                      },
-                      "file": {
-                        "type": "string"
-                      },
-                      "since": {
-                        "format": "i64",
-                        "type": "integer"
-                      },
-                      "source": {
-                        "type": "string"
                       }
                     },
                     "required": [
-                      "call",
-                      "since",
-                      "source",
-                      "file"
+                      "call"
                     ],
                     "type": "object"
                   },
@@ -23083,23 +23070,10 @@
                 "properties": {
                   "call": {
                     "type": "string"
-                  },
-                  "file": {
-                    "type": "string"
-                  },
-                  "since": {
-                    "format": "i64",
-                    "type": "integer"
-                  },
-                  "source": {
-                    "type": "string"
                   }
                 },
                 "required": [
-                  "call",
-                  "since",
-                  "source",
-                  "file"
+                  "call"
                 ],
                 "type": "object"
               },

@@ -22,12 +22,9 @@ public struct DosiSnapshot: Decodable, Equatable, Sendable {
     public var listen: DosiListen?
 }
 
-/// A call that Dosi listens to on this computer. Its transcript grows in `file`.
+/// A call that Dosi listens to on this computer.
 public struct DosiListen: Decodable, Equatable, Sendable {
     public let call: String
-    public let since: Int64
-    public let source: String
-    public let file: String
 }
 
 /// A word of a call, with its times in milliseconds from the start of the call.
