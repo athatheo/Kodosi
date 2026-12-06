@@ -768,11 +768,112 @@ fn a_restored_antigravity_loads_its_conversation_with_its_history() {
     assert_eq!(play.answers(), ["a.txt now says two."]);
 }
 
+#[test]
+fn an_antigravity_restore_never_substitutes_a_new_conversation() {
+    let (replay, _) = split_at(antigravity!("load"), "\"tag\":\"session:load\"");
+    let mut rejected = Play::antigravity(&replay, &[]);
+    let history = rejected
+        .people()
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    rejected.more(
+        r#"{"k":"reply","tag":"session:load","t":2,"e":{"message":"The requested conversation could not be loaded."}}"#,
+        &[],
+    );
+    rejected.more(
+        r#"{"k":"note","m":"session/update","p":{"sessionId":"unrelated","update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"late update"}}}}"#,
+        &[],
+    );
+
+    let mut hello: Value = serde_json::from_str(replay.lines().next().unwrap()).unwrap();
+    hello["started"]["agentCapabilities"]["loadSession"] = json!(false);
+    let unsupported = Play::antigravity(&hello.to_string(), &[]);
+    for play in [&rejected, &unsupported] {
+        assert!(
+            calls(play, "session/new").is_empty(),
+            "a restore is not a new conversation"
+        );
+        assert!(play.view.items.iter().any(|item| matches!(
+            &item.body, ChatBody::Note { note: ChatNote::Failed { error, .. } } if !error.is_empty()
+        )), "the failure is visible");
+        assert!(
+            !play.agent.is_linked(),
+            "no prompts go to an unloaded conversation"
+        );
+    }
+    assert!(!history.is_empty());
+    assert_eq!(
+        rejected.people(),
+        history,
+        "keep history that the provider already replayed"
+    );
+}
+
 const PICTURE: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\0\0\0\x0bIDATx\x9cc`\0\x02\0\0\x05\0\x01z^\xab?\0\0\0\0IEND\xaeB`\x82";
 
 async fn send(viewer: &crate::canvas::PipeEnds, request: &ChatRequest) {
     let request = serde_json::to_vec(request).expect("a request");
     viewer.sender.send(request).await.expect("the pipe is open");
+}
+
+#[tokio::test]
+async fn a_saved_prompt_only_reaches_the_chosen_agent_as_text() {
+    use crate::agents::Agent;
+    let chat = ChatHandle::spawn("recipient".into(), None, None, None);
+    assert!(
+        report(
+            &chat,
+            "chosen",
+            1,
+            vec![json!({"k":"hello","agent":"copilot"})]
+        )
+        .await
+    );
+    let mut viewer = chat.attach("me".into(), "Me".into()).await.unwrap();
+    frame(&mut viewer).await;
+    let text = "  /plan @another\n  keep this line\t ";
+    for (id, agent, refused) in [
+        ("stale", Agent::Claude, true),
+        ("chosen", Agent::Copilot, false),
+    ] {
+        send(
+            &viewer,
+            &ChatRequest::Send {
+                id: id.into(),
+                text: text.into(),
+                prompt_for: Some(agent),
+                pictures: Vec::new(),
+                files: Vec::new(),
+            },
+        )
+        .await;
+        loop {
+            if let ChatFrame::Sent { id: sent, refusal } = frame(&mut viewer).await {
+                assert_eq!(sent, id);
+                assert_eq!(refusal.is_some(), refused);
+                break;
+            }
+        }
+    }
+    let (reply, next) = tokio::sync::oneshot::channel();
+    chat.jobs()
+        .upgrade()
+        .unwrap()
+        .send(Job::Next {
+            link: "chosen".into(),
+            reply,
+        })
+        .await
+        .ok();
+    assert_eq!(
+        tokio::time::timeout(std::time::Duration::from_secs(5), next)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap(),
+        [json!({"do":"prompt","n":1,"text":text})]
+    );
 }
 
 #[tokio::test]
@@ -796,6 +897,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
             &ChatRequest::Send {
                 id: number.to_string(),
                 text,
+                prompt_for: None,
                 pictures: Vec::new(),
                 files: Vec::new(),
             },
@@ -807,6 +909,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
         &ChatRequest::Send {
             id: "command".to_owned(),
             text: "/compact".to_owned(),
+            prompt_for: None,
             pictures: Vec::new(),
             files: Vec::new(),
         },
@@ -817,6 +920,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
         &ChatRequest::Send {
             id: "late".to_owned(),
             text: "What is on it?".to_owned(),
+            prompt_for: None,
             pictures: vec![base64::engine::general_purpose::STANDARD.encode(PICTURE)],
             files: Vec::new(),
         },
@@ -841,9 +945,61 @@ fn message(id: &str, text: &str) -> ChatRequest {
     ChatRequest::Send {
         id: id.to_owned(),
         text: text.to_owned(),
+        prompt_for: None,
         pictures: Vec::new(),
         files: Vec::new(),
     }
+}
+
+#[test]
+fn claude_keeps_the_starting_prompt_identifiable_until_it_reads_or_returns_it() {
+    let mut play = Play::default();
+    play.take(&json!({"k": "hello", "agent": "claude"}));
+    let first = play
+        .chat
+        .queue("first".to_owned(), Some(sam()), vec![])
+        .unwrap();
+    let second = play.chat.queue("second".to_owned(), None, vec![]).unwrap();
+    let commands = play.agent.commands(&mut play.chat);
+    assert_eq!(commands.len(), 2);
+    assert!(play.chat.queued()[0].starting);
+    assert!(!play.chat.queued()[1].starting);
+    assert!(play.chat.items().is_empty());
+
+    play.take(&json!({"k":"turn"}));
+    assert!(play.chat.queued()[0].starting);
+    play.take(
+        &json!({"k":"row", "door":"prompt", "origin":{"kind":"plugin","asUser":true},
+        "uuid":"one", "content":[{"type":"text","text":"rewritten first"}]}),
+    );
+    assert_eq!(play.chat.items()[0].id, first);
+    assert!(matches!(&play.chat.items()[0].body,
+        ChatBody::Person { text, by, .. } if text == "rewritten first" && *by == Some(sam())));
+    assert_eq!(play.chat.queued()[0].id, second);
+    assert!(!play.chat.queued()[0].starting);
+
+    play.take(&json!({"k":"did", "n":commands[1]["n"], "drop":"the prompt was removed from the queue before it ran"}));
+    assert_eq!(play.chat.queued()[0].given, None);
+    assert_eq!(play.chat.items().len(), 1);
+}
+
+#[test]
+fn retrying_a_returned_start_does_not_pass_a_prompt_that_claude_still_has() {
+    let mut play = Play::default();
+    play.take(&json!({"k":"hello","agent":"claude"}));
+    for words in ["first", "second"] {
+        play.chat.queue(words.to_owned(), None, vec![]);
+    }
+    let given = play.agent.commands(&mut play.chat);
+    play.take(&json!({"k":"did", "n":given[0]["n"], "drop":"the prompt was removed from the queue before it ran"}));
+    assert!(!play.chat.queued()[0].starting);
+    assert_eq!(play.chat.queued()[0].given, None);
+
+    play.agent.retry();
+    let retried = play.agent.commands(&mut play.chat);
+    assert_eq!(retried[0]["text"], "first");
+    assert!(!play.chat.queued().iter().any(|entry| entry.starting));
+    assert!(play.chat.items().is_empty());
 }
 
 async fn answered_and_waiting(
@@ -884,6 +1040,51 @@ async fn chat_with_a_queue() -> (ChatHandle, crate::canvas::PipeEnds) {
         .expect("the chat opens");
     frame(&mut viewer).await;
     (chat, viewer)
+}
+
+#[tokio::test]
+async fn a_viewer_that_falls_behind_reopens_at_the_current_revision() {
+    let (chat, slow) = chat_with_a_queue().await;
+    let last = 2 + slow.receiver.max_capacity() as u64;
+    for batch in 2..=last {
+        assert!(
+            report(
+                &chat,
+                "one",
+                batch,
+                vec![json!({"k":"cwd", "cwd":format!("/work/{batch}")})]
+            )
+            .await
+        );
+    }
+    tokio::time::timeout(std::time::Duration::from_secs(2), slow.sender.closed())
+        .await
+        .expect("missing an update retires the whole pipe");
+    let mut again = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    let ChatFrame::Snapshot(snapshot) = frame(&mut again).await else {
+        panic!("a new pipe starts with a snapshot");
+    };
+    assert_eq!(snapshot.facts.folder, Some(format!("/work/{last}")));
+}
+
+#[tokio::test]
+async fn a_viewer_that_cannot_receive_an_acknowledgement_does_not_send_a_message() {
+    let (chat, mut old) = chat_with_a_queue().await;
+    old.receiver.close();
+    send(&old, &message("unread", "Please wait")).await;
+    tokio::time::timeout(std::time::Duration::from_secs(2), old.sender.closed())
+        .await
+        .expect("the old request pipe is retired too");
+    let mut again = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    let ChatFrame::Snapshot(snapshot) = frame(&mut again).await else {
+        panic!("a new pipe starts with the current conversation");
+    };
+    assert!(
+        snapshot
+            .queued
+            .iter()
+            .all(|queued| queued.text != "Please wait")
+    );
 }
 
 #[tokio::test]

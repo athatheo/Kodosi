@@ -8,11 +8,7 @@ impl Runtime {
     pub(super) fn notes_account(&mut self) {
         let before = self.notes.state();
         let (account, reach) = self.notes_signed();
-        if self.notes.follow(account, reach, &self.network)
-            && let Some(listed) = self.cached_events.get("projects.snapshot")
-        {
-            self.suggest_projects(listed);
-        }
+        self.notes.follow(account, reach, &self.network);
         if self.notes.state() != before {
             self.emit(self.notes_state());
         }
@@ -66,16 +62,6 @@ impl Runtime {
     pub(super) fn notes_changed(&self, notice: &Value) {
         self.notes
             .project_changed(notice.get("sequence").and_then(Value::as_u64));
-    }
-
-    pub(super) fn suggest_projects(&self, listed: &Value) {
-        let names = listed["projects"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|project| project["name"].as_str().map(str::to_owned))
-            .collect();
-        self.notes.suggest(names);
     }
 
     pub(super) fn notes_frames(&self, frames: Vec<String>) {

@@ -14,7 +14,7 @@ public final class CommandSink {
 
     private struct Pending {
         let operation: String
-        let continuation: CheckedContinuation<RuntimeEvent, any Error>
+        let complete: (Result<RuntimeEvent, any Error>) -> Void
     }
 
     private struct Abandoned: Equatable {
@@ -45,12 +45,14 @@ public final class CommandSink {
     }
 
     public func setAccount(userId: String?, epoch: UInt64) {
-        let changed = line.withLock { epoch != $0.accountEpoch || userId != $0.accountUserId }
-        guard changed else { return }
-        cancelPending(RuntimeError.accountChanged)
-        line.withLock {
+        let changed = line.withLock {
+            guard epoch != $0.accountEpoch || userId != $0.accountUserId else { return false }
             $0.accountUserId = userId
             $0.accountEpoch = epoch
+            return true
+        }
+        if changed {
+            cancelPending(RuntimeError.accountChanged)
         }
     }
 
@@ -103,26 +105,44 @@ public final class CommandSink {
         }
     }
 
-    public func request(_ type: String, _ fields: [String: JSONValue] = [:]) async throws -> RuntimeEvent {
+    private func requestId(for fields: [String: JSONValue]) throws -> String {
         guard pending.count < 64 else { throw RuntimeError.rejected(Int32(KODOSI_FFI_BUSY)) }
         let requestId = fields["requestId"]?.stringValue ?? UUIDv7.generate()
-        guard pending[requestId] == nil else {
+        guard pending[requestId] == nil, !abandoned.contains(where: { $0.requestId == requestId }) else {
             throw RuntimeError.invalidResponse(String(localized: "That is already in progress.", bundle: .module))
         }
+        return requestId
+    }
+
+    public func request(_ type: String, _ fields: [String: JSONValue] = [:], completion: @escaping (Result<RuntimeEvent, any Error>) -> Void) {
+        do {
+            try submit(type, fields, id: requestId(for: fields), completion: completion)
+        } catch {
+            completion(.failure(error))
+        }
+    }
+
+    private func submit(_ type: String, _ fields: [String: JSONValue], id requestId: String,
+                        completion: @escaping (Result<RuntimeEvent, any Error>) -> Void)
+    {
         var fields = fields
         fields["requestId"] = .string(requestId)
+        pending[requestId] = Pending(operation: type, complete: completion)
+        let result = send(type, fields)
+        if !Self.didAcceptSynchronously(result) {
+            finish(requestId, result: .failure(result.map(RuntimeError.rejected) ?? RuntimeError.unavailable))
+        }
+    }
+
+    public func request(_ type: String, _ fields: [String: JSONValue] = [:]) async throws -> RuntimeEvent {
+        let requestId = try requestId(for: fields)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 guard !Task.isCancelled else {
                     continuation.resume(throwing: CancellationError())
                     return
                 }
-                pending[requestId] = Pending(operation: type, continuation: continuation)
-                let result = send(type, fields)
-                guard Self.didAcceptSynchronously(result) else {
-                    finish(requestId, result: .failure(result.map(RuntimeError.rejected) ?? RuntimeError.unavailable))
-                    return
-                }
+                submit(type, fields, id: requestId) { continuation.resume(with: $0) }
             }
         } onCancel: {
             Task { @MainActor [weak self] in self?.abandon(requestId) }
@@ -164,30 +184,28 @@ public final class CommandSink {
     }
 
     public func cancelPending(_ error: any Error = RuntimeError.unavailable) {
-        let callbacks = Array(pending.values)
-        pending.removeAll()
-        for callback in callbacks {
-            callback.continuation.resume(throwing: error)
-        }
-    }
-
-    public func abandonPending() {
         let waiting = pending
         pending.removeAll()
         for (requestId, request) in waiting {
             remember(Abandoned(requestId: requestId, operation: request.operation))
-            request.continuation.resume(throwing: RuntimeError.timedOut)
+        }
+        for request in waiting.values {
+            request.complete(.failure(error))
         }
     }
 
+    public func abandonPending() {
+        cancelPending(RuntimeError.timedOut)
+    }
+
     private func finish(_ requestId: String, result: Result<RuntimeEvent, any Error>) {
-        pending.removeValue(forKey: requestId)?.continuation.resume(with: result)
+        pending.removeValue(forKey: requestId)?.complete(result)
     }
 
     private func abandon(_ requestId: String) {
         guard let pending = pending.removeValue(forKey: requestId) else { return }
         remember(Abandoned(requestId: requestId, operation: pending.operation))
-        pending.continuation.resume(throwing: CancellationError())
+        pending.complete(.failure(CancellationError()))
     }
 
     private func remember(_ request: Abandoned) {

@@ -12,11 +12,11 @@ open class AppTerminalView: NSView {
     }
     public var onFocusChange: ((Bool) -> Void)?
 
-    public var takesDroppedFiles = false {
+    public var takesDrops = false {
         didSet {
-            guard takesDroppedFiles != oldValue else { return }
-            if takesDroppedFiles {
-                registerForDraggedTypes([.fileURL])
+            guard takesDrops != oldValue else { return }
+            if takesDrops {
+                registerForDraggedTypes([.fileURL, .string])
             } else {
                 unregisterDraggedTypes()
             }
@@ -44,6 +44,10 @@ open class AppTerminalView: NSView {
 
     open func tearDownSurface() {
         core.freeSurface()
+    }
+
+    public var showsSession: Bool {
+        configuration?.session.shows(surface?.rawValue) ?? false
     }
 
     var surface: TerminalSurface? {
@@ -145,15 +149,27 @@ open class AppTerminalView: NSView {
     }
 
     override open func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        TerminalPasteboardContent.files(from: sender.draggingPasteboard).isEmpty ? [] : .copy
+        let pasteboard = sender.draggingPasteboard
+        let takes = !TerminalPasteboardContent.files(from: pasteboard).isEmpty
+            || TerminalPasteboardContent.droppedText(from: pasteboard) != nil
+        return takesDrops && takes ? .copy : []
     }
 
     override open func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        let files = TerminalPasteboardContent.files(from: sender.draggingPasteboard)
-        guard takesDroppedFiles, !files.isEmpty,
-              let delegate = delegate as? any TerminalSurfacePasteDelegate
-        else { return false }
-        delegate.terminalDidPasteFiles(files)
+        guard takesDrops else { return false }
+        let pasteboard = sender.draggingPasteboard
+        let files = TerminalPasteboardContent.files(from: pasteboard)
+        if !files.isEmpty {
+            guard let delegate = delegate as? any TerminalSurfacePasteDelegate else { return false }
+            delegate.terminalDidPasteFiles(files)
+            return true
+        }
+        guard let text = TerminalPasteboardContent.droppedText(from: pasteboard) else { return false }
+        window?.makeFirstResponder(self)
+        guard pasteDroppedText(text) else {
+            NSSound.beep()
+            return false
+        }
         return true
     }
 

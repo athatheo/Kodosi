@@ -253,7 +253,7 @@ Item {
                                     id: cell
 
                                     readonly property string sessionId: layoutEntry.sessionId
-                                    readonly property string canvasId: Models.DesktopState.canvasSessionId === sessionId ? sessionId : ""
+                                    readonly property string canvasId: root.visible && Models.DesktopState.canvasSessionId === sessionId ? sessionId : ""
 
                                     function forceTerminalFocus(): void {
                                         terminalTile.forceTerminalFocus()

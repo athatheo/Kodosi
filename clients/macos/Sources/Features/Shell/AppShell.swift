@@ -51,6 +51,7 @@ struct AppShell: View {
             }
         }
         .ignoresSafeArea()
+        .environment(\.meetingUsesMicrophone, deps.listener.busy)
         .kodosiPopoverLayer()
         .overlay {
             if deps.question == .main {
@@ -210,7 +211,7 @@ private extension DeviceNotice {
         case let .reset(reset):
             String(localized: "\(reset.deviceLabel) asked to start fresh. Stop it unless you asked for it.")
         case let .requests(requests) where requests.count == 1:
-            String(localized: "\(requests[0].deviceLabel) wants to use your account.")
+            String(localized: "\(requests[0]) wants to use your account.")
         case let .requests(requests):
             String(localized: "\(requests.count) devices want to use your account.")
         case .approvalNeeded:

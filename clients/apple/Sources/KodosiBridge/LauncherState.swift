@@ -10,7 +10,11 @@ public final class LauncherState {
     public private(set) var catalog: AgentCatalog?
     public private(set) var choice = AgentChoice()
     public private(set) var models: [String: AgentModels] = [:]
-    public private(set) var loadingModels: Set<String> = []
+    private var modelRequests: [String: Bool] = [:]
+    public var loadingModels: [String: Bool].Keys {
+        modelRequests.keys
+    }
+
     public private(set) var places: FolderList?
     public private(set) var usage: [String: AccountUsage] = [:]
     public private(set) var usageRead = false
@@ -23,6 +27,13 @@ public final class LauncherState {
 
     private struct Chosen: Decodable {
         var choice: AgentChoice
+    }
+
+    private struct ModelList: Decodable {
+        var models: [AgentModel]
+        var efforts: [AgentOption]
+        var choice: AgentChoice
+        var listed: Bool
     }
 
     public init(commands: CommandSink, computer: String? = nil) {
@@ -71,7 +82,8 @@ public final class LauncherState {
 
     public var usageAccounts: [(info: AgentInfo, account: AgentAccount)] {
         installed.filter(\.reportsUsage).flatMap { info in
-            info.accounts.filter { $0.identity != nil }.map { (info, $0) }
+            let shown = info.accounts.filter { $0.identity != nil || usage(of: info.agent, account: $0.name) != nil }
+            return (shown.isEmpty ? Array(info.accounts.prefix(1)) : shown).map { (info, $0) }
         }
     }
 
@@ -100,15 +112,25 @@ public final class LauncherState {
         }
     }
 
-    public func loadModels(_ agent: String) async {
-        guard models[agent] == nil, !loadingModels.contains(agent), self.agent(agent)?.installed == true else { return }
-        loadingModels.insert(agent)
-        defer { loadingModels.remove(agent) }
+    public func loadModels(_ agent: String, ask: Bool = false) async {
+        if ask, modelRequests[agent] == false {
+            for await passive in Observations({ self.modelRequests[agent] == false }) {
+                if !passive {
+                    break
+                }
+            }
+        }
+        guard !Task.isCancelled, models[agent] == nil, modelRequests[agent] == nil, self.agent(agent)?.installed == true else { return }
+        modelRequests[agent] = ask
+        defer { modelRequests.removeValue(forKey: agent) }
         do {
             let asOf = changes
-            let reply = try await commands.request("provider.agentModels", fields(["agent": .string(agent)]))
-            models[agent] = try reply.value("result")
-            try adopt(reply.value("result", as: Chosen.self).choice, asOf: asOf)
+            let reply = try await commands.request("provider.agentModels", fields(["agent": .string(agent), "ask": .bool(ask)]))
+            let list: ModelList = try reply.value("result")
+            if list.listed {
+                models[agent] = AgentModels(models: list.models, efforts: list.efforts)
+            }
+            adopt(list.choice, asOf: asOf)
         } catch {
             Logger.app.warning("Models of \(agent, privacy: .public) unknown: \(error.localizedDescription, privacy: .public)")
         }

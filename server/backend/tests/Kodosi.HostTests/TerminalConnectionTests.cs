@@ -313,6 +313,38 @@ public sealed class TerminalConnectionTests
             Assert.Equal(409, Assert.Throws<ApiException>(() => directory.Call(from, Guid.CreateVersion7(), to)).Status);
     }
 
+    [Fact]
+    public async Task RevocationsBetweenCheckAndRegistrationMoveTheMatchingCounter()
+    {
+        var directory = new ConnectionDirectory(TimeProvider.System);
+        var state = NewSession();
+        var (host, _) = Device(directory, device: "host");
+        var (viewer, _) = Device(directory, device: "viewer");
+        await using var disposeHost = host;
+        await using var disposeViewer = viewer;
+
+        var beforeHost = directory.DeviceRevocation(host.UserId);
+        directory.RemoveSession(state.Id, host.UserId);
+        Assert.Equal(beforeHost, directory.Register(host));
+
+        var beforeViewer = directory.DeviceRevocation(viewer.UserId);
+        directory.RemoveDevice(viewer.UserId, viewer.DeviceId);
+        Assert.NotEqual(beforeViewer, directory.Register(viewer));
+
+        directory.Host(host, state);
+        var beforeOpen = directory.SessionRevocation(viewer.UserId, state.Id);
+        Assert.Equal(beforeOpen, directory.Open(viewer, Guid.CreateVersion7(), state));
+
+        var beforeRevokedOpen = directory.SessionRevocation(viewer.UserId, state.Id);
+        directory.Revoke(state.Id, (_, _) => true);
+        Assert.NotEqual(beforeRevokedOpen, directory.Open(viewer, Guid.CreateVersion7(), state));
+
+        var unhosted = NewSession();
+        var beforeUnhostedRevoke = directory.SessionRevocation(viewer.UserId, unhosted.Id);
+        directory.Revoke(unhosted.Id, (_, _) => false);
+        Assert.NotEqual(beforeUnhostedRevoke, directory.SessionRevocation(viewer.UserId, unhosted.Id));
+    }
+
     private static string[] Hosts(JsonElement notice) => notice.GetProperty("deviceIds").EnumerateArray().Select(x => x.GetString()!).ToArray();
 
     private static bool IsOnline(ConnectionDirectory directory, Guid sessionId) => directory.Live(sessionId).Online;

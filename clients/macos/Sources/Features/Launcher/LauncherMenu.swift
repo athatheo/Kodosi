@@ -54,15 +54,18 @@ enum LauncherMenu: String, Equatable {
         }
     }
 
-    static func computers(_ computers: [MyDeviceEntry], asleep: [MyDeviceEntry], power: [String: ComputerPower], current: String?) -> [PickerRow] {
+    static func computers(_ computers: [MyDeviceEntry], asleep: [MyDeviceEntry], power: [String: ComputerPower], current: String?,
+                          labels: DeviceLabels) -> [PickerRow]
+    {
         let here = String(localized: "This Mac")
         return [PickerRow(id: Self.here, title: here, icon: .device(.mac), current: current == nil)]
-            + computers.map { PickerRow(id: $0.deviceId, title: $0.label, icon: .device(power[$0.deviceId]?.system), current: $0.deviceId == current) }
+            + computers.map { PickerRow(id: $0.deviceId, title: labels.device($0), icon: .device(power[$0.deviceId]?.system), current: $0.deviceId == current) }
             + asleep.map { device in
                 let waking = power[device.deviceId]?.busy == .waking
+                let name = labels.device(device)
                 return PickerRow(
                     id: Self.wake + device.deviceId, kind: waking ? .note : .action,
-                    title: waking ? String(localized: "Waking \(device.label)…") : String(localized: "Wake \(device.label)"),
+                    title: waking ? String(localized: "Waking \(name)…") : String(localized: "Wake \(name)"),
                     icon: .device(power[device.deviceId]?.system),
                 )
             }

@@ -94,9 +94,6 @@ private struct SidebarMenuList: View {
             if deps.notes.notebook != nil {
                 PanelMenuRow(Text("Notes"), icon: .symbol(.notes), identifier: "sidebar.notes") {
                     deps.openNotes()
-                } trailing: {
-                    Text(verbatim: deps.settings.shortcuts.keys(for: .notes).first?.label ?? "")
-                        .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
                 }
                 .closesFlyout($usage)
             }
@@ -122,9 +119,6 @@ private struct SidebarMenuList: View {
             PanelMenuDivider()
             PanelMenuRow(Text("Settings"), icon: .symbol(.settings), identifier: "header.settings") {
                 deps.workbench.section = .settings
-            } trailing: {
-                Text(verbatim: deps.settings.shortcuts.keys(for: .settings).first?.label ?? "")
-                    .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
             }
             .closesFlyout($usage)
             PanelMenuRow(Text("About Kodosi"), icon: .symbol(.about), identifier: "sidebar.about") {

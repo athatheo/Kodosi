@@ -75,7 +75,6 @@ pub enum ToView {
         to: String,
         rev: u32,
         pages: Vec<PageEntry>,
-        suggestions: Vec<String>,
         leaves: Vec<LeafState>,
         full: bool,
         reach: Reach,
@@ -110,9 +109,6 @@ pub enum ToView {
     Pages {
         rev: u32,
         pages: Vec<PageEntry>,
-    },
-    Suggestions {
-        names: Vec<String>,
     },
     Room {
         full: bool,

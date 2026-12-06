@@ -117,10 +117,10 @@ async fn a_friend_list_that_fails_its_check_waits_and_the_other_changes_still_ar
             ),
             (200, json!({"session": "fixture-session"})),
             (200, json!([])),
+            (200, json!([])),
             (200, json!({"incoming": [], "outgoing": []})),
             (200, json!([])),
             (200, json!({"revision": 1, "lists": []})),
-            (200, json!([])),
         ],
     );
     let mut events = network.events();
@@ -137,7 +137,13 @@ async fn a_friend_list_that_fails_its_check_waits_and_the_other_changes_still_ar
     .unwrap();
     assert!(waiting.is_empty());
     let requests = server.await.unwrap();
-    assert_eq!(requests.last().unwrap(), "GET /api/sessions");
+    assert_eq!(requests[3], "GET /api/sessions");
+    assert!(
+        requests
+            .last()
+            .unwrap()
+            .starts_with("GET /api/me/friend-list")
+    );
     let told = std::iter::from_fn(|| events.try_recv().ok())
         .map(|sent| sent.event)
         .collect::<Vec<_>>();

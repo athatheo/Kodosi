@@ -3,7 +3,229 @@ use std::path::Path;
 
 use super::*;
 #[cfg(unix)]
-use super::{accounts, models, shell::Facts};
+use super::{accounts, models, shell::Facts, usage};
+
+#[cfg(unix)]
+struct FakeAntigravity {
+    _root: tempfile::TempDir,
+    data: std::path::PathBuf,
+    home: std::path::PathBuf,
+    shell: std::path::PathBuf,
+    started: std::path::PathBuf,
+    catalog: AgentCatalog,
+}
+
+#[cfg(unix)]
+impl FakeAntigravity {
+    fn new() -> Self {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = kodosi_os::fs::canonicalize(dir.path()).unwrap();
+        let (data, home, programs) = (root.join("data"), root.join("home"), root.join("programs"));
+        for folder in [&data, &home, &programs] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        let started = root.join("started");
+        let executable = |path: &Path, text: String| {
+            fs::write(path, text).unwrap();
+            fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+        };
+        executable(
+            &programs.join("agy"),
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n[ \"$1\" = models ] && printf '{}'\nexit 0\n",
+                started.display(),
+                r"gemini-4-neon-low  Gemini 4 Neon (Low)\ngemini-4-neon-high  Gemini 4 Neon (High)\n"
+            ),
+        );
+        let shell = root.join("sh");
+        executable(
+            &shell,
+            format!(
+                r"#!/bin/sh
+printf '\036kodosi-agents\npath\t%s\n\036end\n' '{programs}'
+",
+                programs = programs.display()
+            ),
+        );
+        let facts = Facts {
+            path: Some(programs.into()),
+            variables: Vec::new(),
+            definitions: Vec::new(),
+        };
+        let catalog = accounts::catalog(&home, &facts);
+        Self {
+            _root: dir,
+            data,
+            home,
+            shell,
+            started,
+            catalog,
+        }
+    }
+
+    fn starts(&self) -> String {
+        fs::read_to_string(&self.started).unwrap_or_default()
+    }
+}
+
+#[cfg(unix)]
+async fn usage_shown(
+    agy: &FakeAntigravity,
+    readings: &usage::Readings,
+    shown: &[PlanReading],
+) -> Vec<AccountUsage> {
+    readings
+        .refresh(&agy.catalog, &agy.shell, &agy.home, shown)
+        .await
+        .accounts
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn passive_plan_and_model_reads_start_no_antigravity_cli() {
+    let agy = FakeAntigravity::new();
+    let readings = usage::Readings::default();
+    let shown = |account: Option<&str>, read_at_ms, resets_at_ms| PlanReading {
+        agent: Agent::Antigravity,
+        account: account.map(str::to_owned),
+        read_at_ms,
+        limits: vec![UsageLimit {
+            hours: None,
+            scope: Some("gemini-weekly".to_owned()),
+            model: None,
+            used: 6,
+            level: UsageLevel::Normal,
+            resets_at_ms,
+        }],
+    };
+    let later = Some(u64::MAX);
+    let ana = shown(Some("ana@example.com"), 7, later);
+
+    assert!(usage_shown(&agy, &readings, &[]).await.is_empty());
+    assert_eq!(
+        usage_shown(&agy, &readings, std::slice::from_ref(&ana)).await,
+        [AccountUsage {
+            agent: Agent::Antigravity,
+            account: "agy".to_owned(),
+            limits: ana.limits.clone(),
+            read_at_ms: 7,
+        }]
+    );
+    assert!(
+        usage_shown(
+            &agy,
+            &readings,
+            &[ana.clone(), shown(Some("sam@example.com"), 8, later)]
+        )
+        .await
+        .is_empty(),
+        "sessions signed in to different accounts show no one's plan as the other's"
+    );
+    assert!(
+        usage_shown(
+            &agy,
+            &readings,
+            &[shown(Some("ana@example.com"), 7, Some(1))]
+        )
+        .await
+        .is_empty(),
+        "a reading from before its limit reset shows nothing"
+    );
+    assert_eq!(
+        usage_shown(&agy, &readings, &[ana, shown(None, 9, later)]).await[0].read_at_ms,
+        7,
+        "an unnamed ACP reading must not replace a known native account's quota"
+    );
+    assert_eq!(
+        usage_shown(&agy, &readings, &[shown(None, 9, later)]).await[0].read_at_ms,
+        9,
+        "an ACP-only session can still show its own reading"
+    );
+    assert_eq!(
+        agy.starts(),
+        "",
+        "Antigravity CLI opens the browser to sign in when it runs without a sign-in"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn antigravity_lists_its_models_only_when_the_person_asks_and_once() {
+    let agy = FakeAntigravity::new();
+    let launcher = std::sync::Arc::new(Launcher::load(&agy.data, &agy.home, &agy.shell));
+
+    let unasked = launcher.models(Agent::Antigravity, false).await;
+    assert!(!unasked.listed && unasked.models.is_empty());
+    assert_eq!(
+        agy.starts(),
+        "",
+        "Antigravity CLI opens the browser to sign in when it runs without a sign-in"
+    );
+
+    let asked = launcher.models(Agent::Antigravity, true).await;
+    assert!(asked.listed);
+    assert_eq!(
+        asked
+            .models
+            .iter()
+            .map(|model| (model.id.as_str(), model.efforts.clone()))
+            .collect::<Vec<_>>(),
+        [("gemini-4-neon", vec!["low".to_owned(), "high".to_owned()])]
+    );
+    let start = AgentStart {
+        agent: Agent::Antigravity,
+        account: None,
+        model: Some("gemini-4-neon".to_owned()),
+        effort: Some("high".to_owned()),
+        context: None,
+        permissions: None,
+        output: None,
+        fast: None,
+        chat: None,
+    };
+    let launch = launcher.line(&start, "Copper Owl").await.unwrap();
+    assert!(
+        launch.line.contains("--model gemini-4-neon --effort high"),
+        "{}",
+        launch.line
+    );
+    assert!(launcher.models(Agent::Antigravity, false).await.listed);
+    assert!(launcher.models(Agent::Antigravity, true).await.listed);
+    assert_eq!(agy.starts(), "models\n");
+}
+
+#[test]
+fn antigravity_shows_its_quota_only_while_it_is_signed_in() {
+    let status = serde_json::json!({
+        "email": "developer@example.com",
+        "quota": {
+            "gemini-weekly": {"remaining_fraction": 0.9378, "reset_time": "2026-07-06T07:50:32Z", "reset_in_seconds": 560_580},
+            "claude-weekly": {"remaining_fraction": 0.1, "disabled": true},
+            "credits": {"remaining_amount": 12},
+        },
+    });
+    let reading = antigravity_status(&status, 0).unwrap();
+    assert_eq!(reading.account.as_deref(), Some("developer@example.com"));
+    assert_eq!(
+        reading
+            .limits
+            .iter()
+            .map(|limit| (
+                limit.scope.as_deref(),
+                limit.used,
+                limit.resets_at_ms.is_some()
+            ))
+            .collect::<Vec<_>>(),
+        [(Some("gemini-weekly"), 6, true)]
+    );
+    assert_eq!(
+        antigravity_status(&serde_json::json!({"quota": status["quota"]}), 0),
+        None,
+        "a status without a signed-in account shows no plan"
+    );
+}
 
 #[cfg(unix)]
 #[tokio::test]

@@ -1,11 +1,4 @@
-import {
-  type Kind,
-  MOST_NAME_CHARS,
-  type PageEntry,
-  type Reach,
-  type ToNotes,
-  type ToView,
-} from "@notes/contract";
+import type { Kind, PageEntry, Reach, ToNotes, ToView } from "@notes/contract";
 import { say } from "@notes/words";
 import { Book } from "./book";
 import { dayOf, mondayOf } from "./dates";
@@ -13,6 +6,7 @@ import { button, make } from "./dom";
 import { Editor } from "./editor";
 import { Handover, type InkHost } from "./handover";
 import { Head } from "./head";
+import type { Options } from "./index";
 import { blocks, parse, print } from "./lines";
 import { Margin } from "./margin";
 import { DAYS, Tabs } from "./tabs";
@@ -23,6 +17,7 @@ import { Week } from "./week";
 interface Host {
   readonly close?: (() => void) | undefined;
   copy(text: string): Promise<void>;
+  readonly sendPrompt?: Options["sendPrompt"];
   readonly ink?: InkHost | undefined;
 }
 
@@ -31,11 +26,6 @@ const ACTS_FOR = 7000;
 const COPIED_FOR = 1200;
 const LOWERS_AFTER = 320;
 const LATE_AFTER = 2500;
-const TURNS_FOR = 180;
-const TURN: KeyframeAnimationOptions = {
-  duration: TURNS_FOR,
-  easing: "cubic-bezier(.23, 1, .32, 1)",
-};
 
 function held(reach: Reach | undefined): string {
   switch (reach) {
@@ -65,14 +55,11 @@ export class Sheet {
   private readonly head: Head;
   private readonly said = make("p", "said");
   private readonly fine = matchMedia("(pointer: fine)");
-  private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
   private readonly copied = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
   private tab = DAYS;
   private today = dayOf(new Date());
   private day = this.today;
   private shown = "";
-  private turning: Animation | undefined;
-  private turnedAt = -Infinity;
   private written = false;
   private over: Element | null = null;
   private hovered: number | undefined;
@@ -104,6 +91,7 @@ export class Sheet {
     this.margin = new Margin(this.editor, {
       toggled: (line) => this.editor.toggle(line),
       copied: (text, key) => void this.copy(text, key),
+      sendPrompt: host.sendPrompt,
       offered: () => this.offered(),
     });
     this.tabs = new Tabs({
@@ -239,7 +227,7 @@ export class Sheet {
   }
 
   private draw(): void {
-    this.tabs.draw(this.book.pages, this.tab, this.book.suggestions);
+    this.tabs.draw(this.book.pages, this.tab);
     this.drawHead();
     this.showLeaf();
   }
@@ -277,29 +265,7 @@ export class Sheet {
       { lines: parse(body.text, this.editor.tasks), inks: body.ink },
       leaf === this.shown,
     );
-    if (leaf !== this.shown) {
-      this.scroll.scrollTop = 0;
-      // Pages that turn faster than the fade, as under the arrow keys, show at once.
-      const now = performance.now();
-      const quick = now - this.turnedAt < TURNS_FOR;
-      this.turnedAt = now;
-      this.turning?.cancel();
-      this.turning = undefined;
-      if (
-        this.shown &&
-        !quick &&
-        !this.still.matches &&
-        document.documentElement.dataset.motion !== "reduce"
-      ) {
-        this.turning = this.scroll.animate(
-          [
-            { opacity: 0, translate: "0 4px" },
-            { opacity: 1, translate: "0 0" },
-          ],
-          TURN,
-        );
-      }
-    }
+    if (leaf !== this.shown) this.scroll.scrollTop = 0;
     this.shown = leaf;
     this.written = body.text.trim() !== "";
     this.dress();
@@ -404,8 +370,7 @@ export class Sheet {
     else this.head.page(this.tab, this.page()?.name ?? "");
   }
 
-  private rename(written: string): void {
-    const name = [...written].slice(0, MOST_NAME_CHARS).join("");
+  private rename(name: string): void {
     const pages = this.book.pages.map((page) => (page.id === this.tab ? { ...page, name } : page));
     if (!this.book.list(pages, true)) return;
     this.tabs.rename(this.tab, name);

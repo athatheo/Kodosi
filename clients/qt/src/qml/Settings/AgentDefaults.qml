@@ -197,10 +197,12 @@ ListGroup {
             Accessible.description: (root.effortLevel >= 0 ? [Models.DesktopSettings.effortLabel(root.effortId)] : [])
                 .concat(root.contextLabel.length > 0 ? [root.contextLabel] : []).join(", ")
             onClicked: {
-                if (modelPopover.visible)
+                if (modelPopover.visible) {
                     modelPopover.close()
-                else
+                } else {
+                    Models.Launcher.loadModels(root.agent, true)
                     modelPopover.open()
+                }
             }
 
             LauncherDropdown {

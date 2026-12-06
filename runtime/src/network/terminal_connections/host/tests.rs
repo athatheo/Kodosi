@@ -891,6 +891,32 @@ async fn a_person_enters_only_by_the_choice_of_the_owner_and_never_by_the_list_o
     );
 }
 
+#[tokio::test]
+async fn an_unapproved_host_refuses_to_publish_without_calling_the_server() {
+    let storage = tempfile::tempdir().unwrap();
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = Arc::clone(&calls);
+    let address = server(move |_| {
+        counted.fetch_add(1, Ordering::Relaxed);
+        (403, json!({"error": "This device is not approved."}))
+    })
+    .await;
+    let network = client(&address, storage.path());
+    network.assume_identity(crate::network::Identity {
+        user_id: "owner".into(),
+        device_id: "laptop".into(),
+        display_name: "Owner".into(),
+        enrolled: false,
+    });
+    let generation = network.generation();
+    let (publication, _host) = publication(&published("owner", "laptop", None, &[]), &[]);
+    let publication = Arc::new(publication);
+    let mut output = publication.output.lock().await.take().unwrap();
+    let result = run(&network, &publication, &mut output, generation).await;
+    assert!(matches!(result, Err(Error::EnrollmentRequired)));
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+}
+
 struct CanvasView {
     viewer: Channel<Pipe>,
     _place: crate::canvas::Place,

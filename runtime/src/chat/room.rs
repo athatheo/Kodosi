@@ -1,7 +1,6 @@
 use std::{
     collections::{HashMap, VecDeque},
     path::PathBuf,
-    sync::Arc,
     time::Duration,
 };
 
@@ -9,7 +8,8 @@ use base64::Engine as _;
 use bytes::Bytes;
 use serde_json::Value;
 use tokio::{
-    sync::{Semaphore, mpsc, oneshot, watch},
+    sync::{mpsc, oneshot, watch},
+    task::{JoinHandle, JoinSet},
     time::Instant,
 };
 
@@ -78,6 +78,10 @@ pub(super) enum Job {
         conversation: Option<String>,
         process_session: Option<u32>,
     },
+    AppPlan {
+        plan: Option<crate::agents::PlanReading>,
+        process_session: Option<u32>,
+    },
     AppConversation {
         reply: oneshot::Sender<Option<String>>,
     },
@@ -96,6 +100,7 @@ pub(super) enum Asked {
 pub(crate) struct ChatHandle {
     jobs: mpsc::Sender<Job>,
     linked: watch::Receiver<Option<ChatAgent>>,
+    plan: watch::Receiver<Option<crate::agents::PlanReading>>,
 }
 
 impl ChatHandle {
@@ -107,6 +112,7 @@ impl ChatHandle {
     ) -> Self {
         let (jobs, receiver) = mpsc::channel(JOBS);
         let (linked, linking) = watch::channel(None);
+        let (plan, planning) = watch::channel(None);
         let mut room = Room {
             id,
             peers,
@@ -115,6 +121,7 @@ impl ChatHandle {
             jobs: receiver,
             own: jobs.downgrade(),
             linked,
+            plan,
             chat: Chat::at_home(
                 kodosi_os::fs::home_dir()
                     .ok()
@@ -141,6 +148,7 @@ impl ChatHandle {
         Self {
             jobs,
             linked: linking,
+            plan: planning,
         }
     }
 
@@ -150,6 +158,17 @@ impl ChatHandle {
 
     pub(crate) fn linked(&self) -> watch::Receiver<Option<ChatAgent>> {
         self.linked.clone()
+    }
+
+    pub(crate) fn app_plan(&self) -> Option<crate::agents::PlanReading> {
+        self.plan.borrow().clone()
+    }
+
+    pub(crate) fn forget_app_plan(&self) {
+        drop(self.jobs.try_send(Job::AppPlan {
+            plan: None,
+            process_session: None,
+        }));
     }
 
     pub(crate) async fn conversation(&self) -> Option<String> {
@@ -196,6 +215,13 @@ impl ChatHandle {
 struct Viewer {
     person: ChatPerson,
     frames: mpsc::Sender<Vec<u8>>,
+    reader: JoinHandle<()>,
+}
+
+impl Drop for Viewer {
+    fn drop(&mut self) {
+        self.reader.abort();
+    }
 }
 
 struct Room {
@@ -206,6 +232,7 @@ struct Room {
     jobs: mpsc::Receiver<Job>,
     own: mpsc::WeakSender<Job>,
     linked: watch::Sender<Option<ChatAgent>>,
+    plan: watch::Sender<Option<crate::agents::PlanReading>>,
     chat: Chat,
     agent: Option<Box<dyn Agent>>,
     link: Option<String>,
@@ -368,12 +395,16 @@ impl Room {
                 conversation,
                 process_session,
             } => {
-                if self
-                    .process_session
-                    .zip(process_session)
-                    .is_none_or(|(own, sender)| own == sender)
-                {
+                if self.from_own_terminal(process_session) {
                     self.shown = conversation;
+                }
+            }
+            Job::AppPlan {
+                plan,
+                process_session,
+            } => {
+                if self.from_own_terminal(process_session) {
+                    self.plan.send_replace(plan);
                 }
             }
             #[cfg(unix)]
@@ -417,6 +448,12 @@ impl Room {
         self.agent.as_ref().is_some_and(|agent| agent.is_linked())
     }
 
+    fn from_own_terminal(&self, process_session: Option<u32>) -> bool {
+        self.process_session
+            .zip(process_session)
+            .is_none_or(|(own, sender)| own == sender)
+    }
+
     fn hears(&mut self, link: &str) -> bool {
         if self.link.as_deref() != Some(link) {
             return false;
@@ -453,10 +490,31 @@ impl Room {
         request: ChatRequest,
         attached: Result<Attached, Text>,
     ) {
-        if let ChatRequest::Send { id, text, .. } = request {
+        let Some(source) = self.viewers.get(&viewer) else {
+            return;
+        };
+        if let ChatRequest::Send {
+            id,
+            text,
+            prompt_for,
+            ..
+        } = request
+        {
+            let Ok(reply) = source.frames.clone().try_reserve_owned() else {
+                self.viewers.remove(&viewer);
+                return;
+            };
             let taken = match attached {
                 _ if self.taken.contains(&id) => Ok(()),
-                Ok(attached) => self.message(viewer, &text, attached).await,
+                Ok(attached) => {
+                    self.message(
+                        viewer,
+                        &text,
+                        attached,
+                        prompt_for.map(crate::agents::Agent::name),
+                    )
+                    .await
+                }
                 Err(refusal) => Err(refusal),
             };
             if taken.is_ok() && !self.taken.contains(&id) {
@@ -465,32 +523,52 @@ impl Room {
                 }
                 self.taken.push_back(id.clone());
             }
-            self.reply(
-                viewer,
-                &ChatFrame::Sent {
-                    id,
-                    refusal: taken.err(),
-                },
-            );
+            drop(reply.send(encoded(&ChatFrame::Sent {
+                id,
+                refusal: taken.err(),
+            })));
             return;
         }
         self.act(viewer, request);
     }
 
-    async fn message(&mut self, viewer: u64, text: &str, attached: Attached) -> Result<(), Text> {
+    async fn message(
+        &mut self,
+        viewer: u64,
+        text: &str,
+        attached: Attached,
+        prompt_for: Option<&str>,
+    ) -> Result<(), Text> {
         let full = || {
             text!(
                 "The agent already has {most} messages waiting. Send this one once it has read one.",
                 most = MOST_QUEUED,
             )
         };
-        if !self.is_linked() {
+        if !self.is_linked()
+            || prompt_for
+                .is_some_and(|name| self.agent.as_ref().is_none_or(|agent| agent.name() != name))
+        {
             return Err(text!(
                 "The agent takes no messages now. Send it again once it is back."
             ));
         }
         if self.chat.is_full() {
             return Err(full());
+        }
+        let by = self
+            .viewers
+            .get(&viewer)
+            .map(|viewer| viewer.person.clone());
+        if prompt_for.is_some() {
+            if text.trim().is_empty() || text.len() > MOST_MESSAGE {
+                return Err(text!("The text is empty or too long."));
+            }
+            self.chat.queue_prompt(text, by).ok_or_else(full)?;
+            if let Some(agent) = &mut self.agent {
+                agent.retry();
+            }
+            return Ok(());
         }
         let (pictured, files) = match self.files.clone() {
             Some(folder) if !attached.pictures.is_empty() || !attached.files.is_empty() => {
@@ -513,10 +591,6 @@ impl Room {
             return Ok(());
         }
         let peers = self.peers();
-        let by = self
-            .viewers
-            .get(&viewer)
-            .map(|viewer| viewer.person.clone());
         let message = Message::naming(ends_of(text, MOST_MESSAGE), &peers).with_files(&files);
         let id = self.chat.queue(message, by, pictured).ok_or_else(full)?;
         if let Some(agent) = &mut self.agent {
@@ -526,12 +600,6 @@ impl Room {
             agent.retry();
         }
         Ok(())
-    }
-
-    fn reply(&self, viewer: u64, frame: &ChatFrame) {
-        if let Some(viewer) = self.viewers.get(&viewer) {
-            drop(viewer.frames.try_send(encoded(frame)));
-        }
     }
 
     fn act(&mut self, viewer: u64, request: ChatRequest) {
@@ -627,11 +695,10 @@ impl Room {
         self.made += 1;
         let viewer = self.made;
         let replies = frames.clone();
-        self.viewers.insert(viewer, Viewer { person, frames });
         let jobs = self.own.clone();
         let (pictures, sent) = (self.pictures.clone(), self.files.clone());
-        tokio::spawn(async move {
-            let showing = Arc::new(Semaphore::new(MOST_PICTURES_AT_ONCE));
+        let reader = tokio::spawn(async move {
+            let mut showing = JoinSet::new();
             while let Some(frame) = requests.recv().await {
                 let Ok(Some((request, attached))) =
                     tokio::task::spawn_blocking(move || read_request(&frame)).await
@@ -644,14 +711,13 @@ impl Room {
                     offset,
                 } = request
                 {
-                    let Ok(showing) = Arc::clone(&showing).acquire_owned().await else {
-                        return;
-                    };
+                    if showing.len() == MOST_PICTURES_AT_ONCE {
+                        drop(showing.join_next().await);
+                    }
                     let (folder, sent, replies) = (pictures.clone(), sent.clone(), replies.clone());
-                    tokio::spawn(async move {
+                    showing.spawn(async move {
                         let frame = picture_frame(folder, sent, name, small, offset).await;
                         drop(replies.send(encoded(&frame)).await);
-                        drop(showing);
                     });
                     continue;
                 }
@@ -674,6 +740,14 @@ impl Room {
                 drop(jobs.send(Job::Detach { viewer }).await);
             }
         });
+        self.viewers.insert(
+            viewer,
+            Viewer {
+                person,
+                frames,
+                reader,
+            },
+        );
     }
 
     fn publish(&mut self) {
@@ -710,6 +784,7 @@ impl Room {
                 },
                 helpers: self.chat.helpers(),
                 runs: runs(agent.as_ref(), &self.chat),
+                plan: agent.plan(),
             });
         self.linked.send_if_modified(|current| {
             let changed = *current != linked;
@@ -773,6 +848,7 @@ fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Attached, Text>)> {
     let ChatRequest::Send {
         id,
         text,
+        prompt_for,
         pictures,
         files,
     } = request
@@ -803,6 +879,7 @@ fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Attached, Text>)> {
     let request = ChatRequest::Send {
         id,
         text,
+        prompt_for,
         pictures: Vec::new(),
         files: Vec::new(),
     };

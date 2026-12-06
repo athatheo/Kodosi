@@ -3876,7 +3876,6 @@ impl Runtime {
                 _ => {}
             }
             let event = if kind == "projects.snapshot" {
-                self.suggest_projects(&event.event);
                 let event = self.take_project_marks(event.event);
                 self.with_unread(event)
             } else {
@@ -4569,6 +4568,7 @@ impl Runtime {
                         self.launcher.release_quiet(id);
                     }
                     local.entry.program.clone_from(&program);
+                    local.terminal.chat.forget_app_plan();
                     local.entry.program_account = None;
                     local.account_folder = None;
                     local.entry.program_outside = false;

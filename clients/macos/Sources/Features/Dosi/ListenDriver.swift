@@ -68,7 +68,6 @@ public nonisolated protocol CallListenDriver: Sendable {
     @MainActor func apps() -> [CallListenSource]
     func modelSize(for language: Locale.Language) -> Int64
     func modelsReady(in folder: URL, language: Locale.Language) async -> Bool
-    func downloadModels(in folder: URL, language: Locale.Language, progress: @escaping @Sendable (Double) -> Void) async throws
     func loadModels(in folder: URL, language: Locale.Language, progress: @escaping @Sendable (Double) -> Void) async throws -> any Sendable
     func allowMicrophone() async throws
     @MainActor func start(
@@ -91,8 +90,6 @@ nonisolated struct NoopListenDriver: CallListenDriver {
     func modelsReady(in _: URL, language _: Locale.Language) async -> Bool {
         false
     }
-
-    func downloadModels(in _: URL, language _: Locale.Language, progress _: @escaping @Sendable (Double) -> Void) async throws {}
 
     func loadModels(in _: URL, language _: Locale.Language, progress _: @escaping @Sendable (Double) -> Void) async throws -> any Sendable {
         0

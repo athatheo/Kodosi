@@ -14,6 +14,7 @@ struct SessionTileHeader: View {
     let inTitleBar: Bool
     let showsActions: Bool
     let viewers: [AvatarStack.Person]
+    let fill: Color
     let isClosing: Bool
     @Binding var renaming: Bool
     let select: () -> Void
@@ -100,7 +101,7 @@ struct SessionTileHeader: View {
             if session.face != nil || face.wrappedValue == .chat {
                 SessionFaceSwitch(face: face, identifier: "\(stageId).face").transition(AnyTransition.pop)
             }
-            AvatarStack(people: viewers, size: 20, limit: 3, ring: theme.colors.terminal)
+            AvatarStack(people: viewers, size: 20, limit: 3, ring: fill)
                 .help(viewers.isEmpty ? "" : String(localized: "Here now: \(viewers.map(\.name).joined(separator: ", "))"))
             if session.canvas != nil, !canvasOpen {
                 CanvasDock(session: session, store: deps.canvas, chosen: nil, identifier: "\(stageId).canvas") { section in
@@ -294,7 +295,8 @@ private struct SessionActions: View {
     private var menu: some View {
         VStack(alignment: .leading, spacing: 2) {
             if session.canControl, let live = session.programLive {
-                AgentActions(session: session, agent: AgentKind(program: session.program), live: live, stageId: stageId, flyout: $flyout)
+                AgentActions(session: session, agent: AgentKind(program: session.program), live: live, stageId: stageId, flyout: $flyout,
+                             inSessionMenu: true)
             }
             if session.canControl {
                 PanelMenuHeader(title: "Canvas")

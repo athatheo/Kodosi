@@ -51,8 +51,47 @@ public enum JSONValue: Codable, Equatable, Sendable {
     }
 
     public func decode<T: Decodable>(as _: T.Type) throws -> T {
+        if let fast = fastDecode(as: T.self) {
+            return fast
+        }
         let bytes = try JSONEncoder().encode(self)
         return try JSONDecoder().decode(T.self, from: bytes)
+    }
+
+    public var boolValue: Bool? {
+        if case let .bool(value) = self {
+            return value
+        }
+        return nil
+    }
+
+    public var int64Value: Int64? {
+        switch self {
+        case let .int(value): value
+        case let .uint(value): Int64(exactly: value)
+        default: nil
+        }
+    }
+
+    public var uint64Value: UInt64? {
+        switch self {
+        case let .uint(value): value
+        case let .int(value): UInt64(exactly: value)
+        default: nil
+        }
+    }
+
+    public var intValue: Int? {
+        int64Value.flatMap(Int.init(exactly:))
+    }
+
+    public var doubleValue: Double? {
+        switch self {
+        case let .double(value): value
+        case let .int(value): Double(value)
+        case let .uint(value): Double(value)
+        default: nil
+        }
     }
 
     public var stringValue: String? {
@@ -60,5 +99,28 @@ public enum JSONValue: Codable, Equatable, Sendable {
             return value
         }
         return nil
+    }
+
+    private func fastDecode<T>(as _: T.Type) -> T? {
+        switch T.self {
+        case is Bool.Type: return boolValue as? T
+        case is String.Type: return stringValue as? T
+        case is Int.Type: return intValue as? T
+        case is Int64.Type: return int64Value as? T
+        case is UInt64.Type: return uint64Value as? T
+        case is UInt32.Type: return uint64Value.flatMap(UInt32.init(exactly:)) as? T
+        case is Double.Type: return doubleValue as? T
+        case is [String].Type:
+            guard case let .array(items) = self else { return nil }
+            var strings: [String] = []
+            strings.reserveCapacity(items.count)
+            for item in items {
+                guard case let .string(value) = item else { return nil }
+                strings.append(value)
+            }
+            return strings as? T
+        default:
+            return nil
+        }
     }
 }

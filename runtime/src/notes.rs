@@ -26,6 +26,7 @@ const CURRENT: &str = "current";
 const QUIET: Duration = Duration::from_millis(1500);
 #[cfg(test)]
 const QUIET: Duration = Duration::from_millis(25);
+const SYNC_WITHIN: Duration = Duration::from_secs(10);
 const SAID: usize = 64;
 
 struct Said {
@@ -53,11 +54,29 @@ impl Voice {
 
 #[derive(Default)]
 struct Asked {
-    changed: Option<Instant>,
+    edits: Option<EditWindow>,
     hurry: bool,
     noticed: bool,
     read: bool,
     newest: u64,
+}
+
+#[derive(Clone, Copy)]
+struct EditWindow {
+    by: Instant,
+    due: Instant,
+}
+
+impl Asked {
+    fn edited(&mut self, now: Instant, quiet: Duration) {
+        let by = self
+            .edits
+            .map_or_else(|| now + SYNC_WITHIN, |edits| edits.by);
+        self.edits = Some(EditWindow {
+            by,
+            due: (now + quiet).min(by),
+        });
+    }
 }
 
 type Job = Box<dyn FnOnce(&mut Notes) + Send>;
@@ -169,12 +188,26 @@ impl Desk {
     }
 
     fn asked(&self) -> Asked {
-        std::mem::take(&mut self.asked.lock().unwrap_or_else(PoisonError::into_inner))
+        let mut pending = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut asked = std::mem::take(&mut *pending);
+        if asked.hurry
+            && let Some(edits) = &mut asked.edits
+        {
+            edits.by = Instant::now();
+            edits.due = edits.by;
+        }
+        // The notebook thread consumes the edit window when it actually offers a write.
+        pending.edits = asked.edits;
+        asked
     }
 
-    fn writing(&self) -> bool {
-        let asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
-        !asked.hurry && asked.changed.is_some_and(|at| at.elapsed() < self.quiet)
+    fn writing_at(&self, offered: Instant) -> bool {
+        let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
+        if !asked.hurry && asked.edits.is_some_and(|edits| offered < edits.due) {
+            return true;
+        }
+        asked.edits = None;
+        false
     }
 
     async fn take(&self, page: NotesPage, start_over: bool) -> io::Result<()> {
@@ -260,13 +293,8 @@ impl Notebook {
     }
 
     /// `account` is the account that is signed in, approved or not, and `reach` tells if its
-    /// notebook may sync. Returns `true` when the open notebook starts to sync.
-    pub(crate) fn follow(
-        &mut self,
-        account: Option<Uuid>,
-        reach: Reach,
-        network: &BackendClient,
-    ) -> bool {
+    /// notebook may sync.
+    pub(crate) fn follow(&mut self, account: Option<Uuid>, reach: Reach, network: &BackendClient) {
         self.open.take_if(|open| open.desk.closed());
         let syncing = account.filter(|_| matches!(reach, Reach::Synced | Reach::Offline));
         let wanted = match (syncing, account) {
@@ -291,15 +319,9 @@ impl Notebook {
             }
         }
         let Some(open) = &mut self.open else {
-            return false;
+            return;
         };
         let syncs = syncing.filter(|user| open.name == user.to_string());
-        let starts = syncs.is_some() && open.trade.is_none();
-        if syncs.is_none() && open.trade.is_some() {
-            let voice = open.desk.voice.clone();
-            open.desk
-                .give(move |notes| voice.say(notes.suggest(Vec::new())));
-        }
         if syncs.is_some() != open.trade.is_some() {
             open.trade = syncs.map(|user| Trade::start(network, &open.desk, &self.folder, user));
         }
@@ -316,7 +338,6 @@ impl Notebook {
                 open.desk.ask(|asked| asked.noticed = true);
             }
         }
-        starts
     }
 
     /// Returns `true` if the notebook of `account` was open. With no `account`, the saved sign-in
@@ -371,19 +392,12 @@ impl Notebook {
             Ok(answer) => {
                 // Before the views hear of the change, so that whatever they ask next comes after it.
                 if answer.changed {
-                    desk.ask(|asked| asked.changed = Some(Instant::now()));
+                    desk.ask(|asked| asked.edited(Instant::now(), desk.quiet));
                 }
                 desk.voice.say(answer.frames);
             }
             Err(error) => tracing::warn!(%error, "the notes did not keep what a view sent"),
         });
-    }
-
-    pub(crate) fn suggest(&self, names: Vec<String>) {
-        if let Some(open) = self.open.as_ref().filter(|open| open.trade.is_some()) {
-            let voice = open.desk.voice.clone();
-            open.desk.give(move |notes| voice.say(notes.suggest(names)));
-        }
     }
 
     pub(crate) fn project_changed(&self, sequence: Option<u64>) {
@@ -490,7 +504,6 @@ impl Trade {
         let mut failure = Repeats::new();
         let mut read = true;
         let mut unsent = true;
-        let mut quiet_until = Instant::now();
         let mut retry_at: Option<Instant> = None;
         loop {
             if link.in_background() {
@@ -498,19 +511,14 @@ impl Trade {
                 retry_at = None;
             }
             let asked = self.desk.asked();
-            if let Some(changed) = asked.changed {
-                unsent = true;
-                quiet_until = changed + self.desk.quiet;
-            }
-            if asked.hurry {
-                quiet_until = Instant::now();
-            }
+            unsent |= asked.edits.is_some();
             if asked.noticed {
                 unsent = true;
                 retry_at = None;
                 read |= asked.read || self.heard.is_none_or(|heard| asked.newest > heard.sequence);
             }
             let now = Instant::now();
+            let quiet_until = asked.edits.map_or(now, |edits| edits.due);
             let step = if retry_at.is_some_and(|at| at > now) {
                 None
             } else if read {
@@ -585,11 +593,12 @@ impl Trade {
                 return Ok(());
             };
             let desk = Arc::clone(&self.desk);
+            let offered = Instant::now();
             // Asked on the notebook's thread, so that an edit handed to it before counts as writing.
             let next = self
                 .desk
                 .work(move |notes| {
-                    if desk.writing() {
+                    if desk.writing_at(offered) {
                         Ok(None)
                     } else {
                         notes.push().map(Some)

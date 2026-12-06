@@ -134,7 +134,7 @@ KMenu {
                             .concat(usage ? usage.limits.map(limit => Models.Launcher.spokenWithReset(limit, root.now)) : []).join(", ")
                         Accessible.description: qsTr("Opens the launcher with this account")
                         ToolTip.visible: hovered
-                        ToolTip.text: modelData.identity
+                        ToolTip.text: modelData.identity || modelData.title
                         ToolTip.delay: Tip.delay
                         onClicked: root.startRequested(section.modelData.agent, modelData.name)
                         Keys.onReturnPressed: clicked()
@@ -197,7 +197,7 @@ KMenu {
                                             anchors.top: parent.top
                                             visible: slot.limit !== null || !account.usage
                                             limit: slot.limit
-                                            loading: !account.usage && Models.Launcher.loadingUsage
+                                            loading: !account.usage && !!account.modelData.identity && Models.Launcher.loadingUsage
                                             size: root.dial
                                         }
                                         PlainLabel {

@@ -209,6 +209,31 @@ async fn what_a_person_writes_goes_out_once_when_they_pause() {
 }
 
 #[tokio::test]
+async fn writing_reaches_another_device_without_waiting_for_a_quiet_pause() {
+    let server = NotesServer::start().await;
+    let mut mac = Device::sign_in_pausing(&server, Duration::from_hours(1)).await;
+    until("the Mac read the empty project", || mac.read_the_project()).await;
+    mac.write("The meeting").await;
+    mac.write("The meeting is at four").await;
+    assert!(server.versions().is_empty());
+    tokio::time::pause();
+    tokio::time::advance(SYNC_WITHIN + Duration::from_millis(1)).await;
+    tokio::time::resume();
+    until(
+        "the server received the writing without a hurry or close",
+        || !server.versions().is_empty(),
+    )
+    .await;
+    let mut phone = Device::sign_in(&server).await;
+    until_text(
+        "the other device got the latest words",
+        &mut phone,
+        "The meeting is at four",
+    )
+    .await;
+}
+
+#[tokio::test]
 async fn two_devices_that_wrote_the_same_day_while_apart_keep_both_writings() {
     let server = NotesServer::start().await;
     let mut mac = Device::sign_in(&server).await;

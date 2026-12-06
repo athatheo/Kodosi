@@ -132,6 +132,7 @@ fn subscription(session: Uuid, generation: u64) -> Arc<SubscriptionState> {
         cancel: CancellationToken::new(),
         refresh: tokio::sync::Notify::new(),
         gate: Gate::default(),
+        serial: Mutex::new(()),
         connected: Mutex::new(None),
     })
 }

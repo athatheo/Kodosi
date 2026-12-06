@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::{fs, path::Path, time::SystemTime};
 
 use super::{
     ConversationListPage, ConversationRef, Provider,
@@ -20,10 +20,10 @@ pub(super) fn discover(
 ) -> Result<ConversationListPage, String> {
     let limit = storage::bounded("limit", limit.unwrap_or(50), 100)?;
     let max_bytes = storage::bounded("maxBytes", max_bytes.unwrap_or(128 * 1024), MAX_PAGE_BYTES)?;
-    let mut items = match provider {
-        Provider::Claude => claude(state_root, directory)?,
-        Provider::Copilot => copilot(state_root, directory)?,
-    };
+    if provider == Provider::Claude {
+        return claude_page(state_root, directory, cursor, limit, max_bytes);
+    }
+    let mut items = copilot(state_root, directory)?;
     items.sort_by(|left, right| {
         right
             .updated_at
@@ -37,18 +37,28 @@ pub(super) fn discover(
     paginate(&items, provider, cursor, limit, max_bytes)
 }
 
-fn claude(state_root: &Path, directory: &Path) -> Result<Vec<ConversationRef>, String> {
+fn claude_page(
+    state_root: &Path,
+    directory: &Path,
+    cursor: Option<&str>,
+    limit: usize,
+    max_bytes: usize,
+) -> Result<ConversationListPage, String> {
     let root = storage::transcript_root(state_root, Provider::Claude);
     let project_name = storage::encoded_claude_directory(directory)?;
     let project_path = root.join(&project_name);
     let entries = match fs::read_dir(&project_path) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if page::after(cursor, Provider::Claude)?.is_some() {
+                return Err("Conversation cursor no longer exists; refresh the list".to_owned());
+            }
+            return Ok(Page::new(max_bytes).end(Provider::Claude, None));
+        }
         Err(error) => return Err(format!("Could not list Claude conversations: {error}")),
     };
     let project = storage::open_directory(&root, &project_name)?;
-    let mut items = Vec::new();
-    let mut scan_bytes = 0;
+    let mut files = Vec::new();
     for (index, entry) in entries.enumerate() {
         if index >= storage::MAX_DIRECTORY_ENTRIES {
             return Err("Claude conversation directory exceeds its entry limit".to_owned());
@@ -62,20 +72,66 @@ fn claude(state_root: &Path, directory: &Path) -> Result<Vec<ConversationRef>, S
         if storage::conversation_id(id).is_err() {
             continue;
         }
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if !metadata.is_file() {
+            continue;
+        }
+        files.push((
+            metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+            metadata.created().unwrap_or(SystemTime::UNIX_EPOCH),
+            id.to_owned(),
+            name.to_owned(),
+        ));
+    }
+    files.sort_by(|left, right| {
+        right
+            .0
+            .cmp(&left.0)
+            .then_with(|| right.1.cmp(&left.1))
+            .then_with(|| left.2.cmp(&right.2))
+    });
+    let start = match page::after(cursor, Provider::Claude)? {
+        None => 0,
+        Some(id) => files
+            .iter()
+            .position(|file| file.2 == id)
+            .map(|index| index + 1)
+            .ok_or_else(|| "Conversation cursor no longer exists; refresh the list".to_owned())?,
+    };
+    let mut page = Page::new(max_bytes);
+    let mut scan_bytes = 0_u64;
+    let mut last_id: Option<String> = None;
+    let mut has_more = false;
+    for (_, _, id, name) in files.iter().skip(start) {
         let Ok(mut file) = storage::open_file(&project, name) else {
             continue;
         };
         let length = file.metadata().map_err(|error| error.to_string())?.len();
-        scan_bytes += length.min(storage::MAX_IDENTITY_BYTES);
+        scan_bytes += length.min(storage::MAX_CATALOG_BYTES);
         if scan_bytes > MAX_SCAN_BYTES {
             return Err("Claude conversation scan exceeds its byte limit".to_owned());
         }
-        items.extend(
-            storage::claude_conversation(&mut file, id)
-                .filter(|item| Path::new(&item.working_directory) == directory),
-        );
+        let Some(item) = storage::claude_conversation(&mut file, id)
+            .filter(|item| Path::new(&item.working_directory) == directory)
+        else {
+            continue;
+        };
+        if page.len() >= limit {
+            has_more = true;
+            break;
+        }
+        if !page.add(item)? {
+            has_more = true;
+            break;
+        }
+        last_id = Some(id.clone());
     }
-    Ok(items)
+    Ok(page.end(
+        Provider::Claude,
+        has_more.then_some(last_id).flatten().as_deref(),
+    ))
 }
 
 fn copilot(state_root: &Path, directory: &Path) -> Result<Vec<ConversationRef>, String> {

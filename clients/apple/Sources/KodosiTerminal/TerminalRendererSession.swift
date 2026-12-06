@@ -221,21 +221,163 @@ public final class TerminalRendererSession: ObservableObject {
         inputAuthority.update(allowsInput)
     }
 
+    #if os(macOS)
+        @MainActor
+        private final class LeftViewPool {
+            static let shared = LeftViewPool()
+
+            private struct Entry {
+                weak var session: TerminalRendererSession?
+                var deadline: ContinuousClock.Instant
+            }
+
+            private static let limit = 4
+            private static let idleLimit: Duration = .seconds(900)
+            private var kept: [Entry] = []
+            private var pressure: any DispatchSourceMemoryPressure?
+            private var expiry: Task<Void, Never>?
+            private var expiryGeneration = 0
+
+            private init() {
+                let source = DispatchSource.makeMemoryPressureSource(
+                    eventMask: [.warning, .critical],
+                    queue: .main,
+                )
+                source.setEventHandler { [weak self] in
+                    MainActor.assumeIsolated {
+                        self?.releaseAll()
+                    }
+                }
+                source.resume()
+                pressure = source
+            }
+
+            func record(_ session: TerminalRendererSession) {
+                kept.removeAll { $0.session == nil || $0.session === session }
+                kept.append(Entry(session: session, deadline: .now + Self.idleLimit))
+                while kept.count > Self.limit {
+                    kept.removeFirst().session?.evictLeftView()
+                }
+                scheduleExpiry()
+            }
+
+            func forget(_ session: TerminalRendererSession) {
+                let before = kept.count
+                kept.removeAll { $0.session == nil || $0.session === session }
+                if kept.count != before, kept.isEmpty {
+                    cancelExpiry()
+                }
+            }
+
+            private func cancelExpiry() {
+                expiryGeneration &+= 1
+                expiry?.cancel()
+                expiry = nil
+            }
+
+            private func scheduleExpiry() {
+                guard expiry == nil, !kept.isEmpty else { return }
+                let mine = expiryGeneration
+                expiry = Task { [weak self] in
+                    await self?.expireLoop(mine)
+                }
+            }
+
+            private func expireLoop(_ mine: Int) async {
+                defer {
+                    if expiryGeneration == mine {
+                        expiry = nil
+                    }
+                }
+                while expiryGeneration == mine, !Task.isCancelled {
+                    kept.removeAll { $0.session == nil }
+                    guard let earliest = kept.map(\.deadline).min() else { return }
+                    let wait = ContinuousClock.now.duration(to: earliest)
+                    if wait > .zero {
+                        try? await Task.sleep(for: wait)
+                        guard expiryGeneration == mine, !Task.isCancelled else { return }
+                    }
+                    let now = ContinuousClock.now
+                    var expired: [TerminalRendererSession] = []
+                    kept.removeAll { entry in
+                        guard let session = entry.session else { return true }
+                        if entry.deadline <= now {
+                            expired.append(session)
+                            return true
+                        }
+                        return false
+                    }
+                    for session in expired {
+                        session.evictLeftView()
+                    }
+                }
+            }
+
+            private func releaseAll() {
+                cancelExpiry()
+                let all = kept
+                kept.removeAll()
+                for entry in all {
+                    entry.session?.evictLeftView()
+                }
+            }
+        }
+
+        public var onLeftViewEvicted: (@MainActor () -> Void)?
+        private let mountedViews = NSHashTable<TerminalRendererHostedView>.weakObjects()
+
+        public var hasLiveView: Bool {
+            mountedViews.anyObject != nil || leftView != nil
+        }
+
+        var isDetached: Bool {
+            mountedViews.anyObject == nil
+        }
+
+        func mountView(_ view: TerminalRendererHostedView) {
+            mountedViews.add(view)
+        }
+
+        func unmountView(_ view: TerminalRendererHostedView) {
+            mountedViews.remove(view)
+        }
+
+        func evictLeftView() {
+            guard let view = takeLeftView() else { return }
+            view.tearDownSurface()
+            if !hasLiveView {
+                onLeftViewEvicted?()
+            }
+        }
+
+        func notifySurfaceEvicted() {
+            guard !hasLiveView else { return }
+            onLeftViewEvicted?()
+        }
+    #endif
+
+    private var leftView: TerminalRendererHostedView?
+
+    func takeLeftView() -> TerminalRendererHostedView? {
+        #if os(macOS)
+            LeftViewPool.shared.forget(self)
+        #endif
+        defer { leftView = nil }
+        return leftView
+    }
+
+    func keep(_ view: TerminalRendererHostedView) {
+        if leftView !== view {
+            leftView?.tearDownSurface()
+        }
+        leftView = view
+        #if os(macOS)
+            LeftViewPool.shared.record(self)
+        #endif
+    }
+
     #if os(iOS)
         weak var inputView: UITerminalView?
-        private var leftView: TerminalRendererHostedView?
-
-        func takeLeftView() -> TerminalRendererHostedView? {
-            defer { leftView = nil }
-            return leftView
-        }
-
-        func keep(_ view: TerminalRendererHostedView) {
-            if leftView !== view {
-                leftView?.tearDownSurface()
-            }
-            leftView = view
-        }
 
         @discardableResult
         public func sendKeyPress(_ usage: UIKeyboardHIDUsage, modifiers: UIKeyModifierFlags = []) -> Bool {
@@ -252,9 +394,7 @@ public final class TerminalRendererSession: ObservableObject {
     #endif
 
     public func releaseLeftView() {
-        #if os(iOS)
-            takeLeftView()?.tearDownSurface()
-        #endif
+        takeLeftView()?.tearDownSurface()
     }
 
     public nonisolated func readViewportText() -> String? {

@@ -55,7 +55,7 @@ public struct SessionComputerGroup: Identifiable, Sendable {
         session.kind == .local ? "local" : session.hostDeviceId ?? session.ownerUserId ?? session.id
     }
 
-    public static func groups(_ sessions: [RuntimeSession], pinned: Set<String> = []) -> [Self] {
+    public static func groups(_ sessions: [RuntimeSession], pinned: Set<String> = [], hostLabel: (RuntimeSession) -> String = \.hostLabel) -> [Self] {
         let computers = Dictionary(grouping: sessions, by: key)
         let friendsComputers = Dictionary(grouping: computers.values.compactMap(\.first).filter { $0.kind != .local && !$0.isOwner }) {
             $0.ownerUserId ?? $0.ownerName ?? ""
@@ -66,9 +66,9 @@ public struct SessionComputerGroup: Identifiable, Sendable {
             let owner = remote && !first.isOwner
                 ? SessionFolderGroup.Owner(name: first.ownerName ?? String(localized: "Shared", bundle: .module), userId: first.ownerUserId)
                 : nil
-            let computer = remote ? first.hostLabel : nil
+            let computer = remote ? hostLabel(first) : nil
             let title: String = if let owner {
-                (friendsComputers[first.ownerUserId ?? first.ownerName ?? ""]?.count ?? 0) > 1
+                (friendsComputers[first.ownerUserId ?? first.ownerName ?? ""]?.count ?? 0) > 1 || computer != first.hostLabel
                     ? "\(owner.name) · \(computer ?? "")" : owner.name
             } else {
                 computer ?? String(localized: "This Mac", bundle: .module)

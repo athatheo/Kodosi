@@ -71,6 +71,7 @@
 
     @MainActor
     final class TerminalRendererHostedView: TerminalView {
+        weak var owner: TerminalRendererSession?
         var shareShortcut: (() -> Void)?
         var registeredFocusRevoker: ((TerminalFocusRevoker?) -> Void)?
         let delegateProxy = TerminalRendererDelegateProxy()
@@ -125,6 +126,12 @@
             if window?.firstResponder === self {
                 window?.makeFirstResponder(nil)
             }
+        }
+
+        func resetDetachedState() {
+            requestedFocus = false
+            isReadOnlySelectionDrag = false
+            runtimeRejectedFocus = false
         }
 
         var canSynchronizeRequestedFocus: Bool {
@@ -361,7 +368,7 @@
 
         func makeNSView(context _: Context) -> TerminalRendererHostedView {
             ScreenReader.follow()
-            let view = TerminalRendererHostedView(frame: .zero)
+            let view = session.takeLeftView() ?? TerminalRendererHostedView(frame: .zero)
             view.delegateProxy.beginViewUpdate()
             configure(view)
             synchronizeFocus(view)
@@ -389,16 +396,33 @@
             view.delegateProxy.clipboardReadRequested = nil
             view.delegateProxy.filesPasted = nil
             view.delegateProxy.picturePasted = nil
-            view.takesDroppedFiles = false
+            view.takesDrops = false
             view.delegateProxy.linkReviewRequested = nil
             if view.window?.firstResponder === view {
                 view.window?.makeFirstResponder(nil)
             }
+            view.resetDetachedState()
             view.delegate = nil
-            view.tearDownSurface()
+            let owner = view.owner
+            owner?.unmountView(view)
+            if let owner, owner.isDetached, view.showsSession {
+                view.setSurfaceVisible(false)
+                owner.keep(view)
+            } else {
+                let wasShown = view.showsSession
+                view.tearDownSurface()
+                if wasShown, let owner {
+                    owner.notifySurfaceEvicted()
+                }
+            }
         }
 
         private func configure(_ view: TerminalRendererHostedView) {
+            if let previous = view.owner, previous !== session {
+                previous.unmountView(view)
+            }
+            view.owner = session
+            session.mountView(view)
             session.setAllowsInput(allowsInput)
             view.allowsFocus = allowsFocus
             view.allowsInput = allowsInput
@@ -412,17 +436,17 @@
             }
             view.delegateProxy.filesPasted = allowsInput ? session.pasteFiles : nil
             view.delegateProxy.picturePasted = allowsInput ? session.pastePicture : nil
-            view.takesDroppedFiles = allowsInput
+            view.takesDrops = allowsInput
             view.delegateProxy.linkReviewRequested = { [weak view] link in
                 view?.review(link)
             }
             if view.delegate !== view.delegateProxy {
                 view.delegate = view.delegateProxy
             }
+            view.configuration = session.viewState.configuration
             if view.controller !== session.viewState.controller {
                 view.controller = session.viewState.controller
             }
-            view.configuration = session.viewState.configuration
             view.onFocusChange = { focused in
                 onFocusChange(focused)
                 if focused {

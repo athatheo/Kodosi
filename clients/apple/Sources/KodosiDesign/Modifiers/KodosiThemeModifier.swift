@@ -1,19 +1,24 @@
 import SwiftUI
 #if os(macOS)
     import AppKit
+    import Combine
 #endif
 
 private struct KodosiThemeModifier: ViewModifier {
     let ground: Bool
-    @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(ThemePreference.storageKey) private var preference: String = ThemePreference.system.rawValue
     @AppStorage(MotionPreference.storageKey) private var reducesMotion = false
     @AppStorage(AppFont.storageKey) private var appFont = AppFont.system.rawValue
     #if os(macOS)
+        @State private var applicationAppearance = NSApplication.shared.effectiveAppearance
         @AppStorage(TextSize.storageKey) private var textSize = TextSize.normal.rawValue
         @State private var windowVisible = true
+        private var systemColorScheme: ColorScheme {
+            applicationAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
+        }
     #else
+        @Environment(\.colorScheme) private var systemColorScheme
         @Environment(\.scenePhase) private var scenePhase
     #endif
 
@@ -38,7 +43,12 @@ private struct KodosiThemeModifier: ViewModifier {
 
     private var colorSchemeOverride: ColorScheme? {
         let pref = ThemePreference(rawValue: preference) ?? .system
-        return pref.preferredColorScheme
+        #if os(macOS)
+            // A SwiftUI window can retain its previous override when given nil. Follow the app, not that window.
+            return pref.preferredColorScheme ?? systemColorScheme
+        #else
+            return pref.preferredColorScheme
+        #endif
     }
 
     func body(content: Content) -> some View {
@@ -65,6 +75,7 @@ private struct KodosiThemeModifier: ViewModifier {
             }
         #if os(macOS)
             .background(WindowVisibility(visible: $windowVisible))
+            .onReceive(NSApplication.shared.publisher(for: \.effectiveAppearance).receive(on: RunLoop.main)) { applicationAppearance = $0 }
         #endif
             .preferredColorScheme(colorSchemeOverride)
     }

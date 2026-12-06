@@ -25,7 +25,7 @@ pub(super) fn fixture() -> (tempfile::TempDir, BackendClient) {
 #[tokio::test]
 async fn queued_command_never_becomes_a_new_account_request() {
     let (_root, network) = fixture();
-    let guard = network.inner.operations.lock().await;
+    let guard = network.inner.operations.write().await;
     let operation = network.execute("friends.refresh", request());
     tokio::pin!(operation);
     assert!(futures_util::poll!(&mut operation).is_pending());
@@ -137,6 +137,16 @@ async fn logout_cancels_credentials_without_deleting_device_identity() {
     network.execute("auth.logout", request()).await.unwrap();
     assert!(credentials.cancel.is_cancelled());
     assert!(network.check_credentials(&credentials).is_err());
+    let late = Tokens {
+        access_token: "unused".into(),
+        refresh_token: None,
+        expires_at: u64::MAX,
+    };
+    assert!(matches!(
+        network.keep_renewed(&credentials, late).await,
+        Err(Error::Stale)
+    ));
+    assert!(network.inner.state.lock().await.tokens.is_none());
     let restored =
         DeviceKeys::load_or_create(&network.inner.state.lock().await.secrets, &user).unwrap();
     assert_eq!(restored.device_id, device);
@@ -1047,5 +1057,43 @@ async fn a_device_uploads_its_kept_friend_list_only_to_a_server_without_one() {
                     .starts_with("GET /api/me/friend-list?after=1")
             );
         }
+    }
+}
+
+#[test]
+fn credential_and_identity_operations_take_write_lock() {
+    for exclusive in [
+        "auth.login.start",
+        "auth.login.finish",
+        "auth.login.cancel",
+        "auth.logout",
+        "auth.deleteAccount",
+        "auth.refresh",
+        "devices.refresh",
+        "devices.reset",
+        "devices.revoke",
+        "devices.link.approve",
+        "devices.recovery.use",
+        "friends.request",
+        "friends.accept",
+        "friends.remove",
+        "friends.block",
+        "future.unknown.operation",
+    ] {
+        assert!(
+            !is_read_operation(exclusive),
+            "{exclusive} must require exclusive write lock"
+        );
+    }
+    for concurrent in [
+        "friends.refresh",
+        "session.list",
+        "project.list",
+        "project.act",
+    ] {
+        assert!(
+            is_read_operation(concurrent),
+            "{concurrent} should allow concurrent read lock"
+        );
     }
 }

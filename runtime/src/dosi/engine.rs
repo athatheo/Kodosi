@@ -1709,24 +1709,31 @@ impl Engine {
 }
 
 async fn prepare(
-    launcher: &Launcher,
+    launcher: &Arc<Launcher>,
     shell: &Path,
     home: &Path,
     agent: Agent,
     account: Option<&str>,
 ) -> std::result::Result<agents::Runner, String> {
-    let catalog = launcher.catalog().await?;
-    let info = catalog
-        .agents
-        .iter()
-        .find(|info| info.agent == agent)
-        .filter(|info| info.installed)
-        .ok_or_else(|| format!("{} is not installed on this computer.", agent.label()))?;
-    let account = account
-        .and_then(|name| info.accounts.iter().find(|account| account.name == name))
-        .or_else(|| info.accounts.first())
-        .ok_or_else(|| format!("{} has no account.", agent.label()))?;
-    agents::runner(shell, home, agent, account)
+    let find = |catalog: &agents::AgentCatalog| {
+        let info = catalog
+            .agents
+            .iter()
+            .find(|info| info.agent == agent)
+            .filter(|info| info.installed)
+            .ok_or_else(|| format!("{} is not installed on this computer.", agent.label()))?;
+        account
+            .and_then(|name| info.accounts.iter().find(|account| account.name == name))
+            .or_else(|| info.accounts.first())
+            .cloned()
+            .ok_or_else(|| format!("{} has no account.", agent.label()))
+    };
+    let catalog = launcher.known_catalog(false).await?;
+    let account = match find(&catalog) {
+        Ok(account) => account,
+        Err(_) => find(&launcher.known_catalog(true).await?)?,
+    };
+    agents::runner(shell, home, agent, &account)
         .await
         .ok_or_else(|| format!("{} is not installed on this computer.", agent.label()))
 }

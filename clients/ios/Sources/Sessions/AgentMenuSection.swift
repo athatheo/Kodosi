@@ -87,6 +87,15 @@ struct AgentMenuSection: View {
 
     @ContentBuilder
     private var rows: some View {
+        if live.model, models == nil, let launcher {
+            Button {
+                Task { await launcher.loadModels(agent.rawValue, ask: true) }
+            } label: {
+                Label("Load models", icon: .agent)
+            }
+            .disabled(launcher.loadingModels.contains(agent.rawValue))
+            .accessibilityIdentifier("terminal.menu.models")
+        }
         if !modelChoices.isEmpty {
             Picker(selection: choice(currentModel ?? "") { AgentSettings(model: $0) }) {
                 ForEach(modelChoices) { option in

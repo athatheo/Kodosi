@@ -7,7 +7,7 @@ import Testing
 
 private func testApp(prefix: String) throws -> AppDependencies {
     let defaults = try #require(EphemeralUserDefaults(prefix: prefix))
-    let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
+    let bootstrap = RuntimeStorageBootstrap(dataRoot: URL.temporaryDirectory.appending(path: prefix), defaultWorkingDirectory: nil, defaults: defaults)
     let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
     app.workbench.stageStep = { before, action in
         var state = (try? JSONSerialization.jsonObject(with: before) as? [String: Any]) ?? [:]
@@ -86,6 +86,79 @@ private func testApp(prefix: String) throws -> AppDependencies {
     ]))
     #expect(app.people.friends.isEmpty)
     app.shutdownProcess()
+}
+
+@Test func `a late startup restore cannot put the previous account's error on the new workbench`() throws {
+    let app = try testApp(prefix: "RestoreAccountFence")
+    defer { app.shutdownProcess() }
+    var sent: [[String: JSONValue]] = []
+    app.commandSink.transport { data in
+        if let command = try? JSONDecoder().decode([String: JSONValue].self, from: data) {
+            sent.append(command)
+        }
+        return 0
+    }
+    var restores: [[String: JSONValue]] {
+        sent.filter { $0["type"] == .string("session.restore") }
+    }
+    app.finishStart(.started)
+    app.reportVisible()
+    app.reportLook()
+    #expect(app.appState == .launching)
+    #expect(!app.canPerform(.quickTerminal))
+    #expect(sent.isEmpty)
+    try app.receive(runtimeReady(epoch: 100, userId: nil))
+    try app.receive(runtimeEvent("auth.required", epoch: 100, userId: nil, fields: ["reason": .string("signedOut")]))
+    #expect(app.appState == .ready)
+    #expect(sent.allSatisfy { $0["accountEpoch"]?.uint64Value == 100 })
+    let first = try #require(restores.first?["requestId"])
+    let message = "The session or the account changed. Try again."
+    try app.receive(runtimeEvent("session.error", epoch: 100, userId: nil, fields: [
+        "operation": .string("session.rename"), "requestId": .string("before"), "message": .string(message),
+    ]))
+    #expect(app.errorMessage == message)
+    try app.receive(runtimeEvent("auth.ready", epoch: 101, fields: ["userId": .string("owner")]))
+    #expect(app.errorMessage == nil)
+    try app.receive(runtimeEvent("session.error", epoch: 101, fields: [
+        "operation": .string("session.restore"), "requestId": first, "message": .string(message),
+    ]))
+    #expect(app.errorMessage == nil)
+    let second = try #require(restores.dropFirst().first?["requestId"])
+    #expect(restores.last?["accountEpoch"]?.uint64Value == 101)
+    try app.receive(runtimeEvent("session.result", epoch: 101, fields: ["operation": .string("session.restore"), "requestId": second]))
+    try app.receive(runtimeReady(epoch: 101))
+    try app.receive(runtimeEvent("auth.ready", epoch: 101, fields: ["userId": .string("owner")]))
+    try app.receive(runtimeEvent("auth.required", epoch: 102, userId: nil, fields: ["reason": .string("signedOut")]))
+    #expect(restores.count == 2)
+    try app.receive(runtimeEvent("session.error", epoch: 102, userId: nil, fields: [
+        "operation": .string("session.rename"), "requestId": .string("after"), "message": .string(message),
+    ]))
+    #expect(app.errorMessage == message)
+    try app.receive(runtimeReady(epoch: 500, userId: nil))
+    try app.receive(runtimeEvent("auth.required", epoch: 500, userId: nil, fields: ["reason": .string("signedOut")]))
+    #expect(restores.count == 3)
+    #expect(restores.last?["accountEpoch"]?.uint64Value == 500)
+}
+
+@Test func `a sign-in request cannot borrow an enrolled device's identity when names and short IDs collide`() throws {
+    let account = AccountStore(commands: CommandSink(), browser: "system")
+    let ids = ["local", "device-a12345678", "device-b12345678"]
+    try account.receiveDevices(runtimeEvent("devices.list", fields: [
+        "selfDeviceId": .string(ids[0]), "localDeviceEnrolled": .bool(true),
+        "devices": .array(ids.map { .object(["deviceId": .string($0), "label": .string("Studio"), "certIssuedAtMs": .uint(1), "recoveryKey": .bool(false)]) }),
+    ]))
+    try account.receiveDevices(runtimeEvent("devices.link.snapshot", fields: [
+        "requests": .array(ids.dropFirst().map { .object(["requestId": .string($0), "deviceLabel": .string("Studio")]) }),
+    ]))
+    let labels = DeviceLabels(account: account, hosts: [])
+    let enrolled = account.devices.map(labels.device)
+    let pending = account.deviceRequests.map(labels.request)
+    #expect(enrolled[0] == String(localized: "This Mac"))
+    #expect(Set(enrolled + pending).count == 5)
+    for (index, suffix) in ["a12345678", "b12345678"].enumerated() {
+        #expect(enrolled[index + 1].contains(suffix))
+        #expect(pending[index].contains(suffix))
+    }
 }
 
 @Test func `keys in the notes window close it or go to the workbench, and never act on a session behind it`() throws {

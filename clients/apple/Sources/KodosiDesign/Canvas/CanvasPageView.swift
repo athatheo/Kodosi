@@ -26,48 +26,46 @@ public struct CanvasPageView: View {
     @Environment(\.theme) private var theme
     let key: String
     let frames: CanvasFrames
-    let content: Data
+    let content: Data?
+    let revision: UInt64
     let otherComputer: String?
     let ask: CanvasAsk?
     @State private var frame: CanvasFrame?
 
-    public init(key: String, frames: CanvasFrames, content: Data, otherComputer: String?, ask: CanvasAsk? = nil) {
+    public init(key: String, frames: CanvasFrames, content: Data?, revision: UInt64, otherComputer: String?, ask: CanvasAsk? = nil) {
         self.key = key
         self.frames = frames
         self.content = content
+        self.revision = revision
         self.otherComputer = otherComputer
         self.ask = ask
     }
 
     public var body: some View {
-        let ready = frame?.ready == true
         ZStack {
             if let frame {
                 WebView(frame.page)
                     .webViewLinkPreviews(.disabled)
                     .webViewBackForwardNavigationGestures(.disabled)
-                    .opacity(ready ? 1 : 0)
                     .overlay { selectionKey(frame) }
-                    .task(id: content) {
-                        frame.links.open = openURL
-                        frame.links.otherComputer = otherComputer
-                        await frame.show(content)
-                    }
-            }
-            if !ready {
-                CanvasLoading(kind: .page)
             }
         }
-        .animation(theme.motion.fade, value: ready)
-        .onAppear {
+        .modifier(CanvasPageCover(kind: .page, ready: content != nil && frame?.revision == revision))
+        .task(id: content == nil ? nil : revision) {
+            guard !Task.isCancelled else { return }
             let frame = frame ?? CanvasFrame()
             self.frame = frame
             frames.hold(frame, for: key)
+            guard let content else { return }
+            frame.links.open = openURL
+            frame.links.otherComputer = otherComputer
+            await frame.show(content, revision: revision)
         }
         .onDisappear {
             if let frame {
                 frames.release(frame, for: key)
             }
+            frame = nil
         }
     }
 
@@ -92,6 +90,28 @@ public struct CanvasPageView: View {
         #else
             max(18, words.minY - 20)
         #endif
+    }
+}
+
+struct CanvasPageCover: ViewModifier {
+    @Environment(\.theme) private var theme
+    let kind: CanvasItem.Kind
+    let ready: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(ready)
+            .accessibilityHidden(!ready)
+            .overlay {
+                ZStack {
+                    if !ready {
+                        CanvasLoading(kind: kind).background(theme.colors.sheet)
+                            .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                    }
+                }
+                .animation(ready ? theme.motion.fade : nil, value: ready)
+            }
     }
 }
 
@@ -178,7 +198,7 @@ final class CanvasFrame {
     @ObservationIgnored let page: WebPage
     @ObservationIgnored let links = CanvasLinks()
     private(set) var selection: CanvasSelection?
-    private(set) var ready = false
+    private(set) var revision: UInt64?
     @ObservationIgnored private let document = CanvasDocument()
     @ObservationIgnored private let watcher = SelectionWatcher()
     @ObservationIgnored private let scripts: WKUserContentController
@@ -210,26 +230,35 @@ final class CanvasFrame {
     }
 
     /// A page that a newer content stopped while it loaded keeps the place of the last whole page.
-    func show(_ content: Data) async {
-        if ready, loaded == shown {
-            place = try? await page.callJavaScript(
+    func show(_ content: Data, revision: UInt64) async {
+        let remembersPlace = self.revision != nil && loaded == shown
+        shown += 1
+        let showing = shown
+        if remembersPlace {
+            let previous = try? await page.callJavaScript(
                 "return [scrollX, scrollY, innerHeight + scrollY >= document.documentElement.scrollHeight - 8 ? 1 : 0]",
                 contentWorld: .defaultClient,
             ) as? [Double]
+            guard !Task.isCancelled, showing == shown else { return }
+            place = previous
         }
-        shown += 1
-        let showing = shown
         selection = nil
         let url = document.publish(content, as: shown)
         do {
             for try await _ in page.load(URLRequest(url: url)) {}
         } catch { return }
+        guard !Task.isCancelled, showing == shown else { return }
         if let place, place.count == 3 {
             let end = place[2] > 0 ? "document.documentElement.scrollHeight" : "y"
             _ = try? await page.callJavaScript("scrollTo(x, \(end))", arguments: ["x": place[0], "y": place[1]], contentWorld: .defaultClient)
         }
+        if showing > 1 {
+            // A finished navigation can still be presenting pixels from the previous revision.
+            do { try await page.waitForCanvasDrawing() } catch { return }
+        }
+        guard !Task.isCancelled, showing == shown else { return }
         loaded = showing
-        ready = true
+        self.revision = revision
     }
 
     func selectedWords() async -> String? {
@@ -239,6 +268,13 @@ final class CanvasFrame {
     func clearSelection() {
         selection = nil
         Task { _ = try? await page.callJavaScript("getSelection().removeAllRanges()", contentWorld: .defaultClient) }
+    }
+}
+
+extension WebPage {
+    func waitForCanvasDrawing() async throws {
+        _ = try await exported(as: .image(region: .rect(CGRect(x: 0, y: 0, width: 1, height: 1)),
+                                          snapshotWidth: 1, afterScreenUpdates: true))
     }
 }
 

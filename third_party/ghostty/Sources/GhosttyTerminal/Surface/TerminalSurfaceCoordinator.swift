@@ -53,6 +53,9 @@ final class TerminalSurfaceCoordinator {
     var onScreenChange: (@MainActor @Sendable () -> Void)?
 
     private var lastMetrics: TerminalViewportMetrics?
+    private var lastAppliedScale: Double?
+    private var lastAppliedPixelSize: (UInt32, UInt32)?
+    private var lastReportedOcclusion: Bool?
     private var isDisplayVisible = true
     private var isWindowVisible = true
     private var isSurfaceFocused = false
@@ -76,7 +79,11 @@ final class TerminalSurfaceCoordinator {
         }
         pendingRebuild = false
 
-        tearDownSurface(removingBridgeFrom: previousController ?? controller)
+        if surface != nil || attachedSession != nil {
+            tearDownSurface(removingBridgeFrom: previousController ?? controller)
+        } else {
+            (previousController ?? controller)?.remove(bridge)
+        }
         guard let controller else {
             TerminalDebugLog.log(.lifecycle, "surface rebuild skipped: missing controller")
             return
@@ -119,7 +126,9 @@ final class TerminalSurfaceCoordinator {
         let newSurface = TerminalSurface(rawSurface)
         surface = newSurface
         synchronizeDisplayID(on: newSurface)
-        newSurface.setOcclusion(effectiveSurfaceVisible)
+        let visible = effectiveSurfaceVisible
+        newSurface.setOcclusion(visible)
+        lastReportedOcclusion = visible
         applyFocus(newSurface, effectiveSurfaceFocused)
         TerminalDebugLog.log(.lifecycle, "surface rebuild succeeded")
         synchronizeMetrics()
@@ -192,8 +201,14 @@ final class TerminalSurfaceCoordinator {
             "sync view=\(String(format: "%.2f", size.width))x\(String(format: "%.2f", size.height)) scale=\(String(format: "%.2f", scale)) pixels=\(pixelWidth)x\(pixelHeight)"
         )
 
-        surface.setContentScale(x: scale, y: scale)
-        surface.setSize(width: pixelWidth, height: pixelHeight)
+        if lastAppliedScale != scale {
+            surface.setContentScale(x: scale, y: scale)
+            lastAppliedScale = scale
+        }
+        if lastAppliedPixelSize?.0 != pixelWidth || lastAppliedPixelSize?.1 != pixelHeight {
+            surface.setSize(width: pixelWidth, height: pixelHeight)
+            lastAppliedPixelSize = (pixelWidth, pixelHeight)
+        }
 
         guard let reported = surface.size(),
               reported.cellWidthPixels > 0, reported.cellHeightPixels > 0
@@ -273,7 +288,11 @@ final class TerminalSurfaceCoordinator {
 
     private func applyVisibility() {
         guard let surface else { return }
-        surface.setOcclusion(effectiveSurfaceVisible)
+        let visible = effectiveSurfaceVisible
+        if lastReportedOcclusion != visible {
+            lastReportedOcclusion = visible
+            surface.setOcclusion(visible)
+        }
         applyFocus(surface, effectiveSurfaceFocused)
     }
 
@@ -284,13 +303,21 @@ final class TerminalSurfaceCoordinator {
     }
 
     func freeSurface() {
-        TerminalDebugLog.log(.lifecycle, "free surface")
-        tearDownSurface(removingBridgeFrom: controller)
+        if surface != nil || attachedSession != nil {
+            TerminalDebugLog.log(.lifecycle, "free surface")
+            tearDownSurface(removingBridgeFrom: controller)
+        } else {
+            controller?.remove(bridge)
+        }
     }
 
     deinit {
         MainActor.assumeIsolated {
-            tearDownSurface(removingBridgeFrom: controller)
+            if surface != nil || attachedSession != nil {
+                tearDownSurface(removingBridgeFrom: controller)
+            } else {
+                controller?.remove(bridge)
+            }
         }
     }
 
@@ -316,6 +343,9 @@ final class TerminalSurfaceCoordinator {
         surface?.setFocus(false)
         surface?.free()
         surface = nil
+        lastAppliedScale = nil
+        lastAppliedPixelSize = nil
+        lastReportedOcclusion = nil
         bridge.rawSurface = nil
         lastMetrics = nil
         controller?.remove(bridge)

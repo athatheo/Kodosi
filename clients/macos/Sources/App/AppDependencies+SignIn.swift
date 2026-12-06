@@ -3,7 +3,7 @@ import KodosiBridge
 
 enum DeviceNotice: Equatable {
     case reset(DeviceReset)
-    case requests([DeviceLinkRequest])
+    case requests([String])
     case approvalNeeded
     case approvalWaiting
 }
@@ -24,7 +24,7 @@ extension AppDependencies {
                 return .reset(reset)
             }
             let waiting = account.deviceRequests.filter { !workbench.dismissedDeviceRequests.contains($0.id) }
-            return waiting.isEmpty ? nil : .requests(waiting)
+            return waiting.isEmpty ? nil : .requests(waiting.map(deviceLabels.request))
         }
         guard account.userId != nil, account.authResolved, !workbench.approvalNoticeDismissed else { return nil }
         if case .pendingApproval = deviceTrust {

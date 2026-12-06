@@ -146,7 +146,7 @@ struct ComputerKey: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Image(icon: .computer(system)).squash(trigger: name)
-                Text(verbatim: name).lineLimit(1).contentTransition(.interpolate)
+                Text(verbatim: name).lineLimit(1).truncationMode(.middle).contentTransition(.interpolate)
                 Image(icon: .chevronDown)
                     .font(scaled: 8, weight: .bold)
                     .rotationEffect(.degrees(open ? 180 : 0))

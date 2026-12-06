@@ -14,6 +14,7 @@
 "An existing trusted device must approve this device.": "기존에 신뢰하는 기기에서 이 기기를 승인해야 해요.",
 "Another Kodosi account has this user name.": "다른 Kodosi 계정이 이 사용자 이름을 쓰고 있어요.",
 "Another member has this task. Take another task, or ask them to release it.": "다른 멤버가 이 작업을 담당하고 있어요. 다른 작업을 맡거나 담당을 해제해 달라고 요청하세요.",
+"Antigravity CLI could not reopen this conversation.": "Antigravity CLI에서 이 대화를 다시 열 수 없었어요.",
 "Another terminal view controls the size. Focus this view to resize it.": "다른 터미널 보기가 크기를 정하고 있어요. 크기를 바꾸려면 이 보기에 포커스를 두세요.",
 "Another version of Kodosi is running. Quit it, then open Kodosi again.": "다른 버전의 Kodosi가 실행 중이에요. 해당 버전을 종료한 뒤 Kodosi를 다시 여세요.",
 "Approve": "승인",

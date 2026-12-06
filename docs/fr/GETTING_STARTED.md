@@ -220,11 +220,15 @@ place. Tout ce que vous faites dans le chat se répercute aussi dans le terminal
 
 Sur un Mac ou un ordinateur Linux, Antigravity CLI peut s'ouvrir dans le chat plutôt que dans sa
 propre app dans le terminal. Dans le chat, il travaille dans sa propre conversation, visible
-seulement là, et il se connecte avec ses propres étapes dans le terminal.
+seulement là, et il se connecte avec ses propres étapes dans le terminal. Une session ne peut pas
+passer de l'un à l'autre ensuite, donc sur un Mac le lanceur affiche **Lancer dans le terminal** et
+**Lancer dans le chat** pour lui, et Retour lance celui défini dans **Réglages › Agents**.
 
-La première fois que vous lancez l'un de ces agents, Kodosi vous demande s'il s'ouvre dans son
-terminal ou dans son chat. Laissez **En faire mon choix par défaut pour tous les agents** coché pour
-garder votre réponse. Vous pourrez la modifier plus tard sous **S’ouvre dans** en lançant une
+Chaque fois que vous lancez l'un de ces agents, sauf Antigravity CLI sur un Mac, Kodosi vous demande
+s'il s'ouvre dans son terminal ou dans son chat, jusqu'à ce que vous gardiez votre réponse pour tous
+les agents : choisissez
+**Définir par défaut** sur un Mac, ou laissez **En faire mon choix par défaut pour tous les agents**
+coché sur les autres appareils. Vous pourrez la modifier plus tard sous **S’ouvre dans** en lançant une
 session, dans **Réglages › Agents** sur un ordinateur, ou sous **Les agents s’ouvrent dans** dans les
 Réglages d’un téléphone ou d’une tablette.
 
@@ -591,7 +595,7 @@ immédiatement dans l'app.
 | `kodosi session start --directory <repository> --branch <name>` | Démarre une session sur une nouvelle branche, dans son propre worktree Git. |
 | `kodosi session start --computer <computer> --directory <folder>` | Démarre une session sur un autre de vos ordinateurs. Les chemins relatifs et `~` sont résolus par rapport à votre dossier personnel sur cette machine. Utilisez `kodosi devices list` pour voir quels ordinateurs sont en ligne. |
 | `kodosi agent list` | Liste les agents installés, leurs comptes et vos derniers réglages utilisés. |
-| `kodosi agent usage` | Affiche l'utilisation actuelle du forfait et les horaires de réinitialisation pour les comptes Claude Code, Codex et Copilot CLI connectés. |
+| `kodosi agent usage` | Affiche l'utilisation actuelle du forfait et les horaires de réinitialisation pour les comptes Claude Code, Codex et Copilot CLI connectés, ainsi que l'utilisation que signalent les sessions d'Antigravity CLI en cours. |
 | `kodosi session list` | Liste les sessions avec leurs noms et leurs identifiants (passez l'un ou l'autre comme `<session>`). |
 | `kodosi session read <session>` | Affiche le contenu actuel de l'écran. Ajoutez `--history` pour inclure l'historique de défilement, ou `--conversation` pour afficher à la place la conversation de l'agent telle que le chat la montre. |
 | `kodosi session message <session> "Can you review my branch?"` | Envoie un message à l'agent d'une session, accompagné de l'expéditeur et de la provenance. |

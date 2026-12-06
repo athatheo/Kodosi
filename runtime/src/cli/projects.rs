@@ -200,9 +200,9 @@ pub(super) async fn run(
     context: &mut Context,
     json_output: bool,
 ) -> Result<()> {
-    let catalog = projects(client, context).await?;
     let command = match &args.action {
         ProjectAction::List => {
+            let catalog = projects(client, context).await?;
             return output(&catalog, json_output, &render::projects(&catalog));
         }
         ProjectAction::Unshare { session: chosen } => {
@@ -210,9 +210,11 @@ pub(super) async fn run(
         }
         ProjectAction::Create { name } => Some(json!({"type":"project.create","name":name})),
         ProjectAction::Accept { name } => {
+            let catalog = projects(client, context).await?;
             Some(answer("project.invitation.accept", &catalog, name)?)
         }
         ProjectAction::Reject { name } => {
+            let catalog = projects(client, context).await?;
             Some(answer("project.invitation.reject", &catalog, name)?)
         }
         _ => None,
@@ -220,7 +222,17 @@ pub(super) async fn run(
     if let Some(command) = command {
         return change(client, context, command, json_output).await;
     }
-    let project = resolve_project(args.project, &catalog, context)?;
+    let project = match context
+        .latest
+        .get("projects.snapshot")
+        .and_then(|catalog| resolve_project(args.project.clone(), catalog, context).ok())
+    {
+        Some(project) => project,
+        None => {
+            let catalog = projects(client, context).await?;
+            resolve_project(args.project, &catalog, context)?
+        }
+    };
     let command = match &args.action {
         ProjectAction::Context => return show_context(client, context, &project).await,
         ProjectAction::Share { session: chosen } => {

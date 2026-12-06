@@ -10,7 +10,9 @@ use std::{
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use reqwest::Method;
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, broadcast, mpsc, oneshot};
+use tokio::sync::{
+    Mutex, RwLock as AsyncRwLock, RwLockReadGuard, RwLockWriteGuard, broadcast, mpsc, oneshot,
+};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -29,7 +31,7 @@ use crate::identity::{
     friends::FriendLists,
     keys::DeviceKeys,
     loopback::{self, Loopback},
-    oidc::{APP_REDIRECT, BrowserLogin, Oidc, Tokens},
+    oidc::{APP_REDIRECT, BrowserLogin, DiscoveryCache, Oidc, Tokens},
     pins::{IdentityBundle, Pins, VerifiedIdentity},
     qr_code,
     signed_device_list::{DeviceListEntry, build_bootstrap_list, build_replacement_list},
@@ -47,7 +49,10 @@ pub(crate) struct Inner {
     pub(crate) generation: AtomicU64,
     pub(crate) credentials: RwLock<Option<Credentials>>,
     pub(crate) state: Mutex<State>,
-    pub(crate) operations: Mutex<()>,
+    pub(crate) operations: AsyncRwLock<()>,
+    token_refresh: Mutex<()>,
+    friends_sync: Mutex<()>,
+    oidc_discovery: DiscoveryCache,
     pub(crate) events: broadcast::Sender<BackendEvent>,
     pub(crate) shutdown: CancellationToken,
     initialized: AtomicBool,
@@ -92,6 +97,11 @@ struct AppLogin {
     generation: u64,
     until: tokio::time::Instant,
     request: String,
+}
+
+enum OperationGuard<'a> {
+    Read(#[expect(dead_code, reason = "held for lock lifetime")] RwLockReadGuard<'a, ()>),
+    Write(#[expect(dead_code, reason = "held for lock lifetime")] RwLockWriteGuard<'a, ()>),
 }
 
 pub(crate) const SIGN_IN_LIFE: Duration = Duration::from_mins(15);
@@ -164,7 +174,10 @@ impl BackendClient {
                     friend_misses: BTreeMap::new(),
                     deletion: None,
                 }),
-                operations: Mutex::new(()),
+                operations: AsyncRwLock::new(()),
+                token_refresh: Mutex::new(()),
+                friends_sync: Mutex::new(()),
+                oidc_discovery: Arc::default(),
                 events,
                 shutdown: CancellationToken::new(),
                 initialized: AtomicBool::new(false),
@@ -308,7 +321,7 @@ impl BackendClient {
                         ()=this.inner.link.until_background(false)=>{}
                     }
                 }
-                let Ok(_operation) = this.inner.operations.try_lock() else {
+                let Ok(_operation) = this.inner.operations.try_write() else {
                     continue;
                 };
                 let result = if this.identity().is_some() {
@@ -327,7 +340,7 @@ impl BackendClient {
                 }
             }
         });
-        let _operation = self.inner.operations.lock().await;
+        let _operation = self.inner.operations.write().await;
         terminal_connections::check_generation(self, generation)?;
         let restored = self.restore_saved(generation).await;
         match self.sign_in_kept(restored).await {
@@ -349,7 +362,7 @@ impl BackendClient {
         let result = async {
             let tokens = tokens.await?;
             self.may_sign_in(&tokens, &request, &cancel).await?;
-            let _operation = self.inner.operations.lock().await;
+            let _operation = self.inner.operations.write().await;
             if cancel.is_cancelled() || self.generation() != generation {
                 return Err(Error::Stale);
             }
@@ -478,7 +491,7 @@ impl BackendClient {
     pub(crate) async fn execute(&self, operation: &str, args: Value) -> Result<BackendReply> {
         match self.dispatch(operation, args).await {
             Err(Error::AccountDeleted) => {
-                let _operation = self.inner.operations.lock().await;
+                let _operation = self.inner.operations.write().await;
                 self.sign_in_kept(Err(Error::AccountDeleted)).await?;
                 Err(Error::Stale)
             }
@@ -497,6 +510,14 @@ impl BackendClient {
                 self.identity().map(|identity| identity.user_id),
                 json!({"type":"system.updateRequired"}),
             );
+        }
+    }
+
+    async fn operation_guard(&self, operation: &str) -> OperationGuard<'_> {
+        if is_read_operation(operation) {
+            OperationGuard::Read(self.inner.operations.read().await)
+        } else {
+            OperationGuard::Write(self.inner.operations.write().await)
         }
     }
 
@@ -527,7 +548,7 @@ impl BackendClient {
                 .take();
         }
         let before = self.generation();
-        let _operation = self.inner.operations.lock().await;
+        let _operation = self.operation_guard(operation).await;
         terminal_connections::check_generation(self, before)?;
         let request = wire::text(&args, "requestId")?.to_owned();
         let mut events = Vec::new();
@@ -927,6 +948,22 @@ impl BackendClient {
         Ok(())
     }
 
+    fn update_credentials<T>(
+        &self,
+        expected: &Credentials,
+        apply: impl FnOnce(&mut Credentials) -> T,
+    ) -> Result<T> {
+        let mut slot = self.inner.credentials.write().map_err(|_| Error::Closed)?;
+        self.check_credentials(expected)?;
+        let current = slot
+            .as_mut()
+            .filter(|entry| {
+                entry.generation == expected.generation && entry.user_id == expected.user_id
+            })
+            .ok_or(Error::Stale)?;
+        Ok(apply(current))
+    }
+
     pub(crate) fn credentials(&self) -> Result<Credentials> {
         let credentials = self
             .inner
@@ -1204,7 +1241,7 @@ impl BackendClient {
         attention: PublishedMark,
     ) -> Result<()> {
         let generation = self.generation();
-        let _operation = self.inner.operations.lock().await;
+        let _operation = self.inner.operations.read().await;
         terminal_connections::check_generation(self, generation)?;
         let credentials = self.credentials()?;
         if !credentials.enrolled {
@@ -1257,7 +1294,7 @@ impl BackendClient {
                 tokio::time::timeout(Duration::from_secs(12), publication.drained.cancelled())
                     .await;
         }
-        let _operation = self.inner.operations.lock().await;
+        let _operation = self.inner.operations.read().await;
         terminal_connections::check_generation(self, generation)?;
         let publication = self.inner.publications.lock().await.get(&id).cloned();
         if let Some(publication) = publication {
@@ -1278,7 +1315,7 @@ impl BackendClient {
 
     pub(crate) async fn end_hosted(&self, id: Uuid, incarnation: Uuid) -> Result<()> {
         let generation = self.generation();
-        let _operation = self.inner.operations.lock().await;
+        let _operation = self.inner.operations.read().await;
         terminal_connections::check_generation(self, generation)?;
         self.delete_session(id, incarnation).await
     }
@@ -1494,12 +1531,9 @@ impl BackendClient {
 
     pub(crate) async fn connect_remote(&self, id: Uuid) -> Result<RemoteConnection> {
         let generation = self.generation();
-        let credentials = {
-            let _operation = self.inner.operations.lock().await;
-            terminal_connections::check_generation(self, generation)?;
-            self.renew_token().await?;
-            self.credentials()?
-        };
+        terminal_connections::check_generation(self, generation)?;
+        self.renew_token().await?;
+        let credentials = self.credentials()?;
         if credentials.generation != generation {
             return Err(Error::Stale);
         }
@@ -1519,6 +1553,35 @@ impl BackendClient {
     pub(crate) fn answer_calls(&self, answering: terminal_connections::Answering) {
         terminal_connections::answer_calls(self.clone(), answering);
     }
+}
+
+fn is_read_operation(operation: &str) -> bool {
+    matches!(
+        operation,
+        "friends.refresh"
+            | "push.register"
+            | "push.unregister"
+            | "project.list"
+            | "project.open"
+            | "project.act"
+            | "project.create"
+            | "project.rename"
+            | "project.delete"
+            | "project.unread"
+            | "project.invite"
+            | "project.invitation.accept"
+            | "project.invitation.reject"
+            | "project.removeMember"
+            | "project.leave"
+            | "session.list"
+            | "session.share"
+            | "session.leave"
+            | "session.unread"
+            | "session.hide"
+            | "session.close"
+            | "session.rename"
+            | "session.attachProject"
+    )
 }
 
 fn path_segment(value: &str) -> Result<String> {

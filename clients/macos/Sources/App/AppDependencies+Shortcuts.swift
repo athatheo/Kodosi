@@ -29,6 +29,7 @@ extension AppDependencies {
     }
 
     func canPerform(_ action: AppShortcut) -> Bool {
+        guard accountKnown else { return false }
         if notesFront {
             return switch action {
             case .notes, .close, .newTerminal, .sameAgent, .quickTerminal, .resume, .goTo, .settings: true

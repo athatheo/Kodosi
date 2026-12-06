@@ -171,8 +171,15 @@ public final class CanvasStore {
             firstSeen[session.id] = session.canvas?.newest?.changed ?? 0
         }
         for session in sessions where opened[session.id] == nil {
-            opened[session.id] = started
-            noticed[session.id] = started
+            if session.kind == .remote {
+                guard session.isConnected || session.canvas != nil else { continue }
+                // A host orders its own marks, but its clock need not match the viewer's.
+                opened[session.id] = session.canvas?.open?.at ?? 0
+                noticed[session.id] = session.canvas?.change?.at ?? 0
+            } else {
+                opened[session.id] = started
+                noticed[session.id] = started
+            }
         }
         firstSeen = firstSeen.filter { ids.contains($0.key) }
         marks = marks.filter { ids.contains($0.key) }

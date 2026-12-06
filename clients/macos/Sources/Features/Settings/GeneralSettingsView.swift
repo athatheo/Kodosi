@@ -4,6 +4,7 @@ import SwiftUI
 
 struct GeneralSettingsView: View {
     @Environment(AppDependencies.self) private var deps
+    @Environment(\.theme) private var theme
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -71,7 +72,7 @@ struct GeneralSettingsView: View {
             ListGroup {
                 AboutLinks()
             }
-            ListGroup(footer: languageFooter) {
+            ListGroup(footer: languageFooter, footerColor: settings.nextLanguage != AppLanguage.current ? theme.colors.caution : nil) {
                 ListRow(String(localized: "Language"), symbol: .language, tint: TileTint.teal) {
                     MenuPicker(
                         title: "Language",

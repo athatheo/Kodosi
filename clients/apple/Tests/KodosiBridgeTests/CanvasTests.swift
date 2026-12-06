@@ -18,18 +18,41 @@ private func canvasItem(_ name: String, changed: UInt64) -> JSONValue {
     ])
 }
 
-private func canvasTerminal(canvas: [String: JSONValue]?) throws -> RuntimeSession {
+private func canvasTerminal(canvas: [String: JSONValue]?, remote: Bool = false) throws -> RuntimeSession {
     var fields: [String: JSONValue] = [
-        "id": .string("01992e43-53db-7040-8e02-f6ebf4149b28"), "incarnationId": .string(UUIDv7.generate()),
-        "kind": .string("local"), "name": .string("checkout"), "program": .string("claude"),
+        "id": .string("01992e43-53db-7040-8e02-f6ebf4149b28"), "incarnationId": .string("01992e43-53db-7040-8e02-f6ebf4149b29"),
+        "kind": .string(remote ? "remote" : "local"), "name": .string("checkout"), "program": .string("claude"),
         "isOwner": .bool(true), "status": .string("running"), "attention": .bool(false), "hidden": .bool(false), "working": .bool(false),
-        "connectionState": .string("local"), "sharedWith": .array([]), "shownFace": .string("terminal"),
+        "connectionState": .string(remote ? "connected" : "local"), "sharedWith": .array([]), "shownFace": .string("terminal"),
     ]
     fields["canvas"] = canvas.map(JSONValue.object)
     return try JSONDecoder().decode(RuntimeSession.self, from: JSONEncoder().encode(fields))
 }
 
 private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: .document, view: .text, revision: 1, bytes: 4, changed: 1)
+
+@MainActor
+@Test func `remote canvas announcements follow host order without replaying the initial snapshot`() throws {
+    func showing(at time: UInt64) throws -> RuntimeSession {
+        try canvasTerminal(canvas: [
+            "items": .array([canvasItem("plan.md", changed: time)]),
+            "open": .object(["key": .string("/tmp/work/plan.md"), "at": .uint(time)]),
+        ], remote: true)
+    }
+
+    for hostTime: UInt64 in [1000, 20000] {
+        let store = CanvasStore(commands: CommandSink(), started: 10000)
+        let initial = try showing(at: hostTime)
+        store.observe([initial])
+        #expect(store.news(initial).isEmpty)
+
+        let next = try showing(at: hostTime + 1)
+        store.observe([next])
+        let item = try #require(next.canvas?.shown.first)
+        #expect(store.news(next) == [.shown(item)])
+        #expect(store.news(next).isEmpty)
+    }
+}
 
 @MainActor
 @Test func `a document whose frames break takes its pipe again, and the parts on their way go nowhere`() async throws {

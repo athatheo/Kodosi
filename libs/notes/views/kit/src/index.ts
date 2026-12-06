@@ -12,6 +12,7 @@ export interface Options {
   ready?(): void;
   close?(): void;
   copy?(text: string): void;
+  sendPrompt?: { label: string; choose(text: string): void };
   ink?(state: string): void;
   drawn?(stroke: number): void;
 }
@@ -53,6 +54,7 @@ export function hosted(options: Options, post: (frame: string) => void): Hosted 
     close: options.close,
     copy: async (text: string) =>
       options.copy ? options.copy(text) : navigator.clipboard.writeText(text),
+    sendPrompt: options.sendPrompt,
     ink: ink && drawn ? { ink, drawn } : undefined,
   };
   const sheet = new Sheet(host, (message) => post(JSON.stringify(message)));

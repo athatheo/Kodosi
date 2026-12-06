@@ -30,10 +30,12 @@ struct DosiCanvasComputer: View {
     @State private var hovered = false
 
     var body: some View {
+        let labels = deps.deviceLabels
+        let name = labels.host(canvas)
         Button { open.toggle() } label: {
             HStack(spacing: 5) {
                 Image(icon: symbol(of: canvas)).font(scaled: 10.5, weight: .semibold)
-                Text(verbatim: canvas.hostLabel).lineLimit(1)
+                Text(verbatim: name).lineLimit(1).truncationMode(.middle)
                 Image(icon: .chevrons).font(scaled: 9, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
             }
             .appTextStyle(.footnote).fontWeight(.medium)
@@ -44,7 +46,7 @@ struct DosiCanvasComputer: View {
         .buttonStyle(PressScaleStyle())
         .onHover { hovered = $0 }
         .animation(theme.motion.hover, value: hovered)
-        .accessibilityLabel(Text("Computer")).accessibilityValue(Text(verbatim: canvas.hostLabel))
+        .accessibilityLabel(Text("Computer")).accessibilityValue(Text(verbatim: name))
         .accessibilityIdentifier("dosi.canvas.computer")
         .kodosiPopover(isPresented: $open, arrowEdge: .bottom, alignment: .leading) {
             VStack(alignment: .leading, spacing: 1) {
@@ -54,7 +56,8 @@ struct DosiCanvasComputer: View {
                         deps.workbench.showDosiCanvas(on: other.hostDeviceId)
                     } label: {
                         HStack(spacing: 6) {
-                            MenuRow(title: other.hostLabel, symbol: symbol(of: other), selected: other.id == canvas.id)
+                            MenuRow(title: labels.host(other), symbol: symbol(of: other), selected: other.id == canvas.id)
+                                .truncationMode(.middle)
                             if other.id != canvas.id, deps.canvas.hasNews(other) {
                                 BreathingDot(color: theme.colors.glowOrange, size: 6).padding(.trailing, 6)
                             }

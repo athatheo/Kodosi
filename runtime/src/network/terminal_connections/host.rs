@@ -102,6 +102,9 @@ pub(super) async fn run(
 ) -> Result<()> {
     check_generation(network, generation)?;
     let credentials = network.credentials()?;
+    if !credentials.enrolled {
+        return Err(Error::EnrollmentRequired);
+    }
     let current = current_publication(network, publication, &credentials).await?;
     close_when_asked(network, publication, &credentials).await?;
     let mut hosted = network.inner.link.host(current.id, current.incarnation_id);
@@ -197,7 +200,7 @@ async fn current_publication(
     publication: &Publication,
     credentials: &Credentials,
 ) -> Result<SessionDto> {
-    let _operation = network.inner.operations.lock().await;
+    let _operation = network.inner.operations.read().await;
     network.check_credentials(credentials)?;
     let info = publication.info.read().await.clone();
     match network

@@ -21,6 +21,8 @@ keeps running or quits.
 at your week or copy a prompt. It is there with no account too, and stays open when you sign in or
 out. The sidebar's menu, **Go to**, the menu bar and a shortcut open it, and the same shortcut hides
 it. Only you close it: a copied prompt and Escape leave it where it is.
+On a prompt page, drag its copy key to paste the whole prompt without sending, or use the arrow
+beside it to choose one of your running agents with a chat and send the prompt without changing its draft.
 The pin at its top keeps it above your other windows. While you are in it, you are away from your
 sessions: Kodosi's keys that open something, such as a new session, **Go to** or Settings, take you
 back to the main window, its keys that act on a session do nothing, and a session or a project that
@@ -33,22 +35,27 @@ Sleep while it is awake. The page says little: a check when a wake was tried and
 only for the one thing that you must change. Settings lists your devices only to add and remove
 them.
 
+When devices have the same name, the Mac distinguishes this Mac from the others and adds a short
+part of each other device’s ID to its name. Requests to sign in use a request reference instead.
+
 ## Starting and controlling sessions
 
 The launcher represents the session about to open: choose the host computer, folder, agent
 (along with its account and options), and an optional first prompt. Each agent remembers its last
-options for the next launch, and you can edit those defaults in Settings. Quick Terminal, Same
-Agent, and a folder's `+` button bypass the launcher to open a session immediately.
+options for the next launch, and you can edit those defaults in Settings. An agent whose terminal
+and chat are separate conversations shows Start in terminal and Start in chat, with one line that
+says so. Return starts the view that Settings keeps for it, and the other key starts once without
+changing that. Quick Terminal, Same Agent, and a folder's `+` button bypass the launcher to open a
+session immediately.
 
-Each session's header holds its controls: adjust the running agent, share the session, toggle its
-canvas, and rename it. A session on its own branch shows how many lines the branch changed, and
+Each session's header lets you share or rename the session and open or close its canvas.
+A session on its own branch shows how many lines the branch changed, and
 clicking the count shows the diff on the canvas. When a restart stopped its agent in the middle of a
 task, the header offers to continue it.
 
-A session supports both a terminal screen view and a chat view. The header switches between them,
-the terminal screen stays live while chat is shown, and you can switch the agent's model from
-either view. The answer that ends a turn has a key under it that copies it whole, as written, and
-pointing at a message of yours shows that key
+A session supports both a terminal screen view and a chat view. The header switches between them
+without stopping the terminal. The model key in the chat composer shows the running agent's settings.
+The answer that ends a turn has a key under it that copies it whole, as written, and pointing at a message of yours shows that key
 beside it. Typing `@` lists your other running agents to mention, and dropping a session from the sidebar or its
 header onto a chat asks whether to mention its agent or hand its work over. Pasting pictures or
 other files into the message field, or dropping them on the chat, adds them to your next message.
@@ -86,7 +93,11 @@ opens it there, and it opens by itself only while you write to Dosi. If Dosi ask
 specific session, that prompt also appears directly on the session. Settings list the lines that
 Dosi remembers about you: you remove a line there and add a limit in your own words.
 
-A Listen key at the top of Dosi's conversation lets Dosi listen to a call or a meeting: you pick the
+The mic beside **Ask Dosi**, in the sidebar and in the conversation, dictates into your message.
+Your words appear after any you typed. Stop keeps them to edit, Cancel discards only the dictation,
+and only Send or Return sends the message. Dosi does not answer aloud on the Mac.
+
+The separate **Record meeting** key beside the mic lets Dosi listen to a call or a meeting: you pick the
 app that plays the call, with the apps that play sound now first, all the sound of this Mac, or the
 people in this room, whom only the microphone hears; choose whether Dosi writes notes at the end;
 and confirm that everyone who speaks knows. Opening the popover starts the download of the speech
@@ -104,7 +115,9 @@ Settings allows Kodosi to hear it, with a key that opens it there.
 ## Shortcuts, permissions, and trust
 
 App shortcuts match Ghostty's defaults for shared actions and are customizable in Settings. All
-other keystrokes go directly to the program running in the terminal.
+other keystrokes go directly to the program running in the terminal. Text dropped on a terminal is
+pasted there and never presses Return: text with line breaks goes in only when the program takes
+it as one paste (bracketed paste), and is refused otherwise.
 
 Programs running inside Kodosi inherit the macOS permissions granted to Kodosi, just like any
 other terminal app. Settings displays permission status and triggers macOS permission prompts.

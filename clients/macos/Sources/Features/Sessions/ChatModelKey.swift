@@ -39,7 +39,7 @@ struct ChatModelKey: View {
                 .kodosiPopover(isPresented: $open, arrowEdge: .top, alignment: .leading) {
                     VStack(alignment: .leading, spacing: 2) {
                         AgentActions(session: session, agent: session.agent, live: live, stageId: AccessibilityIdentifier.stageSession(session.id),
-                                     flyout: $flyout, divided: false)
+                                     flyout: $flyout)
                     }
                     .padding(6).panelMenuWidth(220).chromeScope()
                 }

@@ -1,11 +1,13 @@
 import { say } from "@notes/words";
-import { button, icon, label, make } from "./dom";
+import { button, icon, iconButton, label, make } from "./dom";
 import type { Editor } from "./editor";
+import type { Options } from "./index";
 import { blocks } from "./lines";
 
 interface Hooks {
   toggled(line: number): void;
   copied(text: string, key: HTMLButtonElement): void;
+  readonly sendPrompt?: Options["sendPrompt"];
   /** The line that gets the faint checkbox, if any. */
   offered(): number | undefined;
 }
@@ -22,6 +24,7 @@ export class Margin {
   readonly root = make("div", "gutter");
   private readonly offered = this.key("box");
   private keys: HTMLButtonElement[] = [];
+  private sends: HTMLButtonElement[] = [];
   private sort: Sort = "box";
   private texts: string[] = [];
   private copy = false;
@@ -42,13 +45,31 @@ export class Margin {
         event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button") : null;
       const at = Number(key?.dataset.line ?? -1);
       if (!key || at < 0) return;
-      if (key.dataset.sort === "copy")
+      if (key.dataset.sort === "send") {
+        const text = this.texts[this.sends.indexOf(key)];
+        if (text) this.hooks.sendPrompt?.choose(text);
+      } else if (key.dataset.sort === "copy")
         this.hooks.copied(this.texts[this.keys.indexOf(key)] ?? "", key);
       else this.hooks.toggled(at);
     });
     this.root.addEventListener("pointerdown", (event) => {
       if (event.target instanceof Element && event.target.closest("[data-sort='box']"))
         event.preventDefault();
+    });
+    this.root.addEventListener("dragstart", (event) => {
+      const key =
+        event.target instanceof Element
+          ? event.target.closest<HTMLButtonElement>("[data-sort='copy']")
+          : null;
+      const text = key ? this.texts[this.keys.indexOf(key)] : undefined;
+      if (!key || !text?.trim() || !event.dataTransfer) {
+        event.preventDefault();
+        return;
+      }
+      event.dataTransfer.setData("text/plain", text);
+      event.dataTransfer.effectAllowed = "copy";
+      const name = this.editor.lineAt(Number(key.dataset.line));
+      if (name) event.dataTransfer.setDragImage(name, 0, name.offsetHeight / 2);
     });
   }
 
@@ -110,16 +131,34 @@ export class Margin {
   private put(wanted: readonly Wanted[], tops: readonly string[]): void {
     const sort: Sort = this.copy ? "copy" : "box";
     const resorted = sort !== this.sort;
-    if (resorted) this.keys = [];
+    if (resorted) {
+      this.keys = [];
+      this.sends = [];
+    }
     this.sort = sort;
     const count = this.keys.length;
     while (this.keys.length < wanted.length) this.keys.push(this.key(sort));
     this.keys.length = wanted.length;
+    const send = sort === "copy" && this.hooks.sendPrompt;
+    if (send) {
+      while (this.sends.length < wanted.length) {
+        const key = iconButton("copy send-prompt", "send", send.label);
+        key.dataset.sort = "send";
+        this.sends.push(key);
+      }
+      this.sends.length = wanted.length;
+    }
     wanted.forEach((want, at) => {
       const key = this.keys[at];
       if (!key) return;
       key.dataset.line = String(want.line);
       key.style.top = tops[at] ?? "0";
+      const offer = this.sends[at];
+      if (offer) {
+        offer.dataset.line = key.dataset.line;
+        offer.style.top = key.style.top;
+        offer.ariaDescription = want.name;
+      }
       if (sort === "copy") {
         label(key, want.name ? say("Copy {name}", { name: want.name }) : say("Copy"));
       } else {
@@ -128,7 +167,10 @@ export class Margin {
       }
     });
     if (resorted || count !== wanted.length || this.offered.parentElement !== this.root) {
-      this.root.replaceChildren(...this.keys, this.offered);
+      this.root.replaceChildren(
+        ...this.keys.flatMap((key, at) => (this.sends[at] ? [key, this.sends[at]] : [key])),
+        this.offered,
+      );
     }
   }
 
@@ -145,6 +187,7 @@ export class Margin {
       key.tabIndex = -1;
       key.append(icon("check"));
     } else {
+      key.draggable = true;
       key.append(icon("copy"), icon("check"));
     }
     return key;
