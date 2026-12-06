@@ -1,5 +1,5 @@
 import { say } from "@documents/words";
-import { ChevronDown, createElement, Eye, type IconNode, Minus, Plus } from "lucide";
+import { ChevronDown, Eye, type IconNode, createElement as icon, Minus, Plus } from "lucide";
 import {
   closeFrom,
   closePopover,
@@ -44,10 +44,6 @@ export function fits(element: HTMLElement, part: Fit): boolean {
 function fit<E extends HTMLElement>(element: E, fits?: Fit): E {
   if (fits) element.dataset.fits = fits;
   return element;
-}
-
-function icon(node: IconNode): SVGElement {
-  return createElement(node);
 }
 
 export class Bar {

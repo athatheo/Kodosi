@@ -46,6 +46,7 @@ import {
   type IconNode,
   Italic,
   Link,
+  LinkBroken,
   List,
   ListIndentDecrease,
   ListIndentIncrease,
@@ -62,10 +63,9 @@ import {
   TextAlignEnd,
   TextAlignJustify,
   TextAlignStart,
-  Trash2,
+  Trash,
   Underline,
   Undo2,
-  Unlink,
   X,
 } from "lucide";
 import type { Align, MarkName } from "./commands";
@@ -537,7 +537,7 @@ export class DocxBar {
           },
           {
             label: say("Remove link"),
-            icon: Unlink,
+            icon: LinkBroken,
             run: () => commands.dispatch(editor, commands.unlinked(editor.state)),
           },
         ]
@@ -620,9 +620,9 @@ export class DocxBar {
         run: change((state) => tables.columnAdded(state, true)),
       },
       "separator",
-      { label: say("Delete row"), icon: Trash2, run: change(tables.rowRemoved) },
-      { label: say("Delete column"), icon: Trash2, run: change(tables.columnRemoved) },
-      { label: say("Delete table"), icon: Trash2, run: change(tables.tableRemoved) },
+      { label: say("Delete row"), icon: Trash, run: change(tables.rowRemoved) },
+      { label: say("Delete column"), icon: Trash, run: change(tables.columnRemoved) },
+      { label: say("Delete table"), icon: Trash, run: change(tables.tableRemoved) },
     ];
   }
 }

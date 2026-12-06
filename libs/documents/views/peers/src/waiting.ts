@@ -1,7 +1,7 @@
 import type { Sent } from "@documents/client";
 import { Mark, type Node as ProseNode } from "@tiptap/pm/model";
 import type { EditorState } from "@tiptap/pm/state";
-import { Mapping, ReplaceStep, type Step, Transform } from "@tiptap/pm/transform";
+import { ReplaceStep, Step, Transform } from "@tiptap/pm/transform";
 import { sendableSteps } from "prosemirror-collab";
 
 interface Carried {
@@ -94,24 +94,18 @@ function startOf(doc: ProseNode, block: number): number {
   return pos;
 }
 
-function rebase(steps: readonly Step[], docs: readonly ProseNode[], over: Transform): Step[] {
-  const mapping = new Mapping();
-  for (let index = steps.length - 1; index >= 0; index--) {
-    const step = steps[index] as Step;
-    mapping.appendMap(step.invert(docs[index] as ProseNode).getMap());
-  }
+function rebase(typed: Transform, from: number, over: Transform): Step[] {
+  const mapping = typed.mapping.slice(from).invert();
   mapping.appendMapping(over.mapping);
   const moved = new Transform(over.doc);
-  const kept: Step[] = [];
-  steps.forEach((step, index) => {
-    const mirror = steps.length - 1 - index;
-    const mapped = step.map(mapping.slice(mirror + 1));
+  for (let index = from; index < typed.steps.length; index++) {
+    const mirror = typed.steps.length - 1 - index;
+    const mapped = (typed.steps[index] as Step).map(mapping.slice(mirror + 1));
     if (mapped && !moved.maybeStep(mapped).failed) {
       mapping.appendMap(mapped.getMap(), mirror);
-      kept.push(mapped);
     }
-  });
-  return kept;
+  }
+  return moved.steps;
 }
 
 function onto(typed: Transform, from: number, [first, end]: Range, snapshot: ProseNode) {
@@ -128,7 +122,7 @@ function onto(typed: Transform, from: number, [first, end]: Range, snapshot: Pro
   ) {
     return null;
   }
-  const steps = rebase(typed.steps.slice(from), typed.docs.slice(from), over);
+  const steps = rebase(typed, from, over);
   const moved = new Transform(snapshot);
   if (steps.some((step) => moved.maybeStep(step).failed)) return null;
   const person = typed.doc;
@@ -182,7 +176,7 @@ function carry(
   waiting: readonly Step[],
   count: number,
   sent: Sent,
-  snapshot: ProseNode,
+  snapshot: ProseNode | null,
 ): Carried {
   const typed = new Transform(confirmed);
   for (const step of waiting) {
@@ -191,7 +185,7 @@ function carry(
   const batch = Math.min(count, typed.steps.length);
   const complete = typed.steps.length === waiting.length;
   const fits = (from: number, proving: boolean) =>
-    complete ? way(typed, from, proving, snapshot) : null;
+    complete && snapshot ? way(typed, from, proving, snapshot) : null;
   let steps: Step[] | null = null;
   if (sent === "none" || sent === "lost") steps = fits(0, false);
   else if (sent === "taken") steps = fits(batch, false);
@@ -224,12 +218,22 @@ export class Waiting {
   }
 
   loaded(snapshot: ProseNode, before: EditorState | undefined, sent: Sent): Carried {
-    const waiting = before ? (sendableSteps(before)?.steps ?? []) : [];
-    const confirmed = this.confirmed;
+    let waiting = before ? (sendableSteps(before)?.steps ?? []) : [];
+    let confirmed = this.confirmed;
     const count = sent === "none" ? 0 : this.sent;
     this.confirmed = snapshot;
     this.sent = 0;
     if (!confirmed || waiting.length === 0) return { steps: [], lost: undefined };
+    const schema = snapshot.type.schema;
+    if (confirmed.type.schema !== schema) {
+      try {
+        const base = schema.nodeFromJSON(confirmed.toJSON());
+        waiting = waiting.map((step) => Step.fromJSON(schema, step.toJSON()));
+        confirmed = base;
+      } catch {
+        return carry(confirmed, waiting, count, sent, null);
+      }
+    }
     return carry(confirmed, waiting, count, sent, snapshot);
   }
 }

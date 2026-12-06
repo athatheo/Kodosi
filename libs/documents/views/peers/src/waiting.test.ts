@@ -11,6 +11,7 @@ const schema = new Schema({
     paragraph: { content: "text*", attrs: { id: { default: null } } },
     text: {},
   },
+  marks: { strong: {} },
 });
 
 function docOf(...paragraphs: [string, string][]): ProseNode {
@@ -88,4 +89,23 @@ test("a batch that the document took before the snapshot does not come twice", (
     waiting.sending(1);
     expect(shown(snapshot, waiting.loaded(snapshot, state, sent).steps)).toEqual([["a", "axyb"]]);
   }
+});
+
+test("reopening an editor preserves unsent text and marks without repeating the accepted batch", () => {
+  const { waiting, state } = copyOf(plan, (start) => {
+    const first = typed(start, " A", planEnd);
+    const second = typed(first, " B", planEnd + 2);
+    return second.apply(second.tr.addMark(planEnd + 2, planEnd + 4, schema.mark("strong")));
+  });
+  waiting.sending(1);
+  const reopened = new Schema(schema.spec);
+  const snapshot = reopened.nodeFromJSON(
+    docOf(["i2", "Remote intro"], ["p2", "Plan A"], ["e2", "Remote end"]).toJSON(),
+  );
+  const carried = waiting.loaded(snapshot, state, "taken");
+  expect(carried.lost).toBeUndefined();
+  const moved = new Transform(snapshot);
+  for (const step of carried.steps) moved.step(step);
+  expect(moved.doc.child(1).textContent).toBe("Plan A B");
+  expect(moved.doc.child(1).lastChild?.marks[0]?.type).toBe(reopened.marks.strong);
 });
