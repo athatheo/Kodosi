@@ -518,12 +518,6 @@ Item {
             Layout.alignment: Qt.AlignHCenter
             Layout.bottomMargin: 12
             spacing: 6
-            opacity: railFoot.progress
-            transform: Arrive { id: railFoot; delay: 250; rise: 0 }
-            onVisibleChanged: {
-                if (visible)
-                    railFoot.play()
-            }
 
             RailItem {
                 objectName: root.accountReady ? "sidebar.account" : "sidebar.signIn"
@@ -783,12 +777,6 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: KScrollBar {}
             visible: !root.dosi
-            opacity: listArrive.progress
-            transform: Arrive { id: listArrive; delay: 220; rise: 0 }
-            onVisibleChanged: {
-                if (visible)
-                    listArrive.play()
-            }
 
             SelectionPill {
                 id: pill
@@ -1533,12 +1521,6 @@ Item {
             Layout.bottomMargin: KodosiTheme.frameInset
             spacing: 2
             visible: !root.dosi
-            opacity: footArrive.progress
-            transform: Arrive { id: footArrive; delay: 280; rise: 0 }
-            onVisibleChanged: {
-                if (visible)
-                    footArrive.play()
-            }
 
             RowLayout {
                 width: parent.width

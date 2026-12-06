@@ -8,9 +8,9 @@ struct SidebarListing {
     let pinned: [RuntimeSession]
     let computers: [SessionComputerGroup]
 
-    init(_ sessions: [RuntimeSession], pins: [String]) {
+    init(_ sessions: [RuntimeSession], pins: [String], labels: DeviceLabels) {
         pinned = pins.compactMap { id in sessions.first { $0.id == id } }
-        computers = SessionComputerGroup.groups(sessions, pinned: Set(pins))
+        computers = SessionComputerGroup.groups(sessions, pinned: Set(pins), hostLabel: labels.host)
     }
 
     var sessions: [RuntimeSession] {
@@ -20,7 +20,7 @@ struct SidebarListing {
 
 extension AppDependencies {
     var sidebarListing: SidebarListing {
-        SidebarListing(listedSessions, pins: workbench.pinnedSessionIds)
+        SidebarListing(listedSessions, pins: workbench.pinnedSessionIds, labels: deviceLabels)
     }
 }
 

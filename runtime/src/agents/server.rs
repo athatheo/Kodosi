@@ -33,7 +33,7 @@ impl Process {
             .env("NO_COLOR", "1")
             .env("TERM", "dumb")
             .env("COPILOT_AUTO_UPDATE", "false")
-            .stdin(if matches!(agent, Agent::Claude | Agent::Antigravity) {
+            .stdin(if agent == Agent::Claude {
                 Stdio::null()
             } else {
                 Stdio::piped()

@@ -484,6 +484,8 @@ pub struct ChatQueued {
     #[serde(skip)]
     pub said: String,
     #[serde(skip)]
+    pub(crate) literal: bool,
+    #[serde(skip)]
     pub pictured: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<ChatPerson>,
@@ -493,6 +495,8 @@ pub struct ChatQueued {
     pub terminal: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub given: Option<ChatGiven>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub starting: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -725,6 +729,8 @@ pub enum ChatRequest {
     Send {
         id: String,
         text: String,
+        #[serde(rename = "promptFor", default, skip_serializing_if = "Option::is_none")]
+        prompt_for: Option<crate::agents::Agent>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pictures: Vec<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -759,6 +765,7 @@ impl ChatRequest {
     pub(crate) fn message_frame(
         id: String,
         text: String,
+        prompt_for: Option<crate::agents::Agent>,
         attached: &crate::terminal::Attached,
     ) -> Vec<u8> {
         use base64::Engine as _;
@@ -766,6 +773,7 @@ impl ChatRequest {
         let message = Self::Send {
             id,
             text,
+            prompt_for,
             pictures: attached
                 .pictures
                 .iter()

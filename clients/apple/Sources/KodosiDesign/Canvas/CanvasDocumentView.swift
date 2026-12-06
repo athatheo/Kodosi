@@ -23,10 +23,9 @@ struct CanvasDocumentView: View {
                     .webViewLinkPreviews(.disabled)
                     .webViewBackForwardNavigationGestures(.disabled)
                     .webViewMagnificationGestures(.disabled)
-                    .opacity(page.shown ? 1 : 0)
-                    .animation(theme.motion.fade, value: page.shown)
-            }
-            if page?.shown != true {
+                    .modifier(CanvasPageCover(kind: item.kind, ready: page.shown))
+                    .task(id: page.joined) { await page.present() }
+            } else {
                 CanvasLoading(kind: item.kind)
             }
         }
@@ -139,6 +138,7 @@ final class CanvasDocumentPage {
     @ObservationIgnored private var preferences: [String: Bool]
     @ObservationIgnored private var inbound: AsyncStream<Inbound>.Continuation?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
+    private(set) var joined = false
     private(set) var shown = false
 
     init(link: DocumentLink, view: CanvasItem.View, look: [String: String], preferences: [String: Bool]) {
@@ -160,7 +160,7 @@ final class CanvasDocumentPage {
         link.onFrame = { inbound.yield(.frame($0)) }
         link.onNews = { inbound.yield(.news($0)) }
         messages.frame = { link.send($0) }
-        messages.ready = { [weak self] in self?.shown = true }
+        messages.ready = { [weak self] in self?.joined = true }
         tasks = [
             Task { [weak self] in
                 for await item in stream {
@@ -206,6 +206,14 @@ final class CanvasDocumentPage {
         pause.watch(watched)
     }
 
+    func present() async {
+        guard joined, !shown else { return }
+        // The editor joined in JavaScript, before WebKit presented the new document layer.
+        try? await page.waitForCanvasDrawing()
+        guard !Task.isCancelled, joined else { return }
+        shown = true
+    }
+
     private func stayOpen() async {
         let start = URL(string: "\(Self.scheme)://view/index.html")!
         var failures = 0
@@ -226,6 +234,7 @@ final class CanvasDocumentPage {
                     contentWorld: .page,
                 )
             } catch {
+                joined = false
                 shown = false
                 failures += 1
                 await pause.wait(after: failures)
@@ -240,6 +249,7 @@ final class CanvasDocumentPage {
             do {
                 for try await _ in page.navigations {}
             } catch {}
+            joined = false
             shown = false
             link.close()
             failures = opened.duration(to: .now) < ReloadPause.longest ? failures + 1 : 1

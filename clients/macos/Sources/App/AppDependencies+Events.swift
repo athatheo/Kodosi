@@ -21,6 +21,10 @@ extension AppDependencies {
         let establishes = event.type == "auth.ready" || event.type == "auth.required" || event.type == "system.ready"
         if !accountKnown || event.accountEpoch > accountEpoch {
             guard establishes else { return false }
+            discardError(from: accountEpoch)
+            if event.type == "system.ready" {
+                restoreAsked = false
+            }
             let previousIds = Set(sessions.map(\.id))
             for id in previousIds {
                 terminalFocus.releaseSession(sessionId: id); terminalManager.releaseSession(for: id)
@@ -30,6 +34,8 @@ extension AppDependencies {
             sessionNotifications.reconcile(sessions: [], accountEpoch: event.accountEpoch)
             account.reset(userId: event.accountUserId)
             people.reset(userId: event.accountUserId); inviteRequested = nil
+            dosiDictation.end(keepingWords: false)
+            listener.drop()
             dosi.reset()
             projects.reset(userId: event.accountUserId); projectWorkspaces.removeAll()
             approvals.reset()
@@ -85,10 +91,16 @@ extension AppDependencies {
     }
 
     private func receiveDosi(_ event: RuntimeEvent) throws {
+        let conversation = dosi.snapshot?.conversation?.id
         try dosi.receive(event)
         if event.type == "dosi.item" {
             try touch(by: event.value("item"))
         } else if event.type == "dosi.snapshot" {
+            if conversation != dosi.snapshot?.conversation?.id {
+                dosiDictation.end(keepingWords: false)
+            } else if !canAskDosi {
+                dosiDictation.end()
+            }
             workbench.dosiOn = dosi.state != .off
             listener.follow(dosi.snapshot?.listen, on: dosi.state != .off)
         }
@@ -214,7 +226,6 @@ extension AppDependencies {
         reportedLook = nil
         reportLook()
         appState = .ready
-        restoreAsked = false
         refresh()
         reportedVisible = nil
         reportVisible()
@@ -225,7 +236,13 @@ extension AppDependencies {
     private func askRestore() {
         guard !restoreAsked else { return }
         restoreAsked = true
-        commandSink.perform("session.restore")
+        commandSink.request("session.restore") { [weak self] result in
+            guard let self, restoreAsked, case let .failure(error) = result else { return }
+            restoreAsked = false
+            if error as? RuntimeError != .accountChanged, error as? RuntimeError != .timedOut {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 
     private func receiveAuth(_ event: RuntimeEvent) throws {
@@ -317,7 +334,7 @@ extension AppDependencies {
 
     func reportVisible() {
         let report = VisibleReport(sessionIds: shownSessionIds, watching: atWorkbench, onScreen: windowShown())
-        guard report != reportedVisible, commandSink.transport != nil else { return }
+        guard accountKnown, report != reportedVisible, commandSink.transport != nil else { return }
         reportedVisible = report
         commandSink.perform("session.visible", [
             "sessionIds": .array(report.sessionIds.map(JSONValue.string)), "watching": .bool(report.watching),

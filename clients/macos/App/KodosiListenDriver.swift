@@ -28,10 +28,6 @@ nonisolated struct KodosiListenDriver: CallListenDriver {
         await ListenModels.ready(in: folder, language: language)
     }
 
-    func downloadModels(in folder: URL, language: Locale.Language, progress: @escaping @Sendable (Double) -> Void) async throws {
-        try await ListenModels.download(in: folder, language: language, progress: progress)
-    }
-
     func loadModels(in folder: URL, language: Locale.Language, progress: @escaping @Sendable (Double) -> Void) async throws -> any Sendable {
         do {
             return try await ListenModels.load(in: folder, language: language, progress: progress)

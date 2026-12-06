@@ -290,7 +290,7 @@ impl Codex {
             .queued()
             .iter()
             .find(|queued| !queued.terminal)
-            .filter(|queued| !queued.said.trim_start().starts_with(['/', '!']))?;
+            .filter(|queued| queued.literal || !queued.said.trim_start().starts_with(['/', '!']))?;
         self.sent += 1;
         self.handed.push_back(Handed {
             n: self.sent,
@@ -1171,7 +1171,7 @@ impl Agent for Codex {
         let next = self
             .said
             .take()
-            .map(|(said, by)| (None, said, by, Vec::new()))
+            .map(|(said, by)| (None, said, by, Vec::new(), false))
             .or_else(|| {
                 let queued = chat.queued().iter().find(|queued| !queued.terminal)?;
                 Some((
@@ -1179,15 +1179,20 @@ impl Agent for Codex {
                     queued.said.clone(),
                     queued.by.clone(),
                     queued.pictured.clone(),
+                    queued.literal,
                 ))
             });
-        if let Some((queued, text, by, pictures)) = next {
+        if let Some((queued, text, by, pictures, literal)) = next {
             self.sent += 1;
-            if command_of(&text) == Some("compact") {
+            if !literal && command_of(&text) == Some("compact") {
                 commands.push(self.compact(&thread, queued, text, by));
                 return commands;
             }
-            let plan = plan_command(&text).map(str::to_owned);
+            let plan = if literal {
+                None
+            } else {
+                plan_command(&text).map(str::to_owned)
+            };
             let text = plan.clone().unwrap_or(text);
             let plan_mode = plan.as_ref().and_then(|_| self.plan_settings(chat));
             if plan.as_deref() == Some("") {

@@ -4,16 +4,18 @@ public struct ListGroup<Content: View>: View {
     @Environment(\.theme) private var theme
     public var title: LocalizedStringKey?
     public var footer: LocalizedStringKey?
+    private let footerColor: Color?
 
     @ContentBuilder public let content: () -> Content
 
     public init(
         title: LocalizedStringKey? = nil,
-        footer: LocalizedStringKey? = nil,
+        footer: LocalizedStringKey? = nil, footerColor: Color? = nil,
         @ContentBuilder content: @escaping () -> Content,
     ) {
         self.title = title
         self.footer = footer
+        self.footerColor = footerColor
         self.content = content
     }
 
@@ -37,7 +39,7 @@ public struct ListGroup<Content: View>: View {
             #endif
             .raised(Radius.xl)
             if let footer {
-                Text(footer).appTextStyle(.caption).fontWeight(.regular).foregroundStyle(theme.colors.inkFaint)
+                Text(footer).appTextStyle(.caption).fontWeight(.regular).foregroundStyle(footerColor ?? theme.colors.inkFaint)
                     .padding(.leading, 4).fixedSize(horizontal: false, vertical: true)
             }
         }

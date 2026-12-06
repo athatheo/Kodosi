@@ -110,6 +110,11 @@ extension AppTerminalView {
         _ = surface?.performBindingAction("paste_from_clipboard")
     }
 
+    func pasteDroppedText(_ text: String) -> Bool {
+        guard let surface else { return false }
+        return core.bridge.pasteDropped { surface.pasteText(text) }
+    }
+
     @IBAction override open func selectAll(_: Any?) {
         _ = surface?.performBindingAction("select_all")
     }

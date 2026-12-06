@@ -14,12 +14,26 @@ import { mondayOf } from "./dates";
 import { sameInks } from "./ink";
 
 const QUIET = 250;
+const SAVE_WITHIN = 2000;
 const PATIENCE = 4000;
 const TIMESTAMP_SYNC_GAP = 30_000;
 /** More than what an edit takes besides its text and its drawings. */
 const ENVELOPE = 512;
 
 type Edit = Extract<ToNotes, { type: "edit" }>;
+
+interface PendingSave {
+  by: number;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+function afterTyping(pending: PendingSave | undefined, send: () => void): PendingSave {
+  const now = performance.now();
+  if (pending && pending.by <= now) return pending;
+  const by = pending?.by ?? now + SAVE_WITHIN;
+  clearTimeout(pending?.timer);
+  return { by, timer: setTimeout(send, Math.min(QUIET, by - now)) };
+}
 
 export interface LoadedFile {
   readonly id: string;
@@ -38,7 +52,7 @@ interface Draft {
   dirty: boolean;
   flown: Edit | undefined;
   was: string | undefined;
-  timer: ReturnType<typeof setTimeout> | undefined;
+  save: PendingSave | undefined;
   patience: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -121,7 +135,6 @@ export class Book {
   pages: PageEntry[] = [];
   categories: string[] = [];
   days: DayEntry[] = [];
-  suggestions: string[] = [];
   ready = false;
   full = false;
   /** Why the writing stays on this device, while some of it waits. */
@@ -143,7 +156,7 @@ export class Book {
   private thisWeek = "";
   private asking: ReturnType<typeof setInterval> | undefined;
   /** Set while a page list waits for the person to stop typing a name. */
-  private listing: ReturnType<typeof setTimeout> | undefined;
+  private listing: PendingSave | undefined;
 
   private readonly post: (message: ToNotes) => void;
   private readonly hooks: Hooks;
@@ -300,13 +313,12 @@ export class Book {
       dirty: false,
       flown: undefined,
       was: undefined,
-      timer: undefined,
+      save: undefined,
       patience: undefined,
     };
     this.drafts.set(leaf, draft);
     Object.assign(draft, { text, ink, files, dirty: true, drew: drawn, filesChanged: fChanged });
-    clearTimeout(draft.timer);
-    draft.timer = setTimeout(() => this.flush(leaf), QUIET);
+    if (!draft.flown) draft.save = afterTyping(draft.save, () => this.flush(leaf));
 
     if (leaf.startsWith("page:")) {
       const id = leaf.slice(5);
@@ -338,7 +350,8 @@ export class Book {
   flush(leaf: string, now = false): void {
     const draft = this.drafts.get(leaf);
     if (!draft?.dirty || (draft.flown && !now)) return;
-    clearTimeout(draft.timer);
+    clearTimeout(draft.save?.timer);
+    draft.save = undefined;
     const was = draft.flown?.text ?? draft.was;
     this.seq += 1;
     const edit: Edit = {
@@ -379,8 +392,7 @@ export class Book {
     if (!this.ready) return false;
     if (categories !== undefined) this.categories = categories;
     this.keepPages(pages);
-    clearTimeout(this.listing);
-    this.listing = setTimeout(() => this.sendList(), QUIET);
+    this.listing = afterTyping(this.listing, () => this.sendList());
     if (!quietly) this.sendList();
     return true;
   }
@@ -388,7 +400,7 @@ export class Book {
   // The list goes before the view takes a newer one, so that it names the list that it changed.
   private sendList(): void {
     if (this.listing === undefined) return;
-    clearTimeout(this.listing);
+    clearTimeout(this.listing.timer);
     this.listing = undefined;
     this.post({
       type: "pages",
@@ -411,7 +423,7 @@ export class Book {
 
   private forget(leaf: string): void {
     const draft = this.drafts.get(leaf);
-    clearTimeout(draft?.timer);
+    clearTimeout(draft?.save?.timer);
     clearTimeout(draft?.patience);
     this.drafts.delete(leaf);
   }
@@ -425,7 +437,6 @@ export class Book {
         this.categories = message.categories ?? [];
         this.days = message.days;
         this.pagesRev = message.rev;
-        this.suggestions = message.suggestions;
         const loaded = new Set(message.leaves.map((state) => state.leaf));
         for (const leaf of [...this.leaves.keys()]) {
           if (!this.drafts.has(leaf) && !loaded.has(leaf)) this.leaves.delete(leaf);
@@ -540,10 +551,6 @@ export class Book {
       }
       case "searchResult":
         this.hooks.searched(message.query, message.leaves);
-        break;
-      case "suggestions":
-        this.suggestions = message.names;
-        this.hooks.listed();
         break;
       case "room":
         this.full = message.full;

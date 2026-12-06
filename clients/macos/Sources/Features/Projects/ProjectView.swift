@@ -17,11 +17,16 @@ struct ProjectView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ProjectHeader(detail: detail, state: state, workspace: workspace)
-            GeometryReader { geometry in
-                let narrow = geometry.size.width < 720
-                let width = min(max(workspace.conversationWidth, 300), max(300, min(540, geometry.size.width - 380)))
+        GeometryReader { geometry in
+            let narrow = geometry.size.width < 720
+            let width = min(max(workspace.conversationWidth, 300), max(300, min(540, geometry.size.width - 380)))
+            VStack(spacing: 0) {
+                ProjectHeader(detail: detail, state: state, workspace: workspace) { section in
+                    workspace.shownSection = section
+                    if narrow {
+                        workspace.conversationVisible = false
+                    }
+                }
                 ZStack(alignment: .trailing) {
                     if !(narrow && workspace.conversationVisible) {
                         ProjectContentView(projectId: projectId, state: state, workspace: workspace)
@@ -75,6 +80,7 @@ struct ProjectHeader: View {
     let detail: ProjectDetail
     let state: ProjectViewState
     @Bindable var workspace: ProjectWorkspace
+    let selectSection: (Int) -> Void
     @State private var name = ""
     @State private var confirmDelete = false
     @State private var confirmLeave = false
@@ -111,7 +117,7 @@ struct ProjectHeader: View {
             }
             .layoutPriority(1)
             Color.clear.frame(minWidth: 8, maxWidth: .infinity).titleBarGap()
-            SectionDock(items: dockItems, selection: workspace.shownSection, identifier: "project.section") { workspace.shownSection = $0 }
+            SectionDock(items: dockItems, selection: workspace.shownSection, identifier: "project.section", select: selectSection)
             Color.clear.frame(minWidth: 8, maxWidth: .infinity).titleBarGap()
             if let failure = state.failure ?? state.readFailure, !workspace.conversationVisible,
                deps.projects.snapshots[projectId] != nil || workspace.shownSection == 0

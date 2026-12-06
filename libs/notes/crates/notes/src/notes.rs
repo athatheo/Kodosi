@@ -20,7 +20,6 @@ const MOST_FILE_UNIT_BYTES: usize = 34 * 1024;
 const MOST_BOOK_LEAF_BYTES: usize = 1024 * 1024;
 const MOST_CATEGORIES: usize = 64;
 const MOST_CATEGORY_CHARS: usize = 40;
-const MOST_SUGGESTIONS: usize = 32;
 const MOST_PAST: usize = 96;
 const MOST_PAST_OF_LEAF: usize = 12;
 const MOST_PAST_LISTS: usize = 16;
@@ -57,7 +56,6 @@ pub struct Notes {
     past: VecDeque<(String, u32, Body)>,
     past_pages: VecDeque<(u32, Vec<PageEntry>, Vec<String>)>,
     views: BTreeSet<String>,
-    suggestions: Vec<String>,
     sending: Option<(String, Unit)>,
     pushed_last: String,
     refused: BTreeMap<String, Unit>,
@@ -78,7 +76,6 @@ impl Notes {
             past: VecDeque::new(),
             past_pages: VecDeque::new(),
             views: BTreeSet::new(),
-            suggestions: Vec::new(),
             sending: None,
             pushed_last: String::new(),
             refused: BTreeMap::new(),
@@ -182,7 +179,6 @@ impl Notes {
                         pages: self.pages(),
                         categories: self.categories(),
                         days: self.days(),
-                        suggestions: self.suggestions.clone(),
                         leaves,
                         full: self.full,
                         reach,
@@ -258,15 +254,6 @@ impl Notes {
                 .collect(),
             changed: std::mem::take(&mut self.wrote),
         })
-    }
-
-    pub fn suggest(&mut self, mut names: Vec<String>) -> Vec<String> {
-        names.truncate(MOST_SUGGESTIONS);
-        if names == self.suggestions {
-            return Vec::new();
-        }
-        self.suggestions.clone_from(&names);
-        self.said(&[ToView::Suggestions { names }])
     }
 
     pub fn full(&mut self, full: bool) -> Vec<String> {

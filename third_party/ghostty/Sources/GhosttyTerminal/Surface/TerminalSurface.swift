@@ -44,6 +44,20 @@ public final class TerminalSurface {
         return true
     }
 
+    func pasteText(_ text: String) {
+        guard let s = surface else {
+            TerminalDebugLog.log(.input, "surface paste text ignored: missing surface")
+            return
+        }
+        TerminalDebugLog.log(
+            .input,
+            "surface paste text bytes=\(text.utf8.count) lines=\(TerminalInputText.lineCount(in: text))"
+        )
+        text.withCString { cStr in
+            ghostty_surface_paste_text(s, cStr, UInt(text.utf8.count))
+        }
+    }
+
     @discardableResult
     func sendMouseButton(
         state: ghostty_input_mouse_state_e,

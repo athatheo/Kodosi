@@ -88,6 +88,7 @@ pub unsafe extern "C" fn kodosi_terminal_connect(
             cancel: instance.state.cancel.child_token(),
             refresh: tokio::sync::Notify::new(),
             gate: Gate::default(),
+            serial: Mutex::new(()),
             connected: Mutex::new(None),
         });
         let prior = {

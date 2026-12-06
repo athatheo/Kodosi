@@ -241,6 +241,7 @@ struct SidebarComputerHeader: View {
             HStack(spacing: 6) {
                 ComputerCaption(title: group.title, system: deps.hostSystem(group.computerId), ownerName: group.owner?.name, ownerKey: group.owner?.userId, away: group.away,
                                 size: 14, style: .footnote)
+                    .truncationMode(.middle)
                     .fontWeight(.semibold)
                 FoldTriangle(collapsed: collapsed)
                 Spacer(minLength: 4)

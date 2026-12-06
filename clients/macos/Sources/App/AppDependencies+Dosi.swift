@@ -61,6 +61,20 @@ extension AppDependencies {
         }
     }
 
+    var canAskDosi: Bool {
+        workbench.dosiOn && dosi.state != .unavailable && dosi.state != .off
+    }
+
+    func dictateToDosi() {
+        guard canAskDosi, dosiDictation.available, !listener.busy else { return }
+        workbench.openDosi()
+        let names = ["Dosi"] + listedSessions.map(\.name) + projects.entries.map(\.name)
+        dosiDictation.dictate(names: names) { [weak dosi] words in
+            guard let dosi else { return }
+            dosi.draft = TalkWords.joined(dosi.draft, words)
+        }
+    }
+
     func sendToDosi(_ text: String? = nil) {
         let message = (text ?? dosi.draft).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !message.isEmpty else { return }
@@ -69,10 +83,13 @@ extension AppDependencies {
             dosi.draft = ""
         }
         let context = dosiContext
+        let epoch = accountEpoch
         Task {
+            guard accountEpoch == epoch else { return }
             do {
                 try await dosi.send(message, context: context)
             } catch {
+                guard accountEpoch == epoch else { return }
                 if typed, dosi.draft.isEmpty {
                     dosi.draft = message
                 }

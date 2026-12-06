@@ -1042,13 +1042,19 @@ impl Agent for Copilot {
             return Vec::new();
         };
         if let Some(turn) = &self.turn
-            && (turn.stopped || turn.refuses_messages || is_command(&queued.said))
+            && (turn.stopped
+                || turn.refuses_messages
+                || !queued.literal && is_command(&queued.said))
         {
             return Vec::new();
         }
         let into_turn = self.turn.is_some();
         self.sent += 1;
-        let plan = plan_command(&queued.said);
+        let plan = if queued.literal {
+            None
+        } else {
+            plan_command(&queued.said)
+        };
         let text = plan.unwrap_or(&queued.said);
         self.handed.push_back(Handed {
             n: self.sent,

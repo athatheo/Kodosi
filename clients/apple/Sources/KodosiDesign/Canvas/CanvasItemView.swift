@@ -1,8 +1,8 @@
+import CoreGraphics
 import KodosiBridge
 import SwiftUI
 
 public struct CanvasItemView: View {
-    @Environment(\.theme) private var theme
     @AppStorage(DocumentViewers.storageKey) private var viewers = DocumentViewers()
     let session: RuntimeSession
     let shown: CanvasShown
@@ -11,13 +11,11 @@ public struct CanvasItemView: View {
     let pages: CanvasDocumentPages
     var typing = false
     var ask: CanvasAsk?
-    @State private var content: Content?
-    @State private var failure: String?
 
-    private struct Content: Equatable {
+    private struct File: Hashable {
+        let store: ObjectIdentifier
+        let session: String
         let key: String
-        let revision: UInt64
-        let data: Data
     }
 
     public init(session: RuntimeSession, shown: CanvasShown, store: CanvasStore, frames: CanvasFrames, pages: CanvasDocumentPages,
@@ -39,68 +37,101 @@ public struct CanvasItemView: View {
         case .screen:
             CanvasScreenView(session: session, feed: store.screenFeed(session.id), typing: typing)
         case let .item(item):
-            if let view = item.view, !item.missing, viewers.shows(view) {
-                CanvasDocumentView(session: session.id, item: item, view: view, store: store, pages: pages,
-                                   otherComputer: session.otherComputer)
-            } else {
-                file(item)
-                    .task(id: Revision(key: item.key, revision: item.revision, missing: item.missing)) { await load(item) }
+            Group {
+                if let view = item.view, !item.missing, viewers.shows(view) {
+                    CanvasDocumentView(session: session.id, item: item, view: view, store: store, pages: pages,
+                                       otherComputer: session.otherComputer)
+                } else {
+                    CanvasFileItem(session: session, item: item, store: store, frames: frames, ask: ask)
+                }
             }
+            .id(File(store: ObjectIdentifier(store), session: session.id, key: item.key))
         }
     }
+}
 
-    private struct Revision: Equatable {
-        let key: String
+private struct CanvasFileItem: View {
+    @Environment(\.theme) private var theme
+    let session: RuntimeSession
+    let item: CanvasItem
+    let store: CanvasStore
+    let frames: CanvasFrames
+    let ask: CanvasAsk?
+    @State private var content: Content?
+    @State private var failure: String?
+
+    private struct Content {
         let revision: UInt64
-        let missing: Bool
+        let data: Data
+        let picture: CGImage?
     }
 
-    @ContentBuilder
-    private func file(_ item: CanvasItem) -> some View {
-        if let content = held(item) {
-            switch item.kind {
-            case .page:
-                CanvasPageView(key: item.key, frames: frames, content: content.data, otherComputer: session.otherComputer, ask: ask)
-            case .picture, .pdf, .document, .sheet, .presentation:
-                CanvasFileView(content: content.data, name: item.name, revision: content.revision).transition(.opacity)
+    var body: some View {
+        Group {
+            if item.missing {
+                CanvasMissing(item: item)
+            } else if let failure, held == nil {
+                SessionStateCard(symbol: .warning, title: String(localized: "This did not load", bundle: .module),
+                                 message: failure, working: false)
+                {
+                    Button { Task { await load() } } label: { Text("Try again", bundle: .module) }.buttonStyle(.kodosi(.secondary))
+                }
+            } else if item.kind == .page {
+                let page = held
+                CanvasPageView(key: item.key, frames: frames, content: page?.data, revision: item.revision,
+                               otherComputer: session.otherComputer, ask: ask)
+            } else if let content = held {
+                #if os(macOS)
+                    if let picture = content.picture {
+                        CanvasPictureView(image: picture, data: content.data, name: item.name).transition(.opacity)
+                    } else {
+                        CanvasFileView(content: content.data, name: item.name, revision: content.revision).transition(.opacity)
+                    }
+                #else
+                    CanvasFileView(content: content.data, name: item.name, revision: content.revision).transition(.opacity)
+                #endif
+            } else {
+                CanvasLoading(kind: item.kind)
             }
-        } else if item.missing {
-            CanvasMissing(item: item)
-        } else if let failure {
-            SessionStateCard(symbol: .warning, title: String(localized: "This did not load", bundle: .module),
-                             message: failure, working: false)
-            {
-                Button { Task { await load(item) } } label: { Text("Try again", bundle: .module) }.buttonStyle(.kodosi(.secondary))
-            }
-        } else {
-            CanvasLoading(kind: item.kind)
         }
+        .task(id: item.missing ? nil : item.revision) { await load() }
     }
 
-    private func held(_ item: CanvasItem) -> Content? {
-        if let content, content.key == item.key {
+    private var held: Content? {
+        if let content, content.revision == item.revision {
             return content
         }
-        return store.stored(item, in: session.id).map { Content(key: item.key, revision: item.revision, data: $0) }
+        #if os(macOS)
+            guard item.kind != .picture else { return nil }
+        #endif
+        return store.stored(item, in: session.id).map { Content(revision: item.revision, data: $0, picture: nil) }
     }
 
-    private func load(_ item: CanvasItem) async {
-        guard !item.missing else { return }
-        if content?.key != item.key {
-            content = nil
-        }
+    private func load() async {
         failure = nil
-        let waited = held(item) == nil && item.kind != .page
+        guard !item.missing else {
+            content = nil
+            return
+        }
+        guard content?.revision != item.revision else { return }
+        let waited = item.kind != .page && store.stored(item, in: session.id) == nil
         do {
             let (revision, data) = try await store.content(of: item, in: session.id)
             guard !Task.isCancelled else { return }
-            let loaded = Content(key: item.key, revision: revision, data: data)
-            guard loaded != content else { return }
+            #if os(macOS)
+                let picture = item.kind == .picture ? await CanvasPicture.decoder.decode(data) : nil
+                guard !Task.isCancelled else { return }
+            #else
+                let picture: CGImage? = nil
+            #endif
+            let loaded = Content(revision: revision, data: data, picture: picture)
             withAnimation(waited ? theme.motion.fade : nil) { content = loaded }
         } catch is CancellationError {
             return
         } catch {
-            failure = error.localizedDescription
+            if !Task.isCancelled {
+                failure = error.localizedDescription
+            }
         }
     }
 }

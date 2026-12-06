@@ -32,12 +32,21 @@ private enum Segment {
     #endif
 }
 
+private struct SelectedSegmentBounds: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? {
+        nil
+    }
+
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
 public struct SegmentedPill<Value: Hashable>: View {
     @Environment(\.theme) private var theme
     #if os(iOS)
         @Environment(\.dynamicTypeSize) private var typeSize
     #endif
-    @Namespace private var thumb
     @Binding public var selection: Value
     public let options: [SegmentOption<Value>]
     public var compact = false
@@ -67,22 +76,25 @@ public struct SegmentedPill<Value: Hashable>: View {
     }
 
     public var body: some View {
-        Group {
-            if stacked {
-                VStack(spacing: 2) { segments }
-                    .padding(3)
-                    .well(Radius.xl)
-            } else if let radius {
-                HStack(spacing: 2) { segments }
-                    .padding(3)
-                    .well(radius)
-            } else {
-                HStack(spacing: 2) { segments }
-                    .padding(3)
-                    .wellCapsule()
+        let track = (stacked ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))) {
+            segments
+        }
+        .backgroundPreferenceValue(SelectedSegmentBounds.self) { anchor in
+            GeometryReader { proxy in
+                if let anchor {
+                    let rect = proxy[anchor]
+                    thumbFace.frame(width: rect.width, height: rect.height)
+                        .position(x: rect.midX, y: rect.midY)
+                        .animation(theme.motion.snappy, value: selection)
+                }
             }
         }
-        .animation(theme.motion.snappy, value: selection)
+        .padding(3)
+        if let radius = stacked ? Radius.xl : radius {
+            track.well(radius)
+        } else {
+            track.wellCapsule()
+        }
     }
 
     private var segments: some View {
@@ -117,14 +129,11 @@ public struct SegmentedPill<Value: Hashable>: View {
                 .padding(.horizontal, horizontalPadding)
                 .controlHeight(compact ? Segment.compactHeight : Segment.height, holdsWords: !symbolic)
                 .frame(maxWidth: stacked ? .infinity : nil)
-                .background {
-                    if selected {
-                        thumbFace.matchedGeometryEffect(id: "thumb", in: thumb)
-                    }
-                }
+                .anchorPreference(key: SelectedSegmentBounds.self, value: .bounds) { selected ? $0 : nil }
                 .modifier(SegmentTarget(radius: stacked ? Radius.xl - 3 : radius.map { max(0, $0 - 3) }))
             }
             .buttonStyle(.plain)
+            .transaction { $0.animation = nil }
             .modifier(SymbolTip(title: symbolic ? option.title : nil))
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityIdentifier("\(identifier).\(String(describing: option.value))")

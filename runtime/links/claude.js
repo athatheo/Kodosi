@@ -331,7 +331,7 @@ function run($, command) {
   if (picking) tell($, 'did', { n: picking })
   picking = 0
   const text = String(command.text)
-  const slash = /^\s*\/(\S+)\s*([\s\S]*)$/.exec(text)
+  const slash = !command.literal && /^\s*\/(\S+)\s*([\s\S]*)$/.exec(text)
   const model = slash && slash[1] === 'model' ? slash[2].trim().toLowerCase() : ''
   if (model) chosen = model
   const sent = slash ? $.command.run({ command: slash[1], args: slash[2] }) : $.prompt.submit({ text, asUser: true })

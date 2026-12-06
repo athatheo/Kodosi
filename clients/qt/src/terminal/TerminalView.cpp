@@ -51,6 +51,7 @@ QString terminalSymbolFamily()
 {
     static const auto family = [] {
         const QStringList preferred {
+            QStringLiteral("Kodosi NF Mono"),
             QStringLiteral("Symbols Nerd Font Mono"),
             QStringLiteral("JetBrainsMono Nerd Font Mono"),
             QStringLiteral("MesloLGLDZ Nerd Font Mono"),
@@ -62,8 +63,21 @@ QString terminalSymbolFamily()
                 return candidate;
             }
         }
+        const auto likelySymbol = [](const QString& name) {
+            return name.contains(u"Nerd", Qt::CaseInsensitive)
+                || name.contains(u"Symbol", Qt::CaseInsensitive)
+                || name.contains(u"Powerline", Qt::CaseInsensitive);
+        };
         for (const auto& candidate : installed) {
-            if (QFontDatabase::isFixedPitch(candidate)
+            if (likelySymbol(candidate)
+                && QFontDatabase::isFixedPitch(candidate)
+                && supportsTerminalSymbols(candidate)) {
+                return candidate;
+            }
+        }
+        for (const auto& candidate : installed) {
+            if (!likelySymbol(candidate)
+                && QFontDatabase::isFixedPitch(candidate)
                 && supportsTerminalSymbols(candidate)) {
                 return candidate;
             }
@@ -811,6 +825,9 @@ void TerminalView::itemChange(const ItemChange change, const ItemChangeData& val
     } else if (change == ItemVisibleHasChanged) {
         synchronizeInteraction();
         updateBlinkTimer();
+        if (const auto epoch = m_attachmentEpoch.load(std::memory_order_acquire); epoch != 0) {
+            drainFrame(epoch);
+        }
     } else if (change == ItemSceneChange) {
         QObject::disconnect(m_windowVisibilityConnection);
         if (value.window != nullptr) {
@@ -821,7 +838,13 @@ void TerminalView::itemChange(const ItemChange change, const ItemChangeData& val
                 [this] {
                     synchronizeInteraction();
                     updateBlinkTimer();
+                    if (const auto epoch = m_attachmentEpoch.load(std::memory_order_acquire); epoch != 0) {
+                        drainFrame(epoch);
+                    }
                 });
+            if (const auto epoch = m_attachmentEpoch.load(std::memory_order_acquire); epoch != 0) {
+                drainFrame(epoch);
+            }
         }
         synchronizeInteraction();
         updateBlinkTimer();
@@ -974,6 +997,12 @@ void TerminalView::drainFrame(const std::uint64_t epoch)
 {
     Q_ASSERT(thread() == QThread::currentThread());
     if (m_attachmentEpoch.load(std::memory_order_acquire) != epoch) {
+        return;
+    }
+    const bool visible = isVisible()
+        && (window() == nullptr
+            || (window()->isVisible() && window()->visibility() != QWindow::Minimized));
+    if (m_frame != nullptr && !visible) {
         return;
     }
     if (m_frameMailbox.takeOutput(epoch) && m_registry != nullptr) {

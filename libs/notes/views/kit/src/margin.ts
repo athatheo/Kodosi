@@ -50,6 +50,21 @@ export class Margin {
       if (event.target instanceof Element && event.target.closest("[data-sort='box']"))
         event.preventDefault();
     });
+    this.root.addEventListener("dragstart", (event) => {
+      const key =
+        event.target instanceof Element
+          ? event.target.closest<HTMLButtonElement>("[data-sort='copy']")
+          : null;
+      const text = key ? this.texts[this.keys.indexOf(key)] : undefined;
+      if (!key || !text?.trim() || !event.dataTransfer) {
+        event.preventDefault();
+        return;
+      }
+      event.dataTransfer.setData("text/plain", text);
+      event.dataTransfer.effectAllowed = "copy";
+      const name = this.editor.lineAt(Number(key.dataset.line));
+      if (name) event.dataTransfer.setDragImage(name, 0, name.offsetHeight / 2);
+    });
   }
 
   draw(copy: boolean): void {
@@ -158,6 +173,7 @@ export class Margin {
       key.tabIndex = -1;
       key.append(icon("check"));
     } else {
+      key.draggable = true;
       key.append(icon("copy"), icon("check"));
     }
     return key;

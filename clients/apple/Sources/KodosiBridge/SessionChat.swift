@@ -210,7 +210,10 @@ public final class SessionChat {
     }
 
     /// Sends a standalone message without touching unsent drafts, staged attachments, or pending questions.
-    public func sendStandalone(_ words: String) async -> Bool {
+    public func sendStandalone(
+        _ words: String,
+        promptFor: (agent: String, incarnation: String)? = nil,
+    ) async -> Bool {
         let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return false }
         var temporaryWatch = false
@@ -230,8 +233,11 @@ public final class SessionChat {
             }
         }
         guard linked, state != .away, question == nil, let link else { return false }
+        if let promptFor, let activeAgent = facts.agent, activeAgent != promptFor.agent {
+            return false
+        }
         do {
-            try await link.sendMessage(UUIDv7.generate(), text, pictures: [], files: [])
+            try await link.sendMessage(UUIDv7.generate(), text, pictures: [], files: [], promptFor: promptFor)
             return true
         } catch {
             return false

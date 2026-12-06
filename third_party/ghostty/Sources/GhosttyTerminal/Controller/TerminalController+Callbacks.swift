@@ -213,6 +213,13 @@ private enum TerminalCallbacks {
             ghostty_surface_deny_clipboard_request(surface, opaquePtr)
             return
         }
+        // Ghostty asks here, synchronously on the pasting thread, only for text that could run something:
+        // a line break outside a bracketed paste, or a bracketed paste's end marker. Drops are declined; ⌘V is not.
+        if Thread.isMainThread, MainActor.assumeIsolated({ bridge.declineDroppedPaste() }) {
+            TerminalDebugLog.log(.input, "dropped text declined as unsafe to paste")
+            ghostty_surface_deny_clipboard_request(surface, opaquePtr)
+            return
+        }
 
         let value = confirmation.pointee
         let textBytes = value.contents.flatMap { contents in

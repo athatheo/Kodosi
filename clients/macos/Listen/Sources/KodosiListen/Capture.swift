@@ -141,7 +141,7 @@ final class Microphone {
         let format = node.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw ListenFailure.noMicrophone }
         let batcher = batcher
-        node.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, time in
+        node.installTap(onBus: 0, bufferSize: 4096, format: format) { @Sendable buffer, time in
             batcher.take(buffer, at: time.isHostTimeValid ? time.hostTime : mach_absolute_time())
         }
     }

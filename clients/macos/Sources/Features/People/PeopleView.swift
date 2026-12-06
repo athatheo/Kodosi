@@ -129,12 +129,15 @@ struct PeopleView: View {
 
     private func add(_ name: String) {
         guard !name.isEmpty, !sending else { return }
+        let draft = deps.workbench.friendDraft
         sending = true
         Task {
             defer { sending = false }
             do {
                 try await deps.people.befriend(name)
-                deps.workbench.friendDraft = ""
+                if deps.workbench.friendDraft == draft {
+                    deps.workbench.friendDraft = ""
+                }
             } catch RuntimeError.refused {
             } catch {
                 deps.errorMessage = error.localizedDescription

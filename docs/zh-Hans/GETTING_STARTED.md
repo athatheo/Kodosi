@@ -107,9 +107,9 @@ Kodosi 会在无人使用、没有 Agent 正在工作、也没有其他程序在
 
 运行 Claude Code 的会话，以及通过 Kodosi 启动的 Codex 和 Copilot CLI 会话，还在标题栏提供了 **聊天** 视图。聊天视图会展示你的消息、Agent 的回复和工具调用记录，并以可点击的按钮呈现待回答的问题。你可以直接在聊天视图中回复或中止 Agent；在它提问时输入自定义内容，就能直接指示它改做什么。你在聊天视图中进行的所有操作，都会同步发生在底层终端中。
 
-在 Mac 或 Linux 电脑上，Antigravity CLI 可以在聊天中打开，而不是在终端里以它自己的应用打开。在聊天中，它在只显示于那里的自己的对话中工作，并在终端中按照它自己的步骤登录。
+在 Mac 或 Linux 电脑上，Antigravity CLI 可以在聊天中打开，而不是在终端里以它自己的应用打开。在聊天中，它在只显示于那里的自己的对话中工作，并在终端中按照它自己的步骤登录。会话之后无法在两者之间切换，所以在 Mac 上，启动器会为它显示 **在终端中启动** 和 **在聊天中启动**，按 Return 键则以 **设置 › Agent** 中设定的方式启动。
 
-第一次启动这些 Agent 之一时，Kodosi 会询问它在终端中打开还是在聊天中打开。保持勾选 **设为所有 Agent 的默认方式** 即可保留你的选择。之后你可以在开始会话时的 **打开位置** 中、在电脑上的 **设置 › Agent** 中，或在手机或平板设置中的 **Agent 打开位置** 里更改。
+除 Mac 上的 Antigravity CLI 外，每次启动这些 Agent 之一时，Kodosi 都会询问它在终端中打开还是在聊天中打开，直到你为所有 Agent 保留一个选择：在 Mac 上选择 **设为默认**，在其他设备上保持勾选 **设为所有 Agent 的默认方式**。之后你可以在开始会话时的 **打开位置** 中、在电脑上的 **设置 › Agent** 中，或在手机或平板设置中的 **Agent 打开位置** 里更改。
 
 要随消息发送图片或其他文件，可以把它们粘贴到消息框、拖放到聊天中，或在 iPhone、iPad 和 Android 上用附件按钮选取。Kodosi 会在发送前压缩图片，其他文件则原样发送。每轮结束时的那条回答下方有复制按钮，可按原样复制这条回答；在电脑上，把指针移到你自己的消息上，旁边也会出现同样的按钮。在手机或平板上，长按任意消息即可复制，包括仍在等待 Agent 接收的消息。
 
@@ -254,7 +254,7 @@ Dosi 头像旁的状态栏会提示它是在工作中、已回复还是在等待
 | `kodosi session start --directory <repository> --branch <name>` | 在新的分支和独立的 Git worktree 中启动会话。 |
 | `kodosi session start --computer <computer> --directory <folder>` | 在你的另一台电脑上启动会话。相对路径和 `~` 会按那台电脑上你的主目录解析。使用 `kodosi devices list` 可查看哪些电脑在线。 |
 | `kodosi agent list` | 列出已安装的 Agent、它们的账号以及你上次使用的设置。 |
-| `kodosi agent usage` | 显示已登录的 Claude Code、Codex 和 Copilot CLI 账号当前的套餐用量与重置时间。 |
+| `kodosi agent usage` | 显示已登录的 Claude Code、Codex 和 Copilot CLI 账号当前的套餐用量与重置时间，以及正在运行的 Antigravity CLI 会话报告的用量。 |
 | `kodosi session list` | 列出所有会话及其名称和 ID（两者均可作为 `<session>` 参数使用）。 |
 | `kodosi session read <session>` | 输出终端当前的屏幕内容。加上 `--history` 可包含回滚历史记录，加上 `--conversation` 则改为按聊天视图的样子输出 Agent 的对话。 |
 | `kodosi session message <session> "Can you review my branch?"` | 向指定会话内的 Agent 发送一条附带发送者和来源标记的消息。 |

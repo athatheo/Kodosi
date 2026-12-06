@@ -49,7 +49,7 @@
             window.isReleasedWhenClosed = false
             defer { window.close() }
             window.contentView = NSHostingView(rootView: CanvasPageView(key: "page", frames: CanvasFrames(), content: Data("<p>A page</p>".utf8),
-                                                                        otherComputer: nil))
+                                                                        revision: 1, otherComputer: nil))
             weak var page: WKWebView?
             weak var scripts: WKUserContentController?
             for _ in 0 ..< 500 where page?.url == nil {
@@ -70,7 +70,7 @@
 
     @MainActor
     private func show(_ html: String, in frame: CanvasFrame, window: NSWindow) async throws {
-        await frame.show(Data(html.utf8))
+        await frame.show(Data(html.utf8), revision: (frame.revision ?? 0) + 1)
         window.contentView?.layoutSubtreeIfNeeded()
         for _ in 0 ..< 500 where try await frame.page.callJavaScript("return innerWidth") as? Double ?? 0 == 0 {
             try await Task.sleep(for: .milliseconds(10))

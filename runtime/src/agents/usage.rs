@@ -8,8 +8,8 @@ use futures_util::{StreamExt as _, stream};
 use serde_json::{Value, json};
 
 use super::{
-    AccountUsage, Agent, AgentAccount, AgentCatalog, AgentUsageReply, Runner, UsageLevel,
-    UsageLimit,
+    AccountUsage, Agent, AgentAccount, AgentCatalog, AgentInfo, AgentUsageReply, Runner,
+    UsageLevel, UsageLimit,
     models::claude_alias,
     server::{self, COPILOT_SERVER, Process},
 };
@@ -18,6 +18,7 @@ const READING_LIFE: Duration = Duration::from_secs(60);
 const READS_AT_ONCE: usize = 3;
 const READ_TIME: Duration = Duration::from_secs(20);
 const MAX_SCOPE_CHARS: usize = 32;
+const MAX_ACCOUNT_CHARS: usize = 256;
 const NEAR: u8 = 80;
 const SESSION_HOURS: u32 = 5;
 const WEEK_HOURS: u32 = 7 * 24;
@@ -35,6 +36,14 @@ pub(crate) struct UsageGroup {
     pub(crate) limits: Vec<UsageLimit>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PlanReading {
+    pub(crate) agent: Agent,
+    pub(crate) account: Option<String>,
+    pub(crate) read_at_ms: u64,
+    pub(crate) limits: Vec<UsageLimit>,
+}
+
 #[derive(Default)]
 pub(super) struct Readings(tokio::sync::Mutex<HashMap<(Agent, AgentAccount), Reading>>);
 
@@ -49,16 +58,22 @@ impl Readings {
         catalog: &AgentCatalog,
         shell: &Path,
         home: &Path,
+        reported: &[PlanReading],
     ) -> AgentUsageReply {
         let mut readings = self.0.lock().await;
-        let accounts = catalog
-            .agents
-            .iter()
-            .filter(|info| info.installed && info.reports_usage)
+        let reporting = || {
+            catalog
+                .agents
+                .iter()
+                .filter(|info| info.installed && info.reports_usage)
+        };
+        // An agent that runs without a sign-in starts one, as Antigravity CLI opens the browser, so
+        // Kodosi runs an agent only for an account whose own files show its sign-in.
+        let accounts = reporting()
             .flat_map(|info| {
                 info.accounts
                     .iter()
-                    .filter(|account| account.identity.is_some() || info.agent.home().is_none())
+                    .filter(|account| account.identity.is_some())
                     .map(|account| (info.agent, account.clone()))
             })
             .collect::<Vec<_>>();
@@ -103,14 +118,51 @@ impl Readings {
             );
         }
         readings.retain(|key, _| accounts.contains(key));
-        let accounts = accounts
+        let mut accounts = accounts
             .iter()
             .filter_map(|key| readings.get(key)?.usage.clone())
             .filter(|usage| !usage.limits.is_empty())
-            .collect();
+            .collect::<Vec<_>>();
         drop(readings);
+        let now = crate::identity::now_ms();
+        accounts.extend(
+            reporting()
+                .filter(|info| info.agent.home().is_none())
+                .filter_map(|info| shown_by_sessions(info, reported, now)),
+        );
         AgentUsageReply { accounts }
     }
+}
+
+fn shown_by_sessions(info: &AgentInfo, reported: &[PlanReading], now: u64) -> Option<AccountUsage> {
+    let readings = reported
+        .iter()
+        .filter(|reading| reading.agent == info.agent);
+    let mut named = readings
+        .clone()
+        .filter_map(|reading| reading.account.as_deref());
+    let account = named.next();
+    if let Some(first) = account
+        && named.any(|other| other != first)
+    {
+        return None;
+    }
+    let reading = readings
+        .filter(|reading| reading.account.as_deref() == account)
+        .max_by_key(|reading| reading.read_at_ms)?;
+    let account = info.accounts.first()?.name.clone();
+    let limits = reading
+        .limits
+        .iter()
+        .filter(|limit| limit.resets_at_ms.is_none_or(|resets| resets > now))
+        .cloned()
+        .collect::<Vec<_>>();
+    (!limits.is_empty()).then(|| AccountUsage {
+        agent: info.agent,
+        account,
+        limits: upcoming(limits, now),
+        read_at_ms: reading.read_at_ms,
+    })
 }
 
 async fn read_account(
@@ -147,9 +199,11 @@ fn arguments(agent: Agent) -> Result<&'static [&'static str], String> {
         ],
         Agent::Codex => &["app-server"],
         Agent::Copilot => COPILOT_SERVER,
-        Agent::Antigravity => &["-p", "/usage", "--output-format", "json"],
-        Agent::Cursor | Agent::Opencode => {
-            return Err(format!("{} reports no plan usage.", agent.label()));
+        Agent::Cursor | Agent::Opencode | Agent::Antigravity => {
+            return Err(format!(
+                "Kodosi reads no plan usage from {}.",
+                agent.label()
+            ));
         }
     })
 }
@@ -185,14 +239,7 @@ async fn ask(process: &mut Process, agent: Agent) -> Result<Vec<UsageLimit>, Str
         Agent::Copilot => Ok(copilot(
             &process.request(agent, 1, "account.getQuota").await?,
         )),
-        Agent::Antigravity => {
-            let result = process.line().await?.ok_or_else(|| server::ended(agent))?;
-            Ok(antigravity_plan(&result, crate::identity::now_ms())
-                .into_iter()
-                .flat_map(|group| group.limits)
-                .collect())
-        }
-        Agent::Cursor | Agent::Opencode => Ok(Vec::new()),
+        Agent::Cursor | Agent::Opencode | Agent::Antigravity => Ok(Vec::new()),
     }
 }
 
@@ -387,6 +434,40 @@ pub(crate) fn antigravity_plan(result: &Value, now_ms: u64) -> Vec<UsageGroup> {
             })
         })
         .collect()
+}
+
+pub(crate) fn antigravity_status(status: &Value, now_ms: u64) -> Option<PlanReading> {
+    let account = status
+        .get("email")
+        .and_then(Value::as_str)
+        .filter(|email| {
+            !email.is_empty()
+                && email.chars().count() <= MAX_ACCOUNT_CHARS
+                && !email.chars().any(char::is_control)
+        })?;
+    let limits = status
+        .get("quota")?
+        .as_object()?
+        .iter()
+        .filter(|(_, bucket)| bucket.get("disabled").and_then(Value::as_bool) != Some(true))
+        .filter_map(|(id, bucket)| {
+            let left = bucket.get("remaining_fraction")?.as_f64()?;
+            Some(UsageLimit {
+                scope: Some(scope_name(id)?),
+                resets_at_ms: bucket
+                    .get("reset_time")
+                    .and_then(Value::as_str)
+                    .and_then(rfc3339_ms),
+                ..limit(None, (1.0 - left) * 100.0, false, false)?
+            })
+        })
+        .collect::<Vec<_>>();
+    (!limits.is_empty()).then(|| PlanReading {
+        agent: Agent::Antigravity,
+        account: Some(account.to_owned()),
+        read_at_ms: now_ms,
+        limits,
+    })
 }
 
 fn limit(hours: Option<u32>, percent: f64, warned: bool, continues: bool) -> Option<UsageLimit> {

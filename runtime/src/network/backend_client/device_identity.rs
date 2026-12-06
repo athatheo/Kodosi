@@ -148,21 +148,24 @@ impl BackendClient {
             }
             Err(error) => return Err(error),
         };
-        self.check_credentials(&started)?;
-        let mut credentials = self.credentials()?;
-        let enrolled = verified
-            .as_ref()
-            .is_some_and(|verified| device_enrolled(verified, &credentials));
-        if credentials.enrolled && !enrolled {
+        let (was_enrolled, enrolled) = self.update_credentials(&started, |current| {
+            let enrolled = verified
+                .as_ref()
+                .is_some_and(|verified| device_enrolled(verified, current));
+            let was_enrolled = std::mem::replace(&mut current.enrolled, enrolled);
+            current.notice = (!enrolled).then_some(notice);
+            (was_enrolled, enrolled)
+        })?;
+        if was_enrolled && !enrolled {
             self.suspend_transports().await;
+        } else if !was_enrolled && enrolled {
+            #[cfg(feature = "host")]
+            for publication in self.inner.publications.lock().await.values() {
+                publication.refresh.notify_one();
+            }
         }
-        credentials.enrolled = enrolled;
-        credentials.notice = (!enrolled).then_some(notice);
         #[cfg(feature = "host")]
-        let user = credentials.user_id.clone();
-        *self.inner.credentials.write().map_err(|_| Error::Closed)? = Some(credentials);
-        #[cfg(feature = "host")]
-        self.name_owner(&user).await?;
+        self.name_owner(&started.user_id).await?;
         Ok(enrolled)
     }
 

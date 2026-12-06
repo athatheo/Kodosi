@@ -1,9 +1,14 @@
 import KodosiBridge
 import SwiftUI
 
+public extension EnvironmentValues {
+    @Entry var meetingUsesMicrophone = false
+}
+
 struct ChatDock<ModelKey: View>: View {
     @Environment(\.theme) private var theme
     @Environment(\.chatTakesKeys) private var takesKeys
+    @Environment(\.meetingUsesMicrophone) private var meetingUsesMicrophone
     @Bindable var chat: SessionChat
     let agent: AgentKind
     let names: [String]
@@ -21,7 +26,6 @@ struct ChatDock<ModelKey: View>: View {
     @State private var usageOpen = false
     @State private var settingsOpen = false
     @State private var talk = ChatTalk()
-    @State private var canTalk = ChatTalk.available ?? false
     @State private var mentioning = ProjectMentionCompletion()
 
     private var stops: Bool {
@@ -47,6 +51,7 @@ struct ChatDock<ModelKey: View>: View {
         let away = chat.chat != nil && chat.state == .away
         let tasks = chat.tasks.contains { $0.state != .done } ? chat.tasks : []
         let helpers = chat.items.workingHelpers
+        let waiting = chat.queued.filter { !$0.starting }
         VStack(alignment: .leading, spacing: 8) {
             if !tasks.isEmpty {
                 ChatTasks(tasks: tasks).transition(AnyTransition.rise)
@@ -54,7 +59,7 @@ struct ChatDock<ModelKey: View>: View {
             if !helpers.isEmpty {
                 ChatHelpers(helpers: helpers, agent: agent).transition(AnyTransition.rise)
             }
-            ForEach(chat.queued) { queued in
+            ForEach(waiting) { queued in
                 ChatQueuedRow(chat: chat, queued: queued, agent: agent, showTerminal: showTerminal).transition(AnyTransition.rise)
             }
             if let ask {
@@ -99,7 +104,7 @@ struct ChatDock<ModelKey: View>: View {
         .chatColumn()
         .animation(theme.motion.spring, value: tasks.isEmpty)
         .animation(theme.motion.spring, value: helpers.map(\.id))
-        .animation(theme.motion.spring, value: chat.queued.map(\.id))
+        .animation(theme.motion.spring, value: waiting.map(\.id))
         .animation(theme.motion.spring, value: ask?.id)
         .animation(theme.motion.fade, value: chat.state)
         .animation(theme.motion.fade, value: chat.failure)
@@ -134,7 +139,7 @@ struct ChatDock<ModelKey: View>: View {
             sends += 1
             sent()
         }
-        .task { canTalk = await ChatTalk.findAvailable() }
+        .task { await talk.findAvailable() }
         #if os(iOS)
             .sensoryFeedback(.impact(weight: .light), trigger: sends)
             .onChange(of: ask?.id) { _, id in
@@ -154,6 +159,12 @@ struct ChatDock<ModelKey: View>: View {
             keys
         }
         .composerField(focused: focused.wrappedValue)
+        #if os(macOS)
+            .dropDestination(for: String.self, isEnabled: chat.canWrite && !focused.wrappedValue) { words, _ in
+                guard chat.canWrite, words.count == 1, let text = words.first, !text.isEmpty else { return }
+                chat.write(text)
+            }
+        #endif
     }
 
     private var field: some View {
@@ -201,8 +212,8 @@ struct ChatDock<ModelKey: View>: View {
             #if os(iOS)
                 ChatAttachKey(chat: chat)
             #endif
-            if canTalk {
-                TalkKey(enabled: chat.canWrite, action: startTalking)
+            if talk.available {
+                TalkKey(enabled: chat.canWrite && !meetingUsesMicrophone, action: startTalking)
                     .transition(AnyTransition.pop)
             }
             if stops {
@@ -229,6 +240,7 @@ struct ChatDock<ModelKey: View>: View {
     }
 
     private func startTalking() {
+        guard !meetingUsesMicrophone else { return }
         focused.wrappedValue = false
         talk.begin(in: chat, names: [agent.label] + names)
     }

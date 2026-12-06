@@ -486,6 +486,33 @@ struct TerminalLifecycleTests {
     }
 
     @Test
+    func `a dropped line break never presses Return outside a bracketed paste`() async {
+        let writes = LockedValues<Data>()
+        let session = InMemoryTerminalSession(write: { writes.append($0) }, resize: { _ in })
+        let controller = TerminalController()
+        let view = TerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        view.controller = controller
+        view.configuration = TerminalSurfaceOptions(session: session)
+        window.contentView = view
+        defer {
+            view.tearDownSurface()
+            window.contentView = nil
+        }
+
+        #expect(!view.pasteDroppedText("Review tabs\nCheck prompts"))
+        #expect(view.pasteDroppedText("Review tabs"))
+        #expect(session.receive(Data("\u{1B}[?2004h".utf8)))
+        session.waitForPendingOutput()
+        controller.tick()
+        #expect(view.pasteDroppedText("Review diff\nCheck prompts"))
+
+        let expected = Data("Review tabs\u{1B}[200~Review diff\nCheck prompts\u{1B}[201~".utf8)
+        await waitUntil { writes.values.reduce(Data(), +) == expected }
+        #expect(writes.values.reduce(Data(), +) == expected)
+    }
+
+    @Test
     func `a program gets an empty answer when the user refuses the clipboard`() async throws {
         let delegate = ClipboardReadDelegate(allows: false)
         try await withHostManagedSurface(delegate: delegate, pasteboardText: "copied before") { session, writes in

@@ -43,29 +43,32 @@ struct RepositoryPicker: View {
             if let github = choices?.github, github != .ready {
                 notice(github)
             }
-            SteadyScrollView {
-                LazyVStack(alignment: .leading, spacing: 1) {
-                    if let address {
-                        row(RepositoryChoice(name: address, url: address), link: true)
-                    }
-                    ForEach(shown) { choice in row(choice) }
-                    if choices == nil, failure == nil {
-                        ForEach(0 ..< 3, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(theme.colors.well)
-                                .frame(height: 34).shimmer(true).padding(.vertical, 3)
+            let shown = shown
+            if address != nil || !shown.isEmpty {
+                SteadyScrollView {
+                    LazyVStack(alignment: .leading, spacing: 1) {
+                        if let address {
+                            row(RepositoryChoice(name: address, url: address), link: true)
                         }
-                    } else if shown.isEmpty, address == nil {
-                        Text(query.isEmpty ? "No repositories found" : "No match")
-                            .appTextStyle(.footnote).foregroundStyle(theme.colors.inkFaint).padding(10)
+                        ForEach(shown) { choice in row(choice) }
                     }
                 }
+                .frame(maxHeight: 300).fixedSize(horizontal: false, vertical: true)
+            } else if choices == nil, failure == nil {
+                VStack(spacing: 1) {
+                    ForEach(0 ..< 3, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(theme.colors.well)
+                            .frame(height: 34).shimmer(true).padding(.vertical, 3)
+                    }
+                }
+            } else {
+                Text(query.isEmpty ? "No repositories found" : "No match")
+                    .appTextStyle(.footnote).foregroundStyle(theme.colors.inkFaint).padding(10)
             }
-            .frame(maxHeight: 300).fixedSize(horizontal: false, vertical: true)
             if let failure {
                 ErrorNote(message: failure)
             }
         }
-        .animation(theme.motion.snappy, value: choices)
         .task {
             searching = true
             await load()
@@ -118,7 +121,7 @@ struct RepositoryPicker: View {
                     Image(icon: .check).font(scaled: 11, weight: .bold).foregroundStyle(theme.colors.ready)
                 }
             }
-            .padding(.horizontal, 8).frame(height: choice.folder == nil ? 36 : 44).contentShape(Rectangle())
+            .padding(.horizontal, 8).controlHeight(choice.folder == nil ? 36 : 44).contentShape(Rectangle())
             .hoverRow()
         }
         .buttonStyle(.plain).disabled(done || adding != nil)

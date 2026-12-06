@@ -47,8 +47,7 @@ fn claude_record(value: &Value, kind: &str, preview: &mut Preview) -> Result<(),
         .and_then(|message| message.get("content"));
     match kind {
         "user" => {
-            let text = text_content(content);
-            if !text.starts_with("<local-command") {
+            if let Some(text) = claude_user_text(value) {
                 push(preview, "user", text, None)?;
             }
         }
@@ -72,6 +71,11 @@ fn claude_record(value: &Value, kind: &str, preview: &mut Preview) -> Result<(),
         _ => {}
     }
     Ok(())
+}
+
+pub(super) fn claude_user_text(value: &Value) -> Option<String> {
+    let text = text_content(value.pointer("/message/content"));
+    (!text.trim_start().starts_with("<local-command")).then_some(text)
 }
 
 fn copilot_record(

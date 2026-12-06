@@ -217,6 +217,18 @@ pub(crate) fn spawn_host(
             {
                 break;
             }
+            if !network.credentials().is_ok_and(|current| current.enrolled) {
+                tokio::select! {
+                    biased;
+                    () = publication.cancel.cancelled() => break,
+                    () = publication.requests.closed() => break,
+                    () = credentials.cancel.cancelled() => break,
+                    () = network.inner.shutdown.cancelled() => break,
+                    () = publication.refresh.notified() => {}
+                }
+                delay = 1;
+                continue;
+            }
             if publication.changing.load(Ordering::Acquire) {
                 tokio::select! { ()=publication.cancel.cancelled()=>break, ()=publication.refresh.notified()=>{}, ()=tokio::time::sleep(Duration::from_millis(200))=>{} }
                 continue;
@@ -232,6 +244,12 @@ pub(crate) fn spawn_host(
             if publication.cancel.is_cancelled() {
                 break;
             }
+            if matches!(result, Err(Error::EnrollmentRequired))
+                || !network.credentials().is_ok_and(|current| current.enrolled)
+            {
+                delay = 1;
+                continue;
+            }
             if let Err(error) = result {
                 tracing::warn!(%error, "remote access interrupted; reconnecting");
             }
@@ -241,6 +259,7 @@ pub(crate) fn spawn_host(
             tokio::select! {
                 ()=publication.cancel.cancelled()=>break,
                 ()=publication.requests.closed()=>break,
+                ()=credentials.cancel.cancelled()=>break,
                 ()=network.inner.shutdown.cancelled()=>break,
                 ()=tokio::time::sleep(super::stagger(Duration::from_secs(delay)))=>{}
             }

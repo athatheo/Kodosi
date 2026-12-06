@@ -78,6 +78,101 @@ async fn start() -> (
     )
 }
 
+async fn drain_updates(
+    updates: &mpsc::Sender<RemoteUpdate>,
+    changes: &mut mpsc::Receiver<SessionChange>,
+) {
+    updates
+        .send(RemoteUpdate::Metadata(
+            crate::terminal::TerminalMetadata::default(),
+        ))
+        .await
+        .expect("barrier");
+    let change = tokio::time::timeout(Duration::from_secs(2), changes.recv())
+        .await
+        .expect("barrier timeout")
+        .expect("barrier change");
+    assert!(matches!(change, SessionChange::Metadata { .. }));
+}
+
+#[tokio::test]
+async fn initial_checkpoint_before_subscribe_fulfills_without_refresh() {
+    let (connection, mut requests, updates) = test_remote_connection(session());
+    let (changes, mut receiver) = mpsc::channel(16);
+    let terminal = RemoteTerminal::spawn(connection, changes);
+    updates
+        .send(RemoteUpdate::Checkpoint {
+            checkpoint: checkpoint(4, 20, b"first"),
+            next_sequence: 0,
+        })
+        .await
+        .expect("initial checkpoint");
+    updates
+        .send(RemoteUpdate::Raw {
+            sequence: 0,
+            bytes: Bytes::from_static(b" tail"),
+        })
+        .await
+        .expect("raw after checkpoint");
+    drain_updates(&updates, &mut receiver).await;
+    let mut subscription = terminal.subscribe().await.expect("subscription");
+    assert_eq!(subscription.next_sequence, 0);
+    assert!(
+        requests.try_recv().is_err(),
+        "subscribe must reuse cached initial checkpoint without requesting refresh"
+    );
+    let frame = tokio::time::timeout(Duration::from_secs(1), subscription.data.recv())
+        .await
+        .expect("replayed frame timeout")
+        .expect("replayed frame");
+    assert_eq!(frame.sequence, 0);
+    assert_eq!(frame.bytes.as_ref(), b" tail");
+    terminal.disconnect();
+}
+
+#[tokio::test]
+async fn resize_after_initial_checkpoint_forces_fresh_capture() {
+    let (connection, mut requests, updates) = test_remote_connection(session());
+    let (changes, mut receiver) = mpsc::channel(16);
+    let terminal = RemoteTerminal::spawn(connection, changes);
+    updates
+        .send(RemoteUpdate::Checkpoint {
+            checkpoint: checkpoint(4, 20, b"first"),
+            next_sequence: 0,
+        })
+        .await
+        .expect("initial checkpoint");
+    updates
+        .send(RemoteUpdate::Resize {
+            rows: 8,
+            cols: 40,
+            cell: CellPixels {
+                width: 9,
+                height: 18,
+            },
+            at_sequence: 0,
+        })
+        .await
+        .expect("resize invalidating cached checkpoint");
+    drain_updates(&updates, &mut receiver).await;
+    let pending = terminal.subscribe();
+    assert!(matches!(
+        next_request(&mut requests).await,
+        TestRemoteRequest::Checkpoint
+    ));
+    updates
+        .send(RemoteUpdate::Checkpoint {
+            checkpoint: checkpoint(8, 40, b"resized"),
+            next_sequence: 0,
+        })
+        .await
+        .expect("fresh resized checkpoint");
+    let subscription = pending.await.expect("subscription");
+    assert_eq!(subscription.checkpoint.rows(), 8);
+    assert_eq!(subscription.checkpoint.cols(), 40);
+    terminal.disconnect();
+}
+
 #[tokio::test]
 async fn raw_before_a_checkpoint_does_not_connect() {
     let (connection, mut requests, updates) = test_remote_connection(session());

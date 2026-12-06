@@ -2,14 +2,16 @@ use std::{
     collections::HashMap,
     fmt::Write as _,
     path::{Path, PathBuf},
+    pin::Pin,
     process::Stdio,
+    task::{Context, Poll},
     time::Duration,
 };
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use tokio::{
-    io::{AsyncRead, AsyncWrite},
+    io::{AsyncRead, AsyncWrite, ReadBuf},
     sync::{mpsc, oneshot, watch},
     task::JoinSet,
 };
@@ -25,7 +27,7 @@ use super::{
 /// The app-server records its first client as its primary user agent, so Codex connects first.
 const AFTER_CODEX: Duration = Duration::from_millis(600);
 const START: Duration = Duration::from_secs(15);
-const START_STEP: Duration = Duration::from_millis(50);
+const START_STEP: Duration = Duration::from_millis(10);
 const END: Duration = Duration::from_secs(2);
 const ASK_AGAIN: Duration = Duration::from_secs(20);
 const MOST_WAITING: usize = 64;
@@ -129,15 +131,22 @@ async fn session(
         }
     };
     let mut relays = JoinSet::new();
-    relays.spawn(relay(first, socket.to_owned()));
+    let (codex_ready, ready) = oneshot::channel();
+    relays.spawn(relay(first, socket.to_owned(), Some(codex_ready)));
     let left = CancellationToken::new();
-    let mut ours = tokio::spawn(follow(socket.to_owned(), room, left.clone(), pictures));
+    let mut ours = tokio::spawn(follow(
+        socket.to_owned(),
+        room,
+        left.clone(),
+        pictures,
+        ready,
+    ));
     let mut listens = true;
     while !relays.is_empty() {
         tokio::select! {
             accepted = listener.accept(), if listens => match accepted {
                 Ok(stream) => {
-                    relays.spawn(relay(stream, socket.to_owned()));
+                    relays.spawn(relay(stream, socket.to_owned(), None));
                 }
                 Err(_) => listens = false,
             },
@@ -150,11 +159,73 @@ async fn session(
     server.stop().await;
 }
 
-async fn relay(mut codex: kodosi_os::ipc::Stream, socket: PathBuf) {
-    let Ok(mut server) = kodosi_os::ipc::connect_file(&socket).await else {
+async fn relay(
+    mut codex: kodosi_os::ipc::Stream,
+    socket: PathBuf,
+    ready: Option<oneshot::Sender<()>>,
+) {
+    let Ok(server) = kodosi_os::ipc::connect_file(&socket).await else {
         return;
     };
+    let mut server = Answered {
+        inner: server,
+        ready,
+        matched: 0,
+    };
     drop(tokio::io::copy_bidirectional(&mut codex, &mut server).await);
+}
+
+/// Signals once the server sends its first WebSocket byte after the HTTP 101 upgrade.
+struct Answered<S> {
+    inner: S,
+    ready: Option<oneshot::Sender<()>>,
+    matched: u8,
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for Answered<S> {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let this = self.get_mut();
+        let before = buf.filled().len();
+        let poll = Pin::new(&mut this.inner).poll_read(cx, buf);
+        if matches!(poll, Poll::Ready(Ok(()))) && this.ready.is_some() {
+            for &byte in &buf.filled()[before..] {
+                if this.matched == 4 {
+                    if let Some(signal) = this.ready.take() {
+                        let _ = signal.send(());
+                    }
+                    break;
+                }
+                this.matched = match (this.matched, byte) {
+                    (0 | 2, b'\r') | (1 | 3, b'\n') => this.matched + 1,
+                    (_, b'\r') => 1,
+                    _ => 0,
+                };
+            }
+        }
+        poll
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Answered<S> {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.get_mut().inner).poll_write(cx, buf)
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.get_mut().inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.get_mut().inner).poll_shutdown(cx)
+    }
 }
 
 struct Server {
@@ -277,8 +348,14 @@ async fn follow(
     room: mpsc::Sender<Job>,
     left: CancellationToken,
     pictures: Option<PathBuf>,
+    ready: oneshot::Receiver<()>,
 ) {
-    tokio::time::sleep(AFTER_CODEX).await;
+    tokio::select! {
+        biased;
+        () = left.cancelled() => return,
+        Ok(()) = ready => {}
+        () = tokio::time::sleep(AFTER_CODEX) => {}
+    }
     let Ok(stream) = kodosi_os::ipc::connect_file(&socket).await else {
         return;
     };

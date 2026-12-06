@@ -41,7 +41,7 @@ ApplicationWindow {
 
     function openLauncher(projectId: string): void {
         const stage = stageLoader.item as SessionStage;
-        if (!projectId && stage && stage.focusLauncher())
+        if (!projectId && Models.DesktopState.activeView === Models.DesktopState.Sessions && !views.dosiCanvas && stage && stage.focusLauncher())
             return;
         window.launcherSheet().openFor(projectId);
     }
@@ -286,9 +286,12 @@ ApplicationWindow {
 
                     Loader {
                         id: stageLoader
-                        active: Models.DesktopState.activeView === Models.DesktopState.Sessions
+                        readonly property bool current: Models.DesktopState.activeView === Models.DesktopState.Sessions
+                        active: false
+                        onCurrentChanged: if (current) active = true
+                        Component.onCompleted: if (current) active = true
                         sourceComponent: SessionStage {
-                            interactionEnabled: !window.modalOpen
+                            interactionEnabled: !window.modalOpen && Models.DesktopState.activeView === Models.DesktopState.Sessions && !views.dosiCanvas
                             onInspectSessionRequested: id => window.sessionDetails().openSession(id)
                             onResumeRequested: window.historyView().openModal()
                             onShareSessionRequested: id => window.shareSheet().openSession(id)

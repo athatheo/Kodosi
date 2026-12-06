@@ -11,33 +11,9 @@ struct ChatLine: Identifiable, Equatable {
     let id: String
     let kind: Kind
 
-    static func lines(_ rows: [ChatRow], now: Bool) -> [ChatLine] {
-        var lines: [ChatLine] = []
-        var day: Date?
-        var agentBefore = false
-        for row in rows {
-            if let date = row.date {
-                if let day, !Calendar.current.isDate(day, inSameDayAs: date) {
-                    lines.append(ChatLine(id: "day.\(row.id)", kind: .day(date)))
-                    agentBefore = false
-                }
-                day = date
-            }
-            let agent = row.isAgents
-            lines.append(ChatLine(id: row.id, kind: .row(row, lead: agent && !agentBefore)))
-            agentBefore = agent
-        }
-        if now {
-            lines.append(ChatLine(id: "now", kind: .now(lead: !agentBefore)))
-        }
-        return lines
-    }
-
-    var isPerson: Bool {
-        if case let .row(row, _) = kind, case .person = row.kind {
-            return true
-        }
-        return false
+    var person: (id: String, by: ChatPerson?)? {
+        guard case let .row(row, _) = kind, case let .person(_, by) = row.kind else { return nil }
+        return (id, by)
     }
 
     var lead: Bool {
@@ -45,6 +21,39 @@ struct ChatLine: Identifiable, Equatable {
         case let .row(_, lead), let .now(lead): lead
         case .day: false
         }
+    }
+}
+
+private struct ChatTurn: Identifiable {
+    let id: String
+    var lines: [ChatLine]
+
+    static func turns(_ rows: [ChatRow], now: Bool) -> [ChatTurn] {
+        var turns: [ChatTurn] = []
+        var day: Date?
+        var agentBefore = false
+        func append(_ line: ChatLine) {
+            if line.person != nil || turns.isEmpty {
+                turns.append(ChatTurn(id: line.id, lines: []))
+            }
+            turns[turns.count - 1].lines.append(line)
+        }
+        for row in rows {
+            if let date = row.date {
+                if let day, !Calendar.current.isDate(day, inSameDayAs: date) {
+                    append(ChatLine(id: "day.\(row.id)", kind: .day(date)))
+                    agentBefore = false
+                }
+                day = date
+            }
+            let agent = row.isAgents
+            append(ChatLine(id: row.id, kind: .row(row, lead: agent && !agentBefore)))
+            agentBefore = agent
+        }
+        if now {
+            append(ChatLine(id: "now", kind: .now(lead: !agentBefore)))
+        }
+        return turns
     }
 }
 
@@ -67,69 +76,79 @@ struct ChatThread: View {
     let chat: SessionChat
     let agent: AgentKind
     let me: String?
-    let sent: Int
+    @Binding var wantsNextTurn: Bool
     @State private var following = true
     @State private var endShown = true
-    @State private var viewport: CGFloat = 0
-    @State private var position = ScrollPosition(edge: .bottom)
-
-    private static let row = AnyTransition.asymmetric(
-        insertion: .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.97, anchor: .bottom)),
-        removal: .opacity,
-    )
+    @State private var position = ScrollPosition(id: "latest", anchor: .bottom)
 
     var body: some View {
-        let rows = ChatRow.rows(chat.items, live: chat.working)
-        let lines = ChatLine.lines(rows, now: showsNow(rows))
-        let start = lines.lastIndex(where: \.isPerson) ?? lines.endIndex
-        let newest = start < lines.endIndex ? lines[start].id : nil
-        let working = chat.state == .working ? lines.last(where: \.lead)?.id : nil
-        ScrollViewReader { proxy in
-            SteadyScrollView {
-                VStack(spacing: 0) {
+        GeometryReader { area in thread(viewport: area.size.height) }
+    }
+
+    private func thread(viewport: CGFloat) -> some View {
+        let starting = chat.queued.first(where: \.starting)
+        let rows = ChatRow.rows(chat.items, live: chat.working, starting: starting)
+        let turns = ChatTurn.turns(rows, now: showsNow(rows))
+        let newest = turns.last?.lines.first?.person
+        let working = chat.state == .working ? turns.last?.lines.last(where: \.lead)?.id : nil
+        return SteadyScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(turns) { turn in
                     VStack(alignment: .leading, spacing: 0) {
-                        ForEach(lines[..<start]) { line in
-                            lineView(line, working: line.id == working).id(line.id).transition(Self.row)
+                        ForEach(turn.lines) { line in
+                            lineView(line, working: line.id == working, waiting: line.id == starting?.id)
+                        }
+                        if turn.id == turns.last?.id {
+                            Color.clear.frame(height: 1).onScrollVisibilityChange(threshold: 0.5) { endShown = $0 }
                         }
                     }
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(lines[start...]) { line in
-                            lineView(line, working: line.id == working).id(line.id).transition(Self.row)
-                        }
-                        Color.clear.frame(height: 1).onScrollVisibilityChange(threshold: 0.5) { endShown = $0 }
-                    }
-                    .frame(minHeight: start < lines.endIndex ? max(viewport - 1, 0) : nil, alignment: .top)
-                    Color.clear.frame(height: 1).id("latest")
+                    .frame(minHeight: turn.id == newest?.id ? viewport : nil, alignment: .top)
                 }
-                .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 12)
-                .chatColumn()
-                .animation(theme.motion.spring, value: lines.map(\.id))
+                Color.clear.frame(height: 12).id("latest")
             }
-            .followsEnd($following, position: $position, viewport: $viewport)
-            .scrollIndicators(.automatic)
-            .scrollDismissesKeyboard(.interactively)
-            .overlay {
-                let empty = chat.chat != nil && rows.isEmpty && !chat.working
-                ZStack {
-                    if empty {
-                        AgentMark(kind: agent, size: 40).accessibilityHidden(true).transition(.opacity)
-                    }
+            .scrollTargetLayout()
+            .environment(\.measuresProseBlocks, true)
+            .padding(.horizontal, 14).padding(.top, 6)
+            .chatColumn()
+        }
+        .defaultScrollAnchor(following ? .bottom : nil, for: .sizeChanges)
+        .followsEnd($following, position: $position)
+        .scrollIndicators(.automatic)
+        .scrollDismissesKeyboard(.interactively)
+        .overlay {
+            let empty = chat.chat != nil && rows.isEmpty && !chat.working
+            ZStack {
+                if empty {
+                    AgentMark(kind: agent, size: 40).accessibilityHidden(true).transition(.opacity)
                 }
-                .animation(theme.motion.fade, value: empty)
             }
-            .overlay(alignment: .bottom) {
-                ZStack {
-                    if !following, !endShown {
-                        LatestKey { toEnd(proxy) }
-                    }
+            .animation(theme.motion.fade, value: empty)
+        }
+        .overlay(alignment: .bottom) {
+            ZStack {
+                if !following, !endShown {
+                    LatestKey(action: toEnd)
                 }
-                .animation(theme.motion.spring, value: !following && !endShown)
             }
-            .onChange(of: sent) { _, _ in toEnd(proxy) }
-            .onChange(of: newest) { _, _ in
-                if following || endShown {
-                    toEnd(proxy)
-                }
+            .animation(theme.motion.spring, value: !following && !endShown)
+        }
+        .onChange(of: starting == nil && !chat.queued.isEmpty) { _, waiting in
+            if waiting {
+                wantsNextTurn = false
+            }
+        }
+        .onChange(of: chat.refusal) {
+            if chat.refusal != nil {
+                wantsNextTurn = false
+            }
+        }
+        .onChange(of: newest?.id) {
+            let own = newest?.by == nil || me == nil || newest?.by?.id == me
+            if newest != nil, following || (wantsNextTurn && own) || endShown {
+                toEnd()
+            }
+            if own || newest == nil {
+                wantsNextTurn = false
             }
         }
     }
@@ -143,7 +162,7 @@ struct ChatThread: View {
     }
 
     @ContentBuilder
-    private func lineView(_ line: ChatLine, working: Bool) -> some View {
+    private func lineView(_ line: ChatLine, working: Bool, waiting: Bool) -> some View {
         switch line.kind {
         case let .day(date):
             ProjectDayDivider(date: date)
@@ -153,7 +172,16 @@ struct ChatThread: View {
                     ChatRowView(row: row, me: me, peers: chat.peers, hold: hold)
                 }
             } else {
+                let other = line.person?.by.map { me != nil && $0.id != me } ?? false
                 ChatRowView(row: row, me: me, peers: chat.peers, hold: hold)
+                    .overlay(alignment: other ? .bottomLeading : .bottomTrailing) {
+                        if waiting {
+                            let status = Text("Waiting for \(agent.label)", bundle: .module)
+                            Image(icon: .clock).font(mac: 9, ios: .caption2).foregroundStyle(theme.colors.inkFaint)
+                                .help(status).accessibilityLabel(status)
+                                .visualEffect { mark, proxy in mark.offset(y: proxy.size.height + 2) }
+                        }
+                    }
             }
         case let .now(lead):
             AgentTurnPart(agent: agent, lead: lead, time: .now, working: true) {
@@ -162,9 +190,9 @@ struct ChatThread: View {
         }
     }
 
-    private func toEnd(_ proxy: ScrollViewProxy) {
+    private func toEnd() {
         following = true
-        withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }
+        position.scrollTo(id: "latest", anchor: .bottom)
     }
 
     private func hold() {

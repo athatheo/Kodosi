@@ -71,6 +71,10 @@ pub(super) trait Agent: Send {
     fn runs<'a>(&'a self, _facts: &'a ChatFacts) -> Option<(&'a str, Option<&'a str>)> {
         None
     }
+
+    fn plan(&self) -> Option<crate::agents::PlanReading> {
+        None
+    }
 }
 
 pub(super) enum Stop {

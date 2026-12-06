@@ -26,12 +26,11 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
     private val cache = LinkedHashMap<Cached, ByteArray>(16, 0.75f, true)
     private val links = mutableSetOf<DocumentLink>()
     private val chats = mutableMapOf<String, SessionChat>()
-    private val opened = mutableMapOf<String, Long>()
+    private val seenNotices = mutableMapOf<String, Long>()
     internal val pictures = ChatPictureCache()
     private val pictureRequests = Semaphore(PICTURE_REQUESTS)
 
     private val woken = mutableSetOf<String>()
-    private val started = System.currentTimeMillis()
     private var observed: List<RuntimeSession>? = null
     val news: StateFlow<Map<String, String>>
         field = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -46,7 +45,7 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         links.toList().forEach(DocumentLink::close)
         cache.clear()
         pictures.clear()
-        opened.clear()
+        seenNotices.clear()
         woken.clear()
         observed = null
         news.value = emptyMap()
@@ -57,22 +56,25 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         observed = sessions
         val present = sessions.map { it.id }.toSet()
         cache.keys.removeAll { it.session !in present }
-        opened.keys.retainAll(present)
+        seenNotices.keys.retainAll(present)
         woken.retainAll(sessions.filter { it.canvas?.browser?.state == "asleep" }.map { it.id }.toSet())
         chats.entries.removeAll { (session, chat) -> (session !in present).also { gone -> if (gone) chat.close() } }
         news.value = sessions.mapNotNull { session ->
-            val show = session.canvas?.latestNotice ?: return@mapNotNull null
-            if (show.at > (opened[session.id] ?: started)) session.id to show.key else null
+            if (!session.isConnected && session.canvas == null) return@mapNotNull null
+            val show = session.canvas?.latestNotice
+            val seen = seenNotices.getOrPut(session.id) { show?.at ?: Long.MIN_VALUE }
+            if (show != null && show.at > seen) session.id to show.key else null
         }.toMap()
     }
 
     fun saw(session: RuntimeSession) {
-        session.canvas?.latestNotice?.let { opened[session.id] = it.at }
+        session.canvas?.latestNotice?.let { seenNotices[session.id] = it.at }
         news.value = news.value - session.id
     }
 
-    fun newShow(session: RuntimeSession): CanvasOpen? =
-        session.canvas?.open?.takeIf { it.at > (opened[session.id] ?: started) }
+    fun newShow(session: RuntimeSession): CanvasOpen? = seenNotices[session.id]?.let { seen ->
+        session.canvas?.open?.takeIf { it.at > seen }
+    }
 
     fun receive(event: RuntimeEvent) {
         links.toList().forEach { it.receive(event) }

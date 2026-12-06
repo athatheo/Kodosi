@@ -51,7 +51,7 @@ public:
     QString folderError() const { return m_folderError; }
 
     Q_INVOKABLE void refresh(bool force = false);
-    Q_INVOKABLE void loadModels(const QString& agent);
+    Q_INVOKABLE void loadModels(const QString& agent, bool ask = false);
     Q_INVOKABLE void refreshUsage();
     Q_INVOKABLE QString accountTitle(const QString& name, const QString& program) const;
     Q_INVOKABLE [[nodiscard]] static QVariantList efforts(const QVariantMap& offer, const QString& modelId);
@@ -86,12 +86,14 @@ signals:
 
 private:
     enum class Request { Agents, Models, Account, Choose, Folders, Usage };
+    enum class ModelIntent { Passive, Explicit, AskAfterReply };
     struct Pending {
         Request request;
         QString operation;
         QString agent;
         int asOf;
         bool browse = false;
+        ModelIntent modelIntent = ModelIntent::Passive;
     };
 
     CommandDispatcher& m_commands;

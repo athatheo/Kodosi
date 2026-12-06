@@ -49,7 +49,6 @@ public struct PersonAvatar: View {
                     startPoint: .topLeading, endPoint: .bottomTrailing,
                 ))
             }
-            .overlay { Circle().strokeBorder(.white.opacity(0.22), lineWidth: 0.5) }
             .overlay {
                 if let ring {
                     Circle().stroke(ring, lineWidth: Self.ringWidth).padding(-Self.ringWidth / 2)

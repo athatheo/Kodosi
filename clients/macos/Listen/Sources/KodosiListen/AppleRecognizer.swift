@@ -87,7 +87,11 @@ actor AppleRecognizer: Recognizer {
 
     static func installed(_ language: Locale.Language) async -> Bool {
         guard let module = await transcriber(for: language, into: Heard())?.module else { return false }
-        return await AssetInventory.status(forModules: [module]) == .installed
+        do {
+            return try await AssetInventory.assetInstallationRequest(supporting: [module]) == nil
+        } catch {
+            return false
+        }
     }
 
     private static func transcriber(

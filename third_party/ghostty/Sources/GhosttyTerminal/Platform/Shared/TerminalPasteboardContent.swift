@@ -41,6 +41,16 @@ enum TerminalPasteboardContent {
         pasteboard.string(forType: .string)
     }
 
+    /// Without its trailing line breaks, so a dropped line also goes into programs without bracketed paste.
+    static func droppedText(from pasteboard: NSPasteboard) -> String? {
+        let urls = (pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL]) ?? []
+        guard var text = text(string: pasteboard.string(forType: .string), urls: urls) else { return nil }
+        while text.last?.isNewline == true {
+            text.removeLast()
+        }
+        return text.isEmpty ? nil : text
+    }
+
     static func paste(from pasteboard: NSPasteboard = .general) -> Paste? {
         if !files(from: pasteboard).isEmpty {
             return .files

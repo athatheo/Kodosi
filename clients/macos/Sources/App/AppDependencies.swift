@@ -18,6 +18,7 @@ final class AppDependencies {
     let power: PowerStore
     let people: PeopleStore
     let dosi: DosiStore
+    let dosiDictation: ChatTalk
     let listener: CallListener
     let canvas: CanvasStore
     let projects: ProjectStore
@@ -60,7 +61,18 @@ final class AppDependencies {
     }
 
     var openedSignInPage: URL?
-    var errorMessage: String?
+    private var noticeError: (message: String, epoch: UInt64?)?
+    var errorMessage: String? {
+        get { noticeError?.message }
+        set { noticeError = newValue.map { ($0, accountKnown ? accountEpoch : nil) } }
+    }
+
+    func discardError(from epoch: UInt64) {
+        if noticeError?.epoch == epoch {
+            noticeError = nil
+        }
+    }
+
     var doneMessage: String?
     let updater: AppUpdater
     var restartStops = 0
@@ -110,7 +122,7 @@ final class AppDependencies {
          notificationDriver: any DesktopNotificationDriving = SystemNotificationDriver(),
          presenceSource: PresenceSource = .system,
          updateDriver: any AppUpdateDriver = NoopUpdateDriver(),
-         listenDriver: any CallListenDriver = NoopListenDriver())
+         listenDriver: any CallListenDriver = NoopListenDriver(), dosiDictation: ChatTalk = ChatTalk())
     {
         updater = AppUpdater(driver: updateDriver)
         sessionNotifications = SessionNotifications(driver: notificationDriver)
@@ -133,6 +145,7 @@ final class AppDependencies {
         power = PowerStore(commands: commands)
         people = PeopleStore(commands: commands)
         dosi = DosiStore(commands: commands)
+        self.dosiDictation = dosiDictation
         listener = CallListener(dosi: dosi, folder: storageBootstrap.root.appending(path: "listen-models"),
                                 defaults: defaults, driver: listenDriver)
         projects = ProjectStore(commands: commands)
@@ -193,13 +206,12 @@ final class AppDependencies {
         }
     }
 
-    private func finishStart(_ outcome: RuntimeHandle.StartOutcome) {
+    func finishStart(_ outcome: RuntimeHandle.StartOutcome) {
         switch outcome {
         case .started:
             if !storageBootstrap.isIsolated {
                 sessionNotifications.activate()
             }
-            appState = .ready
         case .incompatibleRuntime:
             failRuntime(String(localized: "This copy of Kodosi is damaged. Install it again."))
         case let .failed(failure):
@@ -278,7 +290,9 @@ final class AppDependencies {
         typeAhead.drop()
         approvals.reset()
         notes.release()
+        dosiDictation.end()
         listener.drop()
+        restoreAsked = false
         commandSink.cancelPending()
         commandSink.transport = nil
         otherLaunchers.removeAll()

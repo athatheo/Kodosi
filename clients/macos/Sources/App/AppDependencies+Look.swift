@@ -27,7 +27,7 @@ extension AppDependencies {
 
     func reportLook() {
         let look = terminalLook
-        guard look != reportedLook,
+        guard accountKnown, look != reportedLook,
               CommandSink.didAcceptSynchronously(commandSink.send("app.look", ["look": .string(look.rawValue)]))
         else { return }
         reportedLook = look

@@ -483,6 +483,7 @@ mod tests {
                 ("paths", json!([DIRECTORY])),
                 ("pictures", json!([DIRECTORY])),
                 ("files", json!([DIRECTORY])),
+                ("promptFor", Value::Null),
                 ("folder", json!(DIRECTORY)),
                 ("address", json!("https://example.com")),
                 ("worktrees", json!(WORKTREES)),

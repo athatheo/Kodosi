@@ -185,14 +185,11 @@ impl BackendClient {
         self.replace_local_keys(credentials).await
     }
 
-    pub(super) async fn replace_local_keys(
-        &self,
-        mut credentials: Credentials,
-    ) -> Result<Credentials> {
+    pub(super) async fn replace_local_keys(&self, credentials: Credentials) -> Result<Credentials> {
         let secrets = self.inner.state.lock().await.secrets.clone();
         let user = credentials.user_id.clone();
         let previous = credentials.keys.device_id.clone();
-        credentials.keys = Arc::new(
+        let keys = Arc::new(
             secrets
                 .run(credentials.cancel.clone(), move |store| {
                     DeviceKeys::replace_revoked(store, &user, &previous)
@@ -200,7 +197,6 @@ impl BackendClient {
                 .await?,
         );
         self.check_credentials(&credentials)?;
-        credentials.enrolled = false;
         self.inner
             .state
             .lock()
@@ -208,8 +204,11 @@ impl BackendClient {
             .friend_lists
             .forget(&credentials.user_id)?;
         self.forget_relist()?;
-        *self.inner.credentials.write().map_err(|_| Error::Closed)? = Some(credentials.clone());
-        Ok(credentials)
+        self.update_credentials(&credentials, |current| {
+            current.keys = keys;
+            current.enrolled = false;
+            current.clone()
+        })
     }
 
     pub(super) async fn reset_devices(&self) -> Result<Vec<Value>> {
@@ -401,7 +400,7 @@ impl BackendClient {
                 .await
                 .is_some()
             {
-                let _operation = this.inner.operations.lock().await;
+                let _operation = this.inner.operations.write().await;
                 let current = this.inner.state.lock().await.link.clone();
                 if current.is_none_or(|link| link.device_code != watched.device_code) {
                     break;
@@ -635,7 +634,7 @@ impl BackendClient {
                 .await
                 .is_some()
             {
-                let _operation = this.inner.operations.lock().await;
+                let _operation = this.inner.operations.write().await;
                 let current = this.inner.state.lock().await.offer.clone();
                 let Some(current) = current.filter(|offer| Arc::ptr_eq(&offer.secret, &watched))
                 else {

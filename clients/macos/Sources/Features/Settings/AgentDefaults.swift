@@ -118,6 +118,7 @@ struct AgentDefaults: View {
                     }
                 }
                 .frame(width: 290)
+                .task { await launcher.loadModels(info.agent, ask: true) }
             }
         }
     }

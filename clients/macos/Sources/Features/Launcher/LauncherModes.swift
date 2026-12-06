@@ -13,7 +13,7 @@ struct LauncherModes: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if info.chat {
+            if info.chat, !info.ownChat {
                 ModeRow(
                     title: String(localized: "Opens in"), identifier: "launcher.view",
                     options: [SessionFace.terminal, .chat].map { face in

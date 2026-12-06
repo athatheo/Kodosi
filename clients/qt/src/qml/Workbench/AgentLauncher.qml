@@ -243,6 +243,8 @@ ColumnLayout {
         menuKind = kind
         if (kind === "account")
             root.launcher.refreshUsage()
+        if (kind === "model")
+            root.launcher.loadModels(agentId, true)
         popover(kind).open()
     }
     function closeMenu(): void {

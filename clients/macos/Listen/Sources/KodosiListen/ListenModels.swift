@@ -31,10 +31,6 @@ public struct ListenModels: @unchecked Sendable {
         return await AppleRecognizer.installed(language)
     }
 
-    public static func download(in folder: URL, language: Locale.Language, progress: Progress? = nil) async throws {
-        _ = try await load(in: folder, language: language, progress: progress)
-    }
-
     public static func load(in folder: URL, language: Locale.Language, progress: Progress? = nil) async throws -> ListenModels {
         ModelRegistry.revisionOverrides.merge(versions) { _, pinned in pinned }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

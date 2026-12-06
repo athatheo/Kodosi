@@ -105,6 +105,7 @@ pub(super) struct Leftover {
 
 enum Segment {
     Data(SocketAddr),
+    Bound,
     Other,
 }
 
@@ -171,12 +172,12 @@ impl Routes {
         buffer: &mut [u8],
         from: SocketAddr,
         stride: usize,
-    ) -> (Option<(SocketAddr, usize, usize)>, Option<Leftover>) {
+    ) -> (Option<(SocketAddr, usize, usize)>, Option<Leftover>, bool) {
         let from = plain(from);
         if stride <= HEADER || !self.by_stand_in.values().any(|route| route.server == from) {
-            return (None, None);
+            return (None, None, false);
         }
-        let (mut run, mut written, mut leftover) = (None, 0, None);
+        let (mut run, mut written, mut leftover, mut newly_bound) = (None, 0, None, false);
         for start in (0..buffer.len()).step_by(stride) {
             let end = (start + stride).min(buffer.len());
             match self.segment(&buffer[start..end]) {
@@ -193,12 +194,14 @@ impl Routes {
                     });
                     break;
                 }
+                Segment::Bound => newly_bound = true,
                 Segment::Other => {}
             }
         }
         (
             run.map(|stand_in| (stand_in, written, stride - HEADER)),
             leftover,
+            newly_bound,
         )
     }
 
@@ -216,7 +219,11 @@ impl Routes {
                 if let Some(route) = self.by_stand_in.get_mut(&stand_in)
                     && route.slot == segment[HEADER]
                 {
+                    let was_bound = route.bound;
                     route.bound = true;
+                    if !was_bound {
+                        return Segment::Bound;
+                    }
                 }
                 Segment::Other
             }
@@ -279,6 +286,7 @@ impl Peers {
             && let Some(waiting) = grants.get_mut(&pipe)
         {
             *waiting = Some(grant);
+            self.grants_notify.notify_waiters();
         }
     }
 
@@ -287,7 +295,11 @@ impl Peers {
             .grants
             .lock()
             .ok()
-            .and_then(|mut grants| grants.remove(&pipe))
+            .and_then(|mut grants| {
+                let removed = grants.remove(&pipe);
+                self.grants_notify.notify_waiters();
+                removed
+            })
             .flatten()
         else {
             return;
@@ -325,36 +337,82 @@ impl Peers {
         self.relay.lock().is_ok_and(|relay| relay.is_some())
     }
 
-    pub(super) async fn relay_route(&self, pipe: Uuid, bound: &Bound) -> Option<SocketAddr> {
-        let grant = self.grants.lock().ok()?.get(&pipe).cloned().flatten()?;
+    pub(super) fn release_unused_relay(&self, pipe: Uuid, bound: &Bound) {
+        let Some(allocation) = self.grants.lock().ok().and_then(|grants| {
+            let allocation = grants.get(&pipe)?.as_ref()?.allocation;
+            let shared = grants.iter().any(|(other, grant)| {
+                *other != pipe && grant.as_ref().is_some_and(|g| g.allocation == allocation)
+            });
+            (!shared).then_some(allocation)
+        }) else {
+            return;
+        };
+        let stand_in = bound.socket.stand_in_of(allocation);
+        let in_use = stand_in.is_some()
+            && self.dialed.lock().is_ok_and(|dialed| {
+                dialed
+                    .values()
+                    .any(|joined| joined.open() && joined.stand_in == stand_in)
+            });
+        if !in_use {
+            let _ = bound.socket.forget_route(allocation);
+        }
+    }
+
+    pub(super) async fn wait_relay_route(&self, pipe: Uuid, bound: &Bound) -> Option<SocketAddr> {
+        let grant = loop {
+            let notified = self.grants_notify.notified();
+            match self.grants.lock().ok()?.get(&pipe) {
+                Some(Some(grant)) => break grant.clone(),
+                Some(None) => {}
+                None => return None,
+            }
+            notified.await;
+        };
         let server = self.relay_server().await?;
         Some(bound.socket.route(&grant, server))
     }
 
     pub(super) async fn through_relay(&self, pipe: Uuid, bound: &Bound) -> Option<SocketAddr> {
-        let stand_in = self.relay_route(pipe, bound).await?;
+        let stand_in = tokio::time::timeout(ARRIVAL, self.wait_relay_route(pipe, bound))
+            .await
+            .ok()
+            .flatten()?;
         let until = tokio::time::Instant::now() + REBIND * 2;
-        while !bound.socket.bound(stand_in)? {
-            if tokio::time::Instant::now() >= until {
+        loop {
+            let notified = bound.socket.0.bound_notify.notified();
+            if bound.socket.bound(stand_in)? {
+                return Some(stand_in);
+            }
+            if tokio::time::timeout_at(until, notified).await.is_err() {
                 return None;
             }
-            tokio::time::sleep(REBIND / 10).await;
         }
-        Some(stand_in)
     }
 
     async fn relay_server(&self) -> Option<SocketAddr> {
         let relay = self.relay.lock().ok()?.clone()?;
+        if let Ok(cached) = self.relay_address.lock()
+            && let Some((host, at, address)) = cached.as_ref()
+            && *host == relay
+            && at.elapsed() < RELAY_DNS_KEPT
+        {
+            return Some(*address);
+        }
         let found = tokio::time::timeout(STUN_WAIT, tokio::net::lookup_host(relay.as_str()))
             .await
             .ok()?
             .ok()?
             .collect::<Vec<_>>();
-        found
+        let chosen = found
             .iter()
             .find(|address| address.is_ipv4())
             .or_else(|| found.first())
-            .copied()
+            .copied()?;
+        if let Ok(mut cached) = self.relay_address.lock() {
+            *cached = Some((relay, tokio::time::Instant::now(), chosen));
+        }
+        Some(chosen)
     }
 }
 
@@ -374,6 +432,16 @@ impl Demux {
             ));
         }
         stand_in
+    }
+
+    fn stand_in_of(&self, allocation: [u8; ALLOCATION]) -> Option<SocketAddr> {
+        self.0
+            .relays
+            .lock()
+            .ok()?
+            .by_allocation
+            .get(&allocation)
+            .copied()
     }
 
     fn forget_route(&self, allocation: [u8; ALLOCATION]) -> Option<SocketAddr> {
@@ -399,7 +467,7 @@ async fn keep_bound(socket: Weak<Shared>, stand_in: SocketAddr, grant: Grant, se
         else {
             return;
         };
-        Demux(shared).send_to(server, &grant.bind());
+        drop(Demux(shared).send_to(server, &grant.bind()));
         binds = binds.saturating_add(1);
         let quick = !bound && binds <= QUICK_BINDS;
         tokio::time::sleep(if quick { REBIND } else { KEEP_BOUND }).await;
@@ -443,13 +511,13 @@ mod tests {
             IpAddr::V6(Ipv4Addr::new(203, 0, 113, 5).to_ipv6_mapped()),
             3478,
         );
-        let (handed, leftover) = routes.unwrap(&mut batch, mapped, HEADER + 4);
+        let (handed, leftover, _) = routes.unwrap(&mut batch, mapped, HEADER + 4);
         assert_eq!(handed, Some((first, 8, 4)));
         assert_eq!(&batch[..8], b"aaaabbbb");
         let leftover = leftover.unwrap();
         let mut again = vec![0; 64];
         let (from, length, stride) = leftover.into_buffer(&mut again).unwrap();
-        let (handed, leftover) = routes.unwrap(&mut again[..length], from, stride);
+        let (handed, leftover, _) = routes.unwrap(&mut again[..length], from, stride);
         assert_eq!(handed, Some((second, 4, 4)));
         assert_eq!(&again[..4], b"cccc");
         let mut last = vec![0; 64];
@@ -459,7 +527,7 @@ mod tests {
             Some((first, 2, 4))
         );
         assert_eq!(&last[..2], b"dd");
-        let (stranger, _) = routes.unwrap(
+        let (stranger, _, _) = routes.unwrap(
             &mut data(1, b"eeee"),
             "198.51.100.1:3478".parse().unwrap(),
             HEADER + 4,
@@ -514,5 +582,24 @@ mod tests {
         assert_eq!(routes.bound(stand_in), Some(true));
         let (relay, header) = routes.wrap(stand_in).unwrap();
         assert_eq!((relay, header), (server, [DATA, 3, 3, 3, 3, 3, 3, 3]));
+    }
+
+    #[test]
+    fn retired_relay_stand_in_addresses_are_recognized_and_never_routed_raw() {
+        let server: SocketAddr = "203.0.113.5:3478".parse().unwrap();
+        let mut routes = Routes::default();
+        let (v4, _) = routes.add(&grant(1, 0), server, false);
+        let (v6, _) = routes.add(&grant(2, 0), server, true);
+        assert!(is_stand_in(v4));
+        assert!(is_stand_in(v6));
+        if let IpAddr::V4(ip) = v4.ip() {
+            assert!(is_stand_in(SocketAddr::new(
+                IpAddr::V6(ip.to_ipv6_mapped()),
+                v4.port()
+            )));
+        }
+        assert!(!is_stand_in("192.168.1.10:3478".parse().unwrap()));
+        assert!(!is_stand_in("203.0.113.5:3478".parse().unwrap()));
+        assert!(!is_stand_in("[fd00::1]:3478".parse().unwrap()));
     }
 }

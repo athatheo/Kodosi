@@ -7,16 +7,27 @@ struct DosiComposer: View {
     @Environment(\.theme) private var theme
     var focused: FocusState<Bool>.Binding
 
+    private var draft: Binding<String> {
+        Binding {
+            let talk = deps.dosiDictation
+            return talk.phase == .off ? deps.dosi.draft : TalkWords.joined(deps.dosi.draft, talk.words)
+        } set: { edited in
+            deps.dosiDictation.end(keepingWords: false)
+            deps.dosi.draft = edited
+        }
+    }
+
     private var typed: Bool {
-        !deps.dosi.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var stops: Bool {
-        deps.dosi.busy && !typed
+        deps.dosi.busy && deps.dosiDictation.phase == .off && !typed
     }
 
     var body: some View {
-        @Bindable var dosi = deps.dosi
+        let dosi = deps.dosi
+        let talk = deps.dosiDictation
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         VStack(alignment: .leading, spacing: 6) {
             ForEach(dosi.queued) { queued in
@@ -32,25 +43,46 @@ struct DosiComposer: View {
                 .background { BezelBackground(shape: Capsule(), fill: theme.colors.raised, bezel: .quiet) }
                 .transition(AnyTransition.rise)
             }
+            if let trouble = talk.trouble {
+                TalkTroubleNote(trouble: trouble, identifier: "dosi.dictate") { talk.trouble = nil }
+            }
+            if talk.phase != .off {
+                HStack(spacing: 6) {
+                    TalkLevel(level: talk.level, live: talk.phase == .listening)
+                    Text(talk.phase == .listening ? DosiFace.Mood.listening.label : String(localized: "Starting"))
+                        .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    Spacer()
+                    Button("Cancel") { talk.end(keepingWords: false) }
+                        .buttonStyle(.kodosi(.secondary, size: .small))
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("dosi.dictate.cancel")
+                }
+                .padding(.horizontal, 5)
+            }
             HStack(alignment: .bottom, spacing: 4) {
                 LookingDosiFace(mood: dosi.mood(listening: focused.wrappedValue), follows: !dosi.busy && !focused.wrappedValue)
                     .fold(FoldPart.face)
                     .frame(width: 30, height: 30)
-                TextField("Ask Dosi", text: $dosi.draft, axis: .vertical)
+                TextField("Ask Dosi", text: draft, axis: .vertical)
                     .lineLimit(1 ... 8).textFieldStyle(.plain).appTextStyle(.callout).focused(focused)
                     .padding(.vertical, 7)
                     .accessibilityIdentifier("dosi.input")
-                    .disabled(dosi.state == .unavailable)
+                    .disabled(!deps.canAskDosi)
                     .onKeyPress(.return, phases: .down) { press in
                         guard press.modifiers.isDisjoint(with: [.option, .shift]) else { return .ignored }
-                        deps.sendToDosi()
+                        send()
                         return .handled
                     }
                     .onKeyPress(.escape) {
-                        deps.workbench.closeDosi()
+                        if talk.phase == .off {
+                            deps.workbench.closeDosi()
+                        } else {
+                            talk.end(keepingWords: false)
+                        }
                         return .handled
                     }
                     .arrive(delay: 0.12, rise: 0)
+                DosiVoiceKeys()
                 action.frame(width: 30, height: 30)
             }
             .padding(5)
@@ -72,6 +104,12 @@ struct DosiComposer: View {
         .animation(theme.motion.hover, value: focused.wrappedValue)
     }
 
+    private func send() {
+        guard typed, deps.canAskDosi else { return }
+        deps.dosiDictation.end()
+        deps.sendToDosi()
+    }
+
     @ContentBuilder
     private var action: some View {
         if stops {
@@ -80,21 +118,33 @@ struct DosiComposer: View {
                 .accessibilityIdentifier("dosi.stop")
                 .transition(AnyTransition.pop)
         } else {
-            Button { deps.sendToDosi() } label: {
-                Image(icon: .send).font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(typed ? theme.colors.onAccent : theme.colors.inkFaint)
-                    .frame(width: 30, height: 30)
-                    .background {
-                        if typed {
-                            BezelBackground(shape: Circle(), fill: theme.colors.accent).transition(.opacity)
-                        } else {
-                            Circle().fill(theme.colors.lifted.mix(with: theme.colors.ink, by: 0.08))
-                        }
-                    }
+            SendKey(enabled: typed && deps.canAskDosi, action: send)
+                .tip("Send").accessibilityLabel(Text("Send")).accessibilityIdentifier("dosi.send")
+                .transition(AnyTransition.pop)
+        }
+    }
+}
+
+struct DosiVoiceKeys: View {
+    @Environment(AppDependencies.self) private var deps
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let talk = deps.dosiDictation
+        if deps.canAskDosi || deps.listener.busy {
+            HStack(spacing: 2) {
+                DosiListenKey()
+                if talk.phase != .off {
+                    StopKey(tint: theme.colors.accent, label: Text("Stop dictation")) { talk.end() }
+                        .tip("Stop dictation")
+                        .accessibilityIdentifier("dosi.dictate.stop")
+                } else if talk.available {
+                    IconButton(title: "Dictate message", symbol: .mic, identifier: "dosi.dictate", size: 30, action: deps.dictateToDosi)
+                        .accessibilityAddTraits(.startsMediaSession)
+                        .disabled(deps.listener.busy)
+                }
             }
-            .buttonStyle(PressScaleStyle()).disabled(!typed)
-            .tip("Send").accessibilityLabel(Text("Send")).accessibilityIdentifier("dosi.send")
-            .transition(AnyTransition.pop)
+            .task { await talk.findAvailable() }
         }
     }
 }

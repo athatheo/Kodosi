@@ -140,7 +140,8 @@ private struct NotesHostView: View {
         if session.shownFace == .chat, session.face != nil {
             let chat = model.sessions.canvas.chat(session.id)
             if immediate {
-                return await chat.sendStandalone(text)
+                let target = session.agent.isAgent ? (session.agent.rawValue, session.incarnationId) : nil
+                return await chat.sendStandalone(text, promptFor: target)
             }
             chat.write(text)
             if inSheet {

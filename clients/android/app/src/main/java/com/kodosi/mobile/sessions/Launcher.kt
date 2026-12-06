@@ -3,6 +3,7 @@ package com.kodosi.mobile.sessions
 import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.runtime.fields
+import com.kodosi.mobile.runtime.flag
 import com.kodosi.mobile.runtime.objects
 import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.value
@@ -109,6 +110,8 @@ data class LauncherState(
     val viewChosen: Boolean = false,
     val models: List<AgentModel> = emptyList(),
     val modelsLoaded: Boolean = false,
+    val modelsListed: Boolean = false,
+    val askingModels: String? = null,
     val efforts: List<String> = emptyList(),
     val folders: FolderList? = null,
     val usage: List<JsonObject> = emptyList(),
@@ -166,24 +169,37 @@ class Launcher(private val commands: CommandSink, val computer: String) {
         listed = TimeSource.Monotonic.markNow()
     }
 
-    suspend fun models(agent: String?) {
-        state.update { it.copy(models = emptyList(), efforts = emptyList(), modelsLoaded = agent == null) }
+    suspend fun models(agent: String?, ask: Boolean = false) {
+        if (ask && state.value.askingModels == agent) return
+        if (!ask) {
+            state.update {
+                it.copy(models = emptyList(), efforts = emptyList(), modelsLoaded = agent == null, modelsListed = false)
+            }
+        }
         if (agent == null) return
-        val asOf = changes
-        val result = commands.request(
-            "provider.agentModels",
-            fields("computer" to computer, "agent" to agent)
-        ).value<JsonObject>("result")
-        if (state.value.agent != agent) return
-        adopt(RuntimeJson.decodeFromJsonElement(AgentChoice.serializer(), result.getValue("choice")), asOf)
-        state.update {
-            it.copy(
-                modelsLoaded = true,
-                models = result.objects("models").map { entry ->
-                    RuntimeJson.decodeFromJsonElement(AgentModel.serializer(), entry)
-                },
-                efforts = result.objects("efforts").mapNotNull { option -> option.string("id") }
-            )
+        if (ask) state.update { it.copy(askingModels = agent) }
+        try {
+            val asOf = changes
+            val result = commands.request(
+                "provider.agentModels",
+                fields("computer" to computer, "agent" to agent, "ask" to ask)
+            ).value<JsonObject>("result")
+            if (state.value.agent != agent) return
+            val listed = result.flag("listed")
+            if (!listed && (ask || state.value.modelsListed)) return
+            adopt(RuntimeJson.decodeFromJsonElement(AgentChoice.serializer(), result.getValue("choice")), asOf)
+            state.update {
+                it.copy(
+                    modelsLoaded = true,
+                    modelsListed = listed,
+                    models = result.objects("models").map { entry ->
+                        RuntimeJson.decodeFromJsonElement(AgentModel.serializer(), entry)
+                    },
+                    efforts = result.objects("efforts").mapNotNull { option -> option.string("id") }
+                )
+            }
+        } finally {
+            if (ask) state.update { if (it.askingModels == agent) it.copy(askingModels = null) else it }
         }
     }
 

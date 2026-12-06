@@ -151,7 +151,10 @@ impl State {
         subscription: Option<&SubscriptionState>,
         action: impl FnOnce() -> R,
     ) -> Option<R> {
-        let _serial = lock(&self.serial);
+        let _serial = match subscription {
+            Some(subscription) => lock(&subscription.serial),
+            None => lock(&self.serial),
+        };
         let _permit = self.gate.enter()?;
         let _subscription = if let Some(subscription) = subscription {
             Some(subscription.gate.enter()?)

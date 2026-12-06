@@ -264,6 +264,19 @@ public final class TerminalSessionManager {
             },
         )
 
+        #if os(macOS)
+            renderer.onLeftViewEvicted = { [weak self, token] in
+                Task { @MainActor [weak self, token] in
+                    guard let self,
+                          token.isActive,
+                          let managed = sessions[sessionId],
+                          managed.token === token,
+                          !managed.renderer.hasLiveView
+                    else { return }
+                    releaseSession(for: sessionId)
+                }
+            }
+        #endif
         renderer.pasteFiles = { [weak self, token] files in
             guard token.isActive else { return }
             self?.pasteFiles(files, sessionId: sessionId)
@@ -471,10 +484,10 @@ public final class TerminalSessionManager {
     public func receiveFile(_ event: RuntimeEvent) {
         guard let sessionId = event.string("sessionId"), sessions[sessionId] != nil else { return }
         let name = event.string("name")
-        let total = (try? event.value("total", as: UInt64.self)) ?? 0
+        let total = event.uint("total") ?? 0
         switch event.string("state") {
         case "sending":
-            let sent = (try? event.value("sent", as: UInt64.self)) ?? 0
+            let sent = event.uint("sent") ?? 0
             filesBySession[sessionId] = TerminalFile(name: name, sent: sent, total: total, arrived: false)
         case "sent":
             let arrived = TerminalFile(name: name, sent: total, total: total, arrived: true)

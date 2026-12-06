@@ -119,7 +119,6 @@ pub enum ToView {
         pages: Vec<PageEntry>,
         categories: Vec<String>,
         days: Vec<DayEntry>,
-        suggestions: Vec<String>,
         leaves: Vec<LeafState>,
         full: bool,
         reach: Reach,
@@ -176,9 +175,6 @@ pub enum ToView {
         to: String,
         query: String,
         leaves: Vec<String>,
-    },
-    Suggestions {
-        names: Vec<String>,
     },
     Room {
         full: bool,

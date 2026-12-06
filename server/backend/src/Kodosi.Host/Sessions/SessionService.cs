@@ -16,6 +16,9 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
     public async Task<Session> AuthorizedAsync(Guid id, Guid userId, CancellationToken ct) =>
         await db.Sessions.Where(x => x.Id == id && !x.Ended).UsableBy(db, userId).SingleOrDefaultAsync(ct) ?? throw ApiException.Missing();
 
+    public async Task<Session> AuthorizedNoTrackingAsync(Guid id, Guid userId, CancellationToken ct) =>
+        await db.Sessions.AsNoTracking().Where(x => x.Id == id && !x.Ended).UsableBy(db, userId).SingleOrDefaultAsync(ct) ?? throw ApiException.Missing();
+
     public async Task<Session> OwnerAsync(Guid id, Guid userId, CancellationToken ct)
     {
         var session = await AuthorizedAsync(id, userId, ct);

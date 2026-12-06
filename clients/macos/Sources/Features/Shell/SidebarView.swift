@@ -13,6 +13,8 @@ enum SidebarSelection: Hashable {
 struct SidebarView: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
+    @Environment(\.onScreen) private var onScreen
+    @Environment(\.scenePhase) private var scenePhase
     @Namespace private var pill
     @Namespace private var fold
     @State private var frames = FoldFrames()
@@ -28,6 +30,14 @@ struct SidebarView: View {
         case .people: return .people
         case .settings: return .settings
         }
+    }
+
+    private var shouldEndDictation: Bool {
+        let phase = deps.dosiDictation.phase
+        guard phase != .off else { return false }
+        // The microphone permission panel can make the window inactive while the request is starting.
+        return !deps.workbench.dosiOpen || deps.workbench.sidebarCollapsed || !onScreen || deps.notesFront
+            || scenePhase == .background || (scenePhase == .inactive && phase == .listening)
     }
 
     var body: some View {
@@ -76,9 +86,15 @@ struct SidebarView: View {
         .environment(\.sidebarFrames, frames)
         .environment(\.sidebarPointer, pointer)
         .environment(\.sidebarFolding, workbench.folding && !theme.motion.reduced)
+        .onChange(of: shouldEndDictation) { _, shouldEnd in
+            if shouldEnd {
+                deps.dosiDictation.end()
+            }
+        }
+        .onDisappear { deps.dosiDictation.end() }
         .animation(theme.motion.soft, value: workbench.dosiOpen)
         .animation(theme.motion.soft, value: workbench.sidebarCollapsed)
-        .animation(theme.motion.snappy, value: selection)
+        .animation(theme.motion.snappy?.speed(1.45), value: selection)
         .animation(theme.motion.spring, value: deps.listedSessions.map(\.id))
         .animation(theme.motion.spring, value: deps.projects.invitations.map(\.id))
         .animation(theme.motion.spring, value: deps.projects.entries.map(\.id))
@@ -92,9 +108,6 @@ struct SidebarView: View {
             }
             KodosiWordmark(size: 16)
             Spacer(minLength: 8)
-            if deps.workbench.dosiOpen, deps.dosi.state != .unavailable, deps.dosi.state != .off {
-                DosiListenKey().transition(Self.back(theme))
-            }
             if deps.workbench.dosiOpen, deps.dosiCanvas != nil {
                 DosiCanvasKey().transition(Self.back(theme))
             }

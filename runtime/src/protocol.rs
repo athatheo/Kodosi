@@ -32,7 +32,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 142;
+pub const VERSION: u32 = 143;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -59,6 +59,13 @@ pub struct CommandEnvelope {
     pub computer: Option<String>,
     #[serde(flatten, deserialize_with = "validated_command")]
     pub command: Command,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PromptRecipient {
+    pub agent: Agent,
+    pub incarnation_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
@@ -715,6 +722,8 @@ pub enum Command {
         #[serde(rename = "messageId")]
         message_id: String,
         text: String,
+        #[serde(rename = "promptFor", default, skip_serializing_if = "Option::is_none")]
+        prompt_for: Option<PromptRecipient>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pictures: Vec<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -880,6 +889,8 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
         agent: Agent,
+        #[serde(default)]
+        ask: bool,
     },
     #[serde(rename = "provider.usage")]
     InspectUsage {
@@ -3283,11 +3294,20 @@ impl Command {
             Self::ChatSend {
                 pipe,
                 message_id,
+                prompt_for,
                 pictures,
                 files,
                 ..
             } => {
                 parse_id(pipe)?;
+                if let Some(target) = prompt_for {
+                    parse_id(&target.incarnation_id)?;
+                    if !pictures.is_empty() || !files.is_empty() {
+                        return Err(Error::Invalid(
+                            "A saved prompt contains text only.".to_owned(),
+                        ));
+                    }
+                }
                 if !crate::chat::is_message_id(message_id) {
                     return Err(Error::Invalid(format!(
                         "A message id has 1 to {} bytes.",

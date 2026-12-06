@@ -304,9 +304,11 @@ public struct ChatQueued: Decodable, Equatable, Identifiable, Sendable {
     public let refused: String?
     public let terminal: Bool
     public let given: ChatGiven?
+    public let starting: Bool
+    public let by: ChatPerson?
 
     private enum Key: String, CodingKey {
-        case id, refused, terminal, given
+        case id, refused, terminal, given, starting, by
     }
 
     public init(from decoder: any Decoder) throws {
@@ -316,6 +318,8 @@ public struct ChatQueued: Decodable, Equatable, Identifiable, Sendable {
         refused = try fields.decodeIfPresent(String.self, forKey: .refused)
         terminal = try fields.decodeIfPresent(Bool.self, forKey: .terminal) ?? false
         given = try fields.decodeIfPresent(ChatGiven.self, forKey: .given)
+        starting = try fields.decodeIfPresent(Bool.self, forKey: .starting) ?? false
+        by = try fields.decodeIfPresent(ChatPerson.self, forKey: .by)
     }
 }
 

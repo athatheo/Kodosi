@@ -56,6 +56,7 @@ struct TilingStage: View {
                     let visible = workbench.focusedSessionId == nil || workbench.focusedSessionId == id
                     SessionTileView(session: session, isFocused: workbench.focusedSessionId == id)
                         .disabled(!visible)
+                        .layoutValue(key: SessionTileID.self, value: id)
                         .layoutValue(key: SessionTileVisibility.self, value: visible)
                         .opacity(visible ? 1 : 0).allowsHitTesting(visible).accessibilityHidden(!visible)
                         .transaction(value: visible) { transaction in

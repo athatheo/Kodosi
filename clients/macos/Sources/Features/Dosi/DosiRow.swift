@@ -15,25 +15,28 @@ struct SidebarDosiRow: View {
         VStack(alignment: .leading, spacing: 0) {
             Rectangle().fill(theme.colors.hairline.mix(with: theme.colors.ground, by: 0.4)).frame(height: 1)
                 .padding(.horizontal, 8).padding(.bottom, 6)
-            Button { deps.openDosi() } label: {
-                HStack(spacing: 9) {
-                    LookingDosiFace(mood: deps.dosi.mood(), follows: !deps.dosi.busy, reacts: reacts)
-                        .ring(trigger: rings, color: theme.colors.accent, outline: DosiHead())
-                        .fold(FoldPart.face)
-                    Text(line)
-                        .font(scaled: 12, design: .monospaced)
-                        .foregroundStyle(calls || hovered ? theme.colors.ink : theme.colors.inkMuted)
-                        .lineLimit(1).truncationMode(.tail)
-                    Spacer(minLength: 4)
-                    DosiTouched()
-                    DosiSign()
+            HStack(spacing: 2) {
+                Button { deps.openDosi() } label: {
+                    HStack(spacing: 9) {
+                        LookingDosiFace(mood: deps.dosi.mood(), follows: !deps.dosi.busy, reacts: reacts)
+                            .ring(trigger: rings, color: theme.colors.accent, outline: DosiHead())
+                            .fold(FoldPart.face)
+                        Text(line)
+                            .font(scaled: 12, design: .monospaced)
+                            .foregroundStyle(calls || hovered ? theme.colors.ink : theme.colors.inkMuted)
+                            .lineLimit(1).truncationMode(.tail)
+                        Spacer(minLength: 4)
+                        DosiTouched()
+                        DosiSign()
+                    }
+                    .padding(.leading, 7).padding(.trailing, 4).frame(height: 32)
+                    .background { Color.clear.fold(FoldPart.box) }
+                    .hoverRow()
                 }
-                .padding(.leading, 7).padding(.trailing, 10).frame(height: 32)
-                .background { Color.clear.fold(FoldPart.box) }
-                .hoverRow()
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                .accessibilityIdentifier("sidebar.dosi")
+                DosiVoiceKeys()
             }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
-            .accessibilityIdentifier("sidebar.dosi")
         }
         .dosiCues(deps.dosi, reacts: $reacts, rings: $rings)
         .onHover { hovered = $0 }

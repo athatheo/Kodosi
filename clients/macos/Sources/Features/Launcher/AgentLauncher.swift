@@ -17,6 +17,8 @@ struct AgentLauncher: View {
     @State private var saving = false
     @State private var addError: String?
     @State private var starting = false
+    @State private var startingChat: Bool?
+    @FocusState private var focusedStart: Bool?
     @State private var asking = false
     @State private var error: String?
     @State private var focusRequest = 1
@@ -36,7 +38,7 @@ struct AgentLauncher: View {
     }
 
     private var computerName: String {
-        computer.flatMap { id in deps.account.computers.first { $0.deviceId == id }?.label } ?? String(localized: "This Mac")
+        deps.account.computers.first { $0.deviceId == computer }.map(deps.deviceLabels.device) ?? String(localized: "This Mac")
     }
 
     private var launcher: LauncherState {
@@ -212,9 +214,10 @@ struct AgentLauncher: View {
         }
         .kodosiPopover(isPresented: presented(.computer), alignment: .trailing) {
             PickerList(
-                rows: LauncherMenu.computers(deps.account.computers, asleep: asleep, power: deps.power.computers, current: computer),
+                rows: LauncherMenu.computers(deps.account.computers, asleep: asleep, power: deps.power.computers, current: computer, labels: deps.deviceLabels),
                 identifier: "launcher.list.computer", width: 250, pick: pick, close: closeMenu,
             )
+            .truncationMode(.middle)
         }
     }
 
@@ -350,39 +353,76 @@ struct AgentLauncher: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 10) {
-            Button(action: start) {
-                HStack(spacing: 8) {
-                    Text(startTitle)
-                    Image(icon: .return).font(scaled: 11, weight: .bold).opacity(0.6)
+        VStack(alignment: centered ? .center : .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                if plan.offersBothViews {
+                    startKey(chat: false)
+                    startKey(chat: true)
+                } else {
+                    Button(action: start) {
+                        HStack(spacing: 8) {
+                            Text(startTitle)
+                            Image(icon: .return).font(scaled: 11, weight: .bold).opacity(0.6)
+                        }
+                        .shimmer(starting)
+                    }
+                    .buttonStyle(.kodosi(.primary))
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(starting || !ready)
+                    .accessibilityIdentifier("launcher.start")
+                    .kodosiPopover(isPresented: $asking, alignment: centered ? .center : .leading) {
+                        if info != nil {
+                            ViewQuestion(chat: plan.chat, answer: answer)
+                        }
+                    }
+                    .onChange(of: asking) { _, asking in
+                        if !asking {
+                            focusRequest += 1
+                        }
+                    }
                 }
-                .shimmer(starting)
+                if computer == nil {
+                    IconButton(
+                        title: "Resume a conversation", symbol: .history, identifier: "launcher.resume", size: 32,
+                    ) {
+                        deps.workbench.launcher = nil
+                        deps.workbench.showsHistory = true
+                    }
+                    .transition(.opacity)
+                }
             }
-            .buttonStyle(.kodosi(.primary))
-            .keyboardShortcut(.defaultAction)
-            .disabled(starting || !ready)
-            .accessibilityIdentifier("launcher.start")
-            .kodosiPopover(isPresented: $asking, alignment: centered ? .center : .leading) {
-                if let info {
-                    ViewQuestion(agent: info, chat: plan.chat, answer: answer)
-                }
-            }
-            .onChange(of: asking) { _, asking in
-                if !asking {
-                    focusRequest += 1
-                }
-            }
-            if computer == nil {
-                IconButton(
-                    title: "Resume a conversation", symbol: .history, identifier: "launcher.resume", size: 32,
-                ) {
-                    deps.workbench.launcher = nil
-                    deps.workbench.showsHistory = true
-                }
-                .transition(.opacity)
+            if plan.offersBothViews {
+                Text("Terminal and chat use separate conversations.")
+                    .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    .multilineTextAlignment(centered ? .center : .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: Self.width, alignment: centered ? .center : .leading)
+                    .accessibilityIdentifier("launcher.start.note")
             }
         }
         .animation(theme.motion.fade, value: computer == nil)
+    }
+
+    private func startKey(chat: Bool) -> some View {
+        let saved = chat == plan.chat
+        return Button { start(chat: chat) } label: {
+            HStack(spacing: 8) {
+                chat ? Text("Start in chat") : Text("Start in terminal")
+                if saved {
+                    Image(icon: .return).font(scaled: 11, weight: .bold).opacity(focusedStart == !chat ? 0 : 0.6)
+                }
+            }
+            .shimmer(starting && startingChat == chat)
+        }
+        .buttonStyle(.kodosi(saved ? .primary : .secondary))
+        .keyboardShortcut(saved ? .defaultAction : nil)
+        .focused($focusedStart, equals: chat)
+        .onKeyPress(.return, phases: .down) { _ in
+            start(chat: chat)
+            return .handled
+        }
+        .disabled(starting || !ready)
+        .accessibilityIdentifier(chat ? "launcher.start.chat" : "launcher.start.terminal")
     }
 
     private var startTitle: LocalizedStringKey {
@@ -403,14 +443,22 @@ struct AgentLauncher: View {
 
     private func start() {
         guard !starting, ready else { return }
-        if plan.asksView {
+        if plan.offersBothViews {
+            start(chat: plan.chat)
+        } else if plan.asksView {
             asking = true
         } else {
             launch(plan.start)
         }
     }
 
+    private func start(chat: Bool) {
+        guard !starting, ready else { return }
+        launch(launcher.answerView(chat: chat, always: false, for: plan))
+    }
+
     private func answer(chat: Bool, always: Bool) {
+        guard asking else { return }
         asking = false
         guard !starting, ready else { return }
         launch(launcher.answerView(chat: chat, always: always, for: plan))
@@ -426,6 +474,7 @@ struct AgentLauncher: View {
         }
         let first = installed && !words.isEmpty ? words : nil
         starting = true
+        startingChat = agent?.chat
         error = nil
         let (directory, computer, launcher) = (directory, computer, launcher)
         Task {
@@ -482,7 +531,7 @@ private extension AgentLauncher {
     func modesKey(_ info: AgentInfo) -> some View {
         let permissions = plan.permissions
         let output = info.outputs.isEmpty ? info.defaultOutput : plan.output
-        let chat = plan.chat
+        let chat = plan.chat && !info.ownChat
         let shown = (plan.outputs.isEmpty ? [] : [output.label]) + (chat ? [SessionFace.chat.label] : [])
         let chosen = ([permissions.label] + shown).joined(separator: " · ")
         return PickerKey(
@@ -532,6 +581,7 @@ private extension AgentLauncher {
                 plan: plan, fast: info.fast, directory: directory, loading: launcher.loadingModels.contains(info.agent),
                 pick: pick, choose: choosePick, close: closeMenu,
             )
+            .task { await launcher.loadModels(info.agent, ask: true) }
         }
     }
 }

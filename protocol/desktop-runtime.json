@@ -1798,6 +1798,9 @@
                           }
                         ]
                       },
+                      "starting": {
+                        "type": "boolean"
+                      },
                       "terminal": {
                         "type": "boolean"
                       },
@@ -3409,6 +3412,9 @@
                                     }
                                   ]
                                 },
+                                "starting": {
+                                  "type": "boolean"
+                                },
                                 "terminal": {
                                   "type": "boolean"
                                 },
@@ -4150,6 +4156,35 @@
                 "type": "string"
               },
               "type": "array"
+            },
+            "promptFor": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "const": "claude"
+                    },
+                    {
+                      "const": "codex"
+                    },
+                    {
+                      "const": "copilot"
+                    },
+                    {
+                      "const": "cursor"
+                    },
+                    {
+                      "const": "opencode"
+                    },
+                    {
+                      "const": "antigravity"
+                    }
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "text": {
               "type": "string"
@@ -9504,6 +9539,48 @@
           "pipe": {
             "type": "string"
           },
+          "promptFor": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "agent": {
+                    "oneOf": [
+                      {
+                        "const": "claude"
+                      },
+                      {
+                        "const": "codex"
+                      },
+                      {
+                        "const": "copilot"
+                      },
+                      {
+                        "const": "cursor"
+                      },
+                      {
+                        "const": "opencode"
+                      },
+                      {
+                        "const": "antigravity"
+                      }
+                    ]
+                  },
+                  "incarnationId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "agent",
+                  "incarnationId"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "requestId": {
             "type": "string"
           },
@@ -10580,6 +10657,9 @@
                 "const": "antigravity"
               }
             ]
+          },
+          "ask": {
+            "type": "boolean"
           },
           "computer": {
             "anyOf": [
@@ -19183,6 +19263,9 @@
                     },
                     "type": "array"
                   },
+                  "listed": {
+                    "type": "boolean"
+                  },
                   "models": {
                     "items": {
                       "additionalProperties": false,
@@ -19241,7 +19324,8 @@
                 "required": [
                   "models",
                   "efforts",
-                  "choice"
+                  "choice",
+                  "listed"
                 ],
                 "type": "object"
               },
@@ -24233,7 +24317,7 @@
     ]
   },
   "ffiAbiVersion": 16,
-  "protocolVersion": 142,
+  "protocolVersion": 143,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,
