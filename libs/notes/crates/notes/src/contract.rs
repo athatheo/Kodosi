@@ -126,6 +126,9 @@ pub enum ToView {
         full: bool,
         reach: Reach,
         unsent: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        oversized: Option<String>,
     },
     Week {
         to: String,
@@ -188,6 +191,9 @@ pub enum ToView {
     Sync {
         reach: Reach,
         unsent: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        oversized: Option<String>,
     },
 }
 

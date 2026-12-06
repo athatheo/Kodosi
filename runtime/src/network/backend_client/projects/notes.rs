@@ -4,7 +4,7 @@ use super::{
     BackendClient, Credentials, Error, Hidden, Item, PAGE_LIMIT, Payload, ProjectCache, Result,
     Uuid,
 };
-use crate::network::crypto;
+use crate::{network::crypto, protocol::NOTE_ITEM_BYTES};
 
 const UNIT_DOMAIN: &[u8] = b"kodosi-note-unit-v1";
 const FULL: &str = "project-data";
@@ -27,6 +27,7 @@ pub(crate) enum NoteWrite {
     Taken(u64),
     Changed,
     Full,
+    TooLarge,
     Refused,
     Moved,
 }
@@ -56,7 +57,7 @@ impl ProjectCache {
             if item.user_id != credentials.user_id || item.kind != "task" {
                 continue;
             }
-            match BackendClient::project_payload(cached, project, item) {
+            match BackendClient::read_project_payload(cached, project, item, NOTE_ITEM_BYTES) {
                 Ok(Payload::Note { unit, data }) => {
                     match (note_item(project, &unit), BASE64.decode(data)) {
                         (Ok(id), Ok(bytes)) if id == item.id => units.push(NoteUnit {
@@ -154,6 +155,9 @@ impl BackendClient {
         bytes: &[u8],
     ) -> Result<NoteWrite> {
         let credentials = self.notes_credentials(account)?;
+        if bytes.len() > NOTE_ITEM_BYTES {
+            return Ok(NoteWrite::TooLarge);
+        }
         if self.own_hidden(&credentials, Hidden::Notes).await? != project {
             return Ok(NoteWrite::Moved);
         }
@@ -171,6 +175,9 @@ impl BackendClient {
             Err(Error::Backend {
                 limit: Some(limit), ..
             }) if limit == FULL => Ok(NoteWrite::Full),
+            Err(Error::Backend {
+                limit: Some(limit), ..
+            }) if limit == "note-unit" => Ok(NoteWrite::TooLarge),
             Err(error) if error.never_taken() => Ok(NoteWrite::Refused),
             Err(error) => {
                 self.hidden_kept(&credentials, Hidden::Notes, project, Err(error))

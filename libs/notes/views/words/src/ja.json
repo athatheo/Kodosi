@@ -133,6 +133,7 @@
   "Saved on this device. Sign in to sync your notes.": "このデバイスに保存しました。ノートを同期するにはサインインしてください。",
   "Saved on this device. Update Kodosi to sync your notes.": "このデバイスに保存しました。ノートを同期するには Kodosi を更新してください。",
   "Saved on this device. Your notes sync when Kodosi has connected.": "このデバイスに保存しました。Kodosi が接続されるとノートが同期されます。",
+  "Saved only on this device: {name}. Make it smaller to sync.": "「{name}」はこのデバイスにのみ保存されています。同期するにはサイズを小さくしてください。",
   "Saved on this device. Your notes sync when you approve this device.": "このデバイスに保存しました。このデバイスを承認するとノートが同期されます。",
   "Search notes": "メモを検索",
   "Search notes…": "メモを検索…",

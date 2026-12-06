@@ -8,7 +8,7 @@ import {
   type ToNotes,
   type ToView,
 } from "@notes/contract";
-import { say } from "@notes/words";
+import { language, say } from "@notes/words";
 import {
   base64ToBytes,
   type PickedFile,
@@ -17,7 +17,7 @@ import {
 } from "./attachments";
 import { Book } from "./book";
 import { type ContextAction, ContextMenu } from "./contextmenu";
-import { dayOf, formatFullDateTime, formatShortTime, mondayOf } from "./dates";
+import { dateOf, dayOf, formatFullDateTime, formatShortTime, later, mondayOf } from "./dates";
 import { button, make } from "./dom";
 import { Editor } from "./editor";
 import { Handover, type InkHost } from "./handover";
@@ -1644,9 +1644,27 @@ export class Sheet {
       ? say("Your notes open when Kodosi has connected.")
       : this.book.full
         ? say("Your notes are full and no longer sync. Remove pages that you do not need.")
-        : "";
+        : this.oversizedNote();
     const words = asks || held(this.book.held);
     this.said.toggleAttribute("data-quiet", asks === "");
     if (this.said.textContent !== words) this.said.replaceChildren(words);
+  }
+
+  private oversizedNote(): string {
+    const unit = this.book.oversized;
+    if (!unit) return "";
+    let name = say("All notes");
+    if (unit.startsWith("week:")) {
+      const monday = unit.slice(5);
+      name = new Intl.DateTimeFormat(language(), { dateStyle: "medium" }).formatRange(
+        dateOf(monday),
+        dateOf(later(monday, 6)),
+      );
+    } else if (unit.startsWith("page:")) {
+      name = this.book.pages.find((page) => page.id === unit.slice(5))?.name || say("Note");
+    } else if (unit.startsWith("file:")) {
+      name = say("Attachment");
+    }
+    return say("Saved only on this device: {name}. Make it smaller to sync.", { name });
   }
 }

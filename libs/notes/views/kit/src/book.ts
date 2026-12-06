@@ -137,6 +137,7 @@ export class Book {
   days: DayEntry[] = [];
   ready = false;
   full = false;
+  oversized: string | undefined;
   /** Why the writing stays on this device, while some of it waits. */
   held: Reach | undefined;
   private pagesRev = 1;
@@ -603,6 +604,7 @@ export class Book {
         this.weeks.set(this.thisWeek, true);
         this.ready = true;
         this.full = message.full;
+        this.oversized = message.oversized;
         this.held = message.unsent ? message.reach : undefined;
         this.keep(message.leaves, true);
         this.hooks.listed();
@@ -732,6 +734,7 @@ export class Book {
         this.hooks.room();
         break;
       case "sync":
+        this.oversized = message.oversized;
         this.held = message.unsent ? message.reach : undefined;
         this.hooks.held();
         break;

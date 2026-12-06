@@ -364,8 +364,16 @@ async fn a_full_project_is_not_gone_and_gets_the_note_once_it_has_room() {
 #[tokio::test]
 async fn notes_that_a_computer_kept_without_an_account_join_the_account_that_signs_in() {
     let server = NotesServer::start().await;
+    let writing = |name| {
+        (0..640)
+            .map(|n| crate::hex::sha256_hex(format!("{name}{n}").as_bytes()))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let signed_in = format!("Finish the total\n{}", writing("Mac"));
+    let offline = format!("Gift cards are not coupons\n{}", writing("Laptop"));
     let mut mac = Device::sign_in(&server).await;
-    mac.write("Finish the total").await;
+    mac.write(&signed_in).await;
     until("the server has the note of the Mac", || {
         server.versions() == [1]
     })
@@ -373,14 +381,14 @@ async fn notes_that_a_computer_kept_without_an_account_join_the_account_that_sig
 
     let mut laptop = Device::without_account(&server, true);
     assert_eq!(laptop.book().await["reach"], "here");
-    laptop.write("Gift cards are not coupons").await;
+    laptop.write(&offline).await;
     server.sign_in(&laptop.network).await;
     laptop.signed_in(&server);
-    let both = "Finish the total\nGift cards are not coupons";
-    until_text("the laptop has both writings", &mut laptop, both).await;
+    let both = format!("{signed_in}\n{offline}");
+    until_text("the laptop has both writings", &mut laptop, &both).await;
     until("the server has both writings", || server.versions() == [2]).await;
     mac.notebook.project_changed(None);
-    until_text("the Mac has both writings", &mut mac, both).await;
+    until_text("the Mac has both writings", &mut mac, &both).await;
     assert!(!laptop.root.path().join(FOLDER).join(LOCAL).exists());
 }
 

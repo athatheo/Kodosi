@@ -41,6 +41,13 @@ pub struct Push {
     pub bytes: Vec<u8>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PushFailure {
+    Retry,
+    Refused,
+    TooLarge,
+}
+
 #[derive(Debug, Default)]
 pub struct Answer {
     pub frames: Vec<String>,
@@ -58,10 +65,10 @@ pub struct Notes {
     views: BTreeSet<String>,
     sending: Option<(String, Unit)>,
     pushed_last: String,
-    refused: BTreeMap<String, Unit>,
+    refused: BTreeMap<String, (Unit, PushFailure)>,
     full: bool,
     reach: Reach,
-    told: Option<(Reach, bool)>,
+    told: Option<(Reach, bool, Option<String>)>,
     wrote: bool,
 }
 
@@ -134,8 +141,8 @@ impl Notes {
                 let pages = self.pages();
                 let categories = self.categories();
                 let mut days = self.days();
-                let (reach, unsent) = (self.reach, self.unsent());
-                self.told = Some((reach, unsent));
+                let (reach, unsent, oversized) = self.sync_state();
+                self.told = Some((reach, unsent, oversized.clone()));
                 // Measure real serialized JSON size so the opening Book frame stays strictly within MOST_BOOK_LEAF_BYTES.
                 let base_size = |days: &[DayEntry]| -> usize {
                     serde_json::to_vec(&ToView::Book {
@@ -148,6 +155,7 @@ impl Notes {
                         full: self.full,
                         reach,
                         unsent,
+                        oversized: oversized.clone(),
                     })
                     .map_or(usize::MAX, |bytes| bytes.len())
                 };
@@ -194,6 +202,7 @@ impl Notes {
                         full: self.full,
                         reach,
                         unsent,
+                        oversized,
                     },
                 );
             }
@@ -280,35 +289,59 @@ impl Notes {
         self.reach = reach;
     }
 
-    fn unsent(&self) -> bool {
-        self.units.values().any(|replica| replica.dirty)
+    fn sync_state(&self) -> (Reach, bool, Option<String>) {
+        let unsent = self.units.values().any(|replica| replica.dirty);
+        let oversized = self.refused.iter().find_map(|(name, (sent, why))| {
+            (*why == PushFailure::TooLarge
+                && self
+                    .units
+                    .get(name)
+                    .is_some_and(|replica| replica.dirty && &replica.local == sent))
+            .then(|| name.clone())
+        });
+        (self.reach, unsent, oversized)
     }
 
     pub fn sync(&mut self) -> Vec<String> {
-        let now = (self.reach, self.unsent());
-        if self.told == Some(now) {
+        let now = self.sync_state();
+        if self.told.as_ref() == Some(&now) {
             return Vec::new();
         }
-        self.told = Some(now);
-        let (reach, unsent) = now;
-        self.said(&[ToView::Sync { reach, unsent }])
+        self.told = Some(now.clone());
+        let (reach, unsent, oversized) = now;
+        self.said(&[ToView::Sync {
+            reach,
+            unsent,
+            oversized,
+        }])
     }
 
     pub fn push(&mut self) -> io::Result<Option<Push>> {
         if self.sending.is_some() {
             return Ok(None);
         }
-        let after = (Bound::Excluded(self.pushed_last.as_str()), Bound::Unbounded);
-        let Some(name) = self
-            .units
-            .range::<str, _>(after)
-            .chain(self.units.iter())
-            .find(|(name, replica)| {
-                replica.dirty && self.refused.get(*name) != Some(&replica.local)
-            })
-            .map(|(name, _)| name.clone())
-        else {
-            return Ok(None);
+        let (name, bytes) = loop {
+            let after = (Bound::Excluded(self.pushed_last.as_str()), Bound::Unbounded);
+            let Some((name, replica)) = self
+                .units
+                .range::<str, _>(after)
+                .chain(self.units.iter())
+                .find(|(name, replica)| {
+                    replica.dirty
+                        && self
+                            .refused
+                            .get(*name)
+                            .is_none_or(|(sent, _)| sent != &replica.local)
+                })
+            else {
+                return Ok(None);
+            };
+            if let Some(bytes) = replica.local.for_sync()? {
+                break (name.clone(), bytes);
+            }
+            self.refused
+                .insert(name.clone(), (replica.local.clone(), PushFailure::TooLarge));
+            self.pushed_last.clone_from(name);
         };
         let Some(replica) = self.units.get_mut(&name) else {
             return Ok(None);
@@ -327,7 +360,7 @@ impl Notes {
         Ok(Some(Push {
             unit: name,
             expected: replica.version,
-            bytes: replica.local.encode(),
+            bytes,
         }))
     }
 
@@ -345,14 +378,15 @@ impl Notes {
         next.base = next.dirty.then_some(sent);
         self.store.keep(&name, &next)?;
         *replica = next;
+        self.refused.remove(&name);
         Ok(())
     }
 
-    pub fn dropped(&mut self, again: bool) -> io::Result<()> {
+    pub fn dropped(&mut self, why: PushFailure) -> io::Result<()> {
         let Some((name, sent)) = self.sending.take() else {
             return Ok(());
         };
-        if again {
+        if why == PushFailure::Retry {
             return Ok(());
         }
         let Some(replica) = self.units.get_mut(&name) else {
@@ -364,7 +398,7 @@ impl Notes {
             self.store.keep(&name, &next)?;
             *replica = next;
         }
-        self.refused.insert(name, sent);
+        self.refused.insert(name, (sent, why));
         Ok(())
     }
 
@@ -1651,7 +1685,7 @@ mod tests {
         notes.pushed(1).unwrap();
         edit(&mut notes, "v", "page:ideas", 2, "One coupon for each");
         let lost = notes.push().unwrap().unwrap();
-        notes.dropped(true).unwrap();
+        notes.dropped(PushFailure::Retry).unwrap();
         edit(
             &mut notes,
             "v",
@@ -1660,7 +1694,7 @@ mod tests {
             "One coupon for each order",
         );
         let failed = notes.push().unwrap().unwrap();
-        notes.dropped(true).unwrap();
+        notes.dropped(PushFailure::Retry).unwrap();
         edit(
             &mut notes,
             "v",
@@ -1706,13 +1740,51 @@ mod tests {
     }
 
     #[test]
+    fn one_oversized_unit_stays_local_without_blocking_others_then_syncs_when_shortened() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-28");
+        edit(&mut notes, "v", "page:a", 1, "long writing");
+        edit(&mut notes, "v", "page:b", 1, "another page");
+        assert_eq!(notes.push().unwrap().unwrap().unit, "page:a");
+        notes.dropped(PushFailure::TooLarge).unwrap();
+        assert_eq!(notes.push().unwrap().unwrap().unit, "page:b");
+        notes.pushed(1).unwrap();
+        assert!(notes.push().unwrap().is_none());
+        assert!(
+            matches!(said(&notes.sync()).as_slice(), [ToView::Sync { oversized: Some(unit), .. }] if unit == "page:a")
+        );
+        assert_eq!(text(&notes, "page:a"), "long writing");
+        let rev = notes.rev("page:a");
+        edit(&mut notes, "v", "page:a", rev, "short");
+        assert!(matches!(
+            said(&notes.sync()).as_slice(),
+            [ToView::Sync {
+                oversized: None,
+                unsent: true,
+                ..
+            }]
+        ));
+        assert_eq!(notes.push().unwrap().unwrap().unit, "page:a");
+        notes.pushed(1).unwrap();
+        assert!(matches!(
+            said(&notes.sync()).as_slice(),
+            [ToView::Sync {
+                oversized: None,
+                unsent: false,
+                ..
+            }]
+        ));
+    }
+
+    #[test]
     fn writing_that_the_others_refused_stays_when_their_copy_arrives() {
         let folder = tempfile::tempdir().unwrap();
         let mut notes = Notes::open(folder.path()).unwrap();
         open(&mut notes, "v", "2026-11-28");
         edit(&mut notes, "v", "page:ideas", 1, "mine");
         notes.push().unwrap().unwrap();
-        notes.dropped(false).unwrap();
+        notes.dropped(PushFailure::Refused).unwrap();
         let theirs = Unit::Page {
             body: Body {
                 text: "theirs".to_owned(),

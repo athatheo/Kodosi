@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{Read, Write},
+    io::{self, Read, Write},
 };
 
 use serde::{Deserialize, Serialize};
@@ -176,7 +176,15 @@ impl Unit {
     }
 
     pub(crate) fn encode(&self) -> Vec<u8> {
-        let plain = serde_json::to_vec(self).unwrap_or_default();
+        Self::pack(serde_json::to_vec(self).unwrap_or_default())
+    }
+
+    pub(crate) fn for_sync(&self) -> io::Result<Option<Vec<u8>>> {
+        let plain = serde_json::to_vec(self)?;
+        Ok((plain.len() as u64 <= MOST_UNPACKED).then(|| Self::pack(plain)))
+    }
+
+    fn pack(plain: Vec<u8>) -> Vec<u8> {
         let mut packer =
             flate2::write::DeflateEncoder::new(vec![PACKED], flate2::Compression::default());
         if packer.write_all(&plain).is_ok()
@@ -191,13 +199,16 @@ impl Unit {
     pub(crate) fn decode(bytes: &[u8]) -> Option<Self> {
         let (kind, rest) = bytes.split_first()?;
         match *kind {
-            PLAIN => serde_json::from_slice(rest).ok(),
+            PLAIN if rest.len() as u64 <= MOST_UNPACKED => serde_json::from_slice(rest).ok(),
             PACKED => {
                 let mut plain = Vec::new();
                 flate2::read::DeflateDecoder::new(rest)
-                    .take(MOST_UNPACKED)
+                    .take(MOST_UNPACKED + 1)
                     .read_to_end(&mut plain)
                     .ok()?;
+                if plain.len() as u64 > MOST_UNPACKED {
+                    return None;
+                }
                 serde_json::from_slice(&plain).ok()
             }
             _ => None,
@@ -229,6 +240,18 @@ pub(crate) fn unit_of(leaf: &str) -> Option<(String, Option<&str>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_small_compressed_merge_is_not_sent_if_another_device_cannot_unpack_it() {
+        let unit = Unit::Page {
+            body: Body {
+                text: "x".repeat(MOST_UNPACKED as usize),
+                ..Body::default()
+            },
+        };
+        assert!(unit.for_sync().unwrap().is_none());
+        assert!(Unit::decode(&unit.encode()).is_none());
+    }
 
     #[test]
     fn a_unit_comes_back_from_its_bytes_and_a_wrong_name_makes_none() {

@@ -133,6 +133,7 @@
   "Saved on this device. Sign in to sync your notes.": "Auf diesem Gerät gespeichert. Melde dich an, um deine Notizen zu synchronisieren.",
   "Saved on this device. Update Kodosi to sync your notes.": "Auf diesem Gerät gespeichert. Aktualisiere Kodosi, um deine Notizen zu synchronisieren.",
   "Saved on this device. Your notes sync when Kodosi has connected.": "Auf diesem Gerät gespeichert. Deine Notizen werden synchronisiert, sobald Kodosi verbunden ist.",
+  "Saved only on this device: {name}. Make it smaller to sync.": "Nur auf diesem Gerät gespeichert: {name}. Kürze den Inhalt, damit er synchronisiert werden kann.",
   "Saved on this device. Your notes sync when you approve this device.": "Auf diesem Gerät gespeichert. Deine Notizen werden synchronisiert, sobald du dieses Gerät freigibst.",
   "Search notes": "Notizen durchsuchen",
   "Search notes…": "Notizen durchsuchen…",

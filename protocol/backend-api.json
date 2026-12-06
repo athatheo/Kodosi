@@ -1,6 +1,6 @@
 {
-  "apiContractVersion": 43,
-  "oldestApiContractVersion": 43,
+  "apiContractVersion": 44,
+  "oldestApiContractVersion": 44,
   "authContractVersion": 1,
   "compatibility": {
     "range": "the server serves each client whose apiContractVersion is from oldestApiContractVersion to apiContractVersion, and whose authContractVersion is equal",
@@ -245,10 +245,11 @@
     "content": "its keys and content work like those of any project; each message holds one encrypted Dosi record, the task whose ID is the project ID holds Dosi's instructions, and past 4194304 bytes, or a smaller ProjectBytes, the project drops its oldest messages"
   },
   "notes": {
+    "itemBytes": 1048576,
     "project": "POST /api/projects with notes: true makes the person's one notes project; another notes project of the same person answers 409, and a project with both dosi and notes answers 400",
     "list": "GET /api/projects leaves the notes project out of projects and gives its ID as notes, or null",
     "rules": "its owner is its only person: invitations, renames, terminals and clearing its conversation are refused, and it does not count toward the projects that a person owns or sees",
-    "content": "its keys and content work like those of any project; it holds only tasks, and a message or a repository answers 400; past 33554432 bytes, or a smaller ProjectBytes, the project deletes nothing and refuses the write with the limit project-data"
+    "content": "only the owner's hidden notebook accepts a signed item body up to notes.itemBytes, so that a merged week can exceed one local edit; a larger item is refused with the limit note-unit; it holds only tasks, and a message or a repository answers 400; past 33554432 bytes, or a smaller ProjectBytes, the project deletes nothing and refuses the write with the limit project-data"
   },
   "projectContent": {
     "encryption": "AES-256-GCM content keys; each recipient key is ML-KEM-768 and X25519 together, with HKDF-SHA256 over both shared secrets for the wrapping key; ML-DSA-65 signed state and content",
@@ -261,6 +262,7 @@
     "changes": "the device connection gets {type: changed, surface: projectContent, projectId, sequence} after a content write and {type: changed, surface: projectContent, projectId} after new project keys, and the devices of a person after that person clears the conversation; it gets {type: changed, surface: projects, projectId} after a change of the project, its members, or the devices of a member, and, when it cannot use a session of the project, after that session joins or leaves the project, ends, or starts or stops waiting to close; a device then reads only that project and only the items after the sequence that it has; it checks the identities and project keys of the members when it connects, when the members or their devices change, and when it uses a project whose last check is older than 5 minutes",
     "space": "with a ProjectBytes limit, the server counts the body and signature bytes of the items of each project; when a write goes past the limit, it deletes the oldest messages, and each content page then gives historyTrimmed: true; when only tasks and repositories are left, it refuses the write with the limit project-data",
     "limits": {
+      "itemBytes": 65536,
       "people": 65,
       "recipients": 1105,
       "rule": "a project has at most people persons, which are its owner, its members and the people of its open invitations; the plan of the owner can make that fewer; a key state names at most people persons and has at most recipients recipient keys, enough for each person with 16 devices and the recovery key"
@@ -268,7 +270,7 @@
   },
   "plans": {
     "owner": "the plan of the project owner sets the limits of the project; the plan of the terminal owner sets the people who can see it",
-    "refusal": "status 403 with {error, limit, most}; the error text names the limit and tells the person what to do, limit is projects, projectPeople, sharePeople, friends, friendRequests, devices, devicesRecovering or project-data, and most is its number, so that each app says it in its language",
+    "refusal": "status 403 with {error, limit, most}; limit is projects, projectPeople, sharePeople, friends, friendRequests, devices, devicesRecovering, project-data or note-unit, and most is its number, so that each app says it in its language",
     "recovery": "a recovery never counts against the device limit"
   }
 }

@@ -1384,7 +1384,16 @@ impl BackendClient {
     }
 
     fn project_payload(cached: &CachedProject, project: Uuid, item: &Item) -> Result<Payload> {
-        let bytes = identity::pins::decode(&item.body, 64 * 1024)?;
+        Self::read_project_payload(cached, project, item, crate::protocol::PROJECT_ITEM_BYTES)
+    }
+
+    fn read_project_payload(
+        cached: &CachedProject,
+        project: Uuid,
+        item: &Item,
+        limit: usize,
+    ) -> Result<Payload> {
+        let bytes = identity::pins::decode(&item.body, limit)?;
         let content: project_crypto::Content = serde_json::from_slice(&bytes)?;
         if content.project_id != project
             || content.id != item.id

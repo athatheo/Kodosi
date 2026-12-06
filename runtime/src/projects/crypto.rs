@@ -127,6 +127,7 @@ impl Content {
                 nonce: self.nonce.clone(),
                 ciphertext: self.ciphertext.clone(),
             },
+            crate::protocol::NOTE_ITEM_BYTES,
         )
     }
 }
@@ -410,7 +411,12 @@ fn unwrap_for(state: &State, user: &str, device: &str, project: &ProjectKeyPair)
             )
         },
     )?;
-    key_bytes(&open(derived.as_ref(), &context, &recipient.sealed)?)
+    key_bytes(&open(
+        derived.as_ref(),
+        &context,
+        &recipient.sealed,
+        256 * 1024,
+    )?)
 }
 
 fn history_context(project: Uuid, epoch: u64) -> Result<Vec<u8>> {
@@ -441,6 +447,7 @@ pub(crate) fn open_previous(state: &State, current: &Secret) -> Result<Secret> {
             .previous_key
             .as_ref()
             .ok_or_else(|| invalid("Project history keys are incomplete."))?,
+        256 * 1024,
     )?)
 }
 
@@ -461,12 +468,12 @@ fn seal(key: &[u8], context: &[u8], bytes: &[u8]) -> Result<Sealed> {
     })
 }
 
-fn open(key: &[u8], context: &[u8], sealed: &Sealed) -> Result<Zeroizing<Vec<u8>>> {
+fn open(key: &[u8], context: &[u8], sealed: &Sealed, limit: usize) -> Result<Zeroizing<Vec<u8>>> {
     crypto::open(
         key,
         context,
         &decode(&sealed.nonce, crypto::NONCE_BYTES)?,
-        decode(&sealed.ciphertext, 256 * 1024)?,
+        decode(&sealed.ciphertext, limit)?,
     )
     .ok_or_else(|| invalid("Project content could not be authenticated."))
 }
