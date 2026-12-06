@@ -46,7 +46,8 @@ Run only the native command for the area you touched. PR workflows run path-filt
 | Qt (Linux / Win) | `clients/qt/scripts/build/lint-linux.sh` · `clients/qt/scripts/build/verify-dependency-pins.py` | `clients/qt/scripts/build/check-linux.sh` · `clients/qt/scripts/build/check-windows.sh` |
 | Ghostty / Strings / Scripts | `scripts/ci/check-ghostty.sh` · `python3 scripts/ci/check-translations.py` | `swift test --package-path third_party/ghostty` · `python3 -m unittest discover -s scripts/tests -p 'test_*.py'` |
 
-- Remote Qt checks: `git config kodosi.{linux,windows}-check <user>@<host>:<dedicated-folder>`, then `python3 scripts/dev/remote-check.py linux-lint`, `linux-check`, or `windows-check` (or `gh workflow run "Linux app" --ref <branch>`).
+- Remote Qt checks: `git config kodosi.{linux,windows}-check <user>@<host>:<dedicated-folder>`, then `python3 scripts/dev/remote-check.py linux-lint`, `linux-check`, or `windows-check`. Without a check host, run `gh workflow run "Linux app" --ref <branch>` or `gh workflow run "Windows app" --ref <branch>`.
+- Set `KODOSI_TERMINAL_DEBUG=1` to write the Apple terminal renderer's lifecycle and layout logs to standard error.
 - Windows cross-lint from macOS/Linux: `scripts/ci/check-windows-rust.sh`.
 - Local secret scan (including history): `gitleaks git`.
 
