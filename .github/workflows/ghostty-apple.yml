@@ -4,10 +4,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - terminal/ghostty/Package.swift
-      - terminal/ghostty/Sources/**
-      - terminal/ghostty/Tests/**
-      - terminal/ghostty/Vendor/GhosttyKit.xcframework/**
+      - third_party/ghostty/Package.swift
+      - third_party/ghostty/Sources/**
+      - third_party/ghostty/Tests/**
+      - third_party/ghostty/Vendor/GhosttyKit.xcframework/**
       - .github/workflows/ghostty-apple.yml
   workflow_dispatch:
 
@@ -35,4 +35,4 @@ jobs:
           xcodebuild -version
           swift --version
       - name: Test Ghostty Swift package
-        run: swift test --package-path terminal/ghostty
+        run: swift test --package-path third_party/ghostty

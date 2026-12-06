@@ -15,7 +15,7 @@ import sys
 import tempfile
 from pathlib import Path, PurePosixPath
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts/dev"))
 from worktree import clone_or_copy
 
 IOS_SLICES = {"iphoneos": "ios-arm64", "iphonesimulator": "ios-arm64-simulator"}
@@ -58,7 +58,7 @@ def notice_files(platform: str, ghostty: Path) -> dict[str, Path]:
     if platform == "macosx":
         mac = sorted((repository_root() / "clients/macos/Notices").glob("*.txt"))
         files = {source.name: source for source in [*artwork, *mac]}
-        fonts = sorted((repository_root() / "clients/fonts").glob("*.txt"))
+        fonts = sorted((repository_root() / "clients/assets/fonts").glob("*.txt"))
         files.update({f"Fonts/{source.name}": source for source in fonts})
         files.update({f"GhosttyNativeNotices/{name}": ghostty / name for name in MAC_GHOSTTY_FILES})
         for source in sorted((ghostty / "ThirdPartyNotices").rglob("*")):
@@ -67,7 +67,7 @@ def notice_files(platform: str, ghostty: Path) -> dict[str, Path]:
         return files
     absent = absent_files(ghostty, IOS_SLICES[platform])
     files = {f"Notices/{source.name}": source for source in artwork}
-    for source in sorted((repository_root() / "clients/talk").glob("*.txt")):
+    for source in sorted((repository_root() / "clients/assets/talk").glob("*.txt")):
         files[f"Notices/Talk/{source.name}"] = source
     files["Notices/Ghostty/libghostty-spm.txt"] = ghostty / "LICENSE"
     files["Notices/Ghostty/Ghostty.txt"] = ghostty / "LICENSE-GHOSTTY"
@@ -86,7 +86,7 @@ def rust_notices(platform: str, output: Path) -> dict[str, Path]:
     root = repository_root()
     inventory = [
         sys.executable,
-        str(root / "scripts/generate-rust-license-inventory.py"),
+        str(root / "scripts/release/generate-rust-license-inventory.py"),
         "--manifest",
         str(root / "runtime/Cargo.toml"),
         "--target",
@@ -127,7 +127,7 @@ def crate_notices(output: Path) -> list[Path]:
 
 
 def install(platform: str, configuration: str, resources: Path) -> None:
-    ghostty = Path(os.environ.get("KODOSI_GHOSTTY_DIR") or repository_root() / "terminal/ghostty")
+    ghostty = Path(os.environ.get("KODOSI_GHOSTTY_DIR") or repository_root() / "third_party/ghostty")
     files = notice_files(platform, ghostty)
     resources.mkdir(parents=True, exist_ok=True)
     stamp_file = Path(tempfile.gettempdir()) / f"kodosi-notices-{hashlib.sha256(str(resources.resolve()).encode()).hexdigest()[:16]}.stamp"

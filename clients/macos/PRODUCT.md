@@ -1,6 +1,6 @@
 # Kodosi for macOS
 
-See [PRODUCT.md](../../PRODUCT.md) for shared product decisions and [DESIGN.md](DESIGN.md) for
+See [PRODUCT.md](../../docs/PRODUCT.md) for shared product decisions and [DESIGN.md](DESIGN.md) for
 the visual system. The macOS app is the desktop reference client; the Linux and Windows app
 matches its behavior.
 

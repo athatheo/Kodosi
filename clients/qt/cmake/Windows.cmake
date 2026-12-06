@@ -62,7 +62,7 @@ function(kodosi_install app)
     target_sources(${app} PRIVATE "${PROJECT_BINARY_DIR}/Kodosi.rc")
     execute_process(
         COMMAND
-            "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/terminal/conpty/install-conpty.py"
+            "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/third_party/conpty/install-conpty.py"
             --arch "${KODOSI_WINDOWS_ARCH}"
             --output "${KODOSI_CONPTY_DIR}"
         COMMAND_ERROR_IS_FATAL ANY
@@ -75,7 +75,7 @@ function(kodosi_install app)
     install(TARGETS ${app} RUNTIME DESTINATION .)
     install(FILES ${conpty} ${KODOSI_FFMPEG_RUNTIME} DESTINATION .)
     install(
-        FILES "${KODOSI_RUNTIME_ROOT}/terminal/conpty/LICENSE" "${KODOSI_RUNTIME_ROOT}/terminal/conpty/ConPTY.lock"
+        FILES "${KODOSI_RUNTIME_ROOT}/third_party/conpty/LICENSE" "${KODOSI_RUNTIME_ROOT}/third_party/conpty/ConPTY.lock"
         DESTINATION doc/conpty
     )
 

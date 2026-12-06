@@ -9,7 +9,7 @@ use std::{
 
 const GHOSTTY_LOCK: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../../Ghostty.lock"
+    "/../../../third_party/ghostty/Ghostty.lock"
 ));
 const EXPECTED_OPTIMIZE: &str = "ReleaseFast";
 const NATIVE_BUILD: &str = "NativeBuild.env";
@@ -21,7 +21,7 @@ fn main() {
     }
     println!("cargo::rerun-if-env-changed=KODOSI_GHOSTTY_DIR");
     println!("cargo::rerun-if-env-changed=KODOSI_WORKING_TREE_VALIDATION");
-    println!("cargo::rerun-if-changed=../../../Ghostty.lock");
+    println!("cargo::rerun-if-changed=../../../third_party/ghostty/Ghostty.lock");
     let target = env::var("TARGET").expect("Cargo target triple");
     let artifact = target_artifact(&target);
 
@@ -240,7 +240,7 @@ fn default_ghostty_dir() -> PathBuf {
     for _ in 0..3 {
         root.pop();
     }
-    root.join("terminal/ghostty")
+    root.join("third_party/ghostty")
 }
 
 fn lock_value(key: &str) -> &'static str {

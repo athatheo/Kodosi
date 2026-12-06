@@ -3,7 +3,7 @@ set -euo pipefail
 
 client=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(cd "$client/../.." && pwd)
-main=$(python3 "$root/scripts/worktree.py" root)
+main=$(python3 "$root/scripts/dev/worktree.py" root)
 simulator="${KODOSI_IOS_SIMULATOR:-Kodosi iPhone 17 Pro Check}"
 
 sim_id=$("$client/scripts/prepare-simulator.sh" "$simulator")

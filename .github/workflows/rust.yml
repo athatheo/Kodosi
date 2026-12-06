@@ -5,28 +5,27 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - runtime/**
-      - documents/Cargo.toml
-      - documents/crates/**
-      - notes/Cargo.toml
-      - notes/crates/**
-      - browser/crate/**
-      - stream/Cargo.toml
-      - stream/crates/**
-      - screen/Cargo.toml
-      - screen/Cargo.lock
-      - screen/crates/**
+      - libs/documents/Cargo.toml
+      - libs/documents/crates/**
+      - libs/notes/Cargo.toml
+      - libs/notes/crates/**
+      - libs/browser/crate/**
+      - libs/stream/Cargo.toml
+      - libs/stream/crates/**
+      - libs/screen/Cargo.toml
+      - libs/screen/Cargo.lock
+      - libs/screen/crates/**
       - protocol/**
-      - terminal/ghostty/**
-      - Ghostty.lock
+      - third_party/ghostty/**
       - rust-toolchain.toml
       - .cargo/config.toml
       - deny.toml
-      - scripts/rust-tools.env
-      - scripts/check-ghostty.sh
-      - scripts/check-rust-deps.sh
-      - scripts/worktree.py
-      - scripts/canonical_json.py
-      - scripts/generate-rust-license-inventory.py
+      - scripts/dev/rust-tools.env
+      - scripts/ci/check-ghostty.sh
+      - scripts/ci/check-rust-deps.sh
+      - scripts/dev/worktree.py
+      - scripts/release/canonical_json.py
+      - scripts/release/generate-rust-license-inventory.py
       - scripts/licenses/**
       - VERSION
       - clients/apple/Sources/KodosiKit/kodosi_runtime.h
@@ -62,7 +61,7 @@ jobs:
           persist-credentials: false
       - id: versions
         run: |
-          source scripts/rust-tools.env
+          source scripts/dev/rust-tools.env
           echo "tools=cargo-deny@${CARGO_DENY_VERSION},cargo-machete@${CARGO_MACHETE_VERSION}" >> "$GITHUB_OUTPUT"
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
@@ -74,8 +73,8 @@ jobs:
           workspaces: runtime
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: |
-          scripts/check-ghostty.sh
-          scripts/check-rust-deps.sh
+          scripts/ci/check-ghostty.sh
+          scripts/ci/check-rust-deps.sh
           cargo fmt --manifest-path runtime/Cargo.toml --all -- --check
           cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins -- -D warnings
           cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests --no-fail-fast

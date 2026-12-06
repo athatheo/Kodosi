@@ -1,6 +1,6 @@
 # Kodosi for iPhone and iPad
 
-See [PRODUCT.md](../../PRODUCT.md) for shared product decisions and [DESIGN.md](DESIGN.md) for
+See [PRODUCT.md](../../docs/PRODUCT.md) for shared product decisions and [DESIGN.md](DESIGN.md) for
 the visual system.
 
 The iOS app lets you watch, answer, and control sessions running on your computers or shared by
@@ -85,10 +85,11 @@ bar takes the composer's place. It shows your words while you say them and the s
 says, and Dosi's face shows whose turn it is. Dosi answers when you finished your thought, and words
 that you say over its voice stop it. Dosi's page keeps the screen on during a talk, and the talk
 goes on behind another app and with the screen locked, so you can talk through a headset with the
-phone in a pocket. A talk also starts with Siri, by "Talk with Dosi in Kodosi": Kodosi opens on
-Dosi's page, so a locked iPhone asks for its unlock first, and after Kodosi's own lock the talk
-starts when Dosi's computer is connected. While a talk goes on, the Lock Screen and the Dynamic
-Island show Dosi, the time that the talk lasts, and a key that ends it. Short sounds tell you when
+phone in a pocket. Say "Talk with Dosi in Kodosi" to Siri, or add the **Talk with Dosi** control to
+Control Center, the Lock Screen, or a supported iPhone's Action button. Both open Dosi's page;
+the talk starts after the device and Kodosi are unlocked and Dosi's computer is connected.
+While a talk goes on, the Lock Screen and the Dynamic Island show Dosi, the time that the talk
+lasts, and a key that ends it. Short sounds tell you when
 Dosi listens, when it took your words, and when the talk ends. "Stop" stops Dosi, "say that again"
 makes it say its answer again, and "goodbye" ends the talk. The talk also ends with the stop key,
 when you go to another page of Kodosi, when a call comes, when your headset goes away, or when

@@ -76,10 +76,10 @@ host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:httparse", "dep:i
 ghostty-vt = { path = "crates/ghostty-vt" }
 kodosi-os = { workspace = true }
 kodosi-pty = { path = "crates/kodosi-pty", optional = true }
-documents = { path = "../documents/crates/documents", optional = true }
-documents-cli = { path = "../documents/crates/cli", optional = true }
+documents = { path = "../libs/documents/crates/documents", optional = true }
+documents-cli = { path = "../libs/documents/crates/cli", optional = true }
 if-addrs = "0.15"
-shared-browser = { path = "../browser/crate", default-features = false, optional = true }
+shared-browser = { path = "../libs/browser/crate", default-features = false, optional = true }
 tar = { version = "0.4.46", default-features = false, optional = true }
 aws-lc-rs = { workspace = true }
 base64 = { workspace = true }
@@ -89,7 +89,7 @@ futures-util = { workspace = true }
 image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"], optional = true }
 noq = { version = "1.5.0", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 noq-proto = { version = "1.5.0", default-features = false }
-notes = { path = "../notes/crates/notes" }
+notes = { path = "../libs/notes/crates/notes" }
 percent-encoding = "2.3.2"
 qrcodegen = "1.8.0"
 reqwest = { workspace = true }
@@ -100,8 +100,8 @@ serde = { workspace = true, features = ["derive"] }
 socket2 = { workspace = true }
 serde_json = { workspace = true, features = ["raw_value"] }
 specta = { workspace = true, features = ["derive", "serde_json"] }
-screen = { path = "../screen/crates/screen", optional = true }
-stream = { path = "../stream/crates/stream" }
+screen = { path = "../libs/screen/crates/screen", optional = true }
+stream = { path = "../libs/stream/crates/stream" }
 thiserror = { workspace = true }
 time = { workspace = true, features = ["formatting", "parsing"] }
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }

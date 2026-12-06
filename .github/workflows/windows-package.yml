@@ -41,7 +41,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tools/agent-browser
-          key: agent-browser-windows-release-${{ hashFiles('AgentBrowser.lock', 'rust-toolchain.toml', 'scripts/build-agent-browser.py', 'scripts/worktree.py') }}
+          key: agent-browser-windows-release-${{ hashFiles('third_party/AgentBrowser.lock', 'rust-toolchain.toml', 'scripts/dev/build-agent-browser.py', 'scripts/dev/worktree.py') }}
       - name: Make a test certificate like the release certificate
         run: clients/qt/scripts/release/make-signing-certificate.sh "$(cygpath -u "$RUNNER_TEMP")/certificate"
       - name: Put the test key in the certificate store
@@ -54,7 +54,7 @@ jobs:
       - name: Bundle the package and sign the bundle
         working-directory: clients/qt
         run: |
-          source ../../scripts/windows-env.sh && kodosi_windows_env
+          source ../../scripts/dev/windows-env.sh && kodosi_windows_env
           version=$(python3 scripts/release/product-version.py)
           ./scripts/release/bundle-msix.sh "build/release/Kodosi-$version.msixbundle" build/release/kodosi-"$version"-windows-*.msix
           KODOSI_SIGNING_CERTIFICATE="$(cygpath -u "$RUNNER_TEMP")/certificate/Kodosi.cer" \

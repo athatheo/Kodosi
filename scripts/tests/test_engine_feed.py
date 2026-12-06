@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "generate-engine-feed.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "release/generate-engine-feed.py"
 VERSION = "156.0.8078.80-0.1.0"
 
 

@@ -28,7 +28,7 @@ let package = Package(
         .library(name: "KodosiTerminalSessions", targets: ["KodosiTerminalSessions"]),
     ],
     dependencies: [
-        .package(path: "../../terminal/ghostty"),
+        .package(path: "../../third_party/ghostty"),
     ],
     targets: [
         .systemLibrary(name: "KodosiKit", path: "Sources/KodosiKit"),

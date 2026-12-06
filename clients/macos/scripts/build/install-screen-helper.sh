@@ -14,7 +14,7 @@ else
     options=(--notices "$3/ScreenNotices")
     export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=~"
 fi
-program=$(python3 "$repository/screen/build/build-helper.py" \
+program=$(python3 "$repository/libs/screen/scripts/build-helper.py" \
     --target aarch64-apple-darwin \
     --output-dir "$2/Helpers" \
     "${options[@]}")

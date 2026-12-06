@@ -107,5 +107,5 @@ Kodosi는 오픈 소스이며, 서버를 직접 운영할 수도 있어요.
 Kodosi는 [Apache License 2.0](../../LICENSE) 라이선스를 따라요. Kodosi 이름과 로고는 이
 라이선스에 포함되지 않으므로, 사용 규칙은 [상표](../../TRADEMARKS.md)(영어)를 참고하세요.
 Kodosi는 [Ghostty](https://ghostty.org), Rust, Swift, Qt, ASP.NET Core로 만들어졌어요. 자세한
-저작권 표시는 [서드파티 고지](../../terminal/ghostty/THIRD_PARTY_NOTICES.md)(영어)와
+저작권 표시는 [서드파티 고지](../../third_party/ghostty/THIRD_PARTY_NOTICES.md)(영어)와
 [미디어 출처](../media/README.md)(영어)에서 확인할 수 있어요.

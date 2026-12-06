@@ -1,7 +1,7 @@
 # Self-hosting
 
 Run the Kodosi backend with PostgreSQL and an OIDC identity provider behind HTTPS. The
-[sign-in theme and Keycloak extension](../sign-in/README.md) match the apps' visual style and
+[sign-in theme and Keycloak extension](../server/sign-in/README.md) match the apps' visual style and
 replace email verification links with typed codes.
 
 ## OIDC sign-in
@@ -41,7 +41,7 @@ Set these environment variables:
 | `Relay__Address` | Host name or IP address at which devices reach the backend's UDP port |
 | `Relay__Port` | That UDP port, `3478` unless set |
 
-Run the binary once with `migrate`, then start it normally (`dotnet run --project backend/src/Kodosi.Host -- migrate` then `dotnet run --project backend/src/Kodosi.Host`). Run a
+Run the binary once with `migrate`, then start it normally (`dotnet run --project server/backend/src/Kodosi.Host -- migrate` then `dotnet run --project server/backend/src/Kodosi.Host`). Run a
 single backend instance and back up PostgreSQL before upgrading. Terminate HTTPS at a reverse proxy
 that forwards WebSockets. `/health/live` checks process liveness and `/health/ready` checks serving
 readiness.
@@ -136,7 +136,7 @@ the ban timestamp; clear it to `NULL` to unban an account.
 ## Container image
 
 ```sh
-docker buildx build --platform linux/amd64 --file backend/Dockerfile --tag registry.example.com/kodosi/backend:1 --load .
+docker buildx build --platform linux/amd64 --tag registry.example.com/kodosi/backend:1 --load server/backend
 ```
 
 Builds and loads a single-platform Docker image (with an optional tag) into your local Docker
