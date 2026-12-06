@@ -2778,6 +2778,7 @@ name = "notes"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "getrandom 0.4.3",
  "serde",
  "serde_json",
  "ts-rs",

@@ -34,6 +34,21 @@ test("preview extracts title, summary, and open tasks", () => {
   expect(info.summary).toBe("Finish the total");
   expect(info.openTasks).toBe(1);
   expect(info.doneTasks).toBe(1);
+
+  const fenced = [
+    "Title",
+    "Summary",
+    "```md",
+    "[ ] example, not a task",
+    "    ```",
+    "[ ] actual task",
+  ].join("\n");
+  expect(extractPreview(fenced)).toEqual({
+    title: "Title",
+    summary: "Summary",
+    openTasks: 1,
+    doneTasks: 0,
+  });
 });
 
 test("markdown import strips frontmatter and extracts H1 title", () => {

@@ -428,6 +428,30 @@ async fn the_notes_project_is_made_once_and_no_app_lists_it() {
 }
 
 #[tokio::test]
+async fn another_device_reads_a_merged_note_larger_than_one_edit() {
+    let server = NotesServer::start().await;
+    let (_first, writer) = server.device().await;
+    let (_second, reader) = server.device().await;
+    let me = server.user();
+    let project = writer.notes_read(me, None).await.unwrap().project;
+    let data = vec![0x51; 300 * 1024];
+    let unit = "week:2026-11-23";
+    assert!(matches!(
+        writer
+            .notes_write(me, project, unit, 0, &data)
+            .await
+            .unwrap(),
+        NoteWrite::Taken(_)
+    ));
+    let page = reader.notes_read(me, None).await.unwrap();
+    let [received] = page.units.as_slice() else {
+        panic!("the other notebook did not receive the week");
+    };
+    assert_eq!(received.unit, unit);
+    assert!(received.bytes == data);
+}
+
+#[tokio::test]
 async fn a_write_is_full_only_when_the_server_says_that_the_notes_have_no_room() {
     let server = NotesServer::start().await;
     let (_root, device) = server.device().await;

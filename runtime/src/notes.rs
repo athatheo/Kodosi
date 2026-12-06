@@ -104,13 +104,10 @@ impl Place {
         if let Some(joins) = &self.joins
             && self.root.join(joins).is_dir()
         {
-            if Notes::take_in(&folder, &self.root.join(joins))? {
-                drop(std::fs::remove_file(
-                    self.root.join(format!("{joins}.heard.json")),
-                ));
-            } else {
-                tracing::warn!("the notes that this device kept do not fit into this notebook");
-            }
+            Notes::take_in(&folder, &self.root.join(joins))?;
+            drop(std::fs::remove_file(
+                self.root.join(format!("{joins}.heard.json")),
+            ));
         }
         kodosi_os::fs::write_private(&self.root.join(CURRENT), self.name.as_bytes())?;
         Ok(folder)
@@ -643,6 +640,7 @@ impl Trade {
                     return Ok(());
                 }
                 Ok(NoteWrite::Refused) => self.drop_push(false).await?,
+                Ok(NoteWrite::TooLarge) => self.desk.work(Notes::too_large).await?,
                 Ok(NoteWrite::Moved) => {
                     self.drop_push(true).await?;
                     self.read().await?;

@@ -25,6 +25,12 @@ fn main() {
                 ("/apiContractVersion", "BACKEND_API_VERSION", "u32"),
                 ("/authContractVersion", "AUTH_VERSION", "u32"),
                 (
+                    "/projectContent/limits/itemBytes",
+                    "PROJECT_ITEM_BYTES",
+                    "usize",
+                ),
+                ("/notes/itemBytes", "NOTE_ITEM_BYTES", "usize"),
+                (
                     "/projectContent/limits/people",
                     "PROJECT_PEOPLE_MOST",
                     "usize",
