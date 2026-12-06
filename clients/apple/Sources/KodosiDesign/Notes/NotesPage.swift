@@ -306,6 +306,13 @@ final class NotesPage {
         }
     }
 
+    private nonisolated static func readBounded(_ url: URL, maxBytes: Int) -> Data? {
+        guard maxBytes > 0, let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: maxBytes + 1), data.count <= maxBytes else { return nil }
+        return data
+    }
+
     private func presentMarkdownImporter() {
         #if os(macOS)
             let panel = NSOpenPanel()
@@ -326,14 +333,26 @@ final class NotesPage {
                     ask(.importedDocs([]))
                     return
                 }
-                let docs: [NotesImportedDoc] = panel.urls.compactMap { url in
-                    let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-                    guard size <= 512 * 1024, let data = try? Data(contentsOf: url),
-                          let text = String(data: data, encoding: .utf8)
-                    else { return nil }
-                    return NotesImportedDoc(name: url.lastPathComponent, text: text)
+                let urls = Array(panel.urls.prefix(20))
+                Task.detached(priority: .userInitiated) {
+                    var budget = 2 * 1024 * 1024
+                    var docs: [NotesImportedDoc] = []
+                    for url in urls {
+                        let maxRead = min(budget, 256 * 1024)
+                        guard maxRead > 0 else { break }
+                        if let reported = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, reported > maxRead {
+                            continue
+                        }
+                        guard let data = Self.readBounded(url, maxBytes: maxRead),
+                              let text = String(data: data, encoding: .utf8)
+                        else { continue }
+                        budget -= data.count
+                        docs.append(NotesImportedDoc(name: url.lastPathComponent, text: text))
+                    }
+                    await MainActor.run { [weak self] in
+                        self?.ask(.importedDocs(docs))
+                    }
                 }
-                ask(.importedDocs(docs))
             }
         #else
             ask(.importedDocs([]))
@@ -352,27 +371,36 @@ final class NotesPage {
                     ask(.pickedFiles([]))
                     return
                 }
-                let picked: [NotesPickedFile] = panel.urls.compactMap { url in
-                    let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey])
-                    let size = values?.fileSize ?? 0
-                    let type = values?.contentType ?? UTType(filenameExtension: url.pathExtension)
-                    let mime = type?.preferredMIMEType ?? "application/octet-stream"
-                    let isImage = type?.conforms(to: .image) == true || mime.hasPrefix("image/")
-                    let maxRead = isImage ? 6 * 1024 * 1024 : 32 * 1024
-                    let data: String? = if size <= maxRead, let bytes = try? Data(contentsOf: url) {
-                        bytes.base64EncodedString()
-                    } else {
-                        nil
+                let urls = Array(panel.urls.prefix(20))
+                Task.detached(priority: .userInitiated) {
+                    var budget = 10 * 1024 * 1024
+                    var picked: [NotesPickedFile] = []
+                    for url in urls {
+                        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey])
+                        let reportedSize = values?.fileSize ?? -1
+                        let type = values?.contentType ?? UTType(filenameExtension: url.pathExtension)
+                        let mime = type?.preferredMIMEType ?? "application/octet-stream"
+                        let isImage = type?.conforms(to: .image) == true || mime.hasPrefix("image/")
+                        let maxRead = min(budget, isImage ? 4 * 1024 * 1024 : 22 * 1024)
+                        var encoded: String?
+                        var actualSize = max(0, reportedSize)
+                        if maxRead > 0, reportedSize <= maxRead, let bytes = Self.readBounded(url, maxBytes: maxRead) {
+                            budget -= bytes.count
+                            actualSize = bytes.count
+                            encoded = bytes.base64EncodedString()
+                        }
+                        picked.append(NotesPickedFile(
+                            name: url.lastPathComponent,
+                            mime: mime,
+                            size: actualSize,
+                            data: encoded,
+                            localPath: url.path(percentEncoded: false),
+                        ))
                     }
-                    return NotesPickedFile(
-                        name: url.lastPathComponent,
-                        mime: mime,
-                        size: size,
-                        data: data,
-                        localPath: url.path(percentEncoded: false),
-                    )
+                    await MainActor.run { [weak self] in
+                        self?.ask(.pickedFiles(picked))
+                    }
                 }
-                ask(.pickedFiles(picked))
             }
         #else
             ask(.pickedFiles([]))

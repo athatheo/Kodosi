@@ -216,24 +216,28 @@ public final class SessionChat {
     ) async -> Bool {
         let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return false }
-        var temporaryWatch = false
-        if link == nil {
-            temporaryWatch = true
-            watchers += 1
-            await connect()
-        }
+        watchers += 1
         defer {
-            if temporaryWatch {
-                watchers = max(0, watchers - 1)
-                if watchers == 0 {
-                    link?.close()
-                    link = nil
-                    linked = false
-                }
+            watchers = max(0, watchers - 1)
+            if watchers == 0 {
+                link?.close()
+                link = nil
+                linked = false
             }
         }
+        if link == nil {
+            await connect()
+        }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !Task.isCancelled, link != nil, failure == nil {
+            let ready = linked && (promptFor == nil || facts.agent != nil)
+            if ready || ContinuousClock.now >= deadline {
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(30))
+        }
         guard linked, state != .away, question == nil, let link else { return false }
-        if let promptFor, let activeAgent = facts.agent, activeAgent != promptFor.agent {
+        if let promptFor, facts.agent != promptFor.agent {
             return false
         }
         do {

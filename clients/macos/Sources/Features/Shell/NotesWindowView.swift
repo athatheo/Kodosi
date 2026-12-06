@@ -78,8 +78,11 @@ struct NotesWindowView: View {
             let state = deps.dosi.state == .working ? "working" : "idle"
             list.append(NotesTarget(id: "dosi", name: "Dosi", subtitle: deps.dosiLine, kind: "dosi", state: state))
         }
-        for session in deps.listedSessions where !session.isDosi && session.status == .running {
-            let parts = [session.program, session.hostName].compactMap { $0?.isEmpty == false ? $0 : nil }
+        for session in deps.listedSessions where
+            session.canControl && session.isOwner && !session.hidden && !session.isDosi &&
+            session.agent.isAgent && session.face != nil && deps.workbench.showsChat(session)
+        {
+            let parts = [session.agent.label, session.hostLabel].filter { !$0.isEmpty }
             let subtitle = parts.isEmpty ? session.workingDir : parts.joined(separator: " · ")
             let state = if session.working {
                 "working"
@@ -90,7 +93,8 @@ struct NotesWindowView: View {
             } else {
                 "idle"
             }
-            list.append(NotesTarget(id: session.id, name: session.name, subtitle: subtitle, kind: "session", state: state))
+            let token = "chat:\(session.id):\(session.incarnationId):\(session.agent.rawValue)"
+            list.append(NotesTarget(id: token, name: session.name, subtitle: subtitle, kind: "session", state: state))
         }
         return list
     }
@@ -114,37 +118,26 @@ struct NotesWindowView: View {
                 return true
             }
         }
-        guard let session = deps.session(targetId) else { return false }
-        if deps.workbench.showsChat(session), session.face != nil {
-            let chat = deps.canvas.chat(session.id)
-            if immediate {
-                let target = session.agent.isAgent ? (session.agent.rawValue, session.incarnationId) : nil
-                return await chat.sendStandalone(text, promptFor: target)
-            }
-            chat.write(text)
-            deps.workbench.section = .sessions
-            deps.workbench.selectSession(session.id)
-            deps.showWindow()
-            return true
+        let parts = targetId.split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
+        guard parts.count == 4, parts[0] == "chat" else { return false }
+        let sessionId = String(parts[1])
+        let expectedIncarnation = String(parts[2])
+        let expectedAgent = String(parts[3])
+        guard let session = deps.session(sessionId),
+              session.canControl, session.isOwner,
+              session.incarnationId == expectedIncarnation,
+              session.agent.isAgent, session.agent.rawValue == expectedAgent,
+              deps.workbench.showsChat(session), session.face != nil
+        else { return false }
+        let chat = deps.canvas.chat(session.id)
+        if immediate {
+            return await chat.sendStandalone(text, promptFor: (expectedAgent, expectedIncarnation))
         }
-        let safeText = text.replacingOccurrences(of: "\u{1B}", with: "")
-        let bracketed = "\u{1B}[200~\(safeText)\u{1B}[201~"
-        do {
-            try await deps.mutateSession(
-                "session.input",
-                session: session,
-                fields: ["text": .string(bracketed), "enter": .bool(immediate)],
-            )
-            if !immediate {
-                deps.workbench.section = .sessions
-                deps.workbench.selectSession(session.id)
-                deps.showWindow()
-            }
-            return true
-        } catch {
-            deps.errorMessage = error.localizedDescription
-            return false
-        }
+        chat.write(text)
+        deps.workbench.section = .sessions
+        deps.workbench.selectSession(session.id)
+        deps.showWindow()
+        return true
     }
 
     private func shareNative(_ payload: NotesSharePayload) {

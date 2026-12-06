@@ -25,6 +25,7 @@ navigation:
   Share at the top and, among several pictures, a quiet count of where it is between them. It
   follows the finger to the next picture, and down, where the ground fades to show the chat and a
   long enough swipe closes it.
-- Notes is paper in `lifted`: on iPhone a sheet, or the whole page of its place in the bar, and
-  on a wide iPad a sheet of paper with index tabs on a desk in `surface`.
+- Notes uses a full-screen Browse and Editor stack with thumb-zone bottom bars on iPhone (in its
+  tab bar place or a sheet), and a collapsible `Notes | Calendar` sidebar beside the writing canvas
+  and collapsible stylus pill on iPad.
 - Desktop-only controls are omitted rather than shown disabled.

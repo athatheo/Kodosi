@@ -74,7 +74,7 @@ device, and an account only syncs it: a computer has one before anyone signs in,
 notebook open with no connection and after a sign-out, and the notes that it wrote with no account
 join the account that signs in. It is never shared with anyone.
 
-A pen writes and draws on any page, while fingers keep scrolling it, and a desktop user can toggle the pen toolbar to sketch with mouse or trackpad as well. Once a pen comes near or Draw mode is turned on, the page offers its toolbox: a pen and a marker in a few colors and widths, an eraser, a lasso, and undo and redo. A scribble over strokes erases them, a line held still at its end straightens, the lasso moves, recolors, or removes the strokes it surrounds, and a tap of two fingers undoes, of three redoes.
+A pen writes and draws on any page, while fingers keep scrolling it, and a desktop user can toggle the pen toolbar to sketch with mouse or trackpad as well. Once a pen comes near or Draw mode is turned on, the page offers its collapsible stylus studio pill: Pen, Fineliner, Marker, Shapes (line, arrow, rectangle, circle), Eraser, Lasso, instant presets, paper templates (blank, dot grid, ruled, square grid), and undo and redo. A scribble over strokes erases them, a line held still at its end straightens, the lasso moves, recolors, or removes the strokes it surrounds, and a tap of two fingers undoes, of three redoes.
 
 ### Dosi
 Dosi is your meta-agent for managing other agents. It sees all your sessions, agents, and

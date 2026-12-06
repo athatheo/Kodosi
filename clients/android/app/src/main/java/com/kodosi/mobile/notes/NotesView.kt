@@ -231,7 +231,12 @@ private fun buildTargetsJson(sessions: List<RuntimeSession>, dosiBusy: Boolean, 
             )
         }
         for (session in sessions) {
-            if (session.hidden || session.dosi || session.status != RuntimeSession.Status.RUNNING) continue
+            if (
+                !session.canControl || !session.isOwner || session.hidden || session.dosi ||
+                !session.agent.isAgent || session.face == null || session.shownFace != SessionFace.CHAT
+            ) {
+                continue
+            }
             val parts = listOfNotNull(
                 session.program?.takeIf { it.isNotBlank() },
                 session.hostName?.takeIf { it.isNotBlank() }
@@ -243,9 +248,10 @@ private fun buildTargetsJson(sessions: List<RuntimeSession>, dosiBusy: Boolean, 
                 session.waitState == ProgramStatus.State.DONE -> "done"
                 else -> "idle"
             }
+            val token = "chat:${session.id}:${session.incarnationId}:${session.agent.name.lowercase()}"
             add(
                 fields(
-                    "id" to session.id,
+                    "id" to token,
                     "name" to session.name,
                     "subtitle" to subtitle,
                     "kind" to "session",
@@ -281,23 +287,25 @@ private suspend fun sendToTarget(
         lower()
         return true
     }
-    val session = model.sessions.session(targetId) ?: return false
-    if (session.shownFace == SessionFace.CHAT && session.face != null) {
-        val chat = model.canvas.chat(session.id)
-        if (immediate) return chat.sendStandalone(clean)
-        chat.write(clean)
-        lower()
-        return true
+    val parts = targetId.split(":", limit = 4)
+    if (parts.size != 4 || parts[0] != "chat") return false
+    val sessionId = parts[1]
+    val expectedIncarnation = parts[2]
+    val expectedAgent = parts[3]
+    val session = model.sessions.session(sessionId) ?: return false
+    if (
+        !session.canControl || !session.isOwner ||
+        session.incarnationId != expectedIncarnation ||
+        !session.agent.isAgent || session.agent.name.lowercase() != expectedAgent ||
+        session.shownFace != SessionFace.CHAT || session.face == null
+    ) {
+        return false
     }
-    val safeText = clean.replace("\u001B", "")
-    val bracketed = "\u001B[200~$safeText\u001B[201~"
-    var ok = false
-    model.runAction {
-        model.sessions.act("session.input", session, fields("text" to bracketed, "enter" to immediate))
-        ok = true
-        if (!immediate) lower()
-    }
-    return ok
+    val chat = model.canvas.chat(session.id)
+    if (immediate) return chat.sendStandalone(clean, expectedAgent to expectedIncarnation)
+    chat.write(clean)
+    lower()
+    return true
 }
 
 private fun readBounded(stream: java.io.InputStream, maxBytes: Int): ByteArray? {

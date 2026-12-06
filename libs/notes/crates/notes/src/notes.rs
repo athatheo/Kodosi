@@ -151,34 +151,63 @@ impl Notes {
                 }
                 self.views.insert(view.clone());
                 self.carry(&today, &mut out)?;
-                let mut leaves = self.week(&today);
-                let mut budget: usize = leaves.iter().map(|s| s.body.text.len() + 256).sum();
-                for page in self.pages() {
-                    let state = self.state(&format!("page:{}", page.id));
-                    let cost = state.body.text.len()
-                        + state
-                            .body
-                            .ink
-                            .values()
-                            .map(|i| i.strokes.len() * 64)
-                            .sum::<usize>()
-                        + 256;
-                    if !leaves.is_empty() && budget + cost > MOST_BOOK_LEAF_BYTES {
-                        break;
-                    }
-                    budget += cost;
-                    leaves.push(state);
-                }
+                let pages = self.pages();
+                let categories = self.categories();
+                let mut days = self.days();
                 let (reach, unsent) = (self.reach, self.unsent());
                 self.told = Some((reach, unsent));
+                // Measure real serialized JSON size so the opening Book frame stays strictly within MOST_BOOK_LEAF_BYTES.
+                let base_size = |days: &[DayEntry]| -> usize {
+                    serde_json::to_vec(&ToView::Book {
+                        to: view.clone(),
+                        rev: self.rev(PAGES),
+                        pages: pages.clone(),
+                        categories: categories.clone(),
+                        days: days.to_vec(),
+                        leaves: Vec::new(),
+                        full: self.full,
+                        reach,
+                        unsent,
+                    })
+                    .map_or(usize::MAX, |bytes| bytes.len())
+                };
+                let max_index = MOST_BOOK_LEAF_BYTES / 2;
+                while !days.is_empty() && base_size(&days) > max_index {
+                    days.pop();
+                }
+                let mut used = base_size(&days);
+                let mut leaves = Vec::new();
+                for state in self.week(&today) {
+                    let cost = serde_json::to_vec(&state).map_or(usize::MAX, |bytes| bytes.len()) + 1;
+                    if used.saturating_add(cost) > MOST_BOOK_LEAF_BYTES {
+                        break;
+                    }
+                    used += cost;
+                    leaves.push(state);
+                }
+                let mut ordered_pages = pages.clone();
+                ordered_pages.sort_by(|a, b| {
+                    b.pinned
+                        .cmp(&a.pinned)
+                        .then_with(|| b.updated_at.cmp(&a.updated_at))
+                });
+                for page in ordered_pages {
+                    let state = self.state(&format!("page:{}", page.id));
+                    let cost = serde_json::to_vec(&state).map_or(usize::MAX, |bytes| bytes.len()) + 1;
+                    if used.saturating_add(cost) > MOST_BOOK_LEAF_BYTES {
+                        continue;
+                    }
+                    used += cost;
+                    leaves.push(state);
+                }
                 out.insert(
                     0,
                     ToView::Book {
                         to: view,
                         rev: self.rev(PAGES),
-                        pages: self.pages(),
-                        categories: self.categories(),
-                        days: self.days(),
+                        pages,
+                        categories,
+                        days,
                         leaves,
                         full: self.full,
                         reach,
@@ -241,6 +270,7 @@ impl Notes {
                 data,
             } => self.put_file(view, &id, name, mime, size, data, &mut out)?,
             ToNotes::GetFile { view, id } => self.get_file(view, &id, &mut out),
+            ToNotes::DropFile { id } => self.reclaim_files(&[id])?,
             ToNotes::Search { view, query } => self.search(view, &query, &mut out),
             ToNotes::Close { view } => {
                 self.views.remove(&view);
@@ -687,6 +717,11 @@ impl Notes {
             let Some(mut next) = self.units.get(&unit_name).cloned() else {
                 continue;
             };
+            if next.version == 0 && next.unanswered.is_empty() {
+                drop(self.store.forget(&unit_name));
+                self.units.remove(&unit_name);
+                continue;
+            }
             if next.local.is_blank() {
                 continue;
             }
@@ -1032,11 +1067,17 @@ impl Notes {
         let leaf = format!("day:{today}");
         let mut body = self.body(&leaf);
         let mut lines: Vec<String> = body.lines().into_iter().map(str::to_owned).collect();
-        let mut kept: BTreeSet<String> = lines
-            .iter()
-            .filter_map(|line| task(line))
-            .map(|(_, words)| words.to_owned())
-            .collect();
+        let mut kept = BTreeSet::new();
+        let mut in_fence = false;
+        for line in &lines {
+            if line.trim_start().starts_with("```") {
+                in_fence = !in_fence;
+                continue;
+            }
+            if !in_fence && let Some((_, words)) = task(line) {
+                kept.insert(words.to_owned());
+            }
+        }
         carried.retain(|open| task(open).is_some_and(|(_, words)| kept.insert(words.to_owned())));
         if !carried.is_empty() {
             if lines.is_empty() {
@@ -1124,6 +1165,11 @@ impl Notes {
                 }
                 if changed {
                     out.push(ToView::Days { days: self.days() });
+                }
+            }
+            (Unit::File { .. }, Unit::File { .. }) if before != after => {
+                if let Some(id) = unit.strip_prefix("file:") {
+                    out.push(ToView::FileChanged { id: id.to_owned() });
                 }
             }
             _ => {}
@@ -1818,5 +1864,68 @@ mod tests {
             &found[0],
             ToView::SearchResult { leaves, .. } if leaves == &["day:2026-10-12"]
         ));
+    }
+
+    #[test]
+    fn rollover_ignores_tasks_inside_todays_code_fence() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-27");
+        edit(&mut notes, "v", "day:2026-11-27", 1, "[ ] Rotate keys");
+        edit(
+            &mut notes,
+            "v",
+            "day:2026-11-28",
+            1,
+            "Notes\n```md\n[ ] Rotate keys\n```",
+        );
+        open(&mut notes, "v", "2026-11-28");
+        assert_eq!(text(&notes, "day:2026-11-27"), "");
+        assert_eq!(
+            text(&notes, "day:2026-11-28"),
+            "Notes\n[ ] Rotate keys\n```md\n[ ] Rotate keys\n```"
+        );
+    }
+
+    #[test]
+    fn file_sync_notifies_views_and_drop_file_cleans_unreferenced_blob() {
+        let (one, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (mut mac, mut phone) = (
+            Notes::open(one.path()).unwrap(),
+            Notes::open(other.path()).unwrap(),
+        );
+        open(&mut mac, "m", "2026-11-28");
+        open(&mut phone, "p", "2026-11-28");
+        let put = ToNotes::PutFile {
+            view: "m".to_owned(),
+            id: "f1".to_owned(),
+            name: "doc.txt".to_owned(),
+            mime: "text/plain".to_owned(),
+            size: 5,
+            data: "aGVsbG8=".to_owned(),
+        };
+        mac.frame(&serde_json::to_string(&put).unwrap()).unwrap();
+        let pushed = mac.push().unwrap().unwrap();
+        let arrived = said(&phone.fetched(&pushed.unit, 1, &pushed.bytes).unwrap());
+        assert!(arrived
+            .iter()
+            .any(|msg| matches!(msg, ToView::FileChanged { id } if id == "f1")));
+
+        // Unreferenced unsynced local file is deleted completely by DropFile.
+        let orphan = ToNotes::PutFile {
+            view: "p".to_owned(),
+            id: "orphan1".to_owned(),
+            name: "tmp.txt".to_owned(),
+            mime: "text/plain".to_owned(),
+            size: 5,
+            data: "aGVsbG8=".to_owned(),
+        };
+        phone
+            .frame(&serde_json::to_string(&orphan).unwrap())
+            .unwrap();
+        phone
+            .frame(&serde_json::to_string(&ToNotes::DropFile { id: "orphan1".to_owned() }).unwrap())
+            .unwrap();
+        assert!(phone.push().unwrap().is_none());
     }
 }

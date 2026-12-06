@@ -15,6 +15,7 @@ export interface ContextMenuRequest {
   readonly heading: string;
   readonly payload: SharePayload;
   readonly targets: readonly ShareTarget[];
+  readonly canSend?: boolean | undefined;
   readonly onSend: (target: ShareTarget, payload: SharePayload) => void;
   readonly actions: readonly ContextAction[];
 }
@@ -56,54 +57,56 @@ export class ContextMenu {
   show(req: ContextMenuRequest): void {
     const parts: HTMLElement[] = [];
 
-    const agentSec = make("div", "pop-section");
-    agentSec.append(make("div", "pop-heading", req.heading));
+    if (req.canSend !== false || req.targets.length > 0) {
+      const agentSec = make("div", "pop-section");
+      agentSec.append(make("div", "pop-heading", req.heading));
 
-    if (req.targets.length === 0) {
-      agentSec.append(make("p", "pop-empty", say("No open sessions right now.")));
-    } else {
-      const list = make("div", "target-list");
-      for (const target of req.targets) {
-        const row = make("div", "target-row");
+      if (req.targets.length === 0) {
+        agentSec.append(make("p", "pop-empty", say("No open sessions right now.")));
+      } else {
+        const list = make("div", "target-list");
+        for (const target of req.targets) {
+          const row = make("div", "target-row");
 
-        const main = button("target-main");
-        main.setAttribute("role", "menuitem");
-        const badge = make("span", `target-badge ${target.kind === "dosi" ? "dosi" : "session"}`);
-        badge.append(icon(target.kind === "dosi" ? "spark" : "terminal"));
+          const main = button("target-main");
+          main.setAttribute("role", "menuitem");
+          const badge = make("span", `target-badge ${target.kind === "dosi" ? "dosi" : "session"}`);
+          badge.append(icon(target.kind === "dosi" ? "spark" : "terminal"));
 
-        const info = make("span", "target-info");
-        info.append(make("span", "target-name", target.name));
-        if (target.subtitle) info.append(make("span", "target-sub", target.subtitle));
+          const info = make("span", "target-info");
+          info.append(make("span", "target-name", target.name));
+          if (target.subtitle) info.append(make("span", "target-sub", target.subtitle));
 
-        main.append(badge, info);
-        if (target.state && target.state !== "idle") {
-          main.append(make("span", `target-dot ${target.state}`));
+          main.append(badge, info);
+          if (target.state && target.state !== "idle") {
+            main.append(make("span", `target-dot ${target.state}`));
+          }
+          main.addEventListener("mousedown", (e) => e.preventDefault());
+          main.addEventListener("click", () => {
+            this.hide();
+            req.onSend(target, { ...req.payload, immediate: false });
+          });
+
+          const sendNow = button("target-now");
+          sendNow.append(icon("send"));
+          label(sendNow, say("Send now to {name}", { name: target.name }));
+          sendNow.addEventListener("mousedown", (e) => e.preventDefault());
+          sendNow.addEventListener("click", (e) => {
+            e.stopPropagation();
+            this.hide();
+            req.onSend(target, { ...req.payload, immediate: true });
+          });
+
+          row.append(main, sendNow);
+          list.append(row);
         }
-        main.addEventListener("mousedown", (e) => e.preventDefault());
-        main.addEventListener("click", () => {
-          this.hide();
-          req.onSend(target, { ...req.payload, immediate: false });
-        });
-
-        const sendNow = button("target-now");
-        sendNow.append(icon("send"));
-        label(sendNow, say("Send now to {name}", { name: target.name }));
-        sendNow.addEventListener("mousedown", (e) => e.preventDefault());
-        sendNow.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this.hide();
-          req.onSend(target, { ...req.payload, immediate: true });
-        });
-
-        row.append(main, sendNow);
-        list.append(row);
+        agentSec.append(list);
       }
-      agentSec.append(list);
+      parts.push(agentSec);
+      if (req.actions.length > 0) parts.push(make("hr", "rule"));
     }
-    parts.push(agentSec);
 
     if (req.actions.length > 0) {
-      parts.push(make("hr", "rule"));
       const actSec = make("div", "pop-section");
       for (const act of req.actions) {
         const btn = button(`share-action ${act.danger ? "danger" : ""}`.trim());

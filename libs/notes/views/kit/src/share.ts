@@ -19,6 +19,8 @@ export interface SharePayload {
 interface Hooks {
   getPayload(scope: "note" | "selection"): SharePayload;
   hasSelection(): boolean;
+  canSend: boolean;
+  canExport: boolean;
   sendToTarget(target: ShareTarget, payload: SharePayload): void;
   copyMarkdown(payload: SharePayload): void;
   copyPlain(payload: SharePayload): void;
@@ -78,52 +80,53 @@ export class SharePopover {
       parts.push(seg);
     }
 
-    const agentSec = make("div", "pop-section");
-    agentSec.append(make("div", "pop-heading", say("Send to agent")));
+    if (this.hooks.canSend || this.targets.length > 0) {
+      const agentSec = make("div", "pop-section");
+      agentSec.append(make("div", "pop-heading", say("Send to agent")));
 
-    if (this.targets.length === 0) {
-      agentSec.append(make("p", "pop-empty", say("No open sessions right now.")));
-    } else {
-      const list = make("div", "target-list");
-      for (const target of this.targets) {
-        const row = make("div", "target-row");
+      if (this.targets.length === 0) {
+        agentSec.append(make("p", "pop-empty", say("No open sessions right now.")));
+      } else {
+        const list = make("div", "target-list");
+        for (const target of this.targets) {
+          const row = make("div", "target-row");
 
-        const main = button("target-main");
-        const badge = make("span", `target-badge ${target.kind === "dosi" ? "dosi" : "session"}`);
-        badge.append(icon(target.kind === "dosi" ? "spark" : "terminal"));
+          const main = button("target-main");
+          const badge = make("span", `target-badge ${target.kind === "dosi" ? "dosi" : "session"}`);
+          badge.append(icon(target.kind === "dosi" ? "spark" : "terminal"));
 
-        const info = make("span", "target-info");
-        info.append(make("span", "target-name", target.name));
-        if (target.subtitle) info.append(make("span", "target-sub", target.subtitle));
+          const info = make("span", "target-info");
+          info.append(make("span", "target-name", target.name));
+          if (target.subtitle) info.append(make("span", "target-sub", target.subtitle));
 
-        main.append(badge, info);
-        if (target.state && target.state !== "idle") {
-          main.append(make("span", `target-dot ${target.state}`));
+          main.append(badge, info);
+          if (target.state && target.state !== "idle") {
+            main.append(make("span", `target-dot ${target.state}`));
+          }
+          main.addEventListener("click", () => {
+            const payload = this.hooks.getPayload(this.scope);
+            this.root.hidePopover();
+            this.hooks.sendToTarget(target, { ...payload, immediate: false });
+          });
+
+          const sendNow = button("target-now");
+          sendNow.append(icon("send"));
+          label(sendNow, say("Send now to {name}", { name: target.name }));
+          sendNow.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const payload = this.hooks.getPayload(this.scope);
+            this.root.hidePopover();
+            this.hooks.sendToTarget(target, { ...payload, immediate: true });
+          });
+
+          row.append(main, sendNow);
+          list.append(row);
         }
-        main.addEventListener("click", () => {
-          const payload = this.hooks.getPayload(this.scope);
-          this.root.hidePopover();
-          this.hooks.sendToTarget(target, { ...payload, immediate: false });
-        });
-
-        const sendNow = button("target-now");
-        sendNow.append(icon("send"));
-        label(sendNow, say("Send now to {name}", { name: target.name }));
-        sendNow.addEventListener("click", (e) => {
-          e.stopPropagation();
-          const payload = this.hooks.getPayload(this.scope);
-          this.root.hidePopover();
-          this.hooks.sendToTarget(target, { ...payload, immediate: true });
-        });
-
-        row.append(main, sendNow);
-        list.append(row);
+        agentSec.append(list);
       }
-      agentSec.append(list);
+      parts.push(agentSec);
+      parts.push(make("hr", "rule"));
     }
-    parts.push(agentSec);
-
-    parts.push(make("hr", "rule"));
 
     const actionSec = make("div", "pop-section");
     const actionRow = (glyph: Parameters<typeof icon>[0], text: string, run: () => void) => {
@@ -143,10 +146,14 @@ export class SharePopover {
       actionRow("file", say("Copy plain text"), () =>
         this.hooks.copyPlain(this.hooks.getPayload(this.scope)),
       ),
-      actionRow("download", say("Export Markdown (.md)"), () =>
-        this.hooks.exportMarkdown(this.hooks.getPayload(this.scope)),
-      ),
     );
+    if (this.hooks.canExport) {
+      actionSec.append(
+        actionRow("download", say("Export Markdown (.md)"), () =>
+          this.hooks.exportMarkdown(this.hooks.getPayload(this.scope)),
+        ),
+      );
+    }
 
     if (this.hooks.systemShare) {
       const sys = this.hooks.systemShare;

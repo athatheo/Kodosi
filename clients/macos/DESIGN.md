@@ -122,7 +122,7 @@ middle, and the pin, which reads On top in copper while it keeps the window abov
 Inside, a collapsible sidebar on `surface` separates Notes and Calendar via top tabs, pairing a
 wide New note key and category picker with on-demand search and footer filters beside a
 high-contrast writing canvas whose formatting bar stays hidden until toggled and whose header
-recedes while you type. A narrow window collapses the sidebar into a slide-over drawer so the
+recedes while you type. A narrow window switches to a full-width list and editor stack so the
 editor keeps full width.
 
 ## Shapes

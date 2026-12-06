@@ -45,6 +45,7 @@ export interface SidebarFilter {
 }
 
 interface Hooks {
+  canImport: boolean;
   modeChanged(mode: RailMode): void;
   picked(leaf: string): void;
   created(category: string): void;
@@ -181,7 +182,6 @@ export class Sidebar {
   private readonly searchRow = make("div", "rail-search-row");
   private readonly searchInput = document.createElement("input");
   private readonly clearSearchBtn = iconButton("search-clear", "close", say("Clear search"));
-  private readonly filterBtn = iconButton("rail-btn filter-btn", "filter", say("Filter notes"));
   private readonly activeChips = make("div", "active-chips");
   private readonly list = make("div", "note-list");
   private readonly countEl = make("span", "rail-count");
@@ -268,10 +268,9 @@ export class Sidebar {
     this.filterPopover.popover = "auto";
     this.filterPopover.setAttribute("role", "dialog");
     this.filterPopover.setAttribute("aria-label", say("Filter notes"));
-    this.filterBtn.setAttribute("popovertarget", this.filterPopover.id);
     this.footFilterBtn.setAttribute("popovertarget", this.filterPopover.id);
 
-    this.searchRow.append(searchWrap, this.filterBtn);
+    this.searchRow.append(searchWrap);
     this.searchRow.hidden = true;
 
     this.list.setAttribute("role", "listbox");
@@ -288,7 +287,8 @@ export class Sidebar {
     this.mobileNewBtn.addEventListener("click", () => this.hooks.created(this.activeCategory));
 
     const footRight = make("div", "rail-foot-right");
-    footRight.append(this.importBtn, this.mobileNewBtn);
+    if (hooks.canImport) footRight.append(this.importBtn);
+    footRight.append(this.mobileNewBtn);
     notesFoot.append(footLeft, footRight);
 
     this.notesPane.append(this.actionRow, this.searchRow, this.activeChips, this.list, notesFoot);
@@ -304,13 +304,13 @@ export class Sidebar {
 
     // Drag-and-drop .md files onto sidebar to import as new notes
     this.root.addEventListener("dragenter", (event) => {
-      if (!event.dataTransfer?.types.includes("Files")) return;
+      if (!hooks.canImport || !event.dataTransfer?.types.includes("Files")) return;
       event.preventDefault();
       this.dragDepth += 1;
       this.root.classList.add("drop-target");
     });
     this.root.addEventListener("dragover", (event) => {
-      if (!event.dataTransfer?.types.includes("Files")) return;
+      if (!hooks.canImport || !event.dataTransfer?.types.includes("Files")) return;
       event.preventDefault();
     });
     this.root.addEventListener("dragleave", () => {
@@ -320,6 +320,7 @@ export class Sidebar {
     this.root.addEventListener("drop", (event) => {
       this.dragDepth = 0;
       this.root.classList.remove("drop-target");
+      if (!hooks.canImport) return;
       const files = event.dataTransfer?.files ? [...event.dataTransfer.files] : [];
       const mdFiles = files.filter(
         (f) => /\.(md|markdown|txt)$/i.test(f.name) || f.type.startsWith("text/"),
@@ -441,6 +442,7 @@ export class Sidebar {
   draw(data: SidebarData): void {
     this.lastData = data;
     const isCal = data.mode === "calendar";
+    this.modeTrack.dataset.mode = data.mode;
     this.notesTabBtn.setAttribute("aria-selected", String(!isCal));
     this.calTabBtn.setAttribute("aria-selected", String(isCal));
     this.notesPane.hidden = isCal;
@@ -504,7 +506,6 @@ export class Sidebar {
     this.sortNoteItems(filtered);
     this.visibleLeaves = filtered.map((item) => item.leaf);
 
-    this.filterBtn.classList.toggle("active", this.hasActiveFilter());
     this.footFilterBtn.classList.toggle("active", this.hasActiveFilter());
     this.drawActiveChips();
     this.drawNoteList(filtered, data);

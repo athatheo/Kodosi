@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 
 data class ChatView(
@@ -170,35 +171,36 @@ class SessionChat internal constructor(
         }
     }
 
-    /** Sends a standalone message without touching composer drafts, attachments, or pending questions. */
-    suspend fun sendStandalone(text: String): Boolean {
+    /** Sends a standalone prompt without touching composer drafts, attachments, or pending questions. */
+    suspend fun sendStandalone(text: String, promptFor: Pair<String, String>): Boolean {
         val words = text.trim()
         if (words.isEmpty()) return false
-        var temporaryWatch = false
-        if (link == null) {
-            temporaryWatch = true
-            watchers += 1
-            connect()
-        }
+        watchers += 1
         return try {
+            if (link == null) {
+                connect()
+            }
+            withTimeoutOrNull(5_000L) {
+                view.first { (it.linked && it.facts.agent != null) || it.failure != null || link == null }
+            }
             val current = view.value
             val pipe = link?.pipe
-            if (!current.canWrite || current.question != null || pipe == null) {
+            if (!current.canWrite || current.question != null || pipe == null ||
+                current.facts.agent != promptFor.first
+            ) {
                 false
             } else {
-                store.sendMessage(pipe, UuidV7.generate(), words, emptyList(), emptyList())
+                store.sendMessage(pipe, UuidV7.generate(), words, emptyList(), emptyList(), promptFor)
                 true
             }
         } catch (_: RuntimeFailure) {
             false
         } finally {
-            if (temporaryWatch) {
-                watchers = (watchers - 1).coerceAtLeast(0)
-                if (watchers == 0) {
-                    link?.close()
-                    link = null
-                    view.update { it.copy(linked = false) }
-                }
+            watchers = (watchers - 1).coerceAtLeast(0)
+            if (watchers == 0) {
+                link?.close()
+                link = null
+                view.update { it.copy(linked = false) }
             }
         }
     }

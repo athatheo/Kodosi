@@ -23,6 +23,9 @@ export interface Options {
   importMarkdown?(): Promise<readonly ImportedMarkdown[] | undefined>;
   saveFile?(file: { name: string; mime: string; data: string }): void;
   openUrl?(url: string): void;
+  canAttach?: boolean;
+  canImport?: boolean;
+  canExport?: boolean;
 }
 
 export interface Hosted {
@@ -70,6 +73,9 @@ export function hosted(options: Options, post: (frame: string) => void): Hosted 
     importMarkdown: options.importMarkdown,
     saveFile: options.saveFile,
     openUrl: options.openUrl,
+    canAttach: options.canAttach ?? true,
+    canImport: options.canImport ?? true,
+    canExport: options.canExport ?? true,
   };
   const sheet = new Sheet(host, (message) => post(JSON.stringify(message)));
   if (options.targets) sheet.setTargets(options.targets);

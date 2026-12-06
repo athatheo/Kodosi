@@ -96,6 +96,9 @@ pub enum ToNotes {
         view: String,
         id: String,
     },
+    DropFile {
+        id: String,
+    },
     Search {
         view: String,
         query: String,
@@ -170,6 +173,9 @@ pub enum ToView {
         to: String,
         id: String,
         ok: bool,
+    },
+    FileChanged {
+        id: String,
     },
     SearchResult {
         to: String,

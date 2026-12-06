@@ -24,11 +24,7 @@ export function mondayOf(day: string): string {
   return later(day, -((dateOf(day).getDay() + 6) % 7));
 }
 
-export function dayToMillis(day: string): number {
-  return dateOf(day).getTime();
-}
-
-export function daysAgo(timestamp: number, todayDay: string): number {
+function daysAgo(timestamp: number, todayDay: string): number {
   if (timestamp <= 0) return 99999;
   const itemDay = dayOf(new Date(timestamp));
   const diff = dateOf(todayDay).getTime() - dateOf(itemDay).getTime();
