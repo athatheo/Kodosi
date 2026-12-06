@@ -119,6 +119,15 @@ export class Toolbox {
     this.root.hidden = false;
   }
 
+  hide(): void {
+    if (this.choices.matches(":popover-open")) this.choices.hidePopover();
+    this.root.hidden = true;
+  }
+
+  get shown(): boolean {
+    return !this.root.hidden;
+  }
+
   history(undo: boolean, redo: boolean): void {
     this.undoKey.disabled = !undo;
     this.redoKey.disabled = !redo;

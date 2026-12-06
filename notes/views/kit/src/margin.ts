@@ -26,7 +26,7 @@ export class Margin {
   private texts: string[] = [];
   private copy = false;
   private stale = false;
-  private frame = 0;
+  private queued = false;
 
   private readonly editor: Editor;
   private readonly hooks: Hooks;
@@ -63,10 +63,12 @@ export class Margin {
     this.soon();
   }
 
-  /** The controls move with the lines in the next frame, which lays the page out once however often they change. */
+  /** Coalesces layout updates within one microtask so checkboxes appear immediately with zero flicker. */
   private soon(): void {
-    this.frame ||= requestAnimationFrame(() => {
-      this.frame = 0;
+    if (this.queued) return;
+    this.queued = true;
+    queueMicrotask(() => {
+      this.queued = false;
       this.lay();
     });
   }
@@ -76,9 +78,10 @@ export class Margin {
     const wanted = this.stale ? this.mark() : undefined;
     this.stale = false;
     const tops = wanted?.map((want) => this.top(want.line)) ?? [];
+    const indents = wanted?.map((want) => this.indent(want.line)) ?? [];
     const line = this.hooks.offered();
     const top = line === undefined ? "" : this.top(line);
-    if (wanted) this.put(wanted, tops);
+    if (wanted) this.put(wanted, tops, indents);
     this.offered.hidden = line === undefined;
     if (line === undefined) return;
     this.offered.dataset.line = String(line);
@@ -107,7 +110,11 @@ export class Margin {
     return wanted;
   }
 
-  private put(wanted: readonly Wanted[], tops: readonly string[]): void {
+  private put(
+    wanted: readonly Wanted[],
+    tops: readonly string[],
+    indents: readonly number[],
+  ): void {
     const sort: Sort = this.copy ? "copy" : "box";
     const resorted = sort !== this.sort;
     if (resorted) this.keys = [];
@@ -120,6 +127,8 @@ export class Margin {
       if (!key) return;
       key.dataset.line = String(want.line);
       key.style.top = tops[at] ?? "0";
+      const indent = indents[at] ?? 0;
+      key.style.transform = indent > 0 ? `translateX(${indent * 1.25}rem)` : "";
       if (sort === "copy") {
         label(key, want.name ? say("Copy {name}", { name: want.name }) : say("Copy"));
       } else {
@@ -134,6 +143,10 @@ export class Margin {
 
   private top(line: number): string {
     return `${this.editor.lineAt(line)?.offsetTop ?? 0}px`;
+  }
+
+  private indent(line: number): number {
+    return this.editor.lines[line]?.indent ?? 0;
   }
 
   private key(sort: Sort): HTMLButtonElement {

@@ -38,7 +38,7 @@ struct KodosiDesktopApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
-        .defaultSize(width: 780, height: 720)
+        .defaultSize(width: 880, height: 680)
         .defaultLaunchBehavior(.suppressed)
         // The menu's own Notes item opens this window, and only while a notebook is open.
         .commandsRemoved()

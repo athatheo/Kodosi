@@ -5,7 +5,55 @@
 #endif
 import KodosiBridge
 import SwiftUI
+import UniformTypeIdentifiers
 import WebKit
+
+public struct NotesTarget: Equatable, Encodable, Sendable {
+    public let id: String
+    public let name: String
+    public let subtitle: String?
+    public let kind: String
+    public let state: String
+
+    public init(id: String, name: String, subtitle: String? = nil, kind: String = "session", state: String = "idle") {
+        self.id = id
+        self.name = name
+        self.subtitle = subtitle
+        self.kind = kind
+        self.state = state
+    }
+}
+
+public struct NotesSharePayload: Equatable, Decodable, Sendable {
+    public let title: String
+    public let text: String
+    public let plainText: String
+    public let immediate: Bool?
+}
+
+public struct NotesFilePayload: Equatable, Decodable, Sendable {
+    public let name: String
+    public let mime: String
+    public let data: String
+}
+
+private struct NotesSendEnvelope: Decodable {
+    let targetId: String
+    let payload: NotesSharePayload
+}
+
+private struct NotesPickedFile: Encodable {
+    let name: String
+    let mime: String
+    let size: Int
+    let data: String?
+    let localPath: String?
+}
+
+private struct NotesImportedDoc: Encodable {
+    let name: String
+    let text: String
+}
 
 @MainActor
 @Observable
@@ -19,22 +67,47 @@ final class NotesPage {
         case reopen
         case restyle([String: String])
         case rescale(Double)
+        case targets([NotesTarget])
+        case pickedFiles([NotesPickedFile])
+        case importedDocs([NotesImportedDoc])
     }
 
     // A page in a window of its own stays until the person closes the window.
     #if os(macOS)
         private static let lowers = false
+        private static let hasHostPick = true
+        private static let hasHostImport = true
+        private static let hasHostSave = true
     #else
         private static let lowers = true
+        private static let hasHostPick = false
+        private static let hasHostImport = false
+        private static let hasHostSave = false
     #endif
 
     private static let boot = """
     window.notesHost = window.notesView.hosted(
       {
         theme, language, scale,
+        targets: JSON.parse(targetsJson),
         ready: () => webkit.messageHandlers.ready.postMessage(true),
         close: lowers ? () => webkit.messageHandlers.close.postMessage(true) : undefined,
         copy: (text) => webkit.messageHandlers.copy.postMessage(text),
+        send: (targetId, payload) => {
+          webkit.messageHandlers.send.postMessage(JSON.stringify({ targetId, payload }));
+          return true;
+        },
+        share: (payload) => webkit.messageHandlers.share.postMessage(JSON.stringify(payload)),
+        pickFile: hasHostPick ? () => new Promise((resolve) => {
+          window._notesPickResolve = resolve;
+          webkit.messageHandlers.pickFile.postMessage(true);
+        }) : undefined,
+        importMarkdown: hasHostImport ? () => new Promise((resolve) => {
+          window._notesImportResolve = resolve;
+          webkit.messageHandlers.importMarkdown.postMessage(true);
+        }) : undefined,
+        saveFile: hasHostSave ? (file) => webkit.messageHandlers.saveFile.postMessage(JSON.stringify(file)) : undefined,
+        openUrl: (url) => webkit.messageHandlers.openUrl.postMessage(url),
       },
       (frame) => webkit.messageHandlers.notes.postMessage(frame),
     );
@@ -46,14 +119,25 @@ final class NotesPage {
     @ObservationIgnored private let pause = ReloadPause()
     @ObservationIgnored private var look: [String: String]
     @ObservationIgnored private var scale: Double
+    @ObservationIgnored private var currentTargets: [NotesTarget]
     @ObservationIgnored private var calls: AsyncStream<Call>.Continuation?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var booted = false
     private(set) var ready = false
 
-    init(look: [String: String], scale: Double, post: @escaping (String) -> Void, close: @escaping () -> Void) {
+    init(
+        look: [String: String],
+        scale: Double,
+        targets: [NotesTarget],
+        post: @escaping (String) -> Void,
+        close: @escaping () -> Void,
+        onSend: ((String, NotesSharePayload) -> Void)?,
+        onShare: ((NotesSharePayload) -> Void)?,
+        onOpenUrl: ((URL) -> Void)?,
+    ) {
         self.look = look
         self.scale = scale
+        currentTargets = targets
         var configuration = WebPage.Configuration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.urlSchemeHandlers[URLScheme(Self.scheme)!] = ViewBundleHandler(folder: "NotesViews")
@@ -68,6 +152,18 @@ final class NotesPage {
         messages.frame = post
         messages.close = close
         messages.ready = { [weak self] in self?.ready = true }
+        messages.onSend = onSend
+        messages.onShare = onShare
+        messages.onOpenUrl = onOpenUrl
+        messages.onPickFile = { [weak self] in
+            self?.presentFilePicker()
+        }
+        messages.onImportMarkdown = { [weak self] in
+            self?.presentMarkdownImporter()
+        }
+        messages.onSaveFile = { [weak self] file in
+            self?.presentFileSaver(file)
+        }
         tasks = [
             Task { [weak self] in
                 for await call in stream {
@@ -80,6 +176,16 @@ final class NotesPage {
 
     isolated deinit {
         scripts.removeAllScriptMessageHandlers()
+    }
+
+    func updateHandlers(
+        onSend: ((String, NotesSharePayload) -> Void)?,
+        onShare: ((NotesSharePayload) -> Void)?,
+        onOpenUrl: ((URL) -> Void)?,
+    ) {
+        messages.onSend = onSend
+        messages.onShare = onShare
+        messages.onOpenUrl = onOpenUrl
     }
 
     func deliver(_ frame: String) {
@@ -116,6 +222,12 @@ final class NotesPage {
         ask(.rescale(scale))
     }
 
+    func setTargets(_ targets: [NotesTarget]) {
+        guard targets != currentTargets else { return }
+        currentTargets = targets
+        ask(.targets(targets))
+    }
+
     func close() {
         tasks.forEach { $0.cancel() }
         tasks = []
@@ -127,6 +239,11 @@ final class NotesPage {
         if booted {
             calls?.yield(call)
         }
+    }
+
+    private func encodeJSON(_ value: some Encodable) -> String {
+        guard let data = try? JSONEncoder().encode(value) else { return "[]" }
+        return String(decoding: data, as: UTF8.self)
     }
 
     private func make(_ call: Call) async {
@@ -143,7 +260,113 @@ final class NotesPage {
             _ = try? await page.callJavaScript("notesHost.restyle(look)", arguments: ["look": look], contentWorld: .page)
         case let .rescale(scale):
             _ = try? await page.callJavaScript("notesHost.rescale(scale)", arguments: ["scale": scale], contentWorld: .page)
+        case let .targets(targets):
+            let json = encodeJSON(targets)
+            _ = try? await page.callJavaScript(
+                "notesHost.setTargets(JSON.parse(targetsJson))",
+                arguments: ["targetsJson": json],
+                contentWorld: .page,
+            )
+        case let .pickedFiles(files):
+            let json = encodeJSON(files)
+            _ = try? await page.callJavaScript(
+                "if (window._notesPickResolve) { const r = window._notesPickResolve; window._notesPickResolve = undefined; r(JSON.parse(filesJson)); }",
+                arguments: ["filesJson": json],
+                contentWorld: .page,
+            )
+        case let .importedDocs(docs):
+            let json = encodeJSON(docs)
+            _ = try? await page.callJavaScript(
+                "if (window._notesImportResolve) { const r = window._notesImportResolve; window._notesImportResolve = undefined; r(JSON.parse(docsJson)); }",
+                arguments: ["docsJson": json],
+                contentWorld: .page,
+            )
         }
+    }
+
+    private func presentMarkdownImporter() {
+        #if os(macOS)
+            let panel = NSOpenPanel()
+            panel.allowsMultipleSelection = true
+            panel.canChooseDirectories = false
+            panel.canChooseFiles = true
+            var types: [UTType] = [.plainText]
+            if let md = UTType(filenameExtension: "md") {
+                types.insert(md, at: 0)
+            }
+            if let markdown = UTType(filenameExtension: "markdown") {
+                types.append(markdown)
+            }
+            panel.allowedContentTypes = types
+            panel.begin { [weak self] response in
+                guard let self else { return }
+                guard response == .OK else {
+                    self.ask(.importedDocs([]))
+                    return
+                }
+                let docs: [NotesImportedDoc] = panel.urls.compactMap { url in
+                    let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                    guard size <= 512 * 1024, let data = try? Data(contentsOf: url),
+                          let text = String(data: data, encoding: .utf8)
+                    else { return nil }
+                    return NotesImportedDoc(name: url.lastPathComponent, text: text)
+                }
+                self.ask(.importedDocs(docs))
+            }
+        #else
+            ask(.importedDocs([]))
+        #endif
+    }
+
+    private func presentFilePicker() {
+        #if os(macOS)
+            let panel = NSOpenPanel()
+            panel.allowsMultipleSelection = true
+            panel.canChooseDirectories = false
+            panel.canChooseFiles = true
+            panel.begin { [weak self] response in
+                guard let self else { return }
+                guard response == .OK else {
+                    ask(.pickedFiles([]))
+                    return
+                }
+                let picked: [NotesPickedFile] = panel.urls.compactMap { url in
+                    let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey])
+                    let size = values?.fileSize ?? 0
+                    let type = values?.contentType ?? UTType(filenameExtension: url.pathExtension)
+                    let mime = type?.preferredMIMEType ?? "application/octet-stream"
+                    let isImage = type?.conforms(to: .image) == true || mime.hasPrefix("image/")
+                    let maxRead = isImage ? 6 * 1024 * 1024 : 32 * 1024
+                    let data: String? = if size <= maxRead, let bytes = try? Data(contentsOf: url) {
+                        bytes.base64EncodedString()
+                    } else {
+                        nil
+                    }
+                    return NotesPickedFile(
+                        name: url.lastPathComponent,
+                        mime: mime,
+                        size: size,
+                        data: data,
+                        localPath: url.path(percentEncoded: false),
+                    )
+                }
+                ask(.pickedFiles(picked))
+            }
+        #else
+            ask(.pickedFiles([]))
+        #endif
+    }
+
+    private func presentFileSaver(_ file: NotesFilePayload) {
+        #if os(macOS)
+            guard let bytes = Data(base64Encoded: file.data) else { return }
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = file.name
+            panel.begin { response in
+                guard response == .OK, let url = panel.url else { return }
+                try? bytes.write(to: url, options: .atomic)
+            }
+        #endif
     }
 
     private func stayOpen() async {
@@ -154,7 +377,16 @@ final class NotesPage {
                 for try await _ in page.load(URLRequest(url: start)) {}
                 _ = try await page.callJavaScript(
                     Self.boot,
-                    arguments: ["theme": look, "language": AppLanguage.current, "scale": scale, "lowers": Self.lowers],
+                    arguments: [
+                        "theme": look,
+                        "language": AppLanguage.current,
+                        "scale": scale,
+                        "lowers": Self.lowers,
+                        "hasHostPick": Self.hasHostPick,
+                        "hasHostImport": Self.hasHostImport,
+                        "hasHostSave": Self.hasHostSave,
+                        "targetsJson": encodeJSON(currentTargets),
+                    ],
                     contentWorld: .page,
                 )
             } catch {
@@ -180,11 +412,17 @@ final class NotesPage {
 
 @MainActor
 private final class NotesMessages: NSObject, WKScriptMessageHandler {
-    static let names = ["notes", "ready", "close", "copy"]
+    static let names = ["notes", "ready", "close", "copy", "send", "share", "pickFile", "importMarkdown", "saveFile", "openUrl"]
 
     var frame: (String) -> Void = { _ in }
     var ready: () -> Void = {}
     var close: () -> Void = {}
+    var onSend: ((String, NotesSharePayload) -> Void)?
+    var onShare: ((NotesSharePayload) -> Void)?
+    var onPickFile: () -> Void = {}
+    var onImportMarkdown: () -> Void = {}
+    var onSaveFile: (NotesFilePayload) -> Void = { _ in }
+    var onOpenUrl: ((URL) -> Void)?
 
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
         let text = message.body as? String
@@ -196,6 +434,26 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler {
         case "copy":
             if let text {
                 copy(text)
+            }
+        case "send":
+            if let text, let envelope = try? JSONDecoder().decode(NotesSendEnvelope.self, from: Data(text.utf8)) {
+                onSend?(envelope.targetId, envelope.payload)
+            }
+        case "share":
+            if let text, let payload = try? JSONDecoder().decode(NotesSharePayload.self, from: Data(text.utf8)) {
+                onShare?(payload)
+            }
+        case "pickFile":
+            onPickFile()
+        case "importMarkdown":
+            onImportMarkdown()
+        case "saveFile":
+            if let text, let payload = try? JSONDecoder().decode(NotesFilePayload.self, from: Data(text.utf8)) {
+                onSaveFile(payload)
+            }
+        case "openUrl":
+            if let text, let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                onOpenUrl?(url)
             }
         default:
             if let text {

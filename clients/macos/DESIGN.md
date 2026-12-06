@@ -118,9 +118,10 @@ Sheets rise centered over a dimmed window and popovers anchor to their trigger. 
 or pressing Escape dismisses either, unless the sheet requires an explicit decision.
 
 The window of Notes has one quiet row at its top, with the window's buttons and the pin and no
-title. Its page is paper in `lifted`. A wide window lays the paper on a desk in `surface`, with
-index tabs that hang on the paper's edge and the tab of the open page joined to the paper. A narrow
-window is all paper, with the tabs along its top.
+title. Inside, a collapsible sidebar on `surface` lists Today and chronologically grouped notes with
+search, filters, and a one-click New note key beside a high-contrast writing canvas whose formatting
+bar stays hidden until toggled and whose header recedes while you type. A narrow window collapses the
+sidebar into a slide-over drawer so the editor keeps full width.
 
 ## Shapes
 

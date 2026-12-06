@@ -1,5 +1,7 @@
 import {
   type Body,
+  type DayEntry,
+  type FileMeta,
   type Ink,
   type LeafState,
   MOST_FRAME_BYTES,
@@ -13,15 +15,26 @@ import { sameInks } from "./ink";
 
 const QUIET = 250;
 const PATIENCE = 4000;
+const TIMESTAMP_SYNC_GAP = 30_000;
 /** More than what an edit takes besides its text and its drawings. */
 const ENVELOPE = 512;
 
 type Edit = Extract<ToNotes, { type: "edit" }>;
 
+export interface LoadedFile {
+  readonly id: string;
+  readonly name: string;
+  readonly mime: string;
+  readonly size: number;
+  readonly data: string;
+}
+
 interface Draft {
   text: string;
   ink: Readonly<Record<string, Ink>>;
+  files: Readonly<Record<string, FileMeta>>;
   drew: boolean;
+  filesChanged: boolean;
   dirty: boolean;
   flown: Edit | undefined;
   was: string | undefined;
@@ -36,12 +49,38 @@ interface Hooks {
   full(leaf: string): void;
   room(): void;
   held(): void;
+  fileLoaded(id: string): void;
+  searched(query: string, leaves: readonly string[]): void;
 }
 
-const BLANK: Body = { text: "", ink: {} };
+const BLANK: Body = { text: "", ink: {}, files: {} };
+
+function sameFiles(
+  one: Readonly<Record<string, FileMeta>> | undefined,
+  other: Readonly<Record<string, FileMeta>> | undefined,
+): boolean {
+  const a = one ?? {};
+  const b = other ?? {};
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((k) => {
+    const x = a[k];
+    const y = b[k];
+    return (
+      x &&
+      y &&
+      x.name === y.name &&
+      x.mime === y.mime &&
+      x.size === y.size &&
+      x.localPath === y.localPath
+    );
+  });
+}
 
 function same(one: Body | undefined, other: Body): boolean {
-  return one?.text === other.text && sameInks(one.ink, other.ink);
+  return (
+    one?.text === other.text && sameInks(one.ink, other.ink) && sameFiles(one.files, other.files)
+  );
 }
 
 function samePages(one: readonly PageEntry[], other: readonly PageEntry[]): boolean {
@@ -49,9 +88,21 @@ function samePages(one: readonly PageEntry[], other: readonly PageEntry[]): bool
     one.length === other.length &&
     one.every((page, at) => {
       const theirs = other[at];
-      return page.id === theirs?.id && page.name === theirs.name && page.kind === theirs.kind;
+      return (
+        page.id === theirs?.id &&
+        page.name === theirs.name &&
+        page.kind === theirs.kind &&
+        page.pinned === theirs.pinned &&
+        page.category === theirs.category &&
+        page.createdAt === theirs.createdAt &&
+        page.updatedAt === theirs.updatedAt
+      );
     })
   );
+}
+
+function sameStrings(one: readonly string[], other: readonly string[]): boolean {
+  return one.length === other.length && one.every((v, i) => v === other[i]);
 }
 
 const utf8 = new TextEncoder();
@@ -60,7 +111,7 @@ const utf8 = new TextEncoder();
 // measured only when its words come near the limit.
 function fits(edit: Edit): boolean {
   const words = edit.text.length + (edit.was?.length ?? 0);
-  if (!edit.ink && words * 6 + ENVELOPE <= MOST_FRAME_BYTES) return true;
+  if (!edit.ink && !edit.files && words * 6 + ENVELOPE <= MOST_FRAME_BYTES) return true;
   const json = JSON.stringify(edit);
   return json.length * 3 <= MOST_FRAME_BYTES || utf8.encode(json).length <= MOST_FRAME_BYTES;
 }
@@ -68,6 +119,8 @@ function fits(edit: Edit): boolean {
 export class Book {
   readonly view = crypto.randomUUID();
   pages: PageEntry[] = [];
+  categories: string[] = [];
+  days: DayEntry[] = [];
   suggestions: string[] = [];
   ready = false;
   full = false;
@@ -78,6 +131,10 @@ export class Book {
   private readonly leaves = new Map<string, { rev: number; body: Body }>();
   private readonly drafts = new Map<string, Draft>();
   private readonly weeks = new Map<string, boolean>();
+  private readonly fileCache = new Map<string, LoadedFile>();
+  private readonly requestedFiles = new Set<string>();
+  private readonly pendingFileSaves = new Map<string, (ok: boolean) => void>();
+  private readonly syncedUpdatedAt = new Map<string, number>();
   private thisWeek = "";
   private asking: ReturnType<typeof setInterval> | undefined;
   /** Set while a page list waits for the person to stop typing a name. */
@@ -125,7 +182,9 @@ export class Book {
 
   body(leaf: string): Body {
     const draft = this.drafts.get(leaf);
-    if (draft && (draft.dirty || draft.flown)) return { text: draft.text, ink: { ...draft.ink } };
+    if (draft && (draft.dirty || draft.flown)) {
+      return { text: draft.text, ink: { ...draft.ink }, files: { ...draft.files } };
+    }
     return this.leaves.get(leaf)?.body ?? BLANK;
   }
 
@@ -140,9 +199,41 @@ export class Book {
     this.post({ type: "week", view: this.view, monday });
   }
 
-  edited(leaf: string, text: string, ink: Readonly<Record<string, Ink>>, drew: boolean): boolean {
+  file(id: string): LoadedFile | undefined {
+    const cached = this.fileCache.get(id);
+    if (cached) return cached;
+    if (this.ready && !this.requestedFiles.has(id)) {
+      this.requestedFiles.add(id);
+      this.post({ type: "getFile", view: this.view, id });
+    }
+    return undefined;
+  }
+
+  putFile(id: string, name: string, mime: string, size: number, data: string): Promise<boolean> {
+    this.fileCache.set(id, { id, name, mime, size, data });
+    if (!data) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      this.pendingFileSaves.set(id, resolve);
+      this.post({ type: "putFile", view: this.view, id, name, mime, size, data });
+    });
+  }
+
+  search(query: string): void {
+    if (!this.ready) return;
+    this.post({ type: "search", view: this.view, query });
+  }
+
+  edited(
+    leaf: string,
+    text: string,
+    ink: Readonly<Record<string, Ink>>,
+    files: Readonly<Record<string, FileMeta>>,
+    drew: boolean,
+    filesChanged = false,
+  ): boolean {
     const known = this.drafts.get(leaf);
     const drawn = (known?.drew ?? false) || drew;
+    const fChanged = (known?.filesChanged ?? false) || filesChanged;
     const was = known?.flown?.text ?? known?.was;
     const longest: Edit = {
       type: "edit",
@@ -153,12 +244,15 @@ export class Book {
       text,
       ...(was === undefined ? {} : { was }),
       ...(drawn ? { ink } : {}),
+      ...(fChanged ? { files } : {}),
     };
     if (!fits(longest)) return false;
     const draft = known ?? {
       text,
       ink,
+      files,
       drew: false,
+      filesChanged: false,
       dirty: false,
       flown: undefined,
       was: undefined,
@@ -166,9 +260,26 @@ export class Book {
       patience: undefined,
     };
     this.drafts.set(leaf, draft);
-    Object.assign(draft, { text, ink, dirty: true, drew: drawn });
+    Object.assign(draft, { text, ink, files, dirty: true, drew: drawn, filesChanged: fChanged });
     clearTimeout(draft.timer);
     draft.timer = setTimeout(() => this.flush(leaf), QUIET);
+
+    if (leaf.startsWith("page:")) {
+      const id = leaf.slice(5);
+      const now = Date.now();
+      const target = this.pages.find((p) => p.id === id);
+      if (target) {
+        const updatedPages = this.pages.map((p) =>
+          p.id === id ? { ...p, createdAt: p.createdAt || now, updatedAt: now } : p,
+        );
+        this.pages = updatedPages;
+        const lastSync = this.syncedUpdatedAt.get(id) ?? 0;
+        if (now - lastSync >= TIMESTAMP_SYNC_GAP) {
+          this.syncedUpdatedAt.set(id, now);
+          this.list(updatedPages, true);
+        }
+      }
+    }
     return true;
   }
 
@@ -187,8 +298,15 @@ export class Book {
       text: draft.text.toWellFormed(),
       ...(was === undefined ? {} : { was }),
       ...(draft.drew ? { ink: { ...draft.ink } } : {}),
+      ...(draft.filesChanged ? { files: { ...draft.files } } : {}),
     };
-    Object.assign(draft, { dirty: false, drew: false, flown: edit, was: undefined });
+    Object.assign(draft, {
+      dirty: false,
+      drew: false,
+      filesChanged: false,
+      flown: edit,
+      was: undefined,
+    });
     this.send(leaf, edit);
   }
 
@@ -205,8 +323,9 @@ export class Book {
     if (edit) this.send(leaf, edit);
   }
 
-  list(pages: PageEntry[], quietly = false): boolean {
+  list(pages: PageEntry[], quietly = false, categories?: string[]): boolean {
     if (!this.ready) return false;
+    if (categories !== undefined) this.categories = categories;
     this.keepPages(pages);
     clearTimeout(this.listing);
     this.listing = setTimeout(() => this.sendList(), QUIET);
@@ -219,7 +338,13 @@ export class Book {
     if (this.listing === undefined) return;
     clearTimeout(this.listing);
     this.listing = undefined;
-    this.post({ type: "pages", view: this.view, base: this.pagesRev, pages: this.pages });
+    this.post({
+      type: "pages",
+      view: this.view,
+      base: this.pagesRev,
+      pages: this.pages,
+      categories: this.categories,
+    });
   }
 
   private keepPages(pages: PageEntry[]): void {
@@ -245,6 +370,8 @@ export class Book {
       case "book": {
         this.sendList();
         this.pages = message.pages;
+        this.categories = message.categories ?? [];
+        this.days = message.days;
         this.pagesRev = message.rev;
         this.suggestions = message.suggestions;
         const loaded = new Set(message.leaves.map((state) => state.leaf));
@@ -282,7 +409,11 @@ export class Book {
         const draft = this.drafts.get(message.leaf);
         const flown = draft?.flown;
         if (!draft || flown?.seq !== message.seq) break;
-        const body = message.body ?? { text: flown.text, ink: { ...draft.ink } };
+        const body = message.body ?? {
+          text: flown.text,
+          ink: { ...draft.ink },
+          files: { ...draft.files },
+        };
         this.leaves.set(message.leaf, { rev: message.rev, body });
         clearTimeout(draft.patience);
         draft.flown = undefined;
@@ -308,12 +439,43 @@ export class Book {
         const waits = this.listing !== undefined;
         this.sendList();
         this.pagesRev = message.rev;
+        const incomingCats = message.categories ?? this.categories;
         // The notebook tells this view of its own change too, which it shows already.
-        if (waits || samePages(message.pages, this.pages)) break;
+        if (
+          waits ||
+          (samePages(message.pages, this.pages) && sameStrings(incomingCats, this.categories))
+        ) {
+          break;
+        }
+        this.categories = incomingCats;
         this.keepPages(message.pages);
         this.hooks.listed();
         break;
       }
+      case "days":
+        this.days = message.days;
+        this.hooks.listed();
+        break;
+      case "file":
+        this.requestedFiles.delete(message.id);
+        this.fileCache.set(message.id, {
+          id: message.id,
+          name: message.name,
+          mime: message.mime,
+          size: message.size,
+          data: message.data,
+        });
+        this.hooks.fileLoaded(message.id);
+        break;
+      case "fileSaved": {
+        const resolve = this.pendingFileSaves.get(message.id);
+        this.pendingFileSaves.delete(message.id);
+        resolve?.(message.ok);
+        break;
+      }
+      case "searchResult":
+        this.hooks.searched(message.query, message.leaves);
+        break;
       case "suggestions":
         this.suggestions = message.names;
         this.hooks.listed();

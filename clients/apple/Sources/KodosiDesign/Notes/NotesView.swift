@@ -12,11 +12,25 @@ public struct NotesView: View {
         @State private var document = ScrollPosition(edge: .top)
     #endif
     let notes: MyNotes
+    var targets: [NotesTarget]
+    var onSend: ((String, NotesSharePayload) -> Void)?
+    var onShare: ((NotesSharePayload) -> Void)?
+    var onOpenUrl: ((URL) -> Void)?
     @State private var page: NotesPage?
     @State private var slow = false
 
-    public init(notes: MyNotes) {
+    public init(
+        notes: MyNotes,
+        targets: [NotesTarget] = [],
+        onSend: ((String, NotesSharePayload) -> Void)? = nil,
+        onShare: ((NotesSharePayload) -> Void)? = nil,
+        onOpenUrl: ((URL) -> Void)? = nil,
+    ) {
         self.notes = notes
+        self.targets = targets
+        self.onSend = onSend
+        self.onShare = onShare
+        self.onOpenUrl = onOpenUrl
     }
 
     public var body: some View {
@@ -54,11 +68,25 @@ public struct NotesView: View {
         }
         .onAppear {
             if page == nil {
-                page = notes.enter(look: look, scale: scale)
+                page = notes.enter(
+                    look: look,
+                    scale: scale,
+                    targets: targets,
+                    onSend: onSend,
+                    onShare: onShare,
+                    onOpenUrl: onOpenUrl,
+                )
             }
         }
         .onChange(of: notes.notebook) {
-            page = notes.enter(look: look, scale: scale)
+            page = notes.enter(
+                look: look,
+                scale: scale,
+                targets: targets,
+                onSend: onSend,
+                onShare: onShare,
+                onOpenUrl: onOpenUrl,
+            )
         }
         .onDisappear {
             if let page {
@@ -68,6 +96,7 @@ public struct NotesView: View {
         }
         .onChange(of: look) { _, look in page?.restyle(look) }
         .onChange(of: scale) { _, scale in page?.rescale(scale) }
+        .onChange(of: targets) { _, targets in page?.setTargets(targets) }
     }
 
     private var ready: Bool {
@@ -87,19 +116,14 @@ public struct NotesView: View {
     }
 }
 
-/// What the page of Notes lies on, also before it has drawn: its paper, or the desk under a wide page.
+/// What the page of Notes lies on, also before it has drawn.
 public struct NotesGround: View {
-    /// The width from which the page of `notes/views/kit` lays its paper on a desk.
-    private static let deskFrom: CGFloat = 672
-
     @Environment(\.theme) private var theme
 
     public init() {}
 
     public var body: some View {
-        GeometryReader { room in
-            room.size.width >= Self.deskFrom ? theme.colors.surface : theme.colors.lifted
-        }
+        theme.colors.surface
     }
 }
 

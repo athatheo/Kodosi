@@ -166,6 +166,7 @@ pub(crate) fn body(base: &Body, mine: &Body, theirs: &Body) -> Body {
     let mut merged = Body {
         text: text(&base.text, &mine.text, &theirs.text),
         ink: BTreeMap::new(),
+        files: BTreeMap::new(),
     };
     let ids: BTreeSet<&String> = mine.ink.keys().chain(theirs.ink.keys()).collect();
     for id in ids {
@@ -175,6 +176,15 @@ pub(crate) fn body(base: &Body, mine: &Body, theirs: &Body) -> Body {
             (None, None) => continue,
         };
         merged.ink.insert(id.clone(), ink);
+    }
+    let file_ids: BTreeSet<&String> = mine.files.keys().chain(theirs.files.keys()).collect();
+    for id in file_ids {
+        let file = match (mine.files.get(id), theirs.files.get(id)) {
+            (Some(mine), Some(_)) => mine.clone(),
+            (Some(only), None) | (None, Some(only)) => only.clone(),
+            (None, None) => continue,
+        };
+        merged.files.insert(id.clone(), file);
     }
     merged.tidy();
     merged
@@ -189,6 +199,7 @@ pub(crate) fn shared(one: &Body, other: &Body) -> Body {
     Body {
         text: both.join("\n"),
         ink: BTreeMap::new(),
+        files: BTreeMap::new(),
     }
 }
 
@@ -229,15 +240,41 @@ pub(crate) fn pages(
     for their in theirs {
         let was = find(base, &their.id);
         match find(mine, &their.id) {
-            Some(my) => merged.push(PageEntry {
-                id: my.id,
-                name: if was.as_ref().is_some_and(|was| was.name == my.name) {
-                    their.name.clone()
+            Some(my) => {
+                let created_at = match (my.created_at, their.created_at) {
+                    (0, other) | (other, 0) => other,
+                    (a, b) => a.min(b),
+                };
+                let updated_at = my.updated_at.max(their.updated_at);
+                let pinned = if was.as_ref().is_some_and(|was| was.pinned == my.pinned) {
+                    their.pinned
                 } else {
-                    my.name
-                },
-                kind: their.kind,
-            }),
+                    my.pinned
+                };
+                let kind = if was.as_ref().is_some_and(|was| was.kind == my.kind) {
+                    their.kind
+                } else {
+                    my.kind
+                };
+                let category = if was.as_ref().is_some_and(|was| was.category == my.category) {
+                    their.category.clone()
+                } else {
+                    my.category
+                };
+                merged.push(PageEntry {
+                    id: my.id,
+                    name: if was.as_ref().is_some_and(|was| was.name == my.name) {
+                        their.name.clone()
+                    } else {
+                        my.name
+                    },
+                    kind,
+                    created_at,
+                    updated_at,
+                    pinned,
+                    category,
+                });
+            }
             None if was.as_ref() == Some(their) => {}
             None => merged.push(their.clone()),
         }
@@ -256,6 +293,26 @@ pub(crate) fn pages(
             .find_map(|before| merged.iter().position(|page| page.id == before.id))
             .map_or(if at == 0 { 0 } else { merged.len() }, |before| before + 1);
         merged.insert(place, my.clone());
+    }
+    merged
+}
+
+pub(crate) fn categories(base: &[String], mine: &[String], theirs: &[String]) -> Vec<String> {
+    if mine == base || mine == theirs {
+        return theirs.to_vec();
+    }
+    if theirs == base {
+        return mine.to_vec();
+    }
+    let mut merged: Vec<String> = theirs
+        .iter()
+        .filter(|cat| !base.contains(cat) || mine.contains(cat))
+        .cloned()
+        .collect();
+    for cat in mine {
+        if !merged.contains(cat) && !base.contains(cat) {
+            merged.push(cat.clone());
+        }
     }
     merged
 }
@@ -338,6 +395,7 @@ mod tests {
                     strokes: ids.iter().copied().map(stroke).collect(),
                 },
             )]),
+            files: BTreeMap::new(),
         }
     }
 
@@ -364,6 +422,10 @@ mod tests {
             id: id.to_owned(),
             name: name.to_owned(),
             kind: Kind::Notes,
+            created_at: 0,
+            updated_at: 0,
+            pinned: false,
+            category: String::new(),
         }
     }
 

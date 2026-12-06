@@ -1,37 +1,68 @@
 import {
+  type FileMeta,
   type Kind,
   MOST_NAME_CHARS,
+  MOST_PAGES,
   type PageEntry,
   type Reach,
   type ToNotes,
   type ToView,
 } from "@notes/contract";
 import { say } from "@notes/words";
+import {
+  base64ToBytes,
+  type PickedFile,
+  prepareBrowserFile,
+  preparePickedFile,
+} from "./attachments";
 import { Book } from "./book";
-import { dayOf, mondayOf } from "./dates";
+import { type ContextAction, ContextMenu } from "./contextmenu";
+import { dayOf, formatFullDateTime, formatShortTime, mondayOf } from "./dates";
 import { button, make } from "./dom";
 import { Editor } from "./editor";
 import { Handover, type InkHost } from "./handover";
 import { Head } from "./head";
-import { blocks, parse, print } from "./lines";
+import { blocks, countWords, parse, parseImportedMarkdown, plainTextOf, print } from "./lines";
 import { Margin } from "./margin";
-import { DAYS, Tabs } from "./tabs";
+import { type SharePayload, SharePopover, type ShareTarget } from "./share";
+import { type RailMode, Sidebar } from "./sidebar";
 import { listenForTaps } from "./taps";
+import {
+  EditorChrome,
+  type InlineFormat,
+  type InsertAction,
+  SelectionBubble,
+  SlashMenu,
+} from "./toolbar";
 import { Toolbox } from "./toolbox";
 import { Week } from "./week";
 
-interface Host {
+export interface ImportedMarkdown {
+  readonly name: string;
+  readonly text: string;
+}
+
+export interface Host {
   readonly close?: (() => void) | undefined;
   copy(text: string): Promise<void>;
   readonly ink?: InkHost | undefined;
+  readonly send?:
+    | ((targetId: string, payload: SharePayload) => Promise<boolean> | boolean | void)
+    | undefined;
+  readonly share?: ((payload: SharePayload) => void) | undefined;
+  readonly pickFile?: (() => Promise<readonly PickedFile[] | undefined>) | undefined;
+  readonly importMarkdown?: (() => Promise<readonly ImportedMarkdown[] | undefined>) | undefined;
+  readonly saveFile?: ((file: { name: string; mime: string; data: string }) => void) | undefined;
+  readonly openUrl?: ((url: string) => void) | undefined;
 }
 
-const SAID_FOR = 2000;
+const SAID_FOR = 2200;
 const ACTS_FOR = 7000;
 const COPIED_FOR = 1200;
 const LOWERS_AFTER = 320;
 const LATE_AFTER = 2500;
-const TURNS_FOR = 180;
+const TURNS_FOR = 160;
+const NARROW_AT = 680;
 const TURN: KeyframeAnimationOptions = {
   duration: TURNS_FOR,
   easing: "cubic-bezier(.23, 1, .32, 1)",
@@ -56,20 +87,35 @@ export class Sheet {
   private readonly book: Book;
   private readonly editor: Editor;
   private readonly margin: Margin;
-  private readonly tabs: Tabs;
+  private readonly sidebar: Sidebar;
+  private readonly chrome: EditorChrome;
+  private readonly bubble: SelectionBubble;
+  private readonly slash: SlashMenu;
+  private readonly sharePopover: SharePopover;
+  private readonly contextMenu = new ContextMenu();
   private readonly week: Week;
   private readonly toolbox: Toolbox;
   readonly pen: Handover | undefined;
-  private readonly desk = make("div", "desk");
+
+  private readonly shell = make("div", "shell");
+  private readonly scrim = make("div", "rail-scrim");
+  private readonly paper = make("main", "paper");
   private readonly scroll = make("div", "scroll");
   private readonly head: Head;
   private readonly said = make("p", "said");
+  private readonly dropOverlay = make("div", "drop-overlay");
+  private readonly fileInput = document.createElement("input");
+  private readonly mdInput = document.createElement("input");
   private readonly fine = matchMedia("(pointer: fine)");
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
   private readonly copied = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
-  private tab = DAYS;
+
   private today = dayOf(new Date());
-  private day = this.today;
+  private mode: RailMode = "notes";
+  private activeLeaf = `day:${this.today}`;
+  private lastNoteLeaf = "";
+  private lastDayLeaf = `day:${this.today}`;
+  private openedOnce = false;
   private shown = "";
   private turning: Animation | undefined;
   private turnedAt = -Infinity;
@@ -78,6 +124,17 @@ export class Sheet {
   private hovered: number | undefined;
   private wantsFocus = false;
   private late = false;
+  private sidebarCollapsed = false;
+  private userCollapsedSidebar = false;
+  private wasNarrow = false;
+  private formatOpen = false;
+  private drawMode = false;
+  private stylusSeen = false;
+  private dragDepth = 0;
+  private targets: readonly ShareTarget[] = [];
+  private rightClickSelection = "";
+  private remoteMatches: Set<string> | undefined;
+  private remoteQuery = "";
   private silence: ReturnType<typeof setTimeout> | undefined;
   private lowering: ReturnType<typeof setTimeout> | undefined;
   private waiting: ReturnType<typeof setTimeout> | undefined;
@@ -87,30 +144,128 @@ export class Sheet {
 
   constructor(host: Host, post: (message: ToNotes) => void) {
     this.host = host;
+    this.wasNarrow = window.innerWidth < NARROW_AT;
+    this.sidebarCollapsed = this.wasNarrow;
+
     this.book = new Book(post, {
       listed: () => this.listed(),
       changed: (leaf) => this.changed(leaf),
       arrived: (monday) => {
-        if (this.tab === DAYS && mondayOf(this.day) === monday) this.showLeaf();
+        if (this.isDayLeaf() && mondayOf(this.activeDay()) === monday) this.showLeaf();
+        this.drawSidebar();
       },
       full: () => this.tell(say("This page is full.")),
       room: () => this.rest(),
       held: () => this.rest(),
+      fileLoaded: (id) => this.editor.refreshFile(id),
+      searched: (query, leaves) => {
+        if (query !== this.remoteQuery) return;
+        this.remoteMatches = new Set(leaves);
+        this.drawSidebar();
+      },
     });
+
     this.editor = new Editor({
-      changed: (drew) => this.wrote(drew),
+      changed: (drew, filesChanged) => this.wrote(drew, filesChanged ?? false),
       copied: (line) => void this.copy(this.thing(line)),
+      getFile: (id) => this.book.file(id),
+      saveFile: (id, meta) => this.saveAttachment(id, meta),
+      attachFiles: (files) => void this.attachBrowserFiles(files),
+      linkClicked: (url) => {
+        if (this.host.openUrl) this.host.openUrl(url);
+        else void this.copy(url);
+      },
+      selectionChanged: () => this.updateSelectionUI(),
+      typed: () => this.chrome.noteTyping(),
+      slashChanged: (query, anchor) => {
+        if (query === undefined || !anchor) this.slash.hide();
+        else this.slash.show(query, anchor, this.paper);
+      },
     });
+
     this.margin = new Margin(this.editor, {
       toggled: (line) => this.editor.toggle(line),
       copied: (text, key) => void this.copy(text, key),
       offered: () => this.offered(),
     });
-    this.tabs = new Tabs({
-      picked: (tab) => this.select(tab, this.fine.matches),
-      added: (name, kind) => this.add(name, kind),
+
+    this.sidebar = new Sidebar({
+      modeChanged: (mode) => this.switchMode(mode),
+      picked: (leaf) => this.selectLeaf(leaf, this.fine.matches),
+      created: (category) => this.createNote("notes", category),
+      pinned: (id) => this.togglePin(id),
+      removed: (id) => this.removePage(id),
+      addCategory: (name) => this.addCategory(name),
+      removeCategory: (name) => this.removeCategory(name),
+      importMarkdown: () => void this.triggerImportMarkdown(),
+      droppedMarkdown: (files) => void this.importMarkdownFiles(files),
+      contextMenu: (leaf, x, y) => this.openSidebarContextMenu(leaf, x, y),
+      searched: (query) => {
+        this.remoteQuery = query;
+        this.book.search(query);
+      },
+      queryChanged: (query) => {
+        if (!query) {
+          this.remoteQuery = "";
+          this.remoteMatches = undefined;
+        }
+        this.editor.setSearchQuery(query);
+      },
     });
-    this.week = new Week({ picked: (day) => this.go(day) });
+
+    this.chrome = new EditorChrome(
+      {
+        toggleSidebar: () => this.setSidebarCollapsed(!this.sidebarCollapsed),
+        newNote: () => this.createNote("notes", this.sidebar.activeCategory),
+        toggleFormatBar: () => this.setFormatOpen(!this.formatOpen),
+        toggleDrawMode: () => this.setDrawMode(!this.drawMode),
+        attachFile: () => void this.triggerFilePick(),
+        togglePin: () => {
+          const page = this.activePage();
+          if (page) this.togglePin(page.id);
+        },
+        togglePromptMode: () => this.togglePromptMode(),
+        importMarkdown: () => void this.triggerImportMarkdown(),
+        exportMarkdown: () => this.exportPayload(this.buildPayload("note")),
+        deleteNote: () => {
+          const page = this.activePage();
+          if (page) this.removePage(page.id);
+        },
+      },
+      (action) => this.runBlockAction(action, false),
+      (fmt) => this.runInlineFormat(fmt),
+    );
+
+    this.bubble = new SelectionBubble(
+      (fmt) => {
+        this.runInlineFormat(fmt);
+        this.bubble.hide();
+      },
+      () => {
+        const text = this.editor.selectedText();
+        this.bubble.hide();
+        if (text) void this.copy(text);
+      },
+      () => {
+        this.bubble.hide();
+        this.sharePopover.openForSelection();
+      },
+    );
+
+    this.slash = new SlashMenu((action) => this.runBlockAction(action, true));
+
+    this.sharePopover = new SharePopover({
+      getPayload: (scope) => this.buildPayload(scope),
+      hasSelection: () => this.currentSelectedText().trim() !== "",
+      sendToTarget: (target, payload) => void this.sendToTarget(target, payload),
+      copyMarkdown: (payload) => void this.copy(payload.text),
+      copyPlain: (payload) => void this.copy(payload.plainText),
+      exportMarkdown: (payload) => this.exportPayload(payload),
+      ...(host.share ? { systemShare: (payload) => host.share?.(payload) } : {}),
+    });
+
+    this.week = new Week({ picked: (day) => this.selectLeaf(`day:${day}`, this.fine.matches) });
+
     this.toolbox = new Toolbox({
       changed: () => {
         this.editor.mode = this.toolbox.doing;
@@ -121,22 +276,42 @@ export class Sheet {
       undo: () => this.editor.undo(),
       redo: () => this.editor.redo(),
     });
+
     this.head = new Head({
       renamed: (name) => this.rename(name),
-      named: () => this.editor.focusEnd(),
-      removed: () => this.remove(),
+      named: () => this.editor.focusStart(),
+      setCategory: (category) => this.setActiveCategory(category),
+      addCategory: (name) => this.addCategory(name),
     });
+
     this.build();
     this.pen = host.ink
       ? new Handover(host.ink, {
           editor: this.editor,
           scroll: this.scroll,
           said: this.said,
-          popovers: [this.toolbox.choices, this.tabs.menu],
+          popovers: [
+            this.toolbox.choices,
+            this.sidebar.filterPopover,
+            this.sidebar.categoryPopover,
+            this.sharePopover.root,
+            this.chrome.morePopover,
+            this.chrome.infoPopover,
+            this.head.categoryPopover,
+          ],
         })
       : undefined;
-    if (this.pen) this.toolbox.show();
+    if (this.pen) {
+      this.stylusSeen = true;
+      this.toolbox.show();
+    }
+    this.syncLayout();
     this.draw();
+  }
+
+  setTargets(targets: readonly ShareTarget[]): void {
+    this.targets = targets;
+    this.sharePopover.setTargets(targets);
   }
 
   take(message: ToView): void {
@@ -146,10 +321,12 @@ export class Sheet {
   show(): void {
     clearTimeout(this.lowering);
     const today = dayOf(new Date());
-    if (today !== this.today) this.day = today;
-    this.today = today;
+    if (today !== this.today) {
+      if (this.activeLeaf === `day:${this.today}`) this.activeLeaf = `day:${today}`;
+      this.today = today;
+    }
     this.book.open(this.today);
-    this.desk.inert = false;
+    this.shell.inert = false;
     document.documentElement.dataset.shown = "";
     this.wantsFocus = this.fine.matches;
     this.late = false;
@@ -170,40 +347,122 @@ export class Sheet {
   hide(): void {
     clearTimeout(this.waiting);
     clearTimeout(this.midnight);
-    if (this.sweep(this.tab)) this.tab = DAYS;
+    if (this.sweep(this.activeLeaf)) this.activeLeaf = `day:${this.today}`;
+    this.contextMenu.hide();
     this.book.close();
-    this.desk.inert = true;
+    this.shell.inert = true;
     delete document.documentElement.dataset.shown;
     this.pen?.update();
   }
 
   private build(): void {
-    const paper = make("main", "paper");
     const column = make("div", "column");
+    const sheetInner = make("div", "sheet-inner");
     this.said.setAttribute("role", "status");
     this.week.root.setAttribute("aria-label", say("Days"));
     column.append(this.editor.root, this.editor.rest, this.margin.root);
-    this.scroll.append(this.head.root, column);
+    sheetInner.append(this.head.root, column);
+    this.scroll.append(sheetInner);
     this.editor.scroller = this.scroll;
-    paper.append(this.toolbox.root, this.scroll, this.week.root, this.said);
-    this.desk.append(this.tabs.root, paper);
-    this.desk.inert = true;
-    document.body.append(this.desk, this.tabs.menu, this.toolbox.choices);
+
+    this.dropOverlay.hidden = true;
+    this.dropOverlay.append(make("span", "drop-label", say("Drop files or images to attach")));
+
+    this.fileInput.type = "file";
+    this.fileInput.multiple = true;
+    this.fileInput.hidden = true;
+    this.fileInput.addEventListener("change", () => {
+      const files = this.fileInput.files ? [...this.fileInput.files] : [];
+      this.fileInput.value = "";
+      if (files.length) void this.attachBrowserFiles(files);
+    });
+
+    this.mdInput.type = "file";
+    this.mdInput.accept = ".md,.markdown,.txt,text/markdown,text/plain";
+    this.mdInput.multiple = true;
+    this.mdInput.hidden = true;
+    this.mdInput.addEventListener("change", () => {
+      const files = this.mdInput.files ? [...this.mdInput.files] : [];
+      this.mdInput.value = "";
+      if (files.length) void this.importMarkdownFiles(files);
+    });
+
+    this.paper.append(
+      this.chrome.topBar,
+      this.chrome.formatBar,
+      this.toolbox.root,
+      this.scroll,
+      this.week.root,
+      this.bubble.root,
+      this.slash.root,
+      this.dropOverlay,
+      this.said,
+    );
+
+    this.scrim.addEventListener("click", () => this.setSidebarCollapsed(true));
+    this.shell.append(this.sidebar.root, this.scrim, this.paper);
+    this.shell.inert = true;
+
+    document.body.append(
+      this.shell,
+      this.fileInput,
+      this.mdInput,
+      this.sidebar.filterPopover,
+      this.sidebar.categoryPopover,
+      this.sharePopover.root,
+      this.chrome.morePopover,
+      this.chrome.infoPopover,
+      this.head.categoryPopover,
+      this.toolbox.choices,
+      this.contextMenu.root,
+    );
+
     column.addEventListener("pointermove", (event) => this.point(event));
     column.addEventListener("pointerleave", () => this.hover(null));
+    this.scroll.addEventListener("scroll", () => this.contextMenu.hide(), { passive: true });
+    this.scroll.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (event.button === 2) {
+          this.rightClickSelection = this.currentSelectedText();
+        }
+      },
+      true,
+    );
+    this.scroll.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      this.openEditorContextMenu(event.clientX, event.clientY);
+    });
     document.addEventListener("selectionchange", () => this.margin.offer());
     document.addEventListener("visibilitychange", () => this.turnDay());
     addEventListener("focus", () => this.turnDay());
-    document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
-      if ([this.tabs.menu, this.toolbox.choices].some((open) => open.matches(":popover-open")))
-        return;
-      if (this.editor.unchoose()) event.preventDefault();
-      else if (this.host.close) {
-        event.preventDefault();
-        this.host.close();
-      }
+    addEventListener("resize", () => this.onResize());
+
+    this.paper.addEventListener("dragenter", (event) => {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      this.dragDepth += 1;
+      this.dropOverlay.hidden = false;
     });
+    this.paper.addEventListener("dragover", (event) => {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+    });
+    this.paper.addEventListener("dragleave", () => {
+      this.dragDepth = Math.max(0, this.dragDepth - 1);
+      if (this.dragDepth === 0) this.dropOverlay.hidden = true;
+    });
+    this.paper.addEventListener("drop", (event) => {
+      this.dragDepth = 0;
+      this.dropOverlay.hidden = true;
+      const files = event.dataTransfer?.files ? [...event.dataTransfer.files] : [];
+      if (!files.length) return;
+      event.preventDefault();
+      void this.attachBrowserFiles(files);
+    });
+
+    document.addEventListener("keydown", (event) => this.onGlobalKey(event));
+
     for (const sign of ["pointerover", "pointerdown"] as const) {
       document.addEventListener(
         sign,
@@ -211,75 +470,279 @@ export class Sheet {
           const root = document.documentElement;
           if (event.pointerType === "pen") {
             root.dataset.pen = "";
+            this.stylusSeen = true;
             this.toolbox.show();
-          } else if (event.pointerType === "touch") delete root.dataset.pen;
+          } else if (event.pointerType === "touch" && !this.drawMode) {
+            delete root.dataset.pen;
+          }
         },
         true,
       );
     }
+
     listenForTaps((fingers) => {
       if (this.toolbox.root.hidden || !this.editor.writable) return;
       if (fingers === 2) this.editor.undo();
       else if (fingers === 3) this.editor.redo();
     });
+
     new ResizeObserver(() => this.dress()).observe(this.editor.root);
     new ResizeObserver(() => this.editor.reveal()).observe(this.scroll);
   }
 
-  private leaf(): string {
-    return this.tab === DAYS ? `day:${this.day}` : `page:${this.tab}`;
+  private onGlobalKey(event: KeyboardEvent): void {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (this.slash.handleKey(event)) return;
+
+    const command = event.metaKey || event.ctrlKey;
+    const key = event.key.toLowerCase();
+
+    if (command && !event.altKey) {
+      if (key === "n" && !event.shiftKey) {
+        event.preventDefault();
+        this.createNote("notes", this.sidebar.activeCategory);
+        return;
+      }
+      if (key === "f" && !event.shiftKey) {
+        event.preventDefault();
+        if (this.mode !== "notes") this.switchMode("notes");
+        if (this.sidebarCollapsed) this.setSidebarCollapsed(false);
+        this.sidebar.focusSearch();
+        return;
+      }
+      if (key === "f" && event.shiftKey) {
+        event.preventDefault();
+        this.setFormatOpen(!this.formatOpen);
+        return;
+      }
+      if (event.key === "\\") {
+        event.preventDefault();
+        this.setSidebarCollapsed(!this.sidebarCollapsed);
+        return;
+      }
+      if (key === "d" && event.shiftKey) {
+        event.preventDefault();
+        this.mode = "calendar";
+        this.selectLeaf(`day:${this.today}`, true);
+        return;
+      }
+    }
+
+    if (event.key !== "Escape") return;
+    const popovers = [
+      this.sidebar.filterPopover,
+      this.sidebar.categoryPopover,
+      this.sharePopover.root,
+      this.chrome.morePopover,
+      this.chrome.infoPopover,
+      this.head.categoryPopover,
+      this.toolbox.choices,
+    ];
+    if (popovers.some((open) => open.matches(":popover-open"))) return;
+    if (this.editor.unchoose()) {
+      event.preventDefault();
+    } else if (this.drawMode) {
+      event.preventDefault();
+      this.setDrawMode(false);
+    } else if (this.formatOpen) {
+      event.preventDefault();
+      this.setFormatOpen(false);
+    } else if (this.isNarrow() && !this.sidebarCollapsed) {
+      event.preventDefault();
+      this.setSidebarCollapsed(true);
+    } else if (this.host.close) {
+      event.preventDefault();
+      this.host.close();
+    }
   }
 
-  private page(): PageEntry | undefined {
-    return this.book.pages.find((page) => page.id === this.tab);
+  private isNarrow(): boolean {
+    return window.innerWidth < NARROW_AT;
   }
 
-  private kind(): Kind | typeof DAYS {
-    return this.tab === DAYS ? DAYS : (this.page()?.kind ?? "notes");
+  private onResize(): void {
+    const narrow = this.isNarrow();
+    if (narrow !== this.wasNarrow) {
+      this.wasNarrow = narrow;
+      this.sidebarCollapsed = narrow ? true : this.userCollapsedSidebar;
+    }
+    this.syncLayout();
+  }
+
+  private syncLayout(): void {
+    const narrow = this.isNarrow();
+    this.shell.dataset.narrow = String(narrow);
+    this.shell.dataset.sidebar = this.sidebarCollapsed ? "closed" : "open";
+    this.chrome.setSidebarCollapsed(this.sidebarCollapsed);
+  }
+
+  private setSidebarCollapsed(collapsed: boolean): void {
+    this.sidebarCollapsed = collapsed;
+    if (!this.isNarrow()) this.userCollapsedSidebar = collapsed;
+    this.syncLayout();
+  }
+
+  private setFormatOpen(open: boolean): void {
+    this.formatOpen = open;
+    this.chrome.setFormatOpen(open);
+    if (open) this.chrome.setActiveKind(this.editor.activeKind());
+  }
+
+  private setDrawMode(on: boolean): void {
+    this.drawMode = on;
+    this.editor.drawWithPointer = on;
+    this.chrome.setDrawMode(on);
+    document.documentElement.toggleAttribute("data-draw", on);
+    if (on) {
+      this.toolbox.show();
+      const hasInk = this.editor.lines.some((l) => l.kind === "ink");
+      if (!hasInk) this.editor.insertSketch();
+    } else if (!this.stylusSeen) {
+      this.toolbox.hide();
+    }
+    this.pen?.update();
+  }
+
+  private isDayLeaf(): boolean {
+    return this.activeLeaf.startsWith("day:");
+  }
+
+  private activeDay(): string {
+    return this.isDayLeaf() ? this.activeLeaf.slice(4) : this.today;
+  }
+
+  private activePage(): PageEntry | undefined {
+    if (this.isDayLeaf()) return undefined;
+    const id = this.activeLeaf.slice(5);
+    return this.book.pages.find((p) => p.id === id);
+  }
+
+  private kind(): Kind | "days" {
+    return this.isDayLeaf() ? "days" : (this.activePage()?.kind ?? "notes");
   }
 
   private draw(): void {
-    this.tabs.draw(this.book.pages, this.tab, this.book.suggestions);
+    this.drawSidebar();
     this.drawHead();
     this.showLeaf();
+  }
+
+  private drawSidebar(): void {
+    this.sidebar.draw({
+      mode: this.mode,
+      today: this.today,
+      activeLeaf: this.activeLeaf,
+      pages: this.book.pages,
+      categories: this.allCategories(),
+      days: this.book.days,
+      bodyOf: (leaf) => {
+        const body = this.book.body(leaf);
+        return {
+          text: body.text,
+          hasInk: Object.keys(body.ink).length > 0,
+          hasFiles: Object.keys(body.files).length > 0,
+        };
+      },
+      remoteMatches: this.remoteMatches,
+    });
+  }
+
+  private allCategories(): string[] {
+    const set = new Set<string>(this.book.categories);
+    for (const p of this.book.pages) {
+      if (p.category) set.add(p.category);
+    }
+    return [...set];
+  }
+
+  private switchMode(next: RailMode): void {
+    if (next === this.mode) return;
+    this.mode = next;
+    if (next === "calendar") {
+      if (!this.isDayLeaf()) {
+        const target = this.lastDayLeaf || `day:${this.today}`;
+        this.selectLeaf(target, false);
+        return;
+      }
+    } else if (this.isDayLeaf()) {
+      const remembered =
+        this.lastNoteLeaf && this.book.pages.some((p) => `page:${p.id}` === this.lastNoteLeaf)
+          ? this.lastNoteLeaf
+          : undefined;
+      const first = this.book.pages[0] ? `page:${this.book.pages[0].id}` : undefined;
+      const target = remembered ?? first;
+      if (target) {
+        this.selectLeaf(target, false);
+        return;
+      }
+    }
+    this.drawSidebar();
   }
 
   private listed(): void {
     this.late = false;
     this.rest();
-    if (this.tab !== DAYS && !this.page()) this.tab = DAYS;
-    if (this.tab === DAYS) this.book.week(mondayOf(this.day));
+    if (!this.openedOnce) {
+      this.openedOnce = true;
+      const first = this.book.pages[0];
+      if (first) {
+        this.activeLeaf = `page:${first.id}`;
+        this.lastNoteLeaf = this.activeLeaf;
+        this.mode = "notes";
+      } else {
+        this.activeLeaf = `day:${this.today}`;
+        this.mode = "calendar";
+      }
+    } else if (!this.isDayLeaf() && !this.activePage()) {
+      const first = this.book.pages[0];
+      if (first) {
+        this.activeLeaf = `page:${first.id}`;
+        this.mode = "notes";
+      } else {
+        this.activeLeaf = `day:${this.today}`;
+        this.mode = "calendar";
+      }
+    } else if (this.isDayLeaf()) {
+      this.mode = "calendar";
+    }
+    if (this.isDayLeaf()) this.book.week(mondayOf(this.activeDay()));
     this.draw();
   }
 
   private changed(leaf: string): void {
-    if (leaf === this.leaf()) this.showLeaf();
+    if (leaf === this.activeLeaf) this.showLeaf();
     else if (leaf.startsWith("day:")) this.drawWeek();
+    this.drawSidebar();
   }
 
   private showLeaf(): void {
-    const leaf = this.leaf();
+    const leaf = this.activeLeaf;
     const body = this.book.body(leaf);
     const kind = this.kind();
     const here = this.book.has(leaf);
     const { root } = this.editor;
     const hints = {
-      days: this.day === this.today ? say("What is today for?") : say("What is this day for?"),
+      days:
+        this.activeDay() === this.today
+          ? say("What is today for? Type / for formatting…")
+          : say("What is this day for?"),
       copy: say("New prompt"),
-      notes: "",
+      notes: say("Start writing, or type / for blocks…"),
     };
     root.dataset.kind = kind;
     root.style.setProperty("--hint", JSON.stringify(hints[kind]));
-    this.editor.label = this.tab === DAYS ? say("Days") : this.page()?.name || say("New page");
+    this.editor.label = this.isDayLeaf() ? say("Days") : this.activePage()?.name || say("New note");
     this.editor.writable = here;
     this.editor.tasks = kind !== "copy";
     this.editor.show(
-      { lines: parse(body.text, this.editor.tasks), inks: body.ink },
+      { lines: parse(body.text, this.editor.tasks), inks: body.ink, files: body.files },
       leaf === this.shown,
     );
     if (leaf !== this.shown) {
       this.scroll.scrollTop = 0;
-      // Pages that turn faster than the fade, as under the arrow keys, show at once.
+      this.bubble.hide();
+      this.slash.hide();
+      this.chrome.wake();
       const now = performance.now();
       const quick = now - this.turnedAt < TURNS_FOR;
       this.turnedAt = now;
@@ -302,26 +765,72 @@ export class Sheet {
     }
     this.shown = leaf;
     this.written = body.text.trim() !== "";
+    this.updateMeta();
     this.dress();
     this.drawWeek();
     this.settled();
     if (here && this.wantsFocus) this.focus();
   }
 
-  private focus(): void {
-    this.wantsFocus = false;
-    if (!this.head.focusEmptyName()) this.editor.focusEnd();
+  private updateMeta(): void {
+    const counts = countWords(this.editor.lines);
+    const page = this.activePage();
+    if (page) {
+      const updatedTs = page.updatedAt || page.createdAt;
+      const stamp = updatedTs ? formatShortTime(updatedTs, this.today) : say("Just now");
+      this.chrome.updateMeta({
+        isDay: false,
+        isPrompt: page.kind === "copy",
+        pinned: page.pinned,
+        stamp,
+        created: page.createdAt ? formatFullDateTime(page.createdAt) : "",
+        updated: updatedTs ? formatFullDateTime(updatedTs) : "",
+        words: counts.words,
+        chars: counts.chars,
+      });
+    } else {
+      const day = this.activeDay();
+      this.chrome.updateMeta({
+        isDay: true,
+        isPrompt: false,
+        pinned: false,
+        stamp: day === this.today ? say("Today") : day,
+        created: "",
+        updated: "",
+        words: counts.words,
+        chars: counts.chars,
+      });
+    }
   }
 
-  private wrote(drew: boolean): void {
+  private focus(): void {
+    this.wantsFocus = false;
+    if (!this.head.focusEmptyName()) {
+      const body = this.book.body(this.activeLeaf);
+      if (!body.text.trim()) this.editor.focusStart();
+    }
+  }
+
+  private wrote(drew: boolean, filesChanged: boolean): void {
     const text = print(this.editor.lines);
-    if (!this.book.edited(this.leaf(), text, this.editor.inks, drew)) {
+    if (
+      !this.book.edited(
+        this.activeLeaf,
+        text,
+        this.editor.inks,
+        this.editor.files,
+        drew,
+        filesChanged,
+      )
+    ) {
       this.showLeaf();
       this.tell(say("This page is full."));
       return;
     }
     this.dress();
     this.settled();
+    this.updateMeta();
+    this.drawSidebar();
     const written = text.trim() !== "";
     if (written !== this.written) {
       this.written = written;
@@ -334,49 +843,140 @@ export class Sheet {
     this.pen?.update();
   }
 
-  private select(tab: string, focus: boolean): void {
-    if (tab === this.tab) {
-      if (tab === DAYS) this.go(this.today);
+  private selectLeaf(leaf: string, focus: boolean): void {
+    if (leaf === this.activeLeaf) {
+      if (this.isNarrow() && !this.sidebarCollapsed) this.setSidebarCollapsed(true);
       return;
     }
-    const left = this.tab;
-    this.book.flush(this.leaf());
-    this.tab = tab;
-    this.day = this.today;
-    this.book.week(mondayOf(this.day));
+    const left = this.activeLeaf;
+    this.book.flush(left);
+    this.activeLeaf = leaf;
+    if (leaf.startsWith("day:")) {
+      this.mode = "calendar";
+      this.lastDayLeaf = leaf;
+      this.book.week(mondayOf(leaf.slice(4)));
+    } else {
+      this.mode = "notes";
+      this.lastNoteLeaf = leaf;
+    }
     this.sweep(left);
     this.wantsFocus = focus;
+    if (this.isNarrow()) this.setSidebarCollapsed(true);
     this.draw();
   }
 
-  private add(name: string, kind: Kind): void {
+  private createNote(kind: Kind, category = ""): void {
     const { pages } = this.book;
+    if (pages.length >= MOST_PAGES) {
+      this.tell(
+        say(
+          "Your notebook has the most pages that it can have ({most}). Remove a page to make a new one.",
+          { most: MOST_PAGES },
+        ),
+      );
+      return;
+    }
+    const now = Date.now();
     const id = crypto.randomUUID();
-    const at =
-      kind === "copy" ? pages.length : pages.findLastIndex((page) => page.kind !== "copy") + 1;
-    if (this.book.list(pages.toSpliced(at, 0, { id, name, kind }))) this.select(id, true);
+    const entry: PageEntry = {
+      id,
+      name: "",
+      kind,
+      createdAt: now,
+      updatedAt: now,
+      pinned: false,
+      category,
+    };
+    this.mode = "notes";
+    if (this.book.list([entry, ...pages])) {
+      this.selectLeaf(`page:${id}`, true);
+      requestAnimationFrame(() => this.head.focusName());
+    }
   }
 
-  private sweep(tab: string): boolean {
-    const page = this.book.pages.find((other) => other.id === tab);
-    const body = this.book.body(`page:${tab}`);
-    if (!page || page.name.trim() || body.text.trim()) return false;
-    return this.book.list(this.book.pages.filter((other) => other.id !== tab));
+  private addCategory(raw: string): void {
+    const clean = raw.trim().slice(0, 40);
+    if (!clean) return;
+    const cats = this.allCategories();
+    if (cats.includes(clean)) return;
+    if (this.book.list(this.book.pages, false, [...cats, clean])) {
+      this.drawSidebar();
+      this.drawHead();
+    }
+  }
+
+  private removeCategory(name: string): void {
+    const nextCats = this.allCategories().filter((c) => c !== name);
+    const nextPages = this.book.pages.map((p) =>
+      p.category === name ? { ...p, category: "" } : p,
+    );
+    if (this.book.list(nextPages, false, nextCats)) {
+      this.drawSidebar();
+      this.drawHead();
+    }
+  }
+
+  private setActiveCategory(category: string): void {
+    const page = this.activePage();
+    if (!page) return;
+    const nextPages = this.book.pages.map((p) => (p.id === page.id ? { ...p, category } : p));
+    const nextCats =
+      category && !this.allCategories().includes(category)
+        ? [...this.allCategories(), category]
+        : this.allCategories();
+    if (this.book.list(nextPages, false, nextCats)) {
+      this.drawSidebar();
+      this.drawHead();
+    }
+  }
+
+  private sweep(leaf: string): boolean {
+    if (!leaf.startsWith("page:")) return false;
+    const id = leaf.slice(5);
+    const page = this.book.pages.find((other) => other.id === id);
+    const body = this.book.body(leaf);
+    if (
+      !page ||
+      page.name.trim() ||
+      body.text.trim() ||
+      Object.keys(body.ink).length > 0 ||
+      Object.keys(body.files).length > 0
+    ) {
+      return false;
+    }
+    return this.book.list(this.book.pages.filter((other) => other.id !== id));
+  }
+
+  private togglePin(id: string): void {
+    const pages = this.book.pages.map((p) => (p.id === id ? { ...p, pinned: !p.pinned } : p));
+    if (!this.book.list(pages)) return;
+    this.drawSidebar();
+    this.updateMeta();
+  }
+
+  private togglePromptMode(): void {
+    const page = this.activePage();
+    if (!page) return;
+    const nextKind: Kind = page.kind === "copy" ? "notes" : "copy";
+    const pages = this.book.pages.map((p) => (p.id === page.id ? { ...p, kind: nextKind } : p));
+    if (!this.book.list(pages)) return;
+    this.draw();
   }
 
   private turnDay(): void {
     if (document.documentElement.dataset.shown === undefined) return;
     const today = dayOf(new Date());
     if (today !== this.today) {
-      const onToday = this.tab === DAYS && this.day === this.today;
-      this.book.flush(this.leaf());
+      const onToday = this.activeLeaf === `day:${this.today}`;
+      this.book.flush(this.activeLeaf);
       this.today = today;
       this.book.open(today);
       if (onToday) {
         this.wantsFocus = this.fine.matches && this.editor.root.contains(document.activeElement);
-        this.day = today;
-        this.drawHead();
-        this.showLeaf();
+        this.activeLeaf = `day:${today}`;
+        this.draw();
+      } else {
+        this.drawSidebar();
       }
     }
     this.awaitMidnight();
@@ -389,55 +989,387 @@ export class Sheet {
     this.midnight = setTimeout(() => this.turnDay(), tomorrow.getTime() - now.getTime());
   }
 
-  private go(day: string): void {
-    if (day === this.day) return;
-    this.book.flush(this.leaf());
-    this.day = day;
-    this.book.week(mondayOf(day));
-    this.wantsFocus = this.fine.matches;
-    this.drawHead();
-    this.showLeaf();
-  }
-
   private drawHead(): void {
-    if (this.tab === DAYS) this.head.date(this.day);
-    else this.head.page(this.tab, this.page()?.name ?? "");
+    if (this.isDayLeaf()) {
+      const day = this.activeDay();
+      this.head.date(day, day === this.today);
+    } else {
+      const page = this.activePage();
+      this.head.page(page?.id ?? "", page?.name ?? "", page?.category ?? "", this.allCategories());
+    }
   }
 
   private rename(written: string): void {
+    const page = this.activePage();
+    if (!page) return;
     const name = [...written].slice(0, MOST_NAME_CHARS).join("");
-    const pages = this.book.pages.map((page) => (page.id === this.tab ? { ...page, name } : page));
+    const now = Date.now();
+    const pages = this.book.pages.map((p) =>
+      p.id === page.id ? { ...p, name, updatedAt: now, createdAt: p.createdAt || now } : p,
+    );
     if (!this.book.list(pages, true)) return;
-    this.tabs.rename(this.tab, name);
-    this.editor.label = name || say("New page");
+    this.editor.label = name || say("New note");
+    this.drawSidebar();
   }
 
-  private remove(): void {
-    const page = this.page();
+  private removePage(id: string): void {
+    const page = this.book.pages.find((p) => p.id === id);
     if (!page) return;
     const at = this.book.pages.indexOf(page);
     const body = this.book.body(`page:${page.id}`);
-    if (!this.book.list(this.book.pages.filter((other) => other !== page))) return;
-    this.tab = DAYS;
+    const remaining = this.book.pages.filter((other) => other.id !== id);
+    if (!this.book.list(remaining)) return;
+    if (this.activeLeaf === `page:${id}`) {
+      const next = remaining[Math.min(at, remaining.length - 1)];
+      this.activeLeaf = next ? `page:${next.id}` : `day:${this.today}`;
+    }
     this.draw();
-    this.tell(say("Page removed"), {
+    this.tell(say("Note removed"), {
       label: say("Undo"),
       run: () => {
-        const id = crypto.randomUUID();
-        if (!this.book.list(this.book.pages.toSpliced(at, 0, { ...page, id }))) return;
-        this.book.edited(`page:${id}`, body.text, body.ink, true);
-        this.select(id, false);
+        const restoredId = crypto.randomUUID();
+        const restored: PageEntry = { ...page, id: restoredId };
+        if (!this.book.list(this.book.pages.toSpliced(at, 0, restored))) return;
+        this.book.edited(`page:${restoredId}`, body.text, body.ink, body.files, true, true);
+        this.selectLeaf(`page:${restoredId}`, false);
       },
     });
   }
 
+  private runBlockAction(action: InsertAction, stripSlash: boolean): void {
+    if (action === "file") {
+      if (stripSlash) this.editor.clearSlash();
+      void this.triggerFilePick();
+      return;
+    }
+    if (action === "ink") {
+      this.setDrawMode(true);
+      if (stripSlash) this.editor.applyBlock("ink", true);
+      return;
+    }
+    this.editor.applyBlock(action, stripSlash);
+    this.chrome.setActiveKind(this.editor.activeKind());
+  }
+
+  private runInlineFormat(fmt: InlineFormat): void {
+    this.editor.applyInline(fmt);
+  }
+
+  private updateSelectionUI(): void {
+    this.chrome.setActiveKind(this.editor.activeKind());
+    const rect = this.editor.selectionRect();
+    if (rect && this.editor.selectedText().trim()) {
+      this.bubble.position(rect, this.paper);
+    } else {
+      this.bubble.hide();
+    }
+  }
+
+  private async triggerImportMarkdown(): Promise<void> {
+    if (this.host.importMarkdown) {
+      const docs = await this.host.importMarkdown();
+      if (docs?.length) this.importMarkdownDocs(docs);
+      return;
+    }
+    this.mdInput.click();
+  }
+
+  private async importMarkdownFiles(files: readonly File[]): Promise<void> {
+    const docs: ImportedMarkdown[] = [];
+    for (const file of files) {
+      try {
+        const text = await file.text();
+        docs.push({ name: file.name, text });
+      } catch {
+        this.tell(say("Could not import {name}", { name: file.name }));
+      }
+    }
+    if (docs.length) this.importMarkdownDocs(docs);
+  }
+
+  private importMarkdownDocs(docs: readonly ImportedMarkdown[]): void {
+    const category = this.sidebar.activeCategory;
+    const now = Date.now();
+    const added: { entry: PageEntry; body: string }[] = [];
+    for (const doc of docs) {
+      if (this.book.pages.length + added.length >= MOST_PAGES) {
+        this.tell(
+          say(
+            "Your notebook has the most pages that it can have ({most}). Remove a page to make a new one.",
+            { most: MOST_PAGES },
+          ),
+        );
+        break;
+      }
+      const parsed = parseImportedMarkdown(doc.name, doc.text);
+      const id = crypto.randomUUID();
+      added.push({
+        entry: {
+          id,
+          name: [...parsed.title].slice(0, MOST_NAME_CHARS).join(""),
+          kind: "notes",
+          createdAt: now,
+          updatedAt: now,
+          pinned: false,
+          category,
+        },
+        body: parsed.body,
+      });
+    }
+    if (!added.length) return;
+    const nextPages = [...added.map((a) => a.entry), ...this.book.pages];
+    if (!this.book.list(nextPages)) return;
+    for (const item of added) {
+      if (!this.book.edited(`page:${item.entry.id}`, item.body, {}, {}, false, false)) {
+        this.tell(say("This page is full."));
+      }
+    }
+    const first = added[0];
+    if (first) this.selectLeaf(`page:${first.entry.id}`, false);
+    this.tell(
+      added.length === 1
+        ? say("Imported {name}", { name: first?.entry.name || say("Note") })
+        : say("Imported {count} notes", { count: added.length }),
+    );
+  }
+
+  private async triggerFilePick(): Promise<void> {
+    if (this.host.pickFile) {
+      const picked = await this.host.pickFile();
+      if (!picked?.length) return;
+      for (const item of picked) {
+        const prepared = await preparePickedFile(item);
+        const ok = await this.book.putFile(
+          prepared.id,
+          prepared.meta.name,
+          prepared.meta.mime,
+          prepared.meta.size,
+          prepared.data,
+        );
+        if (!ok) {
+          this.tell(say("Could not attach {name}", { name: prepared.meta.name }));
+          continue;
+        }
+        this.editor.insertAttachment(prepared.id, prepared.meta);
+      }
+      return;
+    }
+    this.fileInput.click();
+  }
+
+  private async attachBrowserFiles(files: readonly File[]): Promise<void> {
+    for (const file of files) {
+      const prepared = await prepareBrowserFile(file);
+      const ok = await this.book.putFile(
+        prepared.id,
+        prepared.meta.name,
+        prepared.meta.mime,
+        prepared.meta.size,
+        prepared.data,
+      );
+      if (!ok) {
+        this.tell(say("Could not attach {name}", { name: prepared.meta.name }));
+        continue;
+      }
+      this.editor.insertAttachment(prepared.id, prepared.meta);
+    }
+  }
+
+  private saveAttachment(id: string, meta: FileMeta): void {
+    const loaded = this.book.file(id);
+    if (!loaded?.data) return;
+    if (this.host.saveFile) {
+      this.host.saveFile({ name: meta.name, mime: meta.mime, data: loaded.data });
+      return;
+    }
+    const blob = new Blob([base64ToBytes(loaded.data) as unknown as BlobPart], { type: meta.mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = meta.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  private currentSelectedText(): string {
+    const editorSel = this.editor.selectedText();
+    if (editorSel.trim()) return editorSel;
+    const native = getSelection();
+    if (
+      native &&
+      !native.isCollapsed &&
+      native.anchorNode &&
+      this.scroll.contains(native.anchorNode)
+    ) {
+      return native.toString();
+    }
+    return "";
+  }
+
+  private openEditorContextMenu(x: number, y: number): void {
+    const selected = (this.currentSelectedText() || this.rightClickSelection).trim();
+    this.rightClickSelection = "";
+    this.bubble.hide();
+    if (selected) {
+      const payload: SharePayload = {
+        title: this.activePage()?.name.trim() || say("Selection"),
+        text: selected,
+        plainText: plainTextOf(selected),
+      };
+      this.contextMenu.show({
+        x,
+        y,
+        heading: say("Send selection to agent"),
+        payload,
+        targets: this.targets,
+        onSend: (target, sent) => void this.sendToTarget(target, sent),
+        actions: [
+          { icon: "copy", label: say("Copy"), run: () => void this.copy(selected) },
+          { icon: "format", label: say("Bold"), run: () => this.runInlineFormat("bold") },
+          { icon: "format", label: say("Italic"), run: () => this.runInlineFormat("italic") },
+          { icon: "code", label: say("Inline code"), run: () => this.runInlineFormat("code") },
+        ],
+      });
+      return;
+    }
+
+    const payload = this.buildPayload("note");
+    const actions: ContextAction[] = [
+      { icon: "copy", label: say("Copy as Markdown"), run: () => void this.copy(payload.text) },
+      { icon: "checklist", label: say("Checklist"), run: () => this.runBlockAction("open", false) },
+      { icon: "table", label: say("Table"), run: () => this.runBlockAction("table", false) },
+      { icon: "terminal", label: say("Code block"), run: () => this.runBlockAction("code", false) },
+      { icon: "pen", label: say("Sketch"), run: () => this.runBlockAction("ink", false) },
+      { icon: "paperclip", label: say("Attach file"), run: () => void this.triggerFilePick() },
+    ];
+    this.contextMenu.show({
+      x,
+      y,
+      heading: say("Send note to agent"),
+      payload,
+      targets: this.targets,
+      onSend: (target, sent) => void this.sendToTarget(target, sent),
+      actions,
+    });
+  }
+
+  private openSidebarContextMenu(leaf: string, x: number, y: number): void {
+    const isDay = leaf.startsWith("day:");
+    const page = isDay ? undefined : this.book.pages.find((p) => p.id === leaf.slice(5));
+    const title = page
+      ? page.name.trim() || say("Note")
+      : `${say("Daily note")} (${leaf.slice(4)})`;
+    const bodyText = this.book.body(leaf).text.trim();
+    const fullMarkdown = page?.name.trim() ? `# ${title}\n\n${bodyText}` : bodyText;
+    const payload: SharePayload = {
+      title,
+      text: fullMarkdown.trim(),
+      plainText: plainTextOf(fullMarkdown),
+    };
+    const actions: ContextAction[] = [
+      { icon: "copy", label: say("Copy as Markdown"), run: () => void this.copy(payload.text) },
+    ];
+    if (page) {
+      actions.push(
+        {
+          icon: "pin",
+          label: page.pinned ? say("Unpin note") : say("Pin note"),
+          run: () => this.togglePin(page.id),
+        },
+        {
+          icon: "trash",
+          label: say("Remove note"),
+          danger: true,
+          run: () => this.removePage(page.id),
+        },
+      );
+    }
+    this.contextMenu.show({
+      x,
+      y,
+      heading: say("Send note to agent"),
+      payload,
+      targets: this.targets,
+      onSend: (target, sent) => void this.sendToTarget(target, sent),
+      actions,
+    });
+  }
+
+  private buildPayload(scope: "note" | "selection"): SharePayload {
+    const page = this.activePage();
+    const title = page
+      ? page.name.trim() || say("Note")
+      : `${say("Daily note")} (${this.activeDay()})`;
+    const bodyText =
+      scope === "selection"
+        ? this.currentSelectedText().trim()
+        : this.book.body(this.activeLeaf).text.trim();
+    const fullMarkdown =
+      scope === "selection" ? bodyText : page?.name.trim() ? `# ${title}\n\n${bodyText}` : bodyText;
+    return {
+      title,
+      text: fullMarkdown.trim(),
+      plainText: plainTextOf(fullMarkdown),
+    };
+  }
+
+  private async sendToTarget(target: ShareTarget, payload: SharePayload): Promise<void> {
+    if (!payload.text.trim()) {
+      this.tell(say("Nothing to send"));
+      return;
+    }
+    if (!this.host.send) {
+      await this.copy(payload.text);
+      return;
+    }
+    try {
+      const ok = await this.host.send(target.id, payload);
+      if (ok === false) {
+        this.tell(say("Could not send to {name}", { name: target.name }));
+      } else {
+        this.tell(say("Sent to {name}", { name: target.name }));
+      }
+    } catch {
+      this.tell(say("Could not send to {name}", { name: target.name }));
+    }
+  }
+
+  private exportPayload(payload: SharePayload): void {
+    const safeName =
+      payload.title
+        .replace(/[^a-zA-Z0-9._ -]+/g, "")
+        .trim()
+        .slice(0, 60) || "note";
+    const filename = safeName.endsWith(".md") ? safeName : `${safeName}.md`;
+    const bytes = new TextEncoder().encode(payload.text);
+    let binary = "";
+    for (const b of bytes) binary += String.fromCharCode(b);
+    const base64 = btoa(binary);
+    if (this.host.saveFile) {
+      this.host.saveFile({ name: filename, mime: "text/markdown", data: base64 });
+      return;
+    }
+    const blob = new Blob([payload.text], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    this.tell(say("Exported {name}", { name: filename }));
+  }
+
   private drawWeek(): void {
-    this.week.root.hidden = this.tab !== DAYS;
-    if (this.tab !== DAYS) return;
-    this.week.draw(this.day, this.today, (day) => {
+    this.week.root.hidden = !this.isDayLeaf();
+    if (!this.isDayLeaf()) return;
+    this.week.draw(this.activeDay(), this.today, (day) => {
       const body = this.book.body(`day:${day}`);
       if (!body.text.trim()) return undefined;
-      return parse(body.text).find((line) => line.kind !== "ink" && line.text.trim())?.text ?? "";
+      return (
+        parse(body.text).find(
+          (line) => line.kind !== "ink" && line.kind !== "file" && line.text.trim(),
+        )?.text ?? ""
+      );
     });
   }
 
@@ -454,7 +1386,7 @@ export class Sheet {
       this.editor.writable &&
       line?.kind === "text" &&
       line.text.trim() !== "" &&
-      !(kind === DAYS && at === 0);
+      !(kind === "days" && at === 0);
     return fits ? at : undefined;
   }
 

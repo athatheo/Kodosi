@@ -8,8 +8,10 @@ mod merge;
 mod notes;
 mod store;
 
-pub use body::Body;
+pub use body::{Body, FileMeta};
 pub use book::{Kind, PageEntry};
-pub use contract::{LeafState, MOST_FRAME_BYTES, Reach, ToNotes, ToView};
+pub use contract::{
+    DayEntry, LeafState, MOST_FILE_BYTES, MOST_FRAME_BYTES, Reach, ToNotes, ToView,
+};
 pub use ink::{Color, Ink, Stroke, Tool};
 pub use notes::{Answer, Notes, Push};

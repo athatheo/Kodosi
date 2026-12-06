@@ -28,8 +28,7 @@ Window {
             root.open();
     }
 
-    // The width from which the page of notes/views/kit lays its paper on a desk.
-    color: width >= 672 ? KodosiTheme.surface : KodosiTheme.lifted
+    color: KodosiTheme.surface
     flags: drawsTitleBar
         ? Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint | Qt.CustomizeWindowHint
         : Qt.Window

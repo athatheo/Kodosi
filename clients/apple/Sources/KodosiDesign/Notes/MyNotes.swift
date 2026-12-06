@@ -81,17 +81,33 @@ public final class MyNotes {
         page = nil
     }
 
-    func enter(look: [String: String], scale: Double) -> NotesPage? {
+    func enter(
+        look: [String: String],
+        scale: Double,
+        targets: [NotesTarget] = [],
+        onSend: ((String, NotesSharePayload) -> Void)? = nil,
+        onShare: ((NotesSharePayload) -> Void)? = nil,
+        onOpenUrl: ((URL) -> Void)? = nil,
+    ) -> NotesPage? {
         guard let notebook else { return nil }
         let entered: NotesPage
         if let page, !held {
             page.restyle(look)
             page.rescale(scale)
+            page.setTargets(targets)
+            page.updateHandlers(onSend: onSend, onShare: onShare, onOpenUrl: onOpenUrl)
             entered = page
         } else {
             page?.close()
             entered = NotesPage(
-                look: look, scale: scale, post: { [link] in link.send($0, to: notebook) }, close: { [weak self] in self?.lower() },
+                look: look,
+                scale: scale,
+                targets: targets,
+                post: { [link] in link.send($0, to: notebook) },
+                close: { [weak self] in self?.lower() },
+                onSend: onSend,
+                onShare: onShare,
+                onOpenUrl: onOpenUrl,
             )
             page = entered
         }

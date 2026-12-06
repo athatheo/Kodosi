@@ -8,7 +8,6 @@ import android.view.InputDevice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -79,11 +78,8 @@ fun NotesKey(open: () -> Unit, modifier: Modifier = Modifier) {
 fun NotesScreen(model: AppModel, lower: () -> Unit) {
     val title = stringResource(R.string.notes)
     val colors = KodosiTheme.colors
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val ground = if (maxWidth >= DESK_FROM) colors.surface else colors.lifted
-        Box(Modifier.fillMaxSize().background(ground).safeDrawingPadding().semantics { paneTitle = title }) {
-            NotesView(model, lower)
-        }
+    Box(Modifier.fillMaxSize().background(colors.surface).safeDrawingPadding().semantics { paneTitle = title }) {
+        NotesView(model, lower)
     }
 }
 
@@ -334,6 +330,4 @@ internal class InkState(
     }
 }
 
-// The width from which the page of `notes/views/kit` lays its paper on a desk.
-private val DESK_FROM = 672.dp
 private const val LEAVE_MILLIS = 2_000L
