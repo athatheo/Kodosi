@@ -110,8 +110,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh_read() {
+            local delay
+            for delay in 2 5; do
+              gh "$@" && return 0
+              sleep "$delay"
+            done
+            gh "$@"
+          }
           while true; do
-            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest" \
+            result=$(gh_read api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest" \
               --jq '.jobs[] | select(.name == "build") | "\(.conclusion // "pending"):\(.run_attempt)"')
             case "$result" in
               success:*) break ;;
@@ -119,7 +127,7 @@ jobs:
               *) echo "::error::iOS build did not succeed: $result"; exit 1 ;;
             esac
           done
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+          gh_read run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
             --name "ios-tests-${result#*:}" --dir "$RUNNER_TEMP/ios-tests"
           tar -C "$GITHUB_WORKSPACE" -xf "$RUNNER_TEMP/ios-tests/ios-tests.tar"
       - name: Boot the runner's iPhone
