@@ -18,6 +18,7 @@ WebEngineView {
             {
               theme: page.look, language: page.language, scale: page.scale,
               ready: () => page.ready(), copy: (text) => page.copy(text),
+              canAttach: false, canImport: false, canExport: false,
             },
             (frame) => page.sent(frame),
           );

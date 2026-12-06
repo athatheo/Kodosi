@@ -18,13 +18,15 @@ test("continuous typing saves a revision and keeps the edits made before its ack
         full: ignore,
         room: ignore,
         held: ignore,
+        fileLoaded: ignore,
+        searched: ignore,
       },
     );
     const leaf = "day:2026-12-05";
     let words = "";
     for (let at = 0; at < 35; at++) {
       words += "x";
-      book.edited(leaf, words, {}, false);
+      book.edited(leaf, words, {}, {}, false);
       jest.advanceTimersByTime(100);
     }
     expect(sent).toHaveLength(1);

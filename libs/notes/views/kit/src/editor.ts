@@ -1,7 +1,9 @@
-import type { Color, Ink, Stroke } from "@notes/contract";
+import type { Color, FileMeta, Ink, Paper, Stroke } from "@notes/contract";
 import { say } from "@notes/words";
-import { arrange } from "./dom";
-import { capture, erases, finished, NEW_DRAWING, redrawn, tall } from "./drawing";
+import { fileBadge, formatBytes, isImageMime, showLightbox } from "./attachments";
+import type { LoadedFile } from "./book";
+import { arrange, button, iconButton, make } from "./dom";
+import { capture, captureShape, erases, finished, NEW_DRAWING, redrawn, tall } from "./drawing";
 import {
   inDrawing,
   lowest,
@@ -15,35 +17,52 @@ import {
   strokeId,
   WIDE,
 } from "./ink";
+import { renderInline } from "./inline";
 import { Chosen, loop } from "./lasso";
 import {
   type Change,
   cut,
   ended,
+  indentLine,
   insert,
+  isListKind,
+  isNonEditableBlock,
   joinBack,
   joinForward,
   type Line,
+  type LineKind,
   nearest,
   type Place,
+  setLineKind,
   split,
   toggled,
   typed,
   words,
 } from "./lines";
-import { FIRST, type Mode, nibOf } from "./pens";
+import { FIRST, type Mode, nibOf, type PaperKind, type ShapeKind } from "./pens";
 import { boundsOf, recolored, shifted } from "./shapes";
+import { defaultTableLines, renderTableBlock } from "./table";
+import type { InlineFormat, InsertAction } from "./toolbar";
 
 type Inks = Readonly<Record<string, Ink>>;
+type Files = Readonly<Record<string, FileMeta>>;
 
 export interface Page {
   readonly lines: readonly Line[];
   readonly inks: Inks;
+  readonly files: Files;
 }
 
 interface Hooks {
-  changed(drew: boolean): void;
+  changed(drew: boolean, filesChanged?: boolean): void;
   copied(line: number): void;
+  getFile(id: string): LoadedFile | undefined;
+  saveFile(id: string, meta: FileMeta): void;
+  attachFiles(files: readonly File[]): void;
+  linkClicked(url: string): void;
+  selectionChanged(): void;
+  typed(): void;
+  slashChanged(query: string | undefined, anchor: DOMRect | undefined): void;
 }
 
 interface Selected {
@@ -78,14 +97,38 @@ interface Lassoed {
 const MOST_UNDO = 200;
 const TYPING_PAUSE = 800;
 const BLANK: Line = { kind: "text", text: "" };
+const INLINE_SYNTAX = /(\*\*|~~|`|\*[^*\s]|https?:\/\/|\[[^\]]+\]\(http)/;
+
+function sameFiles(one: Files, other: Files): boolean {
+  const keys = Object.keys(one);
+  if (keys.length !== Object.keys(other).length) return false;
+  return keys.every((k) => {
+    const a = one[k];
+    const b = other[k];
+    return (
+      a &&
+      b &&
+      a.name === b.name &&
+      a.mime === b.mime &&
+      a.size === b.size &&
+      a.localPath === b.localPath
+    );
+  });
+}
 
 function alike(one: Page, other: Page): boolean {
   return (
     one.lines.length === other.lines.length &&
     one.lines.every(
-      (line, at) => line.kind === other.lines[at]?.kind && line.text === other.lines[at]?.text,
+      (line, at) =>
+        line.kind === other.lines[at]?.kind &&
+        line.text === other.lines[at]?.text &&
+        line.indent === other.lines[at]?.indent &&
+        line.ordinal === other.lines[at]?.ordinal &&
+        line.lang === other.lines[at]?.lang,
     ) &&
-    sameInks(one.inks, other.inks)
+    sameInks(one.inks, other.inks) &&
+    sameFiles(one.files, other.files)
   );
 }
 
@@ -104,8 +147,14 @@ function unchanged(before: Page, after: Page, id: string): boolean {
   );
 }
 
-function isDrawing(node: unknown): node is HTMLElement {
-  return node instanceof HTMLElement && node.dataset.kind === "ink";
+function isBlockElement(node: unknown): boolean {
+  if (!(node instanceof HTMLElement)) return false;
+  const k = node.dataset.kind;
+  return k === "ink" || k === "file" || k === "hr" || k === "code" || k === "table-block";
+}
+
+function isTextLine(line: Line): boolean {
+  return !isNonEditableBlock(line) && line.kind !== "code" && line.kind !== "table";
 }
 
 function tidy(element: HTMLElement): boolean {
@@ -118,15 +167,20 @@ export class Editor {
   readonly root = document.createElement("div");
   readonly rest = document.createElement("div");
   tasks = true;
+  drawWithPointer = false;
+  searchQuery = "";
+  shapeKind: ShapeKind = "line";
+  paperKind: PaperKind = undefined;
   nib: Nib = nibOf("pen", FIRST.pen);
   private readonly hooks: Hooks;
-  private page: Page = { lines: [BLANK], inks: {} };
+  private page: Page = { lines: [BLANK], inks: {}, files: {} };
   private elements: HTMLElement[] = [];
   private past: Moment[] = [];
   private future: Moment[] = [];
   private typedAt = 0;
   private composing = false;
   private armed = -1;
+  private activeLine = -1;
   private doing: Mode = "pen";
   private gesture: Gesture | undefined;
   private hosted: Hosted | undefined;
@@ -147,8 +201,9 @@ export class Editor {
     this.root.setAttribute("role", "group");
     this.rest.className = "rest";
     this.root.addEventListener("beforeinput", (event) => this.before(event));
-    this.root.addEventListener("input", () => this.read());
+    this.root.addEventListener("input", (event) => this.onInput(event));
     this.root.addEventListener("keydown", (event) => this.key(event));
+    this.root.addEventListener("paste", (event) => this.onPaste(event));
     this.root.addEventListener("compositionstart", () => {
       this.composing = true;
       this.remember();
@@ -157,6 +212,17 @@ export class Editor {
       this.composing = false;
       this.read();
     });
+    this.root.addEventListener("focusout", () => {
+      requestAnimationFrame(() => {
+        if (!this.root.contains(document.activeElement)) {
+          this.setActiveLine(-1);
+          this.hooks.slashChanged(undefined, undefined);
+          this.hooks.selectionChanged();
+        }
+      });
+    });
+    document.addEventListener("selectionchange", () => this.onSelectionChange());
+
     for (const surface of [this.root, this.rest]) {
       surface.addEventListener("pointerdown", (event) => this.pencil(event));
       surface.addEventListener("touchstart", (event) => this.hold(event), { passive: false });
@@ -165,7 +231,7 @@ export class Editor {
       });
     }
     this.rest.addEventListener("click", (event) => {
-      if (event.pointerType !== "pen") this.writeOn();
+      if (event.pointerType !== "pen" && !this.drawWithPointer) this.writeOn();
     });
     this.render();
   }
@@ -176,6 +242,10 @@ export class Editor {
 
   get inks(): Inks {
     return this.page.inks;
+  }
+
+  get files(): Files {
+    return this.page.files;
   }
 
   get writable(): boolean {
@@ -223,6 +293,259 @@ export class Editor {
     this.step(this.future, this.past, false);
   }
 
+  setSearchQuery(query: string): void {
+    if (this.searchQuery === query) return;
+    this.searchQuery = query;
+    this.refreshPreviews();
+  }
+
+  refreshFile(id: string): void {
+    for (let i = 0; i < this.page.lines.length; i += 1) {
+      const line = this.page.lines[i];
+      if (line?.kind !== "file" || line.text !== id) continue;
+      const old = this.elements[i];
+      if (!old?.parentElement) continue;
+      const fresh = this.fileBlock(id, i);
+      old.replaceWith(fresh);
+      this.elements[i] = fresh;
+    }
+  }
+
+  activeKind(): LineKind | undefined {
+    const idx = this.current();
+    return idx === undefined ? undefined : this.page.lines[idx]?.kind;
+  }
+
+  selectedText(): string {
+    const sel = this.selected();
+    if (sel && !sel.collapsed) {
+      let touchesPreview = false;
+      for (let i = sel.from.line; i <= sel.to.line; i += 1) {
+        if (this.elements[i]?.dataset.preview === "true") {
+          touchesPreview = true;
+          break;
+        }
+      }
+      if (!touchesPreview) {
+        return words(this.page.lines, sel.from, ended(this.page.lines, sel.from, sel.to));
+      }
+    }
+    const native = getSelection();
+    if (
+      native &&
+      !native.isCollapsed &&
+      native.anchorNode &&
+      this.root.contains(native.anchorNode)
+    ) {
+      return native.toString();
+    }
+    return "";
+  }
+
+  selectionRect(): DOMRect | undefined {
+    const sel = getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !sel.anchorNode) return undefined;
+    if (!this.root.contains(sel.anchorNode)) return undefined;
+    const rect = sel.getRangeAt(0).getBoundingClientRect();
+    return rect.width > 0 || rect.height > 0 ? rect : undefined;
+  }
+
+  applyInline(fmt: InlineFormat): void {
+    if (!this.editable) return;
+    const sel = this.selected();
+    if (!sel) return;
+    const markers: Record<InlineFormat, string> = {
+      bold: "**",
+      italic: "*",
+      strike: "~~",
+      code: "`",
+    };
+    const m = markers[fmt];
+    const { from, to } = sel;
+    if (from.line !== to.line) return;
+    const line = this.page.lines[from.line];
+    if (!line || !isTextLine(line)) return;
+    const before = line.text.slice(0, from.at);
+    const chosen = line.text.slice(from.at, to.at);
+    const after = line.text.slice(to.at);
+
+    let nextText: string;
+    let nextAt: number;
+    if (chosen.startsWith(m) && chosen.endsWith(m) && chosen.length >= m.length * 2) {
+      const inner = chosen.slice(m.length, -m.length);
+      nextText = before + inner + after;
+      nextAt = from.at + inner.length;
+    } else if (before.endsWith(m) && after.startsWith(m)) {
+      nextText = before.slice(0, -m.length) + chosen + after.slice(m.length);
+      nextAt = from.at - m.length + chosen.length;
+    } else {
+      nextText = `${before}${m}${chosen}${m}${after}`;
+      nextAt = chosen ? to.at + m.length * 2 : from.at + m.length;
+    }
+    const nextLines = this.page.lines.map((l, i) =>
+      i === from.line ? { ...l, text: nextText } : l,
+    );
+    this.apply({ lines: nextLines, caret: { line: from.line, at: nextAt } });
+  }
+
+  applyBlock(action: InsertAction, stripSlash = false): void {
+    if (!this.editable) return;
+    const sel = this.selected();
+    const index = sel?.to.line ?? this.current() ?? Math.max(0, this.page.lines.length - 1);
+    let lines = [...this.page.lines];
+    if (stripSlash) {
+      const target = lines[index];
+      if (target && target.kind === "text" && target.text.startsWith("/")) {
+        lines[index] = { kind: "text", text: "" };
+      }
+    }
+
+    if (action === "table") {
+      const tableLines: Line[] = defaultTableLines().map((t) => ({ kind: "table", text: t }));
+      const cur = lines[index];
+      if (cur && cur.kind === "text" && cur.text.trim() === "") {
+        lines.splice(index, 1, ...tableLines, BLANK);
+      } else {
+        lines.splice(index + 1, 0, ...tableLines, BLANK);
+      }
+      this.apply(
+        { lines, caret: { line: Math.min(index + tableLines.length, lines.length - 1), at: 0 } },
+        false,
+      );
+      requestAnimationFrame(() => {
+        const firstCell = this.root.querySelector<HTMLElement>(
+          ".md-table th[data-r='-1'][data-c='0']",
+        );
+        firstCell?.focus();
+      });
+      return;
+    }
+
+    if (action === "ink") {
+      this.insertDrawingAt(index, lines);
+      return;
+    }
+
+    if (action === "timestamp") {
+      const stamp = new Intl.DateTimeFormat(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(new Date());
+      const cur = lines[index];
+      if (cur && isTextLine(cur)) {
+        const at = stripSlash ? 0 : (sel?.to.at ?? cur.text.length);
+        const text = cur.text.slice(0, at) + stamp + cur.text.slice(at);
+        lines[index] = { ...cur, text };
+        this.apply({ lines, caret: { line: index, at: at + stamp.length } });
+      }
+      return;
+    }
+
+    if (action === "file") return;
+
+    const updated = setLineKind(lines, index, action);
+    const caretLine = action === "hr" ? Math.min(index + 1, updated.length - 1) : index;
+    const caretAt = action === "hr" ? 0 : (updated[caretLine]?.text.length ?? 0);
+    this.apply({ lines: updated, caret: { line: caretLine, at: caretAt } }, action !== "code");
+    if (action === "code") {
+      requestAnimationFrame(() => {
+        const codeEl = this.lineAt(index)?.querySelector<HTMLElement>(".code-body");
+        codeEl?.focus();
+      });
+    }
+  }
+
+  clearSlash(): void {
+    if (!this.editable) return;
+    const sel = this.selected();
+    const index = sel?.to.line ?? this.current();
+    if (index === undefined) return;
+    const target = this.page.lines[index];
+    if (target && target.kind === "text" && target.text.startsWith("/")) {
+      const next = this.page.lines.map((l, i) =>
+        i === index ? { kind: "text" as const, text: "" } : l,
+      );
+      this.apply({ lines: next, caret: { line: index, at: 0 } });
+    }
+  }
+
+  insertSketch(): void {
+    if (!this.editable) return;
+    const index = this.current() ?? Math.max(0, this.page.lines.length - 1);
+    this.insertDrawingAt(index, [...this.page.lines]);
+  }
+
+  setPaper(paper: Paper | undefined): void {
+    this.paperKind = paper;
+    const inkLines = this.page.lines.filter((l) => l.kind === "ink");
+    if (!inkLines.length || !this.editable) return;
+    const focused = this.current();
+    const targetId =
+      (focused !== undefined && this.page.lines[focused]?.kind === "ink"
+        ? this.page.lines[focused]?.text
+        : undefined) ?? inkLines.at(-1)?.text;
+    if (!targetId) return;
+    const existing = this.page.inks[targetId];
+    if (!existing || existing.paper === paper) return;
+    this.remember();
+    const updated: Ink = {
+      height: existing.height,
+      strokes: existing.strokes,
+      ...(paper ? { paper } : {}),
+    };
+    this.page = { ...this.page, inks: { ...this.page.inks, [targetId]: updated } };
+    this.render();
+    this.hooks.changed(true);
+  }
+
+  activePaper(): Paper | undefined {
+    const inkLine = this.page.lines.findLast((l) => l.kind === "ink");
+    return inkLine ? this.page.inks[inkLine.text]?.paper : this.paperKind;
+  }
+
+  private insertDrawingAt(index: number, baseLines: Line[]): void {
+    const id = crypto.randomUUID().slice(0, 8);
+    const cur = baseLines[index];
+    const insertAt = cur && cur.kind === "text" && cur.text.trim() === "" ? index : index + 1;
+    const deleteCount = cur && cur.kind === "text" && cur.text.trim() === "" ? 1 : 0;
+    baseLines.splice(insertAt, deleteCount, { kind: "ink", text: id }, BLANK);
+    this.remember();
+    this.page = {
+      lines: baseLines,
+      inks: {
+        ...this.page.inks,
+        [id]: {
+          height: NEW_DRAWING,
+          strokes: [],
+          ...(this.paperKind ? { paper: this.paperKind } : {}),
+        },
+      },
+      files: this.page.files,
+    };
+    this.render();
+    this.lineAt(insertAt)?.scrollIntoView({ block: "nearest" });
+    this.hooks.changed(true);
+  }
+
+  insertAttachment(id: string, meta: FileMeta): void {
+    if (!this.editable) return;
+    const index = this.current() ?? Math.max(0, this.page.lines.length - 1);
+    const lines = [...this.page.lines];
+    const cur = lines[index];
+    const replaceEmpty = cur && cur.kind === "text" && cur.text.trim() === "";
+    const insertAt = replaceEmpty ? index : index + 1;
+    lines.splice(insertAt, replaceEmpty ? 1 : 0, { kind: "file", text: id }, BLANK);
+    this.remember();
+    this.page = {
+      lines,
+      inks: this.page.inks,
+      files: { ...this.page.files, [id]: meta },
+    };
+    this.render();
+    this.put({ line: Math.min(insertAt + 1, lines.length - 1), at: 0 });
+    this.hooks.changed(false, true);
+  }
+
   paint(color: Color | undefined): boolean {
     const { chosen } = this;
     const ink = chosen && this.page.inks[chosen.id];
@@ -255,8 +578,7 @@ export class Editor {
     if (svg) return svg.getBoundingClientRect().width;
     const run = this.root.querySelector(":scope > .text");
     return (
-      this.root.clientWidth -
-      (run ? Number.parseFloat(getComputedStyle(run).paddingInlineStart) : 0)
+      this.root.clientWidth - (run ? Number.parseFloat(getComputedStyle(run).marginInlineStart) : 0)
     );
   }
 
@@ -326,6 +648,7 @@ export class Editor {
       document.activeElement.blur();
     this.page = page;
     [this.past, this.future] = [[], []];
+    this.activeLine = keepCaret ? (caret?.line ?? -1) : -1;
     this.render();
     if (!caret || !line) return;
     const near = nearest(page.lines, line, caret.line);
@@ -337,8 +660,13 @@ export class Editor {
   }
 
   focusEnd(): void {
-    const last = this.page.lines.findLastIndex((line) => line.kind !== "ink");
+    const last = this.page.lines.findLastIndex((line) => isTextLine(line));
     if (last >= 0) this.put({ line: last, at: this.page.lines[last]?.text.length ?? 0 });
+  }
+
+  focusStart(): void {
+    const first = this.page.lines.findIndex((line) => isTextLine(line));
+    if (first >= 0) this.put({ line: first, at: 0 });
   }
 
   reveal(): void {
@@ -348,7 +676,12 @@ export class Editor {
 
   current(): number | undefined {
     const active = document.activeElement;
-    if (isDrawing(active) && active.parentElement === this.root) return this.lineOf(active);
+    if (
+      active instanceof HTMLElement &&
+      isBlockElement(active) &&
+      active.parentElement === this.root
+    )
+      return this.lineOf(active);
     return active && this.root.contains(active) ? this.selected()?.to.line : undefined;
   }
 
@@ -375,6 +708,93 @@ export class Editor {
     );
   }
 
+  private onSelectionChange(): void {
+    this.clampCaretIntoLine();
+    const sel = this.selected();
+    if (sel) {
+      if (sel.collapsed) this.setActiveLine(sel.to.line);
+      this.checkSlash(sel);
+    } else {
+      this.hooks.slashChanged(undefined, undefined);
+    }
+    this.hooks.selectionChanged();
+  }
+
+  /** Prevents the browser from placing a collapsed caret directly inside `.text` outside any `.ln`. */
+  private clampCaretIntoLine(): void {
+    const selection = getSelection();
+    if (!selection || !selection.isCollapsed || !selection.anchorNode) return;
+    const node = selection.anchorNode;
+    if (!(node instanceof HTMLElement) || !node.classList.contains("text")) return;
+    if (!this.root.contains(node)) return;
+    const children = [...node.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
+    if (!children.length) return;
+    const at = Math.min(selection.anchorOffset, children.length - 1);
+    const target = children[at] ?? children[0];
+    if (!target) return;
+    const lineIndex = this.elements.indexOf(target);
+    if (lineIndex >= 0) this.put({ line: lineIndex, at: 0 }, false);
+  }
+
+  private setActiveLine(next: number): void {
+    if (next === this.activeLine) return;
+    const prev = this.activeLine;
+    this.activeLine = next;
+    if (prev >= 0) this.syncLineDisplay(prev, false);
+    if (next >= 0) this.syncLineDisplay(next, true);
+  }
+
+  private refreshPreviews(): void {
+    for (let i = 0; i < this.page.lines.length; i += 1) {
+      if (i !== this.activeLine) this.syncLineDisplay(i, false);
+    }
+  }
+
+  private syncLineDisplay(index: number, raw: boolean): void {
+    const line = this.page.lines[index];
+    const el = this.elements[index];
+    if (!line || !el || !isTextLine(line)) return;
+    const needsRich = !raw && (INLINE_SYNTAX.test(line.text) || this.searchQuery.length > 0);
+    if (!needsRich) {
+      if (el.dataset.preview === "true") {
+        delete el.dataset.preview;
+        const sel = this.selected();
+        const at = sel?.to.line === index ? sel.to.at : undefined;
+        if (line.text) el.textContent = line.text;
+        else el.replaceChildren(document.createElement("br"));
+        if (at !== undefined && document.activeElement?.contains(el)) {
+          this.put({ line: index, at: Math.min(at, line.text.length) }, false);
+        }
+      }
+      return;
+    }
+    el.dataset.preview = "true";
+    el.replaceChildren(
+      renderInline(
+        line.text,
+        {
+          onLink: (url) => this.hooks.linkClicked(url),
+        },
+        this.searchQuery,
+      ),
+    );
+  }
+
+  private checkSlash(sel: Selected): void {
+    if (!sel.collapsed || !this.editable) {
+      this.hooks.slashChanged(undefined, undefined);
+      return;
+    }
+    const line = this.page.lines[sel.to.line];
+    if (!line || line.kind !== "text" || !line.text.startsWith("/") || line.text.includes(" ")) {
+      this.hooks.slashChanged(undefined, undefined);
+      return;
+    }
+    const el = this.elements[sel.to.line];
+    const rect = el?.getBoundingClientRect();
+    this.hooks.slashChanged(line.text.slice(1), rect);
+  }
+
   private render(): void {
     this.abandon();
     this.armed = -1;
@@ -383,21 +803,128 @@ export class Editor {
     const drawings = this.drawings;
     this.drawings = new Map();
     let run: HTMLElement | undefined;
-    this.elements = this.page.lines.map((line) => {
-      const element = line.kind === "ink" ? this.drawing(line.text, drawings) : this.element(line);
+    const elems: HTMLElement[] = new Array(this.page.lines.length);
+
+    let i = 0;
+    while (i < this.page.lines.length) {
+      const line = this.page.lines[i] ?? BLANK;
+
+      if (line.kind === "table") {
+        run = undefined;
+        const start = i;
+        const rawTable: string[] = [];
+        while (i < this.page.lines.length && this.page.lines[i]?.kind === "table") {
+          rawTable.push(this.page.lines[i]?.text ?? "");
+          i += 1;
+        }
+        const end = i;
+        const widget = renderTableBlock(rawTable, this.editable, {
+          onChange: (updated) => {
+            const curStart = this.elements.indexOf(widget);
+            if (curStart < 0) return;
+            const curLines = [...this.page.lines];
+            let curEnd = curStart;
+            while (curEnd < curLines.length && curLines[curEnd]?.kind === "table") curEnd += 1;
+            const span = curEnd - curStart;
+            const replacement: Line[] = updated.map((t) => ({ kind: "table", text: t }));
+            if (replacement.length !== span) this.remember();
+            curLines.splice(curStart, span, ...replacement);
+            this.page = { ...this.page, lines: curLines };
+            // Keep element mapping in sync without tearing down the focused table widget.
+            const mapped = new Array(replacement.length).fill(widget) as HTMLElement[];
+            this.elements.splice(curStart, span, ...mapped);
+            this.hooks.changed(false);
+          },
+          onRemove: () => {
+            const curStart = this.elements.indexOf(widget);
+            if (curStart < 0) return;
+            let curEnd = curStart;
+            while (curEnd < this.page.lines.length && this.page.lines[curEnd]?.kind === "table") {
+              curEnd += 1;
+            }
+            const nextLines = [...this.page.lines];
+            nextLines.splice(curStart, curEnd - curStart);
+            this.apply({
+              lines: nextLines.length ? nextLines : [BLANK],
+              caret: { line: Math.max(0, curStart - 1), at: 0 },
+            });
+          },
+          onExit: (dir) => {
+            const curStart = this.elements.indexOf(widget);
+            if (curStart < 0) return;
+            if (dir < 0) {
+              const target = Math.max(0, curStart - 1);
+              this.put({ line: target, at: this.page.lines[target]?.text.length ?? 0 });
+            } else {
+              let curEnd = curStart;
+              while (curEnd < this.page.lines.length && this.page.lines[curEnd]?.kind === "table") {
+                curEnd += 1;
+              }
+              if (curEnd < this.page.lines.length) {
+                this.put({ line: curEnd, at: 0 });
+              } else {
+                this.apply({ lines: [...this.page.lines, BLANK], caret: { line: curEnd, at: 0 } });
+              }
+            }
+          },
+        });
+        children.push(widget);
+        for (let k = start; k < end; k += 1) elems[k] = widget;
+        continue;
+      }
+
       if (line.kind === "ink") {
         run = undefined;
-        children.push(element);
-      } else {
-        if (!run) {
-          run = runs.shift() ?? this.run();
-          run.replaceChildren();
-          children.push(run);
-        }
-        run.append(element);
+        const el = this.drawing(line.text, drawings);
+        children.push(el);
+        elems[i] = el;
+        i += 1;
+        continue;
       }
-      return element;
-    });
+
+      if (line.kind === "file") {
+        run = undefined;
+        const el = this.fileBlock(line.text, i);
+        children.push(el);
+        elems[i] = el;
+        i += 1;
+        continue;
+      }
+
+      if (line.kind === "hr") {
+        run = undefined;
+        const el = make("div", "ln hr-block");
+        el.dataset.kind = "hr";
+        el.tabIndex = 0;
+        el.setAttribute("role", "separator");
+        el.append(document.createElement("hr"));
+        children.push(el);
+        elems[i] = el;
+        i += 1;
+        continue;
+      }
+
+      if (line.kind === "code") {
+        run = undefined;
+        const el = this.codeBlock(line, i);
+        children.push(el);
+        elems[i] = el;
+        i += 1;
+        continue;
+      }
+
+      if (!run) {
+        run = runs.shift() ?? this.run();
+        run.replaceChildren();
+        children.push(run);
+      }
+      const el = this.element(line, i);
+      run.append(el);
+      elems[i] = el;
+      i += 1;
+    }
+
+    this.elements = elems;
     arrange(this.root, children);
     for (const element of this.unfilled) {
       if (element.isConnected) continue;
@@ -417,13 +944,196 @@ export class Editor {
     return run;
   }
 
-  private element(line: Line): HTMLElement {
+  private element(line: Line, index: number): HTMLElement {
     const element = document.createElement("div");
     element.className = "ln";
     element.dataset.kind = line.kind;
-    if (line.text) element.textContent = line.text;
-    else element.append(document.createElement("br"));
+    if (line.indent) element.dataset.indent = String(line.indent);
+    if (line.kind === "ol") element.dataset.ordinal = String(line.ordinal ?? 1);
+    const shouldPreview =
+      index !== this.activeLine && (INLINE_SYNTAX.test(line.text) || this.searchQuery.length > 0);
+    if (shouldPreview) {
+      element.dataset.preview = "true";
+      element.append(
+        renderInline(
+          line.text,
+          {
+            onLink: (url) => this.hooks.linkClicked(url),
+          },
+          this.searchQuery,
+        ),
+      );
+    } else if (line.text) {
+      element.textContent = line.text;
+    } else {
+      element.append(document.createElement("br"));
+    }
     return element;
+  }
+
+  private codeBlock(line: Line, index: number): HTMLElement {
+    const wrap = make("div", "ln code-block");
+    wrap.dataset.kind = "code";
+    wrap.tabIndex = 0;
+
+    const head = make("div", "code-head");
+    const langInput = document.createElement("input");
+    langInput.className = "code-lang";
+    langInput.type = "text";
+    langInput.value = line.lang ?? "";
+    langInput.placeholder = say("Code");
+    langInput.disabled = !this.editable;
+    langInput.addEventListener("input", () => {
+      const idx = this.lineOf(wrap);
+      if (idx < 0) return;
+      const cur = this.page.lines[idx];
+      if (!cur) return;
+      const lang = langInput.value.trim();
+      const updated = this.page.lines.map((l, at) =>
+        at === idx
+          ? lang
+            ? { kind: "code" as const, text: cur.text, lang }
+            : { kind: "code" as const, text: cur.text }
+          : l,
+      );
+      this.page = { ...this.page, lines: updated };
+      this.hooks.changed(false);
+    });
+
+    const actions = make("div", "code-actions");
+    const copyBtn = iconButton("code-btn", "copy", say("Copy code"));
+    copyBtn.addEventListener("click", () => {
+      const idx = this.lineOf(wrap);
+      if (idx >= 0) this.hooks.copied(idx);
+    });
+    actions.append(copyBtn);
+    if (this.editable) {
+      const delBtn = iconButton("code-btn danger", "trash", say("Remove"));
+      delBtn.addEventListener("click", () => {
+        const idx = this.lineOf(wrap);
+        if (idx < 0) return;
+        const left = this.page.lines.toSpliced(idx, 1);
+        this.apply({
+          lines: left.length ? left : [BLANK],
+          caret: { line: Math.max(0, idx - 1), at: 0 },
+        });
+      });
+      actions.append(delBtn);
+    }
+    head.append(langInput, actions);
+
+    const body = document.createElement("pre");
+    body.className = "code-body";
+    body.textContent = line.text;
+    if (this.editable) {
+      body.contentEditable = "plaintext-only";
+      body.addEventListener("input", () => {
+        const idx = this.lineOf(wrap);
+        if (idx < 0) return;
+        const cur = this.page.lines[idx];
+        if (!cur) return;
+        const updated = this.page.lines.map((l, at) =>
+          at === idx ? { ...cur, text: body.textContent ?? "" } : l,
+        );
+        this.page = { ...this.page, lines: updated };
+        this.hooks.changed(false);
+      });
+      body.addEventListener("keydown", (event) => {
+        if (event.key === "Tab") {
+          event.preventDefault();
+          document.execCommand("insertText", false, "  ");
+        } else if (event.key === "Backspace" && (body.textContent ?? "") === "") {
+          event.preventDefault();
+          const idx = this.lineOf(wrap);
+          if (idx >= 0) {
+            const left = this.page.lines.toSpliced(idx, 1, BLANK);
+            this.apply({ lines: left, caret: { line: idx, at: 0 } });
+          }
+        }
+      });
+    }
+
+    wrap.append(head, body);
+    void index;
+    return wrap;
+  }
+
+  private fileBlock(id: string, _index: number): HTMLElement {
+    const meta = this.page.files[id] ?? {
+      name: say("Attachment"),
+      mime: "application/octet-stream",
+      size: 0,
+    };
+    const loaded = this.hooks.getFile(id);
+    const wrap = make("div", "ln file-block");
+    wrap.dataset.kind = "file";
+    wrap.dataset.file = id;
+    wrap.tabIndex = 0;
+
+    if (isImageMime(meta.mime, meta.name) && loaded?.data) {
+      const src = `data:${loaded.mime || meta.mime};base64,${loaded.data}`;
+      wrap.classList.add("is-image");
+      const img = document.createElement("img");
+      img.className = "file-img";
+      img.src = src;
+      img.alt = meta.name;
+      img.addEventListener("click", () => {
+        showLightbox(meta.name, src, () => this.hooks.saveFile(id, meta));
+      });
+      const overlay = make("div", "file-img-bar");
+      overlay.append(make("span", "file-img-name", `${meta.name} · ${formatBytes(meta.size)}`));
+      const btns = make("div", "file-actions");
+      const saveBtn = iconButton("file-btn", "download", say("Save file"));
+      saveBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.hooks.saveFile(id, meta);
+      });
+      btns.append(saveBtn);
+      if (this.editable) {
+        const delBtn = iconButton("file-btn danger", "trash", say("Remove"));
+        delBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.removeLineAt(this.lineOf(wrap));
+        });
+        btns.append(delBtn);
+      }
+      overlay.append(btns);
+      wrap.append(img, overlay);
+      return wrap;
+    }
+
+    const card = make("div", "file-card");
+    const badge = make("span", "file-badge", fileBadge(meta.mime, meta.name));
+    const info = make("div", "file-info");
+    info.append(make("span", "file-name", meta.name));
+    const details = meta.localPath
+      ? `${formatBytes(meta.size)} · ${meta.localPath}`
+      : formatBytes(meta.size);
+    info.append(make("span", "file-meta", details));
+
+    const actions = make("div", "file-actions");
+    if (loaded?.data) {
+      const saveBtn = iconButton("file-btn", "download", say("Save file"));
+      saveBtn.addEventListener("click", () => this.hooks.saveFile(id, meta));
+      actions.append(saveBtn);
+    }
+    if (this.editable) {
+      const delBtn = iconButton("file-btn danger", "trash", say("Remove"));
+      delBtn.addEventListener("click", () => this.removeLineAt(this.lineOf(wrap)));
+      actions.append(delBtn);
+    }
+    card.append(badge, info, actions);
+    wrap.append(card);
+    return wrap;
+  }
+
+  private removeLineAt(line: number): void {
+    if (line < 0 || !this.editable) return;
+    const left = this.page.lines.toSpliced(line, 1);
+    const before = left.findLastIndex((other, at) => at < line && isTextLine(other));
+    const caret =
+      before >= 0 ? { line: before, at: left[before]?.text.length ?? 0 } : { line: 0, at: 0 };
+    this.apply({ lines: left.length ? left : [BLANK], caret });
   }
 
   private drawing(id: string, before: Map<string, HTMLElement>): HTMLElement {
@@ -439,8 +1149,17 @@ export class Editor {
       element.tabIndex = 0;
       element.setAttribute("role", "img");
       element.setAttribute("aria-label", say("Drawing"));
+      const growBtn = button("ink-grow", "+ " + say("More room"));
+      growBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+      growBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.growDrawing(id);
+      });
+      element.append(growBtn);
     }
     const ink = this.page.inks[id];
+    if (ink?.paper) element.dataset.template = ink.paper;
+    else delete element.dataset.template;
     const svg = element.querySelector<SVGSVGElement>(":scope > svg");
     if (!ink) {
       svg?.remove();
@@ -454,6 +1173,20 @@ export class Editor {
     }
     this.drawings.set(id, element);
     return element;
+  }
+
+  private growDrawing(id: string): void {
+    const ink = this.page.inks[id];
+    if (!ink || !this.editable) return;
+    this.remember();
+    const updated: Ink = {
+      height: ink.height + NEW_DRAWING,
+      strokes: ink.strokes,
+      ...(ink.paper ? { paper: ink.paper } : {}),
+    };
+    this.page = { ...this.page, inks: { ...this.page.inks, [id]: updated } };
+    this.render();
+    this.hooks.changed(true);
   }
 
   private later(element: HTMLElement): void {
@@ -487,11 +1220,22 @@ export class Editor {
   }
 
   private nodes(): Node[] {
-    return [...this.root.childNodes].flatMap((child) =>
-      child instanceof HTMLElement && child.classList.contains("text")
-        ? [...child.childNodes]
-        : [child],
-    );
+    const out: Node[] = [];
+    for (const child of this.root.childNodes) {
+      if (child instanceof HTMLElement && child.classList.contains("text")) {
+        out.push(...child.childNodes);
+      } else if (child instanceof HTMLElement && child.dataset.kind === "table-block") {
+        // Count how many consecutive table lines map to this widget.
+        let count = 0;
+        for (const el of this.elements) {
+          if (el === child) count += 1;
+        }
+        for (let k = 0; k < Math.max(1, count); k += 1) out.push(child);
+      } else {
+        out.push(child);
+      }
+    }
+    return out;
   }
 
   private placeOf(node: Node, offset: number, nodes: readonly Node[]): Place | undefined {
@@ -503,10 +1247,14 @@ export class Editor {
     }
     const line = nodes.indexOf(inside);
     if (line < 0) return undefined;
-    if (isDrawing(inside)) return { line, at: 0 };
+    if (isBlockElement(inside)) return { line, at: 0 };
     const before = document.createRange();
     before.selectNodeContents(inside);
-    before.setEnd(node, offset);
+    try {
+      before.setEnd(node, offset);
+    } catch {
+      return { line, at: 0 };
+    }
     return { line, at: before.toString().length };
   }
 
@@ -518,6 +1266,15 @@ export class Editor {
       !this.root.contains(selection.anchorNode) ||
       selection.anchorNode === this.root
     ) {
+      return undefined;
+    }
+    if (
+      selection.anchorNode instanceof Element &&
+      selection.anchorNode.closest(".table-wrap, .code-block")
+    ) {
+      return undefined;
+    }
+    if (selection.anchorNode.parentElement?.closest(".table-wrap, .code-block")) {
       return undefined;
     }
     nodes ??= this.nodes();
@@ -536,8 +1293,9 @@ export class Editor {
   private put(place: Place, reveal = true): void {
     const element = this.elements[place.line];
     if (!element) return;
+    this.setActiveLine(place.line);
     const selection = getSelection();
-    if (element.dataset.kind === "ink") {
+    if (isBlockElement(element)) {
       selection?.removeAllRanges();
       element.focus({ preventScroll: true });
     } else {
@@ -573,10 +1331,15 @@ export class Editor {
   private apply(change: Change, focus = true): void {
     this.remember();
     this.typedAt = 0;
-    this.page = { lines: change.lines.length ? change.lines : [BLANK], inks: this.page.inks };
+    this.page = {
+      lines: change.lines.length ? change.lines : [BLANK],
+      inks: this.page.inks,
+      files: this.page.files,
+    };
+    this.activeLine = focus ? change.caret.line : -1;
     this.render();
     if (focus) this.put(change.caret);
-    this.hooks.changed(false);
+    this.hooks.changed(false, true);
   }
 
   private step(from: Moment[], to: Moment[], focus = true): void {
@@ -586,14 +1349,39 @@ export class Editor {
     const here = this.now();
     to.push(here);
     this.page = moment.page;
+    this.activeLine = moment.caret?.line ?? -1;
     this.render();
     const caret = moment.caret ?? here.caret;
     if (focus && caret)
       this.put({ line: Math.min(caret.line, this.page.lines.length - 1), at: caret.at });
-    this.hooks.changed(true);
+    this.hooks.changed(true, true);
+  }
+
+  private onPaste(event: ClipboardEvent): void {
+    if (!this.editable) return;
+    const files: File[] = [];
+    if (event.clipboardData?.files?.length) {
+      for (const f of event.clipboardData.files) files.push(f);
+    }
+    if (files.length) {
+      event.preventDefault();
+      this.hooks.attachFiles(files);
+    }
+  }
+
+  private onInput(event: Event): void {
+    if (event.target instanceof Element && event.target.closest(".table-wrap, .code-block")) {
+      return;
+    }
+    this.read();
+    this.hooks.typed();
   }
 
   private before(event: InputEvent): void {
+    if (event.target instanceof Element && event.target.closest(".table-wrap, .code-block")) {
+      return;
+    }
+    this.clampCaretIntoLine();
     const type = event.inputType;
     if (type === "historyUndo" || type === "historyRedo") {
       event.preventDefault();
@@ -623,6 +1411,12 @@ export class Editor {
       return;
     }
     if (type === "insertFromPaste" || type === "insertFromDrop" || type === "insertFromYank") {
+      const files = event.dataTransfer?.files;
+      if (files?.length) {
+        event.preventDefault();
+        this.hooks.attachFiles([...files]);
+        return;
+      }
       event.preventDefault();
       const cleared = whole();
       const pasted = event.dataTransfer?.getData("text/plain") ?? "";
@@ -661,9 +1455,9 @@ export class Editor {
     const joined = joinBack(lines, line);
     if (joined) {
       this.apply(joined);
-    } else if (lines[line - 1]?.kind === "ink" && this.armed === line - 1) {
+    } else if (isNonEditableBlock(lines[line - 1]) && this.armed === line - 1) {
       this.apply({ lines: lines.toSpliced(line - 1, 1), caret: { line: line - 1, at: 0 } });
-    } else if (lines[line - 1]?.kind === "ink") {
+    } else if (isNonEditableBlock(lines[line - 1])) {
       this.armed = line - 1;
       this.lineAt(line - 1)?.classList.add("armed");
     }
@@ -678,57 +1472,171 @@ export class Editor {
     let lines: Line[];
     if (kept) {
       lines = this.page.lines.map((line, at) => {
-        if (line.kind === "ink") return line;
-        const text = (nodes[at]?.textContent ?? "").replaceAll("\n", "");
-        return text === line.text ? line : { kind: line.kind, text };
+        if (!isTextLine(line)) return line;
+        const node = nodes[at];
+        if (node instanceof HTMLElement && node.dataset.preview === "true") return line;
+        const text = (node?.textContent ?? "").replaceAll("\n", "");
+        return text === line.text ? line : { ...line, text };
       });
     } else {
-      lines = nodes.flatMap((node): Line[] => {
-        if (!(node instanceof HTMLElement))
-          return node.textContent ? [{ kind: "text", text: node.textContent }] : [];
+      lines = [];
+      let idx = 0;
+      while (idx < nodes.length) {
+        const node = nodes[idx];
+        if (!(node instanceof HTMLElement)) {
+          const stray = (node?.textContent ?? "").replaceAll("\n", "");
+          if (stray) {
+            const nextEl = nodes[idx + 1];
+            const prevLine = lines.at(-1);
+            if (prevLine && isTextLine(prevLine)) {
+              lines[lines.length - 1] = { ...prevLine, text: prevLine.text + stray };
+            } else if (nextEl instanceof HTMLElement && !isBlockElement(nextEl)) {
+              // Merge stray text before first line into that line rather than splitting vertically.
+              nextEl.textContent = stray + (nextEl.textContent ?? "");
+            } else {
+              lines.push({ kind: "text", text: stray });
+            }
+          }
+          idx += 1;
+          continue;
+        }
         const kind = node.dataset.kind;
-        if (kind === "ink") return node.dataset.ink ? [{ kind, text: node.dataset.ink }] : [];
+        if (kind === "table-block") {
+          const origIdx = this.elements.indexOf(node);
+          while (origIdx >= 0 && idx < nodes.length && nodes[idx] === node) {
+            const mapped = this.page.lines[origIdx + (idx - nodes.indexOf(node))];
+            if (mapped?.kind === "table") lines.push(mapped);
+            idx += 1;
+          }
+          continue;
+        }
+        if (kind === "ink") {
+          if (node.dataset.ink) lines.push({ kind: "ink", text: node.dataset.ink });
+          idx += 1;
+          continue;
+        }
+        if (kind === "file") {
+          if (node.dataset.file) lines.push({ kind: "file", text: node.dataset.file });
+          idx += 1;
+          continue;
+        }
+        if (kind === "hr") {
+          lines.push({ kind: "hr", text: "" });
+          idx += 1;
+          continue;
+        }
+        if (kind === "code") {
+          const body = node.querySelector(".code-body")?.textContent ?? "";
+          const lang = node.querySelector<HTMLInputElement>(".code-lang")?.value.trim() ?? "";
+          lines.push(lang ? { kind: "code", text: body, lang } : { kind: "code", text: body });
+          idx += 1;
+          continue;
+        }
+        const origAt = this.elements.indexOf(node);
+        if (node.dataset.preview === "true" && origAt >= 0 && this.page.lines[origAt]) {
+          lines.push(this.page.lines[origAt]);
+          idx += 1;
+          continue;
+        }
         const text = node.textContent ?? "";
-        return text.split("\n").map((part) => ({
-          kind: kind === "open" || kind === "done" ? kind : "text",
-          text: part,
-        }));
-      });
+        const indent = Number(node.dataset.indent || 0);
+        const ordinal = Number(node.dataset.ordinal || 1);
+        const lineKind: LineKind =
+          kind === "open" ||
+          kind === "done" ||
+          kind === "ul" ||
+          kind === "ol" ||
+          kind === "h1" ||
+          kind === "h2" ||
+          kind === "h3" ||
+          kind === "quote"
+            ? kind
+            : "text";
+        for (const part of text.split("\n")) {
+          lines.push({
+            kind: lineKind,
+            text: part,
+            ...(indent > 0 ? { indent } : {}),
+            ...(lineKind === "ol" ? { ordinal } : {}),
+          });
+        }
+        idx += 1;
+      }
     }
+
     if (this.armed >= 0) {
       this.lineAt(this.armed)?.classList.remove("armed");
       this.armed = -1;
     }
+
     let moved = caret;
-    if (caret && this.tasks && !this.composing) {
+    if (caret && !this.composing) {
       const line = lines[caret.line];
-      const task = line ? typed(line) : undefined;
-      if (line && task && task !== line) {
-        lines[caret.line] = task;
-        moved = {
-          line: caret.line,
-          at: Math.max(0, caret.at - (line.text.length - task.text.length)),
-        };
+      const converted = line ? typed(line, this.tasks) : undefined;
+      if (line && converted && converted !== line) {
+        lines[caret.line] = converted;
+        if (converted.kind === "hr") {
+          lines.splice(caret.line + 1, 0, BLANK);
+          moved = { line: caret.line + 1, at: 0 };
+        } else if (converted.kind === "code") {
+          moved = undefined;
+        } else {
+          moved = {
+            line: caret.line,
+            at: Math.max(0, caret.at - (line.text.length - converted.text.length)),
+          };
+        }
       }
     }
+
     const untidy = nodes.some(
-      (node) => node instanceof HTMLElement && node.dataset.kind !== "ink" && !tidy(node),
+      (node) =>
+        node instanceof HTMLElement &&
+        !isBlockElement(node) &&
+        node.dataset.preview !== "true" &&
+        !tidy(node),
     );
-    this.page = { lines: lines.length ? lines : [BLANK], inks: this.page.inks };
+    this.page = {
+      lines: lines.length ? lines : [BLANK],
+      inks: this.page.inks,
+      files: this.page.files,
+    };
     if ((!kept || untidy || moved !== caret) && !this.composing) {
+      this.activeLine = moved?.line ?? -1;
       this.render();
       if (moved) this.put(moved);
+      else if (caret && lines[caret.line]?.kind === "code") {
+        requestAnimationFrame(() => {
+          this.lineAt(caret.line)?.querySelector<HTMLElement>(".code-body")?.focus();
+        });
+      }
     }
     this.hooks.changed(false);
+    const sel = this.selected();
+    if (sel) this.checkSlash(sel);
   }
 
   private key(event: KeyboardEvent): void {
-    if (isDrawing(event.target)) {
-      this.keyOnDrawing(event, this.lineOf(event.target));
+    if (event.target instanceof Element && event.target.closest(".table-wrap, .code-block")) {
+      return;
+    }
+    if (event.target instanceof HTMLElement && isBlockElement(event.target)) {
+      this.keyOnBlock(event, this.lineOf(event.target));
       return;
     }
     const selected = this.selected();
     const command = event.metaKey || event.ctrlKey;
+
+    if (event.key === "Tab" && this.editable && selected?.collapsed) {
+      const line = this.page.lines[selected.to.line];
+      if (line && isListKind(line.kind)) {
+        event.preventDefault();
+        const changed = indentLine(this.page.lines, selected.to.line, event.shiftKey ? -1 : 1);
+        if (changed) this.apply(changed);
+        return;
+      }
+    }
+
     if (
       event.key === "Backspace" &&
       this.editable &&
@@ -741,15 +1649,29 @@ export class Editor {
       this.back(selected.to.line);
       return;
     }
+
     if (!command && !event.altKey && !event.shiftKey && selected?.collapsed) {
       this.leave(event, selected.to.line);
       return;
     }
+
     if (!command || event.altKey) return;
     const key = event.key.toLowerCase();
     if (key === "enter" && selected && this.tasks) {
       event.preventDefault();
       this.toggle(selected.to.line);
+    } else if (key === "b") {
+      event.preventDefault();
+      this.applyInline("bold");
+    } else if (key === "i") {
+      event.preventDefault();
+      this.applyInline("italic");
+    } else if (key === "e") {
+      event.preventDefault();
+      this.applyInline("code");
+    } else if (key === "x" && event.shiftKey) {
+      event.preventDefault();
+      this.applyInline("strike");
     } else if (key === "z") {
       event.preventDefault();
       if (event.shiftKey) this.step(this.future, this.past);
@@ -765,8 +1687,10 @@ export class Editor {
 
   private leave(event: KeyboardEvent, line: number): void {
     const by = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-    if (!by || this.page.lines[line + by]?.kind !== "ink") return;
-    const caret = getSelection()?.getRangeAt(0).getClientRects()[0];
+    const next = this.page.lines[line + by];
+    if (!by || !next || isTextLine(next)) return;
+    const sel = getSelection();
+    const caret = sel?.rangeCount ? sel.getRangeAt(0).getClientRects()[0] : undefined;
     const box = this.lineAt(line)?.getBoundingClientRect();
     if (caret && box) {
       const room = by > 0 ? box.bottom - caret.bottom : caret.top - box.top;
@@ -776,7 +1700,7 @@ export class Editor {
     this.put({ line: line + by, at: 0 });
   }
 
-  private keyOnDrawing(event: KeyboardEvent, line: number): void {
+  private keyOnBlock(event: KeyboardEvent, line: number): void {
     const { lines } = this.page;
     const command = event.metaKey || event.ctrlKey;
     if (line < 0 || !this.editable) return;
@@ -794,11 +1718,7 @@ export class Editor {
       this.discard();
     } else if (event.key === "Backspace" || event.key === "Delete") {
       event.preventDefault();
-      const left = lines.toSpliced(line, 1);
-      const before = left.findLastIndex((other, at) => at < line && other.kind !== "ink");
-      const caret =
-        before >= 0 ? { line: before, at: left[before]?.text.length ?? 0 } : { line: 0, at: 0 };
-      this.apply({ lines: left, caret });
+      this.removeLineAt(line);
     } else if (event.key === "Enter") {
       event.preventDefault();
       this.apply(split(lines, { line, at: 0 }));
@@ -813,8 +1733,11 @@ export class Editor {
   private writeOn(): void {
     const { lines } = this.page;
     if (!this.editable) return;
-    if (lines.at(-1)?.kind === "ink") this.apply(split(lines, { line: lines.length - 1, at: 0 }));
-    else this.focusEnd();
+    if (!isTextLine(lines.at(-1) ?? BLANK)) {
+      this.apply(split(lines, { line: lines.length - 1, at: 0 }));
+    } else {
+      this.focusEnd();
+    }
   }
 
   private hold(event: TouchEvent): void {
@@ -822,7 +1745,10 @@ export class Editor {
     const pencil = [...event.changedTouches].some(
       (touch) => "touchType" in touch && touch.touchType === "stylus",
     );
-    if ((pencil || this.gesture || this.marks?.holds(event.target)) && event.cancelable)
+    if (
+      (pencil || this.drawWithPointer || this.gesture || this.marks?.holds(event.target)) &&
+      event.cancelable
+    )
       event.preventDefault();
   }
 
@@ -835,10 +1761,13 @@ export class Editor {
 
   private pencil(down: PointerEvent): void {
     const surface = this.surface(down.target);
-    if (!surface || down.pointerType !== "pen" || !this.editable) return;
+    const allowed = down.pointerType === "pen" || (this.drawWithPointer && down.button === 0);
+    if (!surface || !allowed || !this.editable) return;
     if (this.marks?.holds(down.target)) return;
     const erasing = erases(down) || this.doing === "eraser";
     const lasso = this.doing === "lasso" && !erasing;
+    const shaping = this.doing === "shape" && !erasing;
+    const monoline = this.doing === "fineliner";
     if (surface === this.rest && (erasing || lasso)) return;
     down.preventDefault();
     if (this.gesture) return;
@@ -860,11 +1789,24 @@ export class Editor {
           if (held) this.show(held, true);
           this.choose(id, strokes);
         })
-      : capture(down, element, ink, erasing ? undefined : this.nib, (drawn) => {
-          over = true;
-          this.gesture = undefined;
-          this.lifted(id, ink, drawn, before);
-        });
+      : shaping
+        ? captureShape(down, element, ink, this.nib, this.shapeKind, (drawn) => {
+            over = true;
+            this.gesture = undefined;
+            this.lifted(id, ink, drawn, before);
+          })
+        : capture(
+            down,
+            element,
+            ink,
+            erasing ? undefined : this.nib,
+            (drawn) => {
+              over = true;
+              this.gesture = undefined;
+              this.lifted(id, ink, drawn, before);
+            },
+            monoline,
+          );
     if (!over) this.gesture = { id, cancel };
   }
 
@@ -876,7 +1818,11 @@ export class Editor {
     gesture.cancel();
     if (this.page.inks[gesture.id]?.strokes.length !== 0) return;
     const lines = this.page.lines.filter((line) => line.kind !== "ink" || line.text !== gesture.id);
-    this.page = { lines: lines.length ? lines : [BLANK], inks: this.page.inks };
+    this.page = {
+      lines: lines.length ? lines : [BLANK],
+      inks: this.page.inks,
+      files: this.page.files,
+    };
   }
 
   private lifted(id: string, from: Ink, drawn: Ink | undefined, before: Moment): void {
@@ -897,7 +1843,14 @@ export class Editor {
       : others.length < held.lines.length
         ? held.lines
         : [...held.lines, { kind: "ink", text: id } as const];
-    this.show({ lines: lines.length ? lines : [BLANK], inks: { ...held.inks, [id]: ink } }, true);
+    this.show(
+      {
+        lines: lines.length ? lines : [BLANK],
+        inks: { ...held.inks, [id]: ink },
+        files: held.files,
+      },
+      true,
+    );
     this.hooks.changed(true);
   }
 
@@ -905,7 +1858,18 @@ export class Editor {
     const id = crypto.randomUUID().slice(0, 8);
     const lines = [...this.page.lines, { kind: "ink", text: id } as const];
     const caret = this.typing();
-    this.page = { lines, inks: { ...this.page.inks, [id]: { height: NEW_DRAWING, strokes: [] } } };
+    this.page = {
+      lines,
+      inks: {
+        ...this.page.inks,
+        [id]: {
+          height: NEW_DRAWING,
+          strokes: [],
+          ...(this.paperKind ? { paper: this.paperKind } : {}),
+        },
+      },
+      files: this.page.files,
+    };
     this.render();
     if (caret) this.put(caret, false);
     return lines.length - 1;
@@ -915,16 +1879,24 @@ export class Editor {
     const ink = drawn ?? this.page.inks[id];
     const line = this.page.lines.findIndex((other) => other.kind === "ink" && other.text === id);
     if (ink?.strokes.length) {
-      this.page = { lines: this.page.lines, inks: { ...this.page.inks, [id]: ink } };
+      this.page = {
+        lines: this.page.lines,
+        inks: { ...this.page.inks, [id]: ink },
+        files: this.page.files,
+      };
       const element = this.lineAt(line);
       if (element) this.fill(element);
       const svg = element?.querySelector<SVGSVGElement>(":scope > svg");
       if (svg) redraw(svg, ink);
       this.mark();
-    } else {
+    } else if (line >= 0) {
       const lines = this.page.lines.toSpliced(line, 1);
       const caret = this.typing();
-      this.page = { lines: lines.length ? lines : [BLANK], inks: this.page.inks };
+      this.page = {
+        lines: lines.length ? lines : [BLANK],
+        inks: this.page.inks,
+        files: this.page.files,
+      };
       this.render();
       if (caret) this.put({ line: caret.line - (caret.line > line ? 1 : 0), at: caret.at }, false);
     }
@@ -998,6 +1970,10 @@ export class Editor {
       ink.height,
       tall(lowest({ height: ink.height, strokes: [...strokes] })),
     );
-    this.drew(id, { height, strokes: [...strokes] }, before);
+    this.drew(
+      id,
+      { height, ...(ink.paper ? { paper: ink.paper } : {}), strokes: [...strokes] },
+      before,
+    );
   }
 }

@@ -52,11 +52,12 @@ and ergonomics:
   than the host computer's, and their colors are mapped so text stays dark and backgrounds stay
   light, with reverse video and selections as solid ink. Automatic appearance means light, since a
   dark page ghosts more.
-- Notes is paper in the lifted color. On phones the paper fills the screen behind the system
-  bars. On wide windows the paper lies on a desk in the surface color, and the page draws its own
-  sheet, shadow, and index tabs instead of a native card. A pen's toolbox is a raised pill like a
-  selected tab, with the tool in hand tinted copper and a dot in the pen's color and width. The
-  strokes that the app draws while the pen moves have the page's own outline.
+- Notes uses a full-screen Browse and Editor stack with bottom thumb bars on phones (filling the
+  screen behind the system bars) and a collapsible `Notes | Calendar` sidebar beside the writing
+  canvas on tablets and wide windows. A pen's toolbox is a collapsible raised pill with Pen,
+  Fineliner, Marker, Shapes, Eraser, Lasso, quick presets, and paper templates; on e-paper it sits
+  flat with high-contrast outlines and zero shadows or transitions. The strokes that the app draws
+  while the pen moves have the page's own outline.
 - Sign-in, file picking/saving, notification preferences, and biometric prompts delegate to native
   Android system UI. Error states show their explanation and recovery action inline.
 - Talking in a chat replaces the composer with a talk bar: bars that rise with your voice beside

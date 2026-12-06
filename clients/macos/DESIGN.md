@@ -118,10 +118,12 @@ Sheets rise centered over a dimmed window and popovers anchor to their trigger. 
 or pressing Escape dismisses either, unless the sheet requires an explicit decision.
 
 The window of Notes has one quiet row at its top, with the window's buttons, the title Notes in its
-middle, and the pin, which reads On top in copper while it keeps the window above other windows. Its
-page is paper in `lifted`. A wide window lays the paper on a desk in `surface`, with index tabs that
-hang on the paper's edge and the tab of the open page joined to the paper. A narrow window is all
-paper, with the tabs along its top.
+middle, and the pin, which reads On top in copper while it keeps the window above other windows.
+Inside, a collapsible sidebar on `surface` separates Notes and Calendar via top tabs, pairing a
+wide New note key and category picker with on-demand search and footer filters beside a
+high-contrast writing canvas whose formatting bar stays hidden until toggled and whose header
+recedes while you type. A narrow window switches to a full-width list and editor stack so the
+editor keeps full width.
 
 ## Shapes
 

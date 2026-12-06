@@ -1,13 +1,11 @@
 import { say } from "@notes/words";
-import { button, icon, iconButton, label, make } from "./dom";
+import { button, icon, label, make } from "./dom";
 import type { Editor } from "./editor";
-import type { Options } from "./index";
 import { blocks } from "./lines";
 
 interface Hooks {
   toggled(line: number): void;
   copied(text: string, key: HTMLButtonElement): void;
-  readonly sendPrompt?: Options["sendPrompt"];
   /** The line that gets the faint checkbox, if any. */
   offered(): number | undefined;
 }
@@ -24,12 +22,11 @@ export class Margin {
   readonly root = make("div", "gutter");
   private readonly offered = this.key("box");
   private keys: HTMLButtonElement[] = [];
-  private sends: HTMLButtonElement[] = [];
   private sort: Sort = "box";
   private texts: string[] = [];
   private copy = false;
   private stale = false;
-  private frame = 0;
+  private queued = false;
 
   private readonly editor: Editor;
   private readonly hooks: Hooks;
@@ -45,10 +42,7 @@ export class Margin {
         event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button") : null;
       const at = Number(key?.dataset.line ?? -1);
       if (!key || at < 0) return;
-      if (key.dataset.sort === "send") {
-        const text = this.texts[this.sends.indexOf(key)];
-        if (text) this.hooks.sendPrompt?.choose(text);
-      } else if (key.dataset.sort === "copy")
+      if (key.dataset.sort === "copy")
         this.hooks.copied(this.texts[this.keys.indexOf(key)] ?? "", key);
       else this.hooks.toggled(at);
     });
@@ -84,10 +78,12 @@ export class Margin {
     this.soon();
   }
 
-  /** The controls move with the lines in the next frame, which lays the page out once however often they change. */
+  /** Coalesces layout updates within one microtask so checkboxes appear immediately with zero flicker. */
   private soon(): void {
-    this.frame ||= requestAnimationFrame(() => {
-      this.frame = 0;
+    if (this.queued) return;
+    this.queued = true;
+    queueMicrotask(() => {
+      this.queued = false;
       this.lay();
     });
   }
@@ -97,9 +93,10 @@ export class Margin {
     const wanted = this.stale ? this.mark() : undefined;
     this.stale = false;
     const tops = wanted?.map((want) => this.top(want.line)) ?? [];
+    const indents = wanted?.map((want) => this.indent(want.line)) ?? [];
     const line = this.hooks.offered();
     const top = line === undefined ? "" : this.top(line);
-    if (wanted) this.put(wanted, tops);
+    if (wanted) this.put(wanted, tops, indents);
     this.offered.hidden = line === undefined;
     if (line === undefined) return;
     this.offered.dataset.line = String(line);
@@ -128,37 +125,25 @@ export class Margin {
     return wanted;
   }
 
-  private put(wanted: readonly Wanted[], tops: readonly string[]): void {
+  private put(
+    wanted: readonly Wanted[],
+    tops: readonly string[],
+    indents: readonly number[],
+  ): void {
     const sort: Sort = this.copy ? "copy" : "box";
     const resorted = sort !== this.sort;
-    if (resorted) {
-      this.keys = [];
-      this.sends = [];
-    }
+    if (resorted) this.keys = [];
     this.sort = sort;
     const count = this.keys.length;
     while (this.keys.length < wanted.length) this.keys.push(this.key(sort));
     this.keys.length = wanted.length;
-    const send = sort === "copy" && this.hooks.sendPrompt;
-    if (send) {
-      while (this.sends.length < wanted.length) {
-        const key = iconButton("copy send-prompt", "send", send.label);
-        key.dataset.sort = "send";
-        this.sends.push(key);
-      }
-      this.sends.length = wanted.length;
-    }
     wanted.forEach((want, at) => {
       const key = this.keys[at];
       if (!key) return;
       key.dataset.line = String(want.line);
       key.style.top = tops[at] ?? "0";
-      const offer = this.sends[at];
-      if (offer) {
-        offer.dataset.line = key.dataset.line;
-        offer.style.top = key.style.top;
-        offer.ariaDescription = want.name;
-      }
+      const indent = indents[at] ?? 0;
+      key.style.transform = indent > 0 ? `translateX(${indent * 1.25}rem)` : "";
       if (sort === "copy") {
         label(key, want.name ? say("Copy {name}", { name: want.name }) : say("Copy"));
       } else {
@@ -167,15 +152,16 @@ export class Margin {
       }
     });
     if (resorted || count !== wanted.length || this.offered.parentElement !== this.root) {
-      this.root.replaceChildren(
-        ...this.keys.flatMap((key, at) => (this.sends[at] ? [key, this.sends[at]] : [key])),
-        this.offered,
-      );
+      this.root.replaceChildren(...this.keys, this.offered);
     }
   }
 
   private top(line: number): string {
     return `${this.editor.lineAt(line)?.offsetTop ?? 0}px`;
+  }
+
+  private indent(line: number): number {
+    return this.editor.lines[line]?.indent ?? 0;
   }
 
   private key(sort: Sort): HTMLButtonElement {

@@ -17,6 +17,7 @@ import {
   unpack,
   WIDE,
 } from "./ink";
+import type { ShapeKind } from "./pens";
 import { meets, scribbledOut, straightened, strokeBox } from "./shapes";
 
 export const NEW_DRAWING = 240;
@@ -37,6 +38,7 @@ export function redrawn(kept: Ink | undefined, from: Ink, drawn: Ink): Ink {
   const left = new Set(drawn.strokes.map((stroke) => stroke.id));
   return {
     height: Math.max(kept.height, drawn.height),
+    ...((drawn.paper ?? kept.paper) ? { paper: drawn.paper ?? kept.paper } : {}),
     strokes: [
       ...kept.strokes.filter((stroke) => !had.has(stroke.id) || left.has(stroke.id)),
       ...drawn.strokes.filter((stroke) => !had.has(stroke.id)),
@@ -58,23 +60,112 @@ export function erased(strokes: readonly Stroke[], at: Point): readonly Stroke[]
   return left.length === strokes.length ? strokes : left;
 }
 
+function segmentPoints(from: Point, to: Point): Point[] {
+  const len = Math.hypot(to.x - from.x, to.y - from.y);
+  const steps = Math.max(2, Math.min(12, Math.ceil(len / 32)));
+  const pts: Point[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    pts.push({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, p: 0 });
+  }
+  return pts;
+}
+
+function polylinePoints(corners: readonly Point[]): Point[] {
+  const pts: Point[] = [];
+  for (let i = 1; i < corners.length; i += 1) {
+    const a = corners[i - 1];
+    const b = corners[i];
+    if (!a || !b) continue;
+    const seg = segmentPoints(a, b);
+    if (pts.length) pts.push(...seg.slice(1));
+    else pts.push(...seg);
+    // Double the corner vertex slightly to keep crisp 90-degree joints through Bézier smoothing.
+    if (i < corners.length - 1) pts.push(b);
+  }
+  return pts;
+}
+
+export function shapePoints(kind: ShapeKind, start: Point, end: Point): Point[] {
+  const p = 0;
+  if (kind === "line") {
+    return segmentPoints({ x: start.x, y: start.y, p }, { x: end.x, y: end.y, p });
+  }
+  if (kind === "arrow") {
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 6) {
+      return [
+        { x: start.x, y: start.y, p },
+        { x: end.x, y: end.y, p },
+      ];
+    }
+    const angle = Math.atan2(dy, dx);
+    const head = Math.min(28, Math.max(12, len * 0.24));
+    const wing = Math.PI / 6;
+    const tip = { x: end.x, y: end.y, p };
+    const left = {
+      x: end.x - head * Math.cos(angle - wing),
+      y: end.y - head * Math.sin(angle - wing),
+      p,
+    };
+    const right = {
+      x: end.x - head * Math.cos(angle + wing),
+      y: end.y - head * Math.sin(angle + wing),
+      p,
+    };
+    return polylinePoints([{ x: start.x, y: start.y, p }, tip, left, tip, right]);
+  }
+  if (kind === "rect") {
+    return polylinePoints([
+      { x: start.x, y: start.y, p },
+      { x: end.x, y: start.y, p },
+      { x: end.x, y: end.y, p },
+      { x: start.x, y: end.y, p },
+      { x: start.x, y: start.y, p },
+    ]);
+  }
+  // circle / ellipse
+  const cx = (start.x + end.x) / 2;
+  const cy = (start.y + end.y) / 2;
+  const rx = Math.abs(end.x - start.x) / 2;
+  const ry = Math.abs(end.y - start.y) / 2;
+  const steps = 36;
+  const pts: Point[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const a = (i / steps) * Math.PI * 2;
+    pts.push({ x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry, p });
+  }
+  return pts;
+}
+
 export function finished(ink: Ink, points: readonly Point[], nib: Nib, straight: boolean): Ink {
   if (!straight && !nib.tool) {
     const out = new Set(scribbledOut(points, ink.strokes));
     if (out.size) {
-      return { height: ink.height, strokes: ink.strokes.filter((stroke) => !out.has(stroke)) };
+      return {
+        height: ink.height,
+        ...(ink.paper ? { paper: ink.paper } : {}),
+        strokes: ink.strokes.filter((stroke) => !out.has(stroke)),
+      };
     }
   }
   const stroke = pack(strokeId(), nib, straight ? points : thinned(points, TOLERANCE));
   const reach = lowest({ height: ink.height, strokes: [stroke] });
-  return { height: Math.max(ink.height, tall(reach)), strokes: [...ink.strokes, stroke] };
+  return {
+    height: Math.max(ink.height, tall(reach)),
+    ...(ink.paper ? { paper: ink.paper } : {}),
+    strokes: [...ink.strokes, stroke],
+  };
 }
 
-export function capture(
+export function captureShape(
   down: PointerEvent,
   element: HTMLElement,
   ink: Ink,
-  nib: Nib | undefined,
+  nib: Nib,
+  kind: ShapeKind,
   done: (ink: Ink | undefined) => void,
 ): () => void {
   const svg = element.querySelector("svg");
@@ -83,8 +174,76 @@ export function capture(
     return () => {};
   }
   const view = scaleOf(svg);
+  const point = (event: PointerEvent): Point => inDrawing(view, event.clientX, event.clientY, 0);
+  const start = point(down);
+  let current = start;
+  let { height } = ink;
+  const grow = (reach: number) => {
+    if (tall(reach) <= height) return;
+    height = tall(reach);
+    svg.setAttribute("viewBox", `0 0 ${WIDE} ${height}`);
+  };
+  grow(start.y);
+  const live = strokePath(pack(0, nib, [start, current]));
+  layer(svg, nib.tool).append(live);
+  let waiting: (() => void) | undefined;
+  const draw = () => {
+    waiting = undefined;
+    const pts = shapePoints(kind, start, current);
+    live.setAttribute("d", outline(pts, nib.width));
+  };
+  const move = (event: PointerEvent) => {
+    if (event.pointerId !== down.pointerId) return;
+    current = point(event);
+    grow(current.y);
+    waiting ??= soon(draw);
+  };
+  const stop = () => {
+    element.removeEventListener("pointermove", move);
+    for (const last of ENDS) element.removeEventListener(last, end);
+    waiting?.();
+    live.remove();
+  };
+  const end = (event: PointerEvent) => {
+    if (event.pointerId !== down.pointerId) return;
+    stop();
+    if (event.type !== "pointerup") {
+      done(undefined);
+      return;
+    }
+    current = point(event);
+    const pts = shapePoints(kind, start, current);
+    if (Math.hypot(current.x - start.x, current.y - start.y) < 4) {
+      done(undefined);
+      return;
+    }
+    done(finished({ ...ink, height }, pts, nib, true));
+  };
+  element.setPointerCapture(down.pointerId);
+  element.addEventListener("pointermove", move);
+  for (const last of ENDS) element.addEventListener(last, end);
+  return () => {
+    stop();
+    if (element.hasPointerCapture(down.pointerId)) element.releasePointerCapture(down.pointerId);
+  };
+}
+
+export function capture(
+  down: PointerEvent,
+  element: HTMLElement,
+  ink: Ink,
+  nib: Nib | undefined,
+  done: (ink: Ink | undefined) => void,
+  monoline = false,
+): () => void {
+  const svg = element.querySelector("svg");
+  if (!svg) {
+    done(undefined);
+    return () => {};
+  }
+  const view = scaleOf(svg);
   const point = (event: PointerEvent): Point =>
-    inDrawing(view, event.clientX, event.clientY, event.pressure);
+    inDrawing(view, event.clientX, event.clientY, monoline ? 0 : event.pressure);
   const points: Point[] = [point(down)];
   let { height, strokes } = ink;
   const grow = (reach: number) => {
@@ -184,11 +343,20 @@ export function capture(
     stop();
     if (!nib) {
       erase(point(event));
-      done(strokes === ink.strokes ? undefined : { height, strokes });
+      done(
+        strokes === ink.strokes
+          ? undefined
+          : { height, ...(ink.paper ? { paper: ink.paper } : {}), strokes },
+      );
     } else {
       done(
         event.type === "pointerup"
-          ? finished({ height, strokes }, points, nib, straight)
+          ? finished(
+              { height, ...(ink.paper ? { paper: ink.paper } : {}), strokes },
+              points,
+              nib,
+              straight,
+            )
           : undefined,
       );
     }

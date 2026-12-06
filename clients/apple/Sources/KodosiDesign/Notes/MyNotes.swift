@@ -7,9 +7,6 @@ import SwiftUI
 public final class MyNotes {
     public private(set) var raised = false
     public private(set) var notebook: UInt64?
-    #if os(macOS)
-        public var promptToSend: String?
-    #endif
     @ObservationIgnored private let link: NotesLink
     @ObservationIgnored private var page: NotesPage?
     // A `WebPage` attaches to one view at a time.
@@ -46,9 +43,6 @@ public final class MyNotes {
     public func lower() {
         guard raised else { return }
         raised = false
-        #if os(macOS)
-            promptToSend = nil
-        #endif
         lowered = .now
         page?.hide()
     }
@@ -67,9 +61,6 @@ public final class MyNotes {
 
     private func turn(to named: UInt64?) {
         guard named != notebook else { return }
-        #if os(macOS)
-            promptToSend = nil
-        #endif
         held = false
         page?.close()
         page = nil
@@ -90,24 +81,34 @@ public final class MyNotes {
         page = nil
     }
 
-    func enter(look: [String: String], scale: Double) -> NotesPage? {
+    func enter(
+        look: [String: String],
+        scale: Double,
+        targets: [NotesTarget] = [],
+        onSend: ((String, NotesSharePayload) async -> Bool)? = nil,
+        onShare: ((NotesSharePayload) -> Void)? = nil,
+        onOpenUrl: ((URL) -> Void)? = nil,
+    ) -> NotesPage? {
         guard let notebook else { return nil }
         let entered: NotesPage
         if let page, !held {
             page.restyle(look)
             page.rescale(scale)
+            page.setTargets(targets)
+            page.updateHandlers(onSend: onSend, onShare: onShare, onOpenUrl: onOpenUrl)
             entered = page
         } else {
             page?.close()
             entered = NotesPage(
-                look: look, scale: scale, post: { [link] in link.send($0, to: notebook) }, close: { [weak self] in self?.lower() },
+                look: look,
+                scale: scale,
+                targets: targets,
+                post: { [link] in link.send($0, to: notebook) },
+                close: { [weak self] in self?.lower() },
+                onSend: onSend,
+                onShare: onShare,
+                onOpenUrl: onOpenUrl,
             )
-            #if os(macOS)
-                entered.choosePrompt = { [weak self, weak entered] text in
-                    guard let self, raised, held, page === entered, promptToSend == nil else { return }
-                    promptToSend = text
-                }
-            #endif
             page = entered
         }
         held = true

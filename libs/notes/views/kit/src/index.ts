@@ -1,7 +1,9 @@
 import "./base.css";
 import type { ToView } from "@notes/contract";
 import { language, useLanguage } from "@notes/words";
-import { Sheet } from "./sheet";
+import type { PickedFile } from "./attachments";
+import type { SharePayload, ShareTarget } from "./share";
+import { type ImportedMarkdown, Sheet } from "./sheet";
 
 type Theme = Readonly<Record<string, string>>;
 
@@ -9,12 +11,21 @@ export interface Options {
   theme?: Theme;
   language?: string;
   scale?: number;
+  targets?: readonly ShareTarget[];
   ready?(): void;
   close?(): void;
   copy?(text: string): void;
-  sendPrompt?: { label: string; choose(text: string): void };
   ink?(state: string): void;
   drawn?(stroke: number): void;
+  send?(targetId: string, payload: SharePayload): Promise<boolean> | boolean | void;
+  share?(payload: SharePayload): void;
+  pickFile?(): Promise<readonly PickedFile[] | undefined>;
+  importMarkdown?(): Promise<readonly ImportedMarkdown[] | undefined>;
+  saveFile?(file: { name: string; mime: string; data: string }): void;
+  openUrl?(url: string): void;
+  canAttach?: boolean;
+  canImport?: boolean;
+  canExport?: boolean;
 }
 
 export interface Hosted {
@@ -25,6 +36,7 @@ export interface Hosted {
   reopen(): void;
   restyle(theme: Theme): void;
   rescale(scale: number): void;
+  setTargets(targets: readonly ShareTarget[]): void;
   pen: {
     down(x: number, y: number): void;
     up(stroke: number, points: readonly number[], straight: boolean): void;
@@ -54,10 +66,19 @@ export function hosted(options: Options, post: (frame: string) => void): Hosted 
     close: options.close,
     copy: async (text: string) =>
       options.copy ? options.copy(text) : navigator.clipboard.writeText(text),
-    sendPrompt: options.sendPrompt,
     ink: ink && drawn ? { ink, drawn } : undefined,
+    send: options.send,
+    share: options.share,
+    pickFile: options.pickFile,
+    importMarkdown: options.importMarkdown,
+    saveFile: options.saveFile,
+    openUrl: options.openUrl,
+    canAttach: options.canAttach ?? true,
+    canImport: options.canImport ?? true,
+    canExport: options.canExport ?? true,
   };
   const sheet = new Sheet(host, (message) => post(JSON.stringify(message)));
+  if (options.targets) sheet.setTargets(options.targets);
   options.ready?.();
   return {
     deliver: (frame) => sheet.take(JSON.parse(frame) as ToView),
@@ -69,6 +90,7 @@ export function hosted(options: Options, post: (frame: string) => void): Hosted 
       sheet.pen?.update();
     },
     rescale,
+    setTargets: (targets) => sheet.setTargets(targets),
     pen: {
       down: (x, y) => sheet.pen?.down(x, y),
       up: (stroke, points, straight) => sheet.pen?.up(stroke, points, straight),

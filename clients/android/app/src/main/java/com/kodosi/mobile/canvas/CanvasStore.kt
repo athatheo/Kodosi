@@ -95,17 +95,25 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
     suspend fun ask(session: String, request: JsonObject): JsonObject =
         commands.request("canvas.request", fields("sessionId" to session, "request" to request)).value("answer")
 
-    suspend fun sendMessage(pipe: String, id: String, text: String, pictures: List<File>, files: List<File>) {
-        commands.request(
-            "chat.send",
-            fields(
-                "pipe" to pipe,
-                "messageId" to id,
-                "text" to text,
-                "pictures" to pictures.map(File::getAbsolutePath),
-                "files" to files.map(File::getAbsolutePath)
-            )
-        )
+    suspend fun sendMessage(
+        pipe: String,
+        id: String,
+        text: String,
+        pictures: List<File>,
+        files: List<File>,
+        promptFor: Pair<String, String>? = null
+    ) {
+        val payload = buildList<Pair<String, Any?>> {
+            add("pipe" to pipe)
+            add("messageId" to id)
+            add("text" to text)
+            add("pictures" to pictures.map(File::getAbsolutePath))
+            add("files" to files.map(File::getAbsolutePath))
+            if (promptFor != null) {
+                add("promptFor" to fields("agent" to promptFor.first, "incarnationId" to promptFor.second))
+            }
+        }
+        commands.request("chat.send", fields(*payload.toTypedArray()))
     }
 
     suspend fun picture(pipe: String, name: String, small: Boolean): File = pictureRequests.withPermit {

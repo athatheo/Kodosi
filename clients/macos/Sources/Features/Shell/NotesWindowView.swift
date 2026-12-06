@@ -34,9 +34,15 @@ struct NotesWindowView: View {
                         .accessibilityHidden(true)
                 }
                 if deps.notes.notebook != nil {
-                    NotesView(notes: deps.notes)
-                        .onAppear { deps.notes.raise() }
-                        .onDisappear { deps.notes.lower() }
+                    NotesView(
+                        notes: deps.notes,
+                        targets: shareTargets,
+                        onSend: { targetId, payload in await send(payload, to: targetId) },
+                        onShare: { payload in shareNative(payload) },
+                        onOpenUrl: { url in deps.openExternalURL(url) },
+                    )
+                    .onAppear { deps.notes.raise() }
+                    .onDisappear { deps.notes.lower() }
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
@@ -49,19 +55,8 @@ struct NotesWindowView: View {
         .ignoresSafeArea()
         .kodosiPopoverLayer()
         .titleBarDrag()
-        .frame(minWidth: 360, minHeight: 420)
+        .frame(minWidth: 380, minHeight: 460)
         .animation(theme.motion.fade, value: deps.question == .notes)
-        .sheet(isPresented: Binding(get: { deps.notes.promptToSend != nil }, set: {
-            if !$0 {
-                deps.notes.promptToSend = nil
-            }
-        })) {
-            if let prompt = deps.notes.promptToSend {
-                NotesPromptPicker(prompt: prompt, sessions: deps.listedSessions, canvas: deps.canvas) {
-                    deps.notes.promptToSend = nil
-                }
-            }
-        }
         .onChange(of: pinned, initial: true) { _, pinned in
             guard let window = AppWindow.notes.window else { return }
             window.level = pinned ? .floating : .normal
@@ -76,94 +71,80 @@ struct NotesWindowView: View {
             }
         }
     }
-}
 
-private struct NotesPromptPicker: View {
-    @Environment(\.theme) private var theme
-    let prompt: String
-    let sessions: [RuntimeSession]
-    let canvas: CanvasStore
-    let close: () -> Void
-    @State private var choice: Recipient?
-    @State private var sending = false
-    @State private var failure: String?
-    @State private var message = UUIDv7.generate()
-
-    private struct Recipient: Hashable {
-        let session: String
-        let incarnation: String
-        let agent: String
-
-        init(_ session: RuntimeSession) {
-            self.session = session.id
-            incarnation = session.incarnationId
-            agent = session.agent.rawValue
+    private var shareTargets: [NotesTarget] {
+        var list: [NotesTarget] = []
+        if deps.dosi.state != .unavailable {
+            let state = deps.dosi.state == .working ? "working" : "idle"
+            list.append(NotesTarget(id: "dosi", name: "Dosi", subtitle: deps.dosiLine, kind: "dosi", state: state))
         }
+        for session in deps.listedSessions where
+            session.canControl && session.isOwner && !session.hidden && !session.isDosi &&
+            session.agent.isAgent && session.face != nil && deps.workbench.showsChat(session)
+        {
+            let parts = [session.agent.label, session.hostLabel].filter { !$0.isEmpty }
+            let subtitle = parts.isEmpty ? session.workingDir : parts.joined(separator: " · ")
+            let state = if session.working {
+                "working"
+            } else if session.needsUser {
+                "waiting"
+            } else if session.waiting == .done {
+                "done"
+            } else {
+                "idle"
+            }
+            let token = "chat:\(session.id):\(session.incarnationId):\(session.agent.rawValue)"
+            list.append(NotesTarget(id: token, name: session.name, subtitle: subtitle, kind: "session", state: state))
+        }
+        return list
     }
 
-    private var agents: [RuntimeSession] {
-        sessions.filter { $0.canControl && $0.isOwner && !$0.hidden && !$0.isDosi && $0.agent.isAgent && $0.face != nil }
-    }
-
-    private var picked: Recipient? {
-        agents.first { Recipient($0) == choice }.map(Recipient.init)
-    }
-
-    var body: some View {
-        let recipient = picked
-        let chat = recipient.map { canvas.chat($0.session) }
-        let ready = recipient != nil && chat?.canWrite == true && chat?.facts.agent == recipient?.agent
-        VStack(alignment: .leading, spacing: 14) {
-            Text(verbatim: prompt).appTextStyle(.body).foregroundStyle(theme.colors.ink).lineLimit(4)
-            Picker("Agents", selection: $choice) {
-                Text("Choose…").tag(nil as Recipient?)
-                ForEach(agents) { session in
-                    let name = "\(session.name) · \(session.agent.label) · \(session.hostLabel)"
-                    let duplicate = agents.contains {
-                        $0.id != session.id && $0.name == session.name && $0.agent == session.agent && $0.hostLabel == session.hostLabel
-                    }
-                    Text(verbatim: duplicate ? "\(name) · \(session.id.suffix(8))" : name).tag(Optional(Recipient(session)))
+    private func send(_ payload: NotesSharePayload, to targetId: String) async -> Bool {
+        let immediate = payload.immediate == true
+        let text = payload.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return false }
+        if targetId == "dosi" {
+            if immediate {
+                do {
+                    try await deps.dosi.send(text, context: deps.dosiContext)
+                    return true
+                } catch {
+                    deps.errorMessage = error.localizedDescription
+                    return false
                 }
-            }
-            .disabled(sending || agents.isEmpty)
-            .accessibilityIdentifier("notes.prompt.recipient")
-            if agents.isEmpty {
-                Text("No running agents with a chat").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-            } else if let problem = failure ?? chat?.failure {
-                Text(verbatim: problem).appTextStyle(.footnote).foregroundStyle(theme.colors.caution)
-            }
-            HStack {
-                if sending || recipient != nil && !ready && chat?.failure == nil {
-                    Spinner(size: 12)
-                }
-                Spacer()
-                Button("Cancel", action: close).keyboardShortcut(.cancelAction).disabled(sending)
-                Button("Send") {
-                    guard !sending, ready, let recipient, recipient == picked, let chat else { return }
-                    sending = true
-                    failure = nil
-                    Task {
-                        defer { sending = false }
-                        do {
-                            try await chat.sendPrompt(prompt, id: message, to: recipient.agent, incarnation: recipient.incarnation)
-                            close()
-                        } catch { failure = error.localizedDescription }
-                    }
-                }
-                .disabled(sending || !ready)
-                .keyboardShortcut(.defaultAction)
-                .accessibilityIdentifier("notes.prompt.send")
+            } else {
+                deps.askDosi(about: text)
+                deps.showWindow()
+                return true
             }
         }
-        .padding(20).frame(minWidth: 310, idealWidth: 360)
-        .interactiveDismissDisabled(sending)
-        .task(id: recipient) {
-            failure = nil
-            if recipient == nil {
-                choice = nil
-            }
-            await chat?.watch()
+        let parts = targetId.split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
+        guard parts.count == 4, parts[0] == "chat" else { return false }
+        let sessionId = String(parts[1])
+        let expectedIncarnation = String(parts[2])
+        let expectedAgent = String(parts[3])
+        guard let session = deps.session(sessionId),
+              session.canControl, session.isOwner,
+              session.incarnationId == expectedIncarnation,
+              session.agent.isAgent, session.agent.rawValue == expectedAgent,
+              deps.workbench.showsChat(session), session.face != nil
+        else { return false }
+        let chat = deps.canvas.chat(session.id)
+        if immediate {
+            return await chat.sendStandalone(text, promptFor: (expectedAgent, expectedIncarnation))
         }
+        chat.write(text)
+        deps.workbench.section = .sessions
+        deps.workbench.selectSession(session.id)
+        deps.showWindow()
+        return true
+    }
+
+    private func shareNative(_ payload: NotesSharePayload) {
+        guard let view = AppWindow.notes.window?.contentView else { return }
+        let picker = NSSharingServicePicker(items: [payload.text])
+        let anchor = NSRect(x: max(12, view.bounds.maxX - 96), y: max(12, view.bounds.maxY - 64), width: 1, height: 1)
+        picker.show(relativeTo: anchor, of: view, preferredEdge: .minY)
     }
 }
 

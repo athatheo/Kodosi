@@ -118,11 +118,6 @@ public final class SessionChat {
         linked && state != .away
     }
 
-    public func sendPrompt(_ text: String, id: String, to agent: String, incarnation: String) async throws {
-        guard canWrite, facts.agent == agent, let link else { throw RuntimeError.unavailable }
-        try await link.sendMessage(id, text, pictures: [], files: [], promptFor: (agent, incarnation))
-    }
-
     public func item(_ id: String) -> ChatItem? {
         chat?.items.last { $0.id == id }
     }
@@ -212,6 +207,45 @@ public final class SessionChat {
             }
         }
         return true
+    }
+
+    /// Sends a standalone message without touching unsent drafts, staged attachments, or pending questions.
+    public func sendStandalone(
+        _ words: String,
+        promptFor: (agent: String, incarnation: String)? = nil,
+    ) async -> Bool {
+        let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return false }
+        watchers += 1
+        defer {
+            watchers = max(0, watchers - 1)
+            if watchers == 0 {
+                link?.close()
+                link = nil
+                linked = false
+            }
+        }
+        if link == nil {
+            await connect()
+        }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !Task.isCancelled, link != nil, failure == nil {
+            let ready = linked && (promptFor == nil || facts.agent != nil)
+            if ready || ContinuousClock.now >= deadline {
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+        guard linked, state != .away, question == nil, let link else { return false }
+        if let promptFor, facts.agent != promptFor.agent {
+            return false
+        }
+        do {
+            try await link.sendMessage(UUIDv7.generate(), text, pictures: [], files: [], promptFor: promptFor)
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// Adds the words at the end of the draft, whose field then takes the focus for the rest of the

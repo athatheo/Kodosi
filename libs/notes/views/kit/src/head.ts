@@ -1,40 +1,56 @@
 import { MOST_NAME_CHARS } from "@notes/contract";
-import { language, say } from "@notes/words";
-import { dateOf } from "./dates";
-import { iconButton, make } from "./dom";
+import { say } from "@notes/words";
+import { formatDayHeading } from "./dates";
+import { button, icon, make } from "./dom";
 
 interface Hooks {
   renamed(name: string): void;
   named(): void;
-  removed(): void;
+  setCategory(category: string): void;
+  addCategory(name: string): void;
 }
 
 export class Head {
   readonly root = make("header", "head");
+  readonly categoryPopover = make("div", "popover cat-popover");
   private readonly hooks: Hooks;
-  private readonly weekday = new Intl.DateTimeFormat(language(), { weekday: "long" });
-  private readonly month = new Intl.DateTimeFormat(language(), { month: "long", year: "numeric" });
   private readonly name = make("div", "name");
-  private readonly remove = iconButton("remove", "trash", say("Remove page"));
+  private readonly catBtn = button("head-cat");
   private shows = "";
+  private currentCategory = "";
+  private categories: readonly string[] = [];
 
   constructor(hooks: Hooks) {
     this.hooks = hooks;
     this.name.contentEditable = "plaintext-only";
     this.name.setAttribute("role", "textbox");
-    this.name.setAttribute("aria-label", say("Name"));
-    this.name.dataset.hint = say("Name");
+    this.name.setAttribute("aria-label", say("Title"));
+    this.name.dataset.hint = say("Title");
     this.name.addEventListener("beforeinput", (event) => {
       if (event.isComposing) return;
       if (event.inputType !== "insertParagraph" && event.inputType !== "insertLineBreak") return;
       event.preventDefault();
       this.hooks.named();
     });
+    this.name.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        this.hooks.named();
+      }
+    });
     this.name.addEventListener("input", (event) => {
       if (!event.isComposing) this.rename();
     });
     this.name.addEventListener("compositionend", () => this.rename());
-    this.remove.addEventListener("click", () => this.hooks.removed());
+
+    this.categoryPopover.id = "note-category";
+    this.categoryPopover.popover = "auto";
+    this.categoryPopover.setAttribute("role", "dialog");
+    this.categoryPopover.setAttribute("aria-label", say("Category"));
+    this.catBtn.setAttribute("popovertarget", this.categoryPopover.id);
+    this.categoryPopover.addEventListener("beforetoggle", (event) => {
+      if (event.newState === "open") this.renderCategoryPopover();
+    });
   }
 
   private rename(): void {
@@ -64,28 +80,105 @@ export class Head {
     this.hooks.renamed(name);
   }
 
-  date(day: string): void {
-    if (this.shows === day) return;
-    this.shows = day;
-    const date = dateOf(day);
+  date(day: string, isToday: boolean): void {
+    const key = `day:${day}:${isToday}`;
+    if (this.shows === key) return;
+    this.shows = key;
+    this.root.classList.add("is-day");
+    const { number, monthShort, weekday, month } = formatDayHeading(day);
+
+    const leaf = make("div", "cal-leaf lg");
+    leaf.append(make("span", "cal-leaf-month", monthShort), make("span", "cal-leaf-day", number));
+
     const words = make("span", "words");
-    words.append(make("b", "", this.weekday.format(date)), make("i", "", this.month.format(date)));
-    this.root.replaceChildren(make("span", "number", String(date.getDate())), words);
+    const primary = make("b", "", isToday ? `${say("Today")} · ${weekday}` : weekday);
+    const secondary = make("i", "", month);
+    words.append(primary, secondary);
+    this.root.replaceChildren(leaf, words);
   }
 
-  page(id: string, name: string): void {
-    if (this.shows !== id) {
-      this.shows = id;
+  page(id: string, name: string, category: string, categories: readonly string[]): void {
+    this.currentCategory = category;
+    this.categories = categories;
+    this.root.classList.remove("is-day");
+    const key = `page:${id}`;
+    if (this.shows !== key) {
+      this.shows = key;
       this.name.textContent = name;
-      this.root.replaceChildren(this.name, this.remove);
+      const stack = make("div", "head-page");
+      stack.append(this.name, this.catBtn);
+      this.root.replaceChildren(stack);
     } else if (document.activeElement !== this.name && this.name.textContent !== name) {
       this.name.textContent = name;
     }
+    this.updateCategoryButton();
+    if (this.categoryPopover.matches(":popover-open")) this.renderCategoryPopover();
+  }
+
+  private updateCategoryButton(): void {
+    this.catBtn.classList.toggle("assigned", this.currentCategory !== "");
+    if (this.currentCategory) {
+      this.catBtn.replaceChildren(icon("tag"), make("span", "", this.currentCategory));
+    } else {
+      this.catBtn.replaceChildren(icon("plus"), make("span", "", say("Add category")));
+    }
+  }
+
+  private renderCategoryPopover(): void {
+    const parts: HTMLElement[] = [make("div", "pop-heading", say("Category"))];
+    const list = make("div", "cat-pop-list");
+
+    const addOpt = (labelText: string, value: string) => {
+      const btn = button("share-action");
+      const selected = this.currentCategory === value;
+      btn.setAttribute("aria-current", selected ? "true" : "false");
+      btn.classList.toggle("is-chosen", selected);
+      btn.append(icon(selected ? "check" : "tag"), make("span", "", labelText));
+      btn.addEventListener("click", () => {
+        this.categoryPopover.hidePopover();
+        this.hooks.setCategory(value);
+      });
+      list.append(btn);
+    };
+
+    if (this.currentCategory) addOpt(say("No category"), "");
+    for (const cat of this.categories) addOpt(cat, cat);
+    parts.push(list);
+
+    const form = make("div", "cat-add-row");
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "cat-add-input";
+    input.placeholder = say("New category…");
+    input.maxLength = 40;
+    const submit = () => {
+      const clean = input.value.trim();
+      if (!clean) return;
+      this.categoryPopover.hidePopover();
+      this.hooks.addCategory(clean);
+      this.hooks.setCategory(clean);
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        submit();
+      }
+    });
+    const addBtn = button("cat-add-submit", say("Add"));
+    addBtn.addEventListener("click", submit);
+    form.append(input, addBtn);
+    parts.push(make("hr", "rule"), form);
+
+    this.categoryPopover.replaceChildren(...parts);
   }
 
   focusEmptyName(): boolean {
     if (!this.name.isConnected || this.name.textContent) return false;
     this.name.focus();
     return true;
+  }
+
+  focusName(): void {
+    if (this.name.isConnected) this.name.focus();
   }
 }

@@ -16,10 +16,19 @@ pub enum Kind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct PageEntry {
     pub id: String,
     pub name: String,
     pub kind: Kind,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub updated_at: i64,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub category: String,
 }
 
 pub(crate) const PAGES: &str = "pages";
@@ -27,9 +36,23 @@ pub(crate) const PAGES: &str = "pages";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "unit", rename_all = "camelCase")]
 pub(crate) enum Unit {
-    Pages { pages: Vec<PageEntry> },
-    Page { body: Body },
-    Week { days: BTreeMap<String, Body> },
+    Pages {
+        pages: Vec<PageEntry>,
+        #[serde(default)]
+        categories: Vec<String>,
+    },
+    Page {
+        body: Body,
+    },
+    Week {
+        days: BTreeMap<String, Body>,
+    },
+    File {
+        name: String,
+        mime: String,
+        size: u64,
+        data: String,
+    },
 }
 
 const MOST_UNPACKED: u64 = 4 * 1024 * 1024;
@@ -39,10 +62,20 @@ const PACKED: u8 = 1;
 impl Unit {
     pub(crate) fn blank(name: &str) -> Option<Self> {
         if name == PAGES {
-            Some(Self::Pages { pages: Vec::new() })
+            Some(Self::Pages {
+                pages: Vec::new(),
+                categories: Vec::new(),
+            })
         } else if let Some(id) = name.strip_prefix("page:") {
             is_id(id).then(|| Self::Page {
                 body: Body::default(),
+            })
+        } else if let Some(id) = name.strip_prefix("file:") {
+            is_id(id).then(|| Self::File {
+                name: String::new(),
+                mime: String::new(),
+                size: 0,
+                data: String::new(),
             })
         } else {
             let monday = name.strip_prefix("week:")?;
@@ -54,9 +87,10 @@ impl Unit {
 
     pub(crate) fn is_blank(&self) -> bool {
         match self {
-            Self::Pages { pages } => pages.is_empty(),
-            Self::Page { body } => body.is_blank() && body.ink.is_empty(),
+            Self::Pages { pages, categories } => pages.is_empty() && categories.is_empty(),
+            Self::Page { body } => body.is_blank(),
             Self::Week { days } => days.is_empty(),
+            Self::File { data, .. } => data.is_empty(),
         }
     }
 
@@ -73,18 +107,37 @@ impl Unit {
                     })
                     .collect(),
             },
-            _ => Self::Pages { pages: Vec::new() },
+            (Self::File { .. }, Self::File { .. }) => Self::File {
+                name: String::new(),
+                mime: String::new(),
+                size: 0,
+                data: String::new(),
+            },
+            _ => Self::Pages {
+                pages: Vec::new(),
+                categories: Vec::new(),
+            },
         }
     }
 
     pub(crate) fn merged(base: &Self, mine: &Self, theirs: &Self) -> Self {
         match (base, mine, theirs) {
             (
-                Self::Pages { pages: base },
-                Self::Pages { pages: mine },
-                Self::Pages { pages: theirs },
+                Self::Pages {
+                    pages: base,
+                    categories: base_cats,
+                },
+                Self::Pages {
+                    pages: mine,
+                    categories: mine_cats,
+                },
+                Self::Pages {
+                    pages: theirs,
+                    categories: their_cats,
+                },
             ) => Self::Pages {
                 pages: merge::pages(base, mine, theirs),
+                categories: merge::categories(base_cats, mine_cats, their_cats),
             },
             (Self::Page { body: base }, Self::Page { body: mine }, Self::Page { body: theirs }) => {
                 Self::Page {
@@ -104,6 +157,19 @@ impl Unit {
                     }
                 }
                 Self::Week { days }
+            }
+            (
+                Self::File { .. },
+                Self::File {
+                    data: mine_data, ..
+                },
+                Self::File { .. },
+            ) => {
+                if mine_data.is_empty() {
+                    theirs.clone()
+                } else {
+                    mine.clone()
+                }
             }
             _ => theirs.clone(),
         }
@@ -172,6 +238,7 @@ mod tests {
                 Body {
                     text: "Finish the total\n".repeat(40),
                     ink: BTreeMap::new(),
+                    files: BTreeMap::new(),
                 },
             )]),
         };
