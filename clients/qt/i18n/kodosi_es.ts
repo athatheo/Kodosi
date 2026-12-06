@@ -1839,8 +1839,8 @@
 <context>
     <name>DosiSettings</name>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>Tu agente para tus agentes</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Tu asistente personal en Kodosi</translation>
     </message>
     <message>
         <source>Use Dosi</source>
@@ -1887,8 +1887,8 @@
         <translation>Copiar</translation>
     </message>
     <message>
-        <source>Dosi reads these at the start of each conversation, on all your computers.</source>
-        <translation>Dosi las lee al inicio de cada conversación, en todos tus ordenadores.</translation>
+        <source>Saved in SOUL.md and synced across your computers.</source>
+        <translation>Se guarda en SOUL.md y se sincroniza en todos tus ordenadores.</translation>
     </message>
     <message>
         <source>Instructions</source>
@@ -1917,6 +1917,22 @@
     <message>
         <source>Edit</source>
         <translation>Editar</translation>
+    </message>
+    <message>
+        <source>Saved in USER.md and synced across your computers.</source>
+        <translation>Se guarda en USER.md y se sincroniza en todos tus ordenadores.</translation>
+    </message>
+    <message>
+        <source>About you</source>
+        <translation>Sobre ti</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>Vacío</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Borrar</translation>
     </message>
     <message>
         <source>Dosi reads these lines in every conversation, on all your computers.</source>
@@ -2061,8 +2077,8 @@
         <translation>Abrir Ajustes</translation>
     </message>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>Tu agente para tus agentes</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Tu asistente personal en Kodosi</translation>
     </message>
     <message>
         <source>What needs me?</source>

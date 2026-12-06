@@ -534,6 +534,7 @@ impl FakeProject {
             }
             Payload::Task { .. }
             | Payload::DosiInstructions { .. }
+            | Payload::DosiUser { .. }
             | Payload::DosiMemory { .. }
             | Payload::Note { .. } => "task",
             Payload::Repository { .. } => "repository",
@@ -1098,7 +1099,7 @@ fn a_snapshot_has_the_newest_hundred_messages_and_every_message_not_shown_yet() 
 #[cfg(feature = "host")]
 #[tokio::test]
 async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
-    use crate::dosi::{DosiRecord, SharedInstructions};
+    use crate::dosi::{DosiRecord, SharedInstructions, SharedUser};
     let (_root, network, credentials, fake) = fake_project().await;
     let project = fake.project;
     {
@@ -1139,16 +1140,23 @@ async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
     assert_eq!(later.entries, Vec::new());
     assert_eq!((later.instructions, later.sequence), (Some(standard), 4));
 
+    let profile = SharedUser {
+        text: Some("# User\n\nPrefers terse answers.".into()),
+    };
+    network.dosi_save_user(profile.clone()).await.unwrap();
+    let with_user = network.dosi_read(4).await.unwrap();
+    assert_eq!((with_user.user, with_user.sequence), (Some(profile), 5));
+
     let earlier = Some(Uuid::now_v7());
     network
         .keep_project(dosi::RECORDS, &credentials, earlier)
         .unwrap();
-    assert!(network.dosi_read(4).await.unwrap().reset);
-    assert_eq!(network.dosi_read(0).await.unwrap().sequence, 4);
-    assert!(!network.dosi_read(4).await.unwrap().reset);
+    assert!(network.dosi_read(5).await.unwrap().reset);
+    assert_eq!(network.dosi_read(0).await.unwrap().sequence, 5);
+    assert!(!network.dosi_read(5).await.unwrap().reset);
 
     fake.items.lock().unwrap().truncate(1);
-    assert!(network.dosi_read(4).await.unwrap().reset);
+    assert!(network.dosi_read(5).await.unwrap().reset);
 
     let mut listed = json!({"dosi": Uuid::now_v7()});
     network.learn_hidden(&credentials, &mut listed).await;

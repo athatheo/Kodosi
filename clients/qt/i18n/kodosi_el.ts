@@ -1839,8 +1839,8 @@
 <context>
     <name>DosiSettings</name>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>Ο agent σας για τους agents σας</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Ο προσωπικός σου βοηθός στο Kodosi</translation>
     </message>
     <message>
         <source>Use Dosi</source>
@@ -1887,8 +1887,8 @@
         <translation>Αντιγραφή</translation>
     </message>
     <message>
-        <source>Dosi reads these at the start of each conversation, on all your computers.</source>
-        <translation>Το Dosi τις διαβάζει στην αρχή κάθε συζήτησης, σε όλους τους υπολογιστές σας.</translation>
+        <source>Saved in SOUL.md and synced across your computers.</source>
+        <translation>Αποθηκεύεται στο SOUL.md και συγχρονίζεται σε όλους τους υπολογιστές σου.</translation>
     </message>
     <message>
         <source>Instructions</source>
@@ -1917,6 +1917,22 @@
     <message>
         <source>Edit</source>
         <translation>Επεξεργασία</translation>
+    </message>
+    <message>
+        <source>Saved in USER.md and synced across your computers.</source>
+        <translation>Αποθηκεύεται στο USER.md και συγχρονίζεται σε όλους τους υπολογιστές σου.</translation>
+    </message>
+    <message>
+        <source>About you</source>
+        <translation>Σχετικά με εσένα</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>Κενό</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Εκκαθάριση</translation>
     </message>
     <message>
         <source>Dosi reads these lines in every conversation, on all your computers.</source>
@@ -2061,8 +2077,8 @@
         <translation>Άνοιγμα Ρυθμίσεων</translation>
     </message>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>Ο agent σας για τους agents σας</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Ο προσωπικός σου βοηθός στο Kodosi</translation>
     </message>
     <message>
         <source>What needs me?</source>

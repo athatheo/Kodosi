@@ -86,6 +86,7 @@ pub struct DosiSnapshot {
     pub setup: AgentChoice,
     pub agents: Vec<DosiAgent>,
     pub instructions_edited: bool,
+    pub user_edited: bool,
     pub folder: String,
     pub shared: bool,
     pub remote: Option<DosiRemote>,
@@ -531,11 +532,17 @@ pub struct SharedInstructions {
     pub text: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedUser {
+    pub text: Option<String>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DosiLog {
     pub entries: Vec<DosiEntry>,
     pub sequence: u64,
     pub instructions: Option<SharedInstructions>,
+    pub user: Option<SharedUser>,
     pub memory: Option<Vec<DosiMemoryLine>>,
     pub reset: bool,
     pub devices: std::collections::BTreeSet<String>,

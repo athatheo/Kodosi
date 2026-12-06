@@ -102,7 +102,10 @@ impl Viewer {
                 self.chat.gone(generation, &turn, out);
             }
             #[cfg(feature = "host")]
-            Message::Saved { .. } | Message::Kept { .. } | Message::Run(_) => {}
+            Message::Saved { .. }
+            | Message::SavedUser { .. }
+            | Message::Kept { .. }
+            | Message::Run(_) => {}
         }
     }
 
@@ -120,6 +123,7 @@ impl Viewer {
             setup: AgentChoice::default(),
             agents: Vec::new(),
             instructions_edited: false,
+            user_edited: false,
             folder: String::new(),
             shared: self.chat.shared(),
             remote: self.chat.remote_snapshot(),

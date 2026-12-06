@@ -13,14 +13,15 @@ use uuid::Uuid;
 use crate::agents::{Agent, AgentChoiceChange, AgentPick, Runner};
 use crate::dosi::{
     DosiAgent, DosiBody, DosiComputer, DosiEntry, DosiItem, DosiLog, DosiMemoryLine, DosiRecord,
-    DosiTone, DosiToolStatus, ListenSide, ListenWord, Message, Output, SharedInstructions, Viewer,
-    apply_memory,
+    DosiTone, DosiToolStatus, ListenSide, ListenWord, Message, Output, SharedInstructions,
+    SharedUser, Viewer, apply_memory,
     engine::{Answer, Engine, Runners},
 };
 
 const STUB: &str = r#"#!/bin/sh
 here=$(dirname "$0")
-printf '%s\n' "$*" >> "$here/arguments"
+printf '%s' "$*" | tr '\n' ' ' >> "$here/arguments"
+printf '\n' >> "$here/arguments"
 printf '%s' "$KODOSI_DOSI_TOKEN" > "$here/token"
 session=""
 resumed=no
@@ -95,6 +96,7 @@ impl Runners for Stub {
 struct Server {
     records: Vec<(Uuid, DosiRecord)>,
     instructions: Option<SharedInstructions>,
+    user: Option<SharedUser>,
     memory: Option<Vec<DosiMemoryLine>>,
     devices: BTreeSet<String>,
 }
@@ -127,6 +129,7 @@ impl Server {
             sequence: entries.last().map_or(after, |entry| entry.sequence),
             entries,
             instructions: self.instructions.clone(),
+            user: self.user.clone(),
             memory: self.memory.clone(),
             reset: false,
             devices: self.devices.clone(),
@@ -246,6 +249,17 @@ impl Rig {
                     Message::Saved {
                         generation,
                         instructions,
+                        result: Ok(()),
+                    },
+                    &mut next,
+                );
+            }
+            if let Some(user) = out.save_user.take() {
+                shared.server.lock().unwrap().user = Some(user.clone());
+                self.engine.handle(
+                    Message::SavedUser {
+                        generation,
+                        user,
                         result: Ok(()),
                     },
                     &mut next,
@@ -614,7 +628,28 @@ async fn two_computers_share_one_conversation_and_tell_each_other_what_they_miss
         .unwrap();
     studio.apply(out);
     laptop.nudge();
-    assert_eq!(laptop.engine.read_instructions().text, "Be brief.");
+    let mut read_out = Output::default();
+    assert_eq!(
+        laptop.engine.read_instructions(&mut read_out).text,
+        "Be brief."
+    );
+
+    let mut user_out = Output::default();
+    studio
+        .engine
+        .write_user(Some("Prefers Rust and short replies."), &mut user_out)
+        .unwrap();
+    studio.apply(user_out);
+    laptop.nudge();
+    let mut read_user_out = Output::default();
+    assert_eq!(
+        laptop.engine.read_user(&mut read_user_out).text,
+        "Prefers Rust and short replies."
+    );
+    assert_eq!(
+        laptop.file("home/.kodosi/dosi/USER.md"),
+        "Prefers Rust and short replies.\n"
+    );
 
     let items = studio.items();
     studio.restart("Studio");
@@ -823,7 +858,7 @@ async fn dosi_keeps_lines_about_the_person_for_its_next_conversations() {
     rig.send("What needs me?");
     rig.idle().await;
     let token = rig.file("token");
-    let instructions = |rig: &Rig| rig.file("home/.kodosi/dosi/AGENTS.md");
+    let launched_args = |rig: &Rig| rig.file("arguments");
 
     assert!(
         rig.remember(Some("another agent"), "Planted.", false)
@@ -838,8 +873,12 @@ async fn dosi_keeps_lines_about_the_person_for_its_next_conversations() {
             true,
         )
         .unwrap();
-    assert!(instructions(&rig).contains("- Their Linux computer is named tower."));
-    assert!(instructions(&rig).contains("- Never close my sessions without asking."));
+    rig.send("Check memory");
+    rig.idle().await;
+    let with_memory = launched_args(&rig);
+    assert!(with_memory.contains("- Their Linux computer is named tower."));
+    assert!(with_memory.contains("- Never close my sessions without asking."));
+    assert!(!rig.file("home/.kodosi/dosi/AGENTS.md").contains("tower"));
 
     assert!(rig.forget(Some(&token), &limit.id).is_err());
     rig.forget(Some(&token), "their linux computer is named tower.")
@@ -849,7 +888,95 @@ async fn dosi_keeps_lines_about_the_person_for_its_next_conversations() {
     rig.restart("mac");
     assert_eq!(rig.memory(), ["Never close my sessions without asking."]);
     rig.forget(None, &limit.id).unwrap();
-    assert!(!instructions(&rig).contains("- Never close my sessions without asking."));
+    std::fs::remove_file(rig._root.path().join("arguments")).unwrap();
+    rig.send("Check removed");
+    rig.idle().await;
+    assert!(!launched_args(&rig).contains("- Never close my sessions without asking."));
+}
+
+#[tokio::test]
+async fn local_soul_and_user_file_edits_sync_across_computers_and_restart_idle_claude() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut studio = Rig::shared(&server, user, "Studio");
+    let mut laptop = Rig::shared(&server, user, "Laptop");
+
+    studio.send("First");
+    studio.idle().await;
+    assert_eq!(
+        studio.file("home/.kodosi/dosi/SOUL.md").trim(),
+        crate::dosi::folder::DEFAULT_SOUL.trim()
+    );
+
+    // Edit SOUL.md and USER.md directly on disk while Claude is idle, then send a second turn.
+    std::fs::write(
+        studio._root.path().join("home/.kodosi/dosi/SOUL.md"),
+        "Speak plainly and skip adjectives.",
+    )
+    .unwrap();
+    std::fs::write(
+        studio._root.path().join("home/.kodosi/dosi/USER.md"),
+        "# User\n\nLives in Athens.",
+    )
+    .unwrap();
+    std::fs::remove_file(studio._root.path().join("arguments")).unwrap();
+    studio.send("Second");
+    studio.idle().await;
+
+    let args = studio.file("arguments");
+    assert!(args.contains("Speak plainly and skip adjectives."));
+    assert!(args.contains("Lives in Athens."));
+
+    laptop.nudge();
+    let mut out = Output::default();
+    assert_eq!(
+        laptop.engine.read_instructions(&mut out).text,
+        "Speak plainly and skip adjectives."
+    );
+    assert_eq!(
+        laptop.engine.read_user(&mut out).text,
+        "# User\n\nLives in Athens."
+    );
+    assert_eq!(
+        laptop.file("home/.kodosi/dosi/USER.md"),
+        "# User\n\nLives in Athens.\n"
+    );
+
+    // Spoken turns receive the TTS voice instruction while typed turns do not.
+    let mut voice_out = Output::default();
+    studio
+        .engine
+        .send("Status check", None, None, true, &mut voice_out)
+        .unwrap();
+    studio.apply(voice_out);
+    studio.idle().await;
+    let inputs = studio.file("input");
+    let lines: Vec<&str> = inputs.lines().collect();
+    assert!(!lines[0].contains("TTS model"));
+    assert!(
+        lines
+            .last()
+            .unwrap()
+            .contains("TTS model will speak your reply aloud")
+    );
+    assert!(lines.last().unwrap().contains("That voice is your voice."));
+
+    // Switching to another account replaces USER.md on disk so the previous user's profile never leaks.
+    let other_user = Uuid::now_v7();
+    let mut switch_out = Output::default();
+    laptop.engine.share(
+        Some((other_user, Uuid::now_v7().to_string())),
+        || "Laptop".to_owned(),
+        &mut switch_out,
+    );
+    assert_eq!(
+        laptop.file("home/.kodosi/dosi/USER.md"),
+        crate::dosi::folder::DEFAULT_USER
+    );
+    assert_eq!(
+        laptop.engine.read_user(&mut switch_out).text,
+        crate::dosi::folder::DEFAULT_USER
+    );
 }
 
 #[tokio::test]
@@ -873,8 +1000,10 @@ async fn a_line_that_one_computer_keeps_reaches_the_persons_other_computers() {
     );
     mac.nudge();
     assert_eq!(mac.memory(), tower.memory());
+    mac.send("Check synced memory");
+    mac.idle().await;
     assert!(
-        mac.file("home/.kodosi/dosi/AGENTS.md")
+        mac.file("arguments")
             .contains("- Their Linux computer is named tower.")
     );
 

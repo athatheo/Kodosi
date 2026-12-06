@@ -236,6 +236,7 @@ private func testApp(prefix: String) throws -> AppDependencies {
             "setup": .object(["picks": .array([]), "viewChosen": .bool(false)]),
             "agents": .array([]),
             "instructionsEdited": .bool(false),
+            "userEdited": .bool(false),
             "folder": .string("/tmp/dosi"),
             "shared": .bool(true),
             "items": .array([]),

@@ -205,7 +205,7 @@ struct DosiWelcome: View {
     var body: some View {
         VStack(spacing: 14) {
             DosiFace(mood: place.dosi.mood(listening: listening), size: 58)
-            Text("Your agent for your agents", bundle: .module).appTextStyle(.subhead).foregroundStyle(theme.colors.inkMuted)
+            Text("Your personal assistant in Kodosi", bundle: .module).appTextStyle(.subhead).foregroundStyle(theme.colors.inkMuted)
                 .multilineTextAlignment(.center)
             VStack(spacing: 6) {
                 ForEach(Self.asks.enumerated(), id: \.offset) { index, ask in

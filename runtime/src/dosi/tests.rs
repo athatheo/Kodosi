@@ -18,9 +18,100 @@ fn a_skill_description_reaches_the_provider_as_one_line() {
         "---\r\nname: compare\r\ndescription: >-\r\n  Compare two files\r\n  before editing.\r\n---\r\nDon't put the body in the index.",
     )
     .unwrap();
-    let instructions = super::folder::agents_file(dir.path(), "", "");
-    assert!(instructions.contains("`skills/compare/SKILL.md`: Compare two files before editing."));
-    assert!(!instructions.contains("Don't put the body in the index."));
+    let prompt = super::folder::system_prompt(dir.path(), "", "", "");
+    assert!(prompt.contains("`skills/compare/SKILL.md`: Compare two files before editing."));
+    assert!(!prompt.contains("Don't put the body in the index."));
+    assert!(prompt.contains("independent personal assistant inside Kodosi"));
+}
+
+#[test]
+fn prepare_seeds_workspace_files_without_overwriting_user_edits_and_migrates_legacy_agents() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = kodosi_os::fs::canonicalize(dir.path())
+        .unwrap()
+        .join(".kodosi")
+        .join("dosi");
+    std::fs::create_dir_all(&root).unwrap();
+    let legacy = "# Dosi\n\nOld text\n\n# Kodosi CLI reference for Dosi\n";
+    std::fs::write(root.join("AGENTS.md"), legacy).unwrap();
+
+    super::folder::prepare(
+        &root,
+        super::folder::DEFAULT_SOUL,
+        super::folder::DEFAULT_USER,
+    )
+    .unwrap();
+
+    let agents = std::fs::read_to_string(root.join("AGENTS.md")).unwrap();
+    assert_eq!(agents, super::folder::DEFAULT_AGENTS);
+    assert_eq!(
+        std::fs::read_to_string(root.join("CLAUDE.md")).unwrap(),
+        "@AGENTS.md\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("SOUL.md")).unwrap(),
+        super::folder::DEFAULT_SOUL
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("USER.md")).unwrap(),
+        super::folder::DEFAULT_USER
+    );
+    for bundled in ["kodosi", "kodosi-canvas", "kodosi-documents", "kodosi-dosi"] {
+        assert!(
+            root.join("skills").join(bundled).join("SKILL.md").is_file(),
+            "missing bundled skill {bundled}"
+        );
+    }
+
+    // User edits to AGENTS.md and CLAUDE.md are never overwritten by later prepares.
+    std::fs::write(root.join("AGENTS.md"), "# My custom workspace\n").unwrap();
+    std::fs::write(root.join("CLAUDE.md"), "@AGENTS.md\nCustom Claude note.\n").unwrap();
+    super::folder::prepare(
+        &root,
+        super::folder::DEFAULT_SOUL,
+        super::folder::DEFAULT_USER,
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(root.join("AGENTS.md")).unwrap(),
+        "# My custom workspace\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("CLAUDE.md")).unwrap(),
+        "@AGENTS.md\nCustom Claude note.\n"
+    );
+}
+
+#[test]
+fn providers_receive_builtin_instructions_outside_writable_markdown_files() {
+    let prompt = "Soul line.\n\nBuilt-in Kodosi instructions.";
+    let choice = super::adapters::Choice {
+        conversation: Some("conv-1"),
+        resume: false,
+        model: None,
+        effort: None,
+        system_prompt: prompt,
+    };
+
+    let claude = Adapter::new(Agent::Claude).unwrap().launch(&choice, "hi");
+    assert!(
+        claude
+            .arguments
+            .windows(2)
+            .any(|pair| pair[0] == "--append-system-prompt" && pair[1] == prompt)
+    );
+    assert!(
+        claude
+            .arguments
+            .windows(2)
+            .any(|pair| pair[0] == "--system-prompt-snapshot" && pair[1] == "off")
+    );
+
+    let codex = Adapter::new(Agent::Codex).unwrap().launch(&choice, "hi");
+    assert!(codex.arguments.windows(2).any(|pair| {
+        pair[0] == "-c"
+            && pair[1] == "developer_instructions=\"Soul line.\\n\\nBuilt-in Kodosi instructions.\""
+    }));
 }
 
 #[test]
