@@ -169,12 +169,16 @@ impl DosiAttachment {
         if files.is_empty() {
             return text.into();
         }
-        std::iter::once(text)
-            .filter(|text| !text.is_empty())
-            .chain(files.iter().map(|file| file.name.as_str()))
-            .collect::<Vec<_>>()
-            .join("\n")
-            .into()
+        let names = files
+            .iter()
+            .map(|file| file.name.as_str())
+            .collect::<Vec<_>>();
+        let separator = if text.is_empty() { "" } else { "\n" };
+        format!(
+            "{text}{separator}[Kodosi] Attached files: {}",
+            serde_json::json!(names)
+        )
+        .into()
     }
 }
 

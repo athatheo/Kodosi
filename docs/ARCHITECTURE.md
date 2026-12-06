@@ -91,8 +91,9 @@ runs that clients draw, finds links, paths, and mentions in them, and bounds wha
 ## Talking with Dosi
 
 Dosi attachments travel on the selected computer's owner-only encrypted canvas channel. The
-computer keeps the sanitized file under the owner's attachment directory and acknowledges its
-content hash. Only the name and hash enter the conversation log; the receiving computer resolves
+computer keeps the file under the owner's attachment directory and acknowledges its content hash.
+Pictures lose their photo metadata, as in chat; other files keep their bytes. Only the name and
+hash enter the conversation log; the receiving computer resolves
 its own path when it starts the turn. No sender-side path or attachment bytes are replayed from
 the synced log.
 

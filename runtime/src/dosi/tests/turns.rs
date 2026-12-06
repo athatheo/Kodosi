@@ -786,6 +786,9 @@ async fn an_attachment_only_phone_turn_reads_the_copy_on_the_target_computer() {
     studio.idle().await;
     let input = studio.file("input");
     assert!(input.contains(&receipt.sha256) && input.contains("the quote.txt"));
+    let found = studio.engine.search("quote");
+    assert_eq!(found.len(), 1);
+    assert!(found[0].person && found[0].text.contains("[Kodosi] Attached files:"));
     let records = serde_json::to_string(&server.lock().unwrap().records).unwrap();
     assert!(!records.contains(folder.to_str().unwrap()));
     assert!(!records.contains("only the file channel carries"));
