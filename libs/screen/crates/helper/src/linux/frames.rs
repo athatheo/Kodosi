@@ -42,18 +42,9 @@ impl Frames {
         self.encoding.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) fn encode_as(&self, settings: Settings) {
-        let mut encoding = self.lock();
-        if settings.format != encoding.settings.format {
-            encoding.encoder.set_format(settings.format);
-        }
-        if settings.bitrate != encoding.settings.bitrate {
-            encoding.encoder.set_bitrate(settings.bitrate);
-        }
-        if settings.pace != encoding.settings.pace {
-            encoding.encoder.set_pace(settings.pace);
-        }
-        encoding.settings = settings;
+    pub(super) fn encode_as(&self, next: Settings) {
+        let Encoding { encoder, settings } = &mut *self.lock();
+        crate::common::apply_settings(encoder, settings, next);
     }
 
     pub(super) fn encoder(&self, work: impl FnOnce(&mut Encoder)) {

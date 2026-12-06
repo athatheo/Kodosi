@@ -1,7 +1,21 @@
 use bytes::Bytes;
 use screen::link::{self, Message, ToHelper};
 use stream::viewer::{Input, KeyAction, MouseAction};
+use stream_encode::{Encoder, Settings};
 use tokio::{io::AsyncWriteExt as _, sync::mpsc};
+
+pub(crate) fn apply_settings(encoder: &mut Encoder, previous: &mut Settings, next: Settings) {
+    if next.format != previous.format {
+        encoder.set_format(next.format);
+    }
+    if next.bitrate != previous.bitrate {
+        encoder.set_bitrate(next.bitrate);
+    }
+    if next.pace != previous.pace {
+        encoder.set_pace(next.pace);
+    }
+    *previous = next;
+}
 
 pub(crate) const fn lets_go(input: &Input) -> bool {
     matches!(
