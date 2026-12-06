@@ -20,7 +20,7 @@ extension AppModel {
     }
 
     var dosiCanvas: RuntimeSession? {
-        dosi.canvas(on: dosiComputer?.device)
+        dosi.canvas(on: reviewDevice ?? dosiComputer?.device)
     }
 
     func canvasSession(_ id: String) -> RuntimeSession? {
@@ -34,7 +34,9 @@ extension AppModel {
         }
         guard let id else { return }
         sessions.watch(id, true)
+        let epoch = accountEpoch
         Task {
+            guard inFront, accountEpoch == epoch, sessions.watchingSessionId == id else { return }
             try? await sessions.open(id)
         }
     }
@@ -48,20 +50,30 @@ extension AppModel {
         return snapshot.shared && snapshot.state != .connecting
     }
 
-    func sendToDosi(_ text: String? = nil) {
-        let message = (text ?? dosi.draft).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !message.isEmpty, let computer = dosiComputer else { return }
-        let typed = text == nil
-        if typed {
-            dosi.draft = ""
-        }
+    func dosiTakesFiles(on computer: DosiComputer) -> Bool {
+        guard let canvas = dosi.canvas(on: computer.device) else { return false }
+        return canvas.isOwner && canvas.isConnected && sessions.watchingSessionId == canvas.id
+    }
+
+    func sendToDosi(_ text: String? = nil, sent: (() -> Void)? = nil) {
+        guard let computer = dosiComputer else { return }
+        let epoch = accountEpoch
         Task {
+            guard accountEpoch == epoch, !lock.locked else { return }
+            if text == nil, !dosi.attachments.isEmpty, !dosiTakesFiles(on: computer) {
+                return
+            }
             do {
-                try await dosi.send(message, context: DosiContext(), to: computer)
-            } catch {
-                if typed, dosi.draft.isEmpty {
-                    dosi.draft = message
+                if let text {
+                    try await dosi.send(text, context: DosiContext(), to: computer)
+                } else {
+                    guard try await dosi.submit(context: DosiContext(), to: computer) else { return }
                 }
+                if accountEpoch == epoch {
+                    sent?()
+                }
+            } catch {
+                guard accountEpoch == epoch else { return }
                 notices.show(error.localizedDescription)
             }
         }

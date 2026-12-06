@@ -17,7 +17,7 @@ final class AppModel {
     private(set) var updateRequired = false
     var updateNoticeDismissed = false
     let notices = NoticeCenter()
-    let lock = AppLock()
+    let lock: AppLock
     let commands: CommandSink
     let account: AccountStore
     let power: PowerStore
@@ -29,6 +29,11 @@ final class AppModel {
     let approvals: SharingApprovals
     let notes: MyNotes
     let push: PushNotifications
+    let shareInbox: DosiShareInbox?
+    var shareOwner: DosiShareInbox.Owner?
+    var sharedDrafts: [DosiShareInbox.Draft] = []
+    var sendingShare: UUID?
+    var reviewDevice: String?
     var dosiDevice: String?
     var openedInvite: String?
     private(set) var talkWanted = false
@@ -49,7 +54,9 @@ final class AppModel {
     @ObservationIgnored private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     @ObservationIgnored private let network = NetworkWatch()
 
-    init() {
+    init(shareInbox: DosiShareInbox? = .shared, lock: AppLock = AppLock()) {
+        self.shareInbox = shareInbox
+        self.lock = lock
         let commands = CommandSink()
         let inbox = RuntimeEventInbox()
         self.commands = commands
@@ -127,13 +134,18 @@ final class AppModel {
         }
     }
 
-    private var inFront: Bool {
+    var inFront: Bool {
         scene == .active && !lock.locked
     }
 
     func sceneChanged(to scenePhase: ScenePhase) {
         lock.sceneChanged(to: scenePhase)
         scene = scenePhase
+        if scenePhase == .active {
+            resolveSharedDrafts()
+        } else {
+            sharedDrafts = []
+        }
         if scenePhase == .background {
             sessions.stale()
             sessions.closeLeft()
@@ -283,6 +295,10 @@ final class AppModel {
         projects.reset(userId: userId)
         people.reset(userId: userId)
         dosi.reset()
+        shareOwner = nil
+        sharedDrafts = []
+        sendingShare = nil
+        reviewDevice = nil
         dosiTalk.end()
         approvals.reset()
         dosiDevice = nil
@@ -358,7 +374,11 @@ final class AppModel {
         switch event.type.prefix(while: { $0 != "." }) {
         case "system": try receiveSystem(event)
         case "auth": try receiveAuth(event)
-        case "devices": try account.receiveDevices(event)
+        case "devices":
+            try account.receiveDevices(event)
+            if event.type == "devices.list" {
+                resolveSharedDrafts()
+            }
         case "connection" where event.type == "connection.state": try account.receiveConnection(event)
         case "power": try power.receive(event)
         case "sessions", "session", "term", "document": try receiveSessions(event)
@@ -406,12 +426,16 @@ final class AppModel {
         try account.receiveAuth(event)
         switch event.type {
         case "auth.ready":
+            bindSharedDrafts(to: account.isReady ? account.userId : nil)
             sessions.list()
             commands.perform("friends.refresh")
             commands.perform("devices.refresh")
             commands.perform("project.list")
         case "auth.required":
+            bindSharedDrafts(to: nil)
             sessions.list()
+        case "auth.restoring", "auth.finalizing":
+            sharedDrafts = []
         default:
             break
         }

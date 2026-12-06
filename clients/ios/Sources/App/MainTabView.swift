@@ -55,6 +55,7 @@ struct MainTabView: View {
     @State private var machines = NavigationPath()
     @State private var settings = NavigationPath()
     @State private var more = NavigationPath()
+    @State private var noticedShares: Set<UUID> = []
 
     private var narrow: Bool {
         !wide
@@ -103,6 +104,17 @@ struct MainTabView: View {
         .onChange(of: model.talkWanted, initial: true) { _, wanted in
             guard wanted else { return }
             PresentedScreens.close()
+            show(.dosi)
+            if keyed(.dosi) {
+                dosi = NavigationPath()
+            }
+        }
+        .onChange(of: model.sharedDrafts.map(\.id), initial: true) { _, ids in
+            guard !ids.isEmpty, model.inFront else { return }
+            let shares = Set(ids)
+            let arrived = !shares.isSubset(of: noticedShares)
+            noticedShares = shares
+            guard arrived else { return }
             show(.dosi)
             if keyed(.dosi) {
                 dosi = NavigationPath()

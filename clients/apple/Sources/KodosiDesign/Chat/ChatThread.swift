@@ -137,8 +137,8 @@ struct ChatThread: View {
                 wantsNextTurn = false
             }
         }
-        .onChange(of: chat.refusal) {
-            if chat.refusal != nil {
+        .onChange(of: chat.attachments.refusal) {
+            if chat.attachments.refusal != nil {
                 wantsNextTurn = false
             }
         }

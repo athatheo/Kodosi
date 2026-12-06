@@ -92,17 +92,3 @@ public enum FileCopy {
         .operation(String(localized: "Kodosi cannot read this file.", bundle: .module))
     }
 }
-
-public extension NSItemProvider {
-    var pictureType: UTType? {
-        registeredContentTypes.first { $0.conforms(to: .image) }
-    }
-
-    var fileType: UTType? {
-        let types = registeredContentTypes.filter { $0.conforms(to: .data) && !$0.conforms(to: .url) }
-        guard suggestedName != nil || !registeredContentTypesForOpenInPlace.isEmpty
-            || !types.contains(where: { $0.conforms(to: .text) })
-        else { return nil }
-        return types.first
-    }
-}

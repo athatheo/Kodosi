@@ -79,6 +79,7 @@ struct RootView: View {
             )
         }
         .onChange(of: model.lock.locked) { _, locked in
+            model.resolveSharedDrafts()
             if !locked {
                 model.projects.markShownRead()
             }

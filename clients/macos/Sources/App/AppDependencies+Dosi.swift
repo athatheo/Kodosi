@@ -76,23 +76,18 @@ extension AppDependencies {
     }
 
     func sendToDosi(_ text: String? = nil) {
-        let message = (text ?? dosi.draft).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !message.isEmpty else { return }
-        let typed = text == nil
-        if typed {
-            dosi.draft = ""
-        }
         let context = dosiContext
         let epoch = accountEpoch
         Task {
             guard accountEpoch == epoch else { return }
             do {
-                try await dosi.send(message, context: context)
+                if let text {
+                    try await dosi.send(text, context: context)
+                } else {
+                    try await dosi.submit(context: context)
+                }
             } catch {
                 guard accountEpoch == epoch else { return }
-                if typed, dosi.draft.isEmpty {
-                    dosi.draft = message
-                }
                 errorMessage = error.localizedDescription
             }
         }

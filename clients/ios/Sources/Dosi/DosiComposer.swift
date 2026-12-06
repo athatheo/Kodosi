@@ -7,9 +7,10 @@ struct DosiComposer: View {
     @Environment(\.theme) private var theme
     var focused: FocusState<Bool>.Binding
     @State private var sent = 0
+    @State private var reviewsShares = false
 
     private var typed: Bool {
-        !model.dosi.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !model.dosi.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !model.dosi.attachments.isEmpty
     }
 
     private var stops: Bool {
@@ -17,7 +18,9 @@ struct DosiComposer: View {
     }
 
     private var canSend: Bool {
-        typed && model.dosiConnected && model.dosiComputer != nil
+        guard let computer = model.dosiComputer else { return false }
+        return typed && model.dosiConnected && model.dosi.attachments.preparing == 0 && !model.dosi.sending &&
+            (model.dosi.attachments.isEmpty || model.dosiTakesFiles(on: computer))
     }
 
     var body: some View {
@@ -27,6 +30,17 @@ struct DosiComposer: View {
         let connected = model.dosiConnected
         let computer = model.dosiComputer
         VStack(alignment: .leading, spacing: 8) {
+            if !model.sharedDrafts.isEmpty {
+                Button {
+                    reviewsShares = true
+                } label: {
+                    Label { Text("Shared drafts", tableName: "Share") } icon: { Image(icon: .folder) }
+                }
+                .buttonStyle(.kodosi(.secondary, size: .small))
+                .accessibilityIdentifier("dosi.shares")
+                .sheet(isPresented: $reviewsShares) { DosiSharedDrafts(computer: model.dosiComputer) }
+            }
+            DosiQueue(dosi)
             ZStack(alignment: .leading) {
                 if !connected {
                     ProgressCaption(text: String(localized: "Connecting…"))
@@ -34,7 +48,7 @@ struct DosiComposer: View {
                         .transition(.opacity)
                 } else if let computer {
                     DosiComputerMenu(computer: computer)
-                        .disabled(talks)
+                        .disabled(talks || dosi.sending)
                         .transition(.opacity)
                 } else {
                     Label("Open Kodosi on one of your computers to talk with Dosi.", icon: .machines)
@@ -53,9 +67,17 @@ struct DosiComposer: View {
                 DosiTalkBar(turn: talk.turn(thinking: dosi.mood()), level: talk.level) { talk.end() }
                     .transition(.opacity)
             } else {
+                DraftAttachmentError(dosi.attachments)
+                if !dosi.attachments.isEmpty {
+                    ChatDraftFiles(dosi.attachments, identifier: "dosi").disabled(dosi.sending)
+                    if let computer, !model.dosiTakesFiles(on: computer) {
+                        DosiFileConnectionNote()
+                    }
+                }
                 field(connected: connected, computer: computer).transition(.opacity)
             }
         }
+        .takesFiles(dosi.attachments, enabled: !talks && !dosi.sending && connected)
         .padding(.horizontal, 12)
         .padding(.top, 6)
         .padding(.bottom, 8)
@@ -105,6 +127,8 @@ struct DosiComposer: View {
                     }
                     return .handled
                 }
+            ChatAttachKey(dosi.attachments, enabled: connected && !dosi.sending, identifier: "dosi.attach")
+                .id(ObjectIdentifier(dosi.attachments))
             if model.dosiTalk.available, let computer {
                 TalkKey(enabled: connected, identifier: "dosi.talk") { model.talkWithDosi(computer) }
                     .padding(.bottom, 2)
@@ -127,8 +151,7 @@ struct DosiComposer: View {
 
     private func send() {
         guard canSend else { return }
-        model.sendToDosi()
-        sent += 1
+        model.sendToDosi { sent += 1 }
     }
 }
 
