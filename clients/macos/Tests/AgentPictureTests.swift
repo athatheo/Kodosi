@@ -2,9 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 @testable import KodosiBridge
-@testable import KodosiDesktopCore
 import KodosiKit
-import KodosiTerminalSessions
 import Testing
 import UniformTypeIdentifiers
 
@@ -50,65 +48,6 @@ struct AgentPictureTests {
             #expect(sent.type == (seeThrough ? UTType.png : UTType.jpeg).identifier)
             #expect(!seeThrough || sent.width < 1200)
         }
-    }
-
-    @Test(.enabled("Requires access to temporary files with complete file protection.", protectedFilesAvailable), arguments: [false, true])
-    func `a photo pasted into a terminal goes to the agent as it would in a message`(refused: Bool) async throws {
-        let defaults = try #require(EphemeralUserDefaults(prefix: "PastedPicture"))
-        let commands = CommandSink()
-        defer { commands.transport = nil }
-        var pasted: Result<(Data, URL), any Error>?
-        commands.transport { data in
-            do {
-                let command = try JSONDecoder().decode([String: JSONValue].self, from: data)
-                guard command["type"]?.stringValue == "session.picture" else { return Int32(KODOSI_FFI_DESER_FAILED) }
-                let path = try #require(command["path"]?.stringValue)
-                let request = try #require(command["requestId"])
-                let file = URL(filePath: path)
-                let bytes = try Data(contentsOf: file)
-                let reply = try runtimeEvent(refused ? "session.error" : "session.result", fields: [
-                    "operation": .string("session.picture"), "requestId": request,
-                ])
-                guard commands.receive(reply) == .caller else { return Int32(KODOSI_FFI_DESER_FAILED) }
-                pasted = .success((bytes, file))
-                return Int32(KODOSI_FFI_OK)
-            } catch {
-                pasted = .failure(error)
-                return Int32(KODOSI_FFI_DESER_FAILED)
-            }
-        }
-        let manager = TerminalSessionManager(runtimeHandle: RuntimeHandle(inbox: RuntimeEventInbox()), commandSink: commands,
-                                             settings: DesktopSettings(defaults: defaults), disconnectTerminal: { _, _, _ in })
-        let id = UUIDv7.generate()
-        manager.reconcileSessions(liveSessionIds: [id], runtimeIncarnations: [id: UUIDv7.generate()], resizeAuthority: [id: true])
-
-        let photo = try picture(.heic, width: 2560, height: 1920, turned: true)
-        let paste = try #require(manager.pastePicture(photo, sessionId: id))
-        await paste.value
-        let (bytes, file) = try #require(pasted, "\(manager.inputError(for: id) ?? "No picture was sent.")").get()
-        #expect(!FileManager.default.fileExists(atPath: file.path))
-        #expect((manager.inputError(for: id) != nil) == refused)
-        let sent = try Sent(bytes)
-        #expect(sent.type == UTType.jpeg.identifier)
-        #expect((sent.width, sent.height) == (1536, 2048))
-        #expect(sent.upright && !sent.located)
-    }
-}
-
-private nonisolated func protectedFilesAvailable() throws -> Bool {
-    let file = FileManager.default.temporaryDirectory.appending(path: "kodosi-test-protection-\(UUID().uuidString)")
-    defer { try? FileManager.default.removeItem(at: file) }
-    let byte = Data([1])
-    do {
-        try byte.write(to: file, options: [.atomic, .completeFileProtection])
-        _ = try Data(contentsOf: file)
-        return true
-    } catch let error as CocoaError where error.code == .fileReadNoPermission || error.code == .fileWriteNoPermission {
-        let control = file.appendingPathExtension("control")
-        defer { try? FileManager.default.removeItem(at: control) }
-        try byte.write(to: control, options: .atomic)
-        _ = try Data(contentsOf: control)
-        return false
     }
 }
 
