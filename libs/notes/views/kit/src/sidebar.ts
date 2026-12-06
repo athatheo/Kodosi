@@ -165,17 +165,19 @@ export class Sidebar {
   };
 
   private readonly headRow = make("div", "rail-head");
-  private readonly catPickerBtn = button("scope-title");
-  private readonly calTitleBtn = button("scope-title cal-title");
+  private readonly modeTrack = make("div", "seg-track");
+  private readonly notesTabBtn = button("rail-tab");
+  private readonly calTabBtn = button("rail-tab");
   private readonly searchToggleBtn = iconButton(
     "rail-btn search-toggle",
     "search",
     say("Search notes"),
   );
-  private readonly calToggleBtn = button("cal-mini-toggle");
-  private readonly newBtn = button("new-note-btn desktop-only");
 
   private readonly notesPane = make("div", "rail-pane");
+  private readonly actionRow = make("div", "rail-action-row");
+  private readonly newBtn = button("new-wide desktop-only");
+  private readonly catPickerBtn = button("cat-compact");
   private readonly searchRow = make("div", "rail-search-row");
   private readonly searchInput = document.createElement("input");
   private readonly clearSearchBtn = iconButton("search-clear", "close", say("Clear search"));
@@ -211,22 +213,16 @@ export class Sidebar {
     this.hooks = hooks;
     this.root.setAttribute("aria-label", say("Notes"));
 
-    // One calm header row: scope title on left; Search, Desk-Calendar Leaf toggle, and + on right
-    this.categoryPopover.id = "notes-categories";
-    this.categoryPopover.popover = "auto";
-    this.categoryPopover.setAttribute("role", "dialog");
-    this.categoryPopover.setAttribute("aria-label", say("Categories"));
-    this.catPickerBtn.setAttribute("popovertarget", this.categoryPopover.id);
+    // Row 1: Unmistakably selectable Notes | [DEC 6] Calendar segmented tabs + quiet Search toggle
+    this.modeTrack.setAttribute("role", "tablist");
+    this.notesTabBtn.setAttribute("role", "tab");
+    this.notesTabBtn.append(make("span", "", say("Notes")));
+    this.notesTabBtn.addEventListener("click", () => this.hooks.modeChanged("notes"));
 
-    this.calTitleBtn.append(make("span", "", say("Calendar")));
-    this.calTitleBtn.hidden = true;
-    this.calTitleBtn.addEventListener("click", () => this.hooks.modeChanged("notes"));
+    this.calTabBtn.setAttribute("role", "tab");
+    this.calTabBtn.addEventListener("click", () => this.hooks.modeChanged("calendar"));
 
-    label(this.calToggleBtn, say("Calendar"));
-    this.calToggleBtn.addEventListener("click", () => {
-      const next = this.lastData?.mode === "calendar" ? "notes" : "calendar";
-      this.hooks.modeChanged(next);
-    });
+    this.modeTrack.append(this.notesTabBtn, this.calTabBtn);
 
     this.searchToggleBtn.addEventListener("click", () => {
       if (this.lastData?.mode === "calendar") {
@@ -239,12 +235,23 @@ export class Sidebar {
       }
     });
 
-    this.newBtn.append(icon("plus"));
+    this.headRow.append(this.modeTrack, this.searchToggleBtn);
+
+    // Row 2 (Notes only): Effortless wide "+ New note" key (⌘N on hover) + compact Category picker
+    this.categoryPopover.id = "notes-categories";
+    this.categoryPopover.popover = "auto";
+    this.categoryPopover.setAttribute("role", "dialog");
+    this.categoryPopover.setAttribute("aria-label", say("Categories"));
+    this.catPickerBtn.setAttribute("popovertarget", this.categoryPopover.id);
+
+    const newLhs = make("span", "new-wide-lhs");
+    newLhs.append(icon("plus"), make("span", "", say("New note")));
+    const kbd = document.createElement("kbd");
+    kbd.textContent = "⌘N";
+    this.newBtn.append(newLhs, kbd);
     label(this.newBtn, say("New note"));
 
-    const headRight = make("div", "rail-head-right");
-    headRight.append(this.searchToggleBtn, this.calToggleBtn, this.newBtn);
-    this.headRow.append(this.catPickerBtn, this.calTitleBtn, headRight);
+    this.actionRow.append(this.newBtn, this.catPickerBtn);
 
     // Expandable Search + Filter row (hidden at rest for maximum calm!)
     const searchWrap = make("div", "search-well");
@@ -284,7 +291,7 @@ export class Sidebar {
     footRight.append(this.importBtn, this.mobileNewBtn);
     notesFoot.append(footLeft, footRight);
 
-    this.notesPane.append(this.searchRow, this.activeChips, this.list, notesFoot);
+    this.notesPane.append(this.actionRow, this.searchRow, this.activeChips, this.list, notesFoot);
 
     // Calendar pane
     const calTop = make("div", "cal-pane-top");
@@ -434,21 +441,19 @@ export class Sidebar {
   draw(data: SidebarData): void {
     this.lastData = data;
     const isCal = data.mode === "calendar";
-    this.catPickerBtn.hidden = isCal;
-    this.calTitleBtn.hidden = !isCal;
-    this.searchToggleBtn.hidden = isCal;
+    this.notesTabBtn.setAttribute("aria-selected", String(!isCal));
+    this.calTabBtn.setAttribute("aria-selected", String(isCal));
     this.notesPane.hidden = isCal;
     this.calPane.hidden = !isCal;
 
-    // Render crisp live mini Desk-Calendar Leaf toggle (DEC / 6)
+    // Live solid mini Desk-Calendar leaf inside the clearly labeled "Calendar" tab
     const todayInfo = formatDayHeading(data.today);
-    this.calToggleBtn.setAttribute("aria-pressed", String(isCal));
-    this.calToggleBtn.classList.toggle("active", isCal);
-    this.calToggleBtn.replaceChildren(
-      make("span", "cal-mini-month", todayInfo.monthShort),
-      make("span", "cal-mini-day", todayInfo.number),
+    const tinyLeaf = make("span", "cal-tiny");
+    tinyLeaf.append(
+      make("span", "cal-tiny-month", todayInfo.monthShort),
+      make("span", "cal-tiny-day", todayInfo.number),
     );
-    label(this.calToggleBtn, isCal ? say("Back to Notes") : say("Calendar"));
+    this.calTabBtn.replaceChildren(tinyLeaf, make("span", "", say("Calendar")));
 
     if (isCal) {
       if (data.activeLeaf.startsWith("day:")) {
@@ -515,13 +520,13 @@ export class Sidebar {
   private drawCategoryPickerButton(): void {
     const labelText =
       this.filter.category === ""
-        ? say("All notes")
+        ? say("All")
         : this.filter.category === UNCATEGORIZED
           ? say("Uncategorized")
           : this.filter.category;
     this.catPickerBtn.classList.toggle("scoped", this.filter.category !== "");
     this.catPickerBtn.replaceChildren(
-      make("span", "scope-title-text", labelText),
+      make("span", "cat-compact-label", labelText),
       icon("chevronDown"),
     );
   }
