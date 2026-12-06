@@ -3,9 +3,11 @@ name: Apple iOS
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths:
+    paths: &ios-paths
       - clients/apple/**
       - clients/ios/**
+      - "!clients/apple/*.md"
+      - "!clients/ios/*.md"
       - clients/assets/icons/**
       - clients/assets/fonts/KodosiNF-*.otf
       - clients/.swiftlint.yml
@@ -16,6 +18,9 @@ on:
       - third_party/ghostty/Vendor/GhosttyKit.xcframework/**
       - scripts/dev/worktree.py
       - .github/workflows/apple-ios.yml
+  push:
+    branches: [main]
+    paths: *ios-paths
   workflow_dispatch:
 
 permissions:
@@ -35,13 +40,68 @@ jobs:
         with:
           persist-credentials: false
       - name: Select Xcode 27.2
+        id: xcode
         run: |
           if [ -d /Applications/Xcode_27.2.app ]; then
             sudo xcode-select -s /Applications/Xcode_27.2.app
           fi
-          xcodebuild -version
-          swift --version
+          version=$(xcodebuild -version)
+          echo "$version"
+          echo "build=${version##* }-${ImageVersion:-$(sw_vers -buildVersion)}" >> "$GITHUB_OUTPUT"
+      - name: Start the runner's iPhone
+        id: simulator
+        run: |
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          device=$(xcrun simctl list devices available -j | jq -r \
+            --arg runtime "com.apple.CoreSimulator.SimRuntime.iOS-${sdk//./-}" \
+            'first(.devices[$runtime][]? | select(.name | startswith("iPhone")) | .udid) // empty')
+          if [[ -z "$device" ]]; then
+            device=$(clients/ios/scripts/prepare-simulator.sh "Kodosi CI")
+          fi
+          echo "id=$device" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$device" || xcrun simctl bootstatus "$device" -b
+      - name: Restore iOS build intermediates
+        id: build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &ios-cache |
+            ${{ runner.temp }}/ios-compiler-cache
+            ${{ runner.temp }}/ios-test-build/Build/Intermediates.noindex
+          key: ios-build-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-${{ github.sha }}
+          restore-keys: ios-build-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-
       - name: Lint iOS Swift and icons
         run: clients/ios/scripts/lint.sh
-      - name: Test iOS unit tests (Rust-less test host, including LockAnchor)
-        run: clients/ios/scripts/test.sh
+      - name: Wait for the iPhone to finish booting
+        env:
+          DEVICE: ${{ steps.simulator.outputs.id }}
+        run: xcrun simctl bootstatus "$DEVICE"
+      - name: Build iOS test bundle and widget
+        working-directory: clients/ios
+        run: |
+          scripts/xcode-gen.sh
+          mkdir -p "$RUNNER_TEMP/ios-build-tmp"
+          # Keep credentials out of build descriptions. Neither Swift nor the build system may trust checkout mtimes.
+          env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+            TMPDIR="$RUNNER_TEMP/ios-build-tmp/" FileSystemMode=checksum-only \
+            xcodebuild -project KodosiMobile.xcodeproj -scheme KodosiMobileTests -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/ios-test-build" -destination 'generic/platform=iOS Simulator' \
+            ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO SWIFT_COMPILATION_MODE=wholemodule \
+            COMPILATION_CACHE_ENABLE_CACHING=YES "COMPILATION_CACHE_CAS_PATH=$RUNNER_TEMP/ios-compiler-cache" \
+            SWIFT_ENABLE_PREFIX_MAPPING=YES CLANG_ENABLE_PREFIX_MAPPING=YES -showBuildTimingSummary build-for-testing
+      - name: Run iOS unit tests (including LockAnchor)
+        env:
+          DEVICE: ${{ steps.simulator.outputs.id }}
+        run: |
+          xcodebuild -xctestrun "$RUNNER_TEMP"/ios-test-build/Build/Products/KodosiMobileTests_*.xctestrun \
+            -destination "id=$DEVICE" -parallel-testing-enabled NO test-without-building
+      - name: Shut down the iPhone
+        if: always() && steps.simulator.outputs.id != ''
+        env:
+          DEVICE: ${{ steps.simulator.outputs.id }}
+        run: xcrun simctl shutdown "$DEVICE"
+      - name: Seed iOS build intermediates
+        if: github.event_name != 'pull_request' && steps.build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *ios-cache
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
