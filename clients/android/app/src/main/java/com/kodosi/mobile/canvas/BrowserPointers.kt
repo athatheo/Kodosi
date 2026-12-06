@@ -63,23 +63,21 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 @Composable
-internal fun BrowserPointers(latest: JsonObject, browser: CanvasBrowser, feed: BrowserFeed) {
+internal fun BrowserPointers(latest: JsonObject, browser: CanvasBrowser, feed: BrowserFeed, zoom: VideoZoom) {
     val window = sampled(latest, POINTERS_MILLIS)
     BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics {}) {
-        val width = window.number("width")?.toFloat() ?: return@BoxWithConstraints
-        val height = window.number("height")?.toFloat() ?: return@BoxWithConstraints
-        if (width <= 0 || height <= 0) return@BoxWithConstraints
-        val fit = minOf(maxWidth.value / width, maxHeight.value / height)
-        val left = (maxWidth.value - width * fit) / 2
-        val top = (maxHeight.value - height * fit) / 2
-        val project: (Float, Float) -> Offset = { x, y -> Offset(left + x * fit, top + y * fit) }
+        val width = latest.number("width")?.toFloat() ?: return@BoxWithConstraints
+        val height = latest.number("height")?.toFloat() ?: return@BoxWithConstraints
+        val placement = zoom.placement(width, height, maxWidth.value, maxHeight.value) ?: return@BoxWithConstraints
+        val project: (Offset) -> Offset = { placement.viewPoint(it, maxWidth.value, maxHeight.value) }
         window.objects("pointers").forEachIndexed { index, pointer ->
             val x = (pointer["x"] as? JsonPrimitive)?.content?.toFloatOrNull() ?: return@forEachIndexed
             val y = (pointer["y"] as? JsonPrimitive)?.content?.toFloatOrNull() ?: return@forEachIndexed
             if (!x.isFinite() || !y.isFinite()) return@forEachIndexed
             key(pointer.string("viewer"), index) {
                 HumanPointer(
-                    project(x, y),
+                    Offset(x, y),
+                    project,
                     pointer.string("name").orEmpty().take(80),
                     personTint(pointer.string("person").orEmpty())
                 )
@@ -106,12 +104,13 @@ private fun <T> sampled(value: T, every: Long): T {
 private const val POINTERS_MILLIS = 333L
 
 @Composable
-private fun HumanPointer(target: Offset, name: String, tint: Color) {
-    val at by animateOffsetAsState(
+private fun HumanPointer(target: Offset, project: (Offset) -> Offset, name: String, tint: Color) {
+    val point by animateOffsetAsState(
         target,
         snappy(),
         label = "person pointer"
     )
+    val at = project(point)
     Box(Modifier.offset { IntOffset(at.x.dp.roundToPx(), at.y.dp.roundToPx()) }) {
         PointerArrow(tint, false)
         if (name.isNotBlank()) {
@@ -128,7 +127,7 @@ private fun HumanPointer(target: Offset, name: String, tint: Color) {
 }
 
 @Composable
-private fun AgentPointer(browser: CanvasBrowser, feed: BrowserFeed, project: (Float, Float) -> Offset) {
+private fun AgentPointer(browser: CanvasBrowser, feed: BrowserFeed, project: (Offset) -> Offset) {
     val touches by feed.touches.collectAsStateWithLifecycle()
     val address = browser.tabs.firstOrNull { it.active }?.url
     var lastTouch by remember { mutableLongStateOf(touches) }
@@ -158,11 +157,12 @@ private fun AgentPointer(browser: CanvasBrowser, feed: BrowserFeed, project: (Fl
     val x = point.number("x")?.toFloat() ?: return
     val y = point.number("y")?.toFloat() ?: return
     val reduced = reducedMotion()
-    val at by animateOffsetAsState(
-        project(x, y),
+    val source by animateOffsetAsState(
+        Offset(x, y),
         if (reduced) snap() else spring(dampingRatio = 0.875f, stiffness = 420f),
         label = "agent pointer"
     )
+    val at = project(source)
     val kind = AgentKind.named(action.string("agent"))
     val tint = kind.tint()
     val ring = remember { Animatable(1f) }
@@ -199,7 +199,7 @@ private fun AgentPointer(browser: CanvasBrowser, feed: BrowserFeed, project: (Fl
 private fun AgentHighlight(
     browser: CanvasBrowser,
     feed: BrowserFeed,
-    project: (Float, Float) -> Offset,
+    project: (Offset) -> Offset,
     viewportWidth: Float,
     viewportHeight: Float
 ) {
@@ -234,8 +234,12 @@ private fun AgentHighlight(
     if (!x.isFinite() || !y.isFinite() || !width.isFinite() || !height.isFinite() || width <= 0f || height <= 0f) {
         return
     }
-    val topLeft = project(x, y)
-    val bottomRight = project(x + width, y + height)
+    val motion = if (reducedMotion() || paper) snap<Offset>() else spring(dampingRatio = 0.875f, stiffness = 420f)
+    val origin by animateOffsetAsState(Offset(x, y), motion, label = "highlight pos")
+    val size by animateOffsetAsState(Offset(width, height), motion, label = "highlight size")
+    val topLeft = project(origin)
+    val bottomRight = project(origin + size)
+    if (bottomRight.x <= 0 || bottomRight.y <= 0 || topLeft.x >= viewportWidth || topLeft.y >= viewportHeight) return
     val left = (topLeft.x - 4f).coerceAtLeast(2f)
     val top = (topLeft.y - 4f).coerceAtLeast(2f)
     val right = (bottomRight.x + 4f).coerceIn(left + 12f, (viewportWidth - 2f).coerceAtLeast(left + 12f))
@@ -250,30 +254,25 @@ private fun AgentHighlight(
     } else {
         (bottom - 2f).coerceIn(12f, (viewportHeight - 34f).coerceAtLeast(12f))
     }
-    val reduced = reducedMotion() || paper
-    val motion = if (reduced) snap<Offset>() else spring(dampingRatio = 0.875f, stiffness = 420f)
-    val framePos by animateOffsetAsState(Offset(left, top), motion, label = "highlight pos")
-    val frameSize by animateOffsetAsState(Offset(rectWidth, rectHeight), motion, label = "highlight size")
-    val tipPos by animateOffsetAsState(Offset(tipX, tipY), motion, label = "highlight tip")
     val kind = AgentKind.named(active.string("agent"))
     val stroke = if (paper) KodosiTheme.colors.ink else kind.tint()
     val outerShape = RoundedCornerShape(9.dp)
     val frameShape = RoundedCornerShape(8.dp)
     Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }) {
         Box(
-            Modifier.offset { IntOffset((framePos.x - 0.75f).dp.roundToPx(), (framePos.y - 0.75f).dp.roundToPx()) }
-                .size((frameSize.x + 1.5f).dp, (frameSize.y + 1.5f).dp)
+            Modifier.offset { IntOffset((left - 0.75f).dp.roundToPx(), (top - 0.75f).dp.roundToPx()) }
+                .size((rectWidth + 1.5f).dp, (rectHeight + 1.5f).dp)
                 .border(1.25.dp, Color.White.copy(alpha = 0.96f), outerShape)
         )
         Box(
-            Modifier.offset { IntOffset(framePos.x.dp.roundToPx(), framePos.y.dp.roundToPx()) }
-                .size(frameSize.x.dp, frameSize.y.dp)
+            Modifier.offset { IntOffset(left.dp.roundToPx(), top.dp.roundToPx()) }
+                .size(rectWidth.dp, rectHeight.dp)
                 .border(2.5.dp, stroke, frameShape)
         )
         Box(
             Modifier.offset {
-                val fy = if (flipped) tipPos.y - 20.8f else tipPos.y - 1.2f
-                IntOffset((tipPos.x - 8f).dp.roundToPx(), fy.dp.roundToPx())
+                val fy = if (flipped) tipY - 20.8f else tipY - 1.2f
+                IntOffset((tipX - 8f).dp.roundToPx(), fy.dp.roundToPx())
             }
         ) {
             PointingFinger(stroke, flipped)
@@ -282,8 +281,8 @@ private fun AgentHighlight(
             kind,
             18.dp,
             Modifier.offset {
-                val my = if (flipped) tipPos.y - 27f else tipPos.y + 12f
-                IntOffset((tipPos.x + 8f).dp.roundToPx(), my.dp.roundToPx())
+                val my = if (flipped) tipY - 27f else tipY + 12f
+                IntOffset((tipX + 8f).dp.roundToPx(), my.dp.roundToPx())
             },
             activity = MarkActivity.AWAKE
         )

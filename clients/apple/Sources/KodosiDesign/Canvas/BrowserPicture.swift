@@ -16,9 +16,13 @@ struct BrowserPicture: View {
 
     var body: some View {
         GeometryReader { area in
-            VideoView(feed: feed, resting: resting)
-                .aspectRatio(layerRatio ?? Self.ratio(of: area.size), contentMode: .fit)
-                .frame(width: area.size.width, height: area.size.height)
+            #if os(macOS)
+                VideoView(feed: feed, resting: resting)
+                    .aspectRatio(layerRatio ?? Self.ratio(of: area.size), contentMode: .fit)
+                    .frame(width: area.size.width, height: area.size.height)
+            #else
+                VideoView(feed: feed, placement: feed.placement(in: area.size), resting: resting)
+            #endif
         }
         .opacity(shows ? 1 : 0)
         #if os(macOS)

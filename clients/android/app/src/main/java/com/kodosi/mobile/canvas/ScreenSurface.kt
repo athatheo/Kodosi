@@ -7,11 +7,9 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.PointF
 import android.graphics.SurfaceTexture
-import android.view.MotionEvent
-import android.view.ScaleGestureDetector
 import android.view.TextureView
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 
 internal val RESTING = ColorMatrix().apply {
@@ -29,17 +27,6 @@ internal class ScreenSurface(context: Context, private val feed: ScreenFeed) :
         feed.keptTexture()?.let(it::setSurfaceTexture)
     }
     private var resting = false
-    private var moving: PointF? = null
-    private val pinch = ScaleGestureDetector(
-        context,
-        object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            override fun onScale(detector: ScaleGestureDetector): Boolean {
-                feed.zoom(detector.scaleFactor, detector.focusX, detector.focusY, width.toFloat(), height.toFloat())
-                return true
-            }
-        }
-    )
-
     private var placement: Placement? = null
     private var region: FrameRegion? = null
     private var pictureSize: IntSize? = null
@@ -86,8 +73,7 @@ internal class ScreenSurface(context: Context, private val feed: ScreenFeed) :
         video.setLayerPaint(if (on) Paint().apply { colorFilter = ColorMatrixColorFilter(RESTING) } else null)
     }
 
-    override fun fit(): Float? =
-        feed.placement(width.toFloat(), height.toFloat())?.fit(width.toFloat(), height.toFloat())
+    override fun placement() = feed.placement(width.toFloat(), height.toFloat())
 
     override fun paste(): Boolean {
         val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
@@ -96,34 +82,8 @@ internal class ScreenSurface(context: Context, private val feed: ScreenFeed) :
         return true
     }
 
-    override fun streamPoint(x: Float, y: Float, clamped: Boolean): PointF? =
-        feed.placement(width.toFloat(), height.toFloat())
-            ?.sourcePoint(x, y, width.toFloat(), height.toFloat(), clamped)
-            ?.let { PointF(it.x, it.y) }
-
-    override fun scrolls(event: MotionEvent) = event.pointerCount == 1 && !pinch.isInProgress
-
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
-            pinch.onTouchEvent(event)
-            move(event)
-        }
-        return super.onTouchEvent(event)
-    }
-
-    private fun move(event: MotionEvent) {
-        if (event.pointerCount < 2 || event.actionMasked == MotionEvent.ACTION_POINTER_UP) {
-            moving = null
-            return
-        }
-        val focus = PointF((event.getX(0) + event.getX(1)) / 2, (event.getY(0) + event.getY(1)) / 2)
-        val last = moving
-        moving = focus
-        if (last != null && event.actionMasked == MotionEvent.ACTION_MOVE) {
-            feed.pan(last.x - focus.x, last.y - focus.y, width.toFloat(), height.toFloat())
-        }
-    }
+    override fun move(from: Offset, to: Offset, factor: Float) =
+        feed.move(from, to, factor, width.toFloat(), height.toFloat())
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         place()

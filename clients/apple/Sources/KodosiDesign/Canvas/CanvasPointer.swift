@@ -20,7 +20,7 @@ struct AgentPointerLayer: View {
                     AgentMark(kind: kind, size: 18, activity: browser.doing == nil ? .awake : .working)
                         .offset(x: at.x + 13, y: at.y + 17)
                 }
-                .animation(theme.motion.spring, value: at)
+                .animation(theme.motion.spring, value: point)
                 .transition(.opacity)
             }
         }
@@ -72,7 +72,7 @@ struct BrowserPointersLayer: View {
                             .fixedSize()
                     }
                     .offset(x: at.x, y: at.y)
-                    .animation(theme.motion.snappy, value: at)
+                    .animation(theme.motion.snappy, value: pointer)
                 }
             }
         }
@@ -155,7 +155,8 @@ struct AgentHighlightLayer: View {
         GeometryReader { geometry in
             if let shown,
                let topLeft = feed.viewPoint(x: Double(shown.x), y: Double(shown.y), in: geometry.size),
-               let bottomRight = feed.viewPoint(x: Double(shown.x + shown.width), y: Double(shown.y + shown.height), in: geometry.size)
+               let bottomRight = feed.viewPoint(x: Double(shown.x + shown.width), y: Double(shown.y + shown.height), in: geometry.size),
+               bottomRight.x > 0, bottomRight.y > 0, topLeft.x < geometry.size.width, topLeft.y < geometry.size.height
             {
                 let kind = AgentKind(agentName: shown.agent)
                 let rect = frame(from: topLeft, to: bottomRight, in: geometry.size)
@@ -180,7 +181,7 @@ struct AgentHighlightLayer: View {
                     AgentMark(kind: kind, size: 18, activity: .awake)
                         .offset(x: tipX + 8, y: flipped ? tipY - 27 : tipY + 12)
                 }
-                .animation(theme.motion.reduced ? nil : theme.motion.spring, value: rect)
+                .animation(theme.motion.reduced ? nil : theme.motion.spring, value: shown)
                 .transition(theme.motion.reduced ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
             }
         }

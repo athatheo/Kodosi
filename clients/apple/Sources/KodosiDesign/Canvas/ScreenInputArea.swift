@@ -347,40 +347,12 @@ extension ScreenFeed {
         }
     }
 
-    final class ScreenTouchView: TouchInputView, UIGestureRecognizerDelegate {
+    final class ScreenTouchView: TouchInputView {
         var feed: ScreenFeed
-        private let pinch = UIPinchGestureRecognizer()
-        private let move = UIPanGestureRecognizer()
 
         init(feed: ScreenFeed) {
             self.feed = feed
             super.init(target: feed)
-            scroll.maximumNumberOfTouches = 1
-            pinch.addTarget(self, action: #selector(pinched))
-            move.addTarget(self, action: #selector(moved))
-            move.minimumNumberOfTouches = 2
-            for gesture in [pinch, move] {
-                gesture.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
-                gesture.delegate = self
-                addGestureRecognizer(gesture)
-            }
-        }
-
-        @objc private func pinched(_ gesture: UIPinchGestureRecognizer) {
-            guard gesture.state == .began || gesture.state == .changed else { return }
-            feed.zoom(by: gesture.scale, at: gesture.location(in: self), in: bounds.size)
-            gesture.scale = 1
-        }
-
-        @objc private func moved(_ gesture: UIPanGestureRecognizer) {
-            guard gesture.state == .began || gesture.state == .changed else { return }
-            let moved = gesture.translation(in: self)
-            feed.pan(by: CGSize(width: -moved.x, height: -moved.y), in: bounds.size)
-            gesture.setTranslation(.zero, in: self)
-        }
-
-        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            [pinch, move].contains(gesture) && [pinch, move].contains(other)
         }
 
         override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {

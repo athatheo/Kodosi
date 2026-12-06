@@ -28,8 +28,11 @@ public final class ScreenFeed {
     public private(set) var access: ScreenAccess?
     /// What macOS lets Kodosi do with this computer's own screen, once Kodosi has looked.
     public private(set) var here: ScreenAccess?
-    public private(set) var zoom: CGFloat = 1
-    private var center = CGPoint.zero
+    private var framing = VideoZoom()
+    public var zoom: CGFloat {
+        framing.scale
+    }
+
     @ObservationIgnored public var viewSize = CGSize.zero {
         didSet {
             if viewSize != oldValue {
@@ -207,15 +210,8 @@ public final class ScreenFeed {
 
     public func placement(in view: CGSize) -> VideoPlacement? {
         guard size.width > 0, size.height > 0, view.width > 0, view.height > 0 else { return nil }
-        let whole = CGRect(origin: .zero, size: size)
-        guard control else { return VideoPlacement(source: size, look: followed ?? whole) }
-        guard zoom > 1 else { return VideoPlacement(source: size, look: whole) }
-        let fit = Self.fit(size, in: view) * zoom
-        let width = min(view.width / fit, size.width)
-        let height = min(view.height / fit, size.height)
-        let look = CGRect(x: min(max(center.x - width / 2, 0), size.width - width),
-                          y: min(max(center.y - height / 2, 0), size.height - height), width: width, height: height)
-        return VideoPlacement(source: size, look: look)
+        guard control else { return VideoPlacement(source: size, look: followed ?? CGRect(origin: .zero, size: size)) }
+        return framing.placement(of: size, in: view)
     }
 
     public func point(_ point: CGPoint, in view: CGSize) -> ViewerInput.Point? {
@@ -223,29 +219,24 @@ public final class ScreenFeed {
     }
 
     public func zoom(by factor: CGFloat, at anchor: CGPoint, in view: CGSize) {
-        guard let before = placement(in: view), let held = before.sourcePoint(anchor, in: view, clamped: true) else { return }
-        let most = max(1, Self.closest / Self.fit(size, in: view))
-        let zoom = min(max(zoom * factor, 1), most)
-        guard zoom != self.zoom else { return }
+        guard let before = placement(in: view) else { return }
+        let most = max(1, Self.closest / min(view.width / size.width, view.height / size.height))
+        guard framing.zoom(by: factor, at: anchor, in: view, from: before, maximum: most) else { return }
         takeControl()
-        self.zoom = zoom
-        let fit = Self.fit(size, in: view) * zoom
-        center = CGPoint(x: held.x - (anchor.x - view.width / 2) / fit, y: held.y - (anchor.y - view.height / 2) / fit)
-        looked(in: view)
+        sendLook()
     }
 
     public func pan(by distance: CGSize, in view: CGSize) {
-        guard zoom > 1 else { return }
+        guard zoom > 1, let before = framing.placement(of: size, in: view) else { return }
         takeControl()
-        let fit = Self.fit(size, in: view) * zoom
-        center = CGPoint(x: center.x + distance.width / fit, y: center.y + distance.height / fit)
-        looked(in: view)
+        framing.pan(by: distance, in: view, from: before)
+        sendLook()
     }
 
     public func showWhole() {
         guard zoom > 1 else { return }
         takeControl()
-        zoom = 1
+        framing = VideoZoom()
         sendLook()
     }
 
@@ -254,17 +245,6 @@ public final class ScreenFeed {
         if !control {
             control = true
         }
-    }
-
-    private static func fit(_ source: CGSize, in view: CGSize) -> CGFloat {
-        min(view.width / source.width, view.height / source.height)
-    }
-
-    private func looked(in view: CGSize) {
-        if let look = placement(in: view)?.look {
-            center = CGPoint(x: look.midX, y: look.midY)
-        }
-        sendLook()
     }
 
     private func join() {
@@ -346,7 +326,7 @@ public final class ScreenFeed {
         }
         if message.source != source {
             source = message.source
-            zoom = 1
+            framing = VideoZoom()
             sentLook = nil
         }
         let size = CGSize(width: message.width, height: message.height)
