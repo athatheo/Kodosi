@@ -72,27 +72,6 @@ public sealed class PlanTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task APrivateNotebookCanReadBackALargeMergedWeekWithoutEnlargingSharedProjectItems()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var store = await TestStore.CreateAsync(postgres);
-        var owner = await store.UserAsync("ana");
-        var notes = await KeyedProjectAsync(store, owner, notes: true);
-        var project = await KeyedProjectAsync(store, owner);
-        var week = Guid.CreateVersion7();
-        var merged = Item(owner, notes, week, "task", 300 * 1024);
-        await store.Projects.PutContentAsync(notes, week, owner.User.Id, merged, ct);
-        var page = JsonSerializer.SerializeToElement(await store.Projects.ContentAsync(notes, owner.User.Id, null, 0, null, null, ct), TestJson.Options);
-        Assert.Equal(merged.Body, Assert.Single(page.GetProperty("items").EnumerateArray()).GetProperty("body").GetString());
-        var refusal = await Assert.ThrowsAsync<ApiException>(() => store.Projects.PutContentAsync(
-            project, week, owner.User.Id, Item(owner, project, week, "task", 300 * 1024), ct));
-        Assert.Equal(400, refusal.Status);
-        var over = await Assert.ThrowsAsync<ApiException>(() => store.Projects.PutContentAsync(
-            notes, week, owner.User.Id, Item(owner, notes, week, "task", 1024 * 1024), ct));
-        Assert.Equal("note-unit", over.Limit);
-    }
-
-    [Fact]
     public async Task TheNotesProjectHoldsOnlyTasksAndRefusesTheOneThatFillsItsOwnSpace()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -116,6 +95,27 @@ public sealed class PlanTests(PostgresFixture postgres)
         store.Db.ChangeTracker.Clear();
         Assert.Equal(kept, await store.Db.ProjectItems.Where(x => x.ProjectId == project).OrderBy(x => x.Sequence).Select(x => x.Id).ToListAsync(ct));
         Assert.False((await store.Db.Projects.SingleAsync(x => x.Id == project, ct)).HistoryTrimmed);
+    }
+
+    [Fact]
+    public async Task APrivateNotebookCanReadBackALargeMergedWeekWithoutEnlargingSharedProjectItems()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var owner = await store.UserAsync("ana");
+        var notes = await KeyedProjectAsync(store, owner, notes: true);
+        var project = await KeyedProjectAsync(store, owner);
+        var week = Guid.CreateVersion7();
+        var merged = Item(owner, notes, week, "task", 300 * 1024);
+        await store.Projects.PutContentAsync(notes, week, owner.User.Id, merged, ct);
+        var page = JsonSerializer.SerializeToElement(await store.Projects.ContentAsync(notes, owner.User.Id, null, 0, null, null, ct), TestJson.Options);
+        Assert.Equal(merged.Body, Assert.Single(page.GetProperty("items").EnumerateArray()).GetProperty("body").GetString());
+        var refusal = await Assert.ThrowsAsync<ApiException>(() => store.Projects.PutContentAsync(
+            project, week, owner.User.Id, Item(owner, project, week, "task", 300 * 1024), ct));
+        Assert.Equal(400, refusal.Status);
+        var over = await Assert.ThrowsAsync<ApiException>(() => store.Projects.PutContentAsync(
+            notes, week, owner.User.Id, Item(owner, notes, week, "task", 1024 * 1024), ct));
+        Assert.Equal("note-unit", over.Limit);
     }
 
     [Fact]

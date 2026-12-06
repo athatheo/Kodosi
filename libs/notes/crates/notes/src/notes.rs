@@ -41,11 +41,10 @@ pub struct Push {
     pub bytes: Vec<u8>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PushFailure {
-    Retry,
-    Refused,
-    TooLarge,
+#[derive(Debug)]
+struct Refused {
+    sent: Unit,
+    oversized: bool,
 }
 
 #[derive(Debug, Default)]
@@ -65,7 +64,7 @@ pub struct Notes {
     views: BTreeSet<String>,
     sending: Option<(String, Unit)>,
     pushed_last: String,
-    refused: BTreeMap<String, (Unit, PushFailure)>,
+    refused: BTreeMap<String, Refused>,
     full: bool,
     reach: Reach,
     told: Option<(Reach, bool, Option<String>)>,
@@ -291,12 +290,12 @@ impl Notes {
 
     fn sync_state(&self) -> (Reach, bool, Option<String>) {
         let unsent = self.units.values().any(|replica| replica.dirty);
-        let oversized = self.refused.iter().find_map(|(name, (sent, why))| {
-            (*why == PushFailure::TooLarge
+        let oversized = self.refused.iter().find_map(|(name, refused)| {
+            (refused.oversized
                 && self
                     .units
                     .get(name)
-                    .is_some_and(|replica| replica.dirty && &replica.local == sent))
+                    .is_some_and(|replica| replica.dirty && replica.local == refused.sent))
             .then(|| name.clone())
         });
         (self.reach, unsent, oversized)
@@ -331,7 +330,7 @@ impl Notes {
                         && self
                             .refused
                             .get(*name)
-                            .is_none_or(|(sent, _)| sent != &replica.local)
+                            .is_none_or(|refused| refused.sent != replica.local)
                 })
             else {
                 return Ok(None);
@@ -339,8 +338,13 @@ impl Notes {
             if let Some(bytes) = replica.local.for_sync()? {
                 break (name.clone(), bytes);
             }
-            self.refused
-                .insert(name.clone(), (replica.local.clone(), PushFailure::TooLarge));
+            self.refused.insert(
+                name.clone(),
+                Refused {
+                    sent: replica.local.clone(),
+                    oversized: true,
+                },
+            );
             self.pushed_last.clone_from(name);
         };
         let Some(replica) = self.units.get_mut(&name) else {
@@ -382,13 +386,23 @@ impl Notes {
         Ok(())
     }
 
-    pub fn dropped(&mut self, why: PushFailure) -> io::Result<()> {
+    pub fn dropped(&mut self, again: bool) -> io::Result<()> {
+        if again {
+            self.sending = None;
+            Ok(())
+        } else {
+            self.refuse(false)
+        }
+    }
+
+    pub fn too_large(&mut self) -> io::Result<()> {
+        self.refuse(true)
+    }
+
+    fn refuse(&mut self, oversized: bool) -> io::Result<()> {
         let Some((name, sent)) = self.sending.take() else {
             return Ok(());
         };
-        if why == PushFailure::Retry {
-            return Ok(());
-        }
         let Some(replica) = self.units.get_mut(&name) else {
             return Ok(());
         };
@@ -398,7 +412,7 @@ impl Notes {
             self.store.keep(&name, &next)?;
             *replica = next;
         }
-        self.refused.insert(name, (sent, why));
+        self.refused.insert(name, Refused { sent, oversized });
         Ok(())
     }
 
@@ -1685,7 +1699,7 @@ mod tests {
         notes.pushed(1).unwrap();
         edit(&mut notes, "v", "page:ideas", 2, "One coupon for each");
         let lost = notes.push().unwrap().unwrap();
-        notes.dropped(PushFailure::Retry).unwrap();
+        notes.dropped(true).unwrap();
         edit(
             &mut notes,
             "v",
@@ -1694,7 +1708,7 @@ mod tests {
             "One coupon for each order",
         );
         let failed = notes.push().unwrap().unwrap();
-        notes.dropped(PushFailure::Retry).unwrap();
+        notes.dropped(true).unwrap();
         edit(
             &mut notes,
             "v",
@@ -1740,6 +1754,26 @@ mod tests {
     }
 
     #[test]
+    fn writing_that_the_others_refused_stays_when_their_copy_arrives() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-28");
+        edit(&mut notes, "v", "page:ideas", 1, "mine");
+        notes.push().unwrap().unwrap();
+        notes.dropped(false).unwrap();
+        let theirs = Unit::Page {
+            body: Body {
+                text: "theirs".to_owned(),
+                ink: BTreeMap::new(),
+                files: BTreeMap::new(),
+            },
+        };
+        notes.fetched("page:ideas", 1, &theirs.encode()).unwrap();
+        assert_eq!(text(&notes, "page:ideas"), "theirs\nmine");
+        assert_eq!(notes.push().unwrap().unwrap().expected, 1);
+    }
+
+    #[test]
     fn one_oversized_unit_stays_local_without_blocking_others_then_syncs_when_shortened() {
         let folder = tempfile::tempdir().unwrap();
         let mut notes = Notes::open(folder.path()).unwrap();
@@ -1747,7 +1781,7 @@ mod tests {
         edit(&mut notes, "v", "page:a", 1, "long writing");
         edit(&mut notes, "v", "page:b", 1, "another page");
         assert_eq!(notes.push().unwrap().unwrap().unit, "page:a");
-        notes.dropped(PushFailure::TooLarge).unwrap();
+        notes.too_large().unwrap();
         assert_eq!(notes.push().unwrap().unwrap().unit, "page:b");
         notes.pushed(1).unwrap();
         assert!(notes.push().unwrap().is_none());
@@ -1775,26 +1809,6 @@ mod tests {
                 ..
             }]
         ));
-    }
-
-    #[test]
-    fn writing_that_the_others_refused_stays_when_their_copy_arrives() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut notes = Notes::open(folder.path()).unwrap();
-        open(&mut notes, "v", "2026-11-28");
-        edit(&mut notes, "v", "page:ideas", 1, "mine");
-        notes.push().unwrap().unwrap();
-        notes.dropped(PushFailure::Refused).unwrap();
-        let theirs = Unit::Page {
-            body: Body {
-                text: "theirs".to_owned(),
-                ink: BTreeMap::new(),
-                files: BTreeMap::new(),
-            },
-        };
-        notes.fetched("page:ideas", 1, &theirs.encode()).unwrap();
-        assert_eq!(text(&notes, "page:ideas"), "theirs\nmine");
-        assert_eq!(notes.push().unwrap().unwrap().expected, 1);
     }
 
     #[test]

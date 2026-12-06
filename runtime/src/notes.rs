@@ -5,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use notes::{Notes, Push, PushFailure, Reach};
+use notes::{Notes, Push, Reach};
 use serde::{Deserialize, Serialize};
 use tokio::{
     sync::{Notify, mpsc, oneshot},
@@ -488,7 +488,7 @@ impl Trade {
             .desk
             .work(move |notes| {
                 // A trade that stopped while it wrote left its push without an answer.
-                notes.dropped(PushFailure::Retry)?;
+                notes.dropped(true)?;
                 Ok(Heard::kept(&file, notes))
             })
             .await
@@ -629,32 +629,32 @@ impl Trade {
                 }
                 Ok(NoteWrite::Changed) => {
                     let moved_on = self.read_past(&push).await;
-                    self.drop_push(PushFailure::Retry).await?;
+                    self.drop_push(true).await?;
                     if !moved_on? {
                         return Ok(());
                     }
                 }
                 Ok(NoteWrite::Full) => {
-                    self.drop_push(PushFailure::Retry).await?;
+                    self.drop_push(true).await?;
                     self.desk.full(true).await?;
                     return Ok(());
                 }
-                Ok(NoteWrite::Refused) => self.drop_push(PushFailure::Refused).await?,
-                Ok(NoteWrite::TooLarge) => self.drop_push(PushFailure::TooLarge).await?,
+                Ok(NoteWrite::Refused) => self.drop_push(false).await?,
+                Ok(NoteWrite::TooLarge) => self.desk.work(Notes::too_large).await?,
                 Ok(NoteWrite::Moved) => {
-                    self.drop_push(PushFailure::Retry).await?;
+                    self.drop_push(true).await?;
                     self.read().await?;
                 }
                 Err(error) => {
-                    self.drop_push(PushFailure::Retry).await?;
+                    self.drop_push(true).await?;
                     return Err(error);
                 }
             }
         }
     }
 
-    async fn drop_push(&self, why: PushFailure) -> io::Result<()> {
-        self.desk.work(move |notes| notes.dropped(why)).await
+    async fn drop_push(&self, again: bool) -> io::Result<()> {
+        self.desk.work(move |notes| notes.dropped(again)).await
     }
 
     async fn read_past(&mut self, push: &Push) -> network::Result<bool> {
