@@ -209,6 +209,35 @@ public final class SessionChat {
         return true
     }
 
+    /// Sends a standalone message without touching unsent drafts, staged attachments, or pending questions.
+    public func sendStandalone(_ words: String) async -> Bool {
+        let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return false }
+        var temporaryWatch = false
+        if link == nil {
+            temporaryWatch = true
+            watchers += 1
+            await connect()
+        }
+        defer {
+            if temporaryWatch {
+                watchers = max(0, watchers - 1)
+                if watchers == 0 {
+                    link?.close()
+                    link = nil
+                    linked = false
+                }
+            }
+        }
+        guard linked, state != .away, question == nil, let link else { return false }
+        do {
+            try await link.sendMessage(UUIDv7.generate(), text, pictures: [], files: [])
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// Adds the words at the end of the draft, whose field then takes the focus for the rest of the
     /// message.
     public func write(_ words: String) {

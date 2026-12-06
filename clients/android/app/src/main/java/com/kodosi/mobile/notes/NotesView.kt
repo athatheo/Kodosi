@@ -27,11 +27,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -120,7 +118,6 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
     val dosiState by model.dosi.state.collectAsStateWithLifecycle()
     val accountState by model.account.state.collectAsStateWithLifecycle()
     val lowering by rememberUpdatedState(lower)
-    var savingFile by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
 
     val targetsJson = remember(sessionsState.sessions, dosiState.snapshot, accountState.computers) {
         buildTargetsJson(sessionsState.sessions, dosiState.busy, dosiState.computer(accountState) != null)
@@ -141,8 +138,7 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
     }
 
     val saveDoc = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
-        val pending = savingFile
-        savingFile = null
+        val pending = page.consumePendingSave()
         if (uri != null && pending != null) {
             scope.launch(Dispatchers.IO) {
                 runCatching {
@@ -159,8 +155,11 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
     DisposableEffect(page) {
         page.bind(context)
         page.lower = { lowering() }
-        page.onSend = { targetId, text, immediate ->
-            sendToTarget(model, scope, targetId, text, immediate) { lowering() }
+        page.onSend = { reqId, targetId, text, immediate ->
+            scope.launch {
+                val ok = sendToTarget(model, targetId, text, immediate) { lowering() }
+                page.resolveSend(reqId, ok)
+            }
         }
         page.onShare = { text ->
             val shareIntent = Intent(Intent.ACTION_SEND)
@@ -183,7 +182,7 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
         page.onPickFile = { pickFiles.launch(arrayOf("*/*")) }
         page.onImportMarkdown = { importDocs.launch(arrayOf("text/markdown", "text/plain", "*/*")) }
         page.onSaveFile = { name, bytes ->
-            savingFile = name to bytes
+            page.stageSave(name, bytes)
             saveDoc.launch(name)
         }
         onDispose { page.leave() }
@@ -258,45 +257,66 @@ private fun buildTargetsJson(sessions: List<RuntimeSession>, dosiBusy: Boolean, 
     return JsonArray(entries).toString()
 }
 
-private fun sendToTarget(
+private suspend fun sendToTarget(
     model: AppModel,
-    scope: CoroutineScope,
     targetId: String,
     text: String,
     immediate: Boolean,
     lower: () -> Unit
-) {
-    if (text.isBlank()) return
+): Boolean {
+    val clean = text.trim()
+    if (clean.isEmpty()) return false
     if (targetId == "dosi") {
         val computer = model.dosi.state.value.computer(model.account.state.value)
-        if (immediate && computer != null) {
-            model.runAction { model.dosi.send(text, computer) }
-        } else {
-            model.dosi.ask(text)
-            lower()
+        if (immediate) {
+            if (computer == null) return false
+            var ok = false
+            model.runAction {
+                model.dosi.send(clean, computer)
+                ok = true
+            }
+            return ok
         }
-        return
+        model.dosi.ask(clean)
+        lower()
+        return true
     }
-    val session = model.sessions.session(targetId) ?: return
+    val session = model.sessions.session(targetId) ?: return false
     if (session.shownFace == SessionFace.CHAT && session.face != null) {
         val chat = model.canvas.chat(session.id)
-        if (immediate) {
-            chat.submit(text, scope) {}
-        } else {
-            chat.write(text)
-            lower()
-        }
-        return
+        if (immediate) return chat.sendStandalone(clean)
+        chat.write(clean)
+        lower()
+        return true
     }
+    val safeText = clean.replace("\u001B", "")
+    val bracketed = "\u001B[200~$safeText\u001B[201~"
+    var ok = false
     model.runAction {
-        model.sessions.act("session.input", session, fields("text" to text, "enter" to immediate))
+        model.sessions.act("session.input", session, fields("text" to bracketed, "enter" to immediate))
+        ok = true
         if (!immediate) lower()
     }
+    return ok
+}
+
+private fun readBounded(stream: java.io.InputStream, maxBytes: Int): ByteArray? {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val n = stream.read(buf)
+        if (n < 0) break
+        total += n
+        if (total > maxBytes) return null
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
 }
 
 private fun queryNameAndSize(context: Context, uri: Uri): Pair<String, Long> {
     var name = uri.lastPathSegment?.substringAfterLast('/') ?: "file"
-    var size = 0L
+    var size = -1L
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
         ?.use { cursor ->
             if (cursor.moveToFirst()) {
@@ -310,29 +330,24 @@ private fun queryNameAndSize(context: Context, uri: Uri): Pair<String, Long> {
 }
 
 private fun readPickedFiles(context: Context, uris: List<Uri>): String {
+    var budget = 10 * 1024 * 1024
     val list = uris.mapNotNull { uri ->
         runCatching {
             val (name, reportedSize) = queryNameAndSize(context, uri)
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
             val isImage = mime.startsWith("image/")
-            val maxRead = if (isImage) 6 * 1024 * 1024 else 32 * 1024
-            val bytes = if (reportedSize <= maxRead) {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    val raw = stream.readBytes()
-                    if (raw.size <= maxRead) raw else null
-                }
-            } else {
-                null
-            }
-            val size = bytes?.size?.toLong() ?: reportedSize
+            val maxRead = minOf(budget, if (isImage) 4 * 1024 * 1024 else 22 * 1024)
+            if (maxRead <= 0) return@runCatching null
+            if (reportedSize > maxRead) return@runCatching null
+            val bytes = context.contentResolver.openInputStream(uri)?.use { readBounded(it, maxRead) }
+                ?: return@runCatching null
+            budget -= bytes.size
             val map = linkedMapOf<String, JsonElement>(
                 "name" to JsonPrimitive(name),
                 "mime" to JsonPrimitive(mime),
-                "size" to JsonPrimitive(size)
+                "size" to JsonPrimitive(bytes.size.toLong()),
+                "data" to JsonPrimitive(Base64.encodeToString(bytes, Base64.NO_WRAP))
             )
-            if (bytes != null) {
-                map["data"] = JsonPrimitive(Base64.encodeToString(bytes, Base64.NO_WRAP))
-            }
             JsonObject(map)
         }.getOrNull()
     }
@@ -340,12 +355,15 @@ private fun readPickedFiles(context: Context, uris: List<Uri>): String {
 }
 
 private fun readImportedDocs(context: Context, uris: List<Uri>): String {
+    var budget = 2 * 1024 * 1024
     val list = uris.mapNotNull { uri ->
         runCatching {
             val (name, reportedSize) = queryNameAndSize(context, uri)
-            if (reportedSize > 512 * 1024) return@runCatching null
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
-            if (bytes.size > 512 * 1024) return@runCatching null
+            val maxRead = minOf(budget, 256 * 1024)
+            if (maxRead <= 0 || reportedSize > maxRead) return@runCatching null
+            val bytes = context.contentResolver.openInputStream(uri)?.use { readBounded(it, maxRead) }
+                ?: return@runCatching null
+            budget -= bytes.size
             fields("name" to name, "text" to bytes.toString(Charsets.UTF_8))
         }.getOrNull()
     }
@@ -401,7 +419,7 @@ internal class NotesPage(
     private val gone: (NotesPage) -> Unit
 ) : ViewHost(context, scope, name = "notes", bundle = "notes", zoom = 100) {
     var lower: () -> Unit = {}
-    var onSend: (String, String, Boolean) -> Unit = { _, _, _ -> }
+    var onSend: (String, String, String, Boolean) -> Unit = { _, _, _, _ -> }
     var onShare: (String) -> Unit = {}
     var onOpenUrl: (String) -> Unit = {}
     var onPickFile: () -> Unit = {}
@@ -411,6 +429,13 @@ internal class NotesPage(
     private var shown = false
     private var leaving: Job? = null
     private var targetsJson: String = "[]"
+    private var pendingSave: Pair<String, ByteArray>? = null
+
+    fun stageSave(name: String, bytes: ByteArray) {
+        pendingSave = name to bytes
+    }
+
+    fun consumePendingSave(): Pair<String, ByteArray>? = pendingSave.also { pendingSave = null }
 
     val stylus = InputDevice.getDeviceIds().any {
         InputDevice.getDevice(it)?.supportsSource(InputDevice.SOURCE_STYLUS) ==
@@ -428,7 +453,11 @@ internal class NotesPage(
         "targets: $targetsJson",
         """close: () => tell("close")""",
         """copy: text => tell("copy", text)""",
-        """send: (targetId, payload) => { tell("send", JSON.stringify({ targetId, payload })); return true; }""",
+        "send: (targetId, payload) => new Promise(resolve => { " +
+            "const reqId = crypto.randomUUID(); " +
+            "window._notesSendResolvers = window._notesSendResolvers || new Map(); " +
+            "window._notesSendResolvers.set(reqId, resolve); " +
+            """tell("send", JSON.stringify({ reqId, targetId, payload })); })""",
         """share: payload => tell("share", JSON.stringify(payload))""",
         """openUrl: url => tell("openUrl", url)""",
         """pickFile: () => new Promise(resolve => { window._notesPickResolve = resolve; tell("pickFile"); })""",
@@ -448,11 +477,12 @@ internal class NotesPage(
 
             "send" -> message.string("data")?.let { raw ->
                 val obj = runCatching { RuntimeJson.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return
+                val reqId = obj.string("reqId") ?: return
                 val targetId = obj.string("targetId") ?: return
                 val payload = obj["payload"] as? JsonObject ?: return
                 val text = payload.string("text") ?: return
                 val immediate = payload.flag("immediate")
-                onSend(targetId, text, immediate)
+                onSend(reqId, targetId, text, immediate)
             }
 
             "share" -> message.string("data")?.let { raw ->
@@ -492,6 +522,16 @@ internal class NotesPage(
         if (json == targetsJson) return
         targetsJson = json
         call("setTargets(JSON.parse(${JsonPrimitive(json)}))")
+    }
+
+    fun resolveSend(reqId: String, ok: Boolean) {
+        if (!ready || closed) return
+        val id = JsonPrimitive(reqId)
+        val script =
+            "if (window._notesSendResolvers?.has($id)) { " +
+                "const r = window._notesSendResolvers.get($id); " +
+                "window._notesSendResolvers.delete($id); r($ok); }"
+        web.evaluateJavascript(script, null)
     }
 
     fun deliverPickedFiles(json: String) {

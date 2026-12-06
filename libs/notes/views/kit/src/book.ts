@@ -133,8 +133,13 @@ export class Book {
   private readonly weeks = new Map<string, boolean>();
   private readonly fileCache = new Map<string, LoadedFile>();
   private readonly requestedFiles = new Set<string>();
-  private readonly pendingFileSaves = new Map<string, (ok: boolean) => void>();
+  private readonly pendingFileSaves = new Map<
+    string,
+    { resolve: (ok: boolean) => void; timer: ReturnType<typeof setTimeout> }
+  >();
+  private readonly requestedLeaves = new Set<string>();
   private readonly syncedUpdatedAt = new Map<string, number>();
+  private timestampFlush: ReturnType<typeof setTimeout> | undefined;
   private thisWeek = "";
   private asking: ReturnType<typeof setInterval> | undefined;
   /** Set while a page list waits for the person to stop typing a name. */
@@ -159,6 +164,8 @@ export class Book {
   }
 
   reopen(today: string): void {
+    this.requestedFiles.clear();
+    this.requestedLeaves.clear();
     this.open(today);
     for (const leaf of this.drafts.keys()) this.again(leaf);
   }
@@ -175,8 +182,18 @@ export class Book {
 
   close(): void {
     clearInterval(this.asking);
+    if (this.timestampFlush !== undefined) {
+      clearTimeout(this.timestampFlush);
+      this.timestampFlush = undefined;
+      this.list(this.pages, false);
+    }
     this.sendList();
     for (const leaf of this.drafts.keys()) this.flush(leaf, true);
+    for (const [id, pending] of this.pendingFileSaves) {
+      clearTimeout(pending.timer);
+      pending.resolve(false);
+      this.pendingFileSaves.delete(id);
+    }
     this.post({ type: "close", view: this.view });
   }
 
@@ -190,7 +207,26 @@ export class Book {
 
   has(leaf: string): boolean {
     if (!this.ready) return false;
-    return leaf.startsWith("day:") ? this.weeks.get(mondayOf(leaf.slice(4))) === true : true;
+    if (leaf.startsWith("day:")) return this.weeks.get(mondayOf(leaf.slice(4))) === true;
+    if (this.leaves.has(leaf) || this.drafts.has(leaf)) return true;
+    const id = leaf.slice(5);
+    if (!this.pages.some((p) => p.id === id)) return false;
+    if (!this.requestedLeaves.has(leaf)) {
+      this.requestedLeaves.add(leaf);
+      this.post({ type: "getLeaf", view: this.view, leaf });
+    }
+    return false;
+  }
+
+  canFitText(leaf: string, text: string): boolean {
+    return fits({
+      type: "edit",
+      view: this.view,
+      leaf,
+      seq: Number.MAX_SAFE_INTEGER,
+      base: Number.MAX_SAFE_INTEGER,
+      text,
+    });
   }
 
   week(monday: string): void {
@@ -210,10 +246,18 @@ export class Book {
   }
 
   putFile(id: string, name: string, mime: string, size: number, data: string): Promise<boolean> {
+    if (!data) return Promise.resolve(false);
     this.fileCache.set(id, { id, name, mime, size, data });
-    if (!data) return Promise.resolve(true);
     return new Promise((resolve) => {
-      this.pendingFileSaves.set(id, resolve);
+      const existing = this.pendingFileSaves.get(id);
+      if (existing) {
+        clearTimeout(existing.timer);
+        existing.resolve(false);
+      }
+      const timer = setTimeout(() => {
+        if (this.pendingFileSaves.delete(id)) resolve(false);
+      }, 8000);
+      this.pendingFileSaves.set(id, { resolve, timer });
       this.post({ type: "putFile", view: this.view, id, name, mime, size, data });
     });
   }
@@ -276,7 +320,15 @@ export class Book {
         const lastSync = this.syncedUpdatedAt.get(id) ?? 0;
         if (now - lastSync >= TIMESTAMP_SYNC_GAP) {
           this.syncedUpdatedAt.set(id, now);
+          clearTimeout(this.timestampFlush);
+          this.timestampFlush = undefined;
           this.list(updatedPages, true);
+        } else if (this.timestampFlush === undefined) {
+          this.timestampFlush = setTimeout(() => {
+            this.timestampFlush = undefined;
+            this.syncedUpdatedAt.set(id, Date.now());
+            this.list(this.pages, true);
+          }, TIMESTAMP_SYNC_GAP);
         }
       }
     }
@@ -386,7 +438,7 @@ export class Book {
         this.ready = true;
         this.full = message.full;
         this.held = message.unsent ? message.reach : undefined;
-        this.keep(message.leaves);
+        this.keep(message.leaves, true);
         this.hooks.listed();
         break;
       }
@@ -394,12 +446,19 @@ export class Book {
         // The answer to `open` drops the weeks requested before, so only an answer that the view waits for counts.
         if (!this.ready || this.weeks.get(message.monday) !== false) break;
         this.weeks.set(message.monday, true);
-        this.keep(message.leaves);
+        this.keep(message.leaves, true);
         this.hooks.arrived(message.monday);
         break;
       case "leaf": {
+        this.requestedLeaves.delete(message.leaf);
         const draft = this.drafts.get(message.leaf);
-        if ((this.leaves.get(message.leaf)?.rev ?? 0) >= message.rev) break;
+        if ((this.leaves.get(message.leaf)?.rev ?? 0) > message.rev) break;
+        if (
+          this.leaves.has(message.leaf) &&
+          (this.leaves.get(message.leaf)?.rev ?? 0) === message.rev
+        ) {
+          break;
+        }
         if (draft?.dirty || draft?.flown) break;
         this.leaves.set(message.leaf, { rev: message.rev, body: message.body });
         this.hooks.changed(message.leaf);
@@ -458,19 +517,25 @@ export class Book {
         break;
       case "file":
         this.requestedFiles.delete(message.id);
-        this.fileCache.set(message.id, {
-          id: message.id,
-          name: message.name,
-          mime: message.mime,
-          size: message.size,
-          data: message.data,
-        });
-        this.hooks.fileLoaded(message.id);
+        if (message.data) {
+          this.fileCache.set(message.id, {
+            id: message.id,
+            name: message.name,
+            mime: message.mime,
+            size: message.size,
+            data: message.data,
+          });
+          this.hooks.fileLoaded(message.id);
+        }
         break;
       case "fileSaved": {
-        const resolve = this.pendingFileSaves.get(message.id);
+        const pending = this.pendingFileSaves.get(message.id);
         this.pendingFileSaves.delete(message.id);
-        resolve?.(message.ok);
+        if (pending) {
+          clearTimeout(pending.timer);
+          if (!message.ok) this.fileCache.delete(message.id);
+          pending.resolve(message.ok);
+        }
         break;
       }
       case "searchResult":
@@ -491,13 +556,14 @@ export class Book {
     }
   }
 
-  private keep(leaves: readonly LeafState[]): void {
+  private keep(leaves: readonly LeafState[], silent = false): void {
     for (const { leaf, rev, body } of leaves) {
+      this.requestedLeaves.delete(leaf);
       const draft = this.drafts.get(leaf);
       if (draft?.dirty || draft?.flown) continue;
       const shown = this.leaves.get(leaf)?.body;
       this.leaves.set(leaf, { rev, body });
-      if (!same(shown, body)) this.hooks.changed(leaf);
+      if (!silent && !same(shown, body)) this.hooks.changed(leaf);
     }
   }
 }

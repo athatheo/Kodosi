@@ -69,3 +69,16 @@ pub(crate) fn task(line: &str) -> Option<(bool, &str)> {
         .map(|words| (false, words))
         .or_else(|| trimmed.strip_prefix(DONE).map(|words| (true, words)))
 }
+
+pub(crate) fn task_with_indent(line: &str) -> Option<(&str, bool, &str)> {
+    let trimmed = line.trim_start_matches([' ', '\t']);
+    let indent = &line[..line.len() - trimmed.len()];
+    trimmed
+        .strip_prefix(OPEN)
+        .map(|words| (indent, false, words))
+        .or_else(|| {
+            trimmed
+                .strip_prefix(DONE)
+                .map(|words| (indent, true, words))
+        })
+}

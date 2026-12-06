@@ -17,8 +17,8 @@ export interface PreparedAttachment {
   readonly synced: boolean;
 }
 
-const IMAGE_TARGET_BYTES = 28 * 1024;
-const RAW_FILE_LIMIT = Math.min(26 * 1024, MOST_FILE_BYTES);
+const IMAGE_TARGET_BYTES = Math.min(20 * 1024, MOST_FILE_BYTES);
+const RAW_FILE_LIMIT = MOST_FILE_BYTES;
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

@@ -92,7 +92,7 @@ export class Sheet {
   private readonly bubble: SelectionBubble;
   private readonly slash: SlashMenu;
   private readonly sharePopover: SharePopover;
-  private readonly contextMenu = new ContextMenu();
+  private readonly contextMenu = new ContextMenu(() => this.pen?.update());
   private readonly week: Week;
   private readonly toolbox: Toolbox;
   readonly pen: Handover | undefined;
@@ -205,10 +205,8 @@ export class Sheet {
         this.book.search(query);
       },
       queryChanged: (query) => {
-        if (!query) {
-          this.remoteQuery = "";
-          this.remoteMatches = undefined;
-        }
+        this.remoteQuery = query;
+        this.remoteMatches = undefined;
         this.editor.setSearchQuery(query);
       },
     });
@@ -590,6 +588,7 @@ export class Sheet {
     this.sidebarCollapsed = collapsed;
     if (!this.isNarrow()) this.userCollapsedSidebar = collapsed;
     this.syncLayout();
+    this.pen?.update();
   }
 
   private setFormatOpen(open: boolean): void {
@@ -685,6 +684,8 @@ export class Sheet {
         this.selectLeaf(target, false);
         return;
       }
+      this.createNote("notes", this.sidebar.activeCategory);
+      return;
     }
     this.drawSidebar();
   }
@@ -1103,6 +1104,7 @@ export class Sheet {
     const category = this.sidebar.activeCategory;
     const now = Date.now();
     const added: { entry: PageEntry; body: string }[] = [];
+    let failed = 0;
     for (const doc of docs) {
       if (this.book.pages.length + added.length >= MOST_PAGES) {
         this.tell(
@@ -1115,6 +1117,11 @@ export class Sheet {
       }
       const parsed = parseImportedMarkdown(doc.name, doc.text);
       const id = crypto.randomUUID();
+      if (!this.book.canFitText(`page:${id}`, parsed.body)) {
+        failed += 1;
+        this.tell(say("Could not import {name}", { name: doc.name }));
+        continue;
+      }
       added.push({
         entry: {
           id,
@@ -1131,38 +1138,33 @@ export class Sheet {
     if (!added.length) return;
     const nextPages = [...added.map((a) => a.entry), ...this.book.pages];
     if (!this.book.list(nextPages)) return;
+    let saved = 0;
     for (const item of added) {
-      if (!this.book.edited(`page:${item.entry.id}`, item.body, {}, {}, false, false)) {
-        this.tell(say("This page is full."));
+      if (this.book.edited(`page:${item.entry.id}`, item.body, {}, {}, false, false)) {
+        saved += 1;
+      } else {
+        failed += 1;
       }
     }
     const first = added[0];
     if (first) this.selectLeaf(`page:${first.entry.id}`, false);
-    this.tell(
-      added.length === 1
-        ? say("Imported {name}", { name: first?.entry.name || say("Note") })
-        : say("Imported {count} notes", { count: added.length }),
-    );
+    if (saved > 0 && failed === 0) {
+      this.tell(
+        saved === 1
+          ? say("Imported {name}", { name: first?.entry.name || say("Note") })
+          : say("Imported {count} notes", { count: saved }),
+      );
+    }
   }
 
   private async triggerFilePick(): Promise<void> {
+    const targetLeaf = this.activeLeaf;
     if (this.host.pickFile) {
       const picked = await this.host.pickFile();
       if (!picked?.length) return;
       for (const item of picked) {
         const prepared = await preparePickedFile(item);
-        const ok = await this.book.putFile(
-          prepared.id,
-          prepared.meta.name,
-          prepared.meta.mime,
-          prepared.meta.size,
-          prepared.data,
-        );
-        if (!ok) {
-          this.tell(say("Could not attach {name}", { name: prepared.meta.name }));
-          continue;
-        }
-        this.editor.insertAttachment(prepared.id, prepared.meta);
+        await this.commitAttachment(targetLeaf, prepared);
       }
       return;
     }
@@ -1170,8 +1172,22 @@ export class Sheet {
   }
 
   private async attachBrowserFiles(files: readonly File[]): Promise<void> {
+    const targetLeaf = this.activeLeaf;
     for (const file of files) {
       const prepared = await prepareBrowserFile(file);
+      await this.commitAttachment(targetLeaf, prepared);
+    }
+  }
+
+  private async commitAttachment(
+    targetLeaf: string,
+    prepared: Awaited<ReturnType<typeof prepareBrowserFile>>,
+  ): Promise<void> {
+    if (!prepared.synced && !prepared.meta.localPath) {
+      this.tell(say("Could not attach {name}", { name: prepared.meta.name }));
+      return;
+    }
+    if (prepared.synced) {
       const ok = await this.book.putFile(
         prepared.id,
         prepared.meta.name,
@@ -1181,10 +1197,32 @@ export class Sheet {
       );
       if (!ok) {
         this.tell(say("Could not attach {name}", { name: prepared.meta.name }));
-        continue;
+        return;
       }
-      this.editor.insertAttachment(prepared.id, prepared.meta);
     }
+    if (this.activeLeaf === targetLeaf) {
+      this.editor.insertAttachment(prepared.id, prepared.meta);
+      return;
+    }
+    // User switched notes while the attachment was preparing: write safely into the original leaf.
+    if (
+      targetLeaf.startsWith("page:") &&
+      !this.book.pages.some((p) => `page:${p.id}` === targetLeaf)
+    ) {
+      return;
+    }
+    const existing = this.book.body(targetLeaf);
+    const nextText = existing.text.trim()
+      ? `${existing.text}\n![](file:${prepared.id})`
+      : `![](file:${prepared.id})`;
+    this.book.edited(
+      targetLeaf,
+      nextText,
+      existing.ink,
+      { ...existing.files, [prepared.id]: prepared.meta },
+      false,
+      true,
+    );
   }
 
   private saveAttachment(id: string, meta: FileMeta): void {
@@ -1268,10 +1306,14 @@ export class Sheet {
   private openSidebarContextMenu(leaf: string, x: number, y: number): void {
     const isDay = leaf.startsWith("day:");
     const page = isDay ? undefined : this.book.pages.find((p) => p.id === leaf.slice(5));
-    const title = page
-      ? page.name.trim() || say("Note")
-      : `${say("Daily note")} (${leaf.slice(4)})`;
-    const bodyText = this.book.body(leaf).text.trim();
+    const dayStr = isDay ? leaf.slice(4) : "";
+    if (isDay && !this.book.has(leaf)) this.book.week(mondayOf(dayStr));
+    const daySummary = isDay ? this.book.days.find((d) => d.day === dayStr) : undefined;
+    const title = page ? page.name.trim() || say("Note") : `${say("Daily note")} (${dayStr})`;
+    const loadedText = this.book.body(leaf).text.trim();
+    const bodyText =
+      loadedText ||
+      [daySummary?.title, daySummary?.preview].filter((v): v is string => Boolean(v)).join("\n");
     const fullMarkdown = page?.name.trim() ? `# ${title}\n\n${bodyText}` : bodyText;
     const payload: SharePayload = {
       title,

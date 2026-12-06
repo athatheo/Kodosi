@@ -13,7 +13,7 @@ public struct NotesView: View {
     #endif
     let notes: MyNotes
     var targets: [NotesTarget]
-    var onSend: ((String, NotesSharePayload) -> Void)?
+    var onSend: ((String, NotesSharePayload) async -> Bool)?
     var onShare: ((NotesSharePayload) -> Void)?
     var onOpenUrl: ((URL) -> Void)?
     @State private var page: NotesPage?
@@ -22,7 +22,7 @@ public struct NotesView: View {
     public init(
         notes: MyNotes,
         targets: [NotesTarget] = [],
-        onSend: ((String, NotesSharePayload) -> Void)? = nil,
+        onSend: ((String, NotesSharePayload) async -> Bool)? = nil,
         onShare: ((NotesSharePayload) -> Void)? = nil,
         onOpenUrl: ((URL) -> Void)? = nil,
     ) {

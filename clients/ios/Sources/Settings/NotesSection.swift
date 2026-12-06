@@ -86,7 +86,7 @@ private struct NotesHostView: View {
         NotesView(
             notes: model.notes,
             targets: shareTargets,
-            onSend: { targetId, payload in send(payload, to: targetId) },
+            onSend: { targetId, payload in await send(payload, to: targetId) },
             onShare: { payload in shareNative(payload) },
             onOpenUrl: { url in UIApplication.shared.open(url) },
         )
@@ -94,9 +94,9 @@ private struct NotesHostView: View {
 
     private var shareTargets: [NotesTarget] {
         var list: [NotesTarget] = []
-        if model.dosi.state != .unavailable {
+        if model.dosi.state != .unavailable, model.dosiComputer != nil {
             let state = model.dosi.state == .working ? "working" : "idle"
-            list.append(NotesTarget(id: "dosi", name: "Dosi", subtitle: nil, kind: "dosi", state: state))
+            list.append(NotesTarget(id: "dosi", name: "Dosi", subtitle: model.dosiComputer?.name, kind: "dosi", state: state))
         }
         for session in model.sessions.entries where !session.hidden && !session.isDosi && session.status == .running {
             let parts = [session.program, session.hostName].compactMap { $0?.isEmpty == false ? $0 : nil }
@@ -115,49 +115,54 @@ private struct NotesHostView: View {
         return list
     }
 
-    private func send(_ payload: NotesSharePayload, to targetId: String) {
+    private func send(_ payload: NotesSharePayload, to targetId: String) async -> Bool {
         let immediate = payload.immediate == true
+        let text = payload.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return false }
         if targetId == "dosi" {
             if immediate {
-                Task {
-                    do {
-                        try await model.dosi.send(payload.text, context: DosiContext())
-                    } catch {
-                        model.notices.show(error)
-                    }
-                }
-            } else {
-                model.dosi.ask(about: payload.text)
-                if inSheet {
-                    model.notes.lower()
+                guard let computer = model.dosiComputer else { return false }
+                do {
+                    try await model.dosi.send(text, context: DosiContext(), to: computer)
+                    return true
+                } catch {
+                    model.notices.show(error)
+                    return false
                 }
             }
-            return
-        }
-        guard let session = model.sessions.session(targetId) else { return }
-        if session.shownFace == .chat, session.face != nil {
-            let chat = model.sessions.canvas.chat(session.id)
-            chat.write(payload.text)
-            if immediate {
-                chat.submit()
-            } else if inSheet {
+            model.dosi.ask(about: text)
+            if inSheet {
                 model.notes.lower()
             }
-            return
+            return true
         }
-        Task {
-            do {
-                try await model.sessions.mutate(
-                    "session.input",
-                    session: session,
-                    fields: ["text": .string(payload.text), "enter": .bool(immediate)],
-                )
-                if !immediate, inSheet {
-                    model.notes.lower()
-                }
-            } catch {
-                model.notices.show(error)
+        guard let session = model.sessions.session(targetId) else { return false }
+        if session.shownFace == .chat, session.face != nil {
+            let chat = model.sessions.canvas.chat(session.id)
+            if immediate {
+                return await chat.sendStandalone(text)
             }
+            chat.write(text)
+            if inSheet {
+                model.notes.lower()
+            }
+            return true
+        }
+        let safeText = text.replacingOccurrences(of: "\u{1B}", with: "")
+        let bracketed = "\u{1B}[200~\(safeText)\u{1B}[201~"
+        do {
+            try await model.sessions.mutate(
+                "session.input",
+                session: session,
+                fields: ["text": .string(bracketed), "enter": .bool(immediate)],
+            )
+            if !immediate, inSheet {
+                model.notes.lower()
+            }
+            return true
+        } catch {
+            model.notices.show(error)
+            return false
         }
     }
 

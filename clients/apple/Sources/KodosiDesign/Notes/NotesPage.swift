@@ -38,6 +38,7 @@ public struct NotesFilePayload: Equatable, Decodable, Sendable {
 }
 
 private struct NotesSendEnvelope: Decodable {
+    let reqId: String
     let targetId: String
     let payload: NotesSharePayload
 }
@@ -70,6 +71,7 @@ final class NotesPage {
         case targets([NotesTarget])
         case pickedFiles([NotesPickedFile])
         case importedDocs([NotesImportedDoc])
+        case sendResult(String, Bool)
     }
 
     // A page in a window of its own stays until the person closes the window.
@@ -82,7 +84,7 @@ final class NotesPage {
         private static let lowers = true
         private static let hasHostPick = false
         private static let hasHostImport = false
-        private static let hasHostSave = false
+        private static let hasHostSave = true
     #endif
 
     private static let boot = """
@@ -93,10 +95,12 @@ final class NotesPage {
         ready: () => webkit.messageHandlers.ready.postMessage(true),
         close: lowers ? () => webkit.messageHandlers.close.postMessage(true) : undefined,
         copy: (text) => webkit.messageHandlers.copy.postMessage(text),
-        send: (targetId, payload) => {
-          webkit.messageHandlers.send.postMessage(JSON.stringify({ targetId, payload }));
-          return true;
-        },
+        send: (targetId, payload) => new Promise((resolve) => {
+          const reqId = crypto.randomUUID();
+          window._notesSendResolvers = window._notesSendResolvers || new Map();
+          window._notesSendResolvers.set(reqId, resolve);
+          webkit.messageHandlers.send.postMessage(JSON.stringify({ reqId, targetId, payload }));
+        }),
         share: (payload) => webkit.messageHandlers.share.postMessage(JSON.stringify(payload)),
         pickFile: hasHostPick ? () => new Promise((resolve) => {
           window._notesPickResolve = resolve;
@@ -131,7 +135,7 @@ final class NotesPage {
         targets: [NotesTarget],
         post: @escaping (String) -> Void,
         close: @escaping () -> Void,
-        onSend: ((String, NotesSharePayload) -> Void)?,
+        onSend: ((String, NotesSharePayload) async -> Bool)?,
         onShare: ((NotesSharePayload) -> Void)?,
         onOpenUrl: ((URL) -> Void)?,
     ) {
@@ -152,7 +156,13 @@ final class NotesPage {
         messages.frame = post
         messages.close = close
         messages.ready = { [weak self] in self?.ready = true }
-        messages.onSend = onSend
+        messages.onSend = { [weak self] reqId, targetId, payload in
+            guard let self else { return }
+            Task { @MainActor [weak self] in
+                let ok = await onSend?(targetId, payload) ?? false
+                self?.ask(.sendResult(reqId, ok))
+            }
+        }
         messages.onShare = onShare
         messages.onOpenUrl = onOpenUrl
         messages.onPickFile = { [weak self] in
@@ -179,11 +189,17 @@ final class NotesPage {
     }
 
     func updateHandlers(
-        onSend: ((String, NotesSharePayload) -> Void)?,
+        onSend: ((String, NotesSharePayload) async -> Bool)?,
         onShare: ((NotesSharePayload) -> Void)?,
         onOpenUrl: ((URL) -> Void)?,
     ) {
-        messages.onSend = onSend
+        messages.onSend = { [weak self] reqId, targetId, payload in
+            guard let self else { return }
+            Task { @MainActor [weak self] in
+                let ok = await onSend?(targetId, payload) ?? false
+                self?.ask(.sendResult(reqId, ok))
+            }
+        }
         messages.onShare = onShare
         messages.onOpenUrl = onOpenUrl
     }
@@ -281,6 +297,12 @@ final class NotesPage {
                 arguments: ["docsJson": json],
                 contentWorld: .page,
             )
+        case let .sendResult(reqId, ok):
+            _ = try? await page.callJavaScript(
+                "if (window._notesSendResolvers?.has(reqId)) { const r = window._notesSendResolvers.get(reqId); window._notesSendResolvers.delete(reqId); r(ok); }",
+                arguments: ["reqId": reqId, "ok": ok],
+                contentWorld: .page,
+            )
         }
     }
 
@@ -358,14 +380,32 @@ final class NotesPage {
     }
 
     private func presentFileSaver(_ file: NotesFilePayload) {
+        guard let bytes = Data(base64Encoded: file.data) else { return }
         #if os(macOS)
-            guard let bytes = Data(base64Encoded: file.data) else { return }
             let panel = NSSavePanel()
             panel.nameFieldStringValue = file.name
             panel.begin { response in
                 guard response == .OK, let url = panel.url else { return }
                 try? bytes.write(to: url, options: .atomic)
             }
+        #else
+            let safeName = URL(fileURLWithPath: file.name).lastPathComponent
+            let target = FileManager.default.temporaryDirectory.appendingPathComponent(safeName.isEmpty ? "note.md" : safeName)
+            guard (try? bytes.write(to: target, options: .atomic)) != nil,
+                  let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene,
+                  let root = scene.windows.first(where: \.isKeyWindow)?.rootViewController
+            else { return }
+            var presenter = root
+            while let presented = presenter.presentedViewController {
+                presenter = presented
+            }
+            let controller = UIActivityViewController(activityItems: [target], applicationActivities: nil)
+            if let popover = controller.popoverPresentationController {
+                popover.sourceView = presenter.view
+                popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: 80, width: 1, height: 1)
+                popover.permittedArrowDirections = .up
+            }
+            presenter.present(controller, animated: true)
         #endif
     }
 
@@ -417,7 +457,7 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler {
     var frame: (String) -> Void = { _ in }
     var ready: () -> Void = {}
     var close: () -> Void = {}
-    var onSend: ((String, NotesSharePayload) -> Void)?
+    var onSend: ((String, String, NotesSharePayload) -> Void)?
     var onShare: ((NotesSharePayload) -> Void)?
     var onPickFile: () -> Void = {}
     var onImportMarkdown: () -> Void = {}
@@ -437,7 +477,7 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler {
             }
         case "send":
             if let text, let envelope = try? JSONDecoder().decode(NotesSendEnvelope.self, from: Data(text.utf8)) {
-                onSend?(envelope.targetId, envelope.payload)
+                onSend?(envelope.reqId, envelope.targetId, envelope.payload)
             }
         case "share":
             if let text, let payload = try? JSONDecoder().decode(NotesSharePayload.self, from: Data(text.utf8)) {

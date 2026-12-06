@@ -143,13 +143,18 @@ fn settle(base: &[&str], mine: &[&str], theirs: &[&str], merged: &mut Vec<String
 }
 
 fn line(base: &str, mine: &str, theirs: &str, merged: &mut Vec<String>) {
-    let parts = |line| body::task(line).map_or((None, line), |(done, words)| (Some(done), words));
+    let parts = |line| {
+        body::task_with_indent(line).map_or(("", None, line), |(indent, done, words)| {
+            (indent, Some(done), words)
+        })
+    };
     let (was, my, their) = (parts(base), parts(mine), parts(theirs));
-    let state = if my.0 == was.0 { their.0 } else { my.0 };
-    let words = if my.1 == was.1 || my.1 == their.1 {
-        their.1
-    } else if their.1 == was.1 {
-        my.1
+    let indent = if my.0 == was.0 { their.0 } else { my.0 };
+    let state = if my.1 == was.1 { their.1 } else { my.1 };
+    let words = if my.2 == was.2 || my.2 == their.2 {
+        their.2
+    } else if their.2 == was.2 {
+        my.2
     } else {
         merged.push(theirs.to_owned());
         merged.push(mine.to_owned());
@@ -157,8 +162,8 @@ fn line(base: &str, mine: &str, theirs: &str, merged: &mut Vec<String>) {
     };
     merged.push(match state {
         None => words.to_owned(),
-        Some(false) => format!("{OPEN}{words}"),
-        Some(true) => format!("{DONE}{words}"),
+        Some(false) => format!("{indent}{OPEN}{words}"),
+        Some(true) => format!("{indent}{DONE}{words}"),
     });
 }
 

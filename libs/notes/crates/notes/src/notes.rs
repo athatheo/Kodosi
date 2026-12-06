@@ -8,13 +8,16 @@ use std::{
 use crate::{
     body::{Body, FileMeta, OPEN, task},
     book::{self, PAGES, PageEntry, Unit},
-    contract::{DayEntry, LeafState, MOST_NAME_CHARS, MOST_PAGES, Reach, ToNotes, ToView},
+    contract::{
+        DayEntry, LeafState, MOST_FILE_BYTES, MOST_NAME_CHARS, MOST_PAGES, Reach, ToNotes, ToView,
+    },
     date, merge,
     store::{Replica, Store},
 };
 
 const MOST_UNIT_BYTES: usize = 30 * 1024;
-const MOST_FILE_UNIT_BYTES: usize = 45 * 1024;
+const MOST_FILE_UNIT_BYTES: usize = 34 * 1024;
+const MOST_BOOK_LEAF_BYTES: usize = 1024 * 1024;
 const MOST_CATEGORIES: usize = 64;
 const MOST_CATEGORY_CHARS: usize = 40;
 const MOST_SUGGESTIONS: usize = 32;
@@ -107,7 +110,9 @@ impl Notes {
             );
             let fits = match &both {
                 Unit::Pages { pages, categories } => {
-                    pages.len() <= MOST_PAGES && categories.len() <= MOST_CATEGORIES
+                    pages.len() <= MOST_PAGES
+                        && categories.len() <= MOST_CATEGORIES
+                        && both.encode().len() <= MOST_UNIT_BYTES
                 }
                 Unit::File { .. } => both.encode().len() <= MOST_FILE_UNIT_BYTES,
                 unit => unit.encode().len() <= MOST_UNIT_BYTES,
@@ -149,12 +154,24 @@ impl Notes {
                 }
                 self.views.insert(view.clone());
                 self.carry(&today, &mut out)?;
-                let mut leaves: Vec<LeafState> = self
-                    .pages()
-                    .iter()
-                    .map(|page| self.state(&format!("page:{}", page.id)))
-                    .collect();
-                leaves.extend(self.week(&today));
+                let mut leaves = self.week(&today);
+                let mut budget: usize = leaves.iter().map(|s| s.body.text.len() + 256).sum();
+                for page in self.pages() {
+                    let state = self.state(&format!("page:{}", page.id));
+                    let cost = state.body.text.len()
+                        + state
+                            .body
+                            .ink
+                            .values()
+                            .map(|i| i.strokes.len() * 64)
+                            .sum::<usize>()
+                        + 256;
+                    if !leaves.is_empty() && budget + cost > MOST_BOOK_LEAF_BYTES {
+                        break;
+                    }
+                    budget += cost;
+                    leaves.push(state);
+                }
                 let (reach, unsent) = (self.reach, self.unsent());
                 self.told = Some((reach, unsent));
                 out.insert(
@@ -180,6 +197,16 @@ impl Notes {
                         to: view,
                         monday,
                         leaves,
+                    });
+                }
+            }
+            ToNotes::GetLeaf { view: _, leaf } => {
+                if book::unit_of(&leaf).is_some() {
+                    let state = self.state(&leaf);
+                    out.push(ToView::Leaf {
+                        leaf: state.leaf,
+                        rev: state.rev,
+                        body: state.body,
                     });
                 }
             }
@@ -573,13 +600,16 @@ impl Notes {
     }
 
     fn forget(&mut self, before: &[PageEntry], after: &[PageEntry]) -> io::Result<()> {
+        let mut dropped_files = Vec::new();
         for gone in before
             .iter()
             .filter(|page| !after.iter().any(|kept| kept.id == page.id))
         {
-            self.put(&format!("page:{}", gone.id), Body::default())?;
+            let leaf = format!("page:{}", gone.id);
+            dropped_files.extend(self.body(&leaf).files.into_keys());
+            self.put(&leaf, Body::default())?;
         }
-        Ok(())
+        self.reclaim_files(&dropped_files)
     }
 
     fn edit(
@@ -623,6 +653,13 @@ impl Notes {
             });
             return Ok(());
         }
+        let removed_files: Vec<String> = now
+            .files
+            .keys()
+            .filter(|id| !merged.files.contains_key(*id))
+            .cloned()
+            .collect();
+        self.reclaim_files(&removed_files)?;
         let rev = self.rev(leaf);
         // The view that made the edit learns the result from `Saved`.
         let others = self.views.iter().any(|other| *other != view);
@@ -637,8 +674,48 @@ impl Notes {
             out.push(ToView::Leaf {
                 leaf: leaf.to_owned(),
                 rev,
-                body: merged,
+                body: merged.clone(),
             });
+        }
+        if merged != now && leaf.starts_with("day:") {
+            out.push(ToView::Days { days: self.days() });
+        }
+        Ok(())
+    }
+
+    fn file_referenced(&self, id: &str) -> bool {
+        self.units.values().any(|replica| match &replica.local {
+            Unit::Page { body } => body.files.contains_key(id),
+            Unit::Week { days } => days.values().any(|body| body.files.contains_key(id)),
+            _ => false,
+        })
+    }
+
+    fn reclaim_files(&mut self, ids: &[String]) -> io::Result<()> {
+        for id in ids {
+            if self.file_referenced(id) {
+                continue;
+            }
+            let unit_name = format!("file:{id}");
+            let Some(mut next) = self.units.get(&unit_name).cloned() else {
+                continue;
+            };
+            if next.local.is_blank() {
+                continue;
+            }
+            if !next.dirty {
+                next.base = (next.version > 0).then(|| next.local.clone());
+            }
+            next.local = Unit::File {
+                name: String::new(),
+                mime: String::new(),
+                size: 0,
+                data: String::new(),
+            };
+            next.dirty = true;
+            self.store.keep(&unit_name, &next)?;
+            self.units.insert(unit_name, next);
+            self.wrote = true;
         }
         Ok(())
     }
@@ -662,6 +739,21 @@ impl Notes {
             });
             return Ok(());
         };
+        let max_base64 = MOST_FILE_BYTES.div_ceil(3) * 4;
+        if data.is_empty()
+            || data.len() > max_base64
+            || size > MOST_FILE_BYTES as u64
+            || !data
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+        {
+            out.push(ToView::FileSaved {
+                to: view,
+                id: id.to_owned(),
+                ok: false,
+            });
+            return Ok(());
+        }
         let local = Unit::File {
             name: name.chars().take(MOST_NAME_CHARS).collect(),
             mime: mime.chars().take(128).collect(),
@@ -841,6 +933,7 @@ impl Notes {
         if merged.len() > MOST_PAGES {
             merged.clone_from(&now);
         }
+        let cat_cap = now_cats.len().max(MOST_CATEGORIES);
         let clean_cats = categories.map(|cats| {
             let mut dedup = Vec::new();
             for raw in cats {
@@ -850,7 +943,7 @@ impl Notes {
                     .filter(|ch| !ch.is_control())
                     .take(MOST_CATEGORY_CHARS)
                     .collect();
-                if !c.is_empty() && !dedup.contains(&c) && dedup.len() < MOST_CATEGORIES {
+                if !c.is_empty() && !dedup.contains(&c) && dedup.len() < cat_cap {
                     dedup.push(c);
                 }
             }
@@ -860,8 +953,16 @@ impl Notes {
             Some(mine_cats) => merge::categories(&was_cats, &mine_cats, &now_cats),
             None => now_cats.clone(),
         };
-        if merged_cats.len() > MOST_CATEGORIES {
-            merged_cats.truncate(MOST_CATEGORIES);
+        if merged_cats.len() > cat_cap {
+            merged_cats.truncate(cat_cap);
+        }
+        let candidate = Unit::Pages {
+            pages: merged.clone(),
+            categories: merged_cats.clone(),
+        };
+        if candidate.encode().len() > MOST_UNIT_BYTES {
+            merged.clone_from(&now);
+            merged_cats.clone_from(&now_cats);
         }
         self.forget(&now, &merged)?;
         self.set_pages(merged, merged_cats, out)
@@ -911,14 +1012,25 @@ impl Notes {
                 continue;
             };
             for (day, body) in days.iter().filter(|(day, _)| day.as_str() < today) {
-                if !body.lines().iter().any(|line| line.starts_with(OPEN)) {
+                let mut open = Vec::new();
+                let mut rest = Vec::new();
+                let mut in_fence = false;
+                for line in body.lines() {
+                    if line.trim_start().starts_with("```") {
+                        in_fence = !in_fence;
+                        rest.push(line);
+                        continue;
+                    }
+                    if !in_fence && line.trim_start_matches([' ', '\t']).starts_with(OPEN) {
+                        open.push(line.to_owned());
+                    } else {
+                        rest.push(line);
+                    }
+                }
+                if open.is_empty() {
                     continue;
                 }
-                let (open, rest): (Vec<&str>, Vec<&str>) = body
-                    .lines()
-                    .into_iter()
-                    .partition(|line| line.starts_with(OPEN));
-                carried.extend(open.into_iter().map(str::to_owned));
+                carried.extend(open);
                 let rest = Body {
                     text: rest.join("\n"),
                     ink: body.ink.clone(),
@@ -939,19 +1051,29 @@ impl Notes {
             .map(|(_, words)| words.to_owned())
             .collect();
         carried.retain(|open| task(open).is_some_and(|(_, words)| kept.insert(words.to_owned())));
-        if lines.is_empty() {
-            lines.push(String::new());
+        if !carried.is_empty() {
+            if lines.is_empty() {
+                lines.push(String::new());
+            }
+            // Insert after the title line unless line 0 starts a code fence or table.
+            let insert_at = if lines[0].trim_start().starts_with("```")
+                || (lines[0].trim().starts_with('|') && lines[0].trim().ends_with('|'))
+            {
+                0
+            } else {
+                1
+            };
+            lines.splice(insert_at..insert_at, carried);
+            body.text = lines.join("\n");
+            if !self.put(&leaf, body.clone())? {
+                return Ok(());
+            }
+            out.push(ToView::Leaf {
+                leaf: leaf.clone(),
+                rev: self.rev(&leaf),
+                body,
+            });
         }
-        lines.splice(1..1, carried);
-        body.text = lines.join("\n");
-        if !self.put(&leaf, body.clone())? {
-            return Ok(());
-        }
-        out.push(ToView::Leaf {
-            leaf: leaf.clone(),
-            rev: self.rev(&leaf),
-            body,
-        });
         for (leaf, body) in cleared {
             if self.put(&leaf, body.clone())? {
                 out.push(ToView::Leaf {

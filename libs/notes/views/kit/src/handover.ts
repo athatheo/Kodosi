@@ -85,9 +85,13 @@ export class Handover {
 
   private state(): object {
     const { editor, scroll, said, popovers } = this.parts;
+    const coveringOverlay =
+      document.querySelector(".ctx-menu:not([hidden]), .lightbox") !== null ||
+      document.querySelector('.shell[data-narrow="true"][data-sidebar="open"]') !== null;
     if (
       document.documentElement.dataset.shown === undefined ||
       !editor.writable ||
+      coveringOverlay ||
       (editor.mode !== "pen" && editor.mode !== "fineliner") ||
       popovers.some((popover) => popover.matches(":popover-open"))
     ) {

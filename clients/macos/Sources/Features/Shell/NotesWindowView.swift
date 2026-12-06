@@ -28,7 +28,7 @@ struct NotesWindowView: View {
                     NotesView(
                         notes: deps.notes,
                         targets: shareTargets,
-                        onSend: { targetId, payload in send(payload, to: targetId) },
+                        onSend: { targetId, payload in await send(payload, to: targetId) },
                         onShare: { payload in shareNative(payload) },
                         onOpenUrl: { url in deps.openExternalURL(url) },
                     )
@@ -85,45 +85,54 @@ struct NotesWindowView: View {
         return list
     }
 
-    private func send(_ payload: NotesSharePayload, to targetId: String) {
+    private func send(_ payload: NotesSharePayload, to targetId: String) async -> Bool {
         let immediate = payload.immediate == true
+        let text = payload.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return false }
         if targetId == "dosi" {
             if immediate {
-                deps.sendToDosi(payload.text)
+                do {
+                    try await deps.dosi.send(text, context: deps.dosiContext)
+                    return true
+                } catch {
+                    deps.errorMessage = error.localizedDescription
+                    return false
+                }
             } else {
-                deps.askDosi(about: payload.text)
+                deps.askDosi(about: text)
                 deps.showWindow()
+                return true
             }
-            return
         }
-        guard let session = deps.session(targetId) else { return }
+        guard let session = deps.session(targetId) else { return false }
         if deps.workbench.showsChat(session), session.face != nil {
             let chat = deps.canvas.chat(session.id)
-            chat.write(payload.text)
             if immediate {
-                chat.submit()
-            } else {
+                return await chat.sendStandalone(text)
+            }
+            chat.write(text)
+            deps.workbench.section = .sessions
+            deps.workbench.selectSession(session.id)
+            deps.showWindow()
+            return true
+        }
+        let safeText = text.replacingOccurrences(of: "\u{1B}", with: "")
+        let bracketed = "\u{1B}[200~\(safeText)\u{1B}[201~"
+        do {
+            try await deps.mutateSession(
+                "session.input",
+                session: session,
+                fields: ["text": .string(bracketed), "enter": .bool(immediate)],
+            )
+            if !immediate {
                 deps.workbench.section = .sessions
                 deps.workbench.selectSession(session.id)
                 deps.showWindow()
             }
-            return
-        }
-        Task {
-            do {
-                try await deps.mutateSession(
-                    "session.input",
-                    session: session,
-                    fields: ["text": .string(payload.text), "enter": .bool(immediate)],
-                )
-                if !immediate {
-                    deps.workbench.section = .sessions
-                    deps.workbench.selectSession(session.id)
-                    deps.showWindow()
-                }
-            } catch {
-                deps.errorMessage = error.localizedDescription
-            }
+            return true
+        } catch {
+            deps.errorMessage = error.localizedDescription
+            return false
         }
     }
 

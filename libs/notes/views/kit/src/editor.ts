@@ -300,9 +300,15 @@ export class Editor {
   }
 
   refreshFile(id: string): void {
-    const idx = this.page.lines.findIndex((line) => line.kind === "file" && line.text === id);
-    if (idx < 0) return;
-    this.render();
+    for (let i = 0; i < this.page.lines.length; i += 1) {
+      const line = this.page.lines[i];
+      if (line?.kind !== "file" || line.text !== id) continue;
+      const old = this.elements[i];
+      if (!old?.parentElement) continue;
+      const fresh = this.fileBlock(id, i);
+      old.replaceWith(fresh);
+      this.elements[i] = fresh;
+    }
   }
 
   activeKind(): LineKind | undefined {
@@ -313,7 +319,16 @@ export class Editor {
   selectedText(): string {
     const sel = this.selected();
     if (sel && !sel.collapsed) {
-      return words(this.page.lines, sel.from, ended(this.page.lines, sel.from, sel.to));
+      let touchesPreview = false;
+      for (let i = sel.from.line; i <= sel.to.line; i += 1) {
+        if (this.elements[i]?.dataset.preview === "true") {
+          touchesPreview = true;
+          break;
+        }
+      }
+      if (!touchesPreview) {
+        return words(this.page.lines, sel.from, ended(this.page.lines, sel.from, sel.to));
+      }
     }
     const native = getSelection();
     if (
@@ -697,7 +712,7 @@ export class Editor {
     this.clampCaretIntoLine();
     const sel = this.selected();
     if (sel) {
-      this.setActiveLine(sel.collapsed ? sel.to.line : -1);
+      if (sel.collapsed) this.setActiveLine(sel.to.line);
       this.checkSlash(sel);
     } else {
       this.hooks.slashChanged(undefined, undefined);
@@ -805,18 +820,19 @@ export class Editor {
         const end = i;
         const widget = renderTableBlock(rawTable, this.editable, {
           onChange: (updated) => {
-            const beforeLen = end - start;
             const curStart = this.elements.indexOf(widget);
             if (curStart < 0) return;
             const curLines = [...this.page.lines];
             let curEnd = curStart;
             while (curEnd < curLines.length && curLines[curEnd]?.kind === "table") curEnd += 1;
+            const span = curEnd - curStart;
             const replacement: Line[] = updated.map((t) => ({ kind: "table", text: t }));
-            curLines.splice(curStart, Math.max(beforeLen, curEnd - curStart), ...replacement);
+            if (replacement.length !== span) this.remember();
+            curLines.splice(curStart, span, ...replacement);
             this.page = { ...this.page, lines: curLines };
             // Keep element mapping in sync without tearing down the focused table widget.
             const mapped = new Array(replacement.length).fill(widget) as HTMLElement[];
-            this.elements.splice(curStart, Math.max(beforeLen, curEnd - curStart), ...mapped);
+            this.elements.splice(curStart, span, ...mapped);
             this.hooks.changed(false);
           },
           onRemove: () => {

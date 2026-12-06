@@ -9,8 +9,38 @@ export interface TableModel {
 const SEPARATOR = /^\s*\|(?:\s*:?-{2,}:?\s*\|)+\s*$/;
 
 function splitCells(raw: string): string[] {
-  const trimmed = raw.trim().replace(/^\|/, "").replace(/\|$/, "");
-  return trimmed.split("|").map((cell) => cell.trim());
+  let trimmed = raw.trim();
+  if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
+  if (trimmed.endsWith("|") && !isEscaped(trimmed, trimmed.length - 1)) {
+    trimmed = trimmed.slice(0, -1);
+  }
+  const cells: string[] = [];
+  let cur = "";
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i] ?? "";
+    if (ch === "\\" && i + 1 < trimmed.length) {
+      const next = trimmed[i + 1] ?? "";
+      if (next === "|" || next === "\\") {
+        cur += next;
+        i += 1;
+        continue;
+      }
+    }
+    if (ch === "|") {
+      cells.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  cells.push(cur.trim());
+  return cells;
+}
+
+function isEscaped(str: string, index: number): boolean {
+  let backslashes = 0;
+  for (let i = index - 1; i >= 0 && str[i] === "\\"; i -= 1) backslashes += 1;
+  return backslashes % 2 === 1;
 }
 
 export function parseTable(rawLines: readonly string[]): TableModel {
@@ -29,7 +59,7 @@ export function parseTable(rawLines: readonly string[]): TableModel {
 }
 
 function escapeCell(value: string): string {
-  return value.replaceAll("\n", " ").replaceAll("|", "\\|").trim();
+  return value.replaceAll("\n", " ").replaceAll("\\", "\\\\").replaceAll("|", "\\|").trim();
 }
 
 export function printTable(model: TableModel): string[] {

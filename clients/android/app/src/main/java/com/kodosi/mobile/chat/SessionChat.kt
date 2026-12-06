@@ -170,6 +170,39 @@ class SessionChat internal constructor(
         }
     }
 
+    /** Sends a standalone message without touching composer drafts, attachments, or pending questions. */
+    suspend fun sendStandalone(text: String): Boolean {
+        val words = text.trim()
+        if (words.isEmpty()) return false
+        var temporaryWatch = false
+        if (link == null) {
+            temporaryWatch = true
+            watchers += 1
+            connect()
+        }
+        return try {
+            val current = view.value
+            val pipe = link?.pipe
+            if (!current.canWrite || current.question != null || pipe == null) {
+                false
+            } else {
+                store.sendMessage(pipe, UuidV7.generate(), words, emptyList(), emptyList())
+                true
+            }
+        } catch (_: RuntimeFailure) {
+            false
+        } finally {
+            if (temporaryWatch) {
+                watchers = (watchers - 1).coerceAtLeast(0)
+                if (watchers == 0) {
+                    link?.close()
+                    link = null
+                    view.update { it.copy(linked = false) }
+                }
+            }
+        }
+    }
+
     fun submit(text: String, scope: CoroutineScope, done: (Boolean) -> Unit): Boolean {
         val words = text.trim()
         val current = view.value

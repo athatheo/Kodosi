@@ -10,8 +10,8 @@ use crate::{
 };
 
 pub const MOST_FRAME_BYTES: usize = 256 * 1024;
-pub const MOST_FILE_BYTES: usize = 34 * 1024;
-pub(crate) const MOST_PAGES: usize = 256;
+pub const MOST_FILE_BYTES: usize = 22 * 1024;
+pub(crate) const MOST_PAGES: usize = 128;
 pub(crate) const MOST_NAME_CHARS: usize = 80;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -55,6 +55,10 @@ pub enum ToNotes {
     Week {
         view: String,
         monday: String,
+    },
+    GetLeaf {
+        view: String,
+        leaf: String,
     },
     Edit {
         view: String,

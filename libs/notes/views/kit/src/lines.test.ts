@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { extractPreview, parse, parseImportedMarkdown, print } from "./lines";
+import { cut, extractPreview, parse, parseImportedMarkdown, print } from "./lines";
+import { parseTable, printTable } from "./table";
 
 const page = [
   "# Release Plan",
@@ -46,4 +47,21 @@ test("markdown import strips frontmatter and extracts H1 title", () => {
   const fallback = parseImportedMarkdown("meeting-notes.md", "Hello world");
   expect(fallback.title).toBe("meeting-notes");
   expect(fallback.body).toBe("Hello world");
+});
+
+test("table cells preserve literal pipes and backslashes", () => {
+  const original = {
+    headers: ["A|B", "Path\\Dir"],
+    rows: [["x|y", "keep"]],
+  };
+  const parsed = parseTable(printTable(original));
+  expect(parsed).toEqual(original);
+});
+
+test("standard markdown checklists parse and cut preserves list metadata", () => {
+  const parsed = parse("- [ ] Review\n  - [x] Done\n  7. hello there");
+  expect(parsed[0]).toEqual({ kind: "open", text: "Review" });
+  expect(parsed[1]).toEqual({ kind: "done", text: "Done", indent: 1 });
+  const after = cut(parsed, { line: 2, at: 1 }, { line: 2, at: 4 });
+  expect(after.lines[2]).toEqual({ kind: "ol", text: "ho there", ordinal: 7, indent: 1 });
 });

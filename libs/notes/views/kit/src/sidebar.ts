@@ -692,7 +692,14 @@ export class Sidebar {
 
   private drawNoteList(items: readonly NoteItem[], data: SidebarData): void {
     const q = this.filter.query.trim();
-    if (!items.length) {
+    const matchingDays = q
+      ? data.days.filter((d) => {
+          const leaf = `day:${d.day}`;
+          if (data.remoteMatches?.has(leaf)) return true;
+          return `${d.day} ${d.title} ${d.preview}`.toLowerCase().includes(q.toLowerCase());
+        })
+      : [];
+    if (!items.length && !matchingDays.length) {
       const empty = make("div", "list-empty");
       empty.append(
         make(
@@ -743,6 +750,25 @@ export class Sidebar {
       }
       for (const item of groupItems) {
         children.push(this.renderNoteRow(item, data, q));
+      }
+    }
+    if (matchingDays.length) {
+      children.push(make("div", "group-label", say("Calendar")));
+      for (const d of matchingDays) {
+        const h = formatDayHeading(d.day);
+        const row = make("div", "note-row cal-entry-row");
+        const main = button("note-row-main cal-entry-main");
+        main.addEventListener("click", () => this.hooks.picked(`day:${d.day}`));
+        const topLine = make("div", "note-row-top");
+        topLine.append(
+          make("span", "cal-entry-date", `${h.weekdayShort} ${h.number}`),
+          make("span", "note-row-title", d.title || h.month),
+        );
+        const subLine = make("div", "note-row-sub");
+        subLine.append(make("span", "note-row-snippet", d.preview || h.month));
+        main.append(topLine, subLine);
+        row.append(main);
+        children.push(row);
       }
     }
     this.list.replaceChildren(...children);
@@ -850,6 +876,8 @@ export class Sidebar {
         preview: todayPreview.summary,
         openTasks: todayPreview.openTasks,
       });
+    } else {
+      writtenDays.delete(data.today);
     }
     if (selectedDay !== data.today) {
       const selLive = data.bodyOf(`day:${selectedDay}`);
@@ -860,6 +888,8 @@ export class Sidebar {
           preview: p.summary,
           openTasks: p.openTasks,
         });
+      } else {
+        writtenDays.delete(selectedDay);
       }
     }
 

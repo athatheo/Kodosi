@@ -22,6 +22,7 @@ export interface ContextMenuRequest {
 export class ContextMenu {
   readonly root = make("div", "ctx-menu");
   private isOpen = false;
+  private readonly onToggle: (() => void) | undefined;
   private readonly onOutside = (event: PointerEvent) => {
     if (!this.isOpen) return;
     if (event.target instanceof Node && this.root.contains(event.target)) return;
@@ -37,7 +38,8 @@ export class ContextMenu {
   };
   private readonly onClose = () => this.hide();
 
-  constructor() {
+  constructor(onToggle?: () => void) {
+    this.onToggle = onToggle;
     this.root.hidden = true;
     this.root.setAttribute("role", "menu");
     this.root.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -136,6 +138,7 @@ export class ContextMenu {
     this.root.style.top = `${top}px`;
     this.root.style.transformOrigin = `${flipY ? "bottom" : "top"} ${flipX ? "right" : "left"}`;
     this.root.dataset.open = "true";
+    this.onToggle?.();
   }
 
   hide(): void {
@@ -143,5 +146,6 @@ export class ContextMenu {
     this.isOpen = false;
     delete this.root.dataset.open;
     this.root.hidden = true;
+    this.onToggle?.();
   }
 }

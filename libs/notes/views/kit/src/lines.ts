@@ -72,6 +72,15 @@ function parseSingleLine(raw: string, tasks: boolean): Line {
       return withIndent({ kind: "open", text: rest.slice(OPEN.length) }, indent);
     if (rest.startsWith(DONE))
       return withIndent({ kind: "done", text: rest.slice(DONE.length) }, indent);
+    if (rest.startsWith("- [ ] ") || rest.startsWith("* [ ] "))
+      return withIndent({ kind: "open", text: rest.slice(6) }, indent);
+    if (
+      rest.startsWith("- [x] ") ||
+      rest.startsWith("- [X] ") ||
+      rest.startsWith("* [x] ") ||
+      rest.startsWith("* [X] ")
+    )
+      return withIndent({ kind: "done", text: rest.slice(6) }, indent);
     if (rest.startsWith("- ") || rest.startsWith("* ")) {
       return withIndent({ kind: "ul", text: rest.slice(2) }, indent);
     }
@@ -387,12 +396,12 @@ export function cut(lines: readonly Line[], one: Place, other: Place): Change {
   const last = at(lines, to.line);
   const head = isNonEditableBlock(first) ? "" : first.text.slice(0, from.at);
   const tail = isNonEditableBlock(last) ? "" : last.text.slice(to.at);
-  const kind =
-    isNonEditableBlock(first) || first.kind === "table" || first.kind === "code"
-      ? "text"
-      : first.kind;
+  const reset = isNonEditableBlock(first) || first.kind === "table" || first.kind === "code";
+  const merged: Line = reset
+    ? { kind: "text", text: head + tail }
+    : { ...first, text: head + tail };
   return {
-    lines: replaced(lines, from.line, to.line - from.line + 1, { kind, text: head + tail }),
+    lines: replaced(lines, from.line, to.line - from.line + 1, merged),
     caret: { line: from.line, at: head.length },
   };
 }

@@ -85,7 +85,7 @@ public final class MyNotes {
         look: [String: String],
         scale: Double,
         targets: [NotesTarget] = [],
-        onSend: ((String, NotesSharePayload) -> Void)? = nil,
+        onSend: ((String, NotesSharePayload) async -> Bool)? = nil,
         onShare: ((NotesSharePayload) -> Void)? = nil,
         onOpenUrl: ((URL) -> Void)? = nil,
     ) -> NotesPage? {
