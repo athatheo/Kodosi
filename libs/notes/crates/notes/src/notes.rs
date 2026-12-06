@@ -86,12 +86,11 @@ impl Notes {
         })
     }
 
-    /// Removes from `from` only what it merged, so that it can run again after a stop. Changes
-    /// nothing and returns `false` if the two do not fit into one notebook.
-    pub fn take_in(folder: &Path, from: &Path) -> io::Result<bool> {
+    /// Removes from `from` only what it merged, so that it can run again after a stop. A unit
+    /// that the merge makes too large stays whole, and the person shortens it.
+    pub fn take_in(folder: &Path, from: &Path) -> io::Result<()> {
         let (store, mut units) = Store::open(folder)?;
         let (theirs, taken) = Store::open(from)?;
-        let mut merged = Vec::new();
         for (name, their) in taken {
             let Some(blank) = Unit::blank(&name) else {
                 continue;
@@ -105,37 +104,18 @@ impl Notes {
                 &their.local,
                 &next.local,
             );
-            let fits = match &both {
-                Unit::Pages { pages, categories } => {
-                    pages.len() <= MOST_PAGES
-                        && categories.len() <= MOST_CATEGORIES
-                        && both.encode().len() <= MOST_UNIT_BYTES
-                }
-                Unit::File { .. } => both.encode().len() <= MOST_FILE_UNIT_BYTES,
-                unit => unit.encode().len() <= MOST_UNIT_BYTES,
-            };
-            if !fits {
-                return Ok(false);
-            }
-            if both == next.local {
-                merged.push((name, None));
-            } else {
+            if both != next.local {
                 if !next.dirty {
                     next.base = (next.version > 0).then(|| next.local.clone());
                 }
                 next.local = both;
                 next.dirty = true;
-                merged.push((name, Some(next)));
-            }
-        }
-        for (name, next) in merged {
-            if let Some(next) = next {
                 store.keep(&name, &next)?;
             }
             theirs.forget(&name)?;
         }
         drop(std::fs::remove_dir(from));
-        Ok(true)
+        Ok(())
     }
 
     pub fn frame(&mut self, frame: &str) -> io::Result<Answer> {
@@ -541,7 +521,8 @@ impl Notes {
         if local == next.local {
             return Ok(true);
         }
-        if local.encode().len() > MOST_UNIT_BYTES {
+        let size = local.encode().len();
+        if size > MOST_UNIT_BYTES && size > next.local.encode().len() {
             return Ok(false);
         }
         if !next.dirty {
@@ -954,7 +935,7 @@ impl Notes {
             .flatten()
             .unwrap_or_default();
         let mut merged = merge::pages(&was, &pages, &now);
-        if merged.len() > MOST_PAGES {
+        if merged.len() > MOST_PAGES.max(now.len()) {
             merged.clone_from(&now);
         }
         let cat_cap = now_cats.len().max(MOST_CATEGORIES);
@@ -984,7 +965,16 @@ impl Notes {
             pages: merged.clone(),
             categories: merged_cats.clone(),
         };
-        if candidate.encode().len() > MOST_UNIT_BYTES {
+        let size = candidate.encode().len();
+        if size > MOST_UNIT_BYTES
+            && size
+                > (Unit::Pages {
+                    pages: now.clone(),
+                    categories: now_cats.clone(),
+                })
+                .encode()
+                .len()
+        {
             merged.clone_from(&now);
             merged_cats.clone_from(&now_cats);
         }
@@ -1519,6 +1509,116 @@ mod tests {
         assert_eq!(text(&notes, "page:ideas"), "short");
     }
 
+    fn lines(seed: u32, count: usize) -> String {
+        let mut seed = seed;
+        (0..count)
+            .map(|_| {
+                (0..50)
+                    .map(|_| {
+                        seed ^= seed << 13;
+                        seed ^= seed >> 17;
+                        seed ^= seed << 5;
+                        char::from(b'a' + (seed % 26) as u8)
+                    })
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn packed(notes: &Notes, day: &str) -> usize {
+        let monday = date::monday(day.trim_start_matches("day:")).unwrap();
+        notes.units[&format!("week:{monday}")].local.encode().len()
+    }
+
+    #[test]
+    fn a_day_that_a_merge_made_too_long_takes_a_shorter_edit_and_no_longer_one() {
+        let (one, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (mut mac, mut phone) = (
+            Notes::open(one.path()).unwrap(),
+            Notes::open(other.path()).unwrap(),
+        );
+        let mut kept = BTreeMap::new();
+        let day = "day:2026-11-28";
+        open(&mut mac, "m", "2026-11-28");
+        open(&mut phone, "p", "2026-11-28");
+        edit(&mut mac, "m", day, 1, "start");
+        trade(&mut mac, &mut phone, &mut kept);
+        let (mine, theirs) = (lines(0x9E37_79B9, 700), lines(0x85EB_CA6B, 700));
+        let (at_mac, at_phone) = (mac.rev(day), phone.rev(day));
+        edit(&mut mac, "m", day, at_mac, &format!("start\n{mine}"));
+        edit(&mut phone, "p", day, at_phone, &format!("start\n{theirs}"));
+        trade(&mut mac, &mut phone, &mut kept);
+        let merged = text(&phone, day);
+        assert!(merged.contains(&mine) && merged.contains(&theirs));
+        assert!(packed(&phone, day) > MOST_UNIT_BYTES);
+
+        let shorter = merged.rsplit_once('\n').unwrap().0.to_owned();
+        let at = phone.rev(day);
+        let answer = edit(&mut phone, "p", day, at, &shorter);
+        assert!(matches!(&answer[0], ToView::Saved { .. }));
+        assert_eq!(text(&phone, day), shorter);
+
+        let longer = format!("{shorter}\nmore");
+        let at = phone.rev(day);
+        let answer = edit(&mut phone, "p", day, at, &longer);
+        assert!(matches!(&answer[0], ToView::Full { .. }));
+        assert_eq!(text(&phone, day), shorter);
+    }
+
+    #[test]
+    fn notes_kept_with_no_account_join_whole_when_a_day_grows_too_long() {
+        let folders = tempfile::tempdir().unwrap();
+        let [account, own] = ["account", "own"].map(|name| folders.path().join(name));
+        let day = "day:2026-11-28";
+        let (signed_in, alone) = (lines(0x9E37_79B9, 700), lines(0x85EB_CA6B, 700));
+        let names = |side: &str| (0..70).map(|at| format!("{side}{at}")).collect::<Vec<_>>();
+        let (theirs, ours) = (names("a"), names("o"));
+        {
+            let mut synced = Notes::open(&account).unwrap();
+            open(&mut synced, "a", "2026-11-28");
+            list(
+                &mut synced,
+                "a",
+                1,
+                &theirs.iter().map(String::as_str).collect::<Vec<_>>(),
+            );
+            edit(&mut synced, "a", day, 1, &signed_in);
+            let mut kept = Notes::open(&own).unwrap();
+            open(&mut kept, "o", "2026-11-28");
+            list(
+                &mut kept,
+                "o",
+                1,
+                &ours.iter().map(String::as_str).collect::<Vec<_>>(),
+            );
+            edit(&mut kept, "o", day, 1, &alone);
+        }
+        Notes::take_in(&account, &own).unwrap();
+        assert!(!own.exists());
+        let mut synced = Notes::open(&account).unwrap();
+        let joined = text(&synced, day);
+        assert!(joined.contains(&signed_in) && joined.contains(&alone));
+        assert!(packed(&synced, day) > MOST_UNIT_BYTES);
+        assert_eq!(synced.pages().len(), 140);
+
+        open(&mut synced, "a", "2026-11-28");
+        let fewer: Vec<String> = synced
+            .pages()
+            .into_iter()
+            .skip(1)
+            .map(|page| page.id)
+            .collect();
+        let at = synced.rev(PAGES);
+        list(
+            &mut synced,
+            "a",
+            at,
+            &fewer.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
+        assert_eq!(synced.pages().len(), 139);
+    }
+
     #[test]
     fn a_page_removed_on_another_device_leaves_no_words_here() {
         let (one, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1651,7 +1751,7 @@ mod tests {
             std::fs::copy(file.path(), copy.join(file.file_name())).unwrap();
         }
         for from in [&own, &copy] {
-            assert!(Notes::take_in(&account, from).unwrap());
+            Notes::take_in(&account, from).unwrap();
             assert!(!from.exists());
         }
         let mut synced = Notes::open(&account).unwrap();
