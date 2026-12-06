@@ -8,7 +8,10 @@ import { Waiting } from "./waiting";
 const schema = new Schema({
   nodes: {
     doc: { content: "paragraph+" },
-    paragraph: { content: "text*", attrs: { id: { default: null } } },
+    paragraph: {
+      content: "text*",
+      attrs: { id: { default: null }, align: { default: null }, indent: { default: null } },
+    },
     text: {},
   },
   marks: { strong: {} },
@@ -108,4 +111,25 @@ test("reopening an editor preserves unsent text and marks without repeating the 
   for (const step of carried.steps) moved.step(step);
   expect(moved.doc.child(1).textContent).toBe("Plan A B");
   expect(moved.doc.child(1).lastChild?.marks[0]?.type).toBe(reopened.marks.strong);
+});
+
+test("reopening keeps local text for copying when a paragraph edit would overwrite remote formatting or identity", () => {
+  const doc = docOf(["p", "Plan"]);
+  for (const [attr, value] of [
+    ["align", "right"],
+    ["id", "reopened"],
+  ] as const) {
+    const { waiting, state } = copyOf(doc, (start) =>
+      start.apply(
+        start.tr
+          .setNodeMarkup(0, undefined, { ...doc.child(0).attrs, indent: "720" })
+          .insertText(" B", 5),
+      ),
+    );
+    const remote = new Transform(doc).setNodeAttribute(0, attr, value).doc;
+    const snapshot = new Schema(schema.spec).nodeFromJSON(remote.toJSON());
+    const carried = waiting.loaded(snapshot, state, "none");
+    expect(carried.steps, attr).toHaveLength(0);
+    expect(carried.lost, attr).toBe(" B");
+  }
 });

@@ -1,5 +1,5 @@
 import type { Sent } from "@documents/client";
-import { Mark, type Node as ProseNode } from "@tiptap/pm/model";
+import type { Node as ProseNode } from "@tiptap/pm/model";
 import type { EditorState } from "@tiptap/pm/state";
 import { ReplaceStep, Step, Transform } from "@tiptap/pm/transform";
 import { sendableSteps } from "prosemirror-collab";
@@ -13,8 +13,9 @@ type Range = [number, number];
 
 function alike(a: ProseNode, b: ProseNode): boolean {
   if (a === b) return true;
-  if (a.type !== b.type || a.text !== b.text || a.childCount !== b.childCount) return false;
-  if (!Mark.sameSet(a.marks, b.marks)) return false;
+  if (a.text !== b.text || a.childCount !== b.childCount) return false;
+  const attrs = a.attrs.id === b.attrs.id ? b.attrs : { ...b.attrs, id: a.attrs.id };
+  if (!a.hasMarkup(b.type, attrs, b.marks)) return false;
   for (let index = 0; index < a.childCount; index++) {
     if (!alike(a.child(index), b.child(index))) return false;
   }
@@ -129,14 +130,28 @@ function onto(typed: Transform, from: number, [first, end]: Range, snapshot: Pro
   const last = person.childCount - (base.childCount - end);
   const expected: ProseNode[] = [];
   for (let index = 0; index < at; index++) expected.push(snapshot.child(index));
-  for (let index = first; index < last; index++) expected.push(person.child(index));
+  const reopenedIds = new Map<unknown, unknown>();
+  for (let offset = 0; offset < blocks; offset++) {
+    const old = base.child(first + offset).attrs.id;
+    const fresh = snapshot.child(at + offset).attrs.id;
+    if (old !== fresh) reopenedIds.set(old, fresh);
+  }
+  for (let index = first; index < last; index++) {
+    const block = person.child(index);
+    const id = block.attrs.id;
+    expected.push(
+      reopenedIds.has(id)
+        ? block.type.create({ ...block.attrs, id: reopenedIds.get(id) }, block.content, block.marks)
+        : block,
+    );
+  }
   for (let index = at + blocks; index < snapshot.childCount; index++) {
     expected.push(snapshot.child(index));
   }
   const result = moved.doc;
   const same =
     result.childCount === expected.length &&
-    expected.every((block, index) => alike(result.child(index), block));
+    expected.every((block, index) => result.child(index).eq(block));
   return same ? steps : null;
 }
 
