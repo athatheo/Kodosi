@@ -485,6 +485,7 @@ pub(crate) enum HostRequest {
         reply: oneshot::Sender<std::result::Result<crate::canvas::PipeEnds, Text>>,
     },
     File {
+        connection_id: Uuid,
         authorization: tokio_util::sync::CancellationToken,
         file: HostFile,
         to: FileUse,

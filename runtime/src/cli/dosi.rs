@@ -32,8 +32,16 @@ pub(super) async fn run(
         DosiAction::Forget { line } => json!({"type":"dosi.forget","token":own()?,"line":line}),
         DosiAction::Search { words } => json!({"type":"dosi.search","words":words}),
         DosiAction::Read { id } => json!({"type":"dosi.read","itemId":id}),
-        DosiAction::Say { text, timeout } => {
-            return say(client, context, &text, timeout, json_output).await;
+        DosiAction::Say {
+            text,
+            files,
+            timeout,
+        } => {
+            let files = files
+                .into_iter()
+                .map(std::path::absolute)
+                .collect::<io::Result<Vec<_>>>()?;
+            return say(client, context, &text, &files, timeout, json_output).await;
         }
         DosiAction::Show => return show(client, context, json_output).await,
         DosiAction::Stop => json!({"type":"dosi.stop"}),
@@ -102,6 +110,7 @@ async fn say(
     client: &mut local_host::Client,
     context: &mut Context,
     text: &str,
+    files: &[std::path::PathBuf],
     seconds: u64,
     json_output: bool,
 ) -> Result<()> {
@@ -109,7 +118,7 @@ async fn say(
     request(
         client,
         context,
-        json!({"type":"dosi.send","text":text}),
+        json!({"type":"dosi.send","text":text,"files":files}),
         false,
     )
     .await?;
@@ -129,7 +138,7 @@ async fn say(
                         continue;
                     };
                     let mine =
-                        matches!(&item.body, DosiBody::Person { text: said } if said == text);
+                        matches!(&item.body, DosiBody::Person { text: said, .. } if said == text);
                     if mine || !settled(&item.body) || !shown.insert(item.id.clone()) {
                         continue;
                     }
@@ -215,7 +224,10 @@ const fn settled(body: &DosiBody) -> bool {
 
 fn line(body: &DosiBody) -> Option<String> {
     Some(match body {
-        DosiBody::Person { text } => format!("You: {text}"),
+        DosiBody::Person { text, attachments } => format!(
+            "You: {}",
+            crate::dosi::DosiAttachment::words(text, attachments)
+        ),
         DosiBody::Text { text, .. } => format!("Dosi: {text}"),
         DosiBody::Tool { status, .. } => {
             let failed = if *status == DosiToolStatus::Failed {

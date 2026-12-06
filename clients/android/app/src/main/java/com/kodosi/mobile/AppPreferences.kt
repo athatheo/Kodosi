@@ -76,6 +76,7 @@ class AppPreferences(context: Context) {
     }
 
     val launchComputer: String? get() = saved.getString("launch/computer", null)
+    val lastAccount: String? get() = saved.getString("launch/account", null)
     fun launchFolder(computer: String): String? = saved.getString("launch/folder/$computer", null)
 
     fun launched(computer: String, folder: String?) {
@@ -86,7 +87,7 @@ class AppPreferences(context: Context) {
     }
 
     fun account(user: String?) {
-        if (saved.getString("launch/account", null) == user) return
+        if (lastAccount == user) return
         saved.edit {
             saved.all.keys.filter { it.startsWith("launch/") }.forEach(::remove)
             putString("launch/account", user)

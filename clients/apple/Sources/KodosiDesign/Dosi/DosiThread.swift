@@ -206,10 +206,10 @@ struct DosiRowView: View {
         case let .divider(label):
             LabeledDivider(label: label).padding(.top, 14).padding(.bottom, 2)
         case let .item(item):
-            if case let .person(text) = item.body {
+            if case let .person(text, attachments) = item.body {
                 let computer = place.dosi.waiting(item)
                 VStack(alignment: .trailing, spacing: 4) {
-                    PersonBubble(text: text)
+                    PersonBubble(text: text, files: attachments.map(\.name))
                     if let computer {
                         DosiWaiting(item: item, computer: computer).transition(AnyTransition.rise)
                     }

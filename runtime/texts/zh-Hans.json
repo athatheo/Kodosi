@@ -1,4 +1,7 @@
 {
+"A Dosi attachment is no longer available. Add it again.": "有一个 Dosi 附件已不可用。请重新添加。",
+"Connect to Dosi's computer to send attachments. Your draft was not sent.": "请连接到 Dosi 所在的电脑以发送附件。草稿尚未发送。",
+"Dosi's attachments folder is full. Remove old files on that computer and try again.": "Dosi 的附件文件夹已满。请在该电脑上删除旧文件后重试。",
 "A device that uses the code joins your account and gets full control of your sessions.": "使用此验证码的设备将加入你的账号，并能完全控制你的会话。",
 "A line of Dosi's memory has at most {most} characters.": "Dosi 记忆中的每一行最多 {most} 个字符。",
 "A message takes up to {most} files, {megabytes} MB in all.": "一条消息最多可包含 {most} 个文件，合计不超过 {megabytes} MB。",

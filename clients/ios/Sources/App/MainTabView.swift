@@ -108,6 +108,20 @@ struct MainTabView: View {
                 dosi = NavigationPath()
             }
         }
+        .onChange(of: model.shareRoute, initial: true) { _, route in
+            guard let route, model.inFront else { return }
+            model.shareRoute = nil
+            PresentedScreens.close()
+            switch route {
+            case .dosi:
+                show(.dosi)
+                if keyed(.dosi) {
+                    dosi = NavigationPath()
+                }
+            case let .session(id):
+                show(.sessions, pages: [SessionRoute(sessionId: id)])
+            }
+        }
     }
 
     private var chosen: Binding<BarKey> {

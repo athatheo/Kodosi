@@ -55,7 +55,7 @@ public struct SessionChatView<ModelKey: View>: View {
             .layoutPriority(1)
         }
         .background(theme.colors.chat)
-        .takesFiles(chat)
+        .takesFiles(chat.attachments, enabled: chat.canWrite)
         .environment(\.chatPictures, ChatPictureShow(chat: chat, open: openPicture))
         .showsPictures(of: chat, opened: $opened, close: closePicture)
         .environment(\.proseFolder, chat.facts.folder)

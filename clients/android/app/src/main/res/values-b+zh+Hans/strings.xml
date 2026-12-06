@@ -694,4 +694,15 @@
     <string name="continue_task">继续</string>
     <string name="show_changes">显示更改</string>
     <string name="branch_changes">新增行：%1$d。删除行：%2$d。</string>
+    <string name="share_sign_in">请先登录 Kodosi，然后再分享。</string>
+    <string name="share_pending">请先完成 Kodosi 中已打开的分享，然后再试。</string>
+    <string name="share_unreadable">Kodosi 无法打开这些共享项目。请尝试减少数量或在 Kodosi 中直接选择。</string>
+    <string name="share_text_too_long">这段文字太长，无法作为一条消息发送。请缩短后再分享。</string>
+    <string name="share_send_title">发送到 Kodosi</string>
+    <string name="share_add_message">添加留言</string>
+    <string name="share_choose_computer">选择电脑</string>
+    <string name="share_session_unavailable">此会话已不可用。</string>
+    <plurals name="share_items_count">
+        <item quantity="other">%d 个文件</item>
+    </plurals>
 </resources>

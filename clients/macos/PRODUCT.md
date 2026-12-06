@@ -93,6 +93,7 @@ opens it there, and it opens by itself only while you write to Dosi. If Dosi ask
 specific session, that prompt also appears directly on the session. Settings list the lines that
 Dosi remembers about you: you remove a line there and add a limit in your own words.
 
+Pick, paste or drop pictures and files in Dosi’s composer to send them with a message or on their own.
 The mic beside **Ask Dosi**, in the sidebar and in the conversation, dictates into your message.
 Your words appear after any you typed. Stop keeps them to edit, Cancel discards only the dictation,
 and only Send or Return sends the message. Dosi does not answer aloud on the Mac.

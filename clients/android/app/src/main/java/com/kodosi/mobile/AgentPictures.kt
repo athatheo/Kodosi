@@ -24,6 +24,12 @@ internal object AgentPictures {
 
     fun file(context: Context): File = File(SentFiles.folder(context), "picture-${UuidV7.generate()}")
 
+    suspend fun decodes(file: File): Boolean = withContext(Dispatchers.IO) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        bounds.outWidth > 0 && bounds.outHeight > 0
+    }
+
     suspend fun decodes(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         try {

@@ -90,6 +90,13 @@ runs that clients draw, finds links, paths, and mentions in them, and bounds wha
 
 ## Talking with Dosi
 
+Dosi attachments travel on the selected computer's owner-only encrypted canvas channel. The
+computer keeps the file under the owner's attachment directory and acknowledges its content hash.
+Pictures lose their photo metadata, as in chat; other files keep their bytes. Only the name and
+hash enter the conversation log; the receiving computer resolves
+its own path when it starts the turn. No sender-side path or attachment bytes are replayed from
+the synced log.
+
 On a phone or tablet, a person can talk with Dosi, their own agent on one of their computers. The
 device's runtime runs the whole talk, so that every app takes turns, lets the person cut in, and
 speaks in the same way. A voice detector and a turn model decide from the sound when a thought is

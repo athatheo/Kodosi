@@ -1,4 +1,7 @@
 {
+"A Dosi attachment is no longer available. Add it again.": "Ένα συνημμένο του Dosi δεν είναι πλέον διαθέσιμο. Πρόσθεσέ το ξανά.",
+"Connect to Dosi's computer to send attachments. Your draft was not sent.": "Συνδέσου στον υπολογιστή του Dosi για να στείλεις συνημμένα. Το πρόχειρό σου δεν στάλθηκε.",
+"Dosi's attachments folder is full. Remove old files on that computer and try again.": "Ο φάκελος συνημμένων του Dosi είναι γεμάτος. Αφαίρεσε παλιά αρχεία από εκείνον τον υπολογιστή και δοκίμασε ξανά.",
 "A device that uses the code joins your account and gets full control of your sessions.": "Μια συσκευή που χρησιμοποιεί τον κωδικό προστίθεται στον λογαριασμό σας και αποκτά πλήρη έλεγχο των συνεδριών σας.",
 "A line of Dosi's memory has at most {most} characters.": "Μια γραμμή της μνήμης του Dosi έχει έως {most} χαρακτήρες.",
 "A message takes up to {most} files, {megabytes} MB in all.": "Ένα μήνυμα παίρνει έως {most} αρχεία, συνολικά έως {megabytes} MB.",

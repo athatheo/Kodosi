@@ -119,14 +119,18 @@ fn reading_a_search_hit_stays_in_the_visible_exchange() {
     use super::{DosiAction, DosiBody, DosiToolStatus, conversation::Conversation};
 
     let mut chat = Conversation::begun(Uuid::now_v7().to_string());
-    let withdrawn = chat.begin("withdrawn".into(), Some("old answer")).unwrap();
+    let withdrawn = chat
+        .begin("withdrawn".into(), Some(("old answer", vec![])))
+        .unwrap();
     chat.withdraw("withdrawn");
-    chat.begin("earlier".into(), Some("Outside the window."));
+    chat.begin("earlier".into(), Some(("Outside the window.", vec![])));
     let before = chat.push(DosiBody::Text {
         text: "Two options.".into(),
         live: false,
     });
-    let question = chat.begin("current".into(), Some("Which option?")).unwrap();
+    let question = chat
+        .begin("current".into(), Some(("Which option?", vec![])))
+        .unwrap();
     let tool = chat.push(DosiBody::Tool {
         action: DosiAction::Read,
         target: None,
@@ -147,12 +151,14 @@ fn reading_a_search_hit_stays_in_the_visible_exchange() {
         ),
         live: false,
     });
-    let next = chat.begin("next".into(), Some("Thank you.")).unwrap();
+    let next = chat
+        .begin("next".into(), Some(("Thank you.", vec![])))
+        .unwrap();
     let after = chat.push(DosiBody::Text {
         text: "Welcome.".into(),
         live: false,
     });
-    chat.begin("later".into(), Some("New subject."));
+    chat.begin("later".into(), Some(("New subject.", vec![])));
     let hits = chat.search("CHOSEN");
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].id, answer.id);

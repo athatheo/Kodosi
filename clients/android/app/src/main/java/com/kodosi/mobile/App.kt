@@ -83,6 +83,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
 import com.kodosi.mobile.canvas.CanvasScreen
 import com.kodosi.mobile.canvas.canvasPart
+import com.kodosi.mobile.chat.DraftThumbnailSide
 import com.kodosi.mobile.dosi.DosiScreen
 import com.kodosi.mobile.dosi.canvas
 import com.kodosi.mobile.machines.ComputerScreen
@@ -101,6 +102,9 @@ import com.kodosi.mobile.sessions.SessionScreen
 import com.kodosi.mobile.sessions.SessionsScreen
 import com.kodosi.mobile.settings.LicensesScreen
 import com.kodosi.mobile.settings.SettingsScreen
+import com.kodosi.mobile.share.ShareDestination
+import com.kodosi.mobile.share.ShareSheet
+import com.kodosi.mobile.share.deliverShare
 import com.kodosi.mobile.sharing.SharingQuestion
 import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiNotice
@@ -132,7 +136,8 @@ fun App(model: AppModel, openSignIn: (String) -> Unit) {
     val notebook by model.notes.notebook.collectAsStateWithLifecycle()
     var notesShown by rememberSaveable { mutableStateOf(false) }
     val target by model.sessionTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(target) { if (target != null) notesShown = false }
+    val share = model.incomingShare
+    LaunchedEffect(target, share) { if (target != null || share != null) notesShown = false }
     val openNotes = { notesShown = true }.takeIf { notebook != null }
     val home = rememberSaveableStateHolder()
     var previousUser by rememberSaveable { mutableStateOf(account.userId) }
@@ -194,7 +199,9 @@ fun App(model: AppModel, openSignIn: (String) -> Unit) {
                     Stage.Locked -> Locked(model)
 
                     // Home content hides as soon as the app locks, so it does not show during the transition.
-                    is Stage.Home -> if (!locked) home.SaveableStateProvider(shown.userId) { Home(model) }
+                    is Stage.Home -> if (!locked && account.isReady && account.userId == shown.userId) {
+                        home.SaveableStateProvider(shown.userId) { Home(model) }
+                    }
 
                     Stage.Onboarding -> OnboardingScreen(model.account, openSignIn, openNotes)
                 }
@@ -343,10 +350,12 @@ private fun Home(model: AppModel) {
     val talkWanted by model.talkWanted.collectAsStateWithLifecycle()
     LaunchedEffect(talkWanted) {
         if (!talkWanted) return@LaunchedEffect
+        starting = null
         show(Place.DOSI)
         val entries = stacks[Place.DOSI.ordinal]
         while (entries.size > 1) entries.removeAt(entries.lastIndex)
     }
+    LaunchedEffect(preferences.lock) { model.refreshShareShortcuts() }
     fun showFriends() {
         show(Place.SETTINGS)
         val settings = stacks[Place.SETTINGS.ordinal]
@@ -618,6 +627,73 @@ private fun Home(model: AppModel) {
     }
     starting?.let { request ->
         NewSessionSheet(model, request, dismiss = { starting = null }, started = openHere)
+    }
+    val incomingShare = model.incomingShare?.takeIf { it.account == account.userId }
+    val shareScope = androidx.compose.runtime.rememberCoroutineScope()
+    val shareSide = with(LocalDensity.current) { DraftThumbnailSide.roundToPx() }
+    var sendingShare by remember(incomingShare) { mutableStateOf<ShareDestination?>(null) }
+    var shareFailure by remember(incomingShare) { mutableStateOf<String?>(null) }
+    fun openDosiForShare() {
+        starting = null
+        show(Place.DOSI)
+        val entries = stacks[Place.DOSI.ordinal]
+        while (entries.size > 1) entries.removeAt(entries.lastIndex)
+    }
+    fun openSessionForShare(id: String) {
+        starting = null
+        show(Place.SESSIONS)
+        val entries = stacks[Place.SESSIONS.ordinal]
+        while (entries.size > 1) entries.removeAt(entries.lastIndex)
+        openSession(id, Place.SESSIONS.ordinal)
+    }
+    LaunchedEffect(incomingShare) {
+        val share = incomingShare ?: return@LaunchedEffect
+        val direct = share.directDestination ?: return@LaunchedEffect
+        // Run in Home's scope so consuming the share does not cancel delivery mid-flight.
+        shareScope.launch {
+            val error = deliverShare(
+                model = model,
+                context = context,
+                share = share,
+                destination = direct,
+                note = "",
+                side = shareSide,
+                openDosi = ::openDosiForShare,
+                openSession = ::openSessionForShare
+            )
+            if (error != null) {
+                model.dismissShare(share)
+                model.notify(error)
+            }
+        }
+    }
+    if (incomingShare != null && incomingShare.directDestination == null) {
+        ShareSheet(
+            model = model,
+            share = incomingShare,
+            sending = sendingShare,
+            failure = shareFailure,
+            onSend = { destination, note ->
+                if (sendingShare != null) return@ShareSheet
+                sendingShare = destination
+                shareFailure = null
+                shareScope.launch {
+                    val error = deliverShare(
+                        model = model,
+                        context = context,
+                        share = incomingShare,
+                        destination = destination,
+                        note = note,
+                        side = shareSide,
+                        openDosi = ::openDosiForShare,
+                        openSession = ::openSessionForShare
+                    )
+                    sendingShare = null
+                    if (error != null) shareFailure = error
+                }
+            },
+            onDismiss = { model.dismissShare(incomingShare) }
+        )
     }
     val approvals by model.sharing.waiting.collectAsStateWithLifecycle()
     approvals.firstOrNull()?.let { approval ->

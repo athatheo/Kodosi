@@ -1,0 +1,74 @@
+package com.kodosi.mobile.share
+
+import android.app.Person
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
+import com.kodosi.mobile.MainActivity
+import com.kodosi.mobile.R
+import com.kodosi.mobile.sessions.RuntimeSession
+
+internal object ShareShortcuts {
+    const val DOSI = "share-dosi"
+    const val SESSION_PREFIX = "share-session-"
+    private const val CATEGORY = "com.kodosi.mobile.category.SHARE_TARGET"
+    private const val MAX_SESSIONS = 3
+
+    private var published: List<Pair<String, String>>? = null
+
+    fun update(
+        context: Context,
+        signedIn: Boolean,
+        locked: Boolean,
+        dosiAvailable: Boolean,
+        sessions: List<RuntimeSession>
+    ) {
+        val manager = context.getSystemService(ShortcutManager::class.java) ?: return
+        val wanted = buildList {
+            if (signedIn && !locked) {
+                if (dosiAvailable) {
+                    add(DOSI to context.getString(R.string.dosi))
+                }
+                sessions
+                    .filter { !it.hidden && !it.dosi && it.canOpen && it.status != RuntimeSession.Status.OFFLINE }
+                    .sortedWith(
+                        compareByDescending<RuntimeSession> { it.isOwner }
+                            .thenByDescending { it.needsUser }
+                            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+                    )
+                    .take(MAX_SESSIONS)
+                    .forEach { add(SESSION_PREFIX + it.id to it.name) }
+            }
+        }
+        if (wanted == published) return
+        published = wanted
+        val keep = wanted.map { it.first }.toSet()
+        val stale = manager.dynamicShortcuts
+            .map { it.id }
+            .filter { (it == DOSI || it.startsWith(SESSION_PREFIX)) && it !in keep }
+        if (stale.isNotEmpty()) {
+            manager.removeDynamicShortcuts(stale)
+            manager.removeLongLivedShortcuts(stale)
+        }
+        wanted.forEachIndexed { index, (id, label) ->
+            val icon = Icon.createWithResource(
+                context,
+                if (id == DOSI) R.mipmap.ic_shortcut_dosi else R.mipmap.ic_launcher
+            )
+            val person = Person.Builder().setName(label).setIcon(icon).build()
+            val shortcut = ShortcutInfo.Builder(context, id)
+                .setShortLabel(label)
+                .setLongLabel(label)
+                .setIcon(icon)
+                .setPerson(person)
+                .setLongLived(true)
+                .setRank(index)
+                .setCategories(setOf(CATEGORY))
+                .setIntent(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+                .build()
+            manager.pushDynamicShortcut(shortcut)
+        }
+    }
+}

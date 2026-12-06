@@ -26,10 +26,10 @@ physical device cannot.
 Run `clients/ios/scripts/lint.sh` for Swift formatting, SwiftLint, and icons, `clients/ios/scripts/test.sh` for unit tests (runs against a lightweight Rust-less test host on `KODOSI_IOS_SIMULATOR`), `clients/ios/scripts/build.sh --check-strings` to compile for the iOS simulator and verify string catalogs, and `clients/ios/scripts/build.sh device` to build the Release app for devices.
 
 Device builds require the App IDs `com.kodosi.mobile` and `com.kodosi.mobile.notifications` with
-Push Notifications enabled and the App Group `group.com.kodosi.mobile`, and the App ID
-`com.kodosi.mobile.talk` of the extension that shows a talk with Dosi on the lock screen (Xcode
-registers these automatically when signed in to the team). App Store Connect accepts each build
-number for a version only once; set `KODOSI_BUILD` (defaults to `1`) and increment it when
+Push Notifications enabled and the App Group `group.com.kodosi.mobile`. The share extension’s
+App ID `com.kodosi.mobile.share` needs the same App Group. The lock-screen talk extension uses
+`com.kodosi.mobile.talk`. All these targets use automatic signing. App Store Connect accepts each
+build number for a version only once; set `KODOSI_BUILD` (defaults to `1`) and increment it when
 re-uploading the same version. Update [PrivacyInfo.xcprivacy](Resources/PrivacyInfo.xcprivacy)
 whenever the app starts using a new
 [required reason API](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api)

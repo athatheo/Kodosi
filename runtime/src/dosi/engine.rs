@@ -177,7 +177,7 @@ pub(crate) struct Engine {
     agents: Vec<DosiAgent>,
     phase: Phase,
     turns: u64,
-    queue: VecDeque<DosiQueued>,
+    queue: VecDeque<(DosiQueued, Option<String>)>,
     process: Option<Running>,
     preparing: Option<(u64, Key, Option<String>, String)>,
     processes: u64,
@@ -357,7 +357,11 @@ impl Engine {
             conversation,
             items,
             earlier,
-            queued: self.queue.iter().cloned().collect(),
+            queued: self
+                .queue
+                .iter()
+                .map(|(message, _)| message.clone())
+                .collect(),
             asks: self.chat.waiting(),
             last: self.chat.last(),
             memory: self.memory.lines().to_vec(),
@@ -526,6 +530,7 @@ impl Engine {
     pub(crate) fn send(
         &mut self,
         text: &str,
+        attachments: Vec<super::DosiAttachment>,
         context: Option<String>,
         computer: Option<DosiComputer>,
         spoken: bool,
@@ -533,7 +538,9 @@ impl Engine {
     ) -> Result<()> {
         let text = text.trim();
         if let Some(computer) = computer.filter(|computer| computer.device != self.chat.device()) {
-            return self.chat.ask(text, context, computer, spoken, out);
+            return self
+                .chat
+                .ask(text, attachments, context, computer, spoken, out);
         }
         if !self.saved.on {
             return Err(Error::Refused(text!(
@@ -549,16 +556,61 @@ impl Engine {
             if self.queue.len() >= MAX_QUEUED {
                 return Err(Error::Busy);
             }
-            self.queue.push_back(DosiQueued {
-                id: Uuid::now_v7().to_string(),
-                text: text.to_owned(),
-                spoken,
-            });
+            self.queue.push_back((
+                DosiQueued {
+                    id: Uuid::now_v7().to_string(),
+                    text: text.to_owned(),
+                    attachments,
+                    spoken,
+                },
+                context,
+            ));
             out.snapshot = true;
             return Ok(());
         }
-        let message = self.compose(text, context, spoken);
-        self.begin(None, Some(text), message, spoken, out);
+        self.start_message(None, text, attachments, context, spoken, out)
+    }
+
+    pub(crate) fn input_folder(&self) -> PathBuf {
+        let owner = match self.chat.book() {
+            super::store::Book::Local => None,
+            super::store::Book::Shared(user) => Some(user),
+        };
+        super::attachments::folder(&self.folder, owner)
+    }
+
+    pub(crate) fn conversation_id(&self) -> Option<&str> {
+        self.chat
+            .conversation()
+            .map(|conversation| conversation.id.as_str())
+    }
+
+    fn start_message(
+        &mut self,
+        turn: Option<String>,
+        text: &str,
+        attachments: Vec<super::DosiAttachment>,
+        context: Option<String>,
+        spoken: bool,
+        out: &mut Output,
+    ) -> Result<()> {
+        let files = if attachments.is_empty() {
+            None
+        } else {
+            Some(super::attachments::for_provider(
+                &self.input_folder(),
+                &attachments,
+            )?)
+        };
+        let mut message = self.compose(text, context, spoken);
+        if let Some(files) = files {
+            if !message.is_empty() {
+                message.push_str("\n\n");
+            }
+            message.push_str(&files);
+        }
+        let person = turn.is_none().then_some((text, attachments));
+        self.begin(turn, person, message, spoken, out);
         Ok(())
     }
 
@@ -582,14 +634,24 @@ impl Engine {
     fn advance(&mut self, out: &mut Output) {
         while self.free() {
             if self.saved.on
-                && let Some(next) = self.queue.pop_front()
+                && let Some((next, context)) = self.queue.pop_front()
             {
-                let message = self.compose(&next.text, None, next.spoken);
-                self.begin(None, Some(&next.text), message, next.spoken, out);
+                if let Err(error) = self.start_message(
+                    None,
+                    &next.text,
+                    next.attachments,
+                    context,
+                    next.spoken,
+                    out,
+                ) {
+                    self.refuse(&next.id, &error.text(), out);
+                    continue;
+                }
             } else if let Some(ask) = self.chat.asked_here() {
-                let (turn, text, context, spoken) = (
+                let (turn, text, attachments, context, spoken) = (
                     ask.turn.clone(),
                     ask.text.clone(),
+                    ask.attachments.clone(),
                     ask.context.clone(),
                     ask.spoken,
                 );
@@ -598,8 +660,12 @@ impl Engine {
                     self.refuse(&turn, &reason, out);
                     continue;
                 }
-                let message = self.compose(&text, context, spoken);
-                self.begin(Some(turn), None, message, spoken, out);
+                if let Err(error) =
+                    self.start_message(Some(turn.clone()), &text, attachments, context, spoken, out)
+                {
+                    self.refuse(&turn, &error.text(), out);
+                    continue;
+                }
             } else if self.saved.on && self.wake {
                 self.wake = false;
                 let message = std::mem::take(&mut self.notes).join("\n\n");
@@ -662,7 +728,7 @@ impl Engine {
     fn begin(
         &mut self,
         turn: Option<String>,
-        person: Option<&str>,
+        person: Option<(&str, Vec<super::DosiAttachment>)>,
         text: String,
         spoken: bool,
         out: &mut Output,
@@ -1402,7 +1468,7 @@ impl Engine {
 
     pub(crate) fn unqueue(&mut self, id: &str, out: &mut Output) -> Result<()> {
         let before = self.queue.len();
-        self.queue.retain(|queued| queued.id != id);
+        self.queue.retain(|(queued, _)| queued.id != id);
         if self.queue.len() < before {
             out.snapshot = true;
             return Ok(());
@@ -1744,7 +1810,7 @@ impl Engine {
                         text!("Write the notes of the call from “{file}”.", file = name)
                     }
                     .in_language(crate::text::language());
-                    if let Err(error) = self.send(&request, None, None, false, out) {
+                    if let Err(error) = self.send(&request, Vec::new(), None, None, false, out) {
                         tracing::warn!(%error, "Dosi did not get the request for a call's notes");
                     }
                 }

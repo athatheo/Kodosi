@@ -1,7 +1,12 @@
 package com.kodosi.mobile
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
 import android.os.PowerManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.google.firebase.messaging.FirebaseMessaging
 import com.kodosi.mobile.account.AccountStore
 import com.kodosi.mobile.account.AppLock
@@ -14,6 +19,7 @@ import com.kodosi.mobile.dosi.DosiStore
 import com.kodosi.mobile.dosi.DosiTalk
 import com.kodosi.mobile.dosi.DosiTalkService
 import com.kodosi.mobile.dosi.DosiTalkStartActivity
+import com.kodosi.mobile.dosi.computer
 import com.kodosi.mobile.notes.NotesPages
 import com.kodosi.mobile.notifications.FirebaseConfiguration
 import com.kodosi.mobile.notifications.MessagingService
@@ -35,6 +41,8 @@ import com.kodosi.mobile.sessions.RuntimeSession
 import com.kodosi.mobile.sessions.SessionNotifications
 import com.kodosi.mobile.sessions.SessionStore
 import com.kodosi.mobile.sessions.TerminalConnection
+import com.kodosi.mobile.share.IncomingShare
+import com.kodosi.mobile.share.ShareShortcuts
 import com.kodosi.mobile.sharing.SharingApprovals
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -116,7 +124,53 @@ class AppModel(
     val projects = ProjectStore(commands)
     val people = PeopleStore(commands)
     val sharing = SharingApprovals(commands)
-    val dosi = DosiStore(commands)
+    val dosi = DosiStore(commands, scope)
+    internal var incomingShare by mutableStateOf<IncomingShare?>(null)
+        private set
+
+    internal fun receiveShare(intent: Intent, grantedByCaller: (Uri) -> Boolean): Int? {
+        val current = account.state.value
+        val owner = when {
+            current.isReady -> current.userId
+            !current.authResolved -> current.userId ?: preferences.lastAccount
+            else -> null
+        }
+        if (owner == null) return R.string.share_sign_in
+        if (incomingShare != null) return R.string.share_pending
+        incomingShare = try {
+            IncomingShare.read(application, intent, owner, grantedByCaller)
+        } catch (_: IncomingShare.TextTooLong) {
+            return R.string.share_text_too_long
+        } catch (_: RuntimeException) {
+            return R.string.share_unreadable
+        }
+        return null
+    }
+
+    internal fun consumeShare(share: IncomingShare) {
+        if (incomingShare === share) {
+            incomingShare = null
+            share.released.complete(Unit)
+        }
+    }
+
+    internal fun dismissShare(share: IncomingShare) = consumeShare(share)
+
+    internal fun closeDosiDraft() {
+        incomingShare?.let(::dismissShare)
+        if (!dosi.draft.sending) dosi.clearDraft()
+    }
+
+    internal fun refreshShareShortcuts() {
+        val current = account.state.value
+        ShareShortcuts.update(
+            context = application,
+            signedIn = current.isReady,
+            locked = preferences.state.value.lock,
+            dosiAvailable = dosi.state.value.computer(current) != null,
+            sessions = sessions.state.value.sessions
+        )
+    }
     internal val dosiTalk = DosiTalk(application, commands, scope, ::notify).also { it.changed = ::talkChanged }
 
     internal fun talkNames(): List<String> = listOf("Dosi", "Kodosi") +
@@ -150,6 +204,7 @@ class AppModel(
     private val network = NetworkWatch(application) { networkChanged() }
 
     init {
+        scope.launch(Dispatchers.IO) { SentFiles.keep(application) }
         commands.onFailure = ::notify
         account.notify = ::notify
         canvas.unreadableChatFrame = RuntimeEventFaults()::unreadableChatFrame
@@ -372,16 +427,18 @@ class AppModel(
         val establishes = event.type in setOf("auth.ready", "auth.required", "system.ready")
         if (!accountKnown || event.accountEpoch > accountEpoch) {
             if (!establishes) return false
+            val restoring = !accountKnown && event.type == "system.ready" && event.accountUserId == null
             accountKnown = true
             accountEpoch = event.accountEpoch
             if (event.type != "system.ready" || event.accountUserId != null) preferences.account(event.accountUserId)
-            resetStores(event.accountUserId)
+            resetStores(event.accountUserId, restoring)
             commands.setAccount(event.accountUserId, event.accountEpoch)
         }
         return event.accountEpoch == accountEpoch && event.accountUserId == account.state.value.userId
     }
 
-    private fun resetStores(userId: String?) {
+    private fun resetStores(userId: String?, restoring: Boolean = false) {
+        if (!restoring) incomingShare?.takeIf { it.account != userId }?.let(::dismissShare)
         releaseKeptTerminals()
         terminals.clear()
         account.reset(userId)
@@ -430,6 +487,13 @@ class AppModel(
 
             "auth" -> {
                 account.receiveAuth(event)
+                if (incomingShare != null &&
+                    (event.type == "auth.required" || (event.type == "auth.ready" && !account.state.value.isReady))
+                ) {
+                    incomingShare?.let(::dismissShare)
+                    notify(application.getString(R.string.share_sign_in))
+                }
+                refreshShareShortcuts()
                 updatePush(force = event.type == "auth.ready")
                 if (event.type == "auth.ready" || event.type == "auth.required") sessions.list()
                 if (event.type == "auth.ready") {
@@ -441,6 +505,7 @@ class AppModel(
 
             "devices" -> {
                 account.receiveDevices(event)
+                refreshShareShortcuts()
                 updatePush()
             }
 
@@ -455,6 +520,7 @@ class AppModel(
                 sessions.receive(event)
                 releaseKeptTerminalsOfChangedSessions()
                 observeCanvases()
+                refreshShareShortcuts()
                 notifications.observe(
                     sessions.state.value.sessions,
                     account.state.value.userId.takeIf { account.state.value.isReady }
@@ -470,6 +536,7 @@ class AppModel(
             "dosi" -> {
                 dosi.receive(event)
                 if (event.type == "dosi.canvases") observeCanvases()
+                if (event.type == "dosi.snapshot") refreshShareShortcuts()
             }
 
             "talk" -> dosiTalk.receive(event)
@@ -492,6 +559,7 @@ class AppModel(
 
     private fun fail(message: String) {
         if (phase.value == Phase.Failed(message)) return
+        incomingShare?.let(::dismissShare)
         stop()
         phase.value = Phase.Failed(message)
     }

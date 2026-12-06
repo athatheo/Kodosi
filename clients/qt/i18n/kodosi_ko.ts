@@ -1750,6 +1750,10 @@
 <context>
     <name>DosiComposer</name>
     <message>
+        <source>Attach files</source>
+        <translation>파일 첨부</translation>
+    </message>
+    <message>
         <source>Do not send</source>
         <translation>보내지 않기</translation>
     </message>

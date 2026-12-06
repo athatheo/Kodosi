@@ -25,6 +25,8 @@ MORE_CATALOGS = {
         ("Resources/AppShortcuts.xcstrings", "KodosiMobile", "KodosiMobile"),
         ("Resources/AppShortcuts.xcstrings", "KodosiMobileCore", "KodosiMobileCore"),
         ("Talk/Localizable.xcstrings", "KodosiMobile", "KodosiTalk"),
+        ("Resources/Share.xcstrings", "KodosiMobile", "KodosiShare"),
+        ("Resources/Share.xcstrings", "KodosiMobileCore", "KodosiMobileCore"),
     ),
 }
 

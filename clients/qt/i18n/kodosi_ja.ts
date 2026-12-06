@@ -1750,6 +1750,10 @@
 <context>
     <name>DosiComposer</name>
     <message>
+        <source>Attach files</source>
+        <translation>ファイルを添付</translation>
+    </message>
+    <message>
         <source>Do not send</source>
         <translation>送信しない</translation>
     </message>

@@ -184,7 +184,7 @@ internal fun ChatDock(
         }
     }
     val startTalk = rememberTalkStart({ talk.permitted }, { talk.note = TalkNote.MICROPHONE }, talk::start)
-    val attachments = rememberDockAttachments(chat)
+    val attachments = rememberDockAttachments(chat.attachments)
     val sendDraft = {
         val control = view.control(draft.text.toString())
         if (control != null && view.canWrite) {

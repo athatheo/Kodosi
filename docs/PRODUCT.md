@@ -86,6 +86,10 @@ Dosi has a canvas on each computer where it runs: the same canvas that a session
 of its own kind. Dosi shows there what reads better than its words, and you open it from Dosi's
 conversation on any of your devices. Dosi's canvas is yours alone.
 
+You can send Dosi photos and files, with or without words. They travel to the computer you
+chose before the message goes out. If that computer is unavailable, the attachments stay in the
+draft instead of sending the words without them. The conversation shows which files you sent.
+
 Dosi's workspace holds editable `SOUL.md` (persona and tone), `USER.md` (durable facts and
 preferences about you), `AGENTS.md` (workspace habits), and `skills/` (bundled Kodosi and workflow
 skills plus your own). `SOUL.md` and `USER.md` sync across your computers and are also editable in

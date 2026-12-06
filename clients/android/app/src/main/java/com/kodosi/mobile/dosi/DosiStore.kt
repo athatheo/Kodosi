@@ -1,6 +1,12 @@
 package com.kodosi.mobile.dosi
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.kodosi.mobile.account.AccountState
+import com.kodosi.mobile.chat.DraftAttachment
+import com.kodosi.mobile.chat.DraftFile
+import com.kodosi.mobile.chat.DraftPicture
 import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.RuntimeEvent
 import com.kodosi.mobile.runtime.fields
@@ -9,6 +15,7 @@ import com.kodosi.mobile.runtime.objects
 import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.value
 import com.kodosi.mobile.sessions.RuntimeSession
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -83,11 +90,12 @@ data class DosiState(
 
 fun DosiState.computers(account: AccountState): List<DosiComputer> {
     val computers = account.computers.map { DosiComputer(it.deviceId, it.label) }
+    val selected = account.devices.find { it.deviceId == device && !it.recoveryKey }
+        ?.let { DosiComputer(it.deviceId, it.label) }
     val last = snapshot?.last?.takeIf { last ->
-        computers.none { it.device == last.device } &&
-            account.devices.any { it.deviceId == last.device && !it.recoveryKey }
+        account.devices.any { it.deviceId == last.device && !it.recoveryKey }
     }
-    return computers + listOfNotNull(last)
+    return (computers + listOfNotNull(selected, last)).distinctBy { it.device }
 }
 
 fun DosiState.computer(account: AccountState): DosiComputer? {
@@ -96,8 +104,9 @@ fun DosiState.computer(account: AccountState): DosiComputer? {
         ?: computers.firstOrNull { it.device == snapshot?.last?.device } ?: computers.firstOrNull()
 }
 
-fun DosiState.canvas(account: AccountState): RuntimeSession? =
-    computer(account)?.let { chosen -> canvases.firstOrNull { it.hostDeviceId == chosen.device } }
+fun DosiState.canvas(account: AccountState): RuntimeSession? = computer(account)?.let { chosen ->
+    canvases.firstOrNull { it.hostDeviceId == chosen.device && it.isOwner && it.ownerUserId == account.userId }
+}
 
 val DosiItem.showsOnCanvas: Boolean
     get() = body.string("action") == "show" &&
@@ -108,14 +117,20 @@ fun DosiState.canvasShowing(item: DosiItem, account: AccountState): RuntimeSessi
     return there.firstOrNull { it.canvas?.shownBy(item.body) != null } ?: there.firstOrNull() ?: canvas(account)
 }
 
-class DosiStore(private val commands: CommandSink) {
+class DosiStore(private val commands: CommandSink, private val scope: CoroutineScope) {
     val state: StateFlow<DosiState>
         field = MutableStateFlow(DosiState())
-    var draft = ""
+    internal var draft by mutableStateOf(DosiDraft(scope))
+        private set
 
     fun reset() {
         state.value = DosiState()
-        draft = ""
+        clearDraft()
+    }
+
+    internal fun clearDraft() {
+        draft.close()
+        draft = DosiDraft(scope)
     }
 
     fun pick(device: String) = state.update { it.copy(device = device) }
@@ -170,9 +185,32 @@ class DosiStore(private val commands: CommandSink) {
 
     fun see() = state.update { it.copy(seenTurn = it.items.lastOrNull()?.turn) }
 
-    suspend fun send(text: String, computer: DosiComputer) {
-        commands.request("dosi.send", fields("text" to text.trim(), "device" to computer.device))
-        if (draft == text) draft = ""
+    internal fun canSubmit(account: AccountState): Boolean {
+        val current = state.value
+        if (!account.isReady || !account.online || !current.connected || current.computer(account) == null) return false
+        if (draft.attachments.items.isEmpty()) return true
+        val canvas = current.canvas(account) ?: return false
+        return canvas.isConnected && canvas.hostDeviceId in account.onlineHosts
+    }
+
+    internal fun submit(account: AccountState) {
+        if (!canSubmit(account)) return
+        val computer = state.value.computer(account) ?: return
+        draft.submit { words, attachments -> send(words, computer, attachments) }
+    }
+
+    suspend fun send(text: String, computer: DosiComputer) = send(text, computer, emptyList())
+
+    internal suspend fun send(text: String, computer: DosiComputer, attachments: List<DraftAttachment>) {
+        val paths = if (attachments.isEmpty()) {
+            emptyMap()
+        } else {
+            fields(
+                "pictures" to attachments.filterIsInstance<DraftPicture>().map { it.file.absolutePath },
+                "files" to attachments.filterIsInstance<DraftFile>().map { it.file.absolutePath }
+            )
+        }
+        commands.request("dosi.send", fields("text" to text.trim(), "device" to computer.device) + paths)
     }
 
     fun stop() = commands.perform("dosi.stop")

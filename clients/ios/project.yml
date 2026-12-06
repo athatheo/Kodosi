@@ -104,6 +104,7 @@ targets:
       - package: KodosiMobileCore
       - target: KodosiNotifications
       - target: KodosiTalk
+      - target: KodosiShare
       - target: RuntimeLibrary
         link: false
         embed: false
@@ -128,14 +129,13 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.kodosi.mobile.notifications
         PRODUCT_NAME: KodosiNotifications
         INFOPLIST_FILE: Notifications/Info.plist
-        CODE_SIGN_ENTITLEMENTS: Notifications/KodosiNotifications.entitlements
+        CODE_SIGN_ENTITLEMENTS: Config/SharedGroup.entitlements
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
         SKIP_INSTALL: YES
     sources:
       - path: Notifications
         excludes:
           - Info.plist
-          - KodosiNotifications.entitlements
       - path: Sources/Shared/KeptSessions.swift
       - path: Sources/Shared/SessionAlert.swift
       - path: Sources/Shared/SessionNames.swift
@@ -156,6 +156,30 @@ targets:
         excludes:
           - Info.plist
       - path: Sources/Shared/DosiTalkActivity.swift
+
+  KodosiShare:
+    type: app-extension
+    platform: iOS
+    settings:
+      groups:
+        - appBase
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kodosi.mobile.share
+        PRODUCT_NAME: KodosiShare
+        INFOPLIST_FILE: Share/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/SharedGroup.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    sources:
+      - path: Share
+        excludes:
+          - Info.plist
+      - path: Sources/Shared/ShareInbox.swift
+      - path: ../apple/Sources/KodosiBridge/Models/ItemProviderFiles.swift
+      - path: Resources/Share.xcstrings
+    dependencies:
+      - package: KodosiApple
+        product: KodosiKit
 
   KodosiMobileTestHost:
     type: application
@@ -223,6 +247,7 @@ schemes:
         KodosiMobileTestHost: [test]
         KodosiMobileTests: [test]
         KodosiTalk: [test]
+        KodosiShare: [test]
     test:
       gatherCoverageData: false
       targets:

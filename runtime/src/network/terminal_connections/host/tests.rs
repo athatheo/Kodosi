@@ -390,6 +390,13 @@ async fn a_file_is_pasted_once_all_its_parts_arrive_and_later_again_from_its_fil
     let mut terminal = terminal(100).await;
     terminal.keyframe().await;
     let first = file("notes.txt", 1);
+    assert_eq!(
+        terminal
+            .offer(&first, first.sha256(), FileUse::Dosi)
+            .await
+            .step,
+        FileStep::Refused
+    );
     let asked = terminal.offer(&first, first.sha256(), FileUse::Paste).await;
     assert_eq!((asked.step, asked.received), (FileStep::Receiving, 0));
     let done = terminal.send_parts(asked.id, &first.bytes).await;
@@ -956,7 +963,9 @@ impl CanvasView {
     }
 }
 
-async fn canvas_view() -> CanvasView {
+const CANVAS_OWNER: &str = "01992e43-53db-7040-8e02-f6ebf4149b28";
+
+async fn canvas_view(user: &str) -> CanvasView {
     let (keys, viewer) = (
         DeviceKeys::generate().unwrap(),
         DeviceKeys::generate().unwrap(),
@@ -967,19 +976,24 @@ async fn canvas_view() -> CanvasView {
     let id = Uuid::now_v7();
     let canvas = crate::canvas::CanvasHandle::spawn(id, folder.path(), services);
     let (told, _changes) = mpsc::channel(8);
-    let place = crate::canvas::Place::open(id, folder.path().to_owned(), canvas, told);
+    let place = crate::canvas::Place::open(
+        id,
+        kodosi_os::fs::canonicalize(folder.path()).unwrap(),
+        canvas,
+        told,
+    );
     let (requests, output) = (place.host_requests.clone(), place.output());
     let connection = Uuid::now_v7();
     requests
         .send(HostRequest::ResetPresence {
-            owner: Some("ana".to_owned()),
+            owner: Some(CANVAS_OWNER.to_owned()),
         })
         .await
         .unwrap();
     requests
         .send(HostRequest::Connected {
             connection_id: connection,
-            user_id: "ana".to_owned(),
+            user_id: user.to_owned(),
         })
         .await
         .unwrap();
@@ -1013,7 +1027,7 @@ async fn canvas_view() -> CanvasView {
 
 #[tokio::test]
 async fn a_canvas_with_no_terminal_answers_for_its_canvas_and_refuses_the_work_of_a_terminal() {
-    let mut view = canvas_view().await;
+    let mut view = canvas_view(CANVAS_OWNER).await;
     let removal = TerminalControl::Canvas {
         request: crate::canvas::CanvasRequest::Remove { keys: Vec::new() },
     };
@@ -1027,4 +1041,65 @@ async fn a_canvas_with_no_terminal_answers_for_its_canvas_and_refuses_the_work_o
     assert!(!refused.accepted);
     view.viewer.send(&Frame::Refresh).await.unwrap();
     assert!(view.served.await.unwrap().is_err());
+}
+
+#[tokio::test]
+async fn only_the_owner_can_stage_an_attachment_on_dosis_channel() {
+    let file = SentFile::new(
+        Bytes::from_static(b"the actual shared file"),
+        "agenda.txt".into(),
+    )
+    .unwrap();
+    for (user, accepted) in [(CANVAS_OWNER, true), ("another person", false)] {
+        let mut view = canvas_view(user).await;
+        let id = Uuid::now_v7();
+        view.viewer
+            .send(&Frame::File(FileOffer {
+                id,
+                size: file.bytes.len() as u64,
+                sha256: file.sha256(),
+                name: file.name.clone(),
+                to: FileUse::Dosi,
+                following: false,
+            }))
+            .await
+            .unwrap();
+        while !matches!(
+            view.next().await,
+            Frame::FileArrival(FileArrival {
+                step: FileStep::Receiving,
+                ..
+            })
+        ) {}
+        view.viewer
+            .send(&Frame::FilePart {
+                id,
+                offset: 0,
+                bytes: file.bytes.clone(),
+            })
+            .await
+            .unwrap();
+        let arrival = loop {
+            if let Frame::FileArrival(answer) = view.next().await
+                && answer.step != FileStep::Receiving
+            {
+                break answer;
+            }
+        };
+        let path = view
+            ._folder
+            .path()
+            .join("attachments")
+            .join(CANVAS_OWNER)
+            .join(file.sha256())
+            .join(&file.name);
+        if accepted {
+            assert_eq!(arrival.step, FileStep::Done, "{:?}", arrival.message);
+            assert_eq!(arrival.key.as_deref(), Some(file.sha256().as_str()));
+            assert_eq!(std::fs::read(path).unwrap(), file.bytes);
+        } else {
+            assert_eq!(arrival.step, FileStep::Refused);
+            assert!(!path.exists());
+        }
+    }
 }

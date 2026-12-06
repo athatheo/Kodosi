@@ -694,4 +694,15 @@
     <string name="continue_task">続ける</string>
     <string name="show_changes">変更を表示</string>
     <string name="branch_changes">追加した行: %1$d。削除した行: %2$d。</string>
+    <string name="share_sign_in">Kodosiにサインインしてから、もう一度共有してください。</string>
+    <string name="share_pending">Kodosiで開いている共有を完了してから、もう一度共有してください。</string>
+    <string name="share_unreadable">Kodosiはこれらの共有項目を開けません。項目数を減らすか、Kodosi内で選択してください。</string>
+    <string name="share_text_too_long">テキストが1件のメッセージに対して長すぎます。短くしてからもう一度共有してください。</string>
+    <string name="share_send_title">Kodosiに送信</string>
+    <string name="share_add_message">メッセージを追加</string>
+    <string name="share_choose_computer">コンピュータを選択</string>
+    <string name="share_session_unavailable">このセッションはもう利用できません。</string>
+    <plurals name="share_items_count">
+        <item quantity="other">%d件のファイル</item>
+    </plurals>
 </resources>

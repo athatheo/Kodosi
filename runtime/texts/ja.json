@@ -1,4 +1,7 @@
 {
+"A Dosi attachment is no longer available. Add it again.": "Dosi の添付ファイルを利用できません。もう一度追加してください。",
+"Connect to Dosi's computer to send attachments. Your draft was not sent.": "添付ファイルを送るには Dosi のコンピュータに接続してください。下書きは送信されていません。",
+"Dosi's attachments folder is full. Remove old files on that computer and try again.": "Dosi の添付ファイルフォルダがいっぱいです。そのコンピュータの古いファイルを削除して、もう一度お試しください。",
 "A device that uses the code joins your account and gets full control of your sessions.": "このコードを使ったデバイスはあなたのアカウントに加わり、あなたのセッションをフル操作できるようになります。",
 "A line of Dosi's memory has at most {most} characters.": "Dosi の記憶の 1 行は {most} 文字までです。",
 "A message takes up to {most} files, {megabytes} MB in all.": "1 つのメッセージに添付できるファイルは {most} 個、合計 {megabytes} MB までです。",

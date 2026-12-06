@@ -748,4 +748,16 @@
     <string name="continue_task">Continuar</string>
     <string name="show_changes">Mostrar los cambios</string>
     <string name="branch_changes">Líneas añadidas: %1$d. Líneas eliminadas: %2$d.</string>
+    <string name="share_sign_in">Inicia sesión en Kodosi y vuelve a compartir.</string>
+    <string name="share_pending">Termina el envío ya abierto en Kodosi y vuelve a compartir.</string>
+    <string name="share_unreadable">Kodosi no puede abrir estos elementos compartidos. Prueba a compartir menos elementos o elegirlos en Kodosi.</string>
+    <string name="share_text_too_long">Este texto es demasiado largo para un solo mensaje. Acórtalo y vuelve a compartir.</string>
+    <string name="share_send_title">Enviar a Kodosi</string>
+    <string name="share_add_message">Añadir un mensaje</string>
+    <string name="share_choose_computer">Elegir un ordenador</string>
+    <string name="share_session_unavailable">Esta sesión ya no está disponible.</string>
+    <plurals name="share_items_count">
+        <item quantity="one">%d archivo</item>
+        <item quantity="other">%d archivos</item>
+    </plurals>
 </resources>

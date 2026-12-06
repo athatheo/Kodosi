@@ -21,8 +21,6 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 
@@ -96,13 +94,10 @@ class SessionChat internal constructor(
     val written: StateFlow<String>
         field = MutableStateFlow("")
 
-    val attached: StateFlow<List<DraftAttachment>>
-        field = MutableStateFlow(emptyList())
-
-    val preparing: StateFlow<Int>
-        field = MutableStateFlow(0)
-
-    private val readying = Mutex()
+    internal val attachments = DraftAttachments({ sending.value }) {
+        attempt.value = null
+        unsent.value = null
+    }
 
     val sending: StateFlow<Boolean>
         field = MutableStateFlow(false)
@@ -141,6 +136,7 @@ class SessionChat internal constructor(
     }
 
     private suspend fun connect() {
+        view.update { it.copy(failure = null) }
         val next = store.link(session, KEY)
         link = next
         next.onFrame = ::receive
@@ -172,29 +168,39 @@ class SessionChat internal constructor(
     }
 
     /** Sends a standalone prompt without touching composer drafts, attachments, or pending questions. */
-    suspend fun sendStandalone(text: String, promptFor: Pair<String, String>): Boolean {
+    suspend fun sendStandalone(text: String, promptFor: Pair<String, String>): Boolean = try {
+        sendDirect(text, promptFor = promptFor)
+        true
+    } catch (_: RuntimeFailure) {
+        false
+    }
+
+    suspend fun sendDirect(
+        text: String,
+        pictures: List<File> = emptyList(),
+        files: List<File> = emptyList(),
+        promptFor: Pair<String, String>? = null
+    ) {
         val words = text.trim()
-        if (words.isEmpty()) return false
+        if (words.isEmpty() && pictures.isEmpty() && files.isEmpty()) throw RuntimeFailure("")
         watchers += 1
-        return try {
+        try {
             if (link == null) {
                 connect()
             }
-            withTimeoutOrNull(5_000L) {
-                view.first { (it.linked && it.facts.agent != null) || it.failure != null || link == null }
+            withTimeoutOrNull(8_000L) {
+                view.first {
+                    (it.linked && (promptFor == null || it.facts.agent != null)) || it.failure != null || link == null
+                }
             }
             val current = view.value
             val pipe = link?.pipe
             if (!current.canWrite || current.question != null || pipe == null ||
-                current.facts.agent != promptFor.first
+                (promptFor != null && current.facts.agent != promptFor.first)
             ) {
-                false
-            } else {
-                store.sendMessage(pipe, UuidV7.generate(), words, emptyList(), emptyList(), promptFor)
-                true
+                throw RuntimeFailure(current.failure.orEmpty())
             }
-        } catch (_: RuntimeFailure) {
-            false
+            store.sendMessage(pipe, UuidV7.generate(), words, pictures, files, promptFor)
         } finally {
             watchers = (watchers - 1).coerceAtLeast(0)
             if (watchers == 0) {
@@ -216,9 +222,13 @@ class SessionChat internal constructor(
             done(true)
             return true
         }
-        val sent = attached.value
+        val sent = attachments.items
         val pipe = link?.pipe
-        if ((words.isEmpty() && sent.isEmpty()) || preparing.value > 0 || sending.value || pipe == null) return false
+        if ((words.isEmpty() && sent.isEmpty()) || attachments.preparing > 0 || sending.value ||
+            pipe == null
+        ) {
+            return false
+        }
         val files = sent.map { it.file.absolutePath }
         val message = attempt.value?.takeIf { it.words == words && it.files == files }
             ?: Attempt(UuidV7.generate(), words, files)
@@ -234,7 +244,7 @@ class SessionChat internal constructor(
                     sent.filterIsInstance<DraftPicture>().map { it.file },
                     sent.filterIsInstance<DraftFile>().map { it.file }
                 )
-                attached.update { held -> held - sent.toSet() }
+                attachments.discard(sent)
                 attempt.value = null
                 true
             } catch (failure: RuntimeFailure) {
@@ -244,37 +254,8 @@ class SessionChat internal constructor(
                 sending.value = false
             }
             done(taken)
-            if (taken) sent.forEach { it.discard() }
         }
         return true
-    }
-
-    suspend fun attach(
-        prepare: suspend (attached: List<DraftAttachment>) -> DraftAttachment,
-        fits: (attached: List<DraftAttachment>, added: DraftAttachment) -> Boolean
-    ): Boolean {
-        preparing.update { it + 1 }
-        try {
-            return readying.withLock {
-                val added = prepare(attached.value)
-                if (!fits(attached.value, added)) {
-                    added.discard()
-                    return@withLock false
-                }
-                attached.update { it + added }
-                attempt.value = null
-                unsent.value = null
-                true
-            }
-        } finally {
-            preparing.update { it - 1 }
-        }
-    }
-
-    suspend fun detach(attachment: DraftAttachment) {
-        attached.update { held -> held.filterNot { it === attachment } }
-        attempt.value = null
-        attachment.discard()
     }
 
     internal suspend fun pictureFile(name: String, small: Boolean): File {

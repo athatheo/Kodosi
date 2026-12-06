@@ -18,7 +18,11 @@ struct DosiComposer: View {
     }
 
     private var typed: Bool {
-        !draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !deps.dosi.attachments.isEmpty
+    }
+
+    private var canSend: Bool {
+        typed && deps.canAskDosi && deps.dosi.attachments.preparing == 0 && !deps.dosi.sending
     }
 
     private var stops: Bool {
@@ -30,18 +34,10 @@ struct DosiComposer: View {
         let talk = deps.dosiDictation
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(dosi.queued) { queued in
-                HStack(spacing: 6) {
-                    Image(icon: .clock).font(scaled: 9, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
-                    Text(queued.text).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).lineLimit(1)
-                    Spacer(minLength: 2)
-                    IconButton(title: "Do not send", symbol: .close, identifier: "dosi.queued.remove.\(AccessibilityIdentifier.token(queued.id))", size: 20) {
-                        dosi.unqueue(queued)
-                    }
-                }
-                .padding(.leading, 10).padding(.trailing, 2).frame(height: 26)
-                .background { BezelBackground(shape: Capsule(), fill: theme.colors.raised, bezel: .quiet) }
-                .transition(AnyTransition.rise)
+            DosiQueue(dosi)
+            DraftAttachmentError(dosi.attachments)
+            if !dosi.attachments.isEmpty {
+                ChatDraftFiles(dosi.attachments, identifier: "dosi").disabled(dosi.sending)
             }
             if let trouble = talk.trouble {
                 TalkTroubleNote(trouble: trouble, identifier: "dosi.dictate") { talk.trouble = nil }
@@ -68,6 +64,7 @@ struct DosiComposer: View {
                     .padding(.vertical, 7)
                     .accessibilityIdentifier("dosi.input")
                     .disabled(!deps.canAskDosi)
+                    .pastesFiles(dosi.attachments, focused: focused.wrappedValue && deps.canAskDosi && !dosi.sending)
                     .onKeyPress(.return, phases: .down) { press in
                         guard press.modifiers.isDisjoint(with: [.option, .shift]) else { return .ignored }
                         send()
@@ -82,9 +79,12 @@ struct DosiComposer: View {
                         return .handled
                     }
                     .arrive(delay: 0.12, rise: 0)
+                ChatAttachKey(dosi.attachments, enabled: deps.canAskDosi && !dosi.sending, identifier: "dosi.attach")
+                    .id(ObjectIdentifier(dosi.attachments))
                 DosiVoiceKeys()
                 action.frame(width: 30, height: 30)
             }
+            .takesFiles(dosi.attachments, enabled: deps.canAskDosi && !dosi.sending)
             .padding(5)
             .background {
                 RaisedBackground(shape: shape, fill: theme.colors.lifted, elevation: focused.wrappedValue ? .lifted : .resting)
@@ -105,7 +105,7 @@ struct DosiComposer: View {
     }
 
     private func send() {
-        guard typed, deps.canAskDosi else { return }
+        guard canSend else { return }
         deps.dosiDictation.end()
         deps.sendToDosi()
     }
@@ -118,7 +118,7 @@ struct DosiComposer: View {
                 .accessibilityIdentifier("dosi.stop")
                 .transition(AnyTransition.pop)
         } else {
-            SendKey(enabled: typed && deps.canAskDosi, action: send)
+            SendKey(enabled: canSend, action: send)
                 .tip("Send").accessibilityLabel(Text("Send")).accessibilityIdentifier("dosi.send")
                 .transition(AnyTransition.pop)
         }

@@ -1,5 +1,7 @@
 #[cfg(feature = "host")]
 mod adapters;
+#[cfg(feature = "host")]
+pub(crate) mod attachments;
 mod chat;
 #[cfg(feature = "host")]
 mod context;
@@ -148,8 +150,36 @@ pub struct DosiConversation {
 pub struct DosiQueued {
     pub id: String,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<DosiAttachment>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub spoken: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DosiAttachment {
+    pub name: String,
+    pub sha256: String,
+}
+
+#[cfg(feature = "host")]
+impl DosiAttachment {
+    pub(crate) fn words<'a>(text: &'a str, files: &[Self]) -> std::borrow::Cow<'a, str> {
+        if files.is_empty() {
+            return text.into();
+        }
+        let names = files
+            .iter()
+            .map(|file| file.name.as_str())
+            .collect::<Vec<_>>();
+        let separator = if text.is_empty() { "" } else { "\n" };
+        format!(
+            "{text}{separator}[Kodosi] Attached files: {}",
+            serde_json::json!(names)
+        )
+        .into()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -188,6 +218,8 @@ pub struct DosiLiveItem {
 pub enum DosiBody {
     Person {
         text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        attachments: Vec<DosiAttachment>,
     },
     Text {
         text: String,

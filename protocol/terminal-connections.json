@@ -1,7 +1,7 @@
 {
   "terminalConnectionProtocolVersion": 28,
   "oldestTerminalConnectionProtocolVersion": 28,
-  "channelProtocolVersion": 24,
+  "channelProtocolVersion": 25,
   "compatibilityPolicy": {
     "deviceConnection": "the server admits each device whose hello protocolVersion is from oldestTerminalConnectionProtocolVersion to terminalConnectionProtocolVersion; it refuses others with refused, reason version",
     "channel": "each side offers the ALPN protocols kodosi-channel/ with each version from its channelProtocolVersion down to 1, and the host selects the newest that both have; a side whose own version is not the selected one, or that has no selected protocol, closes the channel and shows that the other computer must update Kodosi. The accept frame carries the host's channelProtocolVersion; a host that selected an older version sends only the accept frame and closes, and a viewer whose version differs from it closes the channel and shows which side must update Kodosi"
@@ -188,7 +188,7 @@
       "file": {
         "type": 19,
         "direction": "viewer",
-        "body": "JSON: id, size, sha256 (64 lowercase hexadecimal characters), name (the file's name, which every system that Kodosi runs on takes), use (paste, canvas, page), following (true for a file after the first of one paste); at most 1024 bytes"
+        "body": "JSON: id, size, sha256 (64 lowercase hexadecimal characters), name (the file's name, which every system that Kodosi runs on takes), use (paste, canvas, page, dosi), following (true for a file after the first of one paste); at most 1024 bytes. Use dosi is accepted only from an approved device of the owner on that owner's Dosi canvas. Its done key is the stored content digest, not a local path."
       },
       "filePart": {
         "type": 20,

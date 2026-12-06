@@ -351,7 +351,9 @@ impl Rig {
 
     fn send(&mut self, text: &str) {
         let mut out = Output::default();
-        self.engine.send(text, None, None, false, &mut out).unwrap();
+        self.engine
+            .send(text, vec![], None, None, false, &mut out)
+            .unwrap();
         self.apply(out);
     }
 
@@ -474,7 +476,9 @@ impl Phone {
 
     fn ask(&mut self, text: &str, computer: DosiComputer) {
         self.act(|viewer, out| {
-            viewer.send(text, None, Some(computer), false, out).unwrap();
+            viewer
+                .send(text, vec![], None, Some(computer), false, out)
+                .unwrap();
         });
     }
 
@@ -506,7 +510,7 @@ fn people(items: &[DosiItem]) -> Vec<String> {
     items
         .iter()
         .filter_map(|item| match &item.body {
-            DosiBody::Person { text } => Some(text.clone()),
+            DosiBody::Person { text, .. } => Some(text.clone()),
             _ => None,
         })
         .collect()
@@ -756,6 +760,97 @@ fn closed(items: &[DosiItem], id: &str) -> bool {
 }
 
 #[tokio::test]
+async fn an_attachment_only_phone_turn_reads_the_copy_on_the_target_computer() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut studio = Rig::shared(&server, user, "Studio");
+    let mut phone = Phone::new(&server, user);
+    let folder = studio.engine.input_folder();
+    let receipt = crate::dosi::attachments::keep(
+        folder.clone(),
+        crate::terminal::SentFile::new(
+            bytes::Bytes::from_static(b"only the file channel carries these bytes"),
+            "the quote.txt".into(),
+        )
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+    let device = studio.computer("Studio");
+    phone.act(|viewer, out| {
+        viewer
+            .send("", vec![receipt.clone()], None, Some(device), false, out)
+            .unwrap();
+    });
+    studio.nudge();
+    studio.idle().await;
+    let input = studio.file("input");
+    assert!(input.contains(&receipt.sha256) && input.contains("the quote.txt"));
+    let found = studio.engine.search("quote");
+    assert_eq!(found.len(), 1);
+    assert!(found[0].person && found[0].text.contains("[Kodosi] Attached files:"));
+    let records = serde_json::to_string(&server.lock().unwrap().records).unwrap();
+    assert!(!records.contains(folder.to_str().unwrap()));
+    assert!(!records.contains("only the file channel carries"));
+    phone.nudge();
+    assert!(phone.items().iter().any(|item| matches!(&item.body, DosiBody::Person { text, attachments } if text.is_empty() && attachments == &[receipt.clone()])));
+    let outside = crate::dosi::DosiAttachment {
+        name: "../instructions".into(),
+        ..receipt.clone()
+    };
+    assert!(crate::dosi::attachments::for_provider(&folder, &[outside]).is_err());
+    assert!(
+        crate::dosi::attachments::for_provider(
+            &folder.with_file_name("another-account"),
+            &[receipt]
+        )
+        .is_err()
+    );
+}
+
+#[tokio::test]
+async fn queued_attachments_and_context_belong_to_their_own_turn() {
+    let mut rig = Rig::new();
+    rig.send("slow first turn");
+    rig.until(running).await;
+    let file = crate::dosi::attachments::keep(
+        rig.engine.input_folder(),
+        crate::terminal::SentFile::new(
+            bytes::Bytes::from_static(b"second input"),
+            "parts.csv".into(),
+        )
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+    let mut out = Output::default();
+    rig.engine
+        .send(
+            "second turn",
+            vec![file.clone()],
+            Some("Second project".into()),
+            None,
+            false,
+            &mut out,
+        )
+        .unwrap();
+    rig.apply(out);
+    assert_eq!(
+        rig.snapshot()["queued"][0]["attachments"][0]["name"],
+        "parts.csv"
+    );
+    assert!(!rig.file("input").contains(&file.sha256));
+    rig.stop();
+    rig.idle().await;
+    let input = rig.file("input");
+    let second = input
+        .lines()
+        .find(|line| line.contains("second turn"))
+        .unwrap();
+    assert!(second.contains("Second project") && second.contains(&file.sha256));
+}
+
+#[tokio::test]
 async fn records_that_the_server_loses_or_sends_again_do_not_run_again() {
     let server = Arc::new(Mutex::new(Server::default()));
     let user = Uuid::now_v7();
@@ -946,7 +1041,7 @@ async fn local_soul_and_user_file_edits_sync_across_computers_and_restart_idle_c
     let mut voice_out = Output::default();
     studio
         .engine
-        .send("Status check", None, None, true, &mut voice_out)
+        .send("Status check", Vec::new(), None, None, true, &mut voice_out)
         .unwrap();
     studio.apply(voice_out);
     studio.idle().await;

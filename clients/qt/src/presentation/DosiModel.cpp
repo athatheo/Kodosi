@@ -1,4 +1,5 @@
 #include "presentation/DosiModel.hpp"
+#include "presentation/AgentPictures.hpp"
 #include "presentation/CanvasModel.hpp"
 #include "presentation/DesktopStateModel.hpp"
 #include "presentation/DosiWords.hpp"
@@ -9,8 +10,20 @@
 
 #include <QJsonArray>
 #include <QLocale>
+#include <QCoreApplication>
+#include <QClipboard>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QImageReader>
+#include <QMimeData>
+#include <QPointer>
+#include <QThreadPool>
+#include <kodosi_runtime.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace kodosi {
 namespace {
@@ -241,6 +254,117 @@ void DosiModel::setDraft(const QString& draft)
     emit draftChanged();
 }
 
+QStringList DosiModel::attachmentNames() const
+{
+    QStringList names;
+    for (const auto& path : m_files)
+        names.append(QFileInfo(path).fileName());
+    return names;
+}
+
+void DosiModel::addFiles(const QList<QUrl>& files)
+{
+    if (m_sendingFiles)
+        return;
+    auto kept = m_files;
+    qint64 bytes = 0;
+    for (const auto& path : kept)
+        bytes += QFileInfo(path).size();
+    for (const auto& url : files) {
+        const QFileInfo file(url.toLocalFile());
+        if (!url.isLocalFile() || !file.isFile() || !file.isReadable()) {
+            m_workspace.setError(unreadableFile());
+            return;
+        }
+        const auto path = QDir::toNativeSeparators(file.absoluteFilePath());
+        if (kept.contains(path))
+            continue;
+        if (kept.size() >= KODOSI_MESSAGE_MAX_FILES || file.size() > KODOSI_MESSAGE_MAX_BYTES - bytes) {
+            m_workspace.setError(QCoreApplication::translate("kodosi::SessionChat", "A message takes up to %1 files, %2 MB in all.")
+                    .arg(KODOSI_MESSAGE_MAX_FILES).arg(KODOSI_MESSAGE_MAX_BYTES >> 20));
+            return;
+        }
+        kept.append(path);
+        bytes += file.size();
+    }
+    m_files = kept;
+    emit draftChanged();
+}
+
+void DosiModel::removeFile(int index)
+{
+    if (!m_sendingFiles && index >= 0 && index < m_files.size()) {
+        m_files.removeAt(index);
+        emit draftChanged();
+    }
+}
+
+bool DosiModel::pasteFiles()
+{
+    const auto* mime = QGuiApplication::clipboard()->mimeData();
+    if (!mime || !mime->hasUrls())
+        return false;
+    const auto urls = mime->urls();
+    if (urls.isEmpty() || !std::ranges::all_of(urls, &QUrl::isLocalFile))
+        return false;
+    addFiles(urls);
+    return true;
+}
+
+void DosiModel::endFileSend()
+{
+    removePictureFiles(std::exchange(m_preparedPictures, {}));
+    m_fileRequest.clear();
+    m_sendingFiles = false;
+    emit draftChanged();
+}
+
+void DosiModel::sendFiles(const QString& message, QJsonObject values)
+{
+    m_sendingFiles = true;
+    emit draftChanged();
+    QThreadPool::globalInstance()->start([owner = QPointer(this), paths = m_files, generation = m_fileGeneration,
+                                             message, values = std::move(values)]() mutable {
+        QStringList pictures, files;
+        QString error;
+        for (const QString& path : paths) {
+            if (QImageReader::imageFormat(path).isEmpty()) {
+                files.append(path);
+                continue;
+            }
+            QFile source(path);
+            const auto temp = agentPictureFile();
+            if (!source.open(QIODevice::ReadOnly) || !readyPicture(source, temp)) {
+                QFile::remove(temp);
+                error = unreadablePicture();
+                break;
+            }
+            pictures.append(temp);
+        }
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [owner, generation, message, error, pictures, files,
+                                                                   values = std::move(values)]() mutable {
+            if (!owner || owner->m_fileGeneration != generation) {
+                removePictureFiles(pictures);
+                return;
+            }
+            owner->m_preparedPictures = pictures;
+            if (error.isEmpty()) {
+                values.insert(QStringLiteral("pictures"), QJsonArray::fromStringList(pictures));
+                values.insert(QStringLiteral("files"), QJsonArray::fromStringList(files));
+                const auto type = QStringLiteral("dosi.send");
+                owner->m_fileRequest = owner->m_workspace.sendRequest(type, std::move(values));
+                if (!owner->m_fileRequest.isEmpty()) {
+                    owner->m_pending.insert(owner->m_fileRequest, { type, message });
+                    return;
+                }
+            } else {
+                owner->m_workspace.setError(error);
+            }
+            owner->endFileSend();
+        });
+    });
+}
+
 QVariantMap DosiModel::canvas() const
 {
     const auto canvases = m_sessions.dosiCanvases();
@@ -283,13 +407,17 @@ void DosiModel::send(const QString& text)
 {
     const bool typed = text.isEmpty();
     const auto message = (typed ? m_draft : text).trimmed();
-    if (message.isEmpty() || state() == QStringLiteral("unavailable"))
+    if ((message.isEmpty() && (!typed || m_files.isEmpty())) || (typed && m_sendingFiles) || state() == QStringLiteral("unavailable"))
         return;
-    if (typed)
-        setDraft({});
     QJsonObject values { { QStringLiteral("text"), message } };
     if (const auto where = context(); !where.isEmpty())
         values.insert(QStringLiteral("context"), where);
+    if (typed && !m_files.isEmpty()) {
+        sendFiles(message, std::move(values));
+        return;
+    }
+    if (typed)
+        setDraft({});
     request(QStringLiteral("dosi.send"), values, typed ? std::optional(message) : std::nullopt);
 }
 
@@ -485,6 +613,10 @@ void DosiModel::applySnapshot(const QJsonObject& dosi)
     };
     const bool replaced = m_snapshot.isEmpty() || conversation(m_snapshot) != conversation(dosi);
     const bool moved = m_snapshot.value(QStringLiteral("last")) != dosi.value(QStringLiteral("last"));
+    if (replaced && !m_snapshot.isEmpty() && m_sendingFiles && m_fileRequest.isEmpty()) {
+        ++m_fileGeneration;
+        endFileSend();
+    }
     m_snapshot = dosi;
     if (moved)
         emit canvasChanged();
@@ -561,6 +693,13 @@ void DosiModel::receiveResult(const QJsonObject& event)
         return;
     const auto pending = found.value();
     m_pending.erase(found);
+    if (!m_fileRequest.isEmpty() && event.value(QStringLiteral("requestId")).toString() == m_fileRequest) {
+        if (m_draft.trimmed() == pending.value)
+            setDraft({});
+        m_files.clear();
+        endFileSend();
+        return;
+    }
     if (pending.operation.startsWith(QStringLiteral("dosi.instructions"))) {
         const auto saved = event.value(QStringLiteral("instructions")).toObject();
         m_instructions = { { QStringLiteral("text"), saved.value(QStringLiteral("text")).toString() },
@@ -605,6 +744,11 @@ void DosiModel::receiveError(const QJsonObject& event)
 {
     const auto message = event.value(QStringLiteral("message")).toString();
     const auto pending = m_pending.take(event.value(QStringLiteral("requestId")).toString());
+    if (!m_fileRequest.isEmpty() && event.value(QStringLiteral("requestId")).toString() == m_fileRequest) {
+        endFileSend();
+        m_workspace.setError(message);
+        return;
+    }
     if (pending.operation.startsWith(QStringLiteral("dosi.instructions"))) {
         m_instructions.insert(QStringLiteral("saving"), false);
         m_instructions.insert(QStringLiteral("message"), message);
@@ -731,6 +875,10 @@ QVariantMap DosiModel::row(const QVariantMap& item, const QVariantList& run, boo
     shown.insert(QStringLiteral("text"), content.value(QStringLiteral("text")).toString());
     shown.insert(QStringLiteral("live"), content.value(QStringLiteral("live")).toBool());
     if (type == QStringLiteral("person")) {
+        QStringList files;
+        for (const auto& file : content.value(QStringLiteral("attachments")).toList())
+            files.append(file.toMap().value(QStringLiteral("name")).toString());
+        shown.insert(QStringLiteral("files"), files);
         for (const auto& ask : m_snapshot.value(QStringLiteral("asks")).toArray()) {
             const auto waiting = ask.toObject();
             if (waiting.value(QStringLiteral("item")).toString() == id)
@@ -810,6 +958,9 @@ void DosiModel::refreshSeen()
 
 void DosiModel::reset()
 {
+    ++m_fileGeneration;
+    m_files.clear();
+    endFileSend();
     m_snapshot = {};
     m_items.clear();
     m_rows.clear();

@@ -139,9 +139,17 @@ impl Viewer {
         json!({"type":"dosi.snapshot","dosi":snapshot})
     }
 
+    #[cfg(not(feature = "host"))]
+    pub(crate) fn conversation_id(&self) -> Option<&str> {
+        self.chat
+            .conversation()
+            .map(|conversation| conversation.id.as_str())
+    }
+
     pub(crate) fn send(
         &mut self,
         text: &str,
+        attachments: Vec<super::DosiAttachment>,
         context: Option<String>,
         computer: Option<DosiComputer>,
         spoken: bool,
@@ -149,7 +157,8 @@ impl Viewer {
     ) -> Result<()> {
         let computer = computer
             .ok_or_else(|| Error::Refused(text!("Choose one of your computers for Dosi.")))?;
-        self.chat.ask(text.trim(), context, computer, spoken, out)
+        self.chat
+            .ask(text.trim(), attachments, context, computer, spoken, out)
     }
 
     #[cfg_attr(
