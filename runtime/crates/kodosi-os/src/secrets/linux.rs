@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     io,
     path::Path,
     sync::{Arc, Mutex, mpsc},
@@ -6,42 +7,28 @@ use std::{
     time::Duration,
 };
 
-use keyring_core::{Entry, Error, api::CredentialStoreApi as _};
-use zbus_secret_service_keyring_store::Store as SecretService;
-use zeroize::Zeroizing;
+use secret_service::{
+    EncryptionType, Error,
+    blocking::{Item, SecretService},
+};
+use zeroize::{Zeroize as _, Zeroizing};
 
 const OPENING: Duration = Duration::from_secs(10);
-// KDE's Secret Service rejects about 1 in 256 handshakes from `secret-service` 5.
-const OPENINGS: usize = 3;
-const REFUSED_ARGUMENTS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
+const CONTENT_TYPE: &str = "application/octet-stream";
 
-static SECRET_SERVICE: Session<SecretService> = Session::new();
+type Wallet = Mutex<SecretService<'static>>;
+static SECRET_SERVICE: Session<Wallet> = Session::new();
 
 pub(super) fn available() -> bool {
     secret_service().is_ok()
 }
 
-fn secret_service() -> io::Result<Arc<SecretService>> {
+fn secret_service() -> io::Result<Arc<Wallet>> {
+    // Open off Tokio so the cached blocking client can drive its I/O while a caller waits.
     SECRET_SERVICE.get(OPENING, || {
-        let mut openings = 1;
-        loop {
-            match SecretService::new() {
-                Err(error) if openings < OPENINGS && refused_key(&error) => openings += 1,
-                opened => return opened.map_err(|error| unavailable(&error)),
-            }
-        }
-    })
-}
-
-fn refused_key(error: &Error) -> bool {
-    std::iter::successors(Some::<&(dyn std::error::Error + 'static)>(error), |error| {
-        error.source()
-    })
-    .any(|error| {
-        matches!(
-            error.downcast_ref::<zbus5::Error>(),
-            Some(zbus5::Error::MethodError(name, ..)) if *name == REFUSED_ARGUMENTS
-        )
+        SecretService::connect(EncryptionType::Dh)
+            .map(|service| Arc::new(Mutex::new(service)))
+            .map_err(|error| io::Error::other(format!("Secret Service is unavailable: {error}")))
     })
 }
 
@@ -56,56 +43,91 @@ impl Store {
         }
     }
 
-    fn entry(&self, name: &str) -> io::Result<(Arc<SecretService>, Entry)> {
+    fn attributes<'a>(&'a self, name: &'a str) -> HashMap<&'a str, &'a str> {
+        HashMap::from([("service", self.service.as_str()), ("username", name)])
+    }
+
+    fn with_item<T>(
+        &self,
+        name: &str,
+        what: &str,
+        action: impl for<'a> FnOnce(&'a SecretService<'a>, Option<Item<'a>>) -> Result<T, Error>,
+    ) -> io::Result<T> {
         let session = secret_service()?;
-        let entry = session
-            .build(&self.service, name, None)
-            .map_err(|error| unavailable(&error))?;
-        Ok((session, entry))
+        let wallet = session
+            .lock()
+            .map_err(|_| io::Error::other("Secret Service session lock failed"))?;
+        let failed = |error: Error| {
+            if !matches!(error, Error::Locked | Error::NoResult | Error::Prompt) {
+                SECRET_SERVICE.close(&session);
+            }
+            io::Error::other(format!("{what}: {error}"))
+        };
+        let found = wallet.search_items(self.attributes(name)).map_err(failed)?;
+        if !found.locked.is_empty() {
+            wallet
+                .unlock_all(&found.locked.iter().collect::<Vec<_>>())
+                .map_err(failed)?;
+        }
+        let mut items = found.unlocked.into_iter().chain(found.locked);
+        let item = items.next();
+        if items.next().is_some() {
+            return Err(io::Error::other(format!(
+                "{what}: multiple credentials match"
+            )));
+        }
+        action(&wallet, item).map_err(failed)
     }
 
     pub(super) fn load(&self, name: &str) -> io::Result<Option<Zeroizing<String>>> {
-        let (session, entry) = self.entry(name)?;
-        match entry.get_password() {
-            Ok(value) => Ok(Some(Zeroizing::new(value))),
-            Err(Error::NoEntry) => Ok(None),
-            Err(error) => Err(failed(&session, "Secret Service is unavailable", &error)),
-        }
+        self.with_item(name, "Secret Service is unavailable", |_, item| {
+            item.map(|item| item.get_secret()).transpose()
+        })?
+        .map(|bytes| {
+            String::from_utf8(bytes)
+                .map(Zeroizing::new)
+                .map_err(|error| {
+                    error.into_bytes().zeroize();
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "The saved credential is not UTF-8",
+                    )
+                })
+        })
+        .transpose()
     }
 
     pub(super) fn store(&self, name: &str, value: &str) -> io::Result<()> {
-        let (session, entry) = self.entry(name)?;
-        entry.set_password(value).map_err(|error| {
-            failed(
-                &session,
-                "Could not store the credential in Secret Service",
-                &error,
-            )
-        })
+        self.with_item(
+            name,
+            "Could not store the credential in Secret Service",
+            |wallet, item| {
+                if let Some(item) = item {
+                    return item.set_secret(value.as_bytes(), CONTENT_TYPE);
+                }
+                let collection = wallet.get_default_collection()?;
+                if collection.is_locked()? {
+                    collection.unlock()?;
+                }
+                collection.create_item(
+                    &format!("keyring:{name}@{}", self.service),
+                    self.attributes(name),
+                    value.as_bytes(),
+                    true,
+                    CONTENT_TYPE,
+                )?;
+                Ok(())
+            },
+        )
     }
 
     pub(super) fn delete(&self, name: &str) -> io::Result<()> {
-        let (session, entry) = self.entry(name)?;
-        match entry.delete_credential() {
-            Ok(()) | Err(Error::NoEntry) => Ok(()),
-            Err(error) => Err(failed(
-                &session,
-                "Could not remove the credential from Secret Service",
-                &error,
-            )),
-        }
+        self.with_item(
+            name,
+            "Could not remove the credential from Secret Service",
+            |_, item| item.map_or(Ok(()), |item| item.delete()),
+        )
     }
-}
-
-fn unavailable(error: &dyn std::fmt::Display) -> io::Error {
-    io::Error::other(format!("Secret Service is unavailable: {error}"))
-}
-
-fn failed(session: &Arc<SecretService>, what: &str, error: &Error) -> io::Error {
-    if matches!(error, Error::PlatformFailure(_)) {
-        SECRET_SERVICE.close(session);
-    }
-    io::Error::other(format!("{what}: {error}"))
 }
 
 struct Session<T> {
