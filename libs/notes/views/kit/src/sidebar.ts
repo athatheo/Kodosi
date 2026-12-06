@@ -276,7 +276,9 @@ export class Sidebar {
       this.dragDepth = 0;
       this.root.classList.remove("drop-target");
       const files = event.dataTransfer?.files ? [...event.dataTransfer.files] : [];
-      const mdFiles = files.filter((f) => /\.(md|markdown|txt)$/i.test(f.name) || f.type.startsWith("text/"));
+      const mdFiles = files.filter(
+        (f) => /\.(md|markdown|txt)$/i.test(f.name) || f.type.startsWith("text/"),
+      );
       if (!mdFiles.length) return;
       event.preventDefault();
       event.stopPropagation();
@@ -383,9 +385,7 @@ export class Sidebar {
 
   private hasActiveFilter(): boolean {
     return (
-      this.filter.date !== "all" ||
-      this.filter.content !== "all" ||
-      this.filter.sort !== "updated"
+      this.filter.date !== "all" || this.filter.content !== "all" || this.filter.sort !== "updated"
     );
   }
 

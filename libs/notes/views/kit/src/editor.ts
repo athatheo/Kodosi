@@ -526,8 +526,7 @@ export class Editor {
     if (svg) return svg.getBoundingClientRect().width;
     const run = this.root.querySelector(":scope > .text");
     return (
-      this.root.clientWidth -
-      (run ? Number.parseFloat(getComputedStyle(run).marginInlineStart) : 0)
+      this.root.clientWidth - (run ? Number.parseFloat(getComputedStyle(run).marginInlineStart) : 0)
     );
   }
 

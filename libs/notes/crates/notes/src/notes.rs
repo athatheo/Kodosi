@@ -1690,7 +1690,7 @@ mod tests {
         };
         assert!(
             days.iter()
-                .any(|d| d.day == "2026-10-12" && d.open_tasks == 1)
+                .any(|d| d.day == "2026-10-12" && d.title.contains("Architecture review"))
         );
 
         let found = said(

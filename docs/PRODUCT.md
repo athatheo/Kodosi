@@ -59,7 +59,18 @@ with friends. A computer that does not let Kodosi control it never passes for a 
 device says so beside the picture, with where the person at the computer allows control.
 
 ### Notes
-Everyone has a notebook of their own: dated notes grouped by time with instant search, date/tag/content filters, pinning, a daily page for each day with its tasks, and optional prompt pages whose blocks copy in one click. Notes support live Markdown headings, bullets, numbered lists, checklists, quotes, code blocks, editable tables, inline images and files, and freehand sketches. You can send any note or selection straight to Dosi or any running session, copy or export Markdown, or use the system share sheet. On a computer it has a window of its own, which stays open beside the work until the person closes it, and on a phone or a tablet it is a page of the app. The notebook lives on the device, and an account only syncs it: a computer has one before anyone signs in, a device keeps its notebook open with no connection and after a sign-out, and the notes that it wrote with no account join the account that signs in. It is never shared with anyone.
+Everyone has a notebook of their own split cleanly into **Notes** and **Calendar**: timestamped notes
+with custom categories, pinning, instant search, date and content filters, and optional prompt pages
+whose blocks copy in one click, plus a dedicated **Calendar** with a month picker and one page for
+each day with its tasks. Notes support live Markdown headings, nested bullets, numbered lists,
+checklists, quotes, copyable code blocks, interactive editable tables, inline images and files,
+freehand sketches, and importing/exporting `.md` files. You can send any note or selection straight
+to Dosi or any running session from the Share menu or by right-clicking, copy Markdown, or use the
+system share sheet. On a computer it has a window of its own, which stays open beside the work until
+the person closes it, and on a phone or a tablet it is a page of the app. The notebook lives on the
+device, and an account only syncs it: a computer has one before anyone signs in, a device keeps its
+notebook open with no connection and after a sign-out, and the notes that it wrote with no account
+join the account that signs in. It is never shared with anyone.
 
 A pen writes and draws on any page, while fingers keep scrolling it, and a desktop user can toggle the pen toolbar to sketch with mouse or trackpad as well. Once a pen comes near or Draw mode is turned on, the page offers its toolbox: a pen and a marker in a few colors and widths, an eraser, a lasso, and undo and redo. A scribble over strokes erases them, a line held still at its end straightens, the lasso moves, recolors, or removes the strokes it surrounds, and a tap of two fingers undoes, of three redoes.
 

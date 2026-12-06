@@ -470,7 +470,10 @@ svg {
   border-radius: 0.4375rem;
   color: var(--ink-faint);
   opacity: 0;
-  transition: opacity 110ms ease, color 110ms ease, background-color 110ms ease;
+  transition:
+    opacity 110ms ease,
+    color 110ms ease,
+    background-color 110ms ease;
 }
 
 .cat-menu-del svg {
@@ -517,7 +520,9 @@ svg {
   border-radius: 0.4375rem;
   color: var(--ink-soft);
   font: 500 0.71875rem / 1 var(--sans);
-  transition: color 110ms ease, background-color 110ms ease;
+  transition:
+    color 110ms ease,
+    background-color 110ms ease;
 }
 
 .rail-import-btn svg {
@@ -855,7 +860,7 @@ svg {
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
-  max-block-size: 12rem;
+  max-block-size: min(19rem, 50dvh);
   overflow-y: auto;
 }
 

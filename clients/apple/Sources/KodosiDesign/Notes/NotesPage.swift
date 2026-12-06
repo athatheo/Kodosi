@@ -301,7 +301,7 @@ final class NotesPage {
             panel.begin { [weak self] response in
                 guard let self else { return }
                 guard response == .OK else {
-                    self.ask(.importedDocs([]))
+                    ask(.importedDocs([]))
                     return
                 }
                 let docs: [NotesImportedDoc] = panel.urls.compactMap { url in
@@ -311,7 +311,7 @@ final class NotesPage {
                     else { return nil }
                     return NotesImportedDoc(name: url.lastPathComponent, text: text)
                 }
-                self.ask(.importedDocs(docs))
+                ask(.importedDocs(docs))
             }
         #else
             ask(.importedDocs([]))

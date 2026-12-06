@@ -101,7 +101,7 @@ private struct NotesHostView: View {
         for session in model.sessions.entries where !session.hidden && !session.isDosi && session.status == .running {
             let parts = [session.program, session.hostName].compactMap { $0?.isEmpty == false ? $0 : nil }
             let subtitle = parts.isEmpty ? session.workingDir : parts.joined(separator: " · ")
-            let state: String = if session.working {
+            let state = if session.working {
                 "working"
             } else if session.needsUser {
                 "waiting"
