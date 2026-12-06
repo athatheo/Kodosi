@@ -460,9 +460,10 @@ public final class TerminalSessionManager {
         }
     }
 
-    public func pastePicture(_ picture: Data, sessionId: String) {
-        guard let incarnation = runtimeIncarnationsBySession[sessionId] else { return }
-        Task {
+    @discardableResult
+    public func pastePicture(_ picture: Data, sessionId: String) -> Task<Void, Never>? {
+        guard let incarnation = runtimeIncarnationsBySession[sessionId] else { return nil }
+        return Task {
             guard let ready = await AgentPicture.ready(picture) else {
                 inputErrorsBySession[sessionId] = String(localized: "Kodosi cannot read this picture.", bundle: .module)
                 return
