@@ -4,6 +4,21 @@ use super::*;
 #[cfg(feature = "host")]
 use crate::identity::keys::DeviceKeys;
 
+#[tokio::test]
+async fn cancelling_address_discovery_releases_its_pending_reply() {
+    let local = (Ipv4Addr::LOCALHOST, 0);
+    let sink = std::net::UdpSocket::bind(local).unwrap();
+    let socket = std::net::UdpSocket::bind(local).unwrap();
+    socket.set_nonblocking(true).unwrap();
+    let socket = Demux::new(socket).unwrap();
+    socket.0.io.writable().await.unwrap();
+    let mut lookup = Box::pin(socket.stun(sink.local_addr().unwrap()));
+    assert!(futures_util::poll!(&mut lookup).is_pending());
+    assert_eq!(socket.0.asked.lock().unwrap().len(), 1);
+    drop(lookup);
+    assert!(socket.0.asked.lock().unwrap().is_empty());
+}
+
 #[cfg(feature = "host")]
 fn peers_of(keys: &DeviceKeys) -> Arc<Peers> {
     Peers::new(Arc::new(channel_keys(keys)))

@@ -230,19 +230,18 @@ impl BackendClient {
         self.save_tokens(&credentials).await
     }
 
-    pub(super) async fn keep_renewed(&self, credentials: &Credentials, tokens: Tokens) -> Result<()> {
+    pub(super) async fn keep_renewed(
+        &self,
+        credentials: &Credentials,
+        tokens: Tokens,
+    ) -> Result<()> {
         let mut state = self.inner.state.lock().await;
-        self.check_credentials(credentials)?;
-        let mut current = self.inner.credentials.write().map_err(|_| Error::Closed)?;
-        let signed_in = current
-            .as_mut()
-            .filter(|entry| entry.generation == credentials.generation && entry.user_id == credentials.user_id)
-            .ok_or(Error::Stale)?;
-        signed_in.token = Zeroizing::new(tokens.access_token.clone());
-        state.tokens = Some(tokens);
-        state.unsaved_tokens = true;
-        self.inner.renew_connections.store(true, Ordering::Release);
-        Ok(())
+        self.update_credentials(credentials, |current| {
+            current.token = Zeroizing::new(tokens.access_token.clone());
+            state.tokens = Some(tokens);
+            state.unsaved_tokens = true;
+            self.inner.renew_connections.store(true, Ordering::Release);
+        })
     }
 
     async fn save_tokens(&self, credentials: &Credentials) -> Result<()> {
@@ -373,7 +372,12 @@ impl BackendClient {
         self.inner.restore_pending.store(false, Ordering::Release);
         let mut state = self.inner.state.lock().await;
         self.inner.generation.fetch_add(1, Ordering::AcqRel);
-        let cleanup = self.inner.credentials.write().map_err(|_| Error::Closed)?.take();
+        let cleanup = self
+            .inner
+            .credentials
+            .write()
+            .map_err(|_| Error::Closed)?
+            .take();
         #[cfg(not(feature = "host"))]
         drop(cleanup);
         self.inner.renew_connections.store(false, Ordering::Release);

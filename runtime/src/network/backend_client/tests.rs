@@ -142,7 +142,10 @@ async fn logout_cancels_credentials_without_deleting_device_identity() {
         refresh_token: None,
         expires_at: u64::MAX,
     };
-    assert!(matches!(network.keep_renewed(&credentials, late).await, Err(Error::Stale)));
+    assert!(matches!(
+        network.keep_renewed(&credentials, late).await,
+        Err(Error::Stale)
+    ));
     assert!(network.inner.state.lock().await.tokens.is_none());
     let restored =
         DeviceKeys::load_or_create(&network.inner.state.lock().await.secrets, &user).unwrap();

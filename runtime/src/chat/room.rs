@@ -523,7 +523,10 @@ impl Room {
                 }
                 self.taken.push_back(id.clone());
             }
-            drop(reply.send(encoded(&ChatFrame::Sent { id, refusal: taken.err() })));
+            drop(reply.send(encoded(&ChatFrame::Sent {
+                id,
+                refusal: taken.err(),
+            })));
             return;
         }
         self.act(viewer, request);
@@ -737,7 +740,14 @@ impl Room {
                 drop(jobs.send(Job::Detach { viewer }).await);
             }
         });
-        self.viewers.insert(viewer, Viewer { person, frames, reader });
+        self.viewers.insert(
+            viewer,
+            Viewer {
+                person,
+                frames,
+                reader,
+            },
+        );
     }
 
     fn publish(&mut self) {

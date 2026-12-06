@@ -779,6 +779,19 @@ async fn a_project_reads_only_the_items_after_the_sequence_that_it_has() {
 
     fake.items.lock().unwrap().truncate(1);
     assert!(
+        !network
+            .load_project(&credentials, project, None)
+            .await
+            .unwrap()
+    );
+    let retained = network.project_view(&credentials, project).await.unwrap();
+    assert_eq!(retained.sequence, latest);
+    assert!(
+        retained.tasks[0].closed,
+        "a late cold load must not replace the live project"
+    );
+    fake.take_requests();
+    assert!(
         network
             .sync_project(&credentials, project, None)
             .await
@@ -788,6 +801,40 @@ async fn a_project_reads_only_the_items_after_the_sequence_that_it_has() {
     let shown = network.show_project(&credentials, project).await.unwrap();
     assert_eq!(shown.sequence, 1);
     assert_eq!(shown.tasks, Vec::new());
+}
+
+#[tokio::test]
+async fn a_cold_project_does_not_show_messages_cleared_between_its_pages() {
+    let (_root, network, credentials, fake) = fake_project().await;
+    let erased = fake.add(Uuid::now_v7(), 1, &message("before the clear"));
+    fake.add(Uuid::now_v7(), 1, &message("kept"));
+    let page = |query| serde_json::from_value(fake.page(query)).unwrap();
+    let messages = page("kind=message&before=100");
+    fake.cleared.store(erased, Ordering::Relaxed);
+    let mut cache = network.inner.projects.lock().await;
+    assert!(
+        cache
+            .install_pages(
+                &credentials,
+                fake.project,
+                None,
+                [
+                    (true, vec![messages]),
+                    (false, vec![page("kind=task")]),
+                    (false, vec![page("kind=repository")])
+                ],
+            )
+            .unwrap()
+    );
+    let view = cache.show(&credentials, fake.project).unwrap();
+    assert_eq!(view.cleared_position, erased);
+    assert_eq!(
+        view.messages
+            .iter()
+            .map(|message| message.text.as_str())
+            .collect::<Vec<_>>(),
+        ["kept"]
+    );
 }
 
 #[tokio::test]

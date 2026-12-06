@@ -69,8 +69,13 @@ struct EditWindow {
 
 impl Asked {
     fn edited(&mut self, now: Instant, quiet: Duration) {
-        let by = self.edits.map_or_else(|| now + SYNC_WITHIN, |edits| edits.by);
-        self.edits = Some(EditWindow { by, due: (now + quiet).min(by) });
+        let by = self
+            .edits
+            .map_or_else(|| now + SYNC_WITHIN, |edits| edits.by);
+        self.edits = Some(EditWindow {
+            by,
+            due: (now + quiet).min(by),
+        });
     }
 }
 
@@ -185,7 +190,9 @@ impl Desk {
     fn asked(&self) -> Asked {
         let mut pending = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
         let mut asked = std::mem::take(&mut *pending);
-        if asked.hurry && let Some(edits) = &mut asked.edits {
+        if asked.hurry
+            && let Some(edits) = &mut asked.edits
+        {
             edits.by = Instant::now();
             edits.due = edits.by;
         }
@@ -194,9 +201,9 @@ impl Desk {
         asked
     }
 
-    fn writing(&self) -> bool {
+    fn writing_at(&self, offered: Instant) -> bool {
         let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
-        if !asked.hurry && asked.edits.is_some_and(|edits| Instant::now() < edits.due) {
+        if !asked.hurry && asked.edits.is_some_and(|edits| offered < edits.due) {
             return true;
         }
         asked.edits = None;
@@ -586,11 +593,12 @@ impl Trade {
                 return Ok(());
             };
             let desk = Arc::clone(&self.desk);
+            let offered = Instant::now();
             // Asked on the notebook's thread, so that an edit handed to it before counts as writing.
             let next = self
                 .desk
                 .work(move |notes| {
-                    if desk.writing() {
+                    if desk.writing_at(offered) {
                         Ok(None)
                     } else {
                         notes.push().map(Some)

@@ -161,6 +161,34 @@ impl ProjectCache {
             .try_for_each(|item| content.take(cached, project, item, &credentials.user_id))
     }
 
+    fn install_pages(
+        &mut self,
+        credentials: &Credentials,
+        project: Uuid,
+        replacing: Option<u64>,
+        pages: [(bool, Vec<ContentPage>); 3],
+    ) -> Result<bool> {
+        if self.sequence(credentials, project)? != replacing {
+            return Ok(false);
+        }
+        let mut content = Content::default();
+        let mut first = None;
+        for (is_message, pages) in pages {
+            for page in pages {
+                first = Some(first.map_or(page.sequence, |seen: u64| seen.min(page.sequence)));
+                content.history_trimmed |= page.history_trimmed;
+                content.clear(page.cleared_position);
+                self.decrypt(credentials, project, &mut content, &page.items)?;
+                if is_message {
+                    content.has_older = page.has_more;
+                }
+            }
+        }
+        content.sequence = first.unwrap_or_default();
+        self.contents.insert(project, content);
+        Ok(true)
+    }
+
     fn merge(
         &mut self,
         credentials: &Credentials,
@@ -1453,27 +1481,12 @@ impl BackendClient {
             self.load_kind(credentials, project, "task"),
             self.load_kind(credentials, project, "repository"),
         )?;
-        let mut content = Content::default();
-        let mut first = None;
-        let mut cache = self.inner.projects.lock().await;
-        if cache.sequence(credentials, project)? != replacing {
-            return Ok(false);
-        }
-        for (is_message, pages) in [(true, messages), (false, tasks), (false, repositories)] {
-            for page in pages {
-                first = Some(first.map_or(page.sequence, |seen: u64| seen.min(page.sequence)));
-                content.history_trimmed |= page.history_trimmed;
-                content.clear(page.cleared_position);
-                cache.decrypt(credentials, project, &mut content, &page.items)?;
-                if is_message {
-                    content.has_older = page.has_more;
-                }
-            }
-        }
-        content.sequence = first.unwrap_or_default();
-        cache.contents.insert(project, content);
-        drop(cache);
-        Ok(true)
+        self.inner.projects.lock().await.install_pages(
+            credentials,
+            project,
+            replacing,
+            [(true, messages), (false, tasks), (false, repositories)],
+        )
     }
 
     async fn sync_project(
@@ -1485,7 +1498,12 @@ impl BackendClient {
         self.ensure_project_keys(credentials, project, None).await?;
         let mut changed = false;
         loop {
-            let known = self.inner.projects.lock().await.sequence(credentials, project)?;
+            let known = self
+                .inner
+                .projects
+                .lock()
+                .await
+                .sequence(credentials, project)?;
             let Some(after) = known else {
                 if self.load_project(credentials, project, None).await? {
                     return Ok(true);

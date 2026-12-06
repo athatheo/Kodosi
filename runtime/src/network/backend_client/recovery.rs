@@ -166,17 +166,11 @@ impl BackendClient {
                 })
                 .await?,
         );
-        self.check_credentials(credentials)?;
-        if let Some(current) = self
-            .inner
-            .credentials
-            .write()
-            .map_err(|_| Error::Closed)?
-            .as_mut()
-            && current.keys.device_id == keys.device_id
-        {
-            current.keys = Arc::clone(&keys);
-        }
+        self.update_credentials(credentials, |current| {
+            if current.keys.device_id == keys.device_id {
+                current.keys = Arc::clone(&keys);
+            }
+        })?;
         Ok(keys)
     }
 

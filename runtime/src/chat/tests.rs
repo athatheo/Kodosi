@@ -1043,6 +1043,51 @@ async fn chat_with_a_queue() -> (ChatHandle, crate::canvas::PipeEnds) {
 }
 
 #[tokio::test]
+async fn a_viewer_that_falls_behind_reopens_at_the_current_revision() {
+    let (chat, slow) = chat_with_a_queue().await;
+    let last = 2 + slow.receiver.max_capacity() as u64;
+    for batch in 2..=last {
+        assert!(
+            report(
+                &chat,
+                "one",
+                batch,
+                vec![json!({"k":"cwd", "cwd":format!("/work/{batch}")})]
+            )
+            .await
+        );
+    }
+    tokio::time::timeout(std::time::Duration::from_secs(2), slow.sender.closed())
+        .await
+        .expect("missing an update retires the whole pipe");
+    let mut again = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    let ChatFrame::Snapshot(snapshot) = frame(&mut again).await else {
+        panic!("a new pipe starts with a snapshot");
+    };
+    assert_eq!(snapshot.facts.folder, Some(format!("/work/{last}")));
+}
+
+#[tokio::test]
+async fn a_viewer_that_cannot_receive_an_acknowledgement_does_not_send_a_message() {
+    let (chat, mut old) = chat_with_a_queue().await;
+    old.receiver.close();
+    send(&old, &message("unread", "Please wait")).await;
+    tokio::time::timeout(std::time::Duration::from_secs(2), old.sender.closed())
+        .await
+        .expect("the old request pipe is retired too");
+    let mut again = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    let ChatFrame::Snapshot(snapshot) = frame(&mut again).await else {
+        panic!("a new pipe starts with the current conversation");
+    };
+    assert!(
+        snapshot
+            .queued
+            .iter()
+            .all(|queued| queued.text != "Please wait")
+    );
+}
+
+#[tokio::test]
 async fn a_message_sent_again_through_a_new_pipe_reaches_the_agent_once() {
     let (chat, mut viewer) = chat_with_a_queue().await;
     send(&viewer, &message("m", "Fix the login test")).await;

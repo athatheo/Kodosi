@@ -948,6 +948,22 @@ impl BackendClient {
         Ok(())
     }
 
+    fn update_credentials<T>(
+        &self,
+        expected: &Credentials,
+        apply: impl FnOnce(&mut Credentials) -> T,
+    ) -> Result<T> {
+        let mut slot = self.inner.credentials.write().map_err(|_| Error::Closed)?;
+        self.check_credentials(expected)?;
+        let current = slot
+            .as_mut()
+            .filter(|entry| {
+                entry.generation == expected.generation && entry.user_id == expected.user_id
+            })
+            .ok_or(Error::Stale)?;
+        Ok(apply(current))
+    }
+
     pub(crate) fn credentials(&self) -> Result<Credentials> {
         let credentials = self
             .inner
