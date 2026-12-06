@@ -88,7 +88,7 @@ export class Handover {
     if (
       document.documentElement.dataset.shown === undefined ||
       !editor.writable ||
-      editor.mode !== "pen" ||
+      (editor.mode !== "pen" && editor.mode !== "fineliner") ||
       popovers.some((popover) => popover.matches(":popover-open"))
     ) {
       return { areas: [] };

@@ -1,9 +1,9 @@
-import type { Color, FileMeta, Ink, Stroke } from "@notes/contract";
+import type { Color, FileMeta, Ink, Paper, Stroke } from "@notes/contract";
 import { say } from "@notes/words";
 import { fileBadge, formatBytes, isImageMime, showLightbox } from "./attachments";
 import type { LoadedFile } from "./book";
-import { arrange, iconButton, make } from "./dom";
-import { capture, erases, finished, NEW_DRAWING, redrawn, tall } from "./drawing";
+import { arrange, button, iconButton, make } from "./dom";
+import { capture, captureShape, erases, finished, NEW_DRAWING, redrawn, tall } from "./drawing";
 import {
   inDrawing,
   lowest,
@@ -39,7 +39,7 @@ import {
   typed,
   words,
 } from "./lines";
-import { FIRST, type Mode, nibOf } from "./pens";
+import { FIRST, type Mode, nibOf, type PaperKind, type ShapeKind } from "./pens";
 import { boundsOf, recolored, shifted } from "./shapes";
 import { defaultTableLines, renderTableBlock } from "./table";
 import type { InlineFormat, InsertAction } from "./toolbar";
@@ -169,6 +169,8 @@ export class Editor {
   tasks = true;
   drawWithPointer = false;
   searchQuery = "";
+  shapeKind: ShapeKind = "line";
+  paperKind: PaperKind = undefined;
   nib: Nib = nibOf("pen", FIRST.pen);
   private readonly hooks: Hooks;
   private page: Page = { lines: [BLANK], inks: {}, files: {} };
@@ -458,6 +460,34 @@ export class Editor {
     this.insertDrawingAt(index, [...this.page.lines]);
   }
 
+  setPaper(paper: Paper | undefined): void {
+    this.paperKind = paper;
+    const inkLines = this.page.lines.filter((l) => l.kind === "ink");
+    if (!inkLines.length || !this.editable) return;
+    const focused = this.current();
+    const targetId =
+      (focused !== undefined && this.page.lines[focused]?.kind === "ink"
+        ? this.page.lines[focused]?.text
+        : undefined) ?? inkLines.at(-1)?.text;
+    if (!targetId) return;
+    const existing = this.page.inks[targetId];
+    if (!existing || existing.paper === paper) return;
+    this.remember();
+    const updated: Ink = {
+      height: existing.height,
+      strokes: existing.strokes,
+      ...(paper ? { paper } : {}),
+    };
+    this.page = { ...this.page, inks: { ...this.page.inks, [targetId]: updated } };
+    this.render();
+    this.hooks.changed(true);
+  }
+
+  activePaper(): Paper | undefined {
+    const inkLine = this.page.lines.findLast((l) => l.kind === "ink");
+    return inkLine ? this.page.inks[inkLine.text]?.paper : this.paperKind;
+  }
+
   private insertDrawingAt(index: number, baseLines: Line[]): void {
     const id = crypto.randomUUID().slice(0, 8);
     const cur = baseLines[index];
@@ -467,7 +497,14 @@ export class Editor {
     this.remember();
     this.page = {
       lines: baseLines,
-      inks: { ...this.page.inks, [id]: { height: NEW_DRAWING, strokes: [] } },
+      inks: {
+        ...this.page.inks,
+        [id]: {
+          height: NEW_DRAWING,
+          strokes: [],
+          ...(this.paperKind ? { paper: this.paperKind } : {}),
+        },
+      },
       files: this.page.files,
     };
     this.render();
@@ -1096,8 +1133,17 @@ export class Editor {
       element.tabIndex = 0;
       element.setAttribute("role", "img");
       element.setAttribute("aria-label", say("Drawing"));
+      const growBtn = button("ink-grow", "+ " + say("More room"));
+      growBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+      growBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.growDrawing(id);
+      });
+      element.append(growBtn);
     }
     const ink = this.page.inks[id];
+    if (ink?.paper) element.dataset.template = ink.paper;
+    else delete element.dataset.template;
     const svg = element.querySelector<SVGSVGElement>(":scope > svg");
     if (!ink) {
       svg?.remove();
@@ -1111,6 +1157,20 @@ export class Editor {
     }
     this.drawings.set(id, element);
     return element;
+  }
+
+  private growDrawing(id: string): void {
+    const ink = this.page.inks[id];
+    if (!ink || !this.editable) return;
+    this.remember();
+    const updated: Ink = {
+      height: ink.height + NEW_DRAWING,
+      strokes: ink.strokes,
+      ...(ink.paper ? { paper: ink.paper } : {}),
+    };
+    this.page = { ...this.page, inks: { ...this.page.inks, [id]: updated } };
+    this.render();
+    this.hooks.changed(true);
   }
 
   private later(element: HTMLElement): void {
@@ -1690,6 +1750,8 @@ export class Editor {
     if (this.marks?.holds(down.target)) return;
     const erasing = erases(down) || this.doing === "eraser";
     const lasso = this.doing === "lasso" && !erasing;
+    const shaping = this.doing === "shape" && !erasing;
+    const monoline = this.doing === "fineliner";
     if (surface === this.rest && (erasing || lasso)) return;
     down.preventDefault();
     if (this.gesture) return;
@@ -1711,11 +1773,24 @@ export class Editor {
           if (held) this.show(held, true);
           this.choose(id, strokes);
         })
-      : capture(down, element, ink, erasing ? undefined : this.nib, (drawn) => {
-          over = true;
-          this.gesture = undefined;
-          this.lifted(id, ink, drawn, before);
-        });
+      : shaping
+        ? captureShape(down, element, ink, this.nib, this.shapeKind, (drawn) => {
+            over = true;
+            this.gesture = undefined;
+            this.lifted(id, ink, drawn, before);
+          })
+        : capture(
+            down,
+            element,
+            ink,
+            erasing ? undefined : this.nib,
+            (drawn) => {
+              over = true;
+              this.gesture = undefined;
+              this.lifted(id, ink, drawn, before);
+            },
+            monoline,
+          );
     if (!over) this.gesture = { id, cancel };
   }
 
@@ -1769,7 +1844,14 @@ export class Editor {
     const caret = this.typing();
     this.page = {
       lines,
-      inks: { ...this.page.inks, [id]: { height: NEW_DRAWING, strokes: [] } },
+      inks: {
+        ...this.page.inks,
+        [id]: {
+          height: NEW_DRAWING,
+          strokes: [],
+          ...(this.paperKind ? { paper: this.paperKind } : {}),
+        },
+      },
       files: this.page.files,
     };
     this.render();
@@ -1872,6 +1954,10 @@ export class Editor {
       ink.height,
       tall(lowest({ height: ink.height, strokes: [...strokes] })),
     );
-    this.drew(id, { height, strokes: [...strokes] }, before);
+    this.drew(
+      id,
+      { height, ...(ink.paper ? { paper: ink.paper } : {}), strokes: [...strokes] },
+      before,
+    );
   }
 }

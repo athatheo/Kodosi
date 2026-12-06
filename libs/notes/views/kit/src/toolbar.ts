@@ -45,17 +45,34 @@ export interface NoteMetaInfo {
 export class EditorChrome {
   readonly topBar = make("header", "topbar");
   readonly formatBar = make("div", "format-bar");
+  readonly mobileDock = make("div", "mobile-dock");
   readonly morePopover = make("div", "popover more-popover");
   readonly infoPopover = make("div", "popover info-popover");
 
-  private readonly sidebarBtn = iconButton("bar-btn", "sidebar", say("Toggle sidebar"));
-  private readonly quickNewBtn = iconButton("bar-btn quick-new", "plus", say("New note"));
+  private readonly sidebarBtn = iconButton(
+    "bar-btn desktop-only",
+    "sidebar",
+    say("Toggle sidebar"),
+  );
+  private readonly backBtn = button("bar-btn back-btn mobile-only");
+  private readonly backLabel = make("span", "", say("Notes"));
+  private readonly quickNewBtn = iconButton(
+    "bar-btn quick-new desktop-only",
+    "plus",
+    say("New note"),
+  );
   private readonly stampBtn = button("stamp-btn");
-  private readonly formatBtn = iconButton("bar-btn format-toggle", "format", say("Format"));
-  private readonly penBtn = iconButton("bar-btn pen-toggle", "pen", say("Draw"));
-  private readonly attachBtn = iconButton("bar-btn", "paperclip", say("Attach file"));
+  private readonly formatBtn = iconButton(
+    "bar-btn format-toggle desktop-only",
+    "format",
+    say("Format"),
+  );
+  private readonly penBtn = iconButton("bar-btn pen-toggle desktop-only", "pen", say("Draw"));
+  private readonly attachBtn = iconButton("bar-btn desktop-only", "paperclip", say("Attach file"));
   private readonly shareBtn = button("bar-btn share-btn");
   private readonly moreBtn = iconButton("bar-btn", "more", say("More"));
+  private readonly mobileFmtBtn = iconButton("dock-btn", "format", say("Format"));
+  private readonly mobilePenBtn = iconButton("dock-btn", "pen", say("Draw"));
 
   private readonly formatKeys = new Map<string, HTMLButtonElement>();
   private readonly hooks: TopBarHooks;
@@ -102,13 +119,38 @@ export class EditorChrome {
     this.shareBtn.append(icon("share"), make("span", "share-label", say("Share")));
     label(this.shareBtn, say("Share or send to agent"));
 
+    this.backBtn.append(icon("before"), this.backLabel);
+    this.backBtn.addEventListener("click", () => this.hooks.toggleSidebar());
+
     const left = make("div", "topbar-left");
-    left.append(this.sidebarBtn, this.quickNewBtn, this.stampBtn);
+    left.append(this.backBtn, this.sidebarBtn, this.quickNewBtn, this.stampBtn);
 
     const right = make("div", "topbar-right");
     right.append(this.formatBtn, this.penBtn, this.attachBtn, this.shareBtn, this.moreBtn);
 
     this.topBar.append(left, right);
+
+    // Thumb-zone bottom accessory bar on phones (< 680px)
+    this.mobileDock.setAttribute("role", "toolbar");
+    this.mobileDock.setAttribute("aria-label", say("Formatting"));
+    const dockKey = (glyph: IconName, title: string, run: () => void) => {
+      const btn = iconButton("dock-btn", glyph, title);
+      btn.addEventListener("mousedown", (e) => e.preventDefault());
+      btn.addEventListener("click", run);
+      return btn;
+    };
+    this.mobileFmtBtn.addEventListener("mousedown", (e) => e.preventDefault());
+    this.mobileFmtBtn.addEventListener("click", () => this.hooks.toggleFormatBar());
+    this.mobilePenBtn.addEventListener("mousedown", (e) => e.preventDefault());
+    this.mobilePenBtn.addEventListener("click", () => this.hooks.toggleDrawMode());
+    this.mobileDock.append(
+      this.mobileFmtBtn,
+      dockKey("checklist", say("Checklist"), () => onBlock("open")),
+      dockKey("bullet", say("Bullet list"), () => onBlock("ul")),
+      dockKey("table", say("Table"), () => onBlock("table")),
+      dockKey("paperclip", say("Attach file"), () => this.hooks.attachFile()),
+      this.mobilePenBtn,
+    );
 
     this.sidebarBtn.addEventListener("click", () => this.hooks.toggleSidebar());
     this.quickNewBtn.addEventListener("click", () => this.hooks.newNote());
@@ -180,13 +222,19 @@ export class EditorChrome {
     this.formatOpen = open;
     this.formatBar.hidden = !open;
     this.formatBtn.setAttribute("aria-pressed", String(open));
+    this.mobileFmtBtn.setAttribute("aria-pressed", String(open));
     if (open) this.wake();
   }
 
   setDrawMode(on: boolean): void {
     this.drawingOn = on;
     this.penBtn.setAttribute("aria-pressed", String(on));
+    this.mobilePenBtn.setAttribute("aria-pressed", String(on));
     if (on) this.wake();
+  }
+
+  setBackTitle(title: string): void {
+    this.backLabel.textContent = title;
   }
 
   setActiveKind(kind: LineKind | undefined): void {

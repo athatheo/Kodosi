@@ -117,6 +117,13 @@ const ICONS = {
   clock: ["M8 13.2a5.2 5.2 0 1 0 0-10.4 5.2 5.2 0 0 0 0 10.4Z", "M8 5.2V8l2 1.2"],
   chevronDown: ["M4.4 6.2 8 9.8l3.6-3.6"],
   arrowUpRight: ["M5.2 10.8 10.8 5.2", "M6 5.2h4.8V10"],
+  fineliner: ["M8 2.4 5.4 8.6l1.3 4.8h2.6l1.3-4.8L8 2.4Z", "M6.3 8.8h3.4", "M8 2.4v3.4"],
+  shapeLine: ["M3.2 12.8 12.8 3.2"],
+  shapeArrow: ["M3.2 12.8 12.6 3.4", "M7.6 3.4h5v5"],
+  shapeRect: ["M3.2 4.2a1 1 0 0 1 1-1h7.6a1 1 0 0 1 1 1v7.6a1 1 0 0 1-1 1H4.2a1 1 0 0 1-1-1V4.2Z"],
+  shapeCircle: ["M8 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z"],
+  paperGrid: ["M3 3h10v10H3z", "M3 6.3h10", "M3 9.7h10", "M6.3 3v10", "M9.7 3v10"],
+  collapse: ["M10.4 4.2 6.6 8l3.8 3.8", "M4.6 4v8"],
 } as const;
 
 export type IconName = keyof typeof ICONS;

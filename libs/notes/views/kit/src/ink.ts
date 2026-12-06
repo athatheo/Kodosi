@@ -167,6 +167,7 @@ export function sameInks(
       mine !== undefined &&
       theirs !== undefined &&
       mine.height === theirs.height &&
+      mine.paper === theirs.paper &&
       mine.strokes.length === theirs.strokes.length &&
       mine.strokes.every((stroke, at) => stroke.id === theirs.strokes[at]?.id)
     );

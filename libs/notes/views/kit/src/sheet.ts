@@ -269,10 +269,12 @@ export class Sheet {
     this.toolbox = new Toolbox({
       changed: () => {
         this.editor.mode = this.toolbox.doing;
+        this.editor.shapeKind = this.toolbox.shape;
         this.editor.nib = this.toolbox.pen;
         this.pen?.update();
       },
       painted: (color) => this.editor.paint(color),
+      paperChanged: (paper) => this.editor.setPaper(paper),
       undo: () => this.editor.undo(),
       redo: () => this.editor.redo(),
     });
@@ -292,6 +294,8 @@ export class Sheet {
           said: this.said,
           popovers: [
             this.toolbox.choices,
+            this.toolbox.shapePopover,
+            this.toolbox.paperPopover,
             this.sidebar.filterPopover,
             this.sidebar.categoryPopover,
             this.sharePopover.root,
@@ -393,6 +397,7 @@ export class Sheet {
       this.toolbox.root,
       this.scroll,
       this.week.root,
+      this.chrome.mobileDock,
       this.bubble.root,
       this.slash.root,
       this.dropOverlay,
@@ -414,6 +419,8 @@ export class Sheet {
       this.chrome.infoPopover,
       this.head.categoryPopover,
       this.toolbox.choices,
+      this.toolbox.shapePopover,
+      this.toolbox.paperPopover,
       this.contextMenu.root,
     );
 
@@ -537,6 +544,8 @@ export class Sheet {
       this.chrome.infoPopover,
       this.head.categoryPopover,
       this.toolbox.choices,
+      this.toolbox.shapePopover,
+      this.toolbox.paperPopover,
     ];
     if (popovers.some((open) => open.matches(":popover-open"))) return;
     if (this.editor.unchoose()) {
@@ -574,6 +583,7 @@ export class Sheet {
     this.shell.dataset.narrow = String(narrow);
     this.shell.dataset.sidebar = this.sidebarCollapsed ? "closed" : "open";
     this.chrome.setSidebarCollapsed(this.sidebarCollapsed);
+    this.chrome.setBackTitle(this.mode === "calendar" ? say("Calendar") : say("Notes"));
   }
 
   private setSidebarCollapsed(collapsed: boolean): void {
@@ -765,6 +775,8 @@ export class Sheet {
     }
     this.shown = leaf;
     this.written = body.text.trim() !== "";
+    this.toolbox.setPaper(this.editor.activePaper());
+    this.chrome.setBackTitle(this.mode === "calendar" ? say("Calendar") : say("Notes"));
     this.updateMeta();
     this.dress();
     this.drawWeek();

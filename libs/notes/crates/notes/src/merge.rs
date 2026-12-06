@@ -218,9 +218,14 @@ fn drawing(base: Option<&Ink>, mine: &Ink, theirs: &Ink) -> Ink {
             .filter(|stroke| !had(stroke.id) && !has(theirs, stroke.id))
             .cloned(),
     );
+    let paper = match base.and_then(|b| b.paper) {
+        was if mine.paper == was => theirs.paper,
+        _ => mine.paper,
+    };
     Ink {
         height: mine.height.max(theirs.height),
         strokes,
+        paper,
     }
 }
 
@@ -393,6 +398,7 @@ mod tests {
                 Ink {
                     height: 200,
                     strokes: ids.iter().copied().map(stroke).collect(),
+                    paper: None,
                 },
             )]),
             files: BTreeMap::new(),

@@ -164,20 +164,28 @@ export class Sidebar {
     sort: "updated",
   };
 
-  private readonly modeBar = make("div", "mode-seg");
-  private readonly notesModeBtn = button("mode-btn");
-  private readonly calModeBtn = button("mode-btn");
+  private readonly headRow = make("div", "rail-head");
+  private readonly catPickerBtn = button("scope-title");
+  private readonly calTitleBtn = button("scope-title cal-title");
+  private readonly searchToggleBtn = iconButton(
+    "rail-btn search-toggle",
+    "search",
+    say("Search notes"),
+  );
+  private readonly calToggleBtn = button("cal-mini-toggle");
+  private readonly newBtn = button("new-note-btn desktop-only");
 
   private readonly notesPane = make("div", "rail-pane");
+  private readonly searchRow = make("div", "rail-search-row");
   private readonly searchInput = document.createElement("input");
   private readonly clearSearchBtn = iconButton("search-clear", "close", say("Clear search"));
   private readonly filterBtn = iconButton("rail-btn filter-btn", "filter", say("Filter notes"));
-  private readonly newBtn = button("new-note-btn");
-  private readonly catPickerBtn = button("cat-picker");
   private readonly activeChips = make("div", "active-chips");
   private readonly list = make("div", "note-list");
   private readonly countEl = make("span", "rail-count");
+  private readonly footFilterBtn = iconButton("rail-foot-btn", "filter", say("Filter notes"));
   private readonly importBtn = button("rail-import-btn");
+  private readonly mobileNewBtn = button("mobile-new-btn mobile-only");
 
   private readonly calPane = make("div", "rail-pane");
   private readonly todayBanner = button("cal-today-banner");
@@ -191,6 +199,7 @@ export class Sidebar {
   private categoryCounts = new Map<string, number>();
   private totalNotesCount = 0;
   private uncategorizedCount = 0;
+  private searchOpen = false;
   private calYear = new Date().getFullYear();
   private calMonth = new Date().getMonth();
   private syncedCalDay = "";
@@ -202,21 +211,42 @@ export class Sidebar {
     this.hooks = hooks;
     this.root.setAttribute("aria-label", say("Notes"));
 
-    // Segmented switcher: Notes vs Calendar
-    const segWrap = make("div", "mode-seg-wrap");
-    this.modeBar.setAttribute("role", "tablist");
-    this.notesModeBtn.setAttribute("role", "tab");
-    this.notesModeBtn.append(icon("file"), make("span", "", say("Notes")));
-    this.calModeBtn.setAttribute("role", "tab");
-    this.calModeBtn.append(icon("calendar"), make("span", "", say("Calendar")));
-    this.modeBar.append(this.notesModeBtn, this.calModeBtn);
-    segWrap.append(this.modeBar);
+    // One calm header row: scope title on left; Search, Desk-Calendar Leaf toggle, and + on right
+    this.categoryPopover.id = "notes-categories";
+    this.categoryPopover.popover = "auto";
+    this.categoryPopover.setAttribute("role", "dialog");
+    this.categoryPopover.setAttribute("aria-label", say("Categories"));
+    this.catPickerBtn.setAttribute("popovertarget", this.categoryPopover.id);
 
-    this.notesModeBtn.addEventListener("click", () => this.hooks.modeChanged("notes"));
-    this.calModeBtn.addEventListener("click", () => this.hooks.modeChanged("calendar"));
+    this.calTitleBtn.append(make("span", "", say("Calendar")));
+    this.calTitleBtn.hidden = true;
+    this.calTitleBtn.addEventListener("click", () => this.hooks.modeChanged("notes"));
 
-    // Notes pane
-    const top = make("div", "rail-top");
+    label(this.calToggleBtn, say("Calendar"));
+    this.calToggleBtn.addEventListener("click", () => {
+      const next = this.lastData?.mode === "calendar" ? "notes" : "calendar";
+      this.hooks.modeChanged(next);
+    });
+
+    this.searchToggleBtn.addEventListener("click", () => {
+      if (this.lastData?.mode === "calendar") {
+        this.hooks.modeChanged("notes");
+      }
+      this.searchOpen = !this.searchOpen || this.filter.query !== "";
+      this.syncSearchVisibility();
+      if (this.searchOpen) {
+        requestAnimationFrame(() => this.searchInput.focus());
+      }
+    });
+
+    this.newBtn.append(icon("plus"));
+    label(this.newBtn, say("New note"));
+
+    const headRight = make("div", "rail-head-right");
+    headRight.append(this.searchToggleBtn, this.calToggleBtn, this.newBtn);
+    this.headRow.append(this.catPickerBtn, this.calTitleBtn, headRight);
+
+    // Expandable Search + Filter row (hidden at rest for maximum calm!)
     const searchWrap = make("div", "search-well");
     const searchIcon = icon("search");
     searchIcon.classList.add("search-icon");
@@ -232,30 +262,38 @@ export class Sidebar {
     this.filterPopover.setAttribute("role", "dialog");
     this.filterPopover.setAttribute("aria-label", say("Filter notes"));
     this.filterBtn.setAttribute("popovertarget", this.filterPopover.id);
+    this.footFilterBtn.setAttribute("popovertarget", this.filterPopover.id);
 
-    this.newBtn.append(icon("plus"));
-    label(this.newBtn, say("New note"));
-
-    top.append(searchWrap, this.filterBtn, this.newBtn);
+    this.searchRow.append(searchWrap, this.filterBtn);
+    this.searchRow.hidden = true;
 
     this.list.setAttribute("role", "listbox");
     this.list.setAttribute("aria-label", say("Notes"));
 
-    this.categoryPopover.id = "notes-categories";
-    this.categoryPopover.popover = "auto";
-    this.categoryPopover.setAttribute("role", "dialog");
-    this.categoryPopover.setAttribute("aria-label", say("Categories"));
-    this.catPickerBtn.setAttribute("popovertarget", this.categoryPopover.id);
-    const catWrap = make("div", "cat-picker-wrap");
-    catWrap.append(this.catPickerBtn);
-
     const notesFoot = make("div", "rail-foot");
+    const footLeft = make("div", "rail-foot-left");
+    footLeft.append(this.countEl, this.footFilterBtn);
     this.importBtn.append(icon("download"), make("span", "", say("Import .md")));
     label(this.importBtn, say("Import Markdown (.md)"));
     this.importBtn.addEventListener("click", () => this.hooks.importMarkdown());
-    notesFoot.append(this.countEl, this.importBtn);
 
-    this.notesPane.append(top, catWrap, this.activeChips, this.list, notesFoot);
+    this.mobileNewBtn.append(icon("plus"), make("span", "", say("New note")));
+    this.mobileNewBtn.addEventListener("click", () => this.hooks.created(this.activeCategory));
+
+    const footRight = make("div", "rail-foot-right");
+    footRight.append(this.importBtn, this.mobileNewBtn);
+    notesFoot.append(footLeft, footRight);
+
+    this.notesPane.append(this.searchRow, this.activeChips, this.list, notesFoot);
+
+    // Calendar pane
+    const calTop = make("div", "cal-pane-top");
+    calTop.append(this.todayBanner, this.calCard);
+    const calFoot = make("div", "rail-foot");
+    calFoot.append(this.calCountEl);
+    this.calPane.append(calTop, this.calList, calFoot);
+
+    this.root.append(this.headRow, this.notesPane, this.calPane);
 
     // Drag-and-drop .md files onto sidebar to import as new notes
     this.root.addEventListener("dragenter", (event) => {
@@ -285,15 +323,6 @@ export class Sidebar {
       this.hooks.droppedMarkdown(mdFiles);
     });
 
-    // Calendar pane
-    const calTop = make("div", "cal-pane-top");
-    calTop.append(this.todayBanner, this.calCard);
-    const calFoot = make("div", "rail-foot");
-    calFoot.append(this.calCountEl);
-    this.calPane.append(calTop, this.calList, calFoot);
-
-    this.root.append(segWrap, this.notesPane, this.calPane);
-
     this.searchInput.addEventListener("input", () => {
       this.filter.query = this.searchInput.value;
       this.clearSearchBtn.hidden = this.filter.query === "";
@@ -308,10 +337,13 @@ export class Sidebar {
 
     this.searchInput.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
         if (this.filter.query) {
-          event.preventDefault();
-          event.stopPropagation();
           this.clearQuery();
+        } else {
+          this.searchOpen = false;
+          this.syncSearchVisibility();
         }
       } else if (event.key === "ArrowDown" && this.visibleLeaves[0]) {
         event.preventDefault();
@@ -371,8 +403,18 @@ export class Sidebar {
   }
 
   focusSearch(): void {
-    this.searchInput.focus();
-    this.searchInput.select();
+    this.searchOpen = true;
+    this.syncSearchVisibility();
+    requestAnimationFrame(() => {
+      this.searchInput.focus();
+      this.searchInput.select();
+    });
+  }
+
+  private syncSearchVisibility(): void {
+    const show = this.searchOpen || this.filter.query !== "";
+    this.searchRow.hidden = !show;
+    this.searchToggleBtn.setAttribute("aria-pressed", String(show));
   }
 
   clearQuery(): void {
@@ -392,10 +434,21 @@ export class Sidebar {
   draw(data: SidebarData): void {
     this.lastData = data;
     const isCal = data.mode === "calendar";
-    this.notesModeBtn.setAttribute("aria-selected", String(!isCal));
-    this.calModeBtn.setAttribute("aria-selected", String(isCal));
+    this.catPickerBtn.hidden = isCal;
+    this.calTitleBtn.hidden = !isCal;
+    this.searchToggleBtn.hidden = isCal;
     this.notesPane.hidden = isCal;
     this.calPane.hidden = !isCal;
+
+    // Render crisp live mini Desk-Calendar Leaf toggle (DEC / 6)
+    const todayInfo = formatDayHeading(data.today);
+    this.calToggleBtn.setAttribute("aria-pressed", String(isCal));
+    this.calToggleBtn.classList.toggle("active", isCal);
+    this.calToggleBtn.replaceChildren(
+      make("span", "cal-mini-month", todayInfo.monthShort),
+      make("span", "cal-mini-day", todayInfo.number),
+    );
+    label(this.calToggleBtn, isCal ? say("Back to Notes") : say("Calendar"));
 
     if (isCal) {
       if (data.activeLeaf.startsWith("day:")) {
@@ -409,6 +462,7 @@ export class Sidebar {
       }
       this.drawCalendarPane(data);
     } else {
+      this.syncSearchVisibility();
       this.drawNotesPane(data);
     }
   }
@@ -446,6 +500,7 @@ export class Sidebar {
     this.visibleLeaves = filtered.map((item) => item.leaf);
 
     this.filterBtn.classList.toggle("active", this.hasActiveFilter());
+    this.footFilterBtn.classList.toggle("active", this.hasActiveFilter());
     this.drawActiveChips();
     this.drawNoteList(filtered, data);
 
@@ -464,17 +519,9 @@ export class Sidebar {
         : this.filter.category === UNCATEGORIZED
           ? say("Uncategorized")
           : this.filter.category;
-    const count =
-      this.filter.category === ""
-        ? this.totalNotesCount
-        : this.filter.category === UNCATEGORIZED
-          ? this.uncategorizedCount
-          : (this.categoryCounts.get(this.filter.category) ?? 0);
     this.catPickerBtn.classList.toggle("scoped", this.filter.category !== "");
     this.catPickerBtn.replaceChildren(
-      icon("tag"),
-      make("span", "cat-picker-label", labelText),
-      make("span", "cat-picker-count", String(count)),
+      make("span", "scope-title-text", labelText),
       icon("chevronDown"),
     );
   }
