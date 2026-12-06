@@ -79,7 +79,7 @@ export function PasskeyAtName({
       problem={wrong ? messagesPerField.get("username") : undefined}
       quiet={wrong}
       below={
-        <Way id={PASSKEY_BUTTON} icon={<FingerprintPattern aria-hidden />}>
+        <Way id={PASSKEY_BUTTON} icon={<FingerprintPattern />}>
           {msgStr("kdsPasskeySignIn")}
         </Way>
       }

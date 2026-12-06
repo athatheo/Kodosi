@@ -65,7 +65,7 @@ function OtherWays({
           {passkey && (
             <Way
               id={PASSKEY_BUTTON}
-              icon={<FingerprintPattern aria-hidden />}
+              icon={<FingerprintPattern />}
               onClick={onPasskey}
               aria-describedby={problem ? "passkey-note" : undefined}
             >

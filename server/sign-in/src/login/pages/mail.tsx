@@ -162,7 +162,7 @@ export function MailCode({ kcContext, i18n }: Page<"kodosi-code.ftl">) {
             rel="noreferrer"
             tile={<IconTile tint="teal" icon={<Mail />} waits />}
             title={msgStr("kdsOpenMail", inbox.name)}
-            end={<SquareArrowUpRightExit className="size-4 shrink-0 text-ink-faint" aria-hidden />}
+            end={<SquareArrowUpRightExit className="size-4 shrink-0 text-ink-faint" />}
           />
         )}
         {resend}

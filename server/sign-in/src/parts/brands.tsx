@@ -40,5 +40,5 @@ export function BrandMark({ alias, providerId }: { alias: string; providerId?: s
   const known = Object.keys(MARKS).find(
     (name) => providerId?.toLowerCase() === name || alias.toLowerCase().includes(name),
   );
-  return known ? MARKS[known] : <LogIn className={size} aria-hidden />;
+  return known ? MARKS[known] : <LogIn className={size} />;
 }

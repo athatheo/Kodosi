@@ -223,11 +223,11 @@ export function RecoveryConfig({ kcContext, i18n }: Page<"login-recovery-authn-c
       </ol>
       <div className="flex justify-center gap-1 px-4 pb-3">
         <button type="button" onClick={copy} className={action}>
-          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+          {copied ? <Check /> : <Copy />}
           {msgStr(copied ? "kdsCopied" : "kdsCopy")}
         </button>
         <button type="button" onClick={download} className={action}>
-          <Download aria-hidden />
+          <Download />
           {msgStr("kdsDownload")}
         </button>
       </div>

@@ -269,15 +269,11 @@ export function PersonCheckRow({
           role="alert"
           className="resolve flex min-h-12 items-center gap-2.5 py-1.5 pr-2.5 pl-[18px]"
         >
-          <TriangleExclamationPoint
-            className="size-4 shrink-0 text-caution"
-            strokeWidth={2.2}
-            aria-hidden
-          />
+          <TriangleExclamationPoint className="size-4 shrink-0 text-caution" strokeWidth={2.2} />
           <span className="min-w-0 flex-1 text-footnote text-ink">{problem}</span>
           <RowAction onClick={check.retry}>
             <span className="inline-flex items-center gap-1.5">
-              <RotateCw className="size-3.5" strokeWidth={2.4} aria-hidden />
+              <RotateCw className="size-3.5" strokeWidth={2.4} />
               {i18n.msgStr("kdsTryAgain")}
             </span>
           </RowAction>
