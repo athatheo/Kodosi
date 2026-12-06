@@ -34,7 +34,7 @@ pub(crate) fn number_of(object: &Object) -> Option<f64> {
     }
 }
 
-fn numbers(document: &Document, object: &Object) -> Option<Vec<f64>> {
+pub(crate) fn numbers(document: &Document, object: &Object) -> Option<Vec<f64>> {
     let (_, object) = document.dereference(object).ok()?;
     object.as_array().ok()?.iter().map(number_of).collect()
 }
