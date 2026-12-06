@@ -94,6 +94,11 @@ bool DosiModel::busy() const
     return value == QStringLiteral("working") || value == QStringLiteral("stopping");
 }
 
+bool DosiModel::workingHere() const
+{
+    return m_snapshot.value(QStringLiteral("workingHere")).toBool();
+}
+
 QString DosiModel::mood() const
 {
     const auto value = state();

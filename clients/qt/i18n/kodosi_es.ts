@@ -2919,6 +2919,10 @@
         <source>You can change it later in Settings.</source>
         <translation>Puedes cambiarlo más tarde en Ajustes.</translation>
     </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>El trabajo de Dosi en este ordenador se detiene.</translation>
+    </message>
 </context>
 <context>
     <name>KeyboardSettings</name>
@@ -3953,6 +3957,10 @@
             <numerusform>%n programa en ejecución se detiene.</numerusform>
             <numerusform>%n programas en ejecución se detienen.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>El trabajo de Dosi en este ordenador se detiene.</translation>
     </message>
 </context>
 <context>

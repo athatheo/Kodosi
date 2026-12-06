@@ -2899,6 +2899,10 @@
         <source>You can change it later in Settings.</source>
         <translation>あとで設定から変更できます。</translation>
     </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>このコンピュータでの Dosi の作業が停止します。</translation>
+    </message>
 </context>
 <context>
     <name>KeyboardSettings</name>
@@ -3926,6 +3930,10 @@
         <translation>
             <numerusform>実行中のプログラム %n 個が停止します。</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>このコンピュータでの Dosi の作業が停止します。</translation>
     </message>
 </context>
 <context>

@@ -222,3 +222,75 @@ private func testApp(prefix: String) throws -> AppDependencies {
     app.openNotes()
     #expect(shown == 2)
 }
+
+@Test func `ordinary quit warns for local Dosi work and listening without false warnings for remote work or foreground hosts`() throws {
+    let app = try testApp(prefix: "DosiQuitWarning")
+    defer { app.shutdownProcess() }
+    app.commandSink.transport = { _ in 0 }
+    try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner")]))
+
+    func dosiSnapshot(state: String, workingHere: Bool, remote: String? = nil) throws -> RuntimeEvent {
+        var dosi: [String: JSONValue] = [
+            "state": .string(state),
+            "workingHere": .bool(workingHere),
+            "setup": .object(["picks": .array([]), "viewChosen": .bool(false)]),
+            "agents": .array([]),
+            "instructionsEdited": .bool(false),
+            "folder": .string("/tmp/dosi"),
+            "shared": .bool(true),
+            "items": .array([]),
+            "earlier": .bool(false),
+            "queued": .array([]),
+            "asks": .array([]),
+            "memory": .array([]),
+        ]
+        if let remote {
+            dosi["remote"] = .object(["computer": .string(remote)])
+        }
+        return try runtimeEvent("dosi.snapshot", fields: ["dosi": .object(dosi)])
+    }
+
+    try app.receive(dosiSnapshot(state: "working", workingHere: false, remote: "Tower"))
+    #expect(app.dosi.busy)
+    #expect(!app.dosi.workingHere)
+    #expect(AppDelegate.quitWarning(
+        restarting: false, stopsHost: true, restartStops: 0, localSessions: 0,
+        dosiWorkingHere: app.dosi.workingHere, dosiListening: false,
+    ) == nil)
+
+    try app.receive(dosiSnapshot(state: "working", workingHere: true))
+    #expect(app.dosi.workingHere)
+    let localDosiOnly = try #require(AppDelegate.quitWarning(
+        restarting: false, stopsHost: true, restartStops: 0, localSessions: 0,
+        dosiWorkingHere: app.dosi.workingHere, dosiListening: false,
+    ))
+    #expect(localDosiOnly.message == String(localized: "Dosi's work on this Mac stops."))
+
+    let combined = try #require(AppDelegate.quitWarning(
+        restarting: false, stopsHost: true, restartStops: 0, localSessions: 2,
+        dosiWorkingHere: true, dosiListening: false,
+    ))
+    #expect(combined.message.contains(String(localized: "Dosi's work on this Mac stops.")))
+    #expect(combined.message.contains("2"))
+
+    #expect(AppDelegate.quitWarning(
+        restarting: false, stopsHost: false, restartStops: 0, localSessions: 2,
+        dosiWorkingHere: true, dosiListening: false,
+    ) == nil)
+
+    let listeningOnForegroundHost = try #require(AppDelegate.quitWarning(
+        restarting: false, stopsHost: false, restartStops: 0, localSessions: 2,
+        dosiWorkingHere: true, dosiListening: true,
+    ))
+    #expect(listeningOnForegroundHost.message == String(localized: "Dosi stops listening."))
+
+    #expect(AppDelegate.quitWarning(
+        restarting: true, stopsHost: true, restartStops: 0, localSessions: 0,
+        dosiWorkingHere: true, dosiListening: true,
+    ) == nil)
+    let updateWarning = try #require(AppDelegate.quitWarning(
+        restarting: true, stopsHost: true, restartStops: 1, localSessions: 0,
+        dosiWorkingHere: true, dosiListening: true,
+    ))
+    #expect(updateWarning.title == String(localized: "Restart Kodosi to update?"))
+}
