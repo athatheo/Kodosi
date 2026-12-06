@@ -69,6 +69,7 @@ jobs:
             third_party/ghostty/Ghostty.lock third_party/ghostty/LinuxGhostty.ref \
             third_party/ghostty/Vendor/GhosttyVt/linux-x86_64 third_party/ghostty/Vendor/GhosttyVt/linux-x86_64.version
           changed contracts protocol runtime/build.rs runtime/src/protocol.rs runtime/src/protocol_gen.rs runtime/crates/kodosi-ffi-c \
+            runtime/src/identity/wire_codec.rs runtime/src/network/wire.rs runtime/src/network/wire \
             ':(glob)runtime/src/**/crypto.rs' runtime/src/network/terminal_connections.rs runtime/src/network/terminal_connections \
             ':(glob)runtime/**/tests.rs' ':(glob)runtime/**/*_tests.rs' ':(glob)runtime/**/tests/**' \
             clients/apple/Sources/KodosiKit/kodosi_runtime.h clients/apple/Sources/KodosiBridge/RuntimeHandle.swift \
