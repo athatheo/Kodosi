@@ -48,18 +48,6 @@ jobs:
           version=$(xcodebuild -version)
           echo "$version"
           echo "build=${version##* }-${ImageVersion:-$(sw_vers -buildVersion)}" >> "$GITHUB_OUTPUT"
-      - name: Start the runner's iPhone
-        id: simulator
-        run: |
-          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
-          device=$(xcrun simctl list devices available -j | jq -r \
-            --arg runtime "com.apple.CoreSimulator.SimRuntime.iOS-${sdk//./-}" \
-            'first(.devices[$runtime][]? | select(.name | startswith("iPhone")) | .udid) // empty')
-          if [[ -z "$device" ]]; then
-            device=$(clients/ios/scripts/prepare-simulator.sh "Kodosi CI")
-          fi
-          echo "id=$device" >> "$GITHUB_OUTPUT"
-          xcrun simctl boot "$device" || xcrun simctl bootstatus "$device" -b
       - name: Restore iOS build intermediates
         id: build-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -71,10 +59,6 @@ jobs:
           restore-keys: ios-build-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-
       - name: Lint iOS Swift and icons
         run: clients/ios/scripts/lint.sh
-      - name: Wait for the iPhone to finish booting
-        env:
-          DEVICE: ${{ steps.simulator.outputs.id }}
-        run: xcrun simctl bootstatus "$DEVICE"
       - name: Build iOS test bundle and widget
         working-directory: clients/ios
         run: |
@@ -88,6 +72,18 @@ jobs:
             ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO SWIFT_COMPILATION_MODE=wholemodule \
             COMPILATION_CACHE_ENABLE_CACHING=YES "COMPILATION_CACHE_CAS_PATH=$RUNNER_TEMP/ios-compiler-cache" \
             SWIFT_ENABLE_PREFIX_MAPPING=YES CLANG_ENABLE_PREFIX_MAPPING=YES -showBuildTimingSummary build-for-testing
+      - name: Boot the runner's iPhone
+        id: simulator
+        run: |
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          device=$(xcrun simctl list devices available -j | jq -r \
+            --arg runtime "com.apple.CoreSimulator.SimRuntime.iOS-${sdk//./-}" \
+            'first(.devices[$runtime][]? | select(.name == "iPhone 17") | .udid) // empty')
+          if [[ -z "$device" ]]; then
+            device=$(clients/ios/scripts/prepare-simulator.sh "Kodosi CI")
+          fi
+          echo "id=$device" >> "$GITHUB_OUTPUT"
+          xcrun simctl bootstatus "$device" -b
       - name: Run iOS unit tests (including LockAnchor)
         env:
           DEVICE: ${{ steps.simulator.outputs.id }}
