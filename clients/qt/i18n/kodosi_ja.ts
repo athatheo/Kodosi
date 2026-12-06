@@ -22,70 +22,6 @@
         <translation>デフォルト</translation>
     </message>
     <message>
-        <source>Asking %1 for its models</source>
-        <translation>%1 のモデルを取得中</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1 に使用できるモデルがありません</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>制限なし</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>自動</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>確認</translation>
-    </message>
-    <message>
-        <source>Never asks, and runs every command as you.</source>
-        <translation>確認せずに、すべてのコマンドをあなたの権限で実行します。</translation>
-    </message>
-    <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>ファイルを変更したりコマンドを実行したりする前に確認します。</translation>
-    </message>
-    <message>
-        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
-        <translation>安全なときはそのまま進め、それ以外は確認します。トークンを多めに使います。</translation>
-    </message>
-    <message>
-        <source>Works on its own and asks before anything it cannot undo.</source>
-        <translation>自分で作業を進め、元に戻せない操作の前に確認します。</translation>
-    </message>
-    <message>
-        <source>Goes ahead on its own, except what you blocked.</source>
-        <translation>ブロックしたもの以外は自分で進めます。</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>簡潔</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>詳細</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>標準</translation>
-    </message>
-    <message>
-        <source>Shows less of its work.</source>
-        <translation>作業の表示を減らします。</translation>
-    </message>
-    <message>
-        <source>Shows every step in full.</source>
-        <translation>すべてのステップを詳しく表示します。</translation>
-    </message>
-    <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>エージェント自身の設定を使います。</translation>
-    </message>
-    <message>
         <source>New sessions start with these. What you choose in the launcher changes them too.</source>
         <translation>新しいセッションはこの設定で始まります。ランチャーで選んだ内容もここに反映されます。</translation>
     </message>
@@ -159,18 +95,6 @@
     <message>
         <source>Another subscription with its own sign-in</source>
         <translation>別のサブスクリプション（個別にサインイン）</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>デフォルト</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its models</source>
-        <translation>%1 のモデルを取得中</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1 に使用できるモデルがありません</translation>
     </message>
     <message>
         <source>Choose a folder…</source>
@@ -289,30 +213,6 @@
         <translation>%1 は初回起動時にサインインが必要です。</translation>
     </message>
     <message>
-        <source>Ask</source>
-        <translation>確認</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>制限なし</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>自動</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>簡潔</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>標準</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>詳細</translation>
-    </message>
-    <message>
         <source>Opens in</source>
         <translation>開く場所</translation>
     </message>
@@ -333,12 +233,47 @@
         <translation>その他</translation>
     </message>
     <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>ファイルを変更したりコマンドを実行したりする前に確認します。</translation>
+        <source>Fast mode</source>
+        <translation>高速モード</translation>
+    </message>
+    <message>
+        <source>Answers faster and costs more.</source>
+        <translation>応答が速くなり、料金が高くなります。</translation>
+    </message>
+</context>
+<context>
+    <name>AgentOptions</name>
+    <message>
+        <source>Default</source>
+        <translation>デフォルト</translation>
+    </message>
+    <message>
+        <source>Asking %1 for its models</source>
+        <translation>%1 のモデルを取得中</translation>
+    </message>
+    <message>
+        <source>%1 lists no models</source>
+        <translation>%1 に使用できるモデルがありません</translation>
+    </message>
+    <message>
+        <source>Unrestricted</source>
+        <translation>制限なし</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自動</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>確認</translation>
     </message>
     <message>
         <source>Never asks, and runs every command as you.</source>
         <translation>確認せずに、すべてのコマンドをあなたの権限で実行します。</translation>
+    </message>
+    <message>
+        <source>Asks before it changes files or runs commands.</source>
+        <translation>ファイルを変更したりコマンドを実行したりする前に確認します。</translation>
     </message>
     <message>
         <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
@@ -353,24 +288,28 @@
         <translation>ブロックしたもの以外は自分で進めます。</translation>
     </message>
     <message>
-        <source>Shows less of its work.</source>
-        <translation>作業の表示を減らします。</translation>
+        <source>Quiet</source>
+        <translation>簡潔</translation>
     </message>
     <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>エージェント自身の設定を使います。</translation>
+        <source>Detailed</source>
+        <translation>詳細</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>標準</translation>
+    </message>
+    <message>
+        <source>Shows less of its work.</source>
+        <translation>作業の表示を減らします。</translation>
     </message>
     <message>
         <source>Shows every step in full.</source>
         <translation>すべてのステップを詳しく表示します。</translation>
     </message>
     <message>
-        <source>Fast mode</source>
-        <translation>高速モード</translation>
-    </message>
-    <message>
-        <source>Answers faster and costs more.</source>
-        <translation>応答が速くなり、料金が高くなります。</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>エージェント自身の設定を使います。</translation>
     </message>
 </context>
 <context>
