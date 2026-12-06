@@ -23,10 +23,12 @@ struct CanvasDocumentView: View {
                     .webViewLinkPreviews(.disabled)
                     .webViewBackForwardNavigationGestures(.disabled)
                     .webViewMagnificationGestures(.disabled)
+                    .modifier(CanvasPageCover(kind: item.kind, ready: page.shown))
+                    .task(id: page.joined) { await page.present() }
+            } else {
+                CanvasLoading(kind: item.kind)
             }
         }
-        .modifier(CanvasPageCover(kind: item.kind, ready: page?.shown == true))
-        .task(id: page?.joined == true) { await page?.present() }
         .onAppear {
             if page == nil {
                 page = pages.enter(item.key, in: session) {
@@ -206,9 +208,8 @@ final class CanvasDocumentPage {
 
     func present() async {
         guard joined, !shown else { return }
-        // The editor joined in JavaScript; wait for its layer update without taking a full-page image.
-        _ = try? await page.exported(as: .image(region: .rect(CGRect(x: 0, y: 0, width: 1, height: 1)),
-                                                snapshotWidth: 1, afterScreenUpdates: true))
+        // The editor joined in JavaScript, before WebKit presented the new document layer.
+        try? await page.waitForCanvasDrawing()
         guard !Task.isCancelled, joined else { return }
         shown = true
     }

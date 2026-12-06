@@ -188,7 +188,7 @@
         }
 
         override func mouseDown(with event: NSEvent) {
-            window?.makeFirstResponder(self)
+            window?.makeFirstResponder(pictureView)
             if event.clickCount == 2 {
                 let point = pictureView.convert(event.locationInWindow, from: nil)
                 let next = magnification > Self.minZoom + 0.01 ? Self.minZoom : Self.doubleZoom
@@ -353,6 +353,10 @@
     @MainActor
     private final class CanvasPictureDocumentView: NSView {
         private let imageLayer = CALayer()
+
+        override var acceptsFirstResponder: Bool {
+            true
+        }
 
         override init(frame frameRect: NSRect) {
             super.init(frame: frameRect)

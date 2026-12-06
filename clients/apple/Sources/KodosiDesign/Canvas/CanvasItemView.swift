@@ -11,6 +11,7 @@ public struct CanvasItemView: View {
     let pages: CanvasDocumentPages
     var typing = false
     var ask: CanvasAsk?
+
     private struct File: Hashable {
         let store: ObjectIdentifier
         let session: String
@@ -60,7 +61,6 @@ private struct CanvasFileItem: View {
     @State private var failure: String?
 
     private struct Content {
-        let requested: UInt64
         let revision: UInt64
         let data: Data
         let picture: CGImage?
@@ -78,7 +78,7 @@ private struct CanvasFileItem: View {
                 }
             } else if item.kind == .page {
                 let page = held
-                CanvasPageView(key: item.key, frames: frames, content: page?.data, revision: page?.revision ?? item.revision,
+                CanvasPageView(key: item.key, frames: frames, content: page?.data, revision: item.revision,
                                otherComputer: session.otherComputer, ask: ask)
             } else if let content = held {
                 #if os(macOS)
@@ -98,13 +98,13 @@ private struct CanvasFileItem: View {
     }
 
     private var held: Content? {
-        if let content, content.requested == item.revision || content.revision == item.revision {
+        if let content, content.revision == item.revision {
             return content
         }
         #if os(macOS)
             guard item.kind != .picture else { return nil }
         #endif
-        return store.stored(item, in: session.id).map { Content(requested: item.revision, revision: item.revision, data: $0, picture: nil) }
+        return store.stored(item, in: session.id).map { Content(revision: item.revision, data: $0, picture: nil) }
     }
 
     private func load() async {
@@ -124,12 +124,14 @@ private struct CanvasFileItem: View {
             #else
                 let picture: CGImage? = nil
             #endif
-            let loaded = Content(requested: item.revision, revision: revision, data: data, picture: picture)
+            let loaded = Content(revision: revision, data: data, picture: picture)
             withAnimation(waited ? theme.motion.fade : nil) { content = loaded }
         } catch is CancellationError {
             return
         } catch {
-            if !Task.isCancelled { failure = error.localizedDescription }
+            if !Task.isCancelled {
+                failure = error.localizedDescription
+            }
         }
     }
 }

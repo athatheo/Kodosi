@@ -226,8 +226,9 @@ stop.
   the layout of the stage, shows at once.
 - A chat keeps earlier turns in place. Sending from earlier in the thread goes straight to the
   new turn when it starts; a message waiting for a busy agent stays beside the composer.
-- A page on the canvas keeps its placeholder until it is drawn, and the two change in one fade. A
-  picture or a document that the canvas read before shows in the first frame.
+- A page or live document keeps its placeholder until it can draw beneath it, then the placeholder
+  fades away. An already drawn document returns without a fade. Reopening HTML reuses the file
+  bytes, not the running page. A cached picture shows as soon as its pixels are ready.
 - The sidebar and the rail show whole: their parts never fade in one after another.
 
 ## Guidelines

@@ -48,46 +48,24 @@ public struct CanvasPageView: View {
                     .webViewLinkPreviews(.disabled)
                     .webViewBackForwardNavigationGestures(.disabled)
                     .overlay { selectionKey(frame) }
-                    .task(id: content == nil ? nil : revision) {
-                        guard let content else { return }
-                        frame.links.open = openURL
-                        frame.links.otherComputer = otherComputer
-                        await frame.show(content, revision: revision)
-                    }
             }
         }
         .modifier(CanvasPageCover(kind: .page, ready: content != nil && frame?.revision == revision))
-        .onAppear {
+        .task(id: content == nil ? nil : revision) {
+            guard !Task.isCancelled else { return }
             let frame = frame ?? CanvasFrame()
             self.frame = frame
             frames.hold(frame, for: key)
+            guard let content else { return }
+            frame.links.open = openURL
+            frame.links.otherComputer = otherComputer
+            await frame.show(content, revision: revision)
         }
         .onDisappear {
             if let frame {
                 frames.release(frame, for: key)
             }
             frame = nil
-        }
-    }
-
-    struct CanvasPageCover: ViewModifier {
-        @Environment(\.theme) private var theme
-        let kind: CanvasItem.Kind
-        let ready: Bool
-
-        func body(content: Content) -> some View {
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .allowsHitTesting(ready)
-                .accessibilityHidden(!ready)
-                .overlay {
-                    ZStack {
-                        if !ready {
-                            CanvasLoading(kind: kind).background(theme.colors.sheet).transition(.opacity)
-                        }
-                    }
-                    .animation(ready ? theme.motion.fade : nil, value: ready)
-                }
         }
     }
 
@@ -112,6 +90,28 @@ public struct CanvasPageView: View {
         #else
             max(18, words.minY - 20)
         #endif
+    }
+}
+
+struct CanvasPageCover: ViewModifier {
+    @Environment(\.theme) private var theme
+    let kind: CanvasItem.Kind
+    let ready: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(ready)
+            .accessibilityHidden(!ready)
+            .overlay {
+                ZStack {
+                    if !ready {
+                        CanvasLoading(kind: kind).background(theme.colors.sheet)
+                            .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                    }
+                }
+                .animation(ready ? theme.motion.fade : nil, value: ready)
+            }
     }
 }
 
@@ -252,6 +252,10 @@ final class CanvasFrame {
             let end = place[2] > 0 ? "document.documentElement.scrollHeight" : "y"
             _ = try? await page.callJavaScript("scrollTo(x, \(end))", arguments: ["x": place[0], "y": place[1]], contentWorld: .defaultClient)
         }
+        if showing > 1 {
+            // A finished navigation can still be presenting pixels from the previous revision.
+            do { try await page.waitForCanvasDrawing() } catch { return }
+        }
         guard !Task.isCancelled, showing == shown else { return }
         loaded = showing
         self.revision = revision
@@ -264,6 +268,13 @@ final class CanvasFrame {
     func clearSelection() {
         selection = nil
         Task { _ = try? await page.callJavaScript("getSelection().removeAllRanges()", contentWorld: .defaultClient) }
+    }
+}
+
+extension WebPage {
+    func waitForCanvasDrawing() async throws {
+        _ = try await exported(as: .image(region: .rect(CGRect(x: 0, y: 0, width: 1, height: 1)),
+                                          snapshotWidth: 1, afterScreenUpdates: true))
     }
 }
 
