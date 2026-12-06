@@ -17,10 +17,14 @@ ColumnLayout {
     readonly property var modelSet: agent.length > 0 ? Models.Launcher.models[agent] : undefined
     readonly property var efforts: effortsFor(setup.model)
     readonly property var instructions: Models.Dosi.instructions
+    readonly property var userProfile: Models.Dosi.user
     property string draft: ""
     property bool editing: false
+    property string userDraft: ""
+    property bool editingUser: false
     property bool saved: false
     readonly property bool changed: instructions.loaded === true && draft !== instructions.text
+    readonly property bool userChanged: userProfile.loaded === true && userDraft !== userProfile.text
 
     function effortsFor(id: var): var {
         return modelSet ? Models.Launcher.efforts(modelSet, id || "") : []
@@ -40,6 +44,7 @@ ColumnLayout {
             return
         Models.Launcher.refresh()
         Models.Dosi.loadInstructions()
+        Models.Dosi.loadUser()
         if (agent.length > 0)
             Models.Launcher.loadModels(agent)
     }
@@ -52,6 +57,10 @@ ColumnLayout {
         function onInstructionsChanged() {
             if (!root.changed || Models.Dosi.instructions.saving === false)
                 root.draft = Models.Dosi.instructions.text || ""
+        }
+        function onUserChanged() {
+            if (!root.userChanged || Models.Dosi.user.saving === false)
+                root.userDraft = Models.Dosi.user.text || ""
         }
         function onSaved() {
             root.saved = true
@@ -85,7 +94,7 @@ ColumnLayout {
             }
             PlainLabel {
                 Layout.fillWidth: true
-                text: qsTr("Your agent for your agents")
+                text: qsTr("Your personal assistant in Kodosi")
                 color: KodosiTheme.inkMuted
                 font.pixelSize: KodosiTheme.fontFootnote
             }
@@ -238,7 +247,7 @@ ColumnLayout {
     ListGroup {
         Layout.fillWidth: true
         visible: Models.DesktopState.dosiOn
-        footer: root.editing ? qsTr("Dosi reads these at the start of each conversation, on all your computers.") : ""
+        footer: root.editing ? qsTr("Saved in SOUL.md and synced across your computers.") : ""
 
         ListRow {
             title: qsTr("Instructions")
@@ -276,7 +285,11 @@ ColumnLayout {
                     enabled: root.instructions.loaded === true
                     objectName: "settings.dosi.instructions.edit"
                     Accessible.id: objectName
-                    onClicked: root.editing = !root.editing
+                    onClicked: {
+                        root.editing = !root.editing
+                        if (root.editing)
+                            Models.Dosi.loadInstructions()
+                    }
                 }
             }
         }
@@ -315,6 +328,93 @@ ColumnLayout {
                 Accessible.id: objectName
                 Accessible.name: qsTr("Instructions")
                 onTextChanged: root.draft = text
+            }
+        }
+    }
+    ListGroup {
+        Layout.fillWidth: true
+        visible: Models.DesktopState.dosiOn
+        footer: root.editingUser ? qsTr("Saved in USER.md and synced across your computers.") : ""
+
+        ListRow {
+            title: qsTr("About you")
+            subtitle: root.userProfile.edited === true ? qsTr("Yours") : qsTr("Empty")
+            iconName: "doc"
+            tint: KodosiTheme.tileBlue
+
+            RowLayout {
+                spacing: 6
+
+                KButton {
+                    visible: root.editingUser && root.userProfile.edited === true
+                    compact: true
+                    variant: KButton.Ghost
+                    text: qsTr("Clear")
+                    enabled: root.userProfile.saving !== true
+                    objectName: "settings.dosi.user.reset"
+                    Accessible.id: objectName
+                    onClicked: Models.Dosi.resetUser()
+                }
+                KButton {
+                    visible: root.editingUser && root.userChanged
+                    compact: true
+                    variant: KButton.Primary
+                    text: qsTr("Save")
+                    enabled: root.userProfile.saving !== true
+                    objectName: "settings.dosi.user.save"
+                    Accessible.id: objectName
+                    onClicked: Models.Dosi.saveUser(root.userDraft)
+                }
+                KButton {
+                    visible: !(root.editingUser && root.userChanged)
+                    compact: true
+                    text: root.editingUser ? qsTr("Done") : qsTr("Edit")
+                    enabled: root.userProfile.loaded === true
+                    objectName: "settings.dosi.user.edit"
+                    Accessible.id: objectName
+                    onClicked: {
+                        root.editingUser = !root.editingUser
+                        if (root.editingUser)
+                            Models.Dosi.loadUser()
+                    }
+                }
+            }
+        }
+    }
+    Item {
+        Layout.fillWidth: true
+        Layout.preferredHeight: Math.min(360, Math.max(180, userEditor.contentHeight + 22))
+        visible: Models.DesktopState.dosiOn && root.editingUser
+        opacity: userUnfold.progress
+        transform: Arrive { id: userUnfold; rise: 6 }
+        onVisibleChanged: {
+            if (visible)
+                userUnfold.play()
+        }
+
+        Well {
+            anchors.fill: parent
+            radius: KodosiTheme.radiusLg
+        }
+        ScrollView {
+            id: userEditor
+            anchors.fill: parent
+            anchors.margins: 10
+
+            TextArea {
+                text: root.userDraft
+                enabled: root.userProfile.loaded === true
+                color: KodosiTheme.ink
+                selectionColor: KodosiTheme.accent
+                selectedTextColor: KodosiTheme.accentInk
+                font.family: "monospace"
+                font.pixelSize: KodosiTheme.fontFootnote
+                wrapMode: TextEdit.Wrap
+                background: null
+                objectName: "settings.dosi.user"
+                Accessible.id: objectName
+                Accessible.name: qsTr("About you")
+                onTextChanged: root.userDraft = text
             }
         }
     }
@@ -532,7 +632,7 @@ ColumnLayout {
     PlainLabel {
         Layout.fillWidth: true
         visible: Models.DesktopState.dosiOn && text.length > 0
-        text: root.instructions.message || ""
+        text: root.instructions.message || root.userProfile.message || ""
         color: KodosiTheme.danger
         wrapMode: Text.WordWrap
     }

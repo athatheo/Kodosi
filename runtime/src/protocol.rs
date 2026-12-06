@@ -1105,6 +1105,18 @@ pub enum Command {
         #[serde(default)]
         text: Option<String>,
     },
+    #[serde(rename = "dosi.user.read")]
+    DosiReadUser {
+        #[serde(rename = "requestId")]
+        request_id: String,
+    },
+    #[serde(rename = "dosi.user.write")]
+    DosiWriteUser {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(default)]
+        text: Option<String>,
+    },
     #[serde(rename = "dosi.history")]
     DosiHistory {
         #[serde(rename = "requestId")]
@@ -1922,6 +1934,8 @@ pub enum EventBody {
         operation: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         instructions: Option<crate::dosi::DosiInstructions>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        user: Option<crate::dosi::DosiInstructions>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         page: Option<crate::dosi::DosiPage>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2803,6 +2817,8 @@ impl Command {
             Self::DosiConfigure { .. } => "dosi.setup",
             Self::DosiReadInstructions { .. } => "dosi.instructions.read",
             Self::DosiWriteInstructions { .. } => "dosi.instructions.write",
+            Self::DosiReadUser { .. } => "dosi.user.read",
+            Self::DosiWriteUser { .. } => "dosi.user.write",
             Self::DosiHistory { .. } => "dosi.history",
             Self::DosiLive { .. } => "dosi.live",
             Self::DosiWarm { .. } => "dosi.warm",
@@ -2833,6 +2849,8 @@ impl Command {
                 | Self::DosiConfigure { .. }
                 | Self::DosiReadInstructions { .. }
                 | Self::DosiWriteInstructions { .. }
+                | Self::DosiReadUser { .. }
+                | Self::DosiWriteUser { .. }
                 | Self::DosiHistory { .. }
                 | Self::DosiLive { .. }
                 | Self::DosiWarm { .. }
@@ -3022,6 +3040,8 @@ impl Command {
             | Self::DosiConfigure { request_id, .. }
             | Self::DosiReadInstructions { request_id }
             | Self::DosiWriteInstructions { request_id, .. }
+            | Self::DosiReadUser { request_id }
+            | Self::DosiWriteUser { request_id, .. }
             | Self::DosiHistory { request_id, .. }
             | Self::DosiLive { request_id, .. }
             | Self::DosiWarm { request_id, .. }
@@ -3495,6 +3515,12 @@ impl Command {
                 text: Some(instructions),
                 ..
             } => writing(instructions, "instructions", MAX_INSTRUCTIONS_BYTES)?,
+            Self::DosiWriteUser {
+                text: Some(user), ..
+            } if user.trim().is_empty() => {}
+            Self::DosiWriteUser {
+                text: Some(user), ..
+            } => writing(user, "user profile", MAX_INSTRUCTIONS_BYTES)?,
             _ => {}
         }
         Ok(())

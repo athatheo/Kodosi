@@ -350,6 +350,25 @@ void DosiModel::resetInstructions()
     request(QStringLiteral("dosi.instructions.write"), { { QStringLiteral("text"), QJsonValue(QJsonValue::Null) } }, QString {});
 }
 
+void DosiModel::loadUser()
+{
+    request(QStringLiteral("dosi.user.read"), {}, QString {});
+}
+
+void DosiModel::saveUser(const QString& text)
+{
+    m_user.insert(QStringLiteral("saving"), true);
+    emit userChanged();
+    request(QStringLiteral("dosi.user.write"), { { QStringLiteral("text"), text } }, QString {});
+}
+
+void DosiModel::resetUser()
+{
+    m_user.insert(QStringLiteral("saving"), true);
+    emit userChanged();
+    request(QStringLiteral("dosi.user.write"), { { QStringLiteral("text"), QJsonValue(QJsonValue::Null) } }, QString {});
+}
+
 void DosiModel::rememberLimit(const QString& text)
 {
     request(QStringLiteral("dosi.remember"), { { QStringLiteral("text"), text }, { QStringLiteral("limit"), true } });
@@ -550,6 +569,14 @@ void DosiModel::receiveResult(const QJsonObject& event)
         emit instructionsChanged();
         return;
     }
+    if (pending.operation.startsWith(QStringLiteral("dosi.user"))) {
+        const auto saved = event.value(QStringLiteral("user")).toObject();
+        m_user = { { QStringLiteral("text"), saved.value(QStringLiteral("text")).toString() },
+            { QStringLiteral("edited"), saved.value(QStringLiteral("edited")).toBool() },
+            { QStringLiteral("loaded"), true }, { QStringLiteral("saving"), false }, { QStringLiteral("message"), QString {} } };
+        emit userChanged();
+        return;
+    }
     if (pending.operation == QStringLiteral("dosi.setup")) {
         emit saved();
         return;
@@ -582,6 +609,12 @@ void DosiModel::receiveError(const QJsonObject& event)
         m_instructions.insert(QStringLiteral("saving"), false);
         m_instructions.insert(QStringLiteral("message"), message);
         emit instructionsChanged();
+        return;
+    }
+    if (pending.operation.startsWith(QStringLiteral("dosi.user"))) {
+        m_user.insert(QStringLiteral("saving"), false);
+        m_user.insert(QStringLiteral("message"), message);
+        emit userChanged();
         return;
     }
     if (pending.operation == QStringLiteral("dosi.history")) {
@@ -784,6 +817,7 @@ void DosiModel::reset()
     m_touches.clear();
     m_touched.clear();
     m_instructions.clear();
+    m_user.clear();
     m_pending.clear();
     m_seenTurn.clear();
     m_primed = false;
@@ -793,6 +827,7 @@ void DosiModel::reset()
     emit changed();
     emit touchesChanged();
     emit instructionsChanged();
+    emit userChanged();
 }
 
 }

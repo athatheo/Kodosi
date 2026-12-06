@@ -1820,8 +1820,8 @@
 <context>
     <name>DosiSettings</name>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>管理你所有 Agent 的 Agent</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>你在 Kodosi 中的个人助手</translation>
     </message>
     <message>
         <source>Use Dosi</source>
@@ -1868,8 +1868,8 @@
         <translation>复制</translation>
     </message>
     <message>
-        <source>Dosi reads these at the start of each conversation, on all your computers.</source>
-        <translation>在你的所有电脑上，Dosi 都会在每次对话开始时读取这些内容。</translation>
+        <source>Saved in SOUL.md and synced across your computers.</source>
+        <translation>保存在 SOUL.md 中，并在你的所有电脑间同步。</translation>
     </message>
     <message>
         <source>Instructions</source>
@@ -1898,6 +1898,22 @@
     <message>
         <source>Edit</source>
         <translation>编辑</translation>
+    </message>
+    <message>
+        <source>Saved in USER.md and synced across your computers.</source>
+        <translation>保存在 USER.md 中，并在你的所有电脑间同步。</translation>
+    </message>
+    <message>
+        <source>About you</source>
+        <translation>关于你</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>空</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>清除</translation>
     </message>
     <message>
         <source>Dosi reads these lines in every conversation, on all your computers.</source>
@@ -2042,8 +2058,8 @@
         <translation>打开设置</translation>
     </message>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>管理你所有 Agent 的 Agent</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>你在 Kodosi 中的个人助手</translation>
     </message>
     <message>
         <source>What needs me?</source>

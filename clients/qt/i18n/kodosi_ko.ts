@@ -1820,8 +1820,8 @@
 <context>
     <name>DosiSettings</name>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>내 에이전트들을 위한 에이전트</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Kodosi의 개인 어시스턴트</translation>
     </message>
     <message>
         <source>Use Dosi</source>
@@ -1868,8 +1868,8 @@
         <translation>복사</translation>
     </message>
     <message>
-        <source>Dosi reads these at the start of each conversation, on all your computers.</source>
-        <translation>Dosi는 대화를 시작할 때마다 이 내용을 읽어요. 모든 컴퓨터에 적용돼요.</translation>
+        <source>Saved in SOUL.md and synced across your computers.</source>
+        <translation>SOUL.md에 저장되어 모든 컴퓨터에 동기화됩니다.</translation>
     </message>
     <message>
         <source>Instructions</source>
@@ -1898,6 +1898,22 @@
     <message>
         <source>Edit</source>
         <translation>편집</translation>
+    </message>
+    <message>
+        <source>Saved in USER.md and synced across your computers.</source>
+        <translation>USER.md에 저장되어 모든 컴퓨터에 동기화됩니다.</translation>
+    </message>
+    <message>
+        <source>About you</source>
+        <translation>사용자 정보</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>비어 있음</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>지우기</translation>
     </message>
     <message>
         <source>Dosi reads these lines in every conversation, on all your computers.</source>
@@ -2042,8 +2058,8 @@
         <translation>설정 열기</translation>
     </message>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>내 에이전트들을 위한 에이전트</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Kodosi의 개인 어시스턴트</translation>
     </message>
     <message>
         <source>What needs me?</source>

@@ -227,6 +227,14 @@ public final class DosiStore {
         try await commands.request("dosi.instructions.write", ["text": text.map(JSONValue.string) ?? .null]).value("instructions")
     }
 
+    public func user() async throws -> DosiInstructions {
+        try await commands.request("dosi.user.read").value("user")
+    }
+
+    public func writeUser(_ text: String?) async throws -> DosiInstructions {
+        try await commands.request("dosi.user.write", ["text": text.map(JSONValue.string) ?? .null]).value("user")
+    }
+
     public func loadEarlier() async throws {
         guard earlier, !loadingEarlier, let first = items.first else { return }
         loadingEarlier = true

@@ -489,7 +489,7 @@ Item {
         }
         PlainLabel {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: qsTr("Your agent for your agents")
+            text: qsTr("Your personal assistant in Kodosi")
             color: KodosiTheme.inkMuted
             font.pixelSize: KodosiTheme.fontCallout
         }

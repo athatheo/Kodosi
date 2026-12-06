@@ -2,15 +2,63 @@ use std::{collections::VecDeque, time::Duration};
 
 use uuid::Uuid;
 
-#[cfg(feature = "host")]
-use super::SharedInstructions;
 use super::{DosiBody, DosiRecord, conversation::clip};
+#[cfg(feature = "host")]
+use super::{SharedInstructions, SharedUser};
 use crate::network::Backoff;
 
 const MAX_PENDING: usize = 512;
 const TEXT_BYTES: usize = 24 * 1024;
 const REASONING_BYTES: usize = 8 * 1024;
 const TOOL_BYTES: usize = 4 * 1024;
+
+#[cfg(feature = "host")]
+struct PendingSave<T> {
+    saving: bool,
+    unsaved: Option<T>,
+}
+
+#[cfg(feature = "host")]
+impl<T> Default for PendingSave<T> {
+    fn default() -> Self {
+        Self {
+            saving: false,
+            unsaved: None,
+        }
+    }
+}
+
+#[cfg(feature = "host")]
+impl<T> PendingSave<T> {
+    fn save(&mut self, value: T) -> Option<T> {
+        self.unsaved = Some(value);
+        self.next()
+    }
+
+    fn next(&mut self) -> Option<T> {
+        if self.saving {
+            return None;
+        }
+        let value = self.unsaved.take()?;
+        self.saving = true;
+        Some(value)
+    }
+
+    fn saved(&mut self, failed: Option<T>) -> Option<T> {
+        self.saving = false;
+        match failed {
+            Some(value) => {
+                self.unsaved.get_or_insert(value);
+                None
+            }
+            None => self.next(),
+        }
+    }
+
+    const fn saving(&self) -> bool {
+        self.saving || self.unsaved.is_some()
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Reading {
@@ -41,6 +89,8 @@ pub(super) struct Again {
     #[cfg(feature = "host")]
     pub save: Option<SharedInstructions>,
     #[cfg(feature = "host")]
+    pub save_user: Option<SharedUser>,
+    #[cfg(feature = "host")]
     pub keep: bool,
 }
 
@@ -57,9 +107,9 @@ pub(super) struct Shared {
     writing: bool,
     pending: VecDeque<DosiRecord>,
     #[cfg(feature = "host")]
-    saving: bool,
+    instructions: PendingSave<SharedInstructions>,
     #[cfg(feature = "host")]
-    unsaved: Option<SharedInstructions>,
+    user_profile: PendingSave<SharedUser>,
     #[cfg(feature = "host")]
     offer: bool,
     #[cfg(feature = "host")]
@@ -78,9 +128,9 @@ impl Shared {
             writing: false,
             pending: VecDeque::new(),
             #[cfg(feature = "host")]
-            saving: false,
+            instructions: PendingSave::default(),
             #[cfg(feature = "host")]
-            unsaved: None,
+            user_profile: PendingSave::default(),
             #[cfg(feature = "host")]
             offer: false,
             #[cfg(feature = "host")]
@@ -181,18 +231,7 @@ impl Shared {
 
     #[cfg(feature = "host")]
     pub(super) fn save(&mut self, instructions: SharedInstructions) -> Option<SharedInstructions> {
-        self.unsaved = Some(instructions);
-        self.next_save()
-    }
-
-    #[cfg(feature = "host")]
-    fn next_save(&mut self) -> Option<SharedInstructions> {
-        if self.saving {
-            return None;
-        }
-        let instructions = self.unsaved.take()?;
-        self.saving = true;
-        Some(instructions)
+        self.instructions.save(instructions)
     }
 
     #[cfg(feature = "host")]
@@ -200,19 +239,27 @@ impl Shared {
         &mut self,
         failed: Option<SharedInstructions>,
     ) -> Option<SharedInstructions> {
-        self.saving = false;
-        match failed {
-            Some(instructions) => {
-                self.unsaved.get_or_insert(instructions);
-                None
-            }
-            None => self.next_save(),
-        }
+        self.instructions.saved(failed)
     }
 
     #[cfg(feature = "host")]
     pub(super) const fn saving(&self) -> bool {
-        self.saving || self.unsaved.is_some()
+        self.instructions.saving()
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) fn save_user(&mut self, user: SharedUser) -> Option<SharedUser> {
+        self.user_profile.save(user)
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) fn saved_user(&mut self, failed: Option<SharedUser>) -> Option<SharedUser> {
+        self.user_profile.saved(failed)
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) const fn saving_user(&self) -> bool {
+        self.user_profile.saving()
     }
 
     /// Tells one time, after the server lost the records, that this computer gives it again what
@@ -256,7 +303,9 @@ impl Shared {
             write,
             sync,
             #[cfg(feature = "host")]
-            save: self.next_save(),
+            save: self.instructions.next(),
+            #[cfg(feature = "host")]
+            save_user: self.user_profile.next(),
             #[cfg(feature = "host")]
             keep: self.keeping == Keeping::Wanted && self.keep(),
         }

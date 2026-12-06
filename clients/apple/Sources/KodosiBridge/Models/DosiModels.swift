@@ -10,6 +10,7 @@ public struct DosiSnapshot: Decodable, Equatable, Sendable {
     public var setup: AgentChoice
     public var agents: [DosiAgent]
     public var instructionsEdited: Bool
+    public var userEdited: Bool
     public var folder: String
     public var shared: Bool
     public var remote: DosiRemote?

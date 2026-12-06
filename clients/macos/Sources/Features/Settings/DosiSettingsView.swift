@@ -11,6 +11,10 @@ struct DosiSettingsView: View {
     @State private var saving = false
     @State private var renewing = false
     @State private var editing = false
+    @State private var user: DosiInstructions?
+    @State private var userDraft = ""
+    @State private var savingUser = false
+    @State private var editingUser = false
     @State private var message: String?
     @State private var saves = 0
     @State private var saved = false
@@ -35,7 +39,7 @@ struct DosiSettingsView: View {
                 DosiFace(mood: deps.workbench.dosiOn ? deps.dosi.mood() : .off, size: 52)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: "Dosi").appTextStyle(.title).foregroundStyle(theme.colors.ink)
-                    Text("Your agent for your agents").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    Text("Your personal assistant in Kodosi").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                 }
                 Spacer()
                 if deps.workbench.dosiOn, installed.count > 1, let agent {
@@ -73,6 +77,7 @@ struct DosiSettingsView: View {
             }
         }
         .task(id: "\(deps.accountEpoch):\(deps.dosi.snapshot?.instructionsEdited ?? false)") { await loadInstructions() }
+        .task(id: "\(deps.accountEpoch):\(deps.dosi.snapshot?.userEdited ?? false)") { await loadUser() }
         .task(id: saves) {
             guard saves > 0 else { return }
             withAnimation(theme.motion.snappy) { saved = true }
@@ -99,6 +104,7 @@ struct DosiSettingsView: View {
             }
         }
         instructionsGroup
+        userGroup
         memoryGroup
         ListGroup {
             ListRow(String(localized: "Dosi's folder"), subtitle: deps.dosi.snapshot?.folder, monoSubtitle: true,
@@ -189,7 +195,7 @@ struct DosiSettingsView: View {
     private var instructionsGroup: some View {
         let changed = instructions.map { draft != $0.text } ?? false
         return VStack(alignment: .leading, spacing: 8) {
-            ListGroup(footer: editing ? "Dosi reads these at the start of each conversation, on all your computers." : nil) {
+            ListGroup(footer: editing ? "Saved in SOUL.md and synced across your computers." : nil) {
                 ListRow(String(localized: "Instructions"),
                         subtitle: instructions?.edited == true ? String(localized: "Yours") : String(localized: "Standard"),
                         symbol: .agent, tint: TileTint.teal)
@@ -206,9 +212,14 @@ struct DosiSettingsView: View {
                                 .accessibilityIdentifier("settings.dosi.instructions.save")
                                 .transition(AnyTransition.pop)
                         } else {
-                            Button(editing ? "Done" : "Edit") { editing.toggle() }
-                                .buttonStyle(.kodosi(.secondary, size: .small)).disabled(instructions == nil)
-                                .accessibilityIdentifier("settings.dosi.instructions.edit")
+                            Button(editing ? "Done" : "Edit") {
+                                editing.toggle()
+                                if editing {
+                                    Task { await loadInstructions() }
+                                }
+                            }
+                            .buttonStyle(.kodosi(.secondary, size: .small)).disabled(instructions == nil)
+                            .accessibilityIdentifier("settings.dosi.instructions.edit")
                         }
                     }
                 }
@@ -226,6 +237,53 @@ struct DosiSettingsView: View {
         }
         .animation(theme.motion.snappy, value: changed)
         .animation(theme.motion.spring, value: editing)
+    }
+
+    private var userGroup: some View {
+        let changed = user.map { userDraft != $0.text } ?? false
+        return VStack(alignment: .leading, spacing: 8) {
+            ListGroup(footer: editingUser ? "Saved in USER.md and synced across your computers." : nil) {
+                ListRow(String(localized: "About you"),
+                        subtitle: user?.edited == true ? String(localized: "Yours") : String(localized: "Empty"),
+                        symbol: .doc, tint: TileTint.blue)
+                {
+                    HStack(spacing: 6) {
+                        if editingUser, user?.edited == true {
+                            Button("Clear") { saveUser(nil) }
+                                .buttonStyle(.kodosi(.ghost, size: .small)).disabled(savingUser)
+                                .accessibilityIdentifier("settings.dosi.user.reset")
+                        }
+                        if editingUser, changed {
+                            Button("Save") { saveUser(userDraft) }
+                                .buttonStyle(.kodosi(.primary, size: .small)).disabled(savingUser)
+                                .accessibilityIdentifier("settings.dosi.user.save")
+                                .transition(AnyTransition.pop)
+                        } else {
+                            Button(editingUser ? "Done" : "Edit") {
+                                editingUser.toggle()
+                                if editingUser {
+                                    Task { await loadUser() }
+                                }
+                            }
+                            .buttonStyle(.kodosi(.secondary, size: .small)).disabled(user == nil)
+                            .accessibilityIdentifier("settings.dosi.user.edit")
+                        }
+                    }
+                }
+            }
+            if editingUser {
+                TextEditor(text: $userDraft)
+                    .font(scaled: 12, design: .monospaced).foregroundStyle(theme.colors.ink)
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 180, maxHeight: 360)
+                    .padding(10)
+                    .well(Radius.lg)
+                    .accessibilityIdentifier("settings.dosi.user")
+                    .transition(AnyTransition.unfold)
+            }
+        }
+        .animation(theme.motion.snappy, value: changed)
+        .animation(theme.motion.spring, value: editingUser)
     }
 
     private var memoryGroup: some View {
@@ -311,6 +369,28 @@ struct DosiSettingsView: View {
                 let saved = try await deps.dosi.writeInstructions(text)
                 instructions = saved
                 draft = saved.text
+                message = nil
+            } catch { message = error.localizedDescription }
+        }
+    }
+
+    private func loadUser() async {
+        guard user.map({ userDraft == $0.text }) ?? true else { return }
+        do {
+            let loaded = try await deps.dosi.user()
+            user = loaded
+            userDraft = loaded.text
+        } catch { message = error.localizedDescription }
+    }
+
+    private func saveUser(_ text: String?) {
+        savingUser = true
+        Task {
+            defer { savingUser = false }
+            do {
+                let saved = try await deps.dosi.writeUser(text)
+                user = saved
+                userDraft = saved.text
                 message = nil
             } catch { message = error.localizedDescription }
         }

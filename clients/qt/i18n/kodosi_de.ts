@@ -1839,8 +1839,8 @@
 <context>
     <name>DosiSettings</name>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>Dein Agent für deine Agents</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Dein persönlicher Assistent in Kodosi</translation>
     </message>
     <message>
         <source>Use Dosi</source>
@@ -1887,8 +1887,8 @@
         <translation>Kopieren</translation>
     </message>
     <message>
-        <source>Dosi reads these at the start of each conversation, on all your computers.</source>
-        <translation>Dosi liest diese Anweisungen zu Beginn jeder Unterhaltung, auf all deinen Computern.</translation>
+        <source>Saved in SOUL.md and synced across your computers.</source>
+        <translation>In SOUL.md gespeichert und auf allen deinen Computern synchronisiert.</translation>
     </message>
     <message>
         <source>Instructions</source>
@@ -1917,6 +1917,22 @@
     <message>
         <source>Edit</source>
         <translation>Bearbeiten</translation>
+    </message>
+    <message>
+        <source>Saved in USER.md and synced across your computers.</source>
+        <translation>In USER.md gespeichert und auf allen deinen Computern synchronisiert.</translation>
+    </message>
+    <message>
+        <source>About you</source>
+        <translation>Über dich</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>Leer</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Leeren</translation>
     </message>
     <message>
         <source>Dosi reads these lines in every conversation, on all your computers.</source>
@@ -2061,8 +2077,8 @@
         <translation>Einstellungen öffnen</translation>
     </message>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>Dein Agent für deine Agents</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Dein persönlicher Assistent in Kodosi</translation>
     </message>
     <message>
         <source>What needs me?</source>

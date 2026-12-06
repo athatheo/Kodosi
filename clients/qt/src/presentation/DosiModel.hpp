@@ -33,6 +33,7 @@ class DosiModel final : public QObject {
     Q_PROPERTY(QVariantMap touches READ touches NOTIFY touchesChanged FINAL)
     Q_PROPERTY(QVariantMap details READ details NOTIFY changed FINAL)
     Q_PROPERTY(QVariantMap instructions READ instructions NOTIFY instructionsChanged FINAL)
+    Q_PROPERTY(QVariantMap user READ user NOTIFY userChanged FINAL)
     Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged FINAL)
     Q_PROPERTY(QVariantMap canvas READ canvas NOTIFY canvasChanged FINAL)
 
@@ -55,6 +56,7 @@ public:
     QVariantMap touches() const { return m_touches; }
     QVariantMap details() const;
     QVariantMap instructions() const { return m_instructions; }
+    QVariantMap user() const { return m_user; }
     QString draft() const { return m_draft; }
     void setDraft(const QString& draft);
     QVariantMap canvas() const;
@@ -69,6 +71,9 @@ public:
     Q_INVOKABLE void loadInstructions();
     Q_INVOKABLE void saveInstructions(const QString& text);
     Q_INVOKABLE void resetInstructions();
+    Q_INVOKABLE void loadUser();
+    Q_INVOKABLE void saveUser(const QString& text);
+    Q_INVOKABLE void resetUser();
     Q_INVOKABLE void rememberLimit(const QString& text);
     Q_INVOKABLE void forget(const QString& line);
     Q_INVOKABLE void loadEarlier();
@@ -82,6 +87,7 @@ signals:
     void changed();
     void touchesChanged();
     void instructionsChanged();
+    void userChanged();
     void draftChanged();
     void canvasChanged();
     void asked();
@@ -104,6 +110,7 @@ private:
     QVariantMap m_touches;
     QSet<QString> m_touched;
     QVariantMap m_instructions;
+    QVariantMap m_user;
     QHash<QString, Pending> m_pending;
     QString m_seenTurn;
     QString m_draft;
