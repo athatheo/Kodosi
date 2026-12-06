@@ -11657,6 +11657,18 @@
               }
             ]
           },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pictures": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "requestId": {
             "type": "string"
           },
@@ -20825,6 +20837,25 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "attachments": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "sha256": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "sha256"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
                             "kind": {
                               "const": "person"
                             },
@@ -21273,6 +21304,25 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "attachments": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "sha256": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "sha256"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -21575,6 +21625,25 @@
                   {
                     "additionalProperties": false,
                     "properties": {
+                      "attachments": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "sha256": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "sha256"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
                       "kind": {
                         "const": "person"
                       },
@@ -23292,6 +23361,25 @@
                                 {
                                   "additionalProperties": false,
                                   "properties": {
+                                    "attachments": {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "sha256": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "sha256"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
                                     "kind": {
                                       "const": "person"
                                     },
@@ -23709,6 +23797,25 @@
                             {
                               "additionalProperties": false,
                               "properties": {
+                                "attachments": {
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "sha256": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "sha256"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
                                 "kind": {
                                   "const": "person"
                                 },
@@ -24492,7 +24599,7 @@
     ]
   },
   "ffiAbiVersion": 16,
-  "protocolVersion": 144,
+  "protocolVersion": 145,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

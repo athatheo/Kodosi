@@ -172,6 +172,30 @@ impl Actor {
                 ..
             } => self.viewers.ask(connection_id, request, reply),
             HostRequest::File {
+                connection_id,
+                file: HostFile::Whole(file),
+                to: FileUse::Dosi,
+                reply,
+                ..
+            } if self.viewers.owns(connection_id) => {
+                let Some(owner) = self
+                    .viewers
+                    .owner()
+                    .and_then(|owner| Uuid::parse_str(owner).ok())
+                else {
+                    drop(reply.send(Err(no_terminal())));
+                    return;
+                };
+                let root = crate::dosi::attachments::folder(&self.folder, Some(owner));
+                tokio::spawn(async move {
+                    let result = crate::dosi::attachments::keep(root, file)
+                        .await
+                        .map(|file| serde_json::json!({"key": file.sha256}))
+                        .map_err(|error| error.text());
+                    drop(reply.send(result));
+                });
+            }
+            HostRequest::File {
                 file: HostFile::Whole(file),
                 to: to @ (FileUse::Canvas | FileUse::Page),
                 reply,

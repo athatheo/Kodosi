@@ -166,7 +166,9 @@ impl Conversation {
     fn messages(&self) -> impl DoubleEndedIterator<Item = (&DosiItem, bool, Cow<'_, str>)> {
         self.items().filter_map(|item| {
             let (person, text) = match &item.body {
-                DosiBody::Person { text } => (true, Cow::Borrowed(text.as_str())),
+                DosiBody::Person { text, attachments } => {
+                    (true, super::DosiAttachment::words(text, attachments))
+                }
                 DosiBody::Text { text, live: false } => (false, Cow::Borrowed(text.as_str())),
                 DosiBody::Question {
                     question,
@@ -271,15 +273,20 @@ impl Conversation {
     }
 
     #[cfg(feature = "host")]
-    pub(super) fn begin(&mut self, turn: String, person: Option<&str>) -> Option<DosiItem> {
+    pub(super) fn begin(
+        &mut self,
+        turn: String,
+        person: Option<(&str, Vec<super::DosiAttachment>)>,
+    ) -> Option<DosiItem> {
         self.turn = Some(turn);
         self.blocks.clear();
         self.tools.clear();
         self.hidden.clear();
         self.thinking.clear();
-        person.map(|text| {
+        person.map(|(text, attachments)| {
             self.push(DosiBody::Person {
                 text: text.to_owned(),
+                attachments,
             })
         })
     }
@@ -668,9 +675,14 @@ impl Conversation {
 
 fn size(item: &DosiItem) -> usize {
     match &item.body {
-        DosiBody::Person { text }
-        | DosiBody::Text { text, .. }
-        | DosiBody::Reasoning { text, .. } => text.len(),
+        DosiBody::Person { text, attachments } => {
+            text.len()
+                + attachments
+                    .iter()
+                    .map(|file| file.name.len() + file.sha256.len())
+                    .sum::<usize>()
+        }
+        DosiBody::Text { text, .. } | DosiBody::Reasoning { text, .. } => text.len(),
         DosiBody::Tool { text, output, .. } => {
             text.as_ref().map_or(0, String::len) + output.as_ref().map_or(0, String::len)
         }

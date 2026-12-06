@@ -196,7 +196,11 @@ enum DosiAction {
     Skill,
     /// Tell Dosi something and print what it says and does until it answers.
     Say {
+        #[arg(default_value = "")]
         text: String,
+        /// Attach a file to this message. Repeat for more files.
+        #[arg(long = "file")]
+        files: Vec<PathBuf>,
         /// Stop waiting after this many seconds; Dosi goes on in Kodosi.
         #[arg(long, default_value_t = 600)]
         timeout: u64,

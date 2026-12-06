@@ -32,7 +32,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 144;
+pub const VERSION: u32 = 145;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -977,6 +977,10 @@ pub enum Command {
         context: Option<DosiContext>,
         #[serde(default)]
         device: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pictures: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
     },
     #[serde(rename = "dosi.stop")]
     DosiStop {
@@ -3344,18 +3348,7 @@ impl Command {
                         crate::chat::MOST_MESSAGE_ID
                     )));
                 }
-                if pictures.len() + files.len() > crate::terminal::MOST_MESSAGE_FILES {
-                    return Err(Error::Text(crate::terminal::too_many_files()));
-                }
-                if pictures
-                    .iter()
-                    .chain(files)
-                    .any(|file| !std::path::Path::new(file).is_absolute())
-                {
-                    return Err(Error::Invalid(
-                        "Name the file by its absolute path.".to_owned(),
-                    ));
-                }
+                message_files(pictures, files)?;
             }
             Self::ChatPicture { pipe, name, .. } => {
                 parse_id(pipe)?;
@@ -3385,9 +3378,14 @@ impl Command {
                 text,
                 context,
                 device,
+                pictures,
+                files,
                 ..
             } => {
-                writing(text, "message", MAX_MESSAGE_BYTES)?;
+                message_files(pictures, files)?;
+                if !text.is_empty() || pictures.is_empty() && files.is_empty() {
+                    writing(text, "message", MAX_MESSAGE_BYTES)?;
+                }
                 if let Some(context) = context {
                     for id in [&context.terminal, &context.project].into_iter().flatten() {
                         parse_id(id)?;
@@ -3871,6 +3869,22 @@ fn text(value: &str, label: &str, maximum: usize) -> Result<()> {
         return Err(Error::Invalid(format!(
             "{label} must contain 1 to {maximum} bytes without control characters"
         )));
+    }
+    Ok(())
+}
+
+fn message_files(pictures: &[String], files: &[String]) -> Result<()> {
+    if pictures.len() + files.len() > crate::terminal::MOST_MESSAGE_FILES {
+        return Err(Error::Text(crate::terminal::too_many_files()));
+    }
+    if pictures
+        .iter()
+        .chain(files)
+        .any(|file| !std::path::Path::new(file).is_absolute())
+    {
+        return Err(Error::Invalid(
+            "Name the file by its absolute path.".to_owned(),
+        ));
     }
     Ok(())
 }

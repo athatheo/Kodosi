@@ -110,6 +110,12 @@ bool DesktopFileIntegration::requestPageFiles(const QString& sessionId, const bo
         [this, sessionId](const QList<QUrl>& files) { emit pageFilesPicked(sessionId, files); });
 }
 
+bool DesktopFileIntegration::requestDosiFiles()
+{
+    return pickFiles(QCoreApplication::translate("DosiComposer", "Attach files"), true,
+        [this](const QList<QUrl>& files) { emit dosiFilesPicked(files); });
+}
+
 bool DesktopFileIntegration::pickFiles(const QString& title, const bool several, std::function<void(const QList<QUrl>&)> done)
 {
     if (m_dialog) {

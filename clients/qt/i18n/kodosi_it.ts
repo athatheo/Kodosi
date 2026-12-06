@@ -1769,6 +1769,10 @@
 <context>
     <name>DosiComposer</name>
     <message>
+        <source>Attach files</source>
+        <translation>Allega file</translation>
+    </message>
+    <message>
         <source>Do not send</source>
         <translation>Non inviare</translation>
     </message>

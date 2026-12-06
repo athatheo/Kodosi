@@ -1,4 +1,7 @@
 {
+"A Dosi attachment is no longer available. Add it again.": "Un archivo adjunto de Dosi ya no está disponible. Vuelve a añadirlo.",
+"Connect to Dosi's computer to send attachments. Your draft was not sent.": "Conéctate al ordenador de Dosi para enviar archivos adjuntos. No se ha enviado tu borrador.",
+"Dosi's attachments folder is full. Remove old files on that computer and try again.": "La carpeta de archivos adjuntos de Dosi está llena. Elimina archivos antiguos de ese ordenador y vuelve a intentarlo.",
 "A device that uses the code joins your account and gets full control of your sessions.": "Un dispositivo que use el código se une a tu cuenta y tendrá control total de tus sesiones.",
 "A line of Dosi's memory has at most {most} characters.": "Una línea de la memoria de Dosi tiene como máximo {most} caracteres.",
 "A message takes up to {most} files, {megabytes} MB in all.": "Un mensaje admite hasta {most} archivos, {megabytes} MB en total.",

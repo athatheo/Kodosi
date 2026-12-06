@@ -329,8 +329,9 @@ fn fit(record: DosiRecord) -> DosiRecord {
         return fit_ask(record);
     };
     item.body = match item.body {
-        DosiBody::Person { text } => DosiBody::Person {
+        DosiBody::Person { text, attachments } => DosiBody::Person {
             text: clip(&text, TEXT_BYTES),
+            attachments,
         },
         DosiBody::Text { text, live } => DosiBody::Text {
             text: clip(&text, TEXT_BYTES),
@@ -374,10 +375,8 @@ fn fit_ask(record: DosiRecord) -> DosiRecord {
     else {
         return record;
     };
-    if let DosiBody::Person { text } = &item.body {
-        item.body = DosiBody::Person {
-            text: clip(text, TEXT_BYTES),
-        };
+    if let DosiBody::Person { text, .. } = &mut item.body {
+        *text = clip(text, TEXT_BYTES);
     }
     DosiRecord::Ask {
         conversation,

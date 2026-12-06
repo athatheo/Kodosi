@@ -2099,6 +2099,15 @@ impl Runtime {
             Completion::SessionDetails { .. } => {}
             Completion::DosiLive { turn, result } if current => self.dosi_watched(&turn, result),
             Completion::DosiLive { .. } => {}
+            Completion::DosiAttachments {
+                command,
+                canvas,
+                conversation,
+                result,
+            } if current => {
+                self.dosi_files_ready(&command, canvas, conversation.as_deref(), result);
+            }
+            Completion::DosiAttachments { command, .. } => self.error(&command, &Error::Stale),
             Completion::Checkpoint { reply, result } => {
                 drop(reply.send(if current { result } else { Err(Error::Stale) }));
             }

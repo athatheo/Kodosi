@@ -271,6 +271,9 @@ async fn allowed(
         return true;
     }
     let local = publication.info.read().await;
+    if local.dosi {
+        return false;
+    }
     let published = publication.dto.read().await;
     let listed = published.shared_with.iter().any(|member| member == user);
     let chosen_project = local.project_id.is_some() && local.project_id == published.project_id;
@@ -1348,6 +1351,11 @@ impl<'a, T: Transport> Stream<'a, T> {
             .ok_or_else(|| invalid("The file offer is not valid."))?;
         self.file = None;
         self.file_answer = None;
+        if offer.to == FileUse::Dosi && self.terminal {
+            return self
+                .file_answered((offer, Err(Text::plain("Not a Dosi session."))))
+                .await;
+        }
         if offer.to != FileUse::Paste {
             return self.file_answered((offer, Ok(Taken::Missing))).await;
         }
@@ -1491,6 +1499,7 @@ impl<'a, T: Transport> Stream<'a, T> {
         tokio::time::timeout(
             Duration::from_secs(5),
             self.requests.send(HostRequest::File {
+                connection_id: self.controller.connection,
                 authorization: self.controller.authorization.clone(),
                 file,
                 to: offer.to,

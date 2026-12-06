@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QSet>
 #include <QStringList>
+#include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -35,6 +36,8 @@ class DosiModel final : public QObject {
     Q_PROPERTY(QVariantMap instructions READ instructions NOTIFY instructionsChanged FINAL)
     Q_PROPERTY(QVariantMap user READ user NOTIFY userChanged FINAL)
     Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged FINAL)
+    Q_PROPERTY(QStringList attachmentNames READ attachmentNames NOTIFY draftChanged FINAL)
+    Q_PROPERTY(bool sendingFiles READ sendingFiles NOTIFY draftChanged FINAL)
     Q_PROPERTY(QVariantMap canvas READ canvas NOTIFY canvasChanged FINAL)
 
 public:
@@ -59,6 +62,11 @@ public:
     QVariantMap user() const { return m_user; }
     QString draft() const { return m_draft; }
     void setDraft(const QString& draft);
+    QStringList attachmentNames() const;
+    bool sendingFiles() const { return m_sendingFiles; }
+    Q_INVOKABLE void addFiles(const QList<QUrl>& files);
+    Q_INVOKABLE bool pasteFiles();
+    Q_INVOKABLE void removeFile(int index);
     QVariantMap canvas() const;
 
     Q_INVOKABLE void send(const QString& text = {});
@@ -114,6 +122,11 @@ private:
     QHash<QString, Pending> m_pending;
     QString m_seenTurn;
     QString m_draft;
+    QStringList m_files;
+    QStringList m_preparedPictures;
+    QString m_fileRequest;
+    quint64 m_fileGeneration = 0;
+    bool m_sendingFiles = false;
     bool m_primed = false;
     bool m_earlier = false;
     bool m_loadingEarlier = false;
@@ -133,6 +146,8 @@ private:
     QVariantMap present(const QVariantMap& tool, const QString& itemId) const;
     QVariantMap row(const QVariantMap& item, const QVariantList& run, bool starts) const;
     void reset();
+    void sendFiles(const QString& message, QJsonObject values);
+    void endFileSend();
 };
 
 }

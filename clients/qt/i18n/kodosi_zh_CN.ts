@@ -1750,6 +1750,10 @@
 <context>
     <name>DosiComposer</name>
     <message>
+        <source>Attach files</source>
+        <translation>添加附件</translation>
+    </message>
+    <message>
         <source>Do not send</source>
         <translation>不发送</translation>
     </message>

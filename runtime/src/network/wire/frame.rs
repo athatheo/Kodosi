@@ -80,6 +80,7 @@ pub(crate) enum FileUse {
     Paste,
     Canvas,
     Page,
+    Dosi,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

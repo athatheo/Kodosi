@@ -179,6 +179,11 @@ pub(super) struct Ask {
         not(feature = "host"),
         expect(dead_code, reason = "only a computer answers")
     )]
+    pub attachments: Vec<super::DosiAttachment>,
+    #[cfg_attr(
+        not(feature = "host"),
+        expect(dead_code, reason = "only a computer answers")
+    )]
     pub context: Option<String>,
     #[cfg_attr(
         not(feature = "host"),
@@ -401,7 +406,6 @@ impl Chat {
         &self.device
     }
 
-    #[cfg(any(feature = "host", feature = "talk"))]
     pub(super) const fn conversation(&self) -> Option<&Conversation> {
         self.conversation.as_ref()
     }
@@ -553,6 +557,7 @@ impl Chat {
     pub(super) fn ask(
         &mut self,
         text: &str,
+        attachments: Vec<super::DosiAttachment>,
         context: Option<String>,
         computer: DosiComputer,
         spoken: bool,
@@ -579,6 +584,7 @@ impl Chat {
             at: conversation::now(),
             body: DosiBody::Person {
                 text: text.to_owned(),
+                attachments: attachments.clone(),
             },
             computer: None,
         };
@@ -590,6 +596,7 @@ impl Chat {
             computer: computer.clone(),
             from: self.device.clone(),
             text: text.to_owned(),
+            attachments,
             context: context.clone(),
             spoken,
             state: Asked::Waiting,
@@ -1307,7 +1314,7 @@ impl Chat {
         seen: Seen,
         out: &mut Output,
     ) {
-        let DosiBody::Person { text } = &item.body else {
+        let DosiBody::Person { text, attachments } = &item.body else {
             return;
         };
         if !self.asks.iter().any(|ask| ask.turn == item.turn) {
@@ -1327,6 +1334,7 @@ impl Chat {
                 computer,
                 from,
                 text: text.clone(),
+                attachments: attachments.clone(),
                 context,
                 spoken,
                 state,

@@ -249,6 +249,7 @@ Item {
 
                         width: parent.width
                         text: entry.row.text || ""
+                        files: entry.row.files || []
                         onLinkActivated: link => linkReview.follow(link, entry.row.computer || "")
                     }
                     Row {

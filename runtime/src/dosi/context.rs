@@ -39,7 +39,10 @@ pub(super) fn catch_up(items: &[&DosiItem], whole: bool) -> Option<String> {
 
 fn line(item: &DosiItem) -> Option<String> {
     let line = match &item.body {
-        DosiBody::Person { text } => format!("The person: {text}"),
+        DosiBody::Person { text, attachments } => format!(
+            "The person: {}",
+            super::DosiAttachment::words(text, attachments)
+        ),
         DosiBody::Text { text, .. } => format!("You: {text}"),
         DosiBody::Reasoning { .. } => return None,
         DosiBody::Tool { .. } => format!("You {}", item.body.deed()?),
