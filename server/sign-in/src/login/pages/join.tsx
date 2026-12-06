@@ -446,7 +446,7 @@ function Steps({
                     value={confirmed}
                     readOnly
                     tabIndex={-1}
-                    end={<BadgeCheck className="size-[18px] text-ready" aria-hidden />}
+                    end={<BadgeCheck className="size-[18px] text-ready" />}
                   />
                 );
               const value = values[attribute.name] ?? "";

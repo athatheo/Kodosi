@@ -29,7 +29,6 @@ function Sign({ form }: { form: "done" | "failed" }) {
       <TriangleExclamationPoint
         className="pop mr-2.5 inline-block size-[21px] align-[-3px] text-caution"
         strokeWidth={2.2}
-        aria-hidden
       />
     );
   return (

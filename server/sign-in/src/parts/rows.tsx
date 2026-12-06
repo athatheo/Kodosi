@@ -107,11 +107,7 @@ export function PasswordRow({
             }}
             className={rowButton}
           >
-            {shown ? (
-              <EyeOff className="size-[17px]" aria-hidden />
-            ) : (
-              <Eye className="size-[17px]" aria-hidden />
-            )}
+            {shown ? <EyeOff className="size-[17px]" /> : <Eye className="size-[17px]" />}
           </button>
           {end}
         </>
@@ -129,7 +125,7 @@ export function Go({ label, ...props }: { label: string } & ComponentProps<"butt
       {...props}
       className="go grid size-9 shrink-0 place-items-center rounded-full transition-[background-color,color,box-shadow,scale] duration-200 ease-out active:scale-[0.94] pointer-coarse:size-11"
     >
-      <ArrowRight className="size-[18px]" strokeWidth={2.4} aria-hidden />
+      <ArrowRight className="size-[18px]" strokeWidth={2.4} />
     </button>
   );
 }
@@ -213,10 +209,7 @@ export function ActionRow({
         )}
       </span>
       {end ?? (
-        <ChevronRight
-          className="size-4 shrink-0 text-ink-faint transition-transform duration-200 ease-out group-hover:translate-x-0.5"
-          aria-hidden
-        />
+        <ChevronRight className="size-4 shrink-0 text-ink-faint transition-transform duration-200 ease-out group-hover:translate-x-0.5" />
       )}
     </>
   );

@@ -23,7 +23,7 @@ import { EditorState } from "@tiptap/pm/state";
 import { Step } from "@tiptap/pm/transform";
 import { EditorView } from "@tiptap/pm/view";
 import Konva from "konva";
-import { Plus, TextCursorInput, Trash2, Undo2 } from "lucide";
+import { Plus, TextCursorInput, Trash, Undo2 } from "lucide";
 import { collab, receiveTransaction, sendableSteps } from "prosemirror-collab";
 import {
   type Change,
@@ -142,7 +142,7 @@ class PptxEditor implements Editor, Pictures {
       rule(),
       key(say("New slide"), Plus, () => this.addSlide()),
       key(say("Text box"), TextCursorInput, () => this.addTextBox()),
-      key(say("Delete"), Trash2, () => this.removeSelected()),
+      key(say("Delete"), Trash, () => this.removeSelected()),
       gap(),
       this.status.element,
     );

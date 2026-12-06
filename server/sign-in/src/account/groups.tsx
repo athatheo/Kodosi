@@ -229,7 +229,7 @@ export function SignIn({
                   label={say("remove", name)}
                   onClick={() => act(`delete_credential:${one.id}`)}
                 >
-                  <X strokeWidth={2.2} aria-hidden />
+                  <X strokeWidth={2.2} />
                 </RowIcon>
               </>
             }
@@ -267,7 +267,7 @@ export function SignIn({
                 label={say("remove", held.label ? `${held.label} (${name})` : name)}
                 onClick={() => act(`delete_credential:${held.id}`)}
               >
-                <X strokeWidth={2.2} aria-hidden />
+                <X strokeWidth={2.2} />
               </RowIcon>
             )
           }
@@ -573,7 +573,7 @@ function DetailRow({
       <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
         {saved && (
           <output className="pop flex shrink-0 items-center gap-1 text-caption font-medium text-ready">
-            <Check className="size-3.5" strokeWidth={2.6} aria-hidden />
+            <Check className="size-3.5" strokeWidth={2.6} />
             {words.say("saved")}
           </output>
         )}
@@ -726,10 +726,7 @@ export function Details({
           <span className="min-w-0 flex-1 truncate text-right font-mono text-[14px] text-ink-muted">
             {person.email}
           </span>
-          <ChevronRight
-            className="size-4 shrink-0 text-ink-faint transition-transform duration-200 ease-out group-hover:translate-x-0.5"
-            aria-hidden
-          />
+          <ChevronRight className="size-4 shrink-0 text-ink-faint transition-transform duration-200 ease-out group-hover:translate-x-0.5" />
         </button>
       )}
     </Group>
