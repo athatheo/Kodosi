@@ -85,6 +85,8 @@ Files open as tabs or cards, with support for adding files via the system file p
 copy, removing items, or asking the agent about selected content. Documents, spreadsheets,
 presentations, PDFs, and text files edit live, images support zoom, and the shared browser
 provides tabs, history, an address bar, named remote cursors, keyboard input, and downloads.
+Pinch to read a detail and use two fingers to move around the page. Only your view changes;
+everyone else keeps their place.
 
 On a session of one of your Macs, the canvas can show that Mac's screen, with a picker for its
 displays and windows. One finger taps, drags, and scrolls as in the shared browser, and two fingers

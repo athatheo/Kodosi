@@ -52,6 +52,9 @@ turn speech into text in any of your languages shows no mic key.
 The canvas opens full screen on demand and never interrupts you automatically. When an agent shows
 or updates something, a banner names the item so you can tap to open it.
 
+In the shared browser, pinch to read a detail and use two fingers to move around the page.
+Only your view changes; everyone else keeps their place.
+
 On a session of one of your Macs, the canvas can show that Mac's screen. One finger taps, drags,
 and scrolls as in the shared browser, and two fingers zoom and move the view. Text copied on the
 Mac is on your clipboard too, and pasting there brings your clipboard along.

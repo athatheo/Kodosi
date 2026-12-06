@@ -9,7 +9,11 @@ import SwiftUI
 @MainActor
 protocol InputTarget: AnyObject {
     func streamPoint(_ point: CGPoint, in size: CGSize) -> ViewerInput.Point?
-    func fit(in size: CGSize) -> CGFloat?
+    func placement(in size: CGSize) -> VideoPlacement?
+    #if os(iOS)
+        func zoom(by factor: CGFloat, at anchor: CGPoint, in view: CGSize)
+        func pan(by distance: CGSize, in view: CGSize)
+    #endif
     func send(_ input: ViewerInput)
 }
 
@@ -17,21 +21,11 @@ extension BrowserFeed: InputTarget {
     func streamPoint(_ point: CGPoint, in size: CGSize) -> ViewerInput.Point? {
         browserPoint(point, in: size)
     }
-
-    func fit(in size: CGSize) -> CGFloat? {
-        let page = window.size
-        guard page.width > 0, page.height > 0, size.width > 0, size.height > 0 else { return nil }
-        return min(size.width / page.width, size.height / page.height)
-    }
 }
 
 extension ScreenFeed: InputTarget {
     func streamPoint(_ point: CGPoint, in size: CGSize) -> ViewerInput.Point? {
         self.point(point, in: size)
-    }
-
-    func fit(in size: CGSize) -> CGFloat? {
-        placement(in: size)?.fit(in: size)
     }
 }
 

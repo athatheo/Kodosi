@@ -2,7 +2,6 @@ package com.kodosi.mobile.canvas
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.PointF
 import android.text.InputType
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
@@ -19,6 +18,7 @@ import android.widget.OverScroller
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
 import com.kodosi.mobile.R
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.ui.ActionIcon
@@ -39,8 +39,8 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
     private var holdX = 0f
     private var holdY = 0f
     private var pairAt = -1L
-    private var pairX = 0f
-    private var pairY = 0f
+    private var paired = false
+    private var fingers: Fingers? = null
     private val fling = OverScroller(context)
     private var flungX = 0
     private var flungY = 0
@@ -56,9 +56,10 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
             override fun onSingleTapUp(event: MotionEvent): Boolean {
                 if (touchStoppedFling) return true
                 countClick("left", event.x, event.y, event.downTime)
-                mouse("press", event.x, event.y, "left", clickCount)
-                mouse("release", event.x, event.y, "left", clickCount)
-                releasedAt = event.eventTime
+                if (mouse("press", event.x, event.y, "left", clickCount)) {
+                    mouse("release", event.x, event.y, "left", clickCount)
+                    releasedAt = event.eventTime
+                }
                 requestFocus()
                 return true
             }
@@ -71,11 +72,10 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             }
             override fun onScroll(first: MotionEvent?, event: MotionEvent, dx: Float, dy: Float): Boolean {
-                if (scrolls(event)) mouse("wheel", event.x, event.y, dx = dx, dy = dy)
+                mouse("wheel", event.x, event.y, dx = dx, dy = dy)
                 return true
             }
             override fun onFling(first: MotionEvent?, event: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-                if (!scrolls(event)) return true
                 flingAtX = event.x
                 flingAtY = event.y
                 flungX = 0
@@ -105,11 +105,9 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         defaultFocusHighlightEnabled = false
     }
 
-    protected abstract fun streamPoint(x: Float, y: Float, clamped: Boolean): PointF?
+    protected abstract fun placement(): Placement?
 
-    protected abstract fun fit(): Float?
-
-    protected open fun scrolls(event: MotionEvent) = true
+    protected abstract fun move(from: Offset, to: Offset, factor: Float)
 
     protected open fun paste(): Boolean = false
 
@@ -136,9 +134,12 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         dy: Float = 0f,
         modifiers: Int = 0
     ): Boolean {
-        val fit = fit()?.takeIf { it > 0 } ?: return false
-        val point = streamPoint(x, y, clamped = action == "release" || (action == "move" && button != "none"))
-            ?: return false
+        val placement = placement() ?: return false
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val clamped = action == "release" || (action == "move" && button != "none")
+        val point = placement.sourcePoint(x, y, w, h, clamped) ?: return false
+        val fit = placement.fit(w, h)
         feed.input(
             fields(
                 "kind" to "mouse",
@@ -158,34 +159,58 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         if (mouse("press", x, y, "right", 1)) mouse("release", x, y, "right", 1)
     }
 
+    private class Fingers(event: MotionEvent) {
+        val first = Offset(event.getX(0), event.getY(0))
+        val second = Offset(event.getX(1), event.getY(1))
+        val center get() = (first + second) / 2f
+        val span get() = (first - second).getDistance()
+
+        fun moved(since: Fingers, slop: Int) =
+            (first - since.first).getDistance() > slop || (second - since.second).getDistance() > slop
+    }
+
     private fun touch(event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                paired = false
                 touchStoppedFling = !fling.isFinished
                 stopFling()
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
+                if (!paired) {
+                    val cancel = MotionEvent.obtain(event)
+                    cancel.action = MotionEvent.ACTION_CANCEL
+                    gestures.onTouchEvent(cancel)
+                    cancel.recycle()
+                }
+                paired = true
                 if (dragging) mouse("release", event.x, event.y, "left", 1)
+                fingers = if (event.pointerCount == 2) Fingers(event) else null
                 pairAt = if (event.pointerCount == 2 && !held) event.eventTime else -1L
-                pairX = (event.getX(0) + event.getX(1)) / 2
-                pairY = (event.getY(0) + event.getY(1)) / 2
                 held = false
                 dragging = false
             }
 
             MotionEvent.ACTION_POINTER_UP -> {
-                if (pairAt >= 0 && event.eventTime - pairAt <= ViewConfiguration.getLongPressTimeout()) {
-                    rightClick(pairX, pairY)
+                val start = fingers
+                val quick = pairAt >= 0 && event.eventTime - pairAt <= ViewConfiguration.getLongPressTimeout()
+                if (start != null && quick && !Fingers(event).moved(start, touchSlop)) {
+                    rightClick(start.center.x, start.center.y)
                 }
+                fingers = null
                 pairAt = -1L
             }
 
             MotionEvent.ACTION_MOVE -> {
-                if (pairAt >= 0 && event.pointerCount >= 2) {
-                    val x = (event.getX(0) + event.getX(1)) / 2
-                    val y = (event.getY(0) + event.getY(1)) / 2
-                    if (hypot(x - pairX, y - pairY) > touchSlop) pairAt = -1L
+                if (paired) {
+                    val last = fingers ?: return
+                    val next = Fingers(event)
+                    if (pairAt >= 0 && !next.moved(last, touchSlop)) return
+                    pairAt = -1L
+                    move(last.center, next.center, if (last.span > 0 && next.span > 0) next.span / last.span else 1f)
+                    fingers = next
+                    return
                 }
                 if (held && !dragging && hypot(event.x - holdX, event.y - holdY) > touchSlop) {
                     dragging = mouse("press", holdX, holdY, "left", 1)
@@ -202,6 +227,7 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
                 }
                 held = false
                 dragging = false
+                fingers = null
                 pairAt = -1L
             }
         }
@@ -231,7 +257,7 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE) {
             touch(event)
-            return gestures.onTouchEvent(event)
+            return paired || gestures.onTouchEvent(event)
         }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             requestFocus()
