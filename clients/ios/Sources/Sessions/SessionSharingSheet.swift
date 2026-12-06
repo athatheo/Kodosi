@@ -65,7 +65,7 @@ struct SessionSharingSheet: View {
                     }
                 }
                 ListGroup {
-                    ListRow(session.hostLabel, subtitle: hostState(session), symbol: .computer(model.power.system(of: session.hostDeviceId)),
+                    ListRow(session.hostLabel, subtitle: session.hostState(online: model.account.online), symbol: .computer(model.power.system(of: session.hostDeviceId)),
                             tint: TileTint.graphite)
                     if let path = session.workingDir {
                         ListRow(HostPath.folderName(path), subtitle: path, monoSubtitle: true, symbol: .folder, tint: TileTint.amber)
@@ -202,13 +202,6 @@ struct SessionSharingSheet: View {
             return String(localized: "Share with \(model.personName(id))")
         }
         return String(localized: "Share with \(people.count) people")
-    }
-
-    private func hostState(_ session: RuntimeSession) -> String? {
-        if session.status == .offline || session.unreachable(online: model.account.online) {
-            return session.statusLabel(online: model.account.online)
-        }
-        return session.isConnected ? session.pathLabel : session.message ?? session.statusLabel
     }
 
     private func access(_ session: RuntimeSession) -> String {

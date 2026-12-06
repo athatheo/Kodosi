@@ -222,4 +222,11 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     public func statusLabel(online: Bool) -> String {
         unreachable(online: online) ? String(localized: "Offline", bundle: .module) : statusLabel
     }
+
+    public func hostState(online: Bool) -> String? {
+        if status == .offline || unreachable(online: online) {
+            return statusLabel(online: online)
+        }
+        return isConnected ? pathLabel : message ?? statusLabel
+    }
 }
