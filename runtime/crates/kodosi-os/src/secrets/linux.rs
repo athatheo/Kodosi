@@ -8,7 +8,7 @@ use std::{
 };
 
 use secret_service::{
-    EncryptionType, Error,
+    EncryptionType, Error, SearchItemsResult,
     blocking::{Item, SecretService},
 };
 use zeroize::{Zeroize as _, Zeroizing};
@@ -54,9 +54,10 @@ impl Store {
         action: impl for<'a> FnOnce(&'a SecretService<'a>, Option<Item<'a>>) -> Result<T, Error>,
     ) -> io::Result<T> {
         let session = secret_service()?;
-        let wallet = session
-            .lock()
-            .map_err(|_| io::Error::other("Secret Service session lock failed"))?;
+        let wallet = session.lock().map_err(|_| {
+            SECRET_SERVICE.close(&session);
+            io::Error::other("Secret Service session lock failed")
+        })?;
         let failed = |error: Error| {
             if !matches!(error, Error::Locked | Error::NoResult | Error::Prompt) {
                 SECRET_SERVICE.close(&session);
@@ -64,18 +65,15 @@ impl Store {
             io::Error::other(format!("{what}: {error}"))
         };
         let found = wallet.search_items(self.attributes(name)).map_err(failed)?;
-        if !found.locked.is_empty() {
-            wallet
-                .unlock_all(&found.locked.iter().collect::<Vec<_>>())
-                .map_err(failed)?;
-        }
-        let mut items = found.unlocked.into_iter().chain(found.locked);
-        let item = items.next();
-        if items.next().is_some() {
-            return Err(io::Error::other(format!(
-                "{what}: multiple credentials match"
-            )));
-        }
+        let item = match unique_item(found, Item::unlock) {
+            Ok(item) => item,
+            Err(LookupError::Ambiguous) => {
+                return Err(io::Error::other(format!(
+                    "{what}: multiple credentials match"
+                )));
+            }
+            Err(LookupError::Unlock(error)) => return Err(failed(error)),
+        };
         action(&wallet, item).map_err(failed)
     }
 
@@ -127,6 +125,34 @@ impl Store {
             "Could not remove the credential from Secret Service",
             |_, item| item.map_or(Ok(()), |item| item.delete()),
         )
+    }
+}
+
+#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
+enum LookupError<E> {
+    Ambiguous,
+    Unlock(E),
+}
+
+fn unique_item<T, E>(
+    found: SearchItemsResult<T>,
+    unlock: impl FnOnce(&T) -> Result<(), E>,
+) -> Result<Option<T>, LookupError<E>> {
+    let mut unlocked = found.unlocked.into_iter();
+    let mut locked = found.locked.into_iter();
+    match (
+        unlocked.next(),
+        unlocked.next(),
+        locked.next(),
+        locked.next(),
+    ) {
+        (None, _, None, _) => Ok(None),
+        (Some(item), None, None, _) => Ok(Some(item)),
+        (None, _, Some(item), None) => {
+            unlock(&item).map_err(LookupError::Unlock)?;
+            Ok(Some(item))
+        }
+        _ => Err(LookupError::Ambiguous),
     }
 }
 
@@ -239,5 +265,79 @@ mod tests {
         ));
         session.close(&first);
         assert_eq!(*session.get(OPENING, || Ok(Arc::new(2))).unwrap(), 2);
+    }
+
+    #[test]
+    fn ambiguous_matches_refuse_before_unlocking() {
+        let mixed = SearchItemsResult {
+            unlocked: vec!["open"],
+            locked: vec!["sealed"],
+        };
+        assert_eq!(
+            unique_item(mixed, |_| -> Result<(), ()> { unreachable!() }),
+            Err(LookupError::Ambiguous)
+        );
+
+        let locked_only = SearchItemsResult {
+            unlocked: Vec::<&str>::new(),
+            locked: vec!["first", "second"],
+        };
+        assert_eq!(
+            unique_item(locked_only, |_| -> Result<(), ()> { unreachable!() }),
+            Err(LookupError::Ambiguous)
+        );
+
+        let unlocked_only = SearchItemsResult {
+            unlocked: vec!["first", "second"],
+            locked: Vec::<&str>::new(),
+        };
+        assert_eq!(
+            unique_item(unlocked_only, |_| -> Result<(), ()> { unreachable!() }),
+            Err(LookupError::Ambiguous)
+        );
+    }
+
+    #[test]
+    fn unique_match_unlocks_only_a_single_locked_item() {
+        let missing = SearchItemsResult {
+            unlocked: Vec::<&str>::new(),
+            locked: Vec::<&str>::new(),
+        };
+        assert_eq!(
+            unique_item(missing, |_| -> Result<(), ()> { unreachable!() }),
+            Ok(None)
+        );
+
+        let unlocked = SearchItemsResult {
+            unlocked: vec!["open"],
+            locked: Vec::<&str>::new(),
+        };
+        assert_eq!(
+            unique_item(unlocked, |_| -> Result<(), ()> { unreachable!() }),
+            Ok(Some("open"))
+        );
+
+        let mut unlocked_items = Vec::new();
+        let locked = SearchItemsResult {
+            unlocked: Vec::<&str>::new(),
+            locked: vec!["sealed"],
+        };
+        assert_eq!(
+            unique_item(locked, |item| -> Result<(), &str> {
+                unlocked_items.push(*item);
+                Ok(())
+            }),
+            Ok(Some("sealed"))
+        );
+        assert_eq!(unlocked_items, vec!["sealed"]);
+
+        let dismissed = SearchItemsResult {
+            unlocked: Vec::<&str>::new(),
+            locked: vec!["sealed"],
+        };
+        assert_eq!(
+            unique_item(dismissed, |_| Err("dismissed")),
+            Err(LookupError::Unlock("dismissed"))
+        );
     }
 }
