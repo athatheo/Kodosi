@@ -3,11 +3,11 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 use bytes::Bytes;
 use futures_util::StreamExt as _;
 use screen::link::{
-    self, Access, Away, Display, FromHelper, Message, Notice, Source, Sources, ToHelper, VERSION,
+    self, Access, Away, Display, FromHelper, Notice, Source, Sources, ToHelper, VERSION,
 };
 use stream::{Region, viewer::Input};
 use stream_encode::{Encoder, Settings};
-use tokio::{io::AsyncWriteExt as _, sync::mpsc, time::Instant};
+use tokio::{sync::mpsc, time::Instant};
 use zbus::OwnedObjectPath;
 
 use super::{
@@ -21,7 +21,7 @@ use super::{
     notice::Tray,
     portal::{Desktop, Grant, Portal, Problem, Shared},
 };
-use crate::common::lets_go;
+use crate::common::{lets_go, read, write};
 
 pub(super) const MESSAGES: usize = 64;
 pub(super) const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -113,26 +113,6 @@ async fn reach() -> Option<(Portal, bool)> {
     let portal = Portal::connect().await?;
     let preauthorized = portal.preauthorized().await;
     Some((portal, preauthorized))
-}
-
-pub(super) async fn write(mut saying: mpsc::Receiver<Bytes>) {
-    let mut output = tokio::io::stdout();
-    while let Some(message) = saying.recv().await {
-        if output.write_all(&message).await.is_err() || output.flush().await.is_err() {
-            return;
-        }
-    }
-}
-
-pub(super) async fn read(heard: mpsc::Sender<ToHelper>) {
-    let mut input = tokio::io::stdin();
-    while let Ok(Some(message)) = link::read::<ToHelper>(&mut input).await {
-        if let Message::Said(said) = message
-            && heard.send(said).await.is_err()
-        {
-            return;
-        }
-    }
 }
 
 struct Session {

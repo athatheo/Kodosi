@@ -1,10 +1,10 @@
 use std::{sync::Arc, time::Duration};
 
 use bytes::Bytes;
-use screen::link::{self, Access, Away, FromHelper, Message, Source, Sources, ToHelper, VERSION};
+use screen::link::{self, Access, Away, FromHelper, Source, Sources, ToHelper, VERSION};
 use stream::viewer::Input;
 use stream_encode::{Encoder, Settings};
-use tokio::{io::AsyncWriteExt as _, sync::mpsc};
+use tokio::sync::mpsc;
 
 use super::{
     app::Window,
@@ -15,7 +15,7 @@ use super::{
     power::{self, Power},
     sources::{self, Screen},
 };
-use crate::common::lets_go;
+use crate::common::{lets_go, read, write};
 
 pub(super) const MESSAGES: usize = 64;
 const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -50,26 +50,6 @@ pub(super) fn serve(
     });
     // A thread blocked reading the host's link would otherwise keep the helper from exiting.
     runtime.shutdown_timeout(Duration::ZERO);
-}
-
-async fn write(mut saying: mpsc::Receiver<Bytes>) {
-    let mut output = tokio::io::stdout();
-    while let Some(message) = saying.recv().await {
-        if output.write_all(&message).await.is_err() || output.flush().await.is_err() {
-            return;
-        }
-    }
-}
-
-async fn read(heard: mpsc::Sender<ToHelper>) {
-    let mut input = tokio::io::stdin();
-    while let Ok(Some(message)) = link::read::<ToHelper>(&mut input).await {
-        if let Message::Said(said) = message
-            && heard.send(said).await.is_err()
-        {
-            return;
-        }
-    }
 }
 
 struct Session {

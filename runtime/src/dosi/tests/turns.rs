@@ -890,7 +890,7 @@ async fn a_call_is_work_until_another_account_takes_dosi_which_ends_it_with_no_n
     rig.idle().await;
     let asked = rig.file("input");
     let mut out = Output::default();
-    let call = rig
+    let (call, transcript) = rig
         .engine
         .listen("Zoom", 60, true, false, CancellationToken::new(), &mut out)
         .unwrap();
@@ -920,7 +920,7 @@ async fn a_call_is_work_until_another_account_takes_dosi_which_ends_it_with_no_n
     assert!(rig.snapshot()["listen"].is_null());
     assert!(!rig.engine.works());
     assert!(
-        std::fs::read_to_string(&call.file)
+        std::fs::read_to_string(&transcript)
             .unwrap()
             .contains("We ship on Friday.")
     );

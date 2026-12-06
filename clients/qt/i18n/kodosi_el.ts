@@ -22,70 +22,6 @@
         <translation>Προεπιλογή</translation>
     </message>
     <message>
-        <source>Asking %1 for its models</source>
-        <translation>Λήψη μοντέλων από %1</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1: δεν υπάρχουν μοντέλα</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>Απεριόριστα</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Αυτόματα</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>Ερώτηση</translation>
-    </message>
-    <message>
-        <source>Never asks, and runs every command as you.</source>
-        <translation>Δεν ρωτά ποτέ και εκτελεί κάθε εντολή με τα δικαιώματά σας.</translation>
-    </message>
-    <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>Ρωτά πριν αλλάξει αρχεία ή εκτελέσει εντολές.</translation>
-    </message>
-    <message>
-        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
-        <translation>Προχωρά όταν είναι ασφαλές, αλλιώς σας ρωτά. Καταναλώνει επιπλέον tokens.</translation>
-    </message>
-    <message>
-        <source>Works on its own and asks before anything it cannot undo.</source>
-        <translation>Δουλεύει μόνος του και ρωτά πριν από οτιδήποτε δεν αναιρείται.</translation>
-    </message>
-    <message>
-        <source>Goes ahead on its own, except what you blocked.</source>
-        <translation>Προχωρά μόνος του, εκτός από όσα έχετε μπλοκάρει.</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>Λιτή</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>Αναλυτική</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>Κανονική</translation>
-    </message>
-    <message>
-        <source>Shows less of its work.</source>
-        <translation>Δείχνει λιγότερα από τη δουλειά του.</translation>
-    </message>
-    <message>
-        <source>Shows every step in full.</source>
-        <translation>Δείχνει αναλυτικά κάθε βήμα.</translation>
-    </message>
-    <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>Χρησιμοποιεί τη ρύθμιση του ίδιου του agent.</translation>
-    </message>
-    <message>
         <source>New sessions start with these. What you choose in the launcher changes them too.</source>
         <translation>Οι νέες συνεδρίες ξεκινούν με αυτές τις επιλογές. Ό,τι επιλέγετε στον launcher τις αλλάζει επίσης.</translation>
     </message>
@@ -159,18 +95,6 @@
     <message>
         <source>Another subscription with its own sign-in</source>
         <translation>Άλλη συνδρομή με δική της σύνδεση</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>Προεπιλογή</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its models</source>
-        <translation>Λήψη μοντέλων από %1</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1: δεν υπάρχουν μοντέλα</translation>
     </message>
     <message>
         <source>Choose a folder…</source>
@@ -289,30 +213,6 @@
         <translation>%1: ζητά σύνδεση την πρώτη φορά.</translation>
     </message>
     <message>
-        <source>Ask</source>
-        <translation>Ερώτηση</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>Απεριόριστα</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Αυτόματα</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>Λιτή</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>Κανονική</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>Αναλυτική</translation>
-    </message>
-    <message>
         <source>Opens in</source>
         <translation>Ανοίγει σε</translation>
     </message>
@@ -333,12 +233,47 @@
         <translation>Περισσότερα</translation>
     </message>
     <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>Ρωτά πριν αλλάξει αρχεία ή εκτελέσει εντολές.</translation>
+        <source>Fast mode</source>
+        <translation>Γρήγορη λειτουργία</translation>
+    </message>
+    <message>
+        <source>Answers faster and costs more.</source>
+        <translation>Απαντά πιο γρήγορα και κοστίζει περισσότερο.</translation>
+    </message>
+</context>
+<context>
+    <name>AgentOptions</name>
+    <message>
+        <source>Default</source>
+        <translation>Προεπιλογή</translation>
+    </message>
+    <message>
+        <source>Asking %1 for its models</source>
+        <translation>Λήψη μοντέλων από %1</translation>
+    </message>
+    <message>
+        <source>%1 lists no models</source>
+        <translation>%1: δεν υπάρχουν μοντέλα</translation>
+    </message>
+    <message>
+        <source>Unrestricted</source>
+        <translation>Απεριόριστα</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Αυτόματα</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>Ερώτηση</translation>
     </message>
     <message>
         <source>Never asks, and runs every command as you.</source>
         <translation>Δεν ρωτά ποτέ και εκτελεί κάθε εντολή με τα δικαιώματά σας.</translation>
+    </message>
+    <message>
+        <source>Asks before it changes files or runs commands.</source>
+        <translation>Ρωτά πριν αλλάξει αρχεία ή εκτελέσει εντολές.</translation>
     </message>
     <message>
         <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
@@ -353,24 +288,28 @@
         <translation>Προχωρά μόνος του, εκτός από όσα έχετε μπλοκάρει.</translation>
     </message>
     <message>
-        <source>Shows less of its work.</source>
-        <translation>Δείχνει λιγότερα από τη δουλειά του.</translation>
+        <source>Quiet</source>
+        <translation>Λιτή</translation>
     </message>
     <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>Χρησιμοποιεί τη ρύθμιση του ίδιου του agent.</translation>
+        <source>Detailed</source>
+        <translation>Αναλυτική</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Κανονική</translation>
+    </message>
+    <message>
+        <source>Shows less of its work.</source>
+        <translation>Δείχνει λιγότερα από τη δουλειά του.</translation>
     </message>
     <message>
         <source>Shows every step in full.</source>
         <translation>Δείχνει αναλυτικά κάθε βήμα.</translation>
     </message>
     <message>
-        <source>Fast mode</source>
-        <translation>Γρήγορη λειτουργία</translation>
-    </message>
-    <message>
-        <source>Answers faster and costs more.</source>
-        <translation>Απαντά πιο γρήγορα και κοστίζει περισσότερο.</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>Χρησιμοποιεί τη ρύθμιση του ίδιου του agent.</translation>
     </message>
 </context>
 <context>

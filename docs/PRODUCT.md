@@ -200,10 +200,10 @@ never leave the user's machine.
 Client devices encrypt session traffic, project data, and notes, and private keys never leave
 devices.
 The backend connects peers and relays ciphertext; two devices belonging to the same user connect
-directly whenever they can reach each other. The server runs no commands and only sees each
-session's agent type and reported state. New devices can't access anything until an existing
-approved device approves them, and a recovery key lets you keep your friends and projects if you
-lose all your devices.
+directly whenever they can reach each other. The server runs no commands. It can read a session's
+name, agent type and reported state, but not terminal titles or contents. New devices can't access
+anything until an existing approved device approves them, and a recovery key lets you keep your
+friends and projects if you lose all your devices.
 
 ### Sessions outlive connections
 Reconnecting restores current state without disrupting other viewers and without replaying input

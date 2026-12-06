@@ -453,8 +453,8 @@ A Mac sends the wake signal only if Kodosi may use the local network. Allow it i
 in **Privacy & Security**. On Android 17 or later, a phone or tablet needs the same: turn on **Local
 network** in Kodosi's **Settings**, which Android calls **Nearby devices**.
 
-To be sure, click **Check…** beside **Wake from sleep** on a computer that is awake, in **My
-machines** (on a phone, on its page). Kodosi puts it to sleep, wakes it and keeps the result: a
+To be sure, click **Check…** beside **Wake from sleep** on a computer that is awake, in
+**Machines** (on a phone, on its page). Kodosi puts it to sleep, wakes it and keeps the result: a
 check mark shows there after a wake that worked. Stay near the computer for the first check: if it
 doesn't wake, wake it by hand. A Windows PC with Modern Standby has no **Check…**, because Windows
 does not show apps when it sleeps.

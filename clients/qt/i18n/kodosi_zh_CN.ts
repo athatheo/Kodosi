@@ -22,70 +22,6 @@
         <translation>默认</translation>
     </message>
     <message>
-        <source>Asking %1 for its models</source>
-        <translation>正在获取 %1 的模型</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1 没有可用的模型</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>不受限制</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>自动</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>询问</translation>
-    </message>
-    <message>
-        <source>Never asks, and runs every command as you.</source>
-        <translation>从不询问，以你的权限运行每条命令。</translation>
-    </message>
-    <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>在修改文件或运行命令之前询问。</translation>
-    </message>
-    <message>
-        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
-        <translation>安全时直接执行，否则会询问你。会多消耗 token。</translation>
-    </message>
-    <message>
-        <source>Works on its own and asks before anything it cannot undo.</source>
-        <translation>自行工作，执行无法撤销的操作前会询问。</translation>
-    </message>
-    <message>
-        <source>Goes ahead on its own, except what you blocked.</source>
-        <translation>自行执行，你屏蔽的除外。</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>简洁</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>详细</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>标准</translation>
-    </message>
-    <message>
-        <source>Shows less of its work.</source>
-        <translation>少显示一些工作过程。</translation>
-    </message>
-    <message>
-        <source>Shows every step in full.</source>
-        <translation>完整显示每一步。</translation>
-    </message>
-    <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>使用 Agent 自己的设置。</translation>
-    </message>
-    <message>
         <source>New sessions start with these. What you choose in the launcher changes them too.</source>
         <translation>新会话将以这些设置启动。你在启动器中的选择也会更改它们。</translation>
     </message>
@@ -159,18 +95,6 @@
     <message>
         <source>Another subscription with its own sign-in</source>
         <translation>另一个订阅，单独登录</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>默认</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its models</source>
-        <translation>正在获取 %1 的模型</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1 没有可用的模型</translation>
     </message>
     <message>
         <source>Choose a folder…</source>
@@ -289,30 +213,6 @@
         <translation>%1 首次使用时会要求你登录。</translation>
     </message>
     <message>
-        <source>Ask</source>
-        <translation>询问</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>不受限制</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>自动</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>简洁</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>标准</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>详细</translation>
-    </message>
-    <message>
         <source>Opens in</source>
         <translation>打开位置</translation>
     </message>
@@ -333,12 +233,47 @@
         <translation>更多</translation>
     </message>
     <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>在修改文件或运行命令之前询问。</translation>
+        <source>Fast mode</source>
+        <translation>快速模式</translation>
+    </message>
+    <message>
+        <source>Answers faster and costs more.</source>
+        <translation>回答更快，费用更高。</translation>
+    </message>
+</context>
+<context>
+    <name>AgentOptions</name>
+    <message>
+        <source>Default</source>
+        <translation>默认</translation>
+    </message>
+    <message>
+        <source>Asking %1 for its models</source>
+        <translation>正在获取 %1 的模型</translation>
+    </message>
+    <message>
+        <source>%1 lists no models</source>
+        <translation>%1 没有可用的模型</translation>
+    </message>
+    <message>
+        <source>Unrestricted</source>
+        <translation>不受限制</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>询问</translation>
     </message>
     <message>
         <source>Never asks, and runs every command as you.</source>
         <translation>从不询问，以你的权限运行每条命令。</translation>
+    </message>
+    <message>
+        <source>Asks before it changes files or runs commands.</source>
+        <translation>在修改文件或运行命令之前询问。</translation>
     </message>
     <message>
         <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
@@ -353,24 +288,28 @@
         <translation>自行执行，你屏蔽的除外。</translation>
     </message>
     <message>
-        <source>Shows less of its work.</source>
-        <translation>少显示一些工作过程。</translation>
+        <source>Quiet</source>
+        <translation>简洁</translation>
     </message>
     <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>使用 Agent 自己的设置。</translation>
+        <source>Detailed</source>
+        <translation>详细</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>标准</translation>
+    </message>
+    <message>
+        <source>Shows less of its work.</source>
+        <translation>少显示一些工作过程。</translation>
     </message>
     <message>
         <source>Shows every step in full.</source>
         <translation>完整显示每一步。</translation>
     </message>
     <message>
-        <source>Fast mode</source>
-        <translation>快速模式</translation>
-    </message>
-    <message>
-        <source>Answers faster and costs more.</source>
-        <translation>回答更快，费用更高。</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>使用 Agent 自己的设置。</translation>
     </message>
 </context>
 <context>

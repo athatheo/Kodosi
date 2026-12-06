@@ -228,7 +228,7 @@ void TerminalSurfaceController::detach(TerminalView* view)
     m_bindings.erase(found);
 }
 
-void TerminalSurfaceController::runtimeChanged(const bool running)
+void TerminalSurfaceController::runtimeChanged()
 {
     m_attachmentRetryTimer.stop();
     m_waitingForFreshCatalog = true;
@@ -243,7 +243,6 @@ void TerminalSurfaceController::runtimeChanged(const bool running)
         binding.retryPending = false;
         binding.attached = false;
     }
-    Q_UNUSED(running);
 }
 
 void TerminalSurfaceController::catalogSnapshotApplied()

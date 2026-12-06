@@ -136,7 +136,7 @@ private struct SessionScreenContent: View {
                 if let session {
                     SessionTitle(
                         session: session, system: model.power.system(of: session.hostDeviceId), sign: model.sessions.sign(of: session),
-                        unreachable: model.unreachable(session),
+                        unreachable: session.unreachable(online: model.account.online),
                         rename: session.isOwner ? { prompt = .rename(session) } : nil, reconnect: model.account.retryConnection,
                         showChanges: { model.sessions.showChanges(session) },
                     )
@@ -342,7 +342,7 @@ private struct SessionScreenContent: View {
         if let session {
             let surface = session.isConnected && !chatting ? controller.surface : nil
             let cover = chatting && session.isConnected ? nil
-                : SessionCover.of(session, unreachable: model.unreachable(session), opening: controller.opening,
+                : SessionCover.of(session, unreachable: session.unreachable(online: model.account.online), opening: controller.opening,
                                   failure: controller.openFailure, power: session.hostDeviceId.flatMap { model.power.computers[$0] },
                                   render: surface.map { _ in controller.renderState })
             let showOnCanvas: (CanvasShown) -> Void = { openCanvas(at: $0, in: session) }

@@ -30,7 +30,7 @@ class TerminalKernelTest {
             assertEquals("hello!", (0..5).joinToString("") { frame.text(it, 0).orEmpty() })
             assertEquals(12, frame.cols)
             assertEquals(3, frame.rows)
-            assertNotEquals(frame.foreground, frame.foreground(0, 0))
+            assertNotEquals(frame.foreground(0, 1), frame.foreground(0, 0))
         }
     }
 

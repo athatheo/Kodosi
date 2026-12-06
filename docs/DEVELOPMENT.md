@@ -47,6 +47,7 @@ dotnet package update <package>@<version> --project server/backend/Kodosi.slnx
 | Ghostty / Strings / Scripts | `scripts/ci/check-ghostty.sh` · `python3 scripts/ci/check-translations.py` | `swift test --package-path third_party/ghostty` · `python3 -m unittest discover -s scripts/tests -p 'test_*.py'` |
 
 - Remote Qt checks: `git config kodosi.{linux,windows}-check <user>@<host>:<dedicated-folder>`, then `python3 scripts/dev/remote-check.py linux-lint`, `linux-check`, or `windows-check`.
+- Set `KODOSI_TERMINAL_DEBUG=1` to write the Apple terminal renderer's lifecycle and layout logs to standard error.
 - Windows cross-lint from macOS/Linux: `scripts/ci/check-windows-rust.sh`.
 - Local secret scan (including history): `gitleaks git`.
 

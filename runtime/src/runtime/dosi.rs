@@ -205,11 +205,11 @@ impl Runtime {
             return Err(Error::Invalid("expected the start of a call".to_owned()));
         };
         let mut out = Output::default();
-        let listen = self
-            .dosi
-            .listen(source, *utc_offset_minutes, *notes, *room, app, &mut out)?;
+        let (listen, transcript) =
+            self.dosi
+                .listen(source, *utc_offset_minutes, *notes, *room, app, &mut out)?;
         self.keep_dosi_canvas();
-        self.show_on_dosis_canvas(std::path::Path::new(&listen.file));
+        self.show_on_dosis_canvas(&transcript);
         self.dosi_answer(command, out, Some(json!({"listen":listen})));
         Ok(())
     }

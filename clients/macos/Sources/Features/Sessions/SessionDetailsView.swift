@@ -41,7 +41,7 @@ struct SessionDetailsView: View {
             }
             if let current {
                 ListGroup {
-                    ListRow(current.hostLabel, subtitle: hostState(current),
+                    ListRow(current.hostLabel, subtitle: current.hostState(online: deps.account.online),
                             symbol: .computer(deps.hostSystem(current.hostDeviceId)), tint: TileTint.graphite)
                     if let place = current.place, let label = current.placeLabel {
                         ListRow(label, subtitle: current.runsAsRoot ? String(localized: "As root") : nil,
@@ -88,13 +88,6 @@ struct SessionDetailsView: View {
         } message: {
             Text("You lose access until the owner shares it again. The session keeps running.")
         }
-    }
-
-    private func hostState(_ current: RuntimeSession) -> String? {
-        if current.status == .offline || deps.unreachable(current) {
-            return deps.statusLabel(of: current)
-        }
-        return current.isConnected ? current.pathLabel : current.message ?? current.statusLabel
     }
 
     @ContentBuilder

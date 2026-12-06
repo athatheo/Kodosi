@@ -75,7 +75,7 @@ pub(crate) async fn finish(
         Err(reason) => page(
             language,
             &text!("Kodosi could not sign you in").in_language(language),
-            &escape(
+            &crate::text::escape_html(
                 &text!("{reason} Go back to Kodosi and try again.", reason = reason)
                     .in_language(language),
             ),
@@ -137,16 +137,4 @@ fn page(language: Language, title: &str, text: &str) -> String {
          main{{max-width:28em;padding:24px;text-align:center}}h1{{font-size:20px;margin:0 0 6px}}\
          p{{margin:0;opacity:.7}}</style><main><h1>{title}</h1><p>{text}</p></main></html>"
     )
-}
-
-fn escape(text: &str) -> String {
-    text.chars()
-        .map(|character| match character {
-            '&' => "&amp;".to_owned(),
-            '<' => "&lt;".to_owned(),
-            '>' => "&gt;".to_owned(),
-            '"' => "&quot;".to_owned(),
-            _ => character.to_string(),
-        })
-        .collect()
 }

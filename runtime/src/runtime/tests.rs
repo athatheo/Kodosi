@@ -4775,8 +4775,12 @@ async fn only_the_app_lets_dosi_listen_to_a_call_that_ends_at_the_latest_with_th
         "dosi.error"
     );
     let started = answer(&mut runtime, start(), Origin::App);
-    let call = started["listen"]["call"].as_str().unwrap().to_owned();
-    let file = started["listen"]["file"].as_str().unwrap().to_owned();
+    let listen = &started["listen"];
+    assert_eq!(&runtime.dosi.snapshot()["dosi"]["listen"], listen);
+    assert_eq!(listen["source"], "Zoom");
+    assert!(listen["since"].is_i64());
+    let call = listen["call"].as_str().unwrap().to_owned();
+    let file = Path::new(listen["file"].as_str().unwrap());
     let heard = answer(
         &mut runtime,
         Command::DosiListenHeard {
@@ -4810,12 +4814,13 @@ async fn only_the_app_lets_dosi_listen_to_a_call_that_ends_at_the_latest_with_th
     );
 
     let started = answer(&mut runtime, start(), Origin::App);
-    let file = Path::new(started["listen"]["file"].as_str().unwrap()).to_owned();
-    assert!(file.exists());
+    let silent = Path::new(started["listen"]["file"].as_str().unwrap());
+    assert_ne!(file, silent);
+    assert!(silent.exists());
     app.cancel();
     runtime.consumer_left();
     assert!(runtime.dosi.snapshot()["dosi"]["listen"].is_null());
-    assert!(!file.exists());
+    assert!(!silent.exists());
 }
 
 #[cfg(feature = "host")]

@@ -140,7 +140,8 @@ unit's name, so two devices that create the same unit while apart write the same
 
 ### Session status
 Each session's agent type and reported state are sent to the backend unencrypted, accepted only
-from that session's host. Session names and terminal contents remain encrypted.
+from that session's host. The backend also stores session names in plain text; terminal titles and
+contents remain encrypted.
 
 ## Known limitations
 

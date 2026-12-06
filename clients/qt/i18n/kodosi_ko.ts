@@ -22,70 +22,6 @@
         <translation>기본값</translation>
     </message>
     <message>
-        <source>Asking %1 for its models</source>
-        <translation>%1에서 모델을 가져오는 중</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1에 사용할 수 있는 모델이 없어요</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>제한 없음</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>자동</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>묻기</translation>
-    </message>
-    <message>
-        <source>Never asks, and runs every command as you.</source>
-        <translation>묻지 않고 모든 명령을 내 권한으로 실행해요.</translation>
-    </message>
-    <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>파일을 바꾸거나 명령을 실행하기 전에 물어봐요.</translation>
-    </message>
-    <message>
-        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
-        <translation>안전하면 바로 진행하고, 아니면 물어봐요. 토큰이 더 들어요.</translation>
-    </message>
-    <message>
-        <source>Works on its own and asks before anything it cannot undo.</source>
-        <translation>스스로 작업하고, 되돌릴 수 없는 작업 전에는 물어봐요.</translation>
-    </message>
-    <message>
-        <source>Goes ahead on its own, except what you blocked.</source>
-        <translation>차단한 것만 빼고 스스로 진행해요.</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>간결</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>자세히</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>표준</translation>
-    </message>
-    <message>
-        <source>Shows less of its work.</source>
-        <translation>작업을 덜 보여줘요.</translation>
-    </message>
-    <message>
-        <source>Shows every step in full.</source>
-        <translation>모든 단계를 자세히 보여줘요.</translation>
-    </message>
-    <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>에이전트 자체 설정을 따라요.</translation>
-    </message>
-    <message>
         <source>New sessions start with these. What you choose in the launcher changes them too.</source>
         <translation>새 세션은 이 설정으로 시작해요. 런처에서 고른 것도 여기에 반영돼요.</translation>
     </message>
@@ -159,18 +95,6 @@
     <message>
         <source>Another subscription with its own sign-in</source>
         <translation>로그인이 따로 있는 다른 구독</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>기본값</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its models</source>
-        <translation>%1에서 모델을 가져오는 중</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1에 사용할 수 있는 모델이 없어요</translation>
     </message>
     <message>
         <source>Choose a folder…</source>
@@ -289,30 +213,6 @@
         <translation>처음 한 번은 %1에서 로그인을 요청해요.</translation>
     </message>
     <message>
-        <source>Ask</source>
-        <translation>묻기</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>제한 없음</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>자동</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>간결</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>표준</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>자세히</translation>
-    </message>
-    <message>
         <source>Opens in</source>
         <translation>여는 곳</translation>
     </message>
@@ -333,12 +233,47 @@
         <translation>더 보기</translation>
     </message>
     <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>파일을 바꾸거나 명령을 실행하기 전에 물어봐요.</translation>
+        <source>Fast mode</source>
+        <translation>빠른 모드</translation>
+    </message>
+    <message>
+        <source>Answers faster and costs more.</source>
+        <translation>더 빨리 답하고 비용이 더 들어요.</translation>
+    </message>
+</context>
+<context>
+    <name>AgentOptions</name>
+    <message>
+        <source>Default</source>
+        <translation>기본값</translation>
+    </message>
+    <message>
+        <source>Asking %1 for its models</source>
+        <translation>%1에서 모델을 가져오는 중</translation>
+    </message>
+    <message>
+        <source>%1 lists no models</source>
+        <translation>%1에 사용할 수 있는 모델이 없어요</translation>
+    </message>
+    <message>
+        <source>Unrestricted</source>
+        <translation>제한 없음</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>자동</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>묻기</translation>
     </message>
     <message>
         <source>Never asks, and runs every command as you.</source>
         <translation>묻지 않고 모든 명령을 내 권한으로 실행해요.</translation>
+    </message>
+    <message>
+        <source>Asks before it changes files or runs commands.</source>
+        <translation>파일을 바꾸거나 명령을 실행하기 전에 물어봐요.</translation>
     </message>
     <message>
         <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
@@ -353,24 +288,28 @@
         <translation>차단한 것만 빼고 스스로 진행해요.</translation>
     </message>
     <message>
-        <source>Shows less of its work.</source>
-        <translation>작업을 덜 보여줘요.</translation>
+        <source>Quiet</source>
+        <translation>간결</translation>
     </message>
     <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>에이전트 자체 설정을 따라요.</translation>
+        <source>Detailed</source>
+        <translation>자세히</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>표준</translation>
+    </message>
+    <message>
+        <source>Shows less of its work.</source>
+        <translation>작업을 덜 보여줘요.</translation>
     </message>
     <message>
         <source>Shows every step in full.</source>
         <translation>모든 단계를 자세히 보여줘요.</translation>
     </message>
     <message>
-        <source>Fast mode</source>
-        <translation>빠른 모드</translation>
-    </message>
-    <message>
-        <source>Answers faster and costs more.</source>
-        <translation>더 빨리 답하고 비용이 더 들어요.</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>에이전트 자체 설정을 따라요.</translation>
     </message>
 </context>
 <context>

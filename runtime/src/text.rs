@@ -239,6 +239,20 @@ fn cut(mut words: String, most: usize) -> String {
     words
 }
 
+pub(crate) fn escape_html(words: &str) -> String {
+    let mut escaped = String::with_capacity(words.len());
+    for character in words.chars() {
+        match character {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            _ => escaped.push(character),
+        }
+    }
+    escaped
+}
+
 pub fn render(value: &mut Value, language: Language) {
     match value {
         Value::Object(object) if is_text(object) => {

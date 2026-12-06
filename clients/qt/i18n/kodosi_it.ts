@@ -22,70 +22,6 @@
         <translation>Predefinito</translation>
     </message>
     <message>
-        <source>Asking %1 for its models</source>
-        <translation>Recupero dei modelli di %1</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1 non ha modelli disponibili</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>Accesso totale</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>Chiedi</translation>
-    </message>
-    <message>
-        <source>Never asks, and runs every command as you.</source>
-        <translation>Non chiede mai ed esegue ogni comando con i tuoi permessi.</translation>
-    </message>
-    <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>Chiede prima di modificare file o eseguire comandi.</translation>
-    </message>
-    <message>
-        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
-        <translation>Va avanti quando è sicuro, altrimenti ti chiede. Consuma più token.</translation>
-    </message>
-    <message>
-        <source>Works on its own and asks before anything it cannot undo.</source>
-        <translation>Lavora da solo e chiede prima di tutto ciò che non si può annullare.</translation>
-    </message>
-    <message>
-        <source>Goes ahead on its own, except what you blocked.</source>
-        <translation>Va avanti da solo, tranne ciò che hai bloccato.</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>Essenziale</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>Dettagliata</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>Standard</translation>
-    </message>
-    <message>
-        <source>Shows less of its work.</source>
-        <translation>Mostra meno del suo lavoro.</translation>
-    </message>
-    <message>
-        <source>Shows every step in full.</source>
-        <translation>Mostra ogni passo per intero.</translation>
-    </message>
-    <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>Usa l’impostazione dell’agente.</translation>
-    </message>
-    <message>
         <source>New sessions start with these. What you choose in the launcher changes them too.</source>
         <translation>Le nuove sessioni partono con queste scelte. Anche ciò che scegli nel launcher le cambia.</translation>
     </message>
@@ -159,18 +95,6 @@
     <message>
         <source>Another subscription with its own sign-in</source>
         <translation>Un altro abbonamento con il suo accesso</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>Predefinito</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its models</source>
-        <translation>Recupero dei modelli di %1</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1 non ha modelli disponibili</translation>
     </message>
     <message>
         <source>Choose a folder…</source>
@@ -289,30 +213,6 @@
         <translation>%1 ti chiede di accedere la prima volta.</translation>
     </message>
     <message>
-        <source>Ask</source>
-        <translation>Chiedi</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>Accesso totale</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>Essenziale</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>Standard</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>Dettagliata</translation>
-    </message>
-    <message>
         <source>Opens in</source>
         <translation>Si apre in</translation>
     </message>
@@ -333,12 +233,47 @@
         <translation>Altro</translation>
     </message>
     <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>Chiede prima di modificare file o eseguire comandi.</translation>
+        <source>Fast mode</source>
+        <translation>Modalità veloce</translation>
+    </message>
+    <message>
+        <source>Answers faster and costs more.</source>
+        <translation>Risponde più velocemente e costa di più.</translation>
+    </message>
+</context>
+<context>
+    <name>AgentOptions</name>
+    <message>
+        <source>Default</source>
+        <translation>Predefinito</translation>
+    </message>
+    <message>
+        <source>Asking %1 for its models</source>
+        <translation>Recupero dei modelli di %1</translation>
+    </message>
+    <message>
+        <source>%1 lists no models</source>
+        <translation>%1 non ha modelli disponibili</translation>
+    </message>
+    <message>
+        <source>Unrestricted</source>
+        <translation>Accesso totale</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>Chiedi</translation>
     </message>
     <message>
         <source>Never asks, and runs every command as you.</source>
         <translation>Non chiede mai ed esegue ogni comando con i tuoi permessi.</translation>
+    </message>
+    <message>
+        <source>Asks before it changes files or runs commands.</source>
+        <translation>Chiede prima di modificare file o eseguire comandi.</translation>
     </message>
     <message>
         <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
@@ -353,24 +288,28 @@
         <translation>Va avanti da solo, tranne ciò che hai bloccato.</translation>
     </message>
     <message>
-        <source>Shows less of its work.</source>
-        <translation>Mostra meno del suo lavoro.</translation>
+        <source>Quiet</source>
+        <translation>Essenziale</translation>
     </message>
     <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>Usa l’impostazione dell’agente.</translation>
+        <source>Detailed</source>
+        <translation>Dettagliata</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
+        <source>Shows less of its work.</source>
+        <translation>Mostra meno del suo lavoro.</translation>
     </message>
     <message>
         <source>Shows every step in full.</source>
         <translation>Mostra ogni passo per intero.</translation>
     </message>
     <message>
-        <source>Fast mode</source>
-        <translation>Modalità veloce</translation>
-    </message>
-    <message>
-        <source>Answers faster and costs more.</source>
-        <translation>Risponde più velocemente e costa di più.</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>Usa l’impostazione dell’agente.</translation>
     </message>
 </context>
 <context>

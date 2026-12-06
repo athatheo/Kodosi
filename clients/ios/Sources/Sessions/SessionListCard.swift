@@ -19,7 +19,7 @@ struct SessionListCard: View {
 
     var body: some View {
         SessionCard(session: session, rested: session.canOpen ? .awake : .asleep, badged: badged, muted: !session.canOpen, open: open) {
-            if saysState, model.unreachable(session) {
+            if saysState, session.unreachable(online: model.account.online) {
                 Text("Offline").foregroundStyle(theme.colors.caution).lineLimit(1)
             } else {
                 SessionCaption(session: session, fallback: (showsFolder ? session.folderName : nil) ?? session.agent.label)
@@ -36,7 +36,7 @@ struct SessionListCard: View {
                     StatusSign(form: sign, size: 13).transition(AnyTransition.pop)
                 } else if session.isTroubled {
                     Circle().fill(theme.colors.caution).frame(width: 6, height: 6)
-                        .accessibilityLabel(Text(model.statusLabel(of: session)))
+                        .accessibilityLabel(Text(session.statusLabel(online: model.account.online)))
                 } else if showsOwner, !session.isOwner, let owner = session.ownerName {
                     PersonAvatar(name: owner, key: session.ownerUserId, size: 20)
                 }

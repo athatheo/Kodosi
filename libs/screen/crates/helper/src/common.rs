@@ -1,4 +1,21 @@
+use bytes::Bytes;
+use screen::link::{self, Message, ToHelper};
 use stream::viewer::{Input, KeyAction, MouseAction};
+use stream_encode::{Encoder, Settings};
+use tokio::{io::AsyncWriteExt as _, sync::mpsc};
+
+pub(crate) fn apply_settings(encoder: &mut Encoder, previous: &mut Settings, next: Settings) {
+    if next.format != previous.format {
+        encoder.set_format(next.format);
+    }
+    if next.bitrate != previous.bitrate {
+        encoder.set_bitrate(next.bitrate);
+    }
+    if next.pace != previous.pace {
+        encoder.set_pace(next.pace);
+    }
+    *previous = next;
+}
 
 pub(crate) const fn lets_go(input: &Input) -> bool {
     matches!(
@@ -49,4 +66,24 @@ pub(crate) fn png(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     writer.write_image_data(rgba).ok()?;
     writer.finish().ok()?;
     Some(bytes)
+}
+
+pub(crate) async fn write(mut saying: mpsc::Receiver<Bytes>) {
+    let mut output = tokio::io::stdout();
+    while let Some(message) = saying.recv().await {
+        if output.write_all(&message).await.is_err() || output.flush().await.is_err() {
+            return;
+        }
+    }
+}
+
+pub(crate) async fn read(heard: mpsc::Sender<ToHelper>) {
+    let mut input = tokio::io::stdin();
+    while let Ok(Some(message)) = link::read::<ToHelper>(&mut input).await {
+        if let Message::Said(said) = message
+            && heard.send(said).await.is_err()
+        {
+            return;
+        }
+    }
 }
