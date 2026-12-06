@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - backend/**
+      - server/backend/**
       - protocol/backend-api.json
       - protocol/terminal-connections.json
       - protocol/crypto-domains.json
@@ -31,12 +31,12 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          global-json-file: backend/global.json
+          global-json-file: server/backend/global.json
           check-latest: false
           skip-lts-prepass: true
       - run: |
-          python3 backend/scripts/verify-sdk-pin.py
-          cd backend
+          python3 server/backend/scripts/verify-sdk-pin.py
+          cd server/backend
           dotnet restore Kodosi.slnx --locked-mode
           dotnet build Kodosi.slnx --no-restore
           dotnet test --solution Kodosi.slnx --no-restore --no-build

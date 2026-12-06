@@ -1,4 +1,4 @@
-// Generated from clients/icons/svg. To write it again: python3 clients/android/scripts/generate-icons.py
+// Generated from clients/assets/icons/svg. To write it again: python3 clients/android/scripts/generate-icons.py
 package com.kodosi.mobile.ui
 
 /**

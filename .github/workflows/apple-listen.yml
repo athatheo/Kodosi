@@ -11,7 +11,7 @@ on:
       - clients/apple/scripts/install-tools.sh
       - clients/.swiftlint.yml
       - clients/.swiftformat
-      - scripts/worktree.py
+      - scripts/dev/worktree.py
       - .github/workflows/apple-listen.yml
   workflow_dispatch:
 

@@ -4,7 +4,6 @@ struct RuntimeStorageBootstrap {
     static let dataRootEnvironmentKey = "KODOSI_DATA_ROOT"
     static let productionDataRootEnvironmentKey = "KODOSI_PRODUCTION_DATA_ROOT"
     static let xctestEnvironmentKey = "XCTestConfigurationFilePath"
-    static let xctestTemporaryRoot = "__KODOSI_XCTEST_TMPDIR__"
 
     let dataRoot: URL?
     let defaultWorkingDirectory: URL?
@@ -45,19 +44,15 @@ struct RuntimeStorageBootstrap {
             )
         }
 
-        let base = try baseRoot(
-            configured: configured, isHostedTest: isHostedTest, fileManager: fileManager,
-            productionHome: productionHome, productionRoot: productionRoot,
-        )
-        let root = isHostedTest
-            ? base.appending(path: "run-\(processIdentifier)-\(UUID().uuidString)", directoryHint: .isDirectory)
-            : base
-        _ = try validateRoot(
-            root.path,
+        let base = try validateRoot(
+            configured,
             fileManager: fileManager,
             productionHome: productionHome,
             productionRoot: productionRoot,
         )
+        let root = isHostedTest
+            ? base.appending(path: "run-\(processIdentifier)-\(UUID().uuidString)", directoryHint: .isDirectory)
+            : base
         let harnessHome = root.appending(path: "harness-home", directoryHint: .isDirectory)
         let runtimeDirectory = root.appending(path: "runtime", directoryHint: .isDirectory)
         let defaultWorkingDirectory = root.appending(
@@ -93,37 +88,6 @@ struct RuntimeStorageBootstrap {
             defaultWorkingDirectory: defaultWorkingDirectory,
             defaults: defaults,
         )
-    }
-
-    private static func baseRoot(
-        configured: String, isHostedTest: Bool, fileManager: FileManager,
-        productionHome: URL, productionRoot: URL,
-    ) throws -> URL {
-        if configured == xctestTemporaryRoot {
-            guard isHostedTest else {
-                throw BootstrapError.invalidDataRoot(
-                    "the XCTest temporary-root sentinel is valid only for hosted tests",
-                )
-            }
-            let temporaryDirectory = try canonicalExistingDirectory(
-                fileManager.temporaryDirectory,
-            )
-            return try validateRoot(
-                temporaryDirectory
-                    .appending(path: "kodosi-xctest", directoryHint: .isDirectory)
-                    .path,
-                fileManager: fileManager,
-                productionHome: productionHome,
-                productionRoot: productionRoot,
-            )
-        } else {
-            return try validateRoot(
-                configured,
-                fileManager: fileManager,
-                productionHome: productionHome,
-                productionRoot: productionRoot,
-            )
-        }
     }
 
     static func validateRoot(
@@ -181,16 +145,6 @@ struct RuntimeStorageBootstrap {
             )
         }
         return normalized
-    }
-
-    private static func canonicalExistingDirectory(_ directory: URL) throws -> URL {
-        guard let resolved = realpath(directory.path, nil) else {
-            throw BootstrapError.invalidDataRoot(
-                "could not resolve the XCTest temporary directory",
-            )
-        }
-        defer { free(resolved) }
-        return URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
     }
 
     private static func sharesExistingIdentity(_ candidate: URL, _ protected: URL) throws -> Bool {

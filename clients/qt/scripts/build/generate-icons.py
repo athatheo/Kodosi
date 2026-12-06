@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the icon outlines that KIcon draws from the Kodosi icons in clients/icons/svg."""
+"""Write the icon outlines that KIcon draws from the Kodosi icons in clients/assets/icons/svg."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 QT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(QT.parent / "icons"))
+sys.path.insert(0, str(QT.parent / "assets/icons"))
 import icons
 
 SOURCES = QT / "src"
@@ -39,7 +39,7 @@ def paths() -> str:
         if not key.endswith(icons.SOLID) and (solid := icons.outline(f"{key}{icons.SOLID}")) != lines[key]
     }
     return (
-        "// Generated from clients/icons/svg for the icons that the app's code names. To update it, run\n"
+        "// Generated from clients/assets/icons/svg for the icons that the app's code names. To update it, run\n"
         "// python3 clients/qt/scripts/build/generate-icons.py\n"
         "pragma Singleton\n\nimport QtQml\n\nQtObject {\n"
         + table("line", lines)

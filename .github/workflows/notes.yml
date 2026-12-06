@@ -4,12 +4,12 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - notes/**
+      - libs/notes/**
       - rust-toolchain.toml
       - .cargo/config.toml
       - .bun-version
-      - scripts/bun.py
-      - scripts/worktree.py
+      - scripts/dev/bun.py
+      - scripts/dev/worktree.py
       - .github/workflows/notes.yml
   schedule:
     - cron: "39 3 * * *"
@@ -37,11 +37,11 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: notes
+          workspaces: libs/notes
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: |
-          bun=$(python3 scripts/bun.py)
-          (cd notes/views && "$bun" ci && "$bun" run build && "$bun" run format:check && "$bun" run test)
-          cargo fmt --manifest-path notes/Cargo.toml --all -- --check
-          cargo clippy --manifest-path notes/Cargo.toml --locked --workspace --lib --bins -- -D warnings
-          cargo test --manifest-path notes/Cargo.toml --locked --workspace --tests --no-fail-fast
+          bun=$(python3 scripts/dev/bun.py)
+          (cd libs/notes/views && "$bun" ci && "$bun" run build && "$bun" run format:check && "$bun" run test)
+          cargo fmt --manifest-path libs/notes/Cargo.toml --all -- --check
+          cargo clippy --manifest-path libs/notes/Cargo.toml --locked --workspace --lib --bins -- -D warnings
+          cargo test --manifest-path libs/notes/Cargo.toml --locked --workspace --tests --no-fail-fast

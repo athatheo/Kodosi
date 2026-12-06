@@ -4,12 +4,12 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - documents/**
+      - libs/documents/**
       - rust-toolchain.toml
       - .cargo/config.toml
       - .bun-version
-      - scripts/bun.py
-      - scripts/worktree.py
+      - scripts/dev/bun.py
+      - scripts/dev/worktree.py
       - .github/workflows/documents.yml
   schedule:
     - cron: "37 3 * * *"
@@ -37,15 +37,15 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: documents
+          workspaces: libs/documents
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: |
-          bun=$(python3 scripts/bun.py)
+          bun=$(python3 scripts/dev/bun.py)
           export PATH="$(dirname "$bun"):$PATH"
-          (cd documents/views && bun ci && bun run build && bun run format:check && bun run test)
-          cargo fmt --manifest-path documents/Cargo.toml --all -- --check
-          cargo clippy --manifest-path documents/Cargo.toml --locked --workspace --lib --bins -- -D warnings
-          cargo test --manifest-path documents/Cargo.toml --locked --workspace --tests --no-fail-fast
+          (cd libs/documents/views && bun ci && bun run build && bun run format:check && bun run test)
+          cargo fmt --manifest-path libs/documents/Cargo.toml --all -- --check
+          cargo clippy --manifest-path libs/documents/Cargo.toml --locked --workspace --lib --bins -- -D warnings
+          cargo test --manifest-path libs/documents/Cargo.toml --locked --workspace --tests --no-fail-fast
 
   app:
     if: ${{ !github.event.pull_request.draft }}
@@ -62,12 +62,12 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: documents/app
+          workspaces: libs/documents/app
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - wait: system-libraries
       - run: |
-          bun=$(python3 scripts/bun.py)
+          bun=$(python3 scripts/dev/bun.py)
           export PATH="$(dirname "$bun"):$PATH"
-          (cd documents/views && bun ci && bun run build)
-          cargo fmt --manifest-path documents/app/Cargo.toml --all -- --check
-          cargo clippy --manifest-path documents/app/Cargo.toml --locked --bins -- -D warnings
+          (cd libs/documents/views && bun ci && bun run build)
+          cargo fmt --manifest-path libs/documents/app/Cargo.toml --all -- --check
+          cargo clippy --manifest-path libs/documents/app/Cargo.toml --locked --bins -- -D warnings

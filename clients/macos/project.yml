@@ -100,7 +100,7 @@ targets:
         buildPhase: resources
       - path: Resources/InfoPlist.xcstrings
         buildPhase: resources
-      - path: ../fonts
+      - path: ../assets/fonts
         includes:
           - KodosiNFMono-*.ttf
         buildPhase: resources

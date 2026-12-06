@@ -7,6 +7,18 @@ import WidgetKit
 struct KodosiTalkWidgets: WidgetBundle {
     var body: some Widget {
         DosiTalkWidget()
+        DosiTalkControl()
+    }
+}
+
+private struct DosiTalkControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "com.kodosi.mobile.talk.start") {
+            ControlWidgetButton(action: TalkWithDosi()) {
+                Label("Talk with Dosi", systemImage: "waveform")
+            }
+        }
+        .displayName("Talk with Dosi")
     }
 }
 

@@ -108,5 +108,5 @@ Built by [John Kozaris](https://johnkozaris.com).
 Kodosi is licensed under the [Apache License 2.0](LICENSE). The Kodosi name and logo aren't
 covered by that license; see [Trademarks](TRADEMARKS.md) for usage rules. Kodosi is built with
 [Ghostty](https://ghostty.org), Rust, Swift, Qt, and ASP.NET Core. See the
-[third-party notices](terminal/ghostty/THIRD_PARTY_NOTICES.md) and
+[third-party notices](third_party/ghostty/THIRD_PARTY_NOTICES.md) and
 [media credits](docs/media/README.md) for attributions.

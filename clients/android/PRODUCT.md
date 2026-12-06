@@ -1,6 +1,6 @@
 # Kodosi for Android
 
-See [PRODUCT.md](../../PRODUCT.md) for shared product decisions and [DESIGN.md](DESIGN.md) for
+See [PRODUCT.md](../../docs/PRODUCT.md) for shared product decisions and [DESIGN.md](DESIGN.md) for
 the visual system.
 
 The Android app watches, answers, and controls sessions running on your computers or shared by

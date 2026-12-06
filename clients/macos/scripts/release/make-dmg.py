@@ -20,7 +20,7 @@ import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2] / "icons"))
+sys.path.insert(0, str(HERE.parents[2] / "assets/icons"))
 import icons
 
 VOLUME_NAME = "Kodosi"

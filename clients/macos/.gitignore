@@ -2,8 +2,6 @@ xcuserdata/
 *.xcuserstate
 DerivedData/
 /build/
-.build/
-.swiftpm/
 Package.resolved
 *.dSYM
 KodosiDesktop.xcodeproj/
