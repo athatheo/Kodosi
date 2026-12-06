@@ -24291,7 +24291,7 @@
     ]
   },
   "ffiAbiVersion": 16,
-  "protocolVersion": 143,
+  "protocolVersion": 144,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,
