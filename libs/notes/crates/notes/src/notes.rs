@@ -178,7 +178,8 @@ impl Notes {
                 let mut used = base_size(&days);
                 let mut leaves = Vec::new();
                 for state in self.week(&today) {
-                    let cost = serde_json::to_vec(&state).map_or(usize::MAX, |bytes| bytes.len()) + 1;
+                    let cost =
+                        serde_json::to_vec(&state).map_or(usize::MAX, |bytes| bytes.len()) + 1;
                     if used.saturating_add(cost) > MOST_BOOK_LEAF_BYTES {
                         break;
                     }
@@ -193,7 +194,8 @@ impl Notes {
                 });
                 for page in ordered_pages {
                     let state = self.state(&format!("page:{}", page.id));
-                    let cost = serde_json::to_vec(&state).map_or(usize::MAX, |bytes| bytes.len()) + 1;
+                    let cost =
+                        serde_json::to_vec(&state).map_or(usize::MAX, |bytes| bytes.len()) + 1;
                     if used.saturating_add(cost) > MOST_BOOK_LEAF_BYTES {
                         continue;
                     }
@@ -1907,9 +1909,11 @@ mod tests {
         mac.frame(&serde_json::to_string(&put).unwrap()).unwrap();
         let pushed = mac.push().unwrap().unwrap();
         let arrived = said(&phone.fetched(&pushed.unit, 1, &pushed.bytes).unwrap());
-        assert!(arrived
-            .iter()
-            .any(|msg| matches!(msg, ToView::FileChanged { id } if id == "f1")));
+        assert!(
+            arrived
+                .iter()
+                .any(|msg| matches!(msg, ToView::FileChanged { id } if id == "f1"))
+        );
 
         // Unreferenced unsynced local file is deleted completely by DropFile.
         let orphan = ToNotes::PutFile {
@@ -1924,7 +1928,12 @@ mod tests {
             .frame(&serde_json::to_string(&orphan).unwrap())
             .unwrap();
         phone
-            .frame(&serde_json::to_string(&ToNotes::DropFile { id: "orphan1".to_owned() }).unwrap())
+            .frame(
+                &serde_json::to_string(&ToNotes::DropFile {
+                    id: "orphan1".to_owned(),
+                })
+                .unwrap(),
+            )
             .unwrap();
         assert!(phone.push().unwrap().is_none());
     }
