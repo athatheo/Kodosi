@@ -1,5 +1,7 @@
 use pulldown_cmark::{Options, Parser, html};
 
+use crate::text::escape_html;
+
 const MARKDOWN: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_FOOTNOTES)
     .union(Options::ENABLE_STRIKETHROUGH)
@@ -21,11 +23,11 @@ pub(super) fn page(name: &str, source: &[u8]) -> Vec<u8> {
             body
         }
         Some("diff" | "patch") => diff(&text),
-        _ => format!("<pre><code>{}</code></pre>", escape(&text)),
+        _ => format!("<pre><code>{}</code></pre>", escape_html(&text)),
     };
     format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{}</title>{}</head><body><main>{body}</main></body></html>",
-        escape(name),
+        escape_html(name),
         style()
     )
     .into_bytes()
@@ -54,10 +56,10 @@ fn diff(text: &str) -> String {
                 body.push_str("<span class=\"");
                 body.push_str(class);
                 body.push_str("\">");
-                body.push_str(&escape(line));
+                body.push_str(&escape_html(line));
                 body.push_str("</span>");
             }
-            None => body.push_str(&escape(line)),
+            None => body.push_str(&escape_html(line)),
         }
         body.push('\n');
     }
@@ -71,20 +73,6 @@ fn style() -> &'static str {
         .find("<style>")
         .zip(template.find("</style>"))
         .map_or("", |(start, end)| &template[start..end + "</style>".len()])
-}
-
-fn escape(text: &str) -> String {
-    let mut escaped = String::with_capacity(text.len());
-    for character in text.chars() {
-        match character {
-            '&' => escaped.push_str("&amp;"),
-            '<' => escaped.push_str("&lt;"),
-            '>' => escaped.push_str("&gt;"),
-            '"' => escaped.push_str("&quot;"),
-            _ => escaped.push(character),
-        }
-    }
-    escaped
 }
 
 pub(super) fn network_reference(source: &[u8]) -> Option<String> {
