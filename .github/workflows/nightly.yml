@@ -1,0 +1,159 @@
+name: Nightly checks
+
+on: workflow_call
+
+permissions:
+  contents: read
+
+env:
+  CARGO_BUILD_WARNINGS: deny
+
+jobs:
+  apple:
+    name: Apple packages
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &xcode
+        name: Select Xcode 27.2
+        run: |
+          if [ -d /Applications/Xcode_27.2.app ]; then
+            sudo xcode-select -s /Applications/Xcode_27.2.app
+          fi
+          xcodebuild -version
+      - run: clients/macos/scripts/lint.sh
+      - run: swift test --package-path clients/apple
+      - run: swift test --package-path clients/macos
+      - run: swift test --package-path clients/macos/Listen
+      - run: swift test --package-path third_party/ghostty
+
+  ios:
+    name: iOS simulator
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *xcode
+      - run: clients/ios/scripts/lint.sh
+      - run: clients/ios/scripts/test.sh
+
+  libraries:
+    name: ${{ matrix.library }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        library: [notes, screen, stream]
+    env:
+      MANIFEST: libs/${{ matrix.library }}/Cargo.toml
+    steps:
+      - *checkout
+      - &rustup
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: libs/${{ matrix.library }}
+          key: ${{ matrix.library }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - if: matrix.library == 'screen'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpipewire-0.3-dev libclang-dev
+      - if: matrix.library == 'notes'
+        run: |
+          bun=$(python3 scripts/dev/bun.py)
+          cd libs/notes/views
+          "$bun" ci && "$bun" run build && "$bun" run format:check && "$bun" run test
+      - run: |
+          cargo fmt --manifest-path "$MANIFEST" --all -- --check
+          cargo clippy --manifest-path "$MANIFEST" --locked --workspace --lib --bins -- -D warnings
+          cargo test --manifest-path "$MANIFEST" --locked --workspace --tests --no-fail-fast
+
+  documents:
+    name: Documents and standalone app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *rustup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            libs/documents
+            libs/documents/app
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev
+      - run: |
+          bun=$(python3 scripts/dev/bun.py)
+          export PATH="${bun%/*}:$PATH"
+          (cd libs/documents/views && bun ci && bun run build && bun run format:check && bun run test)
+          cargo fmt --manifest-path libs/documents/Cargo.toml --all -- --check
+          cargo clippy --manifest-path libs/documents/Cargo.toml --locked --workspace --lib --bins -- -D warnings
+          cargo test --manifest-path libs/documents/Cargo.toml --locked --workspace --tests --no-fail-fast
+          cargo fmt --manifest-path libs/documents/app/Cargo.toml --all -- --check
+          cargo clippy --manifest-path libs/documents/app/Cargo.toml --locked --bins -- -D warnings
+
+  browser:
+    name: Browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: uv
+          fallback: none
+      - *rustup
+      - id: cef
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools/cef
+          key: cef-linux-${{ hashFiles('libs/browser/engine/Cargo.lock') }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            libs/browser/crate
+            libs/browser/engine
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: |
+          cargo fmt --manifest-path libs/browser/crate/Cargo.toml --all -- --check
+          cargo clippy --manifest-path libs/browser/crate/Cargo.toml --locked --lib --bins -- -D warnings
+          cargo clippy --manifest-path libs/browser/crate/Cargo.toml --locked --no-default-features --lib -- -D warnings
+          cargo test --manifest-path libs/browser/crate/Cargo.toml --locked --tests --no-fail-fast
+          python3 libs/browser/packaging/build-engine.py --check
+      - if: github.ref == 'refs/heads/main' && steps.cef.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools/cef
+          key: ${{ steps.cef.outputs.cache-primary-key }}
+
+  sign-in:
+    name: Sign-in pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    cache-mode: none
+    steps:
+      - *checkout
+      - run: |
+          bun=$(python3 scripts/dev/bun.py)
+          (cd server/sign-in && "$bun" ci && "$bun" run lint && "$bun" run format:check && "$bun" run build)
+          server/sign-in/extension/maven.sh -q verify
+
+  tools:
+    name: Build and release scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+
+  linux:
+    uses: ./.github/workflows/linux.yml
+
+  windows:
+    uses: ./.github/workflows/windows.yml
