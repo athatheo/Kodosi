@@ -646,53 +646,54 @@ private fun Home(model: AppModel) {
         while (entries.size > 1) entries.removeAt(entries.lastIndex)
         openSession(id, Place.SESSIONS.ordinal)
     }
-    if (incomingShare != null) {
-        val direct = incomingShare.directDestination
-        if (direct != null) {
-            LaunchedEffect(incomingShare) {
-                val error = deliverShare(
-                    model = model,
-                    context = context,
-                    share = incomingShare,
-                    destination = direct,
-                    note = "",
-                    side = shareSide,
-                    openDosi = ::openDosiForShare,
-                    openSession = ::openSessionForShare
-                )
-                if (error != null) {
-                    model.dismissShare(incomingShare)
-                    model.notify(error)
-                }
-            }
-        } else {
-            ShareSheet(
+    LaunchedEffect(incomingShare) {
+        val share = incomingShare ?: return@LaunchedEffect
+        val direct = share.directDestination ?: return@LaunchedEffect
+        // Run in Home's scope so consuming the share does not cancel delivery mid-flight.
+        shareScope.launch {
+            val error = deliverShare(
                 model = model,
-                share = incomingShare,
-                sending = sendingShare,
-                failure = shareFailure,
-                onSend = { destination, note ->
-                    if (sendingShare != null) return@ShareSheet
-                    sendingShare = destination
-                    shareFailure = null
-                    shareScope.launch {
-                        val error = deliverShare(
-                            model = model,
-                            context = context,
-                            share = incomingShare,
-                            destination = destination,
-                            note = note,
-                            side = shareSide,
-                            openDosi = ::openDosiForShare,
-                            openSession = ::openSessionForShare
-                        )
-                        sendingShare = null
-                        if (error != null) shareFailure = error
-                    }
-                },
-                onDismiss = { model.dismissShare(incomingShare) }
+                context = context,
+                share = share,
+                destination = direct,
+                note = "",
+                side = shareSide,
+                openDosi = ::openDosiForShare,
+                openSession = ::openSessionForShare
             )
+            if (error != null) {
+                model.dismissShare(share)
+                model.notify(error)
+            }
         }
+    }
+    if (incomingShare != null && incomingShare.directDestination == null) {
+        ShareSheet(
+            model = model,
+            share = incomingShare,
+            sending = sendingShare,
+            failure = shareFailure,
+            onSend = { destination, note ->
+                if (sendingShare != null) return@ShareSheet
+                sendingShare = destination
+                shareFailure = null
+                shareScope.launch {
+                    val error = deliverShare(
+                        model = model,
+                        context = context,
+                        share = incomingShare,
+                        destination = destination,
+                        note = note,
+                        side = shareSide,
+                        openDosi = ::openDosiForShare,
+                        openSession = ::openSessionForShare
+                    )
+                    sendingShare = null
+                    if (error != null) shareFailure = error
+                }
+            },
+            onDismiss = { model.dismissShare(incomingShare) }
+        )
     }
     val approvals by model.sharing.waiting.collectAsStateWithLifecycle()
     approvals.firstOrNull()?.let { approval ->

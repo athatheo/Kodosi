@@ -115,6 +115,7 @@ public final class SessionChat {
     }
 
     private func connect() async {
+        failure = nil
         let link = store.chatLink(of: session)
         self.link = link
         link.onFrame = { [weak self] frame in

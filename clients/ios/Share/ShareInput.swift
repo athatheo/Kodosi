@@ -39,13 +39,13 @@ enum ShareInput {
         if mediaCount > 0 {
             var parts: [String] = []
             if images > 0 {
-                parts.append(String(localized: "\(images) photo(s)", table: "Share"))
+                parts.append(String(localized: "\(images) photos", table: "Share"))
             }
             if videos > 0 {
-                parts.append(String(localized: "\(videos) video(s)", table: "Share"))
+                parts.append(String(localized: "\(videos) videos", table: "Share"))
             }
             if files > 0 {
-                parts.append(String(localized: "\(files) file(s)", table: "Share"))
+                parts.append(String(localized: "\(files) files", table: "Share"))
             }
             return parts.joined(separator: ", ")
         }

@@ -136,6 +136,7 @@ class SessionChat internal constructor(
     }
 
     private suspend fun connect() {
+        view.update { it.copy(failure = null) }
         val next = store.link(session, KEY)
         link = next
         next.onFrame = ::receive
