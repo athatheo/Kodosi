@@ -159,6 +159,12 @@ struct ChatDock<ModelKey: View>: View {
             keys
         }
         .composerField(focused: focused.wrappedValue)
+        #if os(macOS)
+            .dropDestination(for: String.self, isEnabled: chat.canWrite && !focused.wrappedValue) { words, _ in
+                guard chat.canWrite, words.count == 1, let text = words.first, !text.isEmpty else { return }
+                chat.write(text)
+            }
+        #endif
     }
 
     private var field: some View {

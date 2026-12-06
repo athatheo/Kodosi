@@ -19,7 +19,7 @@ public struct CanvasFileView: View {
 
     public var body: some View {
         ZStack {
-            if let copy {
+            if let copy, copy.revision == revision {
                 QuickLookView(url: copy.url)
             }
         }

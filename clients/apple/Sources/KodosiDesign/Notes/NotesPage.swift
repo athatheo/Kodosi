@@ -35,6 +35,9 @@ final class NotesPage {
         ready: () => webkit.messageHandlers.ready.postMessage(true),
         close: lowers ? () => webkit.messageHandlers.close.postMessage(true) : undefined,
         copy: (text) => webkit.messageHandlers.copy.postMessage(text),
+        sendPrompt: promptLabel ? {
+          label: promptLabel, choose: (text) => webkit.messageHandlers.prompt.postMessage(text),
+        } : undefined,
       },
       (frame) => webkit.messageHandlers.notes.postMessage(frame),
     );
@@ -50,6 +53,12 @@ final class NotesPage {
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var booted = false
     private(set) var ready = false
+    #if os(macOS)
+        var choosePrompt: ((String) -> Void)? {
+            get { messages.choosePrompt }
+            set { messages.choosePrompt = newValue }
+        }
+    #endif
 
     init(look: [String: String], scale: Double, post: @escaping (String) -> Void, close: @escaping () -> Void) {
         self.look = look
@@ -148,13 +157,18 @@ final class NotesPage {
 
     private func stayOpen() async {
         let start = URL(string: "\(Self.scheme)://view/index.html")!
+        #if os(macOS)
+            let promptLabel = String(localized: "Send prompt to…", bundle: .module)
+        #else
+            let promptLabel = ""
+        #endif
         var failures = 0
         while !Task.isCancelled {
             do {
                 for try await _ in page.load(URLRequest(url: start)) {}
                 _ = try await page.callJavaScript(
                     Self.boot,
-                    arguments: ["theme": look, "language": AppLanguage.current, "scale": scale, "lowers": Self.lowers],
+                    arguments: ["theme": look, "language": AppLanguage.current, "scale": scale, "lowers": Self.lowers, "promptLabel": promptLabel],
                     contentWorld: .page,
                 )
             } catch {
@@ -180,7 +194,12 @@ final class NotesPage {
 
 @MainActor
 private final class NotesMessages: NSObject, WKScriptMessageHandler {
-    static let names = ["notes", "ready", "close", "copy"]
+    #if os(macOS)
+        static let names = ["notes", "ready", "close", "copy", "prompt"]
+        var choosePrompt: ((String) -> Void)?
+    #else
+        static let names = ["notes", "ready", "close", "copy"]
+    #endif
 
     var frame: (String) -> Void = { _ in }
     var ready: () -> Void = {}
@@ -197,6 +216,12 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler {
             if let text {
                 copy(text)
             }
+        #if os(macOS)
+            case "prompt":
+                if message.frameInfo.isMainFrame, let text, !text.isEmpty {
+                    choosePrompt?(text)
+                }
+        #endif
         default:
             if let text {
                 frame(text)

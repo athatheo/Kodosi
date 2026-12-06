@@ -14,7 +14,6 @@ use crate::{
 };
 
 const MOST_UNIT_BYTES: usize = 30 * 1024;
-const MOST_SUGGESTIONS: usize = 32;
 const MOST_PAST: usize = 96;
 const MOST_PAST_OF_LEAF: usize = 12;
 const MOST_PAST_LISTS: usize = 16;
@@ -50,7 +49,6 @@ pub struct Notes {
     past: VecDeque<(String, u32, Body)>,
     past_pages: VecDeque<(u32, Vec<PageEntry>)>,
     views: BTreeSet<String>,
-    suggestions: Vec<String>,
     sending: Option<(String, Unit)>,
     pushed_last: String,
     refused: BTreeMap<String, Unit>,
@@ -71,7 +69,6 @@ impl Notes {
             past: VecDeque::new(),
             past_pages: VecDeque::new(),
             views: BTreeSet::new(),
-            suggestions: Vec::new(),
             sending: None,
             pushed_last: String::new(),
             refused: BTreeMap::new(),
@@ -156,7 +153,6 @@ impl Notes {
                         to: view,
                         rev: self.rev(PAGES),
                         pages: self.pages(),
-                        suggestions: self.suggestions.clone(),
                         leaves,
                         full: self.full,
                         reach,
@@ -205,15 +201,6 @@ impl Notes {
                 .collect(),
             changed: std::mem::take(&mut self.wrote),
         })
-    }
-
-    pub fn suggest(&mut self, mut names: Vec<String>) -> Vec<String> {
-        names.truncate(MOST_SUGGESTIONS);
-        if names == self.suggestions {
-            return Vec::new();
-        }
-        self.suggestions.clone_from(&names);
-        self.said(&[ToView::Suggestions { names }])
     }
 
     pub fn full(&mut self, full: bool) -> Vec<String> {

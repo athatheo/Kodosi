@@ -21,6 +21,8 @@ keeps running or quits.
 at your week or copy a prompt. It is there with no account too, and stays open when you sign in or
 out. The sidebar's menu, **Go to**, the menu bar and a shortcut open it, and the same shortcut hides
 it. Only you close it: a copied prompt and Escape leave it where it is.
+On a prompt page, drag its copy key to paste the whole prompt without sending, or use the arrow
+beside it to choose one of your running agents with a chat and send the prompt without changing its draft.
 The pin at its top keeps it above your other windows. While you are in it, you are away from your
 sessions: Kodosi's keys that open something, such as a new session, **Go to** or Settings, take you
 back to the main window, its keys that act on a session do nothing, and a session or a project that
@@ -32,6 +34,9 @@ sleep, and the agents on it. A computer has one power key there for its state: W
 Sleep while it is awake. The page says little: a check when a wake was tried and worked, and words
 only for the one thing that you must change. Settings lists your devices only to add and remove
 them.
+
+When devices have the same name, the Mac distinguishes this Mac from the others and adds a short
+part of each other device’s ID to its name. Requests to sign in use a request reference instead.
 
 ## Starting and controlling sessions
 

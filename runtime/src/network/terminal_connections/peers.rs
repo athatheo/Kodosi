@@ -1178,6 +1178,19 @@ fn usable(theirs: &[SocketAddr], networks: &[Network], dual: bool) -> Vec<(Socke
 #[derive(Clone, Debug)]
 struct Demux(Arc<Shared>);
 
+struct StunRequest<'a> {
+    socket: &'a Demux,
+    id: [u8; 12],
+}
+
+impl Drop for StunRequest<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut asked) = self.socket.0.asked.lock() {
+            asked.remove(&self.id);
+        }
+    }
+}
+
 #[derive(Debug)]
 struct Shared {
     io: tokio::net::UdpSocket,
@@ -1234,8 +1247,9 @@ impl Demux {
             aws_lc_rs::rand::fill(&mut id).ok()?;
             let (sender, answer) = oneshot::channel();
             self.0.asked.lock().ok()?.insert(id, sender);
+            let pending = StunRequest { socket: self, id };
             if let Err(error) = self.send_to(server, &stun_request(id)) {
-                self.0.asked.lock().ok()?.remove(&id);
+                drop(pending);
                 if error.kind() == io::ErrorKind::WouldBlock {
                     if tokio::time::timeout(STUN_WAIT, self.0.io.writable())
                         .await
@@ -1256,7 +1270,6 @@ impl Demux {
                 continue;
             }
             let answered = tokio::time::timeout(STUN_WAIT, answer).await;
-            self.0.asked.lock().ok()?.remove(&id);
             if let Ok(Ok(address)) = answered {
                 return Some(address);
             }

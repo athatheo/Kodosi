@@ -13,7 +13,7 @@ private struct OfflineChoice: ViewModifier {
     let sessions: [RuntimeSession]
 
     func body(content: Content) -> some View {
-        content.confirmationDialog("\(sessions.first?.hostLabel ?? "") is offline", isPresented: $shown, titleVisibility: .visible) {
+        content.confirmationDialog("\(sessions.first.map(deps.deviceLabels.host) ?? "") is offline", isPresented: $shown, titleVisibility: .visible) {
             Button("Hide until it's back") { deps.hide(sessions) }
                 .keyboardShortcut(.defaultAction)
             Button("Close forever", role: .destructive) { deps.close(sessions) }

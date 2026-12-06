@@ -832,6 +832,7 @@ async fn send_message(
         pipe: chat.pipe.to_string(),
         message_id: id.to_owned(),
         text: "What is on it?".to_owned(),
+        prompt_for: None,
         pictures: vec![picture.to_owned()],
         files: Vec::new(),
     };
@@ -873,6 +874,44 @@ async fn chat_answer(events: &mut broadcast::Receiver<Event>, request: &str) -> 
             return event;
         }
     }
+}
+
+#[tokio::test]
+async fn a_saved_prompt_is_bound_to_the_chosen_session_incarnation() {
+    let (mut runtime, _root) = registry_fixture();
+    let mut chat = open_chat(&mut runtime).await;
+    let recipient = runtime
+        .remotes
+        .values()
+        .next()
+        .unwrap()
+        .incarnation_id
+        .clone();
+    let send = |incarnation_id| Command::ChatSend {
+        request_id: Uuid::now_v7().to_string(),
+        pipe: chat.pipe.pipe.to_string(),
+        message_id: "note".into(),
+        text: "  one\n  two ".into(),
+        prompt_for: Some(crate::protocol::PromptRecipient {
+            agent: crate::agents::Agent::Copilot,
+            incarnation_id,
+        }),
+        pictures: Vec::new(),
+        files: Vec::new(),
+    };
+    assert!(matches!(
+        runtime.send_to_chat(&send(Uuid::now_v7().to_string())),
+        Err(Error::Stale)
+    ));
+    assert!(chat.requests.try_recv().is_err());
+    runtime.send_to_chat(&send(recipient)).unwrap();
+    let frame = pipe_part(&mut chat.requests).await;
+    assert_eq!(
+        serde_json::from_slice::<Value>(&frame).unwrap(),
+        json!({
+            "do":"send", "id":"note", "promptFor":"copilot", "text":"  one\n  two "
+        })
+    );
 }
 
 #[tokio::test]
@@ -948,6 +987,7 @@ async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_wh
             pipe: chat.pipe.to_string(),
             message_id: "x".repeat(crate::chat::MOST_MESSAGE_ID + 1),
             text: "Keep this id".to_owned(),
+            prompt_for: None,
             pictures: Vec::new(),
             files: Vec::new(),
         },
@@ -1078,6 +1118,7 @@ async fn a_message_sent_again_while_it_waits_goes_once_and_its_last_request_hear
         pipe: chat.pipe.to_string(),
         message_id: id.clone(),
         text: "What is on it?".to_owned(),
+        prompt_for: None,
         pictures: vec![photo],
         files: Vec::new(),
     };
@@ -4366,17 +4407,6 @@ async fn the_notebook_of_a_computer_is_open_whatever_the_sign_in_does_and_each_a
         "the account got the notes of the computer, and a page saves while the sign-in changes"
     );
 
-    runtime.network_event(BackendEvent {
-        generation: runtime.network.generation(),
-        user_id: Some(ana.to_string()),
-        event: json!({"type": "projects.snapshot", "invitations": [],
-            "projects": [{"id": Uuid::now_v7(), "name": "Launch", "ownerUserId": ana}]}),
-    });
-    assert_eq!(
-        notes_frames(&mut runtime).await,
-        [json!({"type": "suggestions", "names": ["Launch"]})]
-    );
-
     sign_in(&mut runtime, ben);
     assert_eq!(named(), runtime.notes.state());
     let opened = said(&runtime, &open);
@@ -4393,9 +4423,8 @@ async fn the_notebook_of_a_computer_is_open_whatever_the_sign_in_does_and_each_a
     send(&mut runtime, opened);
     let book = &notes_frames(&mut runtime).await[0];
     assert_eq!(
-        (&book["leaves"][0]["body"]["text"], &book["suggestions"]),
-        (&json!("Finish the total"), &json!([])),
-        "the notebook stays after sign-out, without the names of the account's projects"
+        book["leaves"][0]["body"]["text"], "Finish the total",
+        "the notebook stays after sign-out"
     );
 }
 

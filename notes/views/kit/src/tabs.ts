@@ -17,7 +17,6 @@ export class Tabs {
   private readonly made = new Map<string, HTMLButtonElement>();
   private picked = "";
   private pages: readonly PageEntry[] = [];
-  private suggestions: readonly string[] = [];
 
   private readonly hooks: Hooks;
 
@@ -40,8 +39,8 @@ export class Tabs {
     });
   }
 
-  draw(pages: readonly PageEntry[], picked: string, suggestions: readonly string[]): void {
-    [this.pages, this.suggestions] = [pages, suggestions];
+  draw(pages: readonly PageEntry[], picked: string): void {
+    this.pages = pages;
     const focused =
       document.activeElement instanceof HTMLElement
         ? document.activeElement.dataset.tab
@@ -94,7 +93,7 @@ export class Tabs {
   }
 
   private offer(): void {
-    const { pages, suggestions } = this;
+    const { pages } = this;
     if (pages.length >= MOST_PAGES) {
       this.menu.replaceChildren(
         make(
@@ -116,17 +115,10 @@ export class Tabs {
       });
       return element;
     };
-    const taken = new Set(pages.map((page) => page.name));
-    const names = suggestions.filter((name) => !taken.has(name));
     const prompts = pages.some((page) => page.kind === "copy")
       ? []
       : [row(say("Prompts"), say("Prompts"), "copy")];
-    this.menu.replaceChildren(
-      ...names.map((name) => row(name, name, "notes")),
-      ...(names.length ? [make("hr", "rule")] : []),
-      row(say("An empty page"), "", "notes"),
-      ...prompts,
-    );
+    this.menu.replaceChildren(row(say("An empty page"), "", "notes"), ...prompts);
   }
 
   private step(event: KeyboardEvent): void {

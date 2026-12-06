@@ -21,6 +21,7 @@ extension AppDependencies {
         let establishes = event.type == "auth.ready" || event.type == "auth.required" || event.type == "system.ready"
         if !accountKnown || event.accountEpoch > accountEpoch {
             guard establishes else { return false }
+            if accountKnown { errorMessage = nil }
             let previousIds = Set(sessions.map(\.id))
             for id in previousIds {
                 terminalFocus.releaseSession(sessionId: id); terminalManager.releaseSession(for: id)
@@ -222,7 +223,6 @@ extension AppDependencies {
         reportedLook = nil
         reportLook()
         appState = .ready
-        restoreAsked = false
         refresh()
         reportedVisible = nil
         reportVisible()
@@ -233,7 +233,13 @@ extension AppDependencies {
     private func askRestore() {
         guard !restoreAsked else { return }
         restoreAsked = true
-        commandSink.perform("session.restore")
+        commandSink.request("session.restore") { [weak self] result in
+            guard let self, restoreAsked, case let .failure(error) = result else { return }
+            restoreAsked = false
+            if error as? RuntimeError != .accountChanged, error as? RuntimeError != .timedOut {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 
     private func receiveAuth(_ event: RuntimeEvent) throws {
@@ -325,7 +331,7 @@ extension AppDependencies {
 
     func reportVisible() {
         let report = VisibleReport(sessionIds: shownSessionIds, watching: atWorkbench, onScreen: windowShown())
-        guard report != reportedVisible, commandSink.transport != nil else { return }
+        guard accountKnown, report != reportedVisible, commandSink.transport != nil else { return }
         reportedVisible = report
         commandSink.perform("session.visible", [
             "sessionIds": .array(report.sessionIds.map(JSONValue.string)), "watching": .bool(report.watching),

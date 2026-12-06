@@ -266,10 +266,23 @@ impl Chat {
         by: Option<ChatPerson>,
         pictured: Vec<String>,
     ) -> Option<String> {
+        self.enqueue(message.into(), by, pictured, false)
+    }
+
+    pub(super) fn queue_prompt(&mut self, text: &str, by: Option<ChatPerson>) -> Option<String> {
+        self.enqueue(text.to_owned().into(), by, Vec::new(), true)
+    }
+
+    fn enqueue(
+        &mut self,
+        message: Message,
+        by: Option<ChatPerson>,
+        pictured: Vec<String>,
+        literal: bool,
+    ) -> Option<String> {
         if self.is_full() {
             return None;
         }
-        let message = message.into();
         let id = self.name('q');
         let shown = pictured
             .iter()
@@ -283,6 +296,7 @@ impl Chat {
             pictures: shown,
             files: message.files,
             said: message.said,
+            literal,
             pictured,
             by,
             refused: None,

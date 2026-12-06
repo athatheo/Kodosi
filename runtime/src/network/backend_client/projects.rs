@@ -1442,7 +1442,12 @@ impl BackendClient {
         Ok(pages)
     }
 
-    async fn load_project(&self, credentials: &Credentials, project: Uuid) -> Result<()> {
+    async fn load_project(
+        &self,
+        credentials: &Credentials,
+        project: Uuid,
+        replacing: Option<u64>,
+    ) -> Result<bool> {
         let (messages, tasks, repositories) = tokio::try_join!(
             self.load_kind(credentials, project, "message"),
             self.load_kind(credentials, project, "task"),
@@ -1451,11 +1456,14 @@ impl BackendClient {
         let mut content = Content::default();
         let mut first = None;
         let mut cache = self.inner.projects.lock().await;
+        if cache.sequence(credentials, project)? != replacing {
+            return Ok(false);
+        }
         for (is_message, pages) in [(true, messages), (false, tasks), (false, repositories)] {
             for page in pages {
                 first = Some(first.map_or(page.sequence, |seen: u64| seen.min(page.sequence)));
                 content.history_trimmed |= page.history_trimmed;
-                content.cleared_position = content.cleared_position.max(page.cleared_position);
+                content.clear(page.cleared_position);
                 cache.decrypt(credentials, project, &mut content, &page.items)?;
                 if is_message {
                     content.has_older = page.has_more;
@@ -1463,10 +1471,9 @@ impl BackendClient {
             }
         }
         content.sequence = first.unwrap_or_default();
-        cache.current(credentials)?;
         cache.contents.insert(project, content);
         drop(cache);
-        Ok(())
+        Ok(true)
     }
 
     async fn sync_project(
@@ -1476,21 +1483,18 @@ impl BackendClient {
         wanted: Option<u64>,
     ) -> Result<bool> {
         self.ensure_project_keys(credentials, project, None).await?;
-        let known = self
-            .inner
-            .projects
-            .lock()
-            .await
-            .sequence(credentials, project)?;
-        let Some(mut after) = known else {
-            self.load_project(credentials, project).await?;
-            return Ok(true);
-        };
-        if wanted.is_some_and(|wanted| after >= wanted) {
-            return Ok(false);
-        }
         let mut changed = false;
         loop {
+            let known = self.inner.projects.lock().await.sequence(credentials, project)?;
+            let Some(after) = known else {
+                if self.load_project(credentials, project, None).await? {
+                    return Ok(true);
+                }
+                continue;
+            };
+            if !changed && wanted.is_some_and(|wanted| after >= wanted) {
+                return Ok(false);
+            }
             let page = self
                 .read_page(
                     credentials,
@@ -1499,21 +1503,21 @@ impl BackendClient {
                 )
                 .await?;
             if page.sequence < after {
-                self.load_project(credentials, project).await?;
-                return Ok(true);
+                if self.load_project(credentials, project, Some(after)).await? {
+                    return Ok(true);
+                }
+                continue;
             }
             let next = page.read_through(after)?;
-            let cleared =
-                self.inner
-                    .projects
-                    .lock()
-                    .await
-                    .merge(credentials, project, &page, next)?;
+            let mut cache = self.inner.projects.lock().await;
+            if cache.sequence(credentials, project)? != known {
+                continue;
+            }
+            let cleared = cache.merge(credentials, project, &page, next)?;
             changed |= cleared || !page.items.is_empty();
             if !page.has_more {
                 return Ok(changed);
             }
-            after = next;
         }
     }
 

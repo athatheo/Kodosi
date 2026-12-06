@@ -271,6 +271,7 @@ impl Runtime {
             pipe,
             message_id,
             text,
+            prompt_for,
             pictures,
             files,
             ..
@@ -279,12 +280,13 @@ impl Runtime {
             return Err(Error::Invalid("expected a chat message".to_owned()));
         };
         let pipe = parse_id(pipe)?;
-        if self
+        let kept = self
             .pipes
             .get(&pipe)
-            .is_none_or(|kept| kept.key != crate::chat::CHAT_PIPE)
-        {
-            return Err(Error::NotFound);
+            .filter(|kept| kept.key == crate::chat::CHAT_PIPE)
+            .ok_or(Error::NotFound)?;
+        if let Some(target) = prompt_for {
+            self.check_incarnation(kept.session, parse_id(&target.incarnation_id)?)?;
         }
         if let Some(waiting) = self
             .messages
@@ -295,6 +297,16 @@ impl Runtime {
             return Ok(());
         }
         self.job_capacity()?;
+        if let Some(target) = prompt_for {
+            let frame = crate::chat::ChatRequest::message_frame(
+                message_id.clone(),
+                text.clone(),
+                Some(target.agent),
+                &crate::terminal::Attached::default(),
+            );
+            self.deliver_message(command.clone(), pipe, frame);
+            return Ok(());
+        }
         let (id, text, pictures, files, command) = (
             message_id.clone(),
             text.clone(),
@@ -304,8 +316,9 @@ impl Runtime {
         );
         self.spawn(async move {
             let frame = tokio::task::spawn_blocking(move || {
-                crate::terminal::Attached::read(&pictures, &files)
-                    .map(|attached| crate::chat::ChatRequest::message_frame(id, text, &attached))
+                crate::terminal::Attached::read(&pictures, &files).map(|attached| {
+                    crate::chat::ChatRequest::message_frame(id, text, None, &attached)
+                })
             })
             .await
             .unwrap_or_else(|error| {

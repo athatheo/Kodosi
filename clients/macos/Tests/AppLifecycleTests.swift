@@ -88,6 +88,46 @@ private func testApp(prefix: String) throws -> AppDependencies {
     app.shutdownProcess()
 }
 
+@Test func `a late startup restore cannot put the previous account's error on the new workbench`() async throws {
+    let app = try testApp(prefix: "RestoreAccountFence")
+    defer { app.shutdownProcess() }
+    var restores: [[String: JSONValue]] = []
+    app.commandSink.transport { data in
+        let command = try? JSONDecoder().decode([String: JSONValue].self, from: data)
+        if let command, command["type"] == .string("session.restore") { restores.append(command) }
+        return 0
+    }
+    #expect(!app.canPerform(.quickTerminal))
+    try app.receive(runtimeReady(epoch: 0, userId: nil))
+    try app.receive(runtimeEvent("auth.required", epoch: 0, userId: nil, fields: ["reason": .string("signedOut")]))
+    for _ in 0 ..< 100 where restores.isEmpty { await Task.yield() }
+    let first = try #require(restores.first?["requestId"])
+    let message = "The session or the account changed. Try again."
+    try app.receive(runtimeEvent("session.error", epoch: 0, userId: nil, fields: [
+        "operation": .string("session.rename"), "requestId": .string("before"), "message": .string(message),
+    ]))
+    #expect(app.errorMessage == message)
+    try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner")]))
+    #expect(app.errorMessage == nil)
+    try app.receive(runtimeEvent("session.error", fields: [
+        "operation": .string("session.restore"), "requestId": first, "message": .string(message),
+    ]))
+    #expect(app.errorMessage == nil)
+    for _ in 0 ..< 100 where restores.count < 2 { await Task.yield() }
+    let second = try #require(restores.dropFirst().first?["requestId"])
+    #expect(restores.last?["accountEpoch"]?.uint64Value == 1)
+    try app.receive(runtimeEvent("session.result", fields: ["operation": .string("session.restore"), "requestId": second]))
+    try app.receive(runtimeReady())
+    try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner")]))
+    try app.receive(runtimeEvent("auth.required", epoch: 2, userId: nil, fields: ["reason": .string("signedOut")]))
+    await Task.yield()
+    #expect(restores.count == 2)
+    try app.receive(runtimeEvent("session.error", epoch: 2, userId: nil, fields: [
+        "operation": .string("session.rename"), "requestId": .string("after"), "message": .string(message),
+    ]))
+    #expect(app.errorMessage == message)
+}
+
 @Test func `keys in the notes window close it or go to the workbench, and never act on a session behind it`() throws {
     let app = try testApp(prefix: "NotesWindowKeys")
     defer { app.shutdownProcess() }

@@ -27,9 +27,10 @@ struct Machine: Identifiable, Equatable {
 
 extension AppDependencies {
     var machines: [Machine] {
+        let labels = deviceLabels
         let listed = power.computers(of: account).map { device in
             let own = device.deviceId == account.selfDeviceId
-            return Machine(id: device.deviceId, name: device.label, own: own, online: own || account.onlineHosts.contains(device.deviceId),
+            return Machine(id: device.deviceId, name: labels.device(device), own: own, online: own || account.onlineHosts.contains(device.deviceId),
                            device: device, power: power.computers[device.deviceId])
         }
         if listed.contains(where: \.own) || power.keepsAwake == nil {
@@ -61,7 +62,7 @@ struct MachinesSheet: View {
                     MachineList(machines: machines, shown: shown?.id)
                 }
                 if let shown {
-                    MachinePage(machine: shown).padding(.horizontal, 22)
+                    MachinePage(machine: shown).id(shown.id).padding(.horizontal, 22)
                 }
             }
             .padding(.bottom, 22)
@@ -94,7 +95,7 @@ private struct MachineList: View {
                 } label: {
                     HStack(spacing: 10) {
                         IconTile(symbol: machine.symbol, tint: machine.tint, size: 26)
-                        Text(machine.name).appTextStyle(.body).fontWeight(.medium).lineLimit(1)
+                        Text(machine.name).appTextStyle(.body).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                             .foregroundStyle(machine.online ? theme.colors.ink : theme.colors.inkMuted)
                         Spacer(minLength: 6)
                         MachineSign(machine: machine)
@@ -237,7 +238,7 @@ private struct MachinePage: View {
         HStack(spacing: 14) {
             IconTile(symbol: machine.symbol, tint: machine.tint, size: 44)
             VStack(alignment: .leading, spacing: 2) {
-                Text(machine.name).appTextStyle(.title).foregroundStyle(theme.colors.ink).lineLimit(1)
+                Text(machine.name).appTextStyle(.title).foregroundStyle(theme.colors.ink).lineLimit(1).truncationMode(.middle)
                 if !kind.isEmpty {
                     Text(verbatim: kind).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                 }
@@ -249,7 +250,8 @@ private struct MachinePage: View {
 
     private var kind: String {
         if machine.own {
-            return machine.device == nil ? "" : String(localized: "This Mac")
+            let here = String(localized: "This Mac")
+            return machine.name == here ? "" : here
         }
         return machine.power?.kind ?? ""
     }

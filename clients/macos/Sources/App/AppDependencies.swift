@@ -201,7 +201,6 @@ final class AppDependencies {
             if !storageBootstrap.isIsolated {
                 sessionNotifications.activate()
             }
-            appState = .ready
         case .incompatibleRuntime:
             failRuntime(String(localized: "This copy of Kodosi is damaged. Install it again."))
         case let .failed(failure):
@@ -282,6 +281,7 @@ final class AppDependencies {
         notes.release()
         dosiDictation.end()
         listener.drop()
+        restoreAsked = false
         commandSink.cancelPending()
         commandSink.transport = nil
         otherLaunchers.removeAll()

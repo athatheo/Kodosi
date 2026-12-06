@@ -118,6 +118,11 @@ public final class SessionChat {
         linked && state != .away
     }
 
+    public func sendPrompt(_ text: String, id: String, to agent: String, incarnation: String) async throws {
+        guard canWrite, facts.agent == agent, let link else { throw RuntimeError.unavailable }
+        try await link.sendMessage(id, text, pictures: [], files: [], promptFor: (agent, incarnation))
+    }
+
     public func item(_ id: String) -> ChatItem? {
         chat?.items.last { $0.id == id }
     }

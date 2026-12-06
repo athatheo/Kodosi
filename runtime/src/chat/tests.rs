@@ -818,6 +818,65 @@ async fn send(viewer: &crate::canvas::PipeEnds, request: &ChatRequest) {
 }
 
 #[tokio::test]
+async fn a_saved_prompt_only_reaches_the_chosen_agent_as_text() {
+    use crate::agents::Agent;
+    let chat = ChatHandle::spawn("recipient".into(), None, None, None);
+    assert!(
+        report(
+            &chat,
+            "chosen",
+            1,
+            vec![json!({"k":"hello","agent":"copilot"})]
+        )
+        .await
+    );
+    let mut viewer = chat.attach("me".into(), "Me".into()).await.unwrap();
+    frame(&mut viewer).await;
+    let text = "  /plan @another\n  keep this line\t ";
+    for (id, agent, refused) in [
+        ("stale", Agent::Claude, true),
+        ("chosen", Agent::Copilot, false),
+    ] {
+        send(
+            &viewer,
+            &ChatRequest::Send {
+                id: id.into(),
+                text: text.into(),
+                prompt_for: Some(agent),
+                pictures: Vec::new(),
+                files: Vec::new(),
+            },
+        )
+        .await;
+        loop {
+            if let ChatFrame::Sent { id: sent, refusal } = frame(&mut viewer).await {
+                assert_eq!(sent, id);
+                assert_eq!(refusal.is_some(), refused);
+                break;
+            }
+        }
+    }
+    let (reply, next) = tokio::sync::oneshot::channel();
+    chat.jobs()
+        .upgrade()
+        .unwrap()
+        .send(Job::Next {
+            link: "chosen".into(),
+            reply,
+        })
+        .await
+        .ok();
+    assert_eq!(
+        tokio::time::timeout(std::time::Duration::from_secs(5), next)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap(),
+        [json!({"do":"prompt","n":1,"text":text})]
+    );
+}
+
+#[tokio::test]
 async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
     use base64::Engine as _;
     let folder = tempfile::tempdir().expect("a folder");
@@ -838,6 +897,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
             &ChatRequest::Send {
                 id: number.to_string(),
                 text,
+                prompt_for: None,
                 pictures: Vec::new(),
                 files: Vec::new(),
             },
@@ -849,6 +909,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
         &ChatRequest::Send {
             id: "command".to_owned(),
             text: "/compact".to_owned(),
+            prompt_for: None,
             pictures: Vec::new(),
             files: Vec::new(),
         },
@@ -859,6 +920,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
         &ChatRequest::Send {
             id: "late".to_owned(),
             text: "What is on it?".to_owned(),
+            prompt_for: None,
             pictures: vec![base64::engine::general_purpose::STANDARD.encode(PICTURE)],
             files: Vec::new(),
         },
@@ -883,6 +945,7 @@ fn message(id: &str, text: &str) -> ChatRequest {
     ChatRequest::Send {
         id: id.to_owned(),
         text: text.to_owned(),
+        prompt_for: None,
         pictures: Vec::new(),
         files: Vec::new(),
     }

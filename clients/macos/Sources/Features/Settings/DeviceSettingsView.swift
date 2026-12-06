@@ -13,6 +13,7 @@ struct DeviceSettingsView: View {
     @State private var replacingRecoveryKey = false
 
     var body: some View {
+        let labels = deps.deviceLabels
         VStack(alignment: .leading, spacing: 22) {
             if deps.account.userId == nil {
                 SignInView().frame(height: 380)
@@ -51,8 +52,9 @@ struct DeviceSettingsView: View {
                 if !deps.account.orderedDevices.isEmpty {
                     ListGroup(title: "Your devices") {
                         ForEach(deps.account.orderedDevices) { device in
-                            ListRow(device.title,
-                                    subtitle: subtitle(device),
+                            let name = labels.device(device)
+                            ListRow(name,
+                                    subtitle: subtitle(device, name: name),
                                     symbol: symbol(of: device),
                                     tint: device.deviceId == deps.account.selfDeviceId ? TileTint.orange : TileTint.graphite)
                             {
@@ -62,8 +64,10 @@ struct DeviceSettingsView: View {
                                     {
                                         revoke = device
                                     }
+                                    .accessibilityLabel(Text("Remove \(name)?"))
                                 }
                             }
+                            .truncationMode(.middle)
                         }
                     }
                 }
@@ -73,11 +77,12 @@ struct DeviceSettingsView: View {
                         if !deps.account.deviceRequests.isEmpty {
                             ListGroup {
                                 ForEach(deps.account.deviceRequests) { request in
-                                    ListRow(request.deviceLabel, subtitle: String(localized: "Waiting for approval"),
+                                    ListRow(labels.request(request), subtitle: String(localized: "Waiting for approval"),
                                             symbol: .pair, tint: TileTint.graphite)
                                     {
                                         StatusSign(form: .hand)
                                     }
+                                    .truncationMode(.middle)
                                 }
                             }
                             .transition(AnyTransition.rise)
@@ -169,10 +174,10 @@ struct DeviceSettingsView: View {
         .animation(theme.motion.spring, value: deps.account.deletion)
         .animation(theme.motion.spring, value: deps.account.deviceRequests)
         .animation(theme.motion.spring, value: deps.account.pendingReset)
-        .confirmationDialog("Remove \(revoke?.title ?? "")?", item: $revoke, titleVisibility: .visible) { device in
+        .confirmationDialog("Remove \(revoke.map(labels.device) ?? "")?", item: $revoke, titleVisibility: .visible) { device in
             Button("Remove", role: .destructive) { deps.account.revokeDevice(device) }
         } message: { device in Text(device.removalMessage(hasRecoveryKey: deps.account.hasRecoveryKey)) }
-        .confirmationDialog(Text("Approve \(confirmingLabel ?? "")?"), isPresented: Binding(get: { confirmingLabel != nil }, set: { _ in }),
+        .confirmationDialog(approvalTitle(labels), isPresented: Binding(get: { confirmingLabel != nil }, set: { _ in }),
                             titleVisibility: .visible)
         {
             Button("Approve") { deps.account.confirmApproval() }
@@ -222,11 +227,12 @@ struct DeviceSettingsView: View {
         return deps.power.computers[device.deviceId].map { .computer($0.system) } ?? .pair
     }
 
-    private func subtitle(_ device: MyDeviceEntry) -> String? {
+    private func subtitle(_ device: MyDeviceEntry, name: String) -> String? {
         if device.recoveryKey {
             return String(localized: "Approves a new device when you have no other device")
         }
-        return device.deviceId == deps.account.selfDeviceId ? String(localized: "This Mac") : nil
+        let here = String(localized: "This Mac")
+        return device.deviceId == deps.account.selfDeviceId && name != here ? here : nil
     }
 
     private var confirmingLabel: String? {
@@ -235,6 +241,11 @@ struct DeviceSettingsView: View {
         } else {
             nil
         }
+    }
+
+    private func approvalTitle(_ labels: DeviceLabels) -> Text {
+        let name = confirmingLabel ?? ""
+        return labels.needsCodeContext(name) ? Text("Approve \(name) using the code you entered?") : Text("Approve \(name)?")
     }
 
     private func approve() {

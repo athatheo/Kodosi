@@ -160,14 +160,10 @@ impl BackendClient {
         secrets
             .run(cancel.clone(), move |store| store.store("tokens", &saved))
             .await?;
+        let mut state = self.inner.state.lock().await;
         if cancel.is_cancelled() || self.generation() != expected_generation {
             return Err(Error::Stale);
         }
-        let mut state = self.inner.state.lock().await;
-        state.tokens = Some(tokens.clone());
-        state.unsaved_tokens = false;
-        let cancel = state.account_cancel.clone();
-        drop(state);
         *self.inner.credentials.write().map_err(|_| Error::Closed)? = Some(Credentials {
             user_id: user.clone(),
             display_name: profile
@@ -180,8 +176,11 @@ impl BackendClient {
             enrolled: false,
             notice: None,
             generation: expected_generation,
-            cancel,
+            cancel: state.account_cancel.clone(),
         });
+        state.tokens = Some(tokens);
+        state.unsaved_tokens = false;
+        drop(state);
         self.ensure_enrolled().await?;
         if self.generation() != expected_generation {
             return Err(Error::Stale);
@@ -216,8 +215,10 @@ impl BackendClient {
             return Ok(());
         }
         let _refresh = self.inner.token_refresh.lock().await;
-        let credentials = self.credentials()?;
-        let previous = { self.inner.state.lock().await.tokens.clone() };
+        let (credentials, previous) = {
+            let state = self.inner.state.lock().await;
+            (self.credentials()?, state.tokens.clone())
+        };
         let Some(previous) = previous else {
             return Ok(());
         };
@@ -225,28 +226,29 @@ impl BackendClient {
             return self.save_tokens(&credentials).await;
         }
         let tokens = self.oidc()?.refresh(&previous).await?;
-        self.check_credentials(&credentials)?;
-        {
-            let mut state = self.inner.state.lock().await;
-            state.tokens = Some(tokens.clone());
-            state.unsaved_tokens = true;
-        }
-        if let Some(credentials) = self
-            .inner
-            .credentials
-            .write()
-            .map_err(|_| Error::Closed)?
-            .as_mut()
-        {
-            credentials.token = Zeroizing::new(tokens.access_token.clone());
-        }
-        self.inner.renew_connections.store(true, Ordering::Release);
+        self.keep_renewed(&credentials, tokens).await?;
         self.save_tokens(&credentials).await
+    }
+
+    pub(super) async fn keep_renewed(&self, credentials: &Credentials, tokens: Tokens) -> Result<()> {
+        let mut state = self.inner.state.lock().await;
+        self.check_credentials(credentials)?;
+        let mut current = self.inner.credentials.write().map_err(|_| Error::Closed)?;
+        let signed_in = current
+            .as_mut()
+            .filter(|entry| entry.generation == credentials.generation && entry.user_id == credentials.user_id)
+            .ok_or(Error::Stale)?;
+        signed_in.token = Zeroizing::new(tokens.access_token.clone());
+        state.tokens = Some(tokens);
+        state.unsaved_tokens = true;
+        self.inner.renew_connections.store(true, Ordering::Release);
+        Ok(())
     }
 
     async fn save_tokens(&self, credentials: &Credentials) -> Result<()> {
         let (secrets, saved, expires_at) = {
             let state = self.inner.state.lock().await;
+            self.check_credentials(credentials)?;
             match state.tokens.as_ref() {
                 Some(tokens) if state.unsaved_tokens => (
                     state.secrets.clone(),
@@ -261,9 +263,10 @@ impl BackendClient {
                 store.store("tokens", &saved)
             })
             .await;
+        let mut state = self.inner.state.lock().await;
+        self.check_credentials(credentials)?;
         match result {
             Ok(()) => {
-                let mut state = self.inner.state.lock().await;
                 if state
                     .tokens
                     .as_ref()
@@ -272,13 +275,11 @@ impl BackendClient {
                     state.unsaved_tokens = false;
                 }
                 state.token_save_failing = false;
-                drop(state);
                 Ok(())
             }
             Err(error @ (Error::Stale | Error::Closed)) => Err(error),
             Err(error) => {
-                let first =
-                    !std::mem::replace(&mut self.inner.state.lock().await.token_save_failing, true);
+                let first = !std::mem::replace(&mut state.token_save_failing, true);
                 if first {
                     tracing::warn!(%error, "the renewed sign-in was not saved; it is used and saved later");
                 }
@@ -366,19 +367,16 @@ impl BackendClient {
     }
 
     pub(super) async fn retire_account(&self, erase_tokens: bool) -> Result<()> {
-        #[cfg(feature = "host")]
-        let cleanup = self
-            .inner
-            .credentials
-            .read()
-            .map_err(|_| Error::Closed)?
-            .clone();
         self.inner.identity_settled.store(false, Ordering::Release);
         #[cfg(feature = "host")]
         self.inner.owner.send_replace(None);
         self.inner.restore_pending.store(false, Ordering::Release);
-        self.inner.generation.fetch_add(1, Ordering::AcqRel);
         let mut state = self.inner.state.lock().await;
+        self.inner.generation.fetch_add(1, Ordering::AcqRel);
+        let cleanup = self.inner.credentials.write().map_err(|_| Error::Closed)?.take();
+        #[cfg(not(feature = "host"))]
+        drop(cleanup);
+        self.inner.renew_connections.store(false, Ordering::Release);
         state.account_cancel.cancel();
         state.account_cancel = CancellationToken::new();
         self.inner
@@ -421,7 +419,6 @@ impl BackendClient {
             credentials.cancel = CancellationToken::new();
             self.delete_publications(&credentials, publications).await;
         }
-        *self.inner.credentials.write().map_err(|_| Error::Closed)? = None;
         result
     }
 

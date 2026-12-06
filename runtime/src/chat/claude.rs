@@ -1339,7 +1339,7 @@ impl Agent for Claude {
             if self.handed.iter().any(|handed| handed.queued == queued.id) {
                 continue;
             }
-            let command = is_command(&queued.said);
+            let command = !queued.literal && is_command(&queued.said);
             if command && (!commands.is_empty() || !self.can_start(chat)) {
                 break;
             }
@@ -1350,7 +1350,11 @@ impl Agent for Claude {
                 given.push(queued.id.clone());
                 with_pictures(&queued.said, &queued.pictured)
             };
-            commands.push(json!({"do": "prompt", "n": self.sent, "text": text}));
+            let mut prompt = json!({"do": "prompt", "n": self.sent, "text": text});
+            if queued.literal {
+                prompt["literal"] = Value::Bool(true);
+            }
+            commands.push(prompt);
             self.handed.push_back(Handed {
                 n: self.sent,
                 queued: queued.id.clone(),

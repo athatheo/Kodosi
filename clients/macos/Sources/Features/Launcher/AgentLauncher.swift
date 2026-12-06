@@ -38,7 +38,7 @@ struct AgentLauncher: View {
     }
 
     private var computerName: String {
-        computer.flatMap { id in deps.account.computers.first { $0.deviceId == id }?.label } ?? String(localized: "This Mac")
+        deps.account.computers.first { $0.deviceId == computer }.map(deps.deviceLabels.device) ?? String(localized: "This Mac")
     }
 
     private var launcher: LauncherState {
@@ -214,7 +214,7 @@ struct AgentLauncher: View {
         }
         .kodosiPopover(isPresented: presented(.computer), alignment: .trailing) {
             PickerList(
-                rows: LauncherMenu.computers(deps.account.computers, asleep: asleep, power: deps.power.computers, current: computer),
+                rows: LauncherMenu.computers(deps.account.computers, asleep: asleep, power: deps.power.computers, current: computer, labels: deps.deviceLabels),
                 identifier: "launcher.list.computer", width: 250, pick: pick, close: closeMenu,
             )
         }

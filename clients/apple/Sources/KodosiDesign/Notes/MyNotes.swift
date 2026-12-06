@@ -7,6 +7,9 @@ import SwiftUI
 public final class MyNotes {
     public private(set) var raised = false
     public private(set) var notebook: UInt64?
+    #if os(macOS)
+        public var promptToSend: String?
+    #endif
     @ObservationIgnored private let link: NotesLink
     @ObservationIgnored private var page: NotesPage?
     // A `WebPage` attaches to one view at a time.
@@ -43,6 +46,9 @@ public final class MyNotes {
     public func lower() {
         guard raised else { return }
         raised = false
+        #if os(macOS)
+            promptToSend = nil
+        #endif
         lowered = .now
         page?.hide()
     }
@@ -61,6 +67,9 @@ public final class MyNotes {
 
     private func turn(to named: UInt64?) {
         guard named != notebook else { return }
+        #if os(macOS)
+            promptToSend = nil
+        #endif
         held = false
         page?.close()
         page = nil
@@ -93,6 +102,12 @@ public final class MyNotes {
             entered = NotesPage(
                 look: look, scale: scale, post: { [link] in link.send($0, to: notebook) }, close: { [weak self] in self?.lower() },
             )
+            #if os(macOS)
+                entered.choosePrompt = { [weak self, weak entered] text in
+                    guard let self, raised, held, page === entered, promptToSend == nil else { return }
+                    promptToSend = text
+                }
+            #endif
             page = entered
         }
         held = true
