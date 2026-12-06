@@ -217,6 +217,7 @@ struct AgentLauncher: View {
                 rows: LauncherMenu.computers(deps.account.computers, asleep: asleep, power: deps.power.computers, current: computer, labels: deps.deviceLabels),
                 identifier: "launcher.list.computer", width: 250, pick: pick, close: closeMenu,
             )
+            .truncationMode(.middle)
         }
     }
 

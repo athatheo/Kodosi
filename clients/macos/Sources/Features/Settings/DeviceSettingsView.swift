@@ -59,12 +59,11 @@ struct DeviceSettingsView: View {
                                     tint: device.deviceId == deps.account.selfDeviceId ? TileTint.orange : TileTint.graphite)
                             {
                                 if deps.account.canRemove(device) {
-                                    IconButton(title: "Remove…", symbol: .minusCircle, identifier: "settings.devices.remove.\(device.deviceId)",
+                                    IconButton(title: "Remove \(name)?", symbol: .minusCircle, identifier: "settings.devices.remove.\(device.deviceId)",
                                                destructive: true)
                                     {
                                         revoke = device
                                     }
-                                    .accessibilityLabel(Text("Remove \(name)?"))
                                 }
                             }
                             .truncationMode(.middle)

@@ -105,16 +105,26 @@ public final class CommandSink {
         }
     }
 
-    public func request(_ type: String, _ fields: [String: JSONValue] = [:], completion: @escaping (Result<RuntimeEvent, any Error>) -> Void) {
-        guard pending.count < 64 else {
-            completion(.failure(RuntimeError.rejected(Int32(KODOSI_FFI_BUSY))))
-            return
-        }
+    private func requestId(for fields: [String: JSONValue]) throws -> String {
+        guard pending.count < 64 else { throw RuntimeError.rejected(Int32(KODOSI_FFI_BUSY)) }
         let requestId = fields["requestId"]?.stringValue ?? UUIDv7.generate()
         guard pending[requestId] == nil, !abandoned.contains(where: { $0.requestId == requestId }) else {
-            completion(.failure(RuntimeError.invalidResponse(String(localized: "That is already in progress.", bundle: .module))))
-            return
+            throw RuntimeError.invalidResponse(String(localized: "That is already in progress.", bundle: .module))
         }
+        return requestId
+    }
+
+    public func request(_ type: String, _ fields: [String: JSONValue] = [:], completion: @escaping (Result<RuntimeEvent, any Error>) -> Void) {
+        do {
+            try submit(type, fields, id: requestId(for: fields), completion: completion)
+        } catch {
+            completion(.failure(error))
+        }
+    }
+
+    private func submit(_ type: String, _ fields: [String: JSONValue], id requestId: String,
+                        completion: @escaping (Result<RuntimeEvent, any Error>) -> Void)
+    {
         var fields = fields
         fields["requestId"] = .string(requestId)
         pending[requestId] = Pending(operation: type, complete: completion)
@@ -125,16 +135,14 @@ public final class CommandSink {
     }
 
     public func request(_ type: String, _ fields: [String: JSONValue] = [:]) async throws -> RuntimeEvent {
-        let requestId = fields["requestId"]?.stringValue ?? UUIDv7.generate()
-        var fields = fields
-        fields["requestId"] = .string(requestId)
+        let requestId = try requestId(for: fields)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 guard !Task.isCancelled else {
                     continuation.resume(throwing: CancellationError())
                     return
                 }
-                request(type, fields) { continuation.resume(with: $0) }
+                submit(type, fields, id: requestId) { continuation.resume(with: $0) }
             }
         } onCancel: {
             Task { @MainActor [weak self] in self?.abandon(requestId) }

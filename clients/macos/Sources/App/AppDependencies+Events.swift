@@ -21,7 +21,10 @@ extension AppDependencies {
         let establishes = event.type == "auth.ready" || event.type == "auth.required" || event.type == "system.ready"
         if !accountKnown || event.accountEpoch > accountEpoch {
             guard establishes else { return false }
-            if accountKnown { errorMessage = nil }
+            discardError(from: accountEpoch)
+            if event.type == "system.ready" {
+                restoreAsked = false
+            }
             let previousIds = Set(sessions.map(\.id))
             for id in previousIds {
                 terminalFocus.releaseSession(sessionId: id); terminalManager.releaseSession(for: id)

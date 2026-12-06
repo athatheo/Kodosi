@@ -61,7 +61,18 @@ final class AppDependencies {
     }
 
     var openedSignInPage: URL?
-    var errorMessage: String?
+    private var noticeError: (message: String, epoch: UInt64?)?
+    var errorMessage: String? {
+        get { noticeError?.message }
+        set { noticeError = newValue.map { ($0, accountKnown ? accountEpoch : nil) } }
+    }
+
+    func discardError(from epoch: UInt64) {
+        if noticeError?.epoch == epoch {
+            noticeError = nil
+        }
+    }
+
     var doneMessage: String?
     let updater: AppUpdater
     var restartStops = 0
@@ -195,7 +206,7 @@ final class AppDependencies {
         }
     }
 
-    private func finishStart(_ outcome: RuntimeHandle.StartOutcome) {
+    func finishStart(_ outcome: RuntimeHandle.StartOutcome) {
         switch outcome {
         case .started:
             if !storageBootstrap.isIsolated {
