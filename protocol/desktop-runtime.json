@@ -12081,6 +12081,52 @@
               }
             ]
           },
+          "itemId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "dosi.read"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "itemId"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "notes": {
             "type": "boolean"
           },
@@ -21365,10 +21411,14 @@
                     "const": "off"
                   }
                 ]
+              },
+              "workingHere": {
+                "type": "boolean"
               }
             },
             "required": [
               "state",
+              "workingHere",
               "setup",
               "agents",
               "instructionsEdited",
@@ -23000,6 +23050,9 @@
                       "format": "i64",
                       "type": "integer"
                     },
+                    "id": {
+                      "type": "string"
+                    },
                     "person": {
                       "type": "boolean"
                     },
@@ -23008,6 +23061,7 @@
                     }
                   },
                   "required": [
+                    "id",
                     "at",
                     "person",
                     "text"
@@ -24317,7 +24371,7 @@
     ]
   },
   "ffiAbiVersion": 16,
-  "protocolVersion": 143,
+  "protocolVersion": 144,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

@@ -2525,6 +2525,7 @@ dependencies = [
  "screen",
  "serde",
  "serde_json",
+ "serde_yaml",
  "shared-browser",
  "socket2",
  "specta",

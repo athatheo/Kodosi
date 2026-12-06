@@ -165,7 +165,7 @@ pub(super) fn result(event: &Value, context: &Context) -> String {
         ("dosi.result", "dosi.forget") => {
             format!("Removed: {}", text(&event["line"], "text"))
         }
-        ("dosi.result", "dosi.search") => found(&event["found"]),
+        ("dosi.result", "dosi.search" | "dosi.read") => found(&event["found"]),
         ("dosi.result", "dosi.ask") => {
             "The person sees the question. End your turn; the answer comes as the next message."
                 .to_owned()
@@ -488,7 +488,12 @@ fn found(found: &Value) -> String {
             } else {
                 "Dosi"
             };
-            format!("{} ago, {who}: {}", countdown(ago), text(hit, "text"))
+            format!(
+                "{}  {} ago, {who}: {}",
+                text(hit, "id"),
+                countdown(ago),
+                text(hit, "text")
+            )
         })
         .collect::<Vec<_>>();
     if lines.is_empty() {

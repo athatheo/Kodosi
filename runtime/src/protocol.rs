@@ -32,7 +32,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 143;
+pub const VERSION: u32 = 144;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -1035,6 +1035,13 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
         words: String,
+    },
+    #[serde(rename = "dosi.read")]
+    DosiRead {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(rename = "itemId")]
+        item_id: String,
     },
     /// The person lets Dosi listen to a call. The transcript grows in a file on Dosi's canvas, and
     /// the call ends at the latest when the app that sent this closes.
@@ -2787,6 +2794,7 @@ impl Command {
             Self::DosiRemember { .. } => "dosi.remember",
             Self::DosiForget { .. } => "dosi.forget",
             Self::DosiSearch { .. } => "dosi.search",
+            Self::DosiRead { .. } => "dosi.read",
             Self::DosiListenStart { .. } => "dosi.listen.start",
             Self::DosiListenHeard { .. } => "dosi.listen.heard",
             Self::DosiListenStop { .. } => "dosi.listen.stop",
@@ -2816,6 +2824,7 @@ impl Command {
                 | Self::DosiRemember { .. }
                 | Self::DosiForget { .. }
                 | Self::DosiSearch { .. }
+                | Self::DosiRead { .. }
                 | Self::DosiListenStart { .. }
                 | Self::DosiListenHeard { .. }
                 | Self::DosiListenStop { .. }
@@ -3004,6 +3013,7 @@ impl Command {
             | Self::DosiRemember { request_id, .. }
             | Self::DosiForget { request_id, .. }
             | Self::DosiSearch { request_id, .. }
+            | Self::DosiRead { request_id, .. }
             | Self::DosiListenStart { request_id, .. }
             | Self::DosiListenHeard { request_id, .. }
             | Self::DosiListenStop { request_id, .. }
@@ -3367,7 +3377,9 @@ impl Command {
                     parse_id(device)?;
                 }
             }
-            Self::DosiUnqueue { queued_id: id, .. } | Self::DosiHistory { before: id, .. } => {
+            Self::DosiUnqueue { queued_id: id, .. }
+            | Self::DosiRead { item_id: id, .. }
+            | Self::DosiHistory { before: id, .. } => {
                 parse_id(id)?;
             }
             Self::DosiAnswer {
@@ -3437,7 +3449,12 @@ impl Command {
                 }
                 writing(line, "line", MAX_MEMORY_LINE_BYTES)?;
             }
-            Self::DosiSearch { words, .. } => text(words, "words", MAX_QUESTION_BYTES)?,
+            Self::DosiSearch { words, .. } => {
+                text(words, "words", MAX_QUESTION_BYTES)?;
+                if words.trim().is_empty() {
+                    return Err(Error::Invalid("Give the words to find.".to_owned()));
+                }
+            }
             Self::DosiListenStart {
                 source,
                 utc_offset_minutes,

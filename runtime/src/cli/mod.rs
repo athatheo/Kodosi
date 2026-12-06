@@ -233,6 +233,8 @@ enum DosiAction {
     Memory,
     /// Find earlier words of the person and of Dosi in this conversation: the newest that have every word.
     Search { words: String },
+    /// Read a message found by `dosi search` and the nearby messages, oldest first.
+    Read { id: Uuid },
 }
 #[derive(Subcommand)]
 enum HostAction {
@@ -1742,6 +1744,8 @@ fn recovery_key() -> Result<String> {
 
 struct IdleWatch {
     enabled: bool,
+    has_sessions: bool,
+    dosi_working: bool,
     since: Option<tokio::time::Instant>,
 }
 impl IdleWatch {
@@ -1749,16 +1753,35 @@ impl IdleWatch {
     const fn new(enabled: bool) -> Self {
         Self {
             enabled,
+            has_sessions: false,
+            dosi_working: false,
             since: None,
         }
     }
+    fn observe(&mut self, event: &EventBody) {
+        match event {
+            EventBody::SessionsSnapshot { sessions } => {
+                self.has_sessions = sessions
+                    .iter()
+                    .any(|session| session.kind == SessionKind::Local);
+            }
+            EventBody::DosiSnapshot { dosi } => self.dosi_working = dosi.working_here,
+            _ => {}
+        }
+    }
+
+    fn refresh(&mut self, snapshot: &[crate::Event]) {
+        for event in snapshot {
+            self.observe(&event.event);
+        }
+    }
+
     fn deadline(
         &mut self,
-        local_sessions: usize,
         clients: usize,
         now: tokio::time::Instant,
     ) -> Option<tokio::time::Instant> {
-        if !self.enabled || local_sessions > 0 || clients > 0 {
+        if !self.enabled || self.has_sessions || self.dosi_working || clients > 0 {
             self.since = None;
             return None;
         }
@@ -1774,24 +1797,26 @@ async fn run_host(config: Config, json_output: bool) -> Result<()> {
     let result = async {
         let mut events = runtime.subscribe_events();
         let mut clients = runtime.local_clients();
-        let mut local_sessions = local_host::local_sessions(&runtime.snapshot().await?);
+        idle.refresh(&runtime.snapshot().await?);
         loop {
-            let deadline = idle.deadline(local_sessions, *clients.borrow(), tokio::time::Instant::now());
+            let deadline = idle.deadline(*clients.borrow(), tokio::time::Instant::now());
             tokio::select! {
                 result=tokio::signal::ctrl_c()=>{result?;break;}
                 ()=end.received()=>break,
                 ()=runtime.stopped()=>break,
-                ()=async{match deadline{Some(at)=>tokio::time::sleep_until(at).await,None=>std::future::pending().await}}=>break,
+                ()=async{match deadline{Some(at)=>tokio::time::sleep_until(at).await,None=>std::future::pending().await}}=>{
+                    idle.refresh(&runtime.snapshot().await?);
+                    let now = tokio::time::Instant::now();
+                    if idle.deadline(*clients.borrow(), now).is_some_and(|at| at <= now) { break; }
+                }
                 changed=clients.changed()=>{if changed.is_err(){break;}}
                 event=events.recv()=>match event{
                     Ok(event)=>{
-                        if let EventBody::SessionsSnapshot{sessions}=&event.event{
-                            local_sessions=sessions.iter().filter(|session|session.kind==SessionKind::Local).count();
-                        }
+                        idle.observe(&event.event);
                         if json_output && event.recipient.is_none(){print_json(&event)?;}
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_))=>{
-                        local_sessions=local_host::local_sessions(&runtime.snapshot().await?);
+                        idle.refresh(&runtime.snapshot().await?);
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Closed)=>break,
                 }

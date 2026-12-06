@@ -103,6 +103,8 @@ impl Runtime {
             #[cfg(feature = "host")]
             Command::DosiSearch { words, .. } => Some(json!({"found":self.dosi.search(words)})),
             #[cfg(feature = "host")]
+            Command::DosiRead { item_id, .. } => Some(json!({"found":self.dosi.read(item_id)?})),
+            #[cfg(feature = "host")]
             Command::DosiListenHeard {
                 call,
                 side,
@@ -163,6 +165,7 @@ impl Runtime {
             | Command::DosiRemember { .. }
             | Command::DosiForget { .. }
             | Command::DosiSearch { .. }
+            | Command::DosiRead { .. }
             | Command::DosiListenStart { .. }
             | Command::DosiListenHeard { .. }
             | Command::DosiListenStop { .. }

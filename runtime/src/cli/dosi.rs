@@ -31,6 +31,7 @@ pub(super) async fn run(
         }
         DosiAction::Forget { line } => json!({"type":"dosi.forget","token":own()?,"line":line}),
         DosiAction::Search { words } => json!({"type":"dosi.search","words":words}),
+        DosiAction::Read { id } => json!({"type":"dosi.read","itemId":id}),
         DosiAction::Say { text, timeout } => {
             return say(client, context, &text, timeout, json_output).await;
         }

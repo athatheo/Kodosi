@@ -116,6 +116,7 @@ impl Viewer {
         let (conversation, items, earlier) = self.chat.conversation_snapshot();
         let snapshot = DosiSnapshot {
             state,
+            working_here: false,
             setup: AgentChoice::default(),
             agents: Vec::new(),
             instructions_edited: false,
