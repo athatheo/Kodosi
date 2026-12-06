@@ -30,8 +30,8 @@ prepared for an agent, and which video frames reach a decoder, live in the runti
 calls through its C interface.
 
 The backend is a single ASP.NET Core service with PostgreSQL. It stores accounts, metadata, and
-ciphertext, connects devices, and relays their encrypted traffic. It reads only each session's agent
-type and reported state, never terminal text.
+ciphertext, connects devices, and relays their encrypted traffic. It reads each session's name,
+agent type and reported state, never terminal text.
 
 ## Sessions
 
