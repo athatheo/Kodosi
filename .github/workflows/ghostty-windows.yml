@@ -1,39 +1,14 @@
 name: Windows Ghostty library
 
-on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - scripts/dev/windows-env.sh
-      - third_party/ghostty/Patches/**
-      - third_party/ghostty/Toolchain.env
-      - third_party/ghostty/VERSION
-      - third_party/ghostty/WindowsGhostty.ref
-      - third_party/ghostty/WindowsVtBuild.env
-      - third_party/ghostty/Vendor/GhosttyVt/linux-x86_64/include/**
-      - third_party/ghostty/Vendor/GhosttyVt/windows-*/**
-      - third_party/ghostty/Vendor/GhosttyVt/windows-*.version
-      - third_party/ghostty/scripts/apply-patches.sh
-      - third_party/ghostty/scripts/build.sh
-      - third_party/ghostty/scripts/build-windows-vt-artifact.sh
-      - third_party/ghostty/scripts/digest.py
-      - third_party/ghostty/scripts/install-zig.sh
-      - third_party/ghostty/scripts/prepare-zig-store.sh
-      - .github/workflows/ghostty-windows.yml
-  workflow_dispatch:
+on: workflow_call
 
 permissions:
   contents: read
 
 cache-mode: none
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: windows-2025
     timeout-minutes: 90
     defaults:
