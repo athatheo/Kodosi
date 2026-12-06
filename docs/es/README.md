@@ -110,5 +110,5 @@ Kodosi se distribuye bajo la [licencia Apache 2.0](../../LICENSE). El nombre y e
 Kodosi no están cubiertos por esa licencia; consulta las [marcas registradas](../../TRADEMARKS.md)
 (en inglés) para ver las normas de uso. Kodosi está desarrollado con
 [Ghostty](https://ghostty.org), Rust, Swift, Qt y ASP.NET Core. Consulta los
-[avisos de terceros](../../terminal/ghostty/THIRD_PARTY_NOTICES.md) y los
+[avisos de terceros](../../third_party/ghostty/THIRD_PARTY_NOTICES.md) y los
 [créditos de las imágenes](../media/README.md) para ver las atribuciones.

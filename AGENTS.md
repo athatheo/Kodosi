@@ -1,14 +1,8 @@
 # Kodosi
 
-Native app for people and coding agents sharing terminals, canvas, and projects. Read [PRODUCT.md](PRODUCT.md); before editing a client UI, read its `PRODUCT.md` and `DESIGN.md`.
+Native app for people and coding agents sharing terminals, canvas, and projects. Read [PRODUCT.md](docs/PRODUCT.md); before editing a client UI, read its `PRODUCT.md` and `DESIGN.md`.
 
-## Layout
-
-- `runtime/`: Rust host/viewer runtime, `kodosi` CLI, C FFI (mobile uses viewer build).
-- `backend/`: ASP.NET Core relay & metadata server (never reads terminal text).
-- `clients/{macos,ios}/` (shared Swift in `clients/apple/`), `clients/qt/` (Linux/Windows), `clients/android/`. Shared logic belongs in `runtime/`.
-- `documents/`, `notes/`, `browser/`, `stream/`, `screen/`: standalone libraries (never import Kodosi).
-- `sign-in/`: Keycloak theme & extension. `protocol/`: shared contracts. `terminal/ghostty/`: pinned Ghostty (read `PROVENANCE.md` first).
+See the [repository layout](docs/DEVELOPMENT.md#repository-layout). Shared app logic belongs in `runtime/`; libraries in `libs/` never import Kodosi. Read [Ghostty provenance](third_party/ghostty/PROVENANCE.md) before changing Ghostty.
 
 ## Rules
 
@@ -20,6 +14,6 @@ Native app for people and coding agents sharing terminals, canvas, and projects.
 - Keep code self-explanatory (comment only platform bugs or security invariants). Delete unused code, settings, strings, assets, scripts, and tests.
 - Keep tests only for security, encryption, consent, auth/sharing boundaries, protocol/FFI contracts, provider-data safety, or data loss. No smoke drivers, constant/default/mock tests, or slow timing tests.
 - Keep dependencies project-local. Validate changes in the running app on the target platform, and run the native lint/test/build commands for the areas you touched ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#commands)).
-- Translate new user-facing strings into all 8 languages before merge ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#texts-and-languages)); run `python3 scripts/check-translations.py` when ready.
+- Translate new user-facing strings into all 8 languages before merge ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#texts-and-languages)); run `python3 scripts/ci/check-translations.py` when ready.
 - Stop simulators/emulators/containers you start; remove worktrees after merge.
-- State each doc fact once without walkthroughs or changelogs: user docs + `docs/<lang>/` (`README.md`, `docs/GETTING_STARTED.md`, `docs/SECURITY.md`), design (`PRODUCT.md`, client `PRODUCT.md`/`DESIGN.md`, `docs/ARCHITECTURE.md`, `docs/CRYPTOGRAPHY.md`), dev (`docs/DEVELOPMENT.md`, `docs/SELF-HOSTING.md`, subproject `README.md`).
+- State each doc fact once without walkthroughs or changelogs: user docs + `docs/<lang>/` (`README.md`, `docs/GETTING_STARTED.md`, `docs/SECURITY.md`), design (`docs/PRODUCT.md`, client `PRODUCT.md`/`DESIGN.md`, `docs/ARCHITECTURE.md`, `docs/CRYPTOGRAPHY.md`), dev (`docs/DEVELOPMENT.md`, `docs/SELF-HOSTING.md`, subproject `README.md`).

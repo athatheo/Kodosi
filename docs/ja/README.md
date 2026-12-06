@@ -96,4 +96,4 @@ Kodosi は [John Kozaris](https://johnkozaris.com) が開発しています。
 
 ## ライセンス
 
-Kodosi は [Apache License 2.0](../../LICENSE) のもとで公開されています。Kodosi の名称とロゴはこのライセンスの対象外です。使用ルールは[商標](../../TRADEMARKS.md)（英語）をご覧ください。Kodosi は [Ghostty](https://ghostty.org)、Rust、Swift、Qt、ASP.NET Core で構築されています。帰属表示については[サードパーティの表示](../../terminal/ghostty/THIRD_PARTY_NOTICES.md)および[メディアのクレジット](../media/README.md)をご覧ください。
+Kodosi は [Apache License 2.0](../../LICENSE) のもとで公開されています。Kodosi の名称とロゴはこのライセンスの対象外です。使用ルールは[商標](../../TRADEMARKS.md)（英語）をご覧ください。Kodosi は [Ghostty](https://ghostty.org)、Rust、Swift、Qt、ASP.NET Core で構築されています。帰属表示については[サードパーティの表示](../../third_party/ghostty/THIRD_PARTY_NOTICES.md)および[メディアのクレジット](../media/README.md)をご覧ください。

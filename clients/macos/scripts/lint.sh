@@ -14,7 +14,7 @@ esac
 
 client=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(cd "$client/../.." && pwd)
-main=$(python3 "$root/scripts/worktree.py" root)
+main=$(python3 "$root/scripts/dev/worktree.py" root)
 
 "$root/clients/apple/scripts/install-tools.sh"
 source "$root/clients/apple/Tools.env"

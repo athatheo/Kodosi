@@ -13,7 +13,7 @@ notices=()
 if [[ $1 != Debug ]]; then
     notices=(--notices "$3/AgentBrowserNotices")
 fi
-program=$(python3 "$repository/scripts/build-agent-browser.py" \
+program=$(python3 "$repository/scripts/dev/build-agent-browser.py" \
     --target aarch64-apple-darwin \
     --output-dir "$2" \
     ${notices[@]+"${notices[@]}"})

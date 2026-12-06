@@ -577,18 +577,18 @@ qt_add_lrelease(
 )
 qt_add_resources(kodosi-qt kodosi-fonts
     PREFIX /kodosi/fonts
-    BASE "${KODOSI_RUNTIME_ROOT}/clients/fonts"
+    BASE "${KODOSI_RUNTIME_ROOT}/clients/assets/fonts"
     BIG_RESOURCES
     FILES
-        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Regular.otf"
-        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Medium.otf"
-        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-SemiBold.otf"
-        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Bold.otf"
-        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Heavy.otf"
-        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNFMono-Regular.ttf"
-        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNFMono-Bold.ttf"
-        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNFMono-Italic.ttf"
-        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNFMono-BoldItalic.ttf"
+        "${KODOSI_RUNTIME_ROOT}/clients/assets/fonts/KodosiNF-Regular.otf"
+        "${KODOSI_RUNTIME_ROOT}/clients/assets/fonts/KodosiNF-Medium.otf"
+        "${KODOSI_RUNTIME_ROOT}/clients/assets/fonts/KodosiNF-SemiBold.otf"
+        "${KODOSI_RUNTIME_ROOT}/clients/assets/fonts/KodosiNF-Bold.otf"
+        "${KODOSI_RUNTIME_ROOT}/clients/assets/fonts/KodosiNF-Heavy.otf"
+        "${KODOSI_RUNTIME_ROOT}/clients/assets/fonts/KodosiNFMono-Regular.ttf"
+        "${KODOSI_RUNTIME_ROOT}/clients/assets/fonts/KodosiNFMono-Bold.ttf"
+        "${KODOSI_RUNTIME_ROOT}/clients/assets/fonts/KodosiNFMono-Italic.ttf"
+        "${KODOSI_RUNTIME_ROOT}/clients/assets/fonts/KodosiNFMono-BoldItalic.ttf"
 )
 qt_add_resources(kodosi-qt kodosi-translations
     PREFIX /i18n

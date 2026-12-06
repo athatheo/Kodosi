@@ -4,7 +4,7 @@ set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
 
 cargo ndk --version 2>/dev/null | grep -qxF "cargo-ndk $CARGO_NDK_VERSION" || {
-    echo "Run scripts/install-rust-tools.sh --android first." >&2
+    echo "Run scripts/dev/install-rust-tools.sh --android first." >&2
     exit 1
 }
 

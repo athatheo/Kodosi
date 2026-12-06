@@ -2,7 +2,7 @@
 set -eu
 
 crate_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-KODOSI_GHOSTTY_DIR=${KODOSI_GHOSTTY_DIR:-"$crate_dir/../../../terminal/ghostty"}
+KODOSI_GHOSTTY_DIR=${KODOSI_GHOSTTY_DIR:-"$crate_dir/../../../third_party/ghostty"}
 target=${1:-}
 if [ -z "$target" ]; then
   case "$(uname -s)-$(uname -m)" in

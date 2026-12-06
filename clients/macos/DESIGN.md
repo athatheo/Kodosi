@@ -131,7 +131,7 @@ tiles are squircles, and people are circles. Empty fillable slots use a dashed o
 ## Components
 
 ### Icons and avatars
-Icons are the [Kodosi icons](../icons/README.md): each concept has the icon and the form that their
+Icons are the [Kodosi icons](../assets/icons/README.md): each concept has the icon and the form that their
 README gives it, and people's initials are set in Kodosi NF. Agents use a squircle in the provider's color with its
 glyph, and each helper an agent started shows as a small squircle in that color before the status
 indicator while the helper works. People are circles colored from their identifier (your own avatar

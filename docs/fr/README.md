@@ -110,5 +110,5 @@ Créé par [John Kozaris](https://johnkozaris.com).
 Kodosi est distribué sous [licence Apache 2.0](../../LICENSE). Le nom et le logo Kodosi ne sont pas
 couverts par cette licence ; consultez [Marques](../../TRADEMARKS.md) (en anglais) pour les règles
 d'utilisation. Kodosi est développé avec [Ghostty](https://ghostty.org), Rust, Swift, Qt et
-ASP.NET Core. Consultez les [mentions de tiers](../../terminal/ghostty/THIRD_PARTY_NOTICES.md) et
+ASP.NET Core. Consultez les [mentions de tiers](../../third_party/ghostty/THIRD_PARTY_NOTICES.md) et
 les [crédits des médias](../media/README.md) pour les attributions.

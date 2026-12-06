@@ -23,7 +23,7 @@ set_property(
     PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/dependencies.lock.json"
 )
 set(KODOSI_RUNTIME_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../..")
-set(KODOSI_GHOSTTY_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../terminal/ghostty")
+set(KODOSI_GHOSTTY_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/ghostty")
 include(cmake/${CMAKE_SYSTEM_NAME}.cmake)
 include(cmake/Evidence.cmake)
 
@@ -90,7 +90,7 @@ endif()
 add_custom_target(kodosi-runtime-library-build
     COMMAND
         "${CMAKE_COMMAND}" -E env ${KODOSI_CARGO_ENVIRONMENT}
-        "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/scripts/build-runtime-library.py"
+        "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/scripts/dev/build-runtime-library.py"
         --manifest "${KODOSI_RUNTIME_MANIFEST}"
         --output-dir "${KODOSI_RUNTIME_BUNDLE_ROOT}"
         --target "${KODOSI_RUST_TARGET}"
@@ -132,10 +132,10 @@ set(KODOSI_DOCUMENT_VIEWS "${PROJECT_BINARY_DIR}/generated/DocumentViews")
 set(KODOSI_NOTES_VIEWS "${PROJECT_BINARY_DIR}/generated/NotesViews")
 add_custom_target(kodosi-views-build ALL
     COMMAND
-        "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/scripts/build-views.py" documents
+        "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/scripts/dev/build-views.py" documents
         --output-dir "${KODOSI_DOCUMENT_VIEWS}"
     COMMAND
-        "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/scripts/build-views.py" notes
+        "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/scripts/dev/build-views.py" notes
         --output-dir "${KODOSI_NOTES_VIEWS}"
     COMMENT "Building the document views and the notes view"
     VERBATIM
@@ -143,7 +143,7 @@ add_custom_target(kodosi-views-build ALL
 add_custom_target(kodosi-agent-browser-build ALL
     COMMAND
         "${CMAKE_COMMAND}" -E env ${KODOSI_CARGO_ENVIRONMENT}
-        "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/scripts/build-agent-browser.py"
+        "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/scripts/dev/build-agent-browser.py"
         --target "${KODOSI_RUST_TARGET}"
         --output-dir "${KODOSI_AGENT_BROWSER_DIR}/bin"
         ${agent_browser_notices}
@@ -165,7 +165,7 @@ endif()
 add_custom_target(kodosi-screen-helper-build ALL
     COMMAND
         "${CMAKE_COMMAND}" -E env ${KODOSI_CARGO_ENVIRONMENT}
-        "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/screen/build/build-helper.py"
+        "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/libs/screen/scripts/build-helper.py"
         --target "${KODOSI_RUST_TARGET}"
         --output-dir "${KODOSI_SCREEN_HELPER_DIR}/bin"
         ${screen_helper_args}

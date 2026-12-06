@@ -7,15 +7,15 @@ on:
       - clients/apple/**
       - clients/macos/**
       - "!clients/macos/Listen/**"
-      - clients/icons/**
-      - clients/fonts/KodosiNF-*.otf
+      - clients/assets/icons/**
+      - clients/assets/fonts/KodosiNF-*.otf
       - clients/.swiftlint.yml
       - clients/.swiftformat
       - protocol/desktop-runtime.json
-      - terminal/ghostty/Package.swift
-      - terminal/ghostty/Sources/**
-      - terminal/ghostty/Vendor/GhosttyKit.xcframework/**
-      - scripts/worktree.py
+      - third_party/ghostty/Package.swift
+      - third_party/ghostty/Sources/**
+      - third_party/ghostty/Vendor/GhosttyKit.xcframework/**
+      - scripts/dev/worktree.py
       - .github/workflows/apple-macos.yml
   workflow_dispatch:
 

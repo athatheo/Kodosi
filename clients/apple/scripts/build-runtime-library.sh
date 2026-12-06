@@ -54,7 +54,6 @@ elif [[ -n $xcode_developer_dir ]] && ! xcrun --sdk "$1" --show-sdk-path >/dev/n
     export DEVELOPER_DIR="$xcode_developer_dir"
 fi
 export PATH="$HOME/.cargo/bin:$PATH"
-export SCCACHE_ALLOW_INCREMENTAL="${SCCACHE_ALLOW_INCREMENTAL:-1}"
 cargo_target_dir="$repository/runtime/target"
 if [[ $profile == dev ]]; then
     if [[ $1 == macosx ]]; then
@@ -63,7 +62,7 @@ if [[ $profile == dev ]]; then
         cargo_target_dir="$repository/runtime/target/lane-ios"
     fi
 fi
-folder=$(python3 "$repository/scripts/build-runtime-library.py" \
+folder=$(python3 "$repository/scripts/dev/build-runtime-library.py" \
     --manifest "$repository/runtime/Cargo.toml" \
     --output-dir "$repository/runtime/target/runtime-library" \
     --cargo-target-dir "$cargo_target_dir" \

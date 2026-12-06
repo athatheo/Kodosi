@@ -15,7 +15,7 @@ clients/macos/scripts/build.sh
 
 Then open and run the `KodosiDesktop` scheme in Xcode. Debug builds connect to a
 [local backend](../../docs/DEVELOPMENT.md#local-backend--isolated-validation) at `127.0.0.1:5180` and authenticate
-against the disposable Keycloak from `sign-in/keycloak.sh` at `localhost:8284` (override via
+against the disposable Keycloak from `server/sign-in/keycloak.sh` at `localhost:8284` (override via
 `KODOSI__AUTH__ISSUER`). Run `clients/macos/scripts/build.sh release` to build against the
 production service.
 

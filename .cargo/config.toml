@@ -4,3 +4,4 @@ global-min-publish-age = "2 days"
 [env]
 SCCACHE_ALLOW_INCREMENTAL = "1"
 MACOSX_DEPLOYMENT_TARGET = { value = "26.0", force = true }
+KODOSI_CONPTY_DIR = { value = "runtime/target/debug", relative = true }

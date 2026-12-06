@@ -47,7 +47,7 @@ case "$(uname -s)-$(uname -m)" in
         HOST=windows
         EXE=.exe
         # shellcheck disable=SC1091
-        source ../../scripts/windows-env.sh
+        source ../../scripts/dev/windows-env.sh
         case "$(kodosi_windows_arch)" in
             x64)
                 TOOL_HOST=windows-x86_64

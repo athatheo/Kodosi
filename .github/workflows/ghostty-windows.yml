@@ -4,21 +4,21 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - scripts/windows-env.sh
-      - terminal/ghostty/Patches/**
-      - terminal/ghostty/Toolchain.env
-      - terminal/ghostty/VERSION
-      - terminal/ghostty/WindowsGhostty.ref
-      - terminal/ghostty/WindowsVtBuild.env
-      - terminal/ghostty/Vendor/GhosttyVt/linux-x86_64/include/**
-      - terminal/ghostty/Vendor/GhosttyVt/windows-*/**
-      - terminal/ghostty/Vendor/GhosttyVt/windows-*.version
-      - terminal/ghostty/scripts/apply-patches.sh
-      - terminal/ghostty/scripts/build.sh
-      - terminal/ghostty/scripts/build-windows-vt-artifact.sh
-      - terminal/ghostty/scripts/digest.py
-      - terminal/ghostty/scripts/install-zig.sh
-      - terminal/ghostty/scripts/prepare-zig-store.sh
+      - scripts/dev/windows-env.sh
+      - third_party/ghostty/Patches/**
+      - third_party/ghostty/Toolchain.env
+      - third_party/ghostty/VERSION
+      - third_party/ghostty/WindowsGhostty.ref
+      - third_party/ghostty/WindowsVtBuild.env
+      - third_party/ghostty/Vendor/GhosttyVt/linux-x86_64/include/**
+      - third_party/ghostty/Vendor/GhosttyVt/windows-*/**
+      - third_party/ghostty/Vendor/GhosttyVt/windows-*.version
+      - third_party/ghostty/scripts/apply-patches.sh
+      - third_party/ghostty/scripts/build.sh
+      - third_party/ghostty/scripts/build-windows-vt-artifact.sh
+      - third_party/ghostty/scripts/digest.py
+      - third_party/ghostty/scripts/install-zig.sh
+      - third_party/ghostty/scripts/prepare-zig-store.sh
       - .github/workflows/ghostty-windows.yml
   workflow_dispatch:
 
@@ -56,12 +56,12 @@ jobs:
           EOF
               chmod +x "$tools/unzip"
           fi
-          PATH="$tools:$PATH" terminal/ghostty/scripts/build.sh
+          PATH="$tools:$PATH" third_party/ghostty/scripts/build.sh
       - name: Check that the committed library has the inputs of this build
         run: |
           # Zig does not always lay out its code the same way, so the library can
           # differ by a few bytes. Its build inputs and its C interface cannot.
-          vendor=terminal/ghostty/Vendor/GhosttyVt
+          vendor=third_party/ghostty/Vendor/GhosttyVt
           git diff --exit-code --stat -- "$vendor/windows-x86_64/include"
           diff <(git show "HEAD:$vendor/windows-x86_64.version" | grep -v '^vt_archive_sha256=') \
               <(grep -v '^vt_archive_sha256=' "$vendor/windows-x86_64.version")
@@ -70,7 +70,7 @@ jobs:
         with:
           name: ghostty-vt-windows-x86_64
           path: |
-            terminal/ghostty/Vendor/GhosttyVt/windows-x86_64
-            terminal/ghostty/Vendor/GhosttyVt/windows-x86_64.version
+            third_party/ghostty/Vendor/GhosttyVt/windows-x86_64
+            third_party/ghostty/Vendor/GhosttyVt/windows-x86_64.version
           if-no-files-found: error
           retention-days: 14

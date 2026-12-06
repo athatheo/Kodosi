@@ -1,9 +1,14 @@
 **/.tools/
 **/target/
+node_modules/
+.build/
+.swiftpm/
+**/documents/**/dist/
+**/notes/**/dist/
 
-backend/**/bin/
-backend/**/obj/
-backend/**/TestResults/
+**/backend/**/bin/
+**/backend/**/obj/
+**/backend/**/TestResults/
 *.user
 
 .DS_Store

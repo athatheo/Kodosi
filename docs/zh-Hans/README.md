@@ -96,4 +96,4 @@ Dosi 是专门统筹其他 Agent 的 Agent。它会检查你的各个会话，�
 
 ## 许可证
 
-Kodosi 采用 [Apache License 2.0](../../LICENSE) 开源许可。Kodosi 的名称和标志不在该许可证涵盖范围内，使用规则请参阅[商标](../../TRADEMARKS.md)（英文）。Kodosi 基于 [Ghostty](https://ghostty.org)、Rust、Swift、Qt 和 ASP.NET Core 构建。相关归属声明见[第三方声明](../../terminal/ghostty/THIRD_PARTY_NOTICES.md)和[媒体素材来源](../media/README.md)。
+Kodosi 采用 [Apache License 2.0](../../LICENSE) 开源许可。Kodosi 的名称和标志不在该许可证涵盖范围内，使用规则请参阅[商标](../../TRADEMARKS.md)（英文）。Kodosi 基于 [Ghostty](https://ghostty.org)、Rust、Swift、Qt 和 ASP.NET Core 构建。相关归属声明见[第三方声明](../../third_party/ghostty/THIRD_PARTY_NOTICES.md)和[媒体素材来源](../media/README.md)。

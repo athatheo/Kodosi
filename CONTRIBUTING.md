@@ -1,6 +1,6 @@
 # Contributing
 
-Read [PRODUCT.md](PRODUCT.md), [AGENTS.md](AGENTS.md), and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Read [PRODUCT.md](docs/PRODUCT.md), [AGENTS.md](AGENTS.md), and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 - Open an [issue](https://github.com/johnkozaris/Kodosi/issues) for larger changes; report security bugs [privately](docs/SECURITY.md#report-a-vulnerability).
 - Keep PRs focused, run the lint/test commands for the areas you touched ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#commands)), validate against isolated data, and include screenshots/recordings for UI changes.

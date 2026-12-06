@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the Kodosi icons that the Android app shows, from clients/icons/svg: the AppSymbol enum
+"""Write the Kodosi icons that the Android app shows, from clients/assets/icons/svg: the AppSymbol enum
 with each icon's outlines, and the icons that the system shows as vector drawables.
 
 Run it after an icon changes, and after a change of the names below:
@@ -11,14 +11,14 @@ import sys
 from pathlib import Path
 
 ANDROID = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ANDROID.parent / "icons"))
+sys.path.insert(0, str(ANDROID.parent / "assets/icons"))
 import icons
 
 MAIN = ANDROID / "app" / "src" / "main"
 SYMBOLS_FILE = MAIN / "java" / "com" / "kodosi" / "mobile" / "ui" / "AppSymbol.kt"
 NOTIFICATION_FILE = MAIN / "res" / "drawable" / "ic_notification.xml"
 DOSI_FILE = MAIN / "res" / "drawable" / "ic_dosi.xml"
-HOW = "Generated from clients/icons/svg. To write it again: python3 clients/android/scripts/generate-icons.py"
+HOW = "Generated from clients/assets/icons/svg. To write it again: python3 clients/android/scripts/generate-icons.py"
 
 SYMBOLS = {
     "TERMINAL": "terminal",
@@ -167,7 +167,7 @@ def entry(name: str, icon: str) -> str:
 
 def symbols() -> str:
     if missing := sorted(set(SYMBOLS.values()) - set(icons.names())):
-        raise SystemExit(f"These icons of AppSymbol are not in clients/icons/svg: {', '.join(missing)}")
+        raise SystemExit(f"These icons of AppSymbol are not in clients/assets/icons/svg: {', '.join(missing)}")
     entries = ",\n".join(entry(name, icon) for name, icon in SYMBOLS.items())
     return f"""// {HOW}
 package com.kodosi.mobile.ui

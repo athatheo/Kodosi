@@ -7,20 +7,20 @@ on:
       - runtime/src/**
       - runtime/crates/**
       - runtime/texts/**
-      - documents/views/*/src/**
-      - notes/views/*/src/**
-      - sign-in/src/login/i18n.ts
-      - sign-in/src/account/words.ts
-      - sign-in/src/account/words/**
-      - sign-in/src/email/messages/**
-      - backend/src/**/*.cs
+      - libs/documents/views/*/src/**
+      - libs/notes/views/*/src/**
+      - server/sign-in/src/login/i18n.ts
+      - server/sign-in/src/account/words.ts
+      - server/sign-in/src/account/words/**
+      - server/sign-in/src/email/messages/**
+      - server/backend/src/**/*.cs
       - clients/apple/Sources/*/Resources/*.xcstrings
       - clients/macos/Resources/*.xcstrings
       - clients/ios/Resources/*.xcstrings
       - clients/ios/Talk/*.xcstrings
       - clients/qt/i18n/**
       - clients/android/app/src/main/res/values*/strings.xml
-      - scripts/check-translations.py
+      - scripts/ci/check-translations.py
       - .github/workflows/translations.yml
   workflow_dispatch:
 
@@ -42,4 +42,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: python3 scripts/check-translations.py
+      - run: python3 scripts/ci/check-translations.py

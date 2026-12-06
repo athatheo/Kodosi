@@ -1,12 +1,11 @@
 {
   "files.exclude": {
     "**/target": true,
-    "**/bin": true,
-    "**/obj": true
+    "server/backend/**/bin": true,
+    "server/backend/**/obj": true
   },
   "search.exclude": {
-    "**/Cargo.lock": true,
-    "**/Migrations": true
+    "**/Cargo.lock": true
   },
   "editor.formatOnSave": true,
   "[rust]": {

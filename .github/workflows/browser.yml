@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - browser/**
+      - libs/browser/**
       - rust-toolchain.toml
       - .cargo/config.toml
       - .github/workflows/browser.yml
@@ -40,19 +40,19 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tools/cef
-          key: cef-linux-${{ hashFiles('browser/engine/Cargo.lock') }}
+          key: cef-linux-${{ hashFiles('libs/browser/engine/Cargo.lock') }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
-            browser/crate
-            browser/engine
+            libs/browser/crate
+            libs/browser/engine
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: |
-          cargo fmt --manifest-path browser/crate/Cargo.toml --all -- --check
-          cargo clippy --manifest-path browser/crate/Cargo.toml --locked --lib --bins -- -D warnings
-          cargo clippy --manifest-path browser/crate/Cargo.toml --locked --no-default-features --lib -- -D warnings
-          cargo test --manifest-path browser/crate/Cargo.toml --locked --tests --no-fail-fast
-          python3 browser/build/build-engine.py --check
+          cargo fmt --manifest-path libs/browser/crate/Cargo.toml --all -- --check
+          cargo clippy --manifest-path libs/browser/crate/Cargo.toml --locked --lib --bins -- -D warnings
+          cargo clippy --manifest-path libs/browser/crate/Cargo.toml --locked --no-default-features --lib -- -D warnings
+          cargo test --manifest-path libs/browser/crate/Cargo.toml --locked --tests --no-fail-fast
+          python3 libs/browser/packaging/build-engine.py --check
       - if: ${{ github.ref == 'refs/heads/main' && steps.cef.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
