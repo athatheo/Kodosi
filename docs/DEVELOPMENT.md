@@ -19,7 +19,7 @@ Install Python 3.12+ and only the toolchains you touch (all project-local):
 - **Rust**: [rust-toolchain.toml](../rust-toolchain.toml); `scripts/dev/install-rust-tools.sh` (`--android` adds Android target + `cargo-ndk`) installs tools pinned in [scripts/dev/rust-tools.env](../scripts/dev/rust-tools.env) into `.tools/rust/`. Set `rustc-wrapper = "sccache"` in `~/.cargo/config.toml` (`SCCACHE_ALLOW_INCREMENTAL=1` and `MACOSX_DEPLOYMENT_TARGET` are set in [.cargo/config.toml](../.cargo/config.toml)).
 - **.NET / Bun / Maven**: install the SDK pinned in [server/backend/global.json](../server/backend/global.json) (system-wide, or `dotnet-install.sh --jsonfile server/backend/global.json --install-dir server/backend/.tools/dotnet` and put that folder on `PATH`); `python3 scripts/dev/bun.py` installs the Bun pinned in [.bun-version](../.bun-version) into `.tools/bun/` and prints its path (`documents` tests need it on `PATH`: `export PATH="$(dirname "$(python3 scripts/dev/bun.py)"):$PATH"`); `.tools/maven/`.
 - **Clients**: [macOS](../clients/macos/README.md), [iOS](../clients/ios/README.md), [Android](../clients/android/README.md), [Qt](../clients/qt/README.md). On Windows, run scripts in Git Bash, and install the pinned ConPTY once before Rust tests or `--bin kodosi`: `python3 third_party/conpty/install-conpty.py --arch "$(source scripts/dev/windows-env.sh && kodosi_windows_arch)" --output runtime/target/debug`.
-- **Worktrees**: share `.tools/` with isolated build dirs. Clean stale caches with `python3 scripts/dev/prune-caches.py --dry-run`.
+- **Worktrees**: share installed tools, not Cargo targets. Keep the existing app-specific build directories. Do not copy a live `target/` to seed a new checkout. Preview stale caches with `python3 scripts/dev/prune-caches.py --dry-run`.
 
 Override publish-age cooldowns ([.cargo/config.toml](../.cargo/config.toml), `bunfig.toml`, [server/backend/NuGet.Config](../server/backend/NuGet.Config)) for urgent security fixes:
 ```sh
@@ -30,7 +30,7 @@ dotnet package update <package>@<version> --project server/backend/Kodosi.slnx
 
 ## Commands
 
-Run only the native command for the area you touched. PR workflows run path-filtered unit/lint checks; Linux/Windows Qt apps run on schedule/dispatch and release builds qualify shipping packages.
+[CI](../.github/workflows/ci.yml) selects checks for pull requests, dependency merges, nights and weeks. Use the affected command below, not the whole table. For a test edit, add `--tests` to Rust Clippy or run the relevant test.
 
 | Area | Lint / format | Test / build |
 | --- | --- | --- |
@@ -46,9 +46,13 @@ Run only the native command for the area you touched. PR workflows run path-filt
 | Qt (Linux / Win) | `clients/qt/scripts/build/lint-linux.sh` · `clients/qt/scripts/build/verify-dependency-pins.py` | `clients/qt/scripts/build/check-linux.sh` · `clients/qt/scripts/build/check-windows.sh` |
 | Ghostty / Strings / Scripts | `scripts/ci/check-ghostty.sh` · `python3 scripts/ci/check-translations.py` | `swift test --package-path third_party/ghostty` · `python3 -m unittest discover -s scripts/tests -p 'test_*.py'` |
 
-- Remote Qt checks: `git config kodosi.{linux,windows}-check <user>@<host>:<dedicated-folder>`, then `python3 scripts/dev/remote-check.py linux-lint`, `linux-check`, or `windows-check` (or `gh workflow run "Linux app" --ref <branch>`).
+- Remote Qt checks: `git config kodosi.{linux,windows}-check <user>@<host>:<dedicated-folder>`, then `python3 scripts/dev/remote-check.py linux-lint`, `linux-check`, or `windows-check`.
 - Windows cross-lint from macOS/Linux: `scripts/ci/check-windows-rust.sh`.
 - Local secret scan (including history): `gitleaks git`.
+
+## Release
+
+Release only a commit whose nightly CI run passed. The maintainer of the schedule uses GitHub Actions web or email notifications for failed runs and follows up on the failed job.
 
 ## Local backend & isolated validation
 

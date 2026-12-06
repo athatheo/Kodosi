@@ -1,0 +1,197 @@
+name: CI
+run-name: ${{ github.event.schedule == '7 3 * * *' && 'Nightly CI' || github.event.schedule == '47 3 * * 0' && 'Weekly CI' || github.event.pull_request.title || 'Seed Runtime dependencies' }}
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+    paths:
+      - runtime/Cargo.lock
+      - runtime/Cargo.toml
+      - runtime/crates/*/Cargo.toml
+      - libs/*/Cargo.toml
+      - libs/documents/crates/*/Cargo.toml
+      - libs/notes/crates/notes/Cargo.toml
+      - libs/stream/crates/stream/Cargo.toml
+      - libs/screen/crates/screen/Cargo.toml
+      - libs/browser/crate/Cargo.toml
+      - .cargo/config.toml
+      - rust-toolchain.toml
+      - .github/workflows/ci.yml
+  schedule:
+    - cron: "7 3 * * *"
+    - cron: "47 3 * * 0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.schedule || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  fast:
+    name: Translations and changed files
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.paths.outputs.rust }}
+      contracts: ${{ steps.paths.outputs.contracts }}
+      backend: ${{ steps.paths.outputs.backend }}
+      advisories: ${{ steps.paths.outputs.advisories }}
+      windows_vt: ${{ steps.paths.outputs.windows_vt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: python3 scripts/ci/check-translations.py
+      - name: Select checks for the PR merge tree
+        id: paths
+        shell: bash
+        run: |
+          changed() {
+            local name=$1 status=0
+            shift
+            git diff --quiet --no-renames HEAD^1 HEAD -- "$@" || status=$?
+            case $status in
+              0) echo "$name=false" ;;
+              1) echo "$name=true" ;;
+              *) exit "$status" ;;
+            esac >> "$GITHUB_OUTPUT"
+          }
+          changed rust runtime VERSION .cargo/config.toml rust-toolchain.toml \
+            libs/documents/Cargo.toml libs/documents/crates libs/notes/Cargo.toml libs/notes/crates/notes \
+            libs/stream/Cargo.toml libs/stream/crates/stream libs/screen/Cargo.toml libs/screen/crates/screen \
+            libs/browser/crate/Cargo.toml libs/browser/crate/src ':(exclude,glob)libs/**/README.md' \
+            third_party/ghostty/Ghostty.lock third_party/ghostty/LinuxGhostty.ref \
+            third_party/ghostty/Vendor/GhosttyVt/linux-x86_64 third_party/ghostty/Vendor/GhosttyVt/linux-x86_64.version
+          changed contracts protocol runtime/build.rs runtime/src/protocol.rs runtime/src/protocol_gen.rs runtime/crates/kodosi-ffi-c \
+            ':(glob)runtime/src/**/crypto.rs' runtime/src/network/terminal_connections.rs runtime/src/network/terminal_connections \
+            ':(glob)runtime/**/tests.rs' ':(glob)runtime/**/*_tests.rs' ':(glob)runtime/**/tests/**' \
+            clients/apple/Sources/KodosiKit/kodosi_runtime.h clients/apple/Sources/KodosiBridge/RuntimeHandle.swift \
+            clients/qt/src/runtime/RuntimeBridge.hpp clients/android/app/src/main/java/com/kodosi/mobile/runtime/NativeRuntime.kt
+          changed backend server/backend/src server/backend/tests server/backend/.editorconfig server/backend/Dockerfile \
+            server/backend/Directory.Build.props server/backend/Directory.Packages.props server/backend/Kodosi.slnx \
+            server/backend/NuGet.Config server/backend/global.json server/backend/scripts/verify-sdk-pin.py \
+            protocol/backend-api.json protocol/terminal-connections.json protocol/crypto-domains.json
+          changed advisories runtime/Cargo.lock libs/browser/engine/Cargo.lock libs/documents/app/Cargo.lock \
+            libs/screen/Cargo.lock libs/documents/views/bun.lock libs/notes/views/bun.lock server/sign-in/bun.lock deny.toml
+          changed windows_vt .github/workflows/ghostty-windows.yml scripts/dev/windows-env.sh \
+            third_party/ghostty/Patches third_party/ghostty/Toolchain.env third_party/ghostty/VERSION \
+            third_party/ghostty/WindowsGhostty.ref third_party/ghostty/WindowsVtBuild.env \
+            third_party/ghostty/Vendor/GhosttyVt/linux-x86_64/include 'third_party/ghostty/Vendor/GhosttyVt/windows-*' \
+            third_party/ghostty/scripts/apply-patches.sh third_party/ghostty/scripts/build.sh \
+            third_party/ghostty/scripts/build-windows-vt-artifact.sh third_party/ghostty/scripts/digest.py \
+            third_party/ghostty/scripts/install-zig.sh third_party/ghostty/scripts/prepare-zig-store.sh
+
+  runtime:
+    name: Runtime
+    needs: fast
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'push' || github.event.schedule == '7 3 * * *' ||
+          needs.fast.outputs.rust == 'true' || needs.fast.outputs.contracts == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_WARNINGS: deny
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: runtime
+          key: host-viewer-tests-${{ hashFiles('libs/*/Cargo.toml', 'libs/documents/crates/*/Cargo.toml', 'libs/notes/crates/notes/Cargo.toml', 'libs/stream/crates/stream/Cargo.toml', 'libs/screen/crates/screen/Cargo.toml', 'libs/browser/crate/Cargo.toml') }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: |
+          cargo fmt --manifest-path runtime/Cargo.toml --all -- --check
+          cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins --tests -- -D warnings
+          cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib --bins --tests -- -D warnings
+      - if: github.event_name != 'pull_request' || needs.fast.outputs.contracts == 'true'
+        run: cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests --no-fail-fast
+      - if: github.event_name != 'pull_request'
+        run: cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests --no-fail-fast
+      - id: tools
+        if: github.event_name == 'schedule'
+        run: |
+          source scripts/dev/rust-tools.env
+          echo "pins=cargo-deny@${CARGO_DENY_VERSION},cargo-machete@${CARGO_MACHETE_VERSION}" >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'schedule'
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: ${{ steps.tools.outputs.pins }}
+          fallback: none
+      - if: github.event_name == 'schedule'
+        run: |
+          scripts/ci/check-ghostty.sh
+          scripts/ci/check-rust-deps.sh
+
+  backend:
+    name: Backend
+    needs: fast
+    if: needs.fast.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    cache-mode: none
+    steps:
+      - *checkout
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: server/backend/global.json
+          check-latest: false
+          skip-lts-prepass: true
+      - run: |
+          python3 server/backend/scripts/verify-sdk-pin.py
+          cd server/backend
+          dotnet restore Kodosi.slnx --locked-mode
+          dotnet build Kodosi.slnx --no-restore
+          dotnet test --solution Kodosi.slnx --no-restore --no-build
+
+  advisories:
+    name: Advisories
+    needs: fast
+    if: ${{ !cancelled() && (github.event.schedule == '47 3 * * 0' || needs.fast.outputs.advisories == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    cache-mode: none
+    steps:
+      - *checkout
+      - id: version
+        run: |
+          source scripts/dev/rust-tools.env
+          echo "tool=cargo-deny@${CARGO_DENY_VERSION}" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: ${{ steps.version.outputs.tool }}
+          fallback: none
+      - run: |
+          cargo deny --manifest-path libs/browser/engine/Cargo.toml --locked check --hide-inclusion-graph advisories
+          cargo deny --manifest-path libs/documents/app/Cargo.toml --locked check --hide-inclusion-graph advisories
+          cargo deny --manifest-path runtime/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
+          cargo deny --manifest-path libs/screen/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
+      - if: ${{ !cancelled() }}
+        run: |
+          bun=$(python3 scripts/dev/bun.py)
+          failed=0
+          (cd libs/documents/views && "$bun" audit) || failed=1
+          (cd libs/notes/views && "$bun" audit) || failed=1
+          (cd server/sign-in && "$bun" audit) || failed=1
+          exit "$failed"
+
+  windows-vt:
+    needs: fast
+    if: needs.fast.outputs.windows_vt == 'true'
+    uses: ./.github/workflows/ghostty-windows.yml
+
+  nightly:
+    if: github.event.schedule == '7 3 * * *'
+    uses: ./.github/workflows/nightly.yml
+
+  windows-package:
+    if: github.event.schedule == '47 3 * * 0'
+    uses: ./.github/workflows/windows-package.yml
