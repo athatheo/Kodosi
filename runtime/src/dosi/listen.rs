@@ -367,6 +367,7 @@ pub(crate) enum Ended {
 
 pub(crate) struct Listening {
     call: Uuid,
+    source: String,
     since: i64,
     offset: UtcOffset,
     path: PathBuf,
@@ -450,6 +451,7 @@ impl Listening {
         let path = calls.join(&name);
         Ok(Self {
             call: Uuid::now_v7(),
+            source: source.to_owned(),
             since: now,
             offset,
             path: kodosi_os::fs::canonicalize(&path).unwrap_or(path),
@@ -475,6 +477,9 @@ impl Listening {
     pub(crate) fn state(&self) -> DosiListen {
         DosiListen {
             call: self.call.to_string(),
+            since: self.since,
+            source: self.source.clone(),
+            file: self.path.to_string_lossy().into_owned(),
         }
     }
 

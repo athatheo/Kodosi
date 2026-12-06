@@ -21076,10 +21076,23 @@
                     "properties": {
                       "call": {
                         "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "since": {
+                        "format": "i64",
+                        "type": "integer"
+                      },
+                      "source": {
+                        "type": "string"
                       }
                     },
                     "required": [
-                      "call"
+                      "call",
+                      "since",
+                      "source",
+                      "file"
                     ],
                     "type": "object"
                   },
@@ -23070,10 +23083,23 @@
                 "properties": {
                   "call": {
                     "type": "string"
+                  },
+                  "file": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "format": "i64",
+                    "type": "integer"
+                  },
+                  "source": {
+                    "type": "string"
                   }
                 },
                 "required": [
-                  "call"
+                  "call",
+                  "since",
+                  "source",
+                  "file"
                 ],
                 "type": "object"
               },
@@ -24291,7 +24317,7 @@
     ]
   },
   "ffiAbiVersion": 16,
-  "protocolVersion": 144,
+  "protocolVersion": 143,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,
