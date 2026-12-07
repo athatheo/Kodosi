@@ -194,6 +194,11 @@ struct DosiRowView: View {
         content.environment(\.dosiComputer, row.computer).environment(\.openURL, OpenURLAction { url in
             let clicked = ClickedLink(url.written, otherComputer: row.computer)
             if case let .open(target) = clicked.decision {
+                #if os(macOS)
+                    if ExternalOpen.openIfIsolated(target) {
+                        return .handled
+                    }
+                #endif
                 return .systemAction(target)
             }
             clicked.reviewInKeyWindow(from: .terminal)

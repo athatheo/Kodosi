@@ -3,6 +3,7 @@ import ApplicationServices
 import CoreGraphics
 import Darwin
 import KodosiDesign
+import KodosiLinks
 import SwiftUI
 
 enum Privacy {
@@ -100,7 +101,7 @@ enum Privacy {
 
     private static func go(_ address: String) {
         if let url = URL(string: address) {
-            NSWorkspace.shared.open(url)
+            ExternalOpen.open(url)
         }
     }
 }

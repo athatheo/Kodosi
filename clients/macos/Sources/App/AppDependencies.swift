@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import KodosiBridge
 import KodosiDesign
+import KodosiLinks
 import KodosiTerminalSessions
 import Observation
 
@@ -52,7 +53,7 @@ final class AppDependencies {
     var dosiTouches: [String: DosiTouch] = [:]
     var dosiTouched: Set<String> = []
     var signInPresented = false
-    var openExternalURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    var openExternalURL: (URL) -> Void = { ExternalOpen.open($0) }
     var bringToFront: () -> Void = { AppWindow.main.bringToFront() }
     var askAttention: () -> Void = { _ = NSApp.requestUserAttention(.informationalRequest) }
     var copyText: (String) -> Void = { text in
