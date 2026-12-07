@@ -135,7 +135,7 @@ struct ChatThread: View {
                                     Color.clear.frame(height: 1).onScrollVisibilityChange(threshold: 0.5) { endShown = $0 }
                                 }
                             }
-                            .frame(minHeight: anchored && turn.id == newest?.id ? viewport : nil, alignment: .top)
+                            .frame(minHeight: anchored && (chat.working || wantsNextTurn) && turn.id == newest?.id ? viewport : nil, alignment: .top)
                         }
                         Color.clear.frame(height: 12).id("latest")
                     }
@@ -183,6 +183,11 @@ struct ChatThread: View {
                     }
                 }
                 .onChange(of: query) { match = 0 }
+                .onChange(of: chat.working) { _, working in
+                    if !working, anchored {
+                        anchored = false
+                    }
+                }
                 .onChange(of: newest?.id) { previous, id in
                     let own = newest?.by == nil || me == nil || newest?.by?.id == me
                     if let id, !finding, following || (wantsNextTurn && own) || endShown {
