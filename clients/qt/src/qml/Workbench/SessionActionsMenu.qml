@@ -97,11 +97,6 @@ KMenu {
         options: agentChanges.outputOptions
         current: agentChanges.output
     }
-    MenuSeparator {
-        visible: agentChanges.shown && !root.agentOnly
-        height: visible ? implicitHeight : 0
-        contentItem: Rectangle { implicitHeight: 1; color: KodosiTheme.hairline }
-    }
     PlainLabel {
         visible: !root.agentOnly && root.session.canControl === true
         height: visible ? implicitHeight : 0
@@ -258,7 +253,7 @@ KMenu {
         }
 
         function loadModels(): void {
-            if (changesModel)
+            if (root.agentOnly && changesModel)
                 launcher.loadModels(agent)
         }
         function modelLabel(id: string): string {

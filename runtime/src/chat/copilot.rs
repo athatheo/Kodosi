@@ -914,6 +914,7 @@ impl Agent for Copilot {
         self.turn = None;
         self.now = None;
         self.handed.clear();
+        chat.take_back_all();
         self.helpers.clear();
         self.helper_calls.clear();
         stop_open(chat);

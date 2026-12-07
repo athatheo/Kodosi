@@ -1198,4 +1198,20 @@ fn refused_starting_prompt_clears_given_so_it_remains_removable() {
     assert!(!play.view.queued[0].starting);
     assert_eq!(play.view.queued[0].given, None);
     assert_eq!(play.view.queued[0].refused.as_deref(), Some("rate limited"));
+
+    let mut lost_play = Play::new(Box::new(Copilot::default()));
+    lost_play.more(copilot!("start"), &[]);
+    let id = lost_play
+        .chat
+        .queue("reconnect me".to_owned(), Some(sam()), vec![])
+        .unwrap();
+    drop(lost_play.agent.commands(&mut lost_play.chat));
+    lost_play.follow();
+    assert!(lost_play.view.queued[0].starting);
+    assert_eq!(lost_play.view.queued[0].given, Some(ChatGiven::Turn));
+    drop(lost_play.agent.lost(&mut lost_play.chat));
+    lost_play.follow();
+    assert_eq!(lost_play.view.queued[0].id, id);
+    assert!(!lost_play.view.queued[0].starting);
+    assert_eq!(lost_play.view.queued[0].given, None);
 }

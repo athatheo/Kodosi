@@ -1035,6 +1035,7 @@ impl Agent for Codex {
         self.implement = false;
         self.plan = None;
         self.handed.clear();
+        chat.take_back_all();
         self.calls.clear();
         self.stopped.clear();
         stop_open(chat);

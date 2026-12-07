@@ -811,7 +811,11 @@ impl Agent for Antigravity {
         if !self.linked && !matches!(kind, "hello" | "end") {
             return Vec::new();
         }
-        if matches!(kind, "note" | "request" | "reply") {
+        if matches!(kind, "note" | "request")
+            || (kind == "reply"
+                && (event.get("r").is_some_and(|result| !result.is_null())
+                    || !text(event, "tag").starts_with("prompt:")))
+        {
             self.begin(chat, at);
         }
         let closed = match kind {
@@ -860,6 +864,7 @@ impl Agent for Antigravity {
         self.writing = None;
         self.told = None;
         self.calls.clear();
+        chat.take_back_all();
         stop_open(chat);
         self.asked.clear();
         let closed = chat.close_asks(|_| true);

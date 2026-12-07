@@ -12,7 +12,7 @@ struct ProjectConversationView: View {
     let workspace: ProjectWorkspace
     @State private var copied = false
     @State private var confirmingClear = false
-    @State private var scrolling = false
+    @State private var scrollPhase = ScrollPhase.idle
 
     private var messages: [ProjectMessage] {
         deps.projects.snapshots[projectId]?.messages ?? []
@@ -112,13 +112,22 @@ struct ProjectConversationView: View {
             .defaultScrollAnchor(.bottom)
             .scrollPosition(id: $state.readingMessage, anchor: .bottom)
             .onScrollPhaseChange { _, phase in
-                scrolling = phase == .interacting || phase == .decelerating
+                scrollPhase = phase
             }
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - 36
-            } action: { _, latest in
-                if latest || scrolling {
-                    state.followsLatest = latest
+            .onScrollGeometryChange(for: ScrollGeometry.self, of: \.self) { old, new in
+                let end = max(0, new.contentSize.height - new.containerSize.height)
+                let offset = new.contentOffset.y
+                let latest = offset >= end - 36
+                if latest {
+                    state.followsLatest = true
+                } else {
+                    let sameSize = abs(old.contentSize.height - new.contentSize.height) < 1
+                        && abs(old.containerSize.height - new.containerSize.height) < 1
+                    let movedUp = old.contentOffset.y - offset > (scrollPhase == .idle ? 8 : 0.5)
+                    let userDrag = scrollPhase == .tracking || scrollPhase == .interacting || scrollPhase == .decelerating
+                    if userDrag || (sameSize && movedUp) {
+                        state.followsLatest = false
+                    }
                 }
             }
             .overlay {

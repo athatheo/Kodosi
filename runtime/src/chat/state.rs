@@ -380,6 +380,20 @@ impl Chat {
         });
     }
 
+    pub(super) fn take_back_all(&mut self) {
+        let mut changed = false;
+        for queued in &mut self.queued {
+            if queued.given.is_some() || queued.starting {
+                queued.given = None;
+                queued.starting = false;
+                changed = true;
+            }
+        }
+        if changed {
+            self.tell_queued();
+        }
+    }
+
     fn change_queued(&mut self, id: &str, change: impl FnOnce(&mut ChatQueued)) {
         if let Some(queued) = self.queued.iter_mut().find(|queued| queued.id == id) {
             change(queued);
@@ -537,6 +551,7 @@ impl Chat {
             )
         });
         self.changes.insert(0, ChatChange::Reset);
+        self.take_back_all();
     }
 }
 
