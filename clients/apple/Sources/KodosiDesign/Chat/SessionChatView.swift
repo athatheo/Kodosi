@@ -72,6 +72,11 @@ public struct SessionChatView<ModelKey: View>: View {
             }
             let clicked = ClickedLink(link, otherComputer: otherComputer)
             if case let .open(target) = clicked.decision {
+                #if os(macOS)
+                    if ExternalOpen.openIfIsolated(target) {
+                        return .handled
+                    }
+                #endif
                 return .systemAction(target)
             }
             clicked.reviewInKeyWindow(from: .terminal)

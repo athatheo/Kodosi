@@ -1,6 +1,4 @@
-#if os(macOS)
-    import AppKit
-#elseif os(iOS)
+#if os(iOS)
     import UIKit
 #endif
 import Foundation
@@ -25,7 +23,7 @@ final class TerminalRendererDelegateProxy:
     var linkReviewRequested: ((ClickedLink) -> Void)?
     var opensLink: (URL) -> Void = { url in
         #if os(macOS)
-            NSWorkspace.shared.open(url)
+            ExternalOpen.open(url)
         #elseif os(iOS)
             UIApplication.shared.open(url)
         #endif
