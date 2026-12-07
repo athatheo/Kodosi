@@ -1039,6 +1039,91 @@ async fn a_pasted_picture_leaves_without_where_it_was_taken_and_with_its_pixels(
 }
 
 #[tokio::test]
+async fn a_dosi_upload_only_uses_the_chosen_owners_canvas_and_wont_join_a_replacement_chat() {
+    let (mut runtime, root) = registry_fixture();
+    let mut remote = remote_session(Uuid::now_v7(), Uuid::now_v7());
+    let device = Uuid::now_v7().to_string();
+    remote.host_device_id.clone_from(&device);
+    let owner = Uuid::now_v7().to_string();
+    runtime.scope.user = Some(owner.clone());
+    let _changes = changes_of(&mut runtime);
+    let path = root.path().join("chosen.txt");
+    std::fs::write(&path, "selected file").unwrap();
+    let send = Command::DosiSend {
+        request_id: Uuid::now_v7().to_string(),
+        text: "Read this.".into(),
+        context: None,
+        device: Some(device),
+        pictures: vec![],
+        files: vec![path.to_string_lossy().into_owned()],
+    };
+    remote.dosi = true;
+    let mut friend = remote.clone();
+    friend.owner_user_id = Uuid::now_v7().to_string();
+    remote.owner_user_id = owner;
+    let (link, mut dosi_requests, _updates) =
+        crate::network::test_remote_connection(remote.clone());
+    runtime.connections.insert(
+        remote.id,
+        crate::terminal::RemoteTerminal::spawn(link, runtime.changes.clone()),
+    );
+    runtime.replace_remotes(vec![friend]);
+    assert!(
+        runtime.dosi_command(&send).is_err(),
+        "never upload to a friend's computer"
+    );
+    remote.dosi = false;
+    runtime.replace_remotes(vec![remote.clone()]);
+    assert!(
+        runtime.dosi_command(&send).is_err(),
+        "never upload into an ordinary terminal"
+    );
+    remote.dosi = true;
+    runtime.replace_remotes(vec![remote.clone()]);
+    let mut events = runtime.events.subscribe();
+    runtime.command(
+        &as_client(&runtime, send.clone()),
+        Uuid::now_v7(),
+        CancellationToken::new(),
+        Origin::App,
+    );
+    let (file, reply) = timeout(Duration::from_secs(5), async {
+        loop {
+            if let crate::network::TestRemoteRequest::File {
+                file, to, reply, ..
+            } = dosi_requests.recv().await.unwrap()
+            {
+                assert_eq!(to, crate::network::FileUse::Dosi);
+                break (file, reply);
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(&file.bytes[..], b"selected file");
+    runtime.dosi.renew(&mut crate::dosi::Output::default());
+    reply.send(Ok(Some(file.sha256()))).unwrap();
+    complete_next_job(&mut runtime).await;
+    let error = timeout(Duration::from_secs(5), async {
+        loop {
+            let event = events.recv().await.unwrap();
+            if let crate::EventBody::DosiError {
+                request_id,
+                message,
+                ..
+            } = event.event
+                && request_id == send.request_id()
+            {
+                break message;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(error, Error::Stale.text());
+}
+
+#[tokio::test]
 async fn pasted_files_go_to_a_session_of_another_computer_one_after_the_other_a_photo_without_where_it_was_taken()
  {
     let (mut runtime, root) = registry_fixture();
@@ -4374,14 +4459,13 @@ async fn the_notebook_of_a_computer_is_open_whatever_the_sign_in_does_and_each_a
         runtime.synchronize_account().unwrap();
     };
     let open = json!({"type": "open", "view": "view", "today": "2026-11-28"});
-    let write = json!({"type": "edit", "view": "view", "leaf": "day:2026-11-28", "seq": 1, "base": 1,
-        "text": "Finish the total"});
-
     runtime.notes_account();
     assert_eq!(named(), runtime.notes.state());
     let before_sign_in = said(&runtime, &open);
     send(&mut runtime, before_sign_in.clone());
     let book = &notes_frames(&mut runtime).await[0];
+    let write = json!({"type": "edit", "view": "view", "leaf": "day:2026-11-28", "seq": 1, "epoch": book["epoch"], "base": 1,
+        "change": {"text": {"at": 0, "remove": 0, "insert": "Finish the total"}}});
     assert_eq!(
         (&book["leaves"], &book["reach"]),
         (&json!([]), &json!("here"))
@@ -4775,8 +4859,12 @@ async fn only_the_app_lets_dosi_listen_to_a_call_that_ends_at_the_latest_with_th
         "dosi.error"
     );
     let started = answer(&mut runtime, start(), Origin::App);
-    let call = started["listen"]["call"].as_str().unwrap().to_owned();
-    let file = started["listen"]["file"].as_str().unwrap().to_owned();
+    let listen = &started["listen"];
+    assert_eq!(&runtime.dosi.snapshot()["dosi"]["listen"], listen);
+    assert_eq!(listen["source"], "Zoom");
+    assert!(listen["since"].is_i64());
+    let call = listen["call"].as_str().unwrap().to_owned();
+    let file = Path::new(listen["file"].as_str().unwrap());
     let heard = answer(
         &mut runtime,
         Command::DosiListenHeard {
@@ -4810,12 +4898,13 @@ async fn only_the_app_lets_dosi_listen_to_a_call_that_ends_at_the_latest_with_th
     );
 
     let started = answer(&mut runtime, start(), Origin::App);
-    let file = Path::new(started["listen"]["file"].as_str().unwrap()).to_owned();
-    assert!(file.exists());
+    let silent = Path::new(started["listen"]["file"].as_str().unwrap());
+    assert_ne!(file, silent);
+    assert!(silent.exists());
     app.cancel();
     runtime.consumer_left();
     assert!(runtime.dosi.snapshot()["dosi"]["listen"].is_null());
-    assert!(!file.exists());
+    assert!(!silent.exists());
 }
 
 #[cfg(feature = "host")]

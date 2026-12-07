@@ -157,6 +157,7 @@ private struct DosiScreen: View {
                 follow(canvas)
             }
             .onChange(of: canvas?.id) { _, _ in view(canvas, while: shown) }
+            .onChange(of: canvas?.canOpen) { _, _ in view(canvas, while: shown) }
             .onChange(of: canvas?.canvas?.open) { _, _ in follow(canvas) }
             .onChange(of: canvas?.canvas?.change) { _, _ in follow(canvas) }
             .onChange(of: openCanvas) { _, open in

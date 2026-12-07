@@ -962,6 +962,12 @@ enum Completion {
         turn: String,
         result: Result<Value>,
     },
+    DosiAttachments {
+        command: Command,
+        canvas: Uuid,
+        conversation: Option<String>,
+        result: Result<Vec<crate::dosi::DosiAttachment>>,
+    },
     Checkpoint {
         reply: oneshot::Sender<Result<crate::network::CheckpointCut>>,
         result: Result<crate::network::CheckpointCut>,
@@ -1002,7 +1008,14 @@ impl CanvasTarget {
                 #[cfg(feature = "host")]
                 Self::Here { canvas, .. } => canvas.attach(file, page).await,
                 Self::Remote(terminal) => terminal
-                    .attach(file, page)
+                    .attach(
+                        file,
+                        if page {
+                            crate::network::FileUse::Page
+                        } else {
+                            crate::network::FileUse::Canvas
+                        },
+                    )
                     .await
                     .map_err(|error| error.text()),
             }

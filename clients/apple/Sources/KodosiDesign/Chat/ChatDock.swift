@@ -83,10 +83,7 @@ struct ChatDock<ModelKey: View>: View {
             if let failure = chat.failure {
                 ChatDockFailure(text: Text(failure))
             }
-            if let refusal = chat.refusal {
-                ChatDockFailure(text: Self.words(of: refusal))
-                    .accessibilityIdentifier("chat.refusal")
-            }
+            DraftAttachmentError(chat.attachments).accessibilityIdentifier("chat.refusal")
             if away {
                 Text("No agent runs in this session", bundle: .module)
                     .appTextStyle(.footnote).foregroundStyle(theme.colors.inkFaint)
@@ -117,10 +114,10 @@ struct ChatDock<ModelKey: View>: View {
         .animation(theme.motion.spring, value: ask?.id)
         .animation(theme.motion.fade, value: chat.state)
         .animation(theme.motion.fade, value: chat.failure)
-        .animation(theme.motion.fade, value: chat.refusal)
-        .animation(theme.motion.snappy, value: chat.pictures.map(\.id))
-        .animation(theme.motion.snappy, value: chat.files.map(\.id))
-        .animation(theme.motion.snappy, value: chat.preparing)
+        .animation(theme.motion.fade, value: chat.attachments.refusal)
+        .animation(theme.motion.snappy, value: chat.attachments.pictures.map(\.id))
+        .animation(theme.motion.snappy, value: chat.attachments.files.map(\.id))
+        .animation(theme.motion.snappy, value: chat.attachments.preparing)
         .animation(theme.motion.snappy, value: stops)
         .animation(theme.motion.snappy, value: chat.unsent)
         .animation(theme.motion.hover, value: focused.wrappedValue)
@@ -179,8 +176,8 @@ struct ChatDock<ModelKey: View>: View {
                 }
                 .padding(.horizontal, 8).padding(.top, 7)
             }
-            if !chat.pictures.isEmpty || !chat.files.isEmpty || chat.preparing > 0 {
-                ChatDraftFiles(chat: chat).transition(AnyTransition.rise)
+            if !chat.attachments.isEmpty {
+                ChatDraftFiles(chat.attachments, identifier: "chat").transition(AnyTransition.rise)
             }
             field
             keys
@@ -226,7 +223,7 @@ struct ChatDock<ModelKey: View>: View {
             }
             .accessibilityIdentifier("chat.input")
         #if os(macOS)
-            .modifier(ChatFilePaste(chat: chat, focused: focused.wrappedValue))
+            .pastesFiles(chat.attachments, focused: focused.wrappedValue && chat.canWrite)
         #endif
     }
 
@@ -236,7 +233,7 @@ struct ChatDock<ModelKey: View>: View {
                          settings: chat.commands.contains { $0.opens == .settings } ? chat : nil,
                          settingsOpen: $settingsOpen)
             #if os(iOS)
-                ChatAttachKey(chat: chat)
+                ChatAttachKey(chat.attachments, enabled: chat.canWrite, identifier: "chat.attach")
             #endif
             if talk.available {
                 TalkKey(enabled: chat.canWrite && !meetingUsesMicrophone, action: startTalking)
@@ -261,14 +258,6 @@ struct ChatDock<ModelKey: View>: View {
                     .keyboardShortcut("f", modifiers: .command)
                     .hidden()
             }
-        }
-    }
-
-    private static func words(of refusal: SessionChat.Refusal) -> Text {
-        switch refusal {
-        case .unreadable: Text("Kodosi cannot read this picture.", bundle: .module)
-        case .full: Text("A message takes up to \(SessionChat.mostFiles) files, \(SessionChat.mostBytes >> 20) MB in all.", bundle: .module)
-        case let .said(words): Text(words)
         }
     }
 
@@ -377,6 +366,25 @@ struct ChatDock<ModelKey: View>: View {
             chat.draft = draft
             selection = TextSelection(insertionPoint: draft.endIndex)
             focused.wrappedValue = true
+        }
+    }
+}
+
+public struct DraftAttachmentError: View {
+    let attachments: DraftAttachments
+
+    public init(_ attachments: DraftAttachments) {
+        self.attachments = attachments
+    }
+
+    public var body: some View {
+        if let refusal = attachments.refusal {
+            let words = switch refusal {
+            case .unreadable: Text("Kodosi cannot read this picture.", bundle: .module)
+            case .full: Text("A message takes up to \(DraftAttachments.mostFiles) files, \(DraftAttachments.mostBytes >> 20) MB in all.", bundle: .module)
+            case let .said(words): Text(verbatim: words)
+            }
+            ChatDockFailure(text: words)
         }
     }
 }

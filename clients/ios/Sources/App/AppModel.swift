@@ -17,7 +17,7 @@ final class AppModel {
     private(set) var updateRequired = false
     var updateNoticeDismissed = false
     let notices = NoticeCenter()
-    let lock = AppLock()
+    let lock: AppLock
     let commands: CommandSink
     let account: AccountStore
     let power: PowerStore
@@ -29,7 +29,20 @@ final class AppModel {
     let approvals: SharingApprovals
     let notes: MyNotes
     let push: PushNotifications
-    var dosiDevice: String?
+    let shareInbox: ShareInbox?
+    var shareOwner: ShareInbox.Owner?
+    var sendingShare: UUID?
+    var requestedShare: UUID?
+    var shareRoute: ShareRoute?
+    @ObservationIgnored var lastShareTargets: ShareTargets?
+    var dosiDevice: String? {
+        didSet {
+            if dosiDevice != oldValue {
+                syncShareTargets()
+            }
+        }
+    }
+
     var openedInvite: String?
     private(set) var talkWanted = false
     @ObservationIgnored private var talkWish: Task<Void, Never>?
@@ -49,7 +62,14 @@ final class AppModel {
     @ObservationIgnored private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     @ObservationIgnored private let network = NetworkWatch()
 
-    init() {
+    enum ShareRoute: Equatable {
+        case dosi
+        case session(String)
+    }
+
+    init(shareInbox: ShareInbox? = .shared, lock: AppLock = AppLock()) {
+        self.shareInbox = shareInbox
+        self.lock = lock
         let commands = CommandSink()
         let inbox = RuntimeEventInbox()
         self.commands = commands
@@ -127,13 +147,16 @@ final class AppModel {
         }
     }
 
-    private var inFront: Bool {
+    var inFront: Bool {
         scene == .active && !lock.locked
     }
 
     func sceneChanged(to scenePhase: ScenePhase) {
         lock.sceneChanged(to: scenePhase)
         scene = scenePhase
+        if scenePhase == .active {
+            resolveShares()
+        }
         if scenePhase == .background {
             sessions.stale()
             sessions.closeLeft()
@@ -283,6 +306,10 @@ final class AppModel {
         projects.reset(userId: userId)
         people.reset(userId: userId)
         dosi.reset()
+        shareOwner = nil
+        sendingShare = nil
+        shareRoute = nil
+        lastShareTargets = nil
         dosiTalk.end()
         approvals.reset()
         dosiDevice = nil
@@ -358,7 +385,12 @@ final class AppModel {
         switch event.type.prefix(while: { $0 != "." }) {
         case "system": try receiveSystem(event)
         case "auth": try receiveAuth(event)
-        case "devices": try account.receiveDevices(event)
+        case "devices":
+            try account.receiveDevices(event)
+            if event.type == "devices.list" {
+                syncShareTargets()
+                dispatchPendingShares()
+            }
         case "connection" where event.type == "connection.state": try account.receiveConnection(event)
         case "power": try power.receive(event)
         case "sessions", "session", "term", "document": try receiveSessions(event)
@@ -368,6 +400,10 @@ final class AppModel {
             try dosi.receive(event)
             if event.type == "dosi.canvases" {
                 sessions.observe(dosiCanvases: dosi.canvases)
+            }
+            if event.type == "dosi.snapshot" {
+                syncShareTargets()
+                dispatchPendingShares()
             }
         case "talk": try dosiTalk.receive(event)
         case "sharing": try approvals.receive(event)
@@ -379,6 +415,10 @@ final class AppModel {
         try sessions.receive(event)
         if sessions.fresh, ["sessions.snapshot", "session.result"].contains(event.type) {
             push.settle(sessions.entries)
+        }
+        if event.type == "sessions.snapshot" {
+            syncShareTargets()
+            dispatchPendingShares()
         }
     }
 
@@ -406,12 +446,16 @@ final class AppModel {
         try account.receiveAuth(event)
         switch event.type {
         case "auth.ready":
+            bindShares(to: account.isReady ? account.userId : nil)
             sessions.list()
             commands.perform("friends.refresh")
             commands.perform("devices.refresh")
             commands.perform("project.list")
         case "auth.required":
+            bindShares(to: nil)
             sessions.list()
+        case "auth.restoring", "auth.finalizing":
+            break
         default:
             break
         }

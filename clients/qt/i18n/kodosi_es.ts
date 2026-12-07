@@ -22,70 +22,6 @@
         <translation>Predeterminado</translation>
     </message>
     <message>
-        <source>Asking %1 for its models</source>
-        <translation>Obteniendo los modelos de %1</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1 no muestra ningún modelo</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>Acceso total</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>Preguntar</translation>
-    </message>
-    <message>
-        <source>Never asks, and runs every command as you.</source>
-        <translation>Nunca pregunta y ejecuta cada comando con tus permisos.</translation>
-    </message>
-    <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>Pregunta antes de cambiar archivos o ejecutar comandos.</translation>
-    </message>
-    <message>
-        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
-        <translation>Sigue adelante cuando es seguro y, si no, te pregunta. Consume más tokens.</translation>
-    </message>
-    <message>
-        <source>Works on its own and asks before anything it cannot undo.</source>
-        <translation>Trabaja por su cuenta y pregunta antes de lo que no se puede deshacer.</translation>
-    </message>
-    <message>
-        <source>Goes ahead on its own, except what you blocked.</source>
-        <translation>Sigue adelante por su cuenta, salvo lo que hayas bloqueado.</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>Breve</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>Detallada</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>Estándar</translation>
-    </message>
-    <message>
-        <source>Shows less of its work.</source>
-        <translation>Muestra menos de su trabajo.</translation>
-    </message>
-    <message>
-        <source>Shows every step in full.</source>
-        <translation>Muestra cada paso completo.</translation>
-    </message>
-    <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>Usa el ajuste del propio agente.</translation>
-    </message>
-    <message>
         <source>New sessions start with these. What you choose in the launcher changes them too.</source>
         <translation>Las sesiones nuevas empiezan con estas opciones. Lo que eliges en el lanzador también las cambia.</translation>
     </message>
@@ -159,18 +95,6 @@
     <message>
         <source>Another subscription with its own sign-in</source>
         <translation>Otra suscripción con su propio acceso</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>Predeterminado</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its models</source>
-        <translation>Obteniendo los modelos de %1</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1 no muestra ningún modelo</translation>
     </message>
     <message>
         <source>Choose a folder…</source>
@@ -289,30 +213,6 @@
         <translation>%1 te pide acceder a tu cuenta la primera vez.</translation>
     </message>
     <message>
-        <source>Ask</source>
-        <translation>Preguntar</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>Acceso total</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>Breve</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>Estándar</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>Detallada</translation>
-    </message>
-    <message>
         <source>Opens in</source>
         <translation>Se abre en</translation>
     </message>
@@ -333,12 +233,47 @@
         <translation>Más</translation>
     </message>
     <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>Pregunta antes de cambiar archivos o ejecutar comandos.</translation>
+        <source>Fast mode</source>
+        <translation>Modo rápido</translation>
+    </message>
+    <message>
+        <source>Answers faster and costs more.</source>
+        <translation>Responde más rápido y cuesta más.</translation>
+    </message>
+</context>
+<context>
+    <name>AgentOptions</name>
+    <message>
+        <source>Default</source>
+        <translation>Predeterminado</translation>
+    </message>
+    <message>
+        <source>Asking %1 for its models</source>
+        <translation>Obteniendo los modelos de %1</translation>
+    </message>
+    <message>
+        <source>%1 lists no models</source>
+        <translation>%1 no muestra ningún modelo</translation>
+    </message>
+    <message>
+        <source>Unrestricted</source>
+        <translation>Acceso total</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>Preguntar</translation>
     </message>
     <message>
         <source>Never asks, and runs every command as you.</source>
         <translation>Nunca pregunta y ejecuta cada comando con tus permisos.</translation>
+    </message>
+    <message>
+        <source>Asks before it changes files or runs commands.</source>
+        <translation>Pregunta antes de cambiar archivos o ejecutar comandos.</translation>
     </message>
     <message>
         <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
@@ -353,24 +288,28 @@
         <translation>Sigue adelante por su cuenta, salvo lo que hayas bloqueado.</translation>
     </message>
     <message>
-        <source>Shows less of its work.</source>
-        <translation>Muestra menos de su trabajo.</translation>
+        <source>Quiet</source>
+        <translation>Breve</translation>
     </message>
     <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>Usa el ajuste del propio agente.</translation>
+        <source>Detailed</source>
+        <translation>Detallada</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Estándar</translation>
+    </message>
+    <message>
+        <source>Shows less of its work.</source>
+        <translation>Muestra menos de su trabajo.</translation>
     </message>
     <message>
         <source>Shows every step in full.</source>
         <translation>Muestra cada paso completo.</translation>
     </message>
     <message>
-        <source>Fast mode</source>
-        <translation>Modo rápido</translation>
-    </message>
-    <message>
-        <source>Answers faster and costs more.</source>
-        <translation>Responde más rápido y cuesta más.</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>Usa el ajuste del propio agente.</translation>
     </message>
 </context>
 <context>
@@ -1869,6 +1808,10 @@
 <context>
     <name>DosiComposer</name>
     <message>
+        <source>Attach files</source>
+        <translation>Adjuntar archivos</translation>
+    </message>
+    <message>
         <source>Do not send</source>
         <translation>No enviar</translation>
     </message>
@@ -1939,8 +1882,8 @@
 <context>
     <name>DosiSettings</name>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>Tu agente para tus agentes</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Tu asistente personal en Kodosi</translation>
     </message>
     <message>
         <source>Use Dosi</source>
@@ -1987,8 +1930,8 @@
         <translation>Copiar</translation>
     </message>
     <message>
-        <source>Dosi reads these at the start of each conversation, on all your computers.</source>
-        <translation>Dosi las lee al inicio de cada conversación, en todos tus ordenadores.</translation>
+        <source>Saved in SOUL.md and synced across your computers.</source>
+        <translation>Se guarda en SOUL.md y se sincroniza en todos tus ordenadores.</translation>
     </message>
     <message>
         <source>Instructions</source>
@@ -2017,6 +1960,22 @@
     <message>
         <source>Edit</source>
         <translation>Editar</translation>
+    </message>
+    <message>
+        <source>Saved in USER.md and synced across your computers.</source>
+        <translation>Se guarda en USER.md y se sincroniza en todos tus ordenadores.</translation>
+    </message>
+    <message>
+        <source>About you</source>
+        <translation>Sobre ti</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>Vacío</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Borrar</translation>
     </message>
     <message>
         <source>Dosi reads these lines in every conversation, on all your computers.</source>
@@ -2153,8 +2112,8 @@
         <translation>Abrir Ajustes</translation>
     </message>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>Tu agente para tus agentes</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Tu asistente personal en Kodosi</translation>
     </message>
     <message>
         <source>What needs me?</source>
@@ -3015,6 +2974,10 @@
         <source>You can change it later in Settings.</source>
         <translation>Puedes cambiarlo más tarde en Ajustes.</translation>
     </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>El trabajo de Dosi en este ordenador se detiene.</translation>
+    </message>
 </context>
 <context>
     <name>KeyboardSettings</name>
@@ -3189,6 +3152,42 @@
     <message>
         <source>Failed</source>
         <translation>Error</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>Buscar actualizaciones</translation>
+    </message>
+    <message>
+        <source>Update all</source>
+        <translation>Actualizar todo</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Actualizar</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Instalar</translation>
+    </message>
+    <message>
+        <source>Not installed</source>
+        <translation>No instalado</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>Instalando…</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>Actualizando…</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>Actualizado</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Reintentar</translation>
     </message>
 </context>
 <context>
@@ -4049,6 +4048,10 @@
             <numerusform>%n programa en ejecución se detiene.</numerusform>
             <numerusform>%n programas en ejecución se detienen.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>El trabajo de Dosi en este ordenador se detiene.</translation>
     </message>
 </context>
 <context>
@@ -5422,6 +5425,10 @@
     <message>
         <source>Kodosi could not ask for a new account.</source>
         <translation>Kodosi no ha podido pedir una cuenta nueva.</translation>
+    </message>
+    <message>
+        <source>Kodosi could not reach this computer.</source>
+        <translation>Kodosi no pudo comunicarse con este equipo.</translation>
     </message>
 </context>
 <context>

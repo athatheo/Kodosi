@@ -236,6 +236,13 @@
     <string name="wake_from_sleep">Réveil depuis la veille</string>
     <string name="computer_asleep">En veille</string>
     <string name="computer_agents">Agents</string>
+    <string name="check_for_updates">Rechercher des mises à jour</string>
+    <string name="update_all">Tout mettre à jour</string>
+    <string name="install">Installer</string>
+    <string name="not_installed">Non installé</string>
+    <string name="installing">Installation…</string>
+    <string name="updating">Mise à jour…</string>
+    <string name="up_to_date">À jour</string>
     <string name="wake_computer">Réveiller</string>
     <string name="waking">Réveil…</string>
     <string name="wake_named">Réveiller %1$s</string>
@@ -830,4 +837,16 @@
     <string name="dosi_act_other_doing">utilise</string>
     <string name="dosi_act_other_done_about">a utilisé %1$s</string>
     <string name="dosi_act_other_doing_about">utilise %1$s</string>
+    <string name="share_sign_in">Connectez-vous à Kodosi, puis partagez à nouveau.</string>
+    <string name="share_pending">Terminez le partage déjà ouvert dans Kodosi, puis partagez à nouveau.</string>
+    <string name="share_unreadable">Kodosi ne peut pas ouvrir ces éléments partagés. Essayez d’en partager moins ou de les choisir dans Kodosi.</string>
+    <string name="share_text_too_long">Ce texte est trop long pour un seul message. Raccourcissez-le et partagez à nouveau.</string>
+    <string name="share_send_title">Envoyer à Kodosi</string>
+    <string name="share_add_message">Ajouter un message</string>
+    <string name="share_choose_computer">Choisir un ordinateur</string>
+    <string name="share_session_unavailable">Cette session n’est plus disponible.</string>
+    <plurals name="share_items_count">
+        <item quantity="one">%d fichier</item>
+        <item quantity="other">%d fichiers</item>
+    </plurals>
 </resources>

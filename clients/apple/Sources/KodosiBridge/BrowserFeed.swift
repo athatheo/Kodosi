@@ -22,6 +22,7 @@ public final class BrowserFeed {
     public private(set) var offline = false
     public var still: VideoStill?
     public private(set) var touches = 0
+    private var framing = VideoZoom()
     public var dismissedHighlight: UInt64?
     @ObservationIgnored public var copied: (String) -> Void = { _ in }
     @ObservationIgnored public var viewSize = CGSize.zero {
@@ -203,35 +204,28 @@ public final class BrowserFeed {
     }
 
     public func browserPoint(_ point: CGPoint, in size: CGSize) -> ViewerInput.Point? {
-        Self.point(point, in: size, browser: window.size, clamped: holding)
+        placement(in: size)?.sourcePoint(point, in: size, clamped: holding).map { ViewerInput.Point(x: $0.x, y: $0.y) }
     }
 
     public func viewPoint(x: Double, y: Double, in size: CGSize) -> CGPoint? {
-        Self.viewPoint(CGPoint(x: x, y: y), in: size, browser: window.size)
+        placement(in: size)?.viewPoint(CGPoint(x: x, y: y), in: size)
     }
 
-    public nonisolated static func viewPoint(_ point: CGPoint, in size: CGSize, browser: CGSize) -> CGPoint? {
-        guard browser.width > 0, browser.height > 0, size.width > 0, size.height > 0 else { return nil }
-        let fit = min(size.width / browser.width, size.height / browser.height)
-        let origin = CGPoint(x: (size.width - browser.width * fit) / 2, y: (size.height - browser.height * fit) / 2)
-        return CGPoint(x: origin.x + point.x * fit, y: origin.y + point.y * fit)
+    public func placement(in size: CGSize) -> VideoPlacement? {
+        framing.placement(of: window.size, in: size)
     }
 
-    public nonisolated static func point(_ point: CGPoint, in size: CGSize, browser: CGSize,
-                                         clamped: Bool = false) -> ViewerInput.Point?
-    {
-        guard browser.width > 0, browser.height > 0, size.width > 0, size.height > 0 else { return nil }
-        let fit = min(size.width / browser.width, size.height / browser.height)
-        let origin = CGPoint(x: (size.width - browser.width * fit) / 2, y: (size.height - browser.height * fit) / 2)
-        var x = (point.x - origin.x) / fit
-        var y = (point.y - origin.y) / fit
-        if clamped {
-            x = min(max(x, 0), browser.width.nextDown)
-            y = min(max(y, 0), browser.height.nextDown)
+    #if os(iOS)
+        public func zoom(by factor: CGFloat, at anchor: CGPoint, in view: CGSize) {
+            guard let before = placement(in: view) else { return }
+            framing.zoom(by: factor, at: anchor, in: view, from: before, maximum: 4)
         }
-        guard x >= 0, y >= 0, x < browser.width, y < browser.height else { return nil }
-        return ViewerInput.Point(x: Double(x), y: Double(y))
-    }
+
+        public func pan(by distance: CGSize, in view: CGSize) {
+            guard framing.scale > 1, let before = placement(in: view) else { return }
+            framing.pan(by: distance, in: view, from: before)
+        }
+    #endif
 
     private func join() {
         failure = nil
@@ -271,6 +265,13 @@ public final class BrowserFeed {
             }
             failure = reason
         case let .message(state):
+            if framing.scale > 1 {
+                let old = window.tabs.first(where: \.active)
+                let next = state.tabs.first(where: \.active)
+                if old?.id != next?.id || old?.address != next?.address {
+                    framing = VideoZoom()
+                }
+            }
             window = state
             if state.layer != nil {
                 picture = .live

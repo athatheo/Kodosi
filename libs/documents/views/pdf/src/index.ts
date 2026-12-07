@@ -25,7 +25,7 @@ import {
   settled,
 } from "@documents/client";
 import type { Changed, ClosedReason, Peer } from "@documents/contract";
-import { ArrowDown, ArrowUp, Eraser, RotateCw, StickyNote, Trash2 } from "lucide";
+import { ArrowDown, ArrowUp, Eraser, RotateCw, StickyNote, Trash } from "lucide";
 // QtWebEngine 6.14 and other older host webviews lack APIs that the modern build uses.
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import "./pdf.css";
@@ -275,7 +275,7 @@ class PdfEditor implements Editor, Pictures {
       keyOf({ label: say("Move down"), icon: ArrowDown, press: () => this.movePage(1) }),
       keyOf({
         label: say("Remove page"),
-        icon: Trash2,
+        icon: Trash,
         press: () => this.work({ kind: "remove" }),
       }),
     ];

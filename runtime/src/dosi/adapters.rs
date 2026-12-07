@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, fmt::Write as _};
 
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -52,6 +52,7 @@ pub(super) struct Choice<'a> {
     pub resume: bool,
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
+    pub system_prompt: &'a str,
 }
 
 pub(super) enum Adapter {
@@ -171,6 +172,14 @@ impl Claude {
         }
         if let Some(effort) = choice.effort {
             arguments.extend(["--effort".to_owned(), effort.to_owned()]);
+        }
+        if !choice.system_prompt.is_empty() {
+            arguments.extend([
+                "--append-system-prompt".to_owned(),
+                choice.system_prompt.to_owned(),
+                "--system-prompt-snapshot".to_owned(),
+                "off".to_owned(),
+            ]);
         }
         Launch {
             arguments,
@@ -388,6 +397,15 @@ impl Codex {
         if let Some(effort) = choice.effort {
             arguments.extend(["-c".to_owned(), format!("model_reasoning_effort={effort}")]);
         }
+        if !choice.system_prompt.is_empty() {
+            arguments.extend([
+                "-c".to_owned(),
+                format!(
+                    "developer_instructions={}",
+                    toml_string(choice.system_prompt)
+                ),
+            ]);
+        }
         arguments.push("-".to_owned());
         Launch {
             arguments,
@@ -502,4 +520,24 @@ impl Codex {
         }
         events
     }
+}
+
+fn toml_string(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for character in text.chars() {
+        match character {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            control if control.is_control() => {
+                let _ = write!(out, "\\u{:04X}", u32::from(control));
+            }
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+    out
 }

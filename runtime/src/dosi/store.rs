@@ -18,6 +18,8 @@ const SHARED: &str = "shared";
 #[cfg(feature = "host")]
 const INSTRUCTIONS: &str = "instructions.md";
 #[cfg(feature = "host")]
+const USER: &str = "user.md";
+#[cfg(feature = "host")]
 const MEMORY: &str = "memory.json";
 #[cfg(feature = "host")]
 const MAX_MEMORY_BYTES: u64 = 256 * 1024;
@@ -162,6 +164,10 @@ pub(super) struct Saved {
     pub setup: AgentChoice,
     pub conversations: Vec<ProviderConversation>,
     pub on: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirrored_soul: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirrored_user: Option<String>,
 }
 
 #[cfg(feature = "host")]
@@ -171,6 +177,8 @@ impl Default for Saved {
             setup: AgentChoice::default(),
             conversations: Vec::new(),
             on: true,
+            mirrored_soul: None,
+            mirrored_user: None,
         }
     }
 }
@@ -348,13 +356,37 @@ impl Store {
 
     #[cfg(feature = "host")]
     pub(super) fn set_instructions(&self, text: Option<&str>) -> std::io::Result<()> {
-        let path = self.root.join(INSTRUCTIONS);
-        if let Some(text) = text {
-            return kodosi_os::fs::write_private(&path, text.as_bytes());
+        write_optional(&self.root.join(INSTRUCTIONS), text)
+    }
+
+    #[cfg(feature = "host")]
+    fn user_path(&self, book: Book) -> PathBuf {
+        match book {
+            Book::Local => self.root.join(USER),
+            Book::Shared(user) => self.root.join(SHARED).join(format!("{user}.{USER}")),
         }
-        match std::fs::remove_file(&path) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) fn user(&self, book: Book) -> Option<String> {
+        std::fs::read_to_string(self.user_path(book))
+            .ok()
+            .filter(|text| !text.trim().is_empty())
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) fn set_user(&self, book: Book, text: Option<&str>) -> std::io::Result<()> {
+        write_optional(&self.user_path(book), text)
+    }
+}
+
+#[cfg(feature = "host")]
+fn write_optional(path: &Path, text: Option<&str>) -> std::io::Result<()> {
+    if let Some(text) = text {
+        return kodosi_os::fs::write_private(path, text.as_bytes());
+    }
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }

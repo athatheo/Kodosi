@@ -82,32 +82,43 @@ export function matchesDateRange(timestamp: number, range: DateRange, todayDay: 
   }
 }
 
+let cachedLang = "";
+let fmtTime: Intl.DateTimeFormat | undefined;
+let fmtWeekday: Intl.DateTimeFormat | undefined;
+let fmtDate: Intl.DateTimeFormat | undefined;
+let fmtFull: Intl.DateTimeFormat | undefined;
+
+function dateFormatters() {
+  const lang = language();
+  if (lang !== cachedLang || !fmtTime || !fmtWeekday || !fmtDate || !fmtFull) {
+    cachedLang = lang;
+    fmtTime = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit" });
+    fmtWeekday = new Intl.DateTimeFormat(lang, { weekday: "long" });
+    fmtDate = new Intl.DateTimeFormat(lang, { day: "2-digit", month: "2-digit", year: "numeric" });
+    fmtFull = new Intl.DateTimeFormat(lang, { dateStyle: "long", timeStyle: "short" });
+  }
+  return { fmtTime, fmtWeekday, fmtDate, fmtFull };
+}
+
 export function formatShortTime(timestamp: number, todayDay: string, dateOnly = false): string {
   if (timestamp <= 0) return "";
   const date = new Date(timestamp);
   const ago = daysAgo(timestamp, todayDay);
-  const lang = language();
+  const { fmtTime, fmtWeekday, fmtDate } = dateFormatters();
   if (ago <= 0) {
     if (dateOnly) return say("Today");
-    return new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit" }).format(date);
+    return fmtTime.format(date);
   }
   if (ago === 1) return say("Yesterday");
   if (ago > 1 && ago <= 6) {
-    return new Intl.DateTimeFormat(lang, { weekday: "long" }).format(date);
+    return fmtWeekday.format(date);
   }
-  return new Intl.DateTimeFormat(lang, {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).format(date);
+  return fmtDate.format(date);
 }
 
 export function formatFullDateTime(timestamp: number): string {
   if (timestamp <= 0) return "";
-  return new Intl.DateTimeFormat(language(), {
-    dateStyle: "long",
-    timeStyle: "short",
-  }).format(new Date(timestamp));
+  return dateFormatters().fmtFull.format(new Date(timestamp));
 }
 
 export function formatDayHeading(day: string): {

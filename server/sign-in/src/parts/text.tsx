@@ -91,7 +91,7 @@ export function IdentityRow({
         title={restartLabel}
         className="grid size-8 shrink-0 place-items-center rounded-full text-ink-muted transition-colors duration-200 hover:bg-well/70 hover:text-ink focus-visible:-outline-offset-2 pointer-coarse:size-11"
       >
-        <X className="size-[15px]" strokeWidth={2.2} aria-hidden />
+        <X className="size-[15px]" strokeWidth={2.2} />
       </a>
     </div>
   );

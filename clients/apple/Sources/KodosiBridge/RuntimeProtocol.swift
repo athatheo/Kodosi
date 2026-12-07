@@ -36,16 +36,8 @@ public struct RuntimeEvent: Decodable, Sendable {
         payload[key]?.boolValue
     }
 
-    public func int(_ key: String) -> Int? {
-        payload[key]?.intValue
-    }
-
     public func uint(_ key: String) -> UInt64? {
         payload[key]?.uint64Value
-    }
-
-    public func double(_ key: String) -> Double? {
-        payload[key]?.doubleValue
     }
 
     public func value<T: Decodable>(_ key: String, as type: T.Type = T.self) throws -> T {

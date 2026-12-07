@@ -2,7 +2,7 @@ import {
   FingerprintPattern,
   KeyRound,
   LifeBuoy,
-  Link2,
+  LinkHorizontal,
   Smartphone,
   Undo2,
   UserRound,
@@ -71,7 +71,7 @@ export function LinkAccount({ kcContext, i18n }: Page<"login-idp-link-confirm.ft
       name="submitAction"
       id="linkAccount"
       value="linkAccount"
-      tile={<IconTile tint={taken ? "shell" : "copper"} icon={<Link2 />} />}
+      tile={<IconTile tint={taken ? "shell" : "copper"} icon={<LinkHorizontal />} />}
       title={taken ? msgStr("kdsLinkAddTo", service, value) : msgStr("kdsLinkAdd")}
     />
   );
@@ -135,7 +135,7 @@ export function ReplaceLink({ kcContext, i18n }: Page<"login-idp-link-confirm-ov
           name="submitAction"
           id="confirmOverride"
           value="confirmOverride"
-          tile={<IconTile tint="copper" icon={<Link2 />} />}
+          tile={<IconTile tint="copper" icon={<LinkHorizontal />} />}
           title={next ? msgStr("kdsReplaceUse", next) : msgStr("kdsLinkAdd")}
         />
         <ActionRow

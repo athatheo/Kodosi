@@ -94,6 +94,8 @@ targets:
         ENABLE_DEBUG_DYLIB: NO
     sources:
       - path: App
+      - path: ../apple/Resources/AppIcon.icon
+        buildPhase: resources
       - path: Resources/Assets.xcassets
         buildPhase: resources
       - path: Resources/Localizable.xcstrings

@@ -92,22 +92,26 @@ join the account that signs in. It is never shared with anyone.
 A pen writes and draws on any page, while fingers keep scrolling it, and a desktop user can toggle the pen toolbar to sketch with mouse or trackpad as well. Once a pen comes near or Draw mode is turned on, the page offers its collapsible stylus studio pill: Pen, Fineliner, Marker, Shapes (line, arrow, rectangle, circle), Eraser, Lasso, instant presets, paper templates (blank, dot grid, ruled, square grid), and undo and redo. A scribble over strokes erases them, a line held still at its end straightens, the lasso moves, recolors, or removes the strokes it surrounds, and a tap of two fingers undoes, of three redoes.
 
 ### Dosi
-Dosi is your meta-agent for managing other agents. It sees all your sessions, agents, and
-projects, acts on them via the `kodosi` CLI, and asks you to pick from clear choices when a
-decision is needed.
+Dosi is your independent personal assistant in Kodosi. It runs on one of your computers with full
+access to its shell, files, web, and tools, helps with anything you ask (Kodosi-related or not),
+and inspects or acts on your sessions, agents, and projects via the `kodosi` CLI when needed,
+asking you to pick from clear choices when a decision is needed.
 
 Dosi has a canvas on each computer where it runs: the same canvas that a session has, with nothing
 of its own kind. Dosi shows there what reads better than its words, and you open it from Dosi's
 conversation on any of your devices. Dosi's canvas is yours alone.
 
-Dosi remembers you. It keeps short lines about who you are and how you like things done, and the
-limits that you set in your own words, and it has them in every conversation on all your computers.
-You see the lines in Settings and remove any of them, and only you lift a limit. Dosi keeps the
-steps of work that comes again as skills in its folder, and it comes with skills for a morning
-brief, a recap of the day, a review of a session's work, a hand-off to an agent, and a tidy-up of
-your sessions. You have one conversation with Dosi. After a long silence its agent starts fresh
-with that memory and the last messages, so an old conversation is not summarized again and again,
-and Dosi finds earlier words with a search.
+You can send Dosi photos and files, with or without words. They travel to the computer you
+chose before the message goes out. If that computer is unavailable, the attachments stay in the
+draft instead of sending the words without them. The conversation shows which files you sent.
+
+Dosi's workspace holds editable `SOUL.md` (persona and tone), `USER.md` (durable facts and
+preferences about you), `AGENTS.md` (workspace habits), and `skills/` (bundled Kodosi and workflow
+skills plus your own). `SOUL.md` and `USER.md` sync across your computers and are also editable in
+Settings, while Kodosi always supplies its built-in operating rules and the limits you set in
+Settings directly to the agent (and only you lift a limit). You have one conversation with Dosi.
+After a long silence its agent starts fresh with that context and the last messages, so an old
+conversation is not summarized again and again, and Dosi finds earlier words with a search.
 
 On a phone or tablet you can also talk with Dosi: you speak, and it answers aloud, in English. Dosi
 answers when you finished your thought, you can speak over it to stop it, and a short line tells you
@@ -215,10 +219,10 @@ never leave the user's machine.
 Client devices encrypt session traffic, project data, and notes, and private keys never leave
 devices.
 The backend connects peers and relays ciphertext; two devices belonging to the same user connect
-directly whenever they can reach each other. The server runs no commands and only sees each
-session's agent type and reported state. New devices can't access anything until an existing
-approved device approves them, and a recovery key lets you keep your friends and projects if you
-lose all your devices.
+directly whenever they can reach each other. The server runs no commands. It can read a session's
+name, agent type and reported state, but not terminal titles or contents. New devices can't access
+anything until an existing approved device approves them, and a recovery key lets you keep your
+friends and projects if you lose all your devices.
 
 ### Sessions outlive connections
 Reconnecting restores current state without disrupting other viewers and without replaying input

@@ -8,7 +8,7 @@ import {
   type ToNotes,
   type ToView,
 } from "@notes/contract";
-import { say } from "@notes/words";
+import { language, say } from "@notes/words";
 import {
   base64ToBytes,
   type PickedFile,
@@ -16,13 +16,14 @@ import {
   preparePickedFile,
 } from "./attachments";
 import { Book } from "./book";
+import type { TextStep } from "./changes";
 import { type ContextAction, ContextMenu } from "./contextmenu";
-import { dayOf, formatFullDateTime, formatShortTime, mondayOf } from "./dates";
+import { dateOf, dayOf, formatFullDateTime, formatShortTime, later, mondayOf } from "./dates";
 import { button, make } from "./dom";
 import { Editor } from "./editor";
 import { Handover, type InkHost } from "./handover";
 import { Head } from "./head";
-import { blocks, countWords, parse, parseImportedMarkdown, plainTextOf, print } from "./lines";
+import { blocks, countWords, parse, parseImportedMarkdown, plainTextOf } from "./lines";
 import { Margin } from "./margin";
 import { type SharePayload, SharePopover, type ShareTarget } from "./share";
 import { type RailMode, Sidebar } from "./sidebar";
@@ -64,6 +65,7 @@ const ACTS_FOR = 7000;
 const COPIED_FOR = 1200;
 const LOWERS_AFTER = 320;
 const LATE_AFTER = 2500;
+const SIDEBAR_REFRESH = 120;
 const TURNS_FOR = 160;
 const NARROW_AT = 680;
 const TURN: KeyframeAnimationOptions = {
@@ -141,6 +143,7 @@ export class Sheet {
   private lowering: ReturnType<typeof setTimeout> | undefined;
   private waiting: ReturnType<typeof setTimeout> | undefined;
   private midnight: ReturnType<typeof setTimeout> | undefined;
+  private sidebarRefresh: ReturnType<typeof setTimeout> | undefined;
 
   private readonly host: Host;
 
@@ -157,6 +160,10 @@ export class Sheet {
         this.drawSidebar();
       },
       full: () => this.tell(say("This page is full.")),
+      missingFiles: () => this.tell(say("That attachment is no longer available to restore.")),
+      unsaved: (leaf) => {
+        if (leaf === this.activeLeaf) this.rest();
+      },
       room: () => this.rest(),
       held: () => this.rest(),
       fileLoaded: (id) => this.editor.refreshFile(id),
@@ -168,7 +175,7 @@ export class Sheet {
     });
 
     this.editor = new Editor({
-      changed: (drew, filesChanged) => this.wrote(drew, filesChanged ?? false),
+      changed: (step) => this.wrote(step),
       copied: (line) => void this.copy(this.thing(line)),
       getFile: (id) => this.book.file(id),
       saveFile: (id, meta) => this.saveAttachment(id, meta),
@@ -361,6 +368,8 @@ export class Sheet {
   hide(): void {
     clearTimeout(this.waiting);
     clearTimeout(this.midnight);
+    clearTimeout(this.sidebarRefresh);
+    this.sidebarRefresh = undefined;
     if (this.sweep(this.activeLeaf)) this.activeLeaf = `day:${this.today}`;
     this.contextMenu.hide();
     this.book.close();
@@ -654,7 +663,17 @@ export class Sheet {
     this.showLeaf();
   }
 
+  private scheduleSidebar(): void {
+    if (this.sidebarRefresh !== undefined) return;
+    this.sidebarRefresh = setTimeout(() => {
+      this.sidebarRefresh = undefined;
+      this.drawSidebar();
+    }, SIDEBAR_REFRESH);
+  }
+
   private drawSidebar(): void {
+    clearTimeout(this.sidebarRefresh);
+    this.sidebarRefresh = undefined;
     this.sidebar.draw({
       mode: this.mode,
       today: this.today,
@@ -801,6 +820,7 @@ export class Sheet {
     this.dress();
     this.drawWeek();
     this.settled();
+    this.rest();
     if (here && this.wantsFocus) this.focus();
   }
 
@@ -843,27 +863,17 @@ export class Sheet {
     }
   }
 
-  private wrote(drew: boolean, filesChanged: boolean): void {
-    const text = print(this.editor.lines);
-    if (
-      !this.book.edited(
-        this.activeLeaf,
-        text,
-        this.editor.inks,
-        this.editor.files,
-        drew,
-        filesChanged,
-      )
-    ) {
+  private wrote(step?: TextStep): void {
+    const text = this.editor.markdown;
+    if (!this.book.edited(this.activeLeaf, text, this.editor.inks, this.editor.files, step)) {
       this.showLeaf();
-      this.tell(say("This page is full."));
       return;
     }
     this.dress();
     this.settled();
     this.updateMeta();
-    this.drawSidebar();
-    const written = text.trim() !== "";
+    this.scheduleSidebar();
+    const written = this.editor.lines.some((line) => line.text.trim() !== "");
     if (written !== this.written) {
       this.written = written;
       this.drawWeek();
@@ -1053,8 +1063,6 @@ export class Sheet {
     if (!current) return;
     const at = this.book.pages.indexOf(current);
     const body = loaded ? this.book.body(leaf) : undefined;
-    const fileIds = body ? Object.keys(body.files) : [];
-    if (fileIds.length) this.book.rememberFiles(fileIds);
     const remaining = this.book.pages.filter((other) => other.id !== id);
     if (!this.book.list(remaining)) return;
     if (this.activeLeaf === leaf) {
@@ -1068,14 +1076,11 @@ export class Sheet {
         ? {
             label: say("Undo"),
             run: () => {
-              void (async () => {
-                if (fileIds.length) await this.book.restoreFiles(fileIds);
-                const restoredId = crypto.randomUUID();
-                const restored: PageEntry = { ...current, id: restoredId };
-                if (!this.book.list(this.book.pages.toSpliced(at, 0, restored))) return;
-                this.book.edited(`page:${restoredId}`, body.text, body.ink, body.files, true, true);
-                this.selectLeaf(`page:${restoredId}`, false);
-              })();
+              const restoredId = crypto.randomUUID();
+              const restored: PageEntry = { ...current, id: restoredId };
+              if (!this.book.list(this.book.pages.toSpliced(at, 0, restored))) return;
+              this.book.edited(`page:${restoredId}`, body.text, body.ink, body.files);
+              this.selectLeaf(`page:${restoredId}`, false);
             },
           }
         : undefined,
@@ -1183,14 +1188,7 @@ export class Sheet {
     const succeeded: { entry: PageEntry; body: string }[] = [];
     const rejectedIds = new Set<string>();
     for (const item of added) {
-      const ok = await this.book.saveAndWait(
-        `page:${item.entry.id}`,
-        item.body,
-        {},
-        {},
-        false,
-        false,
-      );
+      const ok = await this.book.saveAndWait(`page:${item.entry.id}`, item.body, {}, {});
       if (ok) {
         succeeded.push(item);
       } else {
@@ -1286,11 +1284,9 @@ export class Sheet {
       this.editor.insertAttachment(prepared.id, prepared.meta);
       const saved = await this.book.saveAndWait(
         targetLeaf,
-        print(this.editor.lines),
+        this.editor.markdown,
         this.editor.inks,
         this.editor.files,
-        false,
-        true,
       );
       if (!saved && prepared.synced) this.book.dropFile(prepared.id);
       return;
@@ -1300,14 +1296,10 @@ export class Sheet {
     const nextText = existing.text.trim()
       ? `${existing.text}\n![](file:${prepared.id})`
       : `![](file:${prepared.id})`;
-    const saved = await this.book.saveAndWait(
-      targetLeaf,
-      nextText,
-      existing.ink,
-      { ...existing.files, [prepared.id]: prepared.meta },
-      false,
-      true,
-    );
+    const saved = await this.book.saveAndWait(targetLeaf, nextText, existing.ink, {
+      ...existing.files,
+      [prepared.id]: prepared.meta,
+    });
     if (!saved && prepared.synced) this.book.dropFile(prepared.id);
   }
 
@@ -1640,13 +1632,46 @@ export class Sheet {
 
   private rest(): void {
     if (this.silence !== undefined) return;
+    if (this.book.hasFailed(this.activeLeaf)) {
+      delete this.said.dataset.quiet;
+      const copyKey = button("act", say("Copy"));
+      copyKey.addEventListener("click", () => {
+        void this.copy(this.buildPayload("note").text);
+      });
+      const discardKey = button("act", say("Discard edits"));
+      discardKey.addEventListener("click", () => {
+        this.book.discardDraft(this.activeLeaf);
+        this.showLeaf();
+      });
+      this.said.replaceChildren(say("This note could not be saved."), copyKey, discardKey);
+      this.pen?.update();
+      return;
+    }
     const asks = this.late
       ? say("Your notes open when Kodosi has connected.")
       : this.book.full
         ? say("Your notes are full and no longer sync. Remove pages that you do not need.")
-        : "";
+        : this.oversizedNote();
     const words = asks || held(this.book.held);
     this.said.toggleAttribute("data-quiet", asks === "");
     if (this.said.textContent !== words) this.said.replaceChildren(words);
+  }
+
+  private oversizedNote(): string {
+    const unit = this.book.oversized;
+    if (!unit) return "";
+    let name = say("All notes");
+    if (unit.startsWith("week:")) {
+      const monday = unit.slice(5);
+      name = new Intl.DateTimeFormat(language(), { dateStyle: "medium" }).formatRange(
+        dateOf(monday),
+        dateOf(later(monday, 6)),
+      );
+    } else if (unit.startsWith("page:")) {
+      name = this.book.pages.find((page) => page.id === unit.slice(5))?.name || say("Note");
+    } else if (unit.startsWith("file:")) {
+      name = say("Attachment");
+    }
+    return say("Saved only on this device: {name}. Make it smaller to sync.", { name });
   }
 }

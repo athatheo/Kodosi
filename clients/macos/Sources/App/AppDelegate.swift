@@ -149,17 +149,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             storageBootstrap.defaults.set(Date().timeIntervalSince1970, forKey: Self.reopensQuietly)
         }
         let guiding = PrivacyGuide.shared.isShowing && !restarting
-        if !quitChosen, !storageBootstrap.isIsolated, stopsHost, restarting ? stops > 0 : local > 0,
-           !Self.systemQuits(NSAppleEventManager.shared().currentAppleEvent, guiding: guiding)
+        let listening = dependencies.listener.busy || (stopsHost && dependencies.dosi.snapshot?.listen != nil)
+        if !quitChosen, !storageBootstrap.isIsolated,
+           !Self.systemQuits(NSAppleEventManager.shared().currentAppleEvent, guiding: guiding),
+           let warning = Self.quitWarning(
+               restarting: restarting,
+               stopsHost: stopsHost,
+               restartStops: stops,
+               localSessions: local,
+               dosiWorkingHere: dependencies.dosi.workingHere,
+               dosiListening: listening,
+           )
         {
             let alert = NSAlert()
-            alert.messageText = restarting ? String(localized: "Restart Kodosi to update?") : String(localized: "Quit Kodosi?")
-            alert.informativeText = restarting
-                ? String(localized: "\(stops) running programs stop.")
-                : String(localized: "\(local) sessions on this Mac stop. They start again when Kodosi opens.")
+            alert.messageText = warning.title
+            alert.informativeText = warning.message
             alert.alertStyle = .warning
             alert.addButton(withTitle: String(localized: "Cancel"))
-            alert.addButton(withTitle: restarting ? String(localized: "Restart") : String(localized: "Quit"))
+            alert.addButton(withTitle: warning.confirm)
             guard alert.runModal() == .alertSecondButtonReturn else {
                 dependencies.updater.restartCancelled()
                 return .terminateCancel
@@ -184,6 +191,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             finishTermination(application)
         }
         return .terminateLater
+    }
+
+    struct QuitWarning: Equatable {
+        let title: String
+        let message: String
+        let confirm: String
+    }
+
+    static func quitWarning(
+        restarting: Bool,
+        stopsHost: Bool,
+        restartStops: Int,
+        localSessions: Int,
+        dosiWorkingHere: Bool,
+        dosiListening: Bool,
+    ) -> QuitWarning? {
+        if restarting {
+            guard stopsHost, restartStops > 0 else { return nil }
+            return QuitWarning(
+                title: String(localized: "Restart Kodosi to update?"),
+                message: String(localized: "\(restartStops) running programs stop."),
+                confirm: String(localized: "Restart"),
+            )
+        }
+        var parts: [String] = []
+        if stopsHost, localSessions > 0 {
+            parts.append(String(localized: "\(localSessions) sessions on this Mac stop. They start again when Kodosi opens."))
+        }
+        if let dosi = dosiQuitNote(stopsHost: stopsHost, workingHere: dosiWorkingHere, listening: dosiListening) {
+            parts.append(dosi)
+        }
+        guard !parts.isEmpty else { return nil }
+        return QuitWarning(
+            title: String(localized: "Quit Kodosi?"),
+            message: parts.joined(separator: " "),
+            confirm: String(localized: "Quit"),
+        )
+    }
+
+    static func dosiQuitNote(stopsHost: Bool, workingHere: Bool, listening: Bool) -> String? {
+        if listening {
+            return String(localized: "Dosi stops listening.")
+        }
+        if stopsHost, workingHere {
+            return String(localized: "Dosi's work on this Mac stops.")
+        }
+        return nil
     }
 
     /// macOS quits and relaunches the app when a permission changes during the privacy guide.
@@ -232,11 +286,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private func askToKeepRunning() {
         let alert = NSAlert()
         alert.messageText = String(localized: "Keep Kodosi running when you close the window?")
-        alert.informativeText = [
+        let stopsHost = !dependencies.hostForeground
+        let listening = dependencies.listener.busy || (stopsHost && dependencies.dosi.snapshot?.listen != nil)
+        var lines = [
             String(localized: "Your sessions keep running, and Kodosi stays in the menu bar."),
             String(localized: "If Kodosi quits, your sessions stop, and start again when it opens."),
-            String(localized: "You can change it later in Settings."),
-        ].joined(separator: " ")
+        ]
+        if let dosi = Self.dosiQuitNote(stopsHost: stopsHost, workingHere: dependencies.dosi.workingHere, listening: listening) {
+            lines.append(dosi)
+        }
+        lines.append(String(localized: "You can change it later in Settings."))
+        alert.informativeText = lines.joined(separator: " ")
         alert.addButton(withTitle: String(localized: "Keep running"))
         alert.addButton(withTitle: String(localized: "Quit Kodosi"))
         NSApp.activate(ignoringOtherApps: true)

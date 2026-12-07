@@ -9,17 +9,15 @@ import UniformTypeIdentifiers
 
 extension SessionChat {
     var unsent: Bool {
-        typed || ((quote != nil || !pictures.isEmpty || !files.isEmpty || preparing > 0) && question == nil)
+        typed || ((quote != nil || !attachments.isEmpty) && question == nil)
     }
 
     var sendable: Bool {
-        unsent && canWrite && !sending && (question != nil || preparing == 0)
+        unsent && canWrite && !sending && (question != nil || attachments.preparing == 0)
     }
+}
 
-    var room: Int {
-        Self.mostFiles - pictures.count - files.count - preparing
-    }
-
+extension DraftAttachments {
     func attach(_ items: [NSItemProvider]) -> Bool {
         var took = false
         for item in items {
@@ -60,12 +58,17 @@ extension SessionChat {
     }
 #endif
 
-struct MessageFiles: View {
+public struct MessageFiles: View {
     @Environment(\.theme) private var theme
     let files: [String]
     var size: CGFloat = 26
 
-    var body: some View {
+    public init(files: [String], size: CGFloat = 26) {
+        self.files = files
+        self.size = size
+    }
+
+    public var body: some View {
         FlowLayout(spacing: 4) {
             ForEach(Array(files.enumerated()), id: \.offset) { _, name in
                 HStack(spacing: 5) {
@@ -82,30 +85,36 @@ struct MessageFiles: View {
     }
 }
 
-struct ChatDraftFiles: View {
+public struct ChatDraftFiles: View {
     @Environment(\.theme) private var theme
-    let chat: SessionChat
+    let attachments: DraftAttachments
+    let identifier: String
 
-    var body: some View {
+    public init(_ attachments: DraftAttachments, identifier: String) {
+        self.attachments = attachments
+        self.identifier = identifier
+    }
+
+    public var body: some View {
         SteadyScrollView(.horizontal) {
             HStack(spacing: 10) {
-                ForEach(Array(chat.pictures.enumerated()), id: \.element.id) { index, picture in
+                ForEach(Array(attachments.pictures.enumerated()), id: \.element.id) { index, picture in
                     ChatDraftPictureView(picture: picture)
-                        .accessibilityIdentifier("chat.draft.picture.\(index)")
+                        .accessibilityIdentifier("\(identifier).draft.picture.\(index)")
                         .overlay(alignment: .topTrailing) {
-                            removeKey("chat.draft.picture.remove.\(index)") { chat.remove(picture) }
+                            removeKey("\(identifier).draft.picture.remove.\(index)") { attachments.remove(picture) }
                         }
                 }
-                ForEach(Array(chat.files.enumerated()), id: \.element.id) { index, file in
+                ForEach(Array(attachments.files.enumerated()), id: \.element.id) { index, file in
                     ChatDraftFileView(file: file)
-                        .accessibilityIdentifier("chat.draft.file.\(index)")
+                        .accessibilityIdentifier("\(identifier).draft.file.\(index)")
                         .overlay(alignment: .topTrailing) {
-                            removeKey("chat.draft.file.remove.\(index)") { chat.remove(file) }
+                            removeKey("\(identifier).draft.file.remove.\(index)") { attachments.remove(file) }
                         }
                 }
-                ForEach(0 ..< chat.preparing, id: \.self) { index in
+                ForEach(0 ..< attachments.preparing, id: \.self) { index in
                     ChatDraftPictureView(picture: nil)
-                        .accessibilityIdentifier("chat.draft.preparing.\(index)")
+                        .accessibilityIdentifier("\(identifier).draft.preparing.\(index)")
                 }
             }
             .padding(.top, 10).padding(.horizontal, 10).padding(.trailing, 6)
@@ -160,16 +169,34 @@ private struct ChatDraftFileView: View {
     }
 }
 
-#if os(iOS)
-    struct ChatAttachKey: View {
-        @Environment(\.theme) private var theme
-        let chat: SessionChat
+public struct ChatAttachKey: View {
+    @Environment(\.theme) private var theme
+    let attachments: DraftAttachments
+    let enabled: Bool
+    let identifier: String
+    @State private var pickingFiles = false
+    #if os(iOS)
         @State private var pickingPhotos = false
-        @State private var pickingFiles = false
         @State private var picked: [PhotosPickerItem] = []
+    #endif
 
-        var body: some View {
-            let enabled = chat.canWrite && chat.room > 0
+    public init(_ attachments: DraftAttachments, enabled: Bool, identifier: String) {
+        self.attachments = attachments
+        self.enabled = enabled
+        self.identifier = identifier
+    }
+
+    public var body: some View {
+        key.disabled(!enabled || attachments.room == 0)
+            .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                for file in (try? result.get()) ?? [] {
+                    attachments.attach(file: { try await FileCopy.make(of: file) }, copied: true)
+                }
+            }
+    }
+
+    private var key: some View {
+        #if os(iOS)
             Menu {
                 Button { pickingPhotos = true } label: {
                     Label { Text("Photos", bundle: .module) } icon: { Image(icon: .picture) }
@@ -179,38 +206,40 @@ private struct ChatDraftFileView: View {
                 }
             } label: {
                 Image(icon: .add).font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(enabled ? theme.colors.ink : theme.colors.inkFaint)
+                    .foregroundStyle(enabled && attachments.room > 0 ? theme.colors.ink : theme.colors.inkFaint)
                     .frame(width: 30, height: 30)
                     .background { BezelBackground(shape: Circle(), fill: theme.buttonFace(), bezel: .quiet) }
                     .touchTarget()
             }
             .menuStyle(.button)
             .buttonStyle(PressScaleStyle())
-            .disabled(!enabled)
             .accessibilityLabel(Text("Attach", bundle: .module))
-            .accessibilityIdentifier("chat.attach")
-            .photosPicker(isPresented: $pickingPhotos, selection: $picked, maxSelectionCount: max(1, chat.room), matching: .images,
+            .accessibilityIdentifier(identifier)
+            .photosPicker(isPresented: $pickingPhotos, selection: $picked, maxSelectionCount: max(1, attachments.room), matching: .images,
                           preferredItemEncoding: .current)
             .onChange(of: picked) { _, items in
                 guard !items.isEmpty else { return }
                 picked = []
                 for item in items {
-                    chat.attach { try await item.loadTransferable(type: Data.self) }
+                    attachments.attach { try await item.loadTransferable(type: Data.self) }
                 }
             }
-            .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                for file in (try? result.get()) ?? [] {
-                    chat.attach(file: { try await FileCopy.make(of: file) }, copied: true)
-                }
-            }
-        }
+        #else
+            IconButton(title: "Attach", bundle: .module, symbol: .add, identifier: identifier, size: 30) { pickingFiles = true }
+        #endif
     }
-#endif
+}
 
-extension View {
-    func takesFiles(_ chat: SessionChat) -> some View {
-        modifier(ChatFileDropping(chat: chat))
+public extension View {
+    func takesFiles(_ attachments: DraftAttachments, enabled: Bool) -> some View {
+        modifier(ChatFileDropping(attachments: attachments, enabled: enabled))
     }
+
+    #if os(macOS)
+        func pastesFiles(_ attachments: DraftAttachments, focused: Bool) -> some View {
+            modifier(ChatFilePaste(attachments: attachments, focused: focused))
+        }
+    #endif
 }
 
 private struct ChatFileDropping: ViewModifier {
@@ -219,32 +248,33 @@ private struct ChatFileDropping: ViewModifier {
     #else
         private static let kinds: [UTType] = [.data]
     #endif
-    let chat: SessionChat
+    let attachments: DraftAttachments
+    let enabled: Bool
     @State private var targeted = false
 
     func body(content: Content) -> some View {
         content
             .overlay { DropSlot(radius: Radius.lg, shown: targeted).padding(6) }
-            .onDrop(of: Self.kinds, isTargeted: Binding(get: { targeted }, set: { targeted = $0 && chat.canWrite })) { items in
-                chat.canWrite && chat.attach(items)
+            .onDrop(of: Self.kinds, isTargeted: Binding(get: { targeted }, set: { targeted = $0 && enabled })) { items in
+                enabled && attachments.attach(items)
             }
     }
 }
 
 #if os(macOS)
     struct ChatFilePaste: ViewModifier {
-        let chat: SessionChat
+        let attachments: DraftAttachments
         let focused: Bool
         @State private var monitor: Any?
         private static let keyOfV: UInt16 = 9
 
         func body(content: Content) -> some View {
             content
-                .onChange(of: focused, initial: true) { _, focused in
+                .onChange(of: focused ? ObjectIdentifier(attachments) : nil, initial: true) { _, target in
                     stop()
-                    if focused {
-                        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [chat] event in
-                            guard Self.pastes(event), chat.canWrite, Self.attach(from: .general, to: chat) else { return event }
+                    if target != nil {
+                        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [attachments] event in
+                            guard Self.pastes(event), Self.attach(from: .general, to: attachments) else { return event }
                             return nil
                         }
                     }
@@ -266,10 +296,10 @@ private struct ChatFileDropping: ViewModifier {
             return key == "v" || event.keyCode == keyOfV && !key.allSatisfy(\.isASCII)
         }
 
-        static func attach(from board: NSPasteboard, to chat: SessionChat) -> Bool {
+        static func attach(from board: NSPasteboard, to attachments: DraftAttachments) -> Bool {
             let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
             for file in files {
-                chat.attach(file: { file }, copied: false)
+                attachments.attach(file: { file }, copied: false)
             }
             if !files.isEmpty {
                 return true
@@ -283,7 +313,7 @@ private struct ChatFileDropping: ViewModifier {
                 kinds.lazy.compactMap { item.data(forType: $0) }.first
             }
             for picture in pictures {
-                chat.attach { picture }
+                attachments.attach { picture }
             }
             return !pictures.isEmpty
         }

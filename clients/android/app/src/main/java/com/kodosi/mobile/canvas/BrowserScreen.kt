@@ -3,7 +3,6 @@ package com.kodosi.mobile.canvas
 import android.annotation.SuppressLint
 import android.content.ClipboardManager
 import android.content.Context
-import android.graphics.PointF
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
@@ -43,6 +42,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,14 +52,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -170,6 +173,9 @@ fun BrowserScreen(
     }
     val strip = rememberLazyListState()
     val active = tabs.indexOfFirst { it.active }
+    val tab = tabs.getOrNull(active)
+    val zoom = remember(feed, tab?.id, tab?.url) { mutableStateOf(VideoZoom()) }
+    val page = IntSize(window.number("width")?.toInt() ?: 0, window.number("height")?.toInt() ?: 0)
     LaunchedEffect(active, tabs.size, tabs.getOrNull(active)) {
         if (active >= 0) strip.keepInView(active)
     }
@@ -371,30 +377,39 @@ fun BrowserScreen(
         window.objects("downloads").firstOrNull { !it.flag("done") }?.let {
             ProgressCaption(it.string("name").orEmpty())
         }
-        Box(Modifier.weight(1f).fillMaxWidth().background(DarkColors.terminal)) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(DarkColors.terminal)) {
             AndroidView(
                 factory = { BrowserSurface(it, feed).also { created -> view = created } },
-                update = {
-                    it.window = window
-                    it.pictureSize = pictureSize
-                },
+                update = { it.show(page, pictureSize, zoom) },
                 modifier = Modifier.fillMaxSize()
             )
-            BrowserPointers(window, browser, feed)
-            KodosiTheme(dark = true) {
-                val lastPicture = still
-                if (shows == BrowserShows.RESTING) {
-                    if (!picture && lastPicture != null) {
-                        Image(
-                            lastPicture.asImageBitmap(),
-                            null,
-                            Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit,
-                            colorFilter = remember { ColorFilter.colorMatrix(ColorMatrix(RESTING.array)) }
+            val lastPicture = still
+            if (shows == BrowserShows.RESTING && !picture && lastPicture != null) {
+                Image(
+                    lastPicture.asImageBitmap(),
+                    null,
+                    Modifier.fillMaxSize().graphicsLayer {
+                        val framing = zoom.value
+                        val placement = framing.placement(
+                            page.width.toFloat(),
+                            page.height.toFloat(),
+                            size.width,
+                            size.height
                         )
-                    } else {
-                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
-                    }
+                        val offset = placement?.translation(size.width, size.height) ?: Offset.Zero
+                        scaleX = framing.scale
+                        scaleY = framing.scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    },
+                    contentScale = ContentScale.Fit,
+                    colorFilter = remember { ColorFilter.colorMatrix(ColorMatrix(RESTING.array)) }
+                )
+            }
+            BrowserPointers(window, browser, feed, zoom.value)
+            KodosiTheme(dark = true) {
+                if (shows == BrowserShows.RESTING && (picture || still == null)) {
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
                 }
                 val fading = fade<Float>()
                 AnimatedContent(
@@ -566,20 +581,22 @@ internal class BrowserSurface(context: Context, private val feed: BrowserFeed) :
         addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         it.holder.addCallback(this)
     }
-    var window = fields()
-        set(value) {
-            field = value
-            place()
-        }
-    var pictureSize: IntSize? = null
-        set(value) {
-            field = value
-            place()
-        }
+    private var page = IntSize.Zero
+    private var pictureSize: IntSize? = null
+    private var zoom: MutableState<VideoZoom>? = null
+
+    fun show(page: IntSize, picture: IntSize?, zoom: MutableState<VideoZoom>) {
+        this.page = page
+        pictureSize = picture
+        this.zoom = zoom
+        place()
+    }
+
+    override fun placement() =
+        zoom?.value?.placement(page.width.toFloat(), page.height.toFloat(), width.toFloat(), height.toFloat())
 
     private fun place() {
-        val shown = pictureSize
-            ?: IntSize(window.number("width")?.toInt() ?: width, window.number("height")?.toInt() ?: height)
+        val shown = page.takeIf { it.width > 0 && it.height > 0 } ?: pictureSize ?: return
         if (shown.width <= 0 || shown.height <= 0 || width <= 0 || height <= 0) return
         val fit = minOf(width.toFloat() / shown.width, height.toFloat() / shown.height)
         val w = (shown.width * fit).toInt()
@@ -587,27 +604,17 @@ internal class BrowserSurface(context: Context, private val feed: BrowserFeed) :
         if (video.layoutParams.width != w || video.layoutParams.height != h) {
             video.layoutParams = LayoutParams(w, h, android.view.Gravity.CENTER)
         }
+        val offset = placement()?.translation(width.toFloat(), height.toFloat()) ?: Offset.Zero
+        video.scaleX = zoom?.value?.scale ?: 1f
+        video.scaleY = video.scaleX
+        video.translationX = offset.x
+        video.translationY = offset.y
     }
 
-    private val page: IntSize?
-        get() {
-            val pageWidth = window.number("width")?.toInt() ?: return null
-            val pageHeight = window.number("height")?.toInt() ?: return null
-            return IntSize(pageWidth, pageHeight).takeIf { pageWidth > 0 && pageHeight > 0 }
-        }
-
-    override fun fit(): Float? = page?.let { minOf(width.toFloat() / it.width, height.toFloat() / it.height) }
-
-    override fun streamPoint(x: Float, y: Float, clamped: Boolean): PointF? {
-        val page = page ?: return null
-        val fit = fit() ?: return null
-        val rawX = (x - (width - page.width * fit) / 2) / fit
-        val rawY = (y - (height - page.height * fit) / 2) / fit
-        if (!clamped && (rawX !in 0f..page.width.toFloat() || rawY !in 0f..page.height.toFloat())) return null
-        return PointF(
-            rawX.coerceIn(0f, (page.width - 1).coerceAtLeast(0).toFloat()),
-            rawY.coerceIn(0f, (page.height - 1).coerceAtLeast(0).toFloat())
-        )
+    override fun move(from: Offset, to: Offset, factor: Float) {
+        val zoom = zoom ?: return
+        val before = placement() ?: return
+        zoom.value = zoom.value.moved(before, width.toFloat(), height.toFloat(), from, to, factor, maximum = 4f)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

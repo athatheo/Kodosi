@@ -236,6 +236,13 @@
     <string name="wake_from_sleep">잠자기에서 깨우기</string>
     <string name="computer_asleep">잠자기 중</string>
     <string name="computer_agents">에이전트</string>
+    <string name="check_for_updates">업데이트 확인</string>
+    <string name="update_all">모두 업데이트</string>
+    <string name="install">설치</string>
+    <string name="not_installed">설치되지 않음</string>
+    <string name="installing">설치 중…</string>
+    <string name="updating">업데이트 중…</string>
+    <string name="up_to_date">최신 상태</string>
     <string name="wake_computer">깨우기</string>
     <string name="waking">깨우는 중…</string>
     <string name="wake_named">%1$s 깨우기</string>
@@ -790,4 +797,15 @@
     <string name="dosi_act_other_doing">사용 중</string>
     <string name="dosi_act_other_done_about">%1$s 사용함</string>
     <string name="dosi_act_other_doing_about">%1$s 사용 중</string>
+    <string name="share_sign_in">Kodosi에 로그인한 다음 다시 공유하세요.</string>
+    <string name="share_pending">Kodosi에 이미 열려 있는 공유를 마친 다음 다시 공유하세요.</string>
+    <string name="share_unreadable">Kodosi에서 이 공유 항목을 열 수 없습니다. 항목 수를 줄이거나 Kodosi에서 직접 선택하세요.</string>
+    <string name="share_text_too_long">텍스트가 한 메시지에 담기에는 너무 깁니다. 줄인 다음 다시 공유하세요.</string>
+    <string name="share_send_title">Kodosi로 보내기</string>
+    <string name="share_add_message">메시지 추가</string>
+    <string name="share_choose_computer">컴퓨터 선택</string>
+    <string name="share_session_unavailable">이 세션은 더 이상 사용할 수 없습니다.</string>
+    <plurals name="share_items_count">
+        <item quantity="other">파일 %d개</item>
+    </plurals>
 </resources>

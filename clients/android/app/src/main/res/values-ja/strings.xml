@@ -236,6 +236,13 @@
     <string name="wake_from_sleep">スリープからの復帰</string>
     <string name="computer_asleep">スリープ中</string>
     <string name="computer_agents">エージェント</string>
+    <string name="check_for_updates">アップデートを確認</string>
+    <string name="update_all">すべてアップデート</string>
+    <string name="install">インストール</string>
+    <string name="not_installed">未インストール</string>
+    <string name="installing">インストール中…</string>
+    <string name="updating">アップデート中…</string>
+    <string name="up_to_date">最新</string>
     <string name="wake_computer">スリープ解除</string>
     <string name="waking">スリープ解除中…</string>
     <string name="wake_named">%1$s のスリープを解除</string>
@@ -790,4 +797,15 @@
     <string name="dosi_act_other_doing">使用中</string>
     <string name="dosi_act_other_done_about">%1$s を使用</string>
     <string name="dosi_act_other_doing_about">%1$s を使用中</string>
+    <string name="share_sign_in">Kodosiにサインインしてから、もう一度共有してください。</string>
+    <string name="share_pending">Kodosiで開いている共有を完了してから、もう一度共有してください。</string>
+    <string name="share_unreadable">Kodosiはこれらの共有項目を開けません。項目数を減らすか、Kodosi内で選択してください。</string>
+    <string name="share_text_too_long">テキストが1件のメッセージに対して長すぎます。短くしてからもう一度共有してください。</string>
+    <string name="share_send_title">Kodosiに送信</string>
+    <string name="share_add_message">メッセージを追加</string>
+    <string name="share_choose_computer">コンピュータを選択</string>
+    <string name="share_session_unavailable">このセッションはもう利用できません。</string>
+    <plurals name="share_items_count">
+        <item quantity="other">%d件のファイル</item>
+    </plurals>
 </resources>

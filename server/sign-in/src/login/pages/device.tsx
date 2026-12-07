@@ -101,11 +101,7 @@ export function Grant({ kcContext, i18n }: Page<"login-oauth-grant.ftl">) {
               key={scope.consentScreenText + (scope.dynamicScopeParameter ?? "")}
               className="flex items-start gap-2.5 py-1 text-[14.5px] text-ink"
             >
-              <Check
-                className="mt-[3px] size-4 shrink-0 text-ink-faint"
-                strokeWidth={2.4}
-                aria-hidden
-              />
+              <Check className="mt-[3px] size-4 shrink-0 text-ink-faint" strokeWidth={2.4} />
               <span>
                 {advancedMsgStr(scope.consentScreenText)}
                 {scope.dynamicScopeParameter && (

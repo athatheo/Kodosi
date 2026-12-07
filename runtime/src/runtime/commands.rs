@@ -380,6 +380,10 @@ impl Runtime {
             | Command::InspectAgents { .. }
             | Command::InspectAgentModels { .. }
             | Command::InspectUsage { .. }
+            | Command::InspectAgentUpdates { .. }
+            | Command::InstallAgent { .. }
+            | Command::UpdateAgent { .. }
+            | Command::InspectAgentTasks { .. }
             | Command::AddAgentAccount { .. }
             | Command::ChooseAgent { .. } => self.provider(command)?,
             #[cfg(not(feature = "host"))]
@@ -411,6 +415,10 @@ impl Runtime {
             Command::InspectAgents { .. }
             | Command::InspectAgentModels { .. }
             | Command::InspectUsage { .. }
+            | Command::InspectAgentUpdates { .. }
+            | Command::InstallAgent { .. }
+            | Command::UpdateAgent { .. }
+            | Command::InspectAgentTasks { .. }
             | Command::AddAgentAccount { .. }
             | Command::ChooseAgent { .. }
             | Command::ListFolders { .. } => {
@@ -2113,6 +2121,15 @@ impl Runtime {
             Completion::SessionDetails { .. } => {}
             Completion::DosiLive { turn, result } if current => self.dosi_watched(&turn, result),
             Completion::DosiLive { .. } => {}
+            Completion::DosiAttachments {
+                command,
+                canvas,
+                conversation,
+                result,
+            } if current => {
+                self.dosi_files_ready(&command, canvas, conversation.as_deref(), result);
+            }
+            Completion::DosiAttachments { command, .. } => self.error(&command, &Error::Stale),
             Completion::Checkpoint { reply, result } => {
                 drop(reply.send(if current { result } else { Err(Error::Stale) }));
             }
@@ -2925,6 +2942,23 @@ async fn provider_reply(
         }
         Command::InspectAgentModels { agent, ask, .. } => {
             return Ok(serde_json::to_value(launcher.models(*agent, *ask).await)?);
+        }
+        Command::InspectAgentUpdates { force, .. } => {
+            return Ok(serde_json::to_value(
+                launcher
+                    .agent_updates(*force)
+                    .await
+                    .map_err(Error::Invalid)?,
+            )?);
+        }
+        Command::InstallAgent { agent, .. } => {
+            return Ok(serde_json::to_value(launcher.install_agent(*agent))?);
+        }
+        Command::UpdateAgent { agent, .. } => {
+            return Ok(serde_json::to_value(launcher.update_agent(*agent))?);
+        }
+        Command::InspectAgentTasks { after, .. } => {
+            return Ok(serde_json::to_value(launcher.agent_tasks(*after).await)?);
         }
         Command::AddAgentAccount { agent, name, .. } => {
             return Ok(serde_json::to_value(

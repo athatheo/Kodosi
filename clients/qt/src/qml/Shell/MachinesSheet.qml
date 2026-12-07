@@ -19,8 +19,33 @@ KPopover {
     readonly property string keepAwake: own ? Models.Devices.keepAwake : power.keepAwake || ""
     readonly property string wake: power.wakes || ""
     readonly property var launcher: own ? Models.Launcher : Models.Launcher.of(machine.deviceId || "")
-    readonly property var agents: machine.online === true ? launcher.agents.filter(agent => agent.installed === true) : []
+    readonly property var allAgents: {
+        if (machine.online !== true)
+            return [];
+        const list = launcher.agents || [];
+        const tasks = launcher.tasks || ({});
+        const active = list.filter(agent => agent.installed === true || (tasks[agent.agent] && tasks[agent.agent].status === "running"));
+        const missing = list.filter(agent => agent.installed !== true && !(tasks[agent.agent] && tasks[agent.agent].status === "running"));
+        return active.concat(missing);
+    }
+    readonly property var failedTasks: {
+        const tasks = launcher.tasks || ({});
+        return allAgents
+            .map(agent => tasks[agent.agent])
+            .filter(task => task && task.status === "failed" && task.message && task.message.length > 0);
+    }
+    readonly property var updatableAgents: machine.online === true ? (launcher.updatableAgents || []) : []
     readonly property string asked: opened && machine.online === true ? "asked " + (machine.deviceId || "") : ""
+    property var watchedLauncher: null
+
+    function syncWatch(): void {
+        const next = opened && machine.online === true ? launcher : null;
+        if (watchedLauncher && watchedLauncher !== next)
+            watchedLauncher.watchTasks(false);
+        watchedLauncher = next;
+        if (next)
+            next.watchTasks(true);
+    }
 
     function openAt(computer: string): void {
         shown = computer;
@@ -39,8 +64,16 @@ KPopover {
     y: parent ? (parent.height - height) / 2 : 0
 
     onAskedChanged: {
-        if (asked.length > 0)
+        syncWatch();
+        if (asked.length > 0) {
             launcher.refresh(false);
+            launcher.checkUpdates(false);
+        }
+    }
+    onClosed: syncWatch()
+    Component.onDestruction: {
+        if (watchedLauncher)
+            watchedLauncher.watchTasks(false);
     }
 
     contentItem: ColumnLayout {
@@ -183,157 +216,320 @@ KPopover {
                     }
                 }
             }
-            ColumnLayout {
+            Flickable {
                 Layout.alignment: Qt.AlignTop
                 Layout.fillWidth: true
-                Layout.leftMargin: 22
-                Layout.rightMargin: 22
-                spacing: 18
+                Layout.preferredHeight: Math.min(detail.implicitHeight, root.parent ? Math.max(240, root.parent.height - 140) : 560)
+                contentWidth: width
+                contentHeight: detail.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 14
+                ColumnLayout {
+                    id: detail
 
-                    IconTile {
-                        iconName: Models.Devices.computerIcons[root.machine.deviceId || ""] || "machines"
-                        tint: root.own ? KodosiTheme.accent : KodosiTheme.tileTeal
-                        size: 44
-                    }
-                    ColumnLayout {
+                    width: parent.width
+                    spacing: 18
+
+                    RowLayout {
                         Layout.fillWidth: true
-                        spacing: 2
+                        Layout.leftMargin: 22
+                        Layout.rightMargin: 22
+                        spacing: 14
 
-                        PlainLabel {
-                            Layout.fillWidth: true
-                            text: root.machine.label || ""
-                            font.pixelSize: KodosiTheme.fontTitle
-                            font.weight: Font.DemiBold
-                            elide: Text.ElideRight
+                        IconTile {
+                            iconName: Models.Devices.computerIcons[root.machine.deviceId || ""] || "machines"
+                            tint: root.own ? KodosiTheme.accent : KodosiTheme.tileTeal
+                            size: 44
                         }
-                        PlainLabel {
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            visible: text.length > 0
-                            text: root.machine.kind || ""
-                            color: KodosiTheme.inkMuted
-                            font.pixelSize: KodosiTheme.fontFootnote
-                        }
-                    }
-                    BreathingDot {
-                        visible: !!root.power.busy
-                        color: KodosiTheme.glowOrange
-                    }
-                    PlainLabel {
-                        visible: !!root.power.busy
-                        text: root.power.busy === "testing" ? qsTr("Checking…") : qsTr("Waking…")
-                        color: KodosiTheme.inkMuted
-                        font.pixelSize: KodosiTheme.fontFootnote
-                        objectName: "panel.machines.busy"
-                    }
-                    KButton {
-                        Accessible.id: objectName
-                        objectName: "panel.machines.wake"
-                        text: qsTr("Wake")
-                        variant: KButton.Primary
-                        visible: !root.power.busy && root.power.canWake === true && Models.Devices.localDeviceEnrolled
+                            spacing: 2
 
-                        onClicked: Models.Devices.wake(root.machine.deviceId)
-                    }
-                    KButton {
-                        Accessible.id: objectName
-                        objectName: "panel.machines.sleep"
-                        text: qsTr("Sleep…")
-                        visible: !root.own && root.settles && !!root.power.deviceId && Models.Devices.localDeviceEnrolled
-
-                        onClicked: sleep.ask(root.machine)
-                    }
-                }
-                PlainLabel {
-                    Layout.fillWidth: true
-                    visible: text.length > 0
-                    text: root.power.problem || ""
-                    wrapMode: Text.WordWrap
-                    padding: 10
-                    leftPadding: 12
-                    background: Rectangle {
-                        color: KodosiTheme.cautionSoft
-                        radius: KodosiTheme.radiusMd
-                    }
-                }
-                ListGroup {
-                    Layout.fillWidth: true
-                    visible: root.keepAwake.length > 0 || root.wake.length > 0 || root.agents.length > 0
-
-                    ListRow {
-                        visible: root.keepAwake.length > 0
-                        iconName: "awake"
-                        tint: KodosiTheme.tileOrange
-                        title: qsTr("Stay awake")
-                        subtitle: root.keepAwake === "always" ? qsTr("On battery, only while agents work.") : ""
-                        wholeSubtitle: true
-
-                        SegmentedPill {
-                            compact: true
-                            enabled: root.settles
-                            identifier: "panel.machines.keepAwake"
-                            options: [
-                                { value: "agents", label: qsTr("While agents work") },
-                                { value: "always", label: qsTr("Always") },
-                                { value: "never", label: qsTr("Never") }
-                            ]
-                            currentValue: root.keepAwake
-                            onActivated: value => {
-                                if (root.own)
-                                    Models.Devices.setKeepAwake(value);
-                                else
-                                    Models.Devices.setKeepAwake(value, root.machine.deviceId);
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                text: root.machine.label || ""
+                                font.pixelSize: KodosiTheme.fontTitle
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                visible: text.length > 0
+                                text: root.machine.kind || ""
+                                color: KodosiTheme.inkMuted
+                                font.pixelSize: KodosiTheme.fontFootnote
                             }
                         }
-                    }
-                    ListRow {
-                        visible: root.wake.length > 0
-                        iconName: "alarm"
-                        tint: KodosiTheme.tileTeal
-                        title: qsTr("Wake from sleep")
-                        subtitle: root.wake === "blocked" ? root.power.note || "" : ""
-                        wholeSubtitle: true
-                        objectName: "panel.machines.wakes"
-
-                        StatusSign {
-                            session: root.wake === "tested" ? ({ sign: "done", asks: true, signLabel: qsTr("Done") })
-                                : root.wake === "blocked" ? ({ sign: "failed", asks: true, signLabel: qsTr("Failed") }) : null
+                        BreathingDot {
+                            visible: !!root.power.busy
+                            color: KodosiTheme.glowOrange
+                        }
+                        PlainLabel {
+                            visible: !!root.power.busy
+                            text: root.power.busy === "testing" ? qsTr("Checking…") : qsTr("Waking…")
+                            color: KodosiTheme.inkMuted
+                            font.pixelSize: KodosiTheme.fontFootnote
+                            objectName: "panel.machines.busy"
                         }
                         KButton {
                             Accessible.id: objectName
-                            compact: true
-                            objectName: "panel.machines.testWake"
-                            text: qsTr("Check…")
-                            visible: root.power.canTest === true
+                            objectName: "panel.machines.wake"
+                            text: qsTr("Wake")
+                            variant: KButton.Primary
+                            visible: !root.power.busy && root.power.canWake === true && Models.Devices.localDeviceEnrolled
 
-                            onClicked: testWake.ask(root.machine)
+                            onClicked: Models.Devices.wake(root.machine.deviceId)
+                        }
+                        KButton {
+                            Accessible.id: objectName
+                            objectName: "panel.machines.sleep"
+                            text: qsTr("Sleep…")
+                            visible: !root.own && root.settles && !!root.power.deviceId && Models.Devices.localDeviceEnrolled
+
+                            onClicked: sleep.ask(root.machine)
                         }
                     }
-                    ListRow {
-                        visible: root.agents.length > 0
-                        iconName: "agents"
-                        tint: KodosiTheme.tileBlue
-                        title: qsTr("Agents")
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 22
+                        Layout.rightMargin: 22
+                        visible: text.length > 0
+                        text: root.power.problem || ""
+                        wrapMode: Text.WordWrap
+                        padding: 10
+                        leftPadding: 12
+                        background: Rectangle {
+                            color: KodosiTheme.cautionSoft
+                            radius: KodosiTheme.radiusMd
+                        }
+                    }
+                    ListGroup {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 22
+                        Layout.rightMargin: 22
+                        visible: root.keepAwake.length > 0 || root.wake.length > 0
 
+                        ListRow {
+                            visible: root.keepAwake.length > 0
+                            iconName: "awake"
+                            tint: KodosiTheme.tileOrange
+                            title: qsTr("Stay awake")
+                            subtitle: root.keepAwake === "always" ? qsTr("On battery, only while agents work.") : ""
+                            wholeSubtitle: true
+
+                            SegmentedPill {
+                                compact: true
+                                enabled: root.settles
+                                identifier: "panel.machines.keepAwake"
+                                options: [
+                                    { value: "agents", label: qsTr("While agents work") },
+                                    { value: "always", label: qsTr("Always") },
+                                    { value: "never", label: qsTr("Never") }
+                                ]
+                                currentValue: root.keepAwake
+                                onActivated: value => {
+                                    if (root.own)
+                                        Models.Devices.setKeepAwake(value);
+                                    else
+                                        Models.Devices.setKeepAwake(value, root.machine.deviceId);
+                                }
+                            }
+                        }
+                        ListRow {
+                            visible: root.wake.length > 0
+                            iconName: "alarm"
+                            tint: KodosiTheme.tileTeal
+                            title: qsTr("Wake from sleep")
+                            subtitle: root.wake === "blocked" ? root.power.note || "" : ""
+                            wholeSubtitle: true
+                            objectName: "panel.machines.wakes"
+
+                            StatusSign {
+                                session: root.wake === "tested" ? ({ sign: "done", asks: true, signLabel: qsTr("Done") })
+                                    : root.wake === "blocked" ? ({ sign: "failed", asks: true, signLabel: qsTr("Failed") }) : null
+                            }
+                            KButton {
+                                Accessible.id: objectName
+                                compact: true
+                                objectName: "panel.machines.testWake"
+                                text: qsTr("Check…")
+                                visible: root.power.canTest === true
+
+                                onClicked: testWake.ask(root.machine)
+                            }
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 22
+                        Layout.rightMargin: 22
+                        spacing: 8
+                        visible: root.allAgents.length > 0
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 4
+                                text: qsTr("Agents")
+                                color: KodosiTheme.inkFaint
+                                font.pixelSize: KodosiTheme.fontCaption
+                                font.weight: Font.Medium
+                            }
+                            BreathingDot {
+                                visible: root.launcher.checkingUpdates === true
+                                color: KodosiTheme.glowOrange
+                            }
+                            PlainLabel {
+                                visible: root.launcher.checkingUpdates === true
+                                text: qsTr("Checking…")
+                                color: KodosiTheme.inkMuted
+                                font.pixelSize: KodosiTheme.fontFootnote
+                                objectName: "machines.agents.checking"
+                            }
+                            KButton {
+                                Accessible.id: objectName
+                                objectName: "machines.agents.checkUpdates"
+                                compact: true
+                                variant: KButton.Ghost
+                                text: qsTr("Check for updates")
+                                visible: root.launcher.checkingUpdates !== true
+
+                                onClicked: root.launcher.checkUpdates(true)
+                            }
+                            KButton {
+                                Accessible.id: objectName
+                                objectName: "machines.agents.updateAll"
+                                compact: true
+                                variant: KButton.Primary
+                                text: qsTr("Update all")
+                                visible: root.updatableAgents.length > 1
+
+                                onClicked: root.launcher.updateAllAgents()
+                            }
+                        }
+                        ListGroup {
+                            Layout.fillWidth: true
+
+                            Repeater {
+                                model: root.allAgents
+
+                                delegate: ListRow {
+                                    id: agentRow
+
+                                    required property var modelData
+                                    readonly property string agentId: modelData.agent || ""
+                                    readonly property bool installed: modelData.installed === true
+                                    readonly property var updateInfo: (root.launcher.updates || ({}))[agentId] || ({})
+                                    readonly property var taskInfo: (root.launcher.tasks || ({}))[agentId] || ({})
+                                    readonly property bool running: taskInfo.status === "running"
+                                    readonly property bool hasUpdate: installed && updateInfo.updateAvailable === true && updateInfo.canUpdate === true
+                                    readonly property bool upToDate: installed && updateInfo.updateAvailable !== true && root.launcher.updatesChecked === true && !!(updateInfo.installedVersion || "") && !!(updateInfo.latestVersion || "")
+
+                                    objectName: "machines.agent." + agentId
+                                    title: Models.DesktopSettings.agentLabel(agentId)
+                                    titleColor: (installed || running) ? KodosiTheme.ink : KodosiTheme.inkMuted
+                                    monoSubtitle: installed && subtitle.length > 0
+                                    subtitle: {
+                                        const cur = updateInfo.installedVersion || "";
+                                        const lat = updateInfo.latestVersion || "";
+                                        if (running) {
+                                            if (taskInfo.kind === "update")
+                                                return (cur && lat && cur !== lat) ? (cur + " → " + lat) : cur;
+                                            return "";
+                                        }
+                                        if (installed) {
+                                            if (updateInfo.updateAvailable === true && cur && lat)
+                                                return cur + " → " + lat;
+                                            return cur;
+                                        }
+                                        return qsTr("Not installed");
+                                    }
+
+                                    leading: AgentMark {
+                                        program: agentRow.agentId
+                                        size: 28
+                                        asleep: !agentRow.installed && !agentRow.running
+                                        working: agentRow.running
+                                    }
+                                    BreathingDot {
+                                        visible: agentRow.running
+                                        color: KodosiTheme.glowOrange
+                                    }
+                                    PlainLabel {
+                                        visible: agentRow.running
+                                        text: agentRow.taskInfo.kind === "install" ? qsTr("Installing…") : qsTr("Updating…")
+                                        color: KodosiTheme.inkMuted
+                                        font.pixelSize: KodosiTheme.fontFootnote
+                                        objectName: "machines.agent." + agentRow.agentId + ".busy"
+                                    }
+                                    StatusSign {
+                                        visible: !agentRow.running && agentRow.upToDate
+                                        session: ({ sign: "done", asks: true, signLabel: qsTr("Up to date") })
+                                    }
+                                    KButton {
+                                        Accessible.id: objectName
+                                        objectName: "machines.agent." + agentRow.agentId + ".update"
+                                        compact: true
+                                        variant: KButton.Secondary
+                                        text: qsTr("Update")
+                                        visible: !agentRow.running && agentRow.installed && (agentRow.hasUpdate || (root.launcher.updatesChecked === true && !agentRow.upToDate && agentRow.updateInfo.canUpdate === true))
+
+                                        onClicked: root.launcher.updateAgent(agentRow.agentId)
+                                    }
+                                    KButton {
+                                        Accessible.id: objectName
+                                        objectName: "machines.agent." + agentRow.agentId + ".install"
+                                        compact: true
+                                        variant: KButton.Secondary
+                                        text: qsTr("Install")
+                                        visible: !agentRow.running && !agentRow.installed
+
+                                        onClicked: root.launcher.installAgent(agentRow.agentId)
+                                    }
+                                }
+                            }
+                        }
                         Repeater {
-                            model: root.agents
+                            model: root.failedTasks
 
-                            delegate: AgentMark {
-                                id: mark
+                            delegate: RowLayout {
+                                id: failedRow
 
                                 required property var modelData
+                                Layout.fillWidth: true
+                                spacing: 10
 
-                                program: modelData.agent
-                                size: 24
-                                Accessible.name: Models.DesktopSettings.agentLabel(modelData.agent)
+                                PlainLabel {
+                                    Layout.fillWidth: true
+                                    text: failedRow.modelData.message || ""
+                                    wrapMode: Text.WordWrap
+                                    padding: 10
+                                    leftPadding: 12
+                                    font.pixelSize: KodosiTheme.fontFootnote
+                                    background: Rectangle {
+                                        color: KodosiTheme.cautionSoft
+                                        radius: KodosiTheme.radiusMd
+                                    }
+                                }
+                                KButton {
+                                    Accessible.id: objectName
+                                    objectName: "machines.agent." + (failedRow.modelData.agent || "") + ".retry"
+                                    compact: true
+                                    variant: KButton.Secondary
+                                    text: qsTr("Try again")
 
-                                HoverHandler { id: pointer }
-                                ToolTip.text: Models.DesktopSettings.agentLabel(mark.modelData.agent)
-                                ToolTip.visible: pointer.hovered
-                                ToolTip.delay: Tip.delay
+                                    onClicked: {
+                                        if (failedRow.modelData.kind === "install")
+                                            root.launcher.installAgent(failedRow.modelData.agent);
+                                        else
+                                            root.launcher.updateAgent(failedRow.modelData.agent);
+                                    }
+                                }
                             }
                         }
                     }

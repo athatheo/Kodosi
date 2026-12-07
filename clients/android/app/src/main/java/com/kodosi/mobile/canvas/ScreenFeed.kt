@@ -26,14 +26,22 @@ import kotlinx.serialization.json.JsonPrimitive
 data class Placement(val sourceWidth: Float, val sourceHeight: Float, val look: FrameRegion) {
     fun fit(viewWidth: Float, viewHeight: Float): Float = minOf(viewWidth / look.width, viewHeight / look.height)
 
-    fun viewRect(region: FrameRegion, viewWidth: Float, viewHeight: Float): FrameRegion {
+    fun translation(viewWidth: Float, viewHeight: Float): Offset =
+        Offset((sourceWidth - look.width) / 2 - look.x, (sourceHeight - look.height) / 2 - look.y) *
+            fit(viewWidth, viewHeight)
+
+    fun viewPoint(point: Offset, viewWidth: Float, viewHeight: Float): Offset {
         val fit = fit(viewWidth, viewHeight)
-        return FrameRegion(
-            (viewWidth - look.width * fit) / 2 + (region.x - look.x) * fit,
-            (viewHeight - look.height * fit) / 2 + (region.y - look.y) * fit,
-            region.width * fit,
-            region.height * fit
+        return Offset(
+            (viewWidth - look.width * fit) / 2 + (point.x - look.x) * fit,
+            (viewHeight - look.height * fit) / 2 + (point.y - look.y) * fit
         )
+    }
+
+    fun viewRect(region: FrameRegion, viewWidth: Float, viewHeight: Float): FrameRegion {
+        val origin = viewPoint(Offset(region.x, region.y), viewWidth, viewHeight)
+        val fit = fit(viewWidth, viewHeight)
+        return FrameRegion(origin.x, origin.y, region.width * fit, region.height * fit)
     }
 
     fun sourcePoint(x: Float, y: Float, viewWidth: Float, viewHeight: Float, clamped: Boolean): Offset? {
@@ -47,6 +55,37 @@ data class Placement(val sourceWidth: Float, val sourceHeight: Float, val look: 
         }
         if (sourceX !in 0f..<sourceWidth || sourceY !in 0f..<sourceHeight) return null
         return Offset(sourceX, sourceY)
+    }
+}
+
+internal data class VideoZoom(val scale: Float = 1f, private val center: Offset = Offset.Zero) {
+    fun placement(width: Float, height: Float, viewWidth: Float, viewHeight: Float): Placement? {
+        if (width <= 0 || height <= 0 || viewWidth <= 0 || viewHeight <= 0) return null
+        if (scale == 1f) return Placement(width, height, FrameRegion(0f, 0f, width, height))
+        val fit = minOf(viewWidth / width, viewHeight / height) * scale
+        val w = minOf(viewWidth / fit, width)
+        val h = minOf(viewHeight / fit, height)
+        return Placement(
+            width,
+            height,
+            FrameRegion((center.x - w / 2).coerceIn(0f, width - w), (center.y - h / 2).coerceIn(0f, height - h), w, h)
+        )
+    }
+
+    fun moved(
+        before: Placement,
+        viewWidth: Float,
+        viewHeight: Float,
+        from: Offset,
+        to: Offset,
+        factor: Float,
+        maximum: Float
+    ): VideoZoom {
+        val next = (scale * factor).coerceIn(1f, maximum)
+        if (next == 1f) return VideoZoom()
+        val held = before.sourcePoint(from.x, from.y, viewWidth, viewHeight, clamped = true) ?: return this
+        val fit = minOf(viewWidth / before.sourceWidth, viewHeight / before.sourceHeight) * next
+        return VideoZoom(next, held - (to - Offset(viewWidth / 2, viewHeight / 2)) / fit)
     }
 }
 
@@ -92,15 +131,12 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     val control: StateFlow<Boolean>
         field = MutableStateFlow(true)
 
-    val zoom: StateFlow<Float>
-        field = MutableStateFlow(1f)
+    internal val zoom: StateFlow<VideoZoom>
+        field = MutableStateFlow(VideoZoom())
 
     val placing: StateFlow<Long>
         field = MutableStateFlow(0L)
     private val size = MutableStateFlow<Size?>(null)
-
-    @Volatile
-    private var center = Offset.Zero
 
     @Volatile
     private var view = Size(0f, 0f)
@@ -120,63 +156,26 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         if (!control.value) {
             return Placement(size.width, size.height, region.value ?: FrameRegion(0f, 0f, size.width, size.height))
         }
-        return own(size, viewWidth, viewHeight)
+        return zoom.value.placement(size.width, size.height, viewWidth, viewHeight)
     }
 
-    private fun own(size: Size, viewWidth: Float, viewHeight: Float): Placement? {
-        if (size.width <= 0 || size.height <= 0 || viewWidth <= 0 || viewHeight <= 0) return null
-        val zoom = zoom.value
-        if (zoom <= 1f) return Placement(size.width, size.height, FrameRegion(0f, 0f, size.width, size.height))
-        val fit = fit(size, viewWidth, viewHeight) * zoom
-        val width = minOf(viewWidth / fit, size.width)
-        val height = minOf(viewHeight / fit, size.height)
-        val center = center
-        val look = FrameRegion(
-            (center.x - width / 2).coerceIn(0f, size.width - width),
-            (center.y - height / 2).coerceIn(0f, size.height - height),
-            width,
-            height
-        )
-        return Placement(size.width, size.height, look)
-    }
-
-    fun zoom(factor: Float, x: Float, y: Float, viewWidth: Float, viewHeight: Float) {
-        val size = size.value ?: return
-        val held = placement(viewWidth, viewHeight)?.sourcePoint(x, y, viewWidth, viewHeight, clamped = true) ?: return
-        val most = maxOf(1f, CLOSEST / fit(size, viewWidth, viewHeight))
-        val next = (zoom.value * factor).coerceIn(1f, most)
+    internal fun move(from: Offset, to: Offset, factor: Float, viewWidth: Float, viewHeight: Float) {
+        val before = placement(viewWidth, viewHeight) ?: return
+        val most = maxOf(1f, CLOSEST / minOf(viewWidth / before.sourceWidth, viewHeight / before.sourceHeight))
+        val next = zoom.value.moved(before, viewWidth, viewHeight, from, to, factor, most)
         if (next == zoom.value) return
         zoom.value = next
-        val fit = fit(size, viewWidth, viewHeight) * next
-        center = Offset(held.x - (x - viewWidth / 2) / fit, held.y - (y - viewHeight / 2) / fit)
-        looked(viewWidth, viewHeight)
-    }
-
-    fun pan(dx: Float, dy: Float, viewWidth: Float, viewHeight: Float) {
-        val size = size.value ?: return
-        if (zoom.value <= 1f) return
-        val fit = fit(size, viewWidth, viewHeight) * zoom.value
-        center = Offset(center.x + dx / fit, center.y + dy / fit)
-        looked(viewWidth, viewHeight)
+        view = Size(viewWidth, viewHeight)
+        execute { sendLook() }
     }
 
     fun showWhole() {
-        if (zoom.value <= 1f) return
-        zoom.value = 1f
-        placing.value++
+        if (zoom.value.scale <= 1f) return
+        zoom.value = VideoZoom()
         execute { sendLook() }
     }
 
     fun show(source: Source) = execute { post(fields("type" to "show", "source" to source.json)) }
-
-    private fun looked(viewWidth: Float, viewHeight: Float) {
-        view = Size(viewWidth, viewHeight)
-        size.value?.let { own(it, viewWidth, viewHeight)?.look }?.let {
-            center = Offset(it.x + it.width / 2, it.y + it.height / 2)
-        }
-        placing.value++
-        execute { sendLook() }
-    }
 
     override fun opened() {
         sentLook = null
@@ -194,7 +193,10 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     private fun sendLook() {
         val source = source.value ?: return
         if (!watching) return
-        val look = if (zoom.value > 1f) size.value?.let { own(it, view.width, view.height)?.look } else null
+        val framing = zoom.value
+        val look = size.value?.takeIf { framing.scale > 1f }?.let {
+            framing.placement(it.width, it.height, view.width, view.height)?.look
+        }
         if (look == sentLook) return
         looking?.cancel()
         val wait = lookSent + LOOK_MS - System.currentTimeMillis()
@@ -226,7 +228,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         val height = message.decimal("height")?.toFloat() ?: 0f
         if (shown != source.value) {
             source.value = shown
-            zoom.value = 1f
+            zoom.value = VideoZoom()
             sentLook = null
         }
         val measured = Size(width, height)
@@ -305,9 +307,6 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
             shape.decimal("height")?.toFloat() ?: 0f
         )
     }
-
-    private fun fit(size: Size, viewWidth: Float, viewHeight: Float) =
-        minOf(viewWidth / size.width, viewHeight / size.height)
 
     private val Source.json: JsonObject get() = fields("kind" to kind, "id" to id)
 

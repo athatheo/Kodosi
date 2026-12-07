@@ -79,9 +79,13 @@ struct RootView: View {
             )
         }
         .onChange(of: model.lock.locked) { _, locked in
+            model.resolveShares()
             if !locked {
                 model.projects.markShownRead()
             }
+        }
+        .onChange(of: model.lock.enabled) { _, _ in
+            model.syncShareTargets()
         }
     }
 

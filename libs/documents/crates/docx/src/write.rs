@@ -4,7 +4,7 @@ use std::{
 };
 
 use document::{Assets, Hash, Unwritable, hash_from_hex, hex};
-use package::{Package, Parts, RELATIONSHIPS, Relation, escape, rewrite};
+use package::{Package, Parts, RELATIONSHIPS, Relation, escape, namespaces_of, rewrite};
 use roxmltree::Node as Xml;
 use serde_json::Value;
 use text::{Mark, Node};
@@ -265,16 +265,6 @@ pub(crate) fn write(model: &Model, file: &[u8], assets: &Assets) -> Result<Vec<u
     let mut parts = Parts::from([(MAIN_PART.to_owned(), Some(new_xml.into_bytes()))]);
     out.finish_parts(&mut package, &mut parts).map_err(failed)?;
     rewrite(file, &parts).map_err(failed)
-}
-
-fn namespaces_of(root: Xml<'_, '_>) -> String {
-    let mut text = String::new();
-    for namespace in root.namespaces() {
-        if let Some(name) = namespace.name() {
-            let _ = write!(text, r#" xmlns:{name}="{}""#, escape(namespace.uri()));
-        }
-    }
-    text
 }
 
 fn text_attr<'n>(node: &'n Node, name: &str) -> Option<&'n str> {

@@ -9,7 +9,7 @@ import Kodosi.Models 1.0 as Models
 Item {
     id: root
 
-    readonly property bool typed: Models.Dosi.draft.trim().length > 0
+    readonly property bool typed: Models.Dosi.draft.trim().length > 0 || Models.Dosi.attachmentNames.length > 0
     readonly property bool stops: Models.Dosi.busy && !typed
     readonly property bool focused: field.activeFocus
     readonly property var queued: Models.Dosi.details.queued || []
@@ -54,6 +54,16 @@ Item {
     implicitHeight: column.implicitHeight + 16
     objectName: "dosi.composer"
     onFocusedChanged: Models.DesktopState.dosiComposing = focused
+    DropArea {
+        anchors.fill: parent
+        keys: ["text/uri-list"]
+        onDropped: drop => {
+            if (drop.hasUrls && !Models.Dosi.sendingFiles) {
+                Models.Dosi.addFiles(drop.urls);
+                drop.accept(Qt.CopyAction);
+            }
+        }
+    }
 
     Connections {
         function onDraftChanged() {
@@ -115,7 +125,7 @@ Item {
                     anchors.right: remove.left
                     anchors.rightMargin: 2
                     anchors.verticalCenter: parent.verticalCenter
-                    text: waiting.modelData.text || ""
+                    text: [waiting.modelData.text || ""].concat((waiting.modelData.attachments || []).map(file => file.name)).filter(word => word.length > 0).join(" · ")
                     color: KodosiTheme.inkMuted
                     font.pixelSize: KodosiTheme.fontFootnote
                     elide: Text.ElideRight
@@ -131,6 +141,30 @@ Item {
                     Accessible.id: objectName
                     Accessible.name: qsTr("Do not send")
                     onClicked: Models.Dosi.unqueue(waiting.modelData.id)
+                }
+            }
+        }
+        Flow {
+            visible: Models.Dosi.attachmentNames.length > 0
+            width: parent.width
+            spacing: 4
+            Repeater {
+                model: Models.Dosi.attachmentNames
+                Row {
+                    id: draftFile
+                    required property int index
+                    required property string modelData
+                    ChatFiles {
+                        files: [draftFile.modelData]
+                        widest: Math.max(50, column.width - 26)
+                    }
+                    KIconButton {
+                        glyph: "close"
+                        size: 22
+                        enabled: !Models.Dosi.sendingFiles
+                        Accessible.name: qsTranslate("ChatDock", "Remove")
+                        onClicked: Models.Dosi.removeFile(draftFile.index)
+                    }
                 }
             }
         }
@@ -236,6 +270,10 @@ Item {
                         Accessible.name: qsTr("Ask Dosi")
                         Component.onCompleted: text = Models.Dosi.draft
                         onTextChanged: Models.Dosi.draft = text
+                        Keys.onPressed: event => {
+                            if (event.matches(StandardKey.Paste))
+                                event.accepted = Models.Dosi.pasteFiles()
+                        }
                         Keys.onReturnPressed: event => {
                             if (event.modifiers & (Qt.ShiftModifier | Qt.AltModifier)) {
                                 event.accepted = false
@@ -263,6 +301,16 @@ Item {
                         }
                     }
                 }
+                KIconButton {
+                    Layout.alignment: Qt.AlignBottom
+                    glyph: "add"
+                    size: 30
+                    objectName: "dosi.attach"
+                    Accessible.id: objectName
+                    Accessible.name: qsTr("Attach files")
+                    enabled: !Models.Dosi.sendingFiles && Models.Dosi.state !== "off" && Models.Dosi.state !== "unavailable"
+                    onClicked: Models.DesktopFiles.requestDosiFiles()
+                }
                 Item {
                     Layout.alignment: Qt.AlignBottom
                     implicitWidth: 30
@@ -282,7 +330,8 @@ Item {
                     SendKey {
                         anchors.fill: parent
                         visible: !root.stops
-                        ready: root.typed
+                        ready: root.typed && !Models.Dosi.sendingFiles
+                        busy: Models.Dosi.sendingFiles
                         objectName: "dosi.send"
                         Accessible.id: objectName
                         onClicked: Models.Dosi.send()

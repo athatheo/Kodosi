@@ -248,9 +248,11 @@ impl Runtime {
                         .join(" ");
                     let context = self.talk_context(heard.as_ref(), continues, &told);
                     let mut out = Output::default();
-                    let sent = self.dosi.send(&text, context, computer, true, &mut out);
+                    let sent = self
+                        .dosi
+                        .send(&text, Vec::new(), context, computer, true, &mut out);
                     let turn = out.items.iter().rev().find_map(|item| {
-                        matches!(&item.body, DosiBody::Person { text: said } if said == text.trim())
+                        matches!(&item.body, DosiBody::Person { text: said, .. } if said == text.trim())
                             .then(|| item.turn.clone())
                     });
                     self.dosi_output(out);

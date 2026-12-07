@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,10 +42,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -63,6 +62,7 @@ import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.canvas.CanvasNotice
 import com.kodosi.mobile.chat.CanvasResult
+import com.kodosi.mobile.chat.ChatFile
 import com.kodosi.mobile.chat.ChatFind
 import com.kodosi.mobile.chat.ChatFindHit
 import com.kodosi.mobile.chat.ChatMentionMatch
@@ -71,6 +71,7 @@ import com.kodosi.mobile.chat.ChatPeerList
 import com.kodosi.mobile.chat.ChatProse
 import com.kodosi.mobile.chat.ChatWords
 import com.kodosi.mobile.chat.DraftActions
+import com.kodosi.mobile.chat.FileTiles
 import com.kodosi.mobile.chat.LocalDraftActions
 import com.kodosi.mobile.chat.MessageActions
 import com.kodosi.mobile.chat.MessageKeys
@@ -79,9 +80,11 @@ import com.kodosi.mobile.chat.Reasoning
 import com.kodosi.mobile.chat.TalkNote
 import com.kodosi.mobile.chat.TalkNoteLine
 import com.kodosi.mobile.chat.matchMark
+import com.kodosi.mobile.chat.rememberDockAttachments
 import com.kodosi.mobile.chat.rememberTalkStart
 import com.kodosi.mobile.runtime.flag
 import com.kodosi.mobile.runtime.number
+import com.kodosi.mobile.runtime.objects
 import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.strings
 import com.kodosi.mobile.sessions.RuntimeSession
@@ -116,7 +119,6 @@ import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.rememberEndFollowing
 import com.kodosi.mobile.ui.rememberRuntimePermission
 import com.kodosi.mobile.ui.snappy
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
@@ -135,22 +137,20 @@ fun DosiScreen(
     val news by model.canvas.news.collectAsStateWithLifecycle()
     var choosing by remember { mutableStateOf(false) }
     var renewing by remember { mutableStateOf(false) }
-    val draft = rememberTextFieldState(model.dosi.draft)
-    LaunchedEffect(draft) { snapshotFlow { draft.text.toString() }.collect { model.dosi.draft = it } }
+    val draft = model.dosi.draft
+    val attachments = rememberDockAttachments(draft.attachments, draft.scope)
     val composer = remember { FocusRequester() }
     val typing = remember { MutableInteractionSource() }
     val composing by typing.collectIsFocusedAsState()
     LaunchedEffect(state.asked) {
         val asked = state.asked ?: return@LaunchedEffect
-        draft.edit {
+        draft.words.edit {
             if (length > 0) append("\n")
             append(asked)
         }
         model.dosi.asked()
         composer.requestFocus()
     }
-    var sending by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val scroll = rememberLazyListState()
     var visible by remember { mutableStateOf(false) }
@@ -247,14 +247,14 @@ fun DosiScreen(
         }
     }
     val drafts = remember(draft) {
-        DraftActions(draft) { words ->
-            draft.edit {
+        DraftActions(draft.words) { words ->
+            draft.words.edit {
                 append(words)
                 selection = androidx.compose.ui.text.TextRange(length)
             }
             composer.requestFocus()
         }
-    }.takeIf { !talking && !sending && computer != null && state.connected }
+    }.takeIf { !talking && !draft.sending && computer != null && state.connected }
     fun openConfirmed(item: DosiItem, displayed: DosiCanvasTarget?) {
         val latest = model.dosi.state.value
         val receipt = latest.items.singleOrNull { it.id == item.id } ?: return
@@ -468,7 +468,7 @@ fun DosiScreen(
                 }
                 items(queued, key = { it.string("id").orEmpty() }) { waiting ->
                     Row(Modifier.animateItem(fade(), snappy(), fade())) {
-                        Text(waiting.string("text").orEmpty(), modifier = Modifier.weight(1f))
+                        DosiMessage(waiting, KodosiTheme.colors.ground, Modifier.weight(1f))
                         KodosiTextButton(onClick = {
                             waiting.string("id")?.let(model.dosi::takeBack)
                         }) { Text(stringResource(R.string.take_back)) }
@@ -478,16 +478,12 @@ fun DosiScreen(
             LatestKey(following, scroll, end, Modifier.align(Alignment.BottomCenter))
         }
         computer?.let { chosen ->
+            val reachable = account.online && chosen.device in account.onlineHosts &&
+                (attachments.attached.isEmpty() || shown?.isConnected == true)
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                 KodosiTextButton(onClick = { choosing = true }) {
                     Text(
-                        chosen.name +
-                            if (account.onlineHosts.contains(chosen.device)) {
-                                ""
-                            } else {
-                                " · " +
-                                    stringResource(R.string.not_connected)
-                            }
+                        if (reachable) chosen.name else "${chosen.name} · ${stringResource(R.string.not_connected)}"
                     )
                 }
                 KodosiMenu(choosing, onDismissRequest = { choosing = false }) {
@@ -500,7 +496,7 @@ fun DosiScreen(
                 }
             }
         }
-        Unfolding(failure) { ErrorNote(it, Modifier.padding(horizontal = 12.dp)) }
+        Unfolding(attachments.refusal ?: draft.failure) { ErrorNote(it, Modifier.padding(horizontal = 12.dp)) }
         TalkNoteLine(talk.note, startTalk) { talk.note = null }
         val showNotificationNote = talking &&
             (!notificationPermission.granted || !notificationsEnabled) &&
@@ -536,10 +532,10 @@ fun DosiScreen(
                 )
             }
         }
-        if (composing && !talking && !finding && !sending && computer != null && state.connected &&
+        if (composing && !talking && !finding && !draft.sending && computer != null && state.connected &&
             state.questions.isEmpty()
         ) {
-            DosiMentions(model, draft)
+            DosiMentions(model, draft.words)
         }
         AnimatedContent(
             talking,
@@ -552,29 +548,20 @@ fun DosiScreen(
                 DosiTalkBar(talk.shown.takeIf { talk.phase == DosiTalk.Phase.ON }, talk.level, talk::end)
             } else {
                 MessageComposer(
-                    draft,
-                    sending,
-                    enabled = computer != null && state.connected,
+                    draft.words,
+                    draft.sending,
                     focusRequester = composer,
                     interaction = typing,
                     send = {
-                        val chosen = computer ?: return@MessageComposer
-                        val sent = draft.text.toString()
-                        sending = true
-                        failure = null
-                        scope.launch {
-                            try {
-                                model.dosi.send(sent, chosen)
-                                if (draft.text.toString() == sent) draft.clearText()
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (error: Exception) {
-                                failure = error.localizedMessage
-                            } finally {
-                                sending = false
-                            }
+                        if (!model.lock.locked.value && model.dosi.draft === draft) {
+                            model.dosi.submit(model.account.state.value)
                         }
                     },
+                    attachments = attachments.composer(
+                        enabled = !draft.sending,
+                        sendable = attachments.attached.isNotEmpty(),
+                        ready = attachments.preparing == 0 && model.dosi.canSubmit(account)
+                    ),
                     talk = {
                         focus.clearFocus()
                         keyboard?.hide()
@@ -633,6 +620,15 @@ private fun LinksOf(computer: String?, content: @Composable () -> Unit) {
 }
 
 @Composable
+private fun DosiMessage(body: JsonObject, fill: Color, modifier: Modifier) {
+    val files = remember(body) { body.objects("attachments").mapNotNull { it.string("name")?.let(::ChatFile) } }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (files.isNotEmpty()) FileTiles(files, fill)
+        body.string("text")?.takeIf { it.isNotEmpty() }?.let { PersonWords(it, emptyList(), fill) }
+    }
+}
+
+@Composable
 private fun DosiItemView(
     model: AppModel,
     item: DosiItem,
@@ -649,9 +645,8 @@ private fun DosiItemView(
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 val shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 14.dp, bottomEnd = 4.dp)
                 MessageActions(body.string("text").orEmpty(), hold) {
-                    PersonWords(
-                        body.string("text").orEmpty(),
-                        emptyList(),
+                    DosiMessage(
+                        body,
                         colors.accentSoft,
                         Modifier.background(colors.accentSoft, shape).paperEdge(colors, shape)
                             .padding(horizontal = 12.dp, vertical = 8.dp)

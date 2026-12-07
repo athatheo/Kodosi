@@ -22,70 +22,6 @@
         <translation>Προεπιλογή</translation>
     </message>
     <message>
-        <source>Asking %1 for its models</source>
-        <translation>Λήψη μοντέλων από %1</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1: δεν υπάρχουν μοντέλα</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>Απεριόριστα</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Αυτόματα</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>Ερώτηση</translation>
-    </message>
-    <message>
-        <source>Never asks, and runs every command as you.</source>
-        <translation>Δεν ρωτά ποτέ και εκτελεί κάθε εντολή με τα δικαιώματά σας.</translation>
-    </message>
-    <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>Ρωτά πριν αλλάξει αρχεία ή εκτελέσει εντολές.</translation>
-    </message>
-    <message>
-        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
-        <translation>Προχωρά όταν είναι ασφαλές, αλλιώς σας ρωτά. Καταναλώνει επιπλέον tokens.</translation>
-    </message>
-    <message>
-        <source>Works on its own and asks before anything it cannot undo.</source>
-        <translation>Δουλεύει μόνος του και ρωτά πριν από οτιδήποτε δεν αναιρείται.</translation>
-    </message>
-    <message>
-        <source>Goes ahead on its own, except what you blocked.</source>
-        <translation>Προχωρά μόνος του, εκτός από όσα έχετε μπλοκάρει.</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>Λιτή</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>Αναλυτική</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>Κανονική</translation>
-    </message>
-    <message>
-        <source>Shows less of its work.</source>
-        <translation>Δείχνει λιγότερα από τη δουλειά του.</translation>
-    </message>
-    <message>
-        <source>Shows every step in full.</source>
-        <translation>Δείχνει αναλυτικά κάθε βήμα.</translation>
-    </message>
-    <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>Χρησιμοποιεί τη ρύθμιση του ίδιου του agent.</translation>
-    </message>
-    <message>
         <source>New sessions start with these. What you choose in the launcher changes them too.</source>
         <translation>Οι νέες συνεδρίες ξεκινούν με αυτές τις επιλογές. Ό,τι επιλέγετε στον launcher τις αλλάζει επίσης.</translation>
     </message>
@@ -159,18 +95,6 @@
     <message>
         <source>Another subscription with its own sign-in</source>
         <translation>Άλλη συνδρομή με δική της σύνδεση</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>Προεπιλογή</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its models</source>
-        <translation>Λήψη μοντέλων από %1</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1: δεν υπάρχουν μοντέλα</translation>
     </message>
     <message>
         <source>Choose a folder…</source>
@@ -289,30 +213,6 @@
         <translation>%1: ζητά σύνδεση την πρώτη φορά.</translation>
     </message>
     <message>
-        <source>Ask</source>
-        <translation>Ερώτηση</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>Απεριόριστα</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Αυτόματα</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>Λιτή</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>Κανονική</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>Αναλυτική</translation>
-    </message>
-    <message>
         <source>Opens in</source>
         <translation>Ανοίγει σε</translation>
     </message>
@@ -333,12 +233,47 @@
         <translation>Περισσότερα</translation>
     </message>
     <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>Ρωτά πριν αλλάξει αρχεία ή εκτελέσει εντολές.</translation>
+        <source>Fast mode</source>
+        <translation>Γρήγορη λειτουργία</translation>
+    </message>
+    <message>
+        <source>Answers faster and costs more.</source>
+        <translation>Απαντά πιο γρήγορα και κοστίζει περισσότερο.</translation>
+    </message>
+</context>
+<context>
+    <name>AgentOptions</name>
+    <message>
+        <source>Default</source>
+        <translation>Προεπιλογή</translation>
+    </message>
+    <message>
+        <source>Asking %1 for its models</source>
+        <translation>Λήψη μοντέλων από %1</translation>
+    </message>
+    <message>
+        <source>%1 lists no models</source>
+        <translation>%1: δεν υπάρχουν μοντέλα</translation>
+    </message>
+    <message>
+        <source>Unrestricted</source>
+        <translation>Απεριόριστα</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Αυτόματα</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>Ερώτηση</translation>
     </message>
     <message>
         <source>Never asks, and runs every command as you.</source>
         <translation>Δεν ρωτά ποτέ και εκτελεί κάθε εντολή με τα δικαιώματά σας.</translation>
+    </message>
+    <message>
+        <source>Asks before it changes files or runs commands.</source>
+        <translation>Ρωτά πριν αλλάξει αρχεία ή εκτελέσει εντολές.</translation>
     </message>
     <message>
         <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
@@ -353,24 +288,28 @@
         <translation>Προχωρά μόνος του, εκτός από όσα έχετε μπλοκάρει.</translation>
     </message>
     <message>
-        <source>Shows less of its work.</source>
-        <translation>Δείχνει λιγότερα από τη δουλειά του.</translation>
+        <source>Quiet</source>
+        <translation>Λιτή</translation>
     </message>
     <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>Χρησιμοποιεί τη ρύθμιση του ίδιου του agent.</translation>
+        <source>Detailed</source>
+        <translation>Αναλυτική</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Κανονική</translation>
+    </message>
+    <message>
+        <source>Shows less of its work.</source>
+        <translation>Δείχνει λιγότερα από τη δουλειά του.</translation>
     </message>
     <message>
         <source>Shows every step in full.</source>
         <translation>Δείχνει αναλυτικά κάθε βήμα.</translation>
     </message>
     <message>
-        <source>Fast mode</source>
-        <translation>Γρήγορη λειτουργία</translation>
-    </message>
-    <message>
-        <source>Answers faster and costs more.</source>
-        <translation>Απαντά πιο γρήγορα και κοστίζει περισσότερο.</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>Χρησιμοποιεί τη ρύθμιση του ίδιου του agent.</translation>
     </message>
 </context>
 <context>
@@ -1869,6 +1808,10 @@
 <context>
     <name>DosiComposer</name>
     <message>
+        <source>Attach files</source>
+        <translation>Επισύναψη αρχείων</translation>
+    </message>
+    <message>
         <source>Do not send</source>
         <translation>Να μην σταλεί</translation>
     </message>
@@ -1939,8 +1882,8 @@
 <context>
     <name>DosiSettings</name>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>Ο agent σας για τους agents σας</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Ο προσωπικός σου βοηθός στο Kodosi</translation>
     </message>
     <message>
         <source>Use Dosi</source>
@@ -1987,8 +1930,8 @@
         <translation>Αντιγραφή</translation>
     </message>
     <message>
-        <source>Dosi reads these at the start of each conversation, on all your computers.</source>
-        <translation>Το Dosi τις διαβάζει στην αρχή κάθε συζήτησης, σε όλους τους υπολογιστές σας.</translation>
+        <source>Saved in SOUL.md and synced across your computers.</source>
+        <translation>Αποθηκεύεται στο SOUL.md και συγχρονίζεται σε όλους τους υπολογιστές σου.</translation>
     </message>
     <message>
         <source>Instructions</source>
@@ -2017,6 +1960,22 @@
     <message>
         <source>Edit</source>
         <translation>Επεξεργασία</translation>
+    </message>
+    <message>
+        <source>Saved in USER.md and synced across your computers.</source>
+        <translation>Αποθηκεύεται στο USER.md και συγχρονίζεται σε όλους τους υπολογιστές σου.</translation>
+    </message>
+    <message>
+        <source>About you</source>
+        <translation>Σχετικά με εσένα</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>Κενό</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Εκκαθάριση</translation>
     </message>
     <message>
         <source>Dosi reads these lines in every conversation, on all your computers.</source>
@@ -2153,8 +2112,8 @@
         <translation>Άνοιγμα Ρυθμίσεων</translation>
     </message>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>Ο agent σας για τους agents σας</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Ο προσωπικός σου βοηθός στο Kodosi</translation>
     </message>
     <message>
         <source>What needs me?</source>
@@ -3015,6 +2974,10 @@
         <source>You can change it later in Settings.</source>
         <translation>Μπορείτε να το αλλάξετε αργότερα στις Ρυθμίσεις.</translation>
     </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>Η εργασία του Dosi σε αυτόν τον υπολογιστή σταματά.</translation>
+    </message>
 </context>
 <context>
     <name>KeyboardSettings</name>
@@ -3189,6 +3152,42 @@
     <message>
         <source>Failed</source>
         <translation>Απέτυχε</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>Έλεγχος για ενημερώσεις</translation>
+    </message>
+    <message>
+        <source>Update all</source>
+        <translation>Ενημέρωση όλων</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Ενημέρωση</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Εγκατάσταση</translation>
+    </message>
+    <message>
+        <source>Not installed</source>
+        <translation>Δεν έχει εγκατασταθεί</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>Γίνεται εγκατάσταση…</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>Γίνεται ενημέρωση…</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>Ενημερωμένο</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Δοκιμάστε ξανά</translation>
     </message>
 </context>
 <context>
@@ -4049,6 +4048,10 @@
             <numerusform>%n πρόγραμμα που εκτελείται σταματά.</numerusform>
             <numerusform>%n προγράμματα που εκτελούνται σταματούν.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>Η εργασία του Dosi σε αυτόν τον υπολογιστή σταματά.</translation>
     </message>
 </context>
 <context>
@@ -5422,6 +5425,10 @@
     <message>
         <source>Kodosi could not ask for a new account.</source>
         <translation>Το Kodosi δεν μπόρεσε να ζητήσει νέο λογαριασμό.</translation>
+    </message>
+    <message>
+        <source>Kodosi could not reach this computer.</source>
+        <translation>Το Kodosi δεν μπόρεσε να επικοινωνήσει με αυτόν τον υπολογιστή.</translation>
     </message>
 </context>
 <context>

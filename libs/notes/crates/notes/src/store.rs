@@ -9,6 +9,13 @@ use serde::{Deserialize, Serialize};
 use crate::book::Unit;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Receipt {
+    pub(crate) leaf: String,
+    pub(crate) view: String,
+    pub(crate) seq: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Replica {
     pub(crate) version: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17,6 +24,8 @@ pub(crate) struct Replica {
     pub(crate) dirty: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) unanswered: Vec<Unit>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) receipts: Vec<Receipt>,
 }
 
 impl Replica {
@@ -27,7 +36,17 @@ impl Replica {
             local,
             dirty: false,
             unanswered: Vec::new(),
+            receipts: Vec::new(),
         }
+    }
+
+    pub(crate) fn record(&mut self, receipt: Receipt) {
+        self.receipts
+            .retain(|r| r.leaf != receipt.leaf || r.view != receipt.view);
+        if self.receipts.len() >= 64 {
+            self.receipts.remove(0);
+        }
+        self.receipts.push(receipt);
     }
 }
 

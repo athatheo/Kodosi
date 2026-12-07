@@ -28,6 +28,11 @@ class AgentLauncherModel final : public QObject {
     Q_PROPERTY(QVariantMap places READ places NOTIFY foldersChanged FINAL)
     Q_PROPERTY(QVariantMap listing READ listing NOTIFY foldersChanged FINAL)
     Q_PROPERTY(QString folderError READ folderError NOTIFY foldersChanged FINAL)
+    Q_PROPERTY(QVariantMap updates READ updates NOTIFY updatesChanged FINAL)
+    Q_PROPERTY(bool updatesChecked READ updatesChecked NOTIFY updatesChanged FINAL)
+    Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY updatesChanged FINAL)
+    Q_PROPERTY(QVariantMap tasks READ tasks NOTIFY tasksChanged FINAL)
+    Q_PROPERTY(QVariantList updatableAgents READ updatableAgents NOTIFY updatesChanged FINAL)
 
 public:
     explicit AgentLauncherModel(CommandDispatcher& commands, QObject* parent = nullptr, QString computer = {});
@@ -49,10 +54,20 @@ public:
     QVariantMap places() const { return m_places; }
     QVariantMap listing() const { return m_listing; }
     QString folderError() const { return m_folderError; }
+    QVariantMap updates() const { return m_updates; }
+    bool updatesChecked() const { return m_updatesChecked; }
+    bool checkingUpdates() const;
+    QVariantMap tasks() const { return m_tasks; }
+    QVariantList updatableAgents() const;
 
     Q_INVOKABLE void refresh(bool force = false);
     Q_INVOKABLE void loadModels(const QString& agent, bool ask = false);
     Q_INVOKABLE void refreshUsage();
+    Q_INVOKABLE void checkUpdates(bool force = false);
+    Q_INVOKABLE void installAgent(const QString& agent);
+    Q_INVOKABLE void updateAgent(const QString& agent);
+    Q_INVOKABLE void updateAllAgents();
+    Q_INVOKABLE void watchTasks(bool active);
     Q_INVOKABLE QString accountTitle(const QString& name, const QString& program) const;
     Q_INVOKABLE [[nodiscard]] static QVariantList efforts(const QVariantMap& offer, const QString& modelId);
     Q_INVOKABLE QVariant headline(const QVariantMap& usage, const QString& model) const;
@@ -72,6 +87,7 @@ public:
     void apply(const QJsonObject& event);
     void abandonPending(const QString& message);
     void reset();
+    void resumeWatching();
 
 signals:
     void agentsChanged();
@@ -82,10 +98,12 @@ signals:
     void foldersChanged();
     void usageChanged();
     void loadingUsageChanged();
+    void updatesChanged();
+    void tasksChanged();
     void accountAdded(QString agent, QString name);
 
 private:
-    enum class Request { Agents, Models, Account, Choose, Folders, Usage };
+    enum class Request { Agents, Models, Account, Choose, Folders, Usage, Updates, InstallAgent, UpdateAgent, Tasks };
     enum class ModelIntent { Passive, Explicit, AskAfterReply };
     struct Pending {
         Request request;
@@ -107,6 +125,15 @@ private:
     QString m_accountError;
     QVariantMap m_usage;
     bool m_usageRead = false;
+    QVariantMap m_updates;
+    bool m_updatesChecked = false;
+    bool m_checksUpdatesAgain = false;
+    bool m_checksUpdatesForce = false;
+    QVariantMap m_serverTasks;
+    QVariantMap m_localTaskErrors;
+    QVariantMap m_tasks;
+    qint64 m_tasksRevision = -1;
+    bool m_watchingTasks = false;
     QVariantMap m_places;
     QVariantMap m_listing;
     QString m_folderError;
@@ -119,5 +146,9 @@ private:
     QString send(Request request, const QString& agent, QJsonObject values, bool browse = false);
     void change(const QJsonObject& change);
     void adopt(const QJsonObject& choice, int asOf);
+    bool adoptTasks(const QJsonObject& result);
+    void rebuildTasks();
+    void pollTasks(bool initial);
+    void scheduleTaskPoll();
 };
 }

@@ -32,6 +32,7 @@ let package = Package(
                 .product(name: "KodosiKit", package: "apple"),
                 .product(name: "KodosiBridge", package: "apple"),
                 .product(name: "KodosiDesign", package: "apple"),
+                .product(name: "KodosiLinks", package: "apple"),
                 .product(name: "KodosiTerminal", package: "apple"),
                 .product(name: "KodosiTerminalSessions", package: "apple"),
             ],

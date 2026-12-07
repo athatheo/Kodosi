@@ -1973,6 +1973,7 @@ impl LocalActor {
                 to,
                 following,
                 reply,
+                ..
             } => self.host_file(authorization, file, to, following, reply),
         }
         None
@@ -2022,6 +2023,9 @@ impl LocalActor {
             }
             (HostFile::Known { .. }, FileUse::Canvas | FileUse::Page) => {
                 drop(reply.send(Ok(serde_json::json!({"missing": true}))));
+            }
+            (_, FileUse::Dosi) => {
+                drop(reply.send(Err(crate::text::Text::plain("Not a Dosi session."))));
             }
         }
     }

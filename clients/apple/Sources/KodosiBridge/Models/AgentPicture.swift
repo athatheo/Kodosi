@@ -29,25 +29,20 @@ public enum AgentPicture {
     }
 
     @concurrent
-    public static func write(_ pictures: [Data]) async throws -> [URL] {
+    public static func withFiles(_ pictures: [Data], _ send: @Sendable ([URL]) async throws -> Void) async throws {
         var files: [URL] = []
-        do {
-            for picture in pictures {
-                let file = FileManager.default.temporaryDirectory.appending(path: "kodosi-picture-\(UUID().uuidString)")
-                try picture.write(to: file, options: [.atomic, .completeFileProtection])
-                files.append(file)
+        defer {
+            for file in files {
+                try? FileManager.default.removeItem(at: file)
             }
-            return files
-        } catch {
-            remove(files)
-            throw error
         }
-    }
-
-    public static func remove(_ files: [URL]) {
-        for file in files {
-            try? FileManager.default.removeItem(at: file)
+        for picture in pictures {
+            try Task.checkCancellation()
+            let file = FileManager.default.temporaryDirectory.appending(path: "kodosi-picture-\(UUID().uuidString)")
+            files.append(file)
+            try picture.write(to: file, options: [.atomic, .completeFileProtection])
         }
+        try await send(files)
     }
 
     private static func encoded(_ source: CGImageSource, side: Int, alpha: Bool) -> Data? {

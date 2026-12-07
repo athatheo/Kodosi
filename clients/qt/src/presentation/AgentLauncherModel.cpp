@@ -10,6 +10,8 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QPointer>
+#include <QTimer>
 #include <QUuid>
 
 namespace kodosi {
@@ -107,6 +109,8 @@ AgentLauncherModel::AgentLauncherModel(CommandDispatcher& commands, QObject* par
              &AgentLauncherModel::choiceChanged })
         connect(this, signal, this, &AgentLauncherModel::plansChanged);
     connect(this, &AgentLauncherModel::agentsChanged, this, &AgentLauncherModel::usageChanged);
+    connect(this, &AgentLauncherModel::agentsChanged, this, &AgentLauncherModel::updatesChanged);
+    connect(this, &AgentLauncherModel::tasksChanged, this, &AgentLauncherModel::updatesChanged);
 }
 
 AgentLauncherModel* AgentLauncherModel::of(const QString& computer)
@@ -406,6 +410,176 @@ bool AgentLauncherModel::loadingUsage() const
     return !m_usageRead && std::ranges::any_of(m_pending, [](const Pending& pending) { return pending.request == Request::Usage; });
 }
 
+bool AgentLauncherModel::checkingUpdates() const
+{
+    return std::ranges::any_of(m_pending, [](const Pending& pending) { return pending.request == Request::Updates; });
+}
+
+QVariantList AgentLauncherModel::updatableAgents() const
+{
+    QVariantList result;
+    for (const auto& value : m_agents) {
+        const auto info = value.toMap();
+        if (!info.value(QStringLiteral("installed")).toBool())
+            continue;
+        const auto agent = info.value(QStringLiteral("agent")).toString();
+        const auto task = m_tasks.value(agent).toMap();
+        if (task.value(QStringLiteral("status")).toString() == QStringLiteral("running"))
+            continue;
+        const auto update = m_updates.value(agent).toMap();
+        if (update.value(QStringLiteral("updateAvailable")).toBool() && update.value(QStringLiteral("canUpdate")).toBool())
+            result.append(info);
+    }
+    return result;
+}
+
+void AgentLauncherModel::checkUpdates(bool force)
+{
+    if (checkingUpdates()) {
+        m_checksUpdatesAgain = true;
+        m_checksUpdatesForce = m_checksUpdatesForce || force;
+        return;
+    }
+    if (!send(Request::Updates, {}, { { QStringLiteral("type"), QStringLiteral("provider.agentUpdates") }, { QStringLiteral("force"), force } },
+            force)
+             .isEmpty())
+        emit updatesChanged();
+}
+
+void AgentLauncherModel::installAgent(const QString& agent)
+{
+    if (agent.isEmpty())
+        return;
+    m_localTaskErrors.remove(agent);
+    rebuildTasks();
+    if (send(Request::InstallAgent, agent,
+            { { QStringLiteral("type"), QStringLiteral("provider.installAgent") }, { QStringLiteral("agent"), agent } })
+            .isEmpty()) {
+        m_localTaskErrors.insert(agent,
+            QVariantMap { { QStringLiteral("agent"), agent }, { QStringLiteral("kind"), QStringLiteral("install") },
+                { QStringLiteral("status"), QStringLiteral("failed") },
+                { QStringLiteral("message"), tr("Kodosi could not reach this computer.") } });
+        rebuildTasks();
+    }
+}
+
+void AgentLauncherModel::updateAgent(const QString& agent)
+{
+    if (agent.isEmpty())
+        return;
+    m_localTaskErrors.remove(agent);
+    rebuildTasks();
+    if (send(Request::UpdateAgent, agent,
+            { { QStringLiteral("type"), QStringLiteral("provider.updateAgent") }, { QStringLiteral("agent"), agent } })
+            .isEmpty()) {
+        m_localTaskErrors.insert(agent,
+            QVariantMap { { QStringLiteral("agent"), agent }, { QStringLiteral("kind"), QStringLiteral("update") },
+                { QStringLiteral("status"), QStringLiteral("failed") },
+                { QStringLiteral("message"), tr("Kodosi could not reach this computer.") } });
+        rebuildTasks();
+    }
+}
+
+void AgentLauncherModel::updateAllAgents()
+{
+    for (const auto& entry : updatableAgents())
+        updateAgent(entry.toMap().value(QStringLiteral("agent")).toString());
+}
+
+void AgentLauncherModel::watchTasks(bool active)
+{
+    if (m_watchingTasks == active)
+        return;
+    m_watchingTasks = active;
+    if (active)
+        pollTasks(true);
+}
+
+void AgentLauncherModel::resumeWatching()
+{
+    for (auto* other : std::as_const(m_computers))
+        other->resumeWatching();
+    if (m_watchingTasks) {
+        pollTasks(true);
+        checkUpdates(false);
+    }
+}
+
+void AgentLauncherModel::pollTasks(bool initial)
+{
+    if (!m_watchingTasks)
+        return;
+    if (std::ranges::any_of(m_pending, [](const Pending& pending) { return pending.request == Request::Tasks; }))
+        return;
+    QJsonObject values { { QStringLiteral("type"), QStringLiteral("provider.agentTasks") } };
+    if (!initial && m_tasksRevision >= 0)
+        values.insert(QStringLiteral("after"), m_tasksRevision);
+    if (send(Request::Tasks, {}, values).isEmpty())
+        scheduleTaskPoll();
+}
+
+void AgentLauncherModel::scheduleTaskPoll()
+{
+    if (!m_watchingTasks)
+        return;
+    const QPointer<AgentLauncherModel> guard(this);
+    QTimer::singleShot(2000, this, [guard] {
+        if (guard && guard->m_watchingTasks)
+            guard->pollTasks(true);
+    });
+}
+
+bool AgentLauncherModel::adoptTasks(const QJsonObject& result)
+{
+    const auto rev = result.value(QStringLiteral("revision")).toInteger(-1);
+    const auto entries = result.value(QStringLiteral("tasks")).toArray();
+    if (m_tasksRevision >= 0 && rev >= 0 && rev < m_tasksRevision && !(rev == 0 && entries.isEmpty()))
+        return false;
+    QStringList previouslyRunning;
+    for (auto it = m_serverTasks.cbegin(); it != m_serverTasks.cend(); ++it) {
+        if (it.value().toMap().value(QStringLiteral("status")).toString() == QStringLiteral("running"))
+            previouslyRunning.append(it.key());
+    }
+    QVariantMap next;
+    for (const auto& entry : entries) {
+        const auto map = entry.toObject().toVariantMap();
+        const auto agent = map.value(QStringLiteral("agent")).toString();
+        if (!agent.isEmpty())
+            next.insert(agent, map);
+    }
+    bool finished = false;
+    for (const auto& agent : previouslyRunning) {
+        if (next.value(agent).toMap().value(QStringLiteral("status")).toString() == QStringLiteral("done")) {
+            finished = true;
+            break;
+        }
+    }
+    if (rev >= 0)
+        m_tasksRevision = rev;
+    if (next != m_serverTasks) {
+        for (auto it = next.cbegin(); it != next.cend(); ++it) {
+            if (m_serverTasks.value(it.key()) != it.value())
+                m_localTaskErrors.remove(it.key());
+        }
+        m_serverTasks = std::move(next);
+        rebuildTasks();
+    }
+    return finished;
+}
+
+void AgentLauncherModel::rebuildTasks()
+{
+    QVariantMap merged = m_serverTasks;
+    for (auto it = m_localTaskErrors.cbegin(); it != m_localTaskErrors.cend(); ++it) {
+        if (merged.value(it.key()).toMap().value(QStringLiteral("status")).toString() != QStringLiteral("running"))
+            merged.insert(it.key(), it.value());
+    }
+    if (merged != m_tasks) {
+        m_tasks = std::move(merged);
+        emit tasksChanged();
+    }
+}
+
 void AgentLauncherModel::addAccount(const QString& agent, const QString& name)
 {
     if (addingAccount() || name.trimmed().isEmpty())
@@ -601,6 +775,52 @@ void AgentLauncherModel::apply(const QJsonObject& event)
             emit loadingUsageChanged();
         }
         break;
+    case Request::Updates:
+        if (!failed) {
+            QVariantMap updates;
+            for (const auto& entry : result.value(QStringLiteral("agents")).toArray()) {
+                const auto map = entry.toObject().toVariantMap();
+                const auto agent = map.value(QStringLiteral("agent")).toString();
+                if (!agent.isEmpty())
+                    updates.insert(agent, map);
+            }
+            m_updates = std::move(updates);
+            m_updatesChecked = true;
+            if (pending.browse)
+                refresh(true);
+        }
+        emit updatesChanged();
+        if (std::exchange(m_checksUpdatesAgain, false)) {
+            const bool againForce = std::exchange(m_checksUpdatesForce, false);
+            checkUpdates(againForce);
+        }
+        break;
+    case Request::InstallAgent:
+    case Request::UpdateAgent:
+        if (failed) {
+            const auto kind = pending.request == Request::InstallAgent ? QStringLiteral("install") : QStringLiteral("update");
+            m_localTaskErrors.insert(pending.agent,
+                QVariantMap { { QStringLiteral("agent"), pending.agent }, { QStringLiteral("kind"), kind },
+                    { QStringLiteral("status"), QStringLiteral("failed") },
+                    { QStringLiteral("message"), event.value(QStringLiteral("message")).toString() } });
+            rebuildTasks();
+        } else if (adoptTasks(result)) {
+            refresh(true);
+            checkUpdates(true);
+        }
+        break;
+    case Request::Tasks:
+        if (!failed) {
+            if (adoptTasks(result)) {
+                refresh(true);
+                checkUpdates(true);
+            }
+            if (m_watchingTasks)
+                pollTasks(false);
+        } else if (m_watchingTasks) {
+            scheduleTaskPoll();
+        }
+        break;
     }
 }
 
@@ -618,14 +838,28 @@ void AgentLauncherModel::reset()
         other->reset();
     const bool adding = addingAccount();
     const bool loading = loadingUsage();
+    const bool hadUpdates = checkingUpdates() || m_updatesChecked || !m_updates.isEmpty();
+    const bool hadTasks = !m_tasks.isEmpty() || !m_serverTasks.isEmpty() || !m_localTaskErrors.isEmpty();
     m_pending.clear();
     m_loading.clear();
     m_refreshesAgain = false;
+    m_checksUpdatesAgain = false;
+    m_checksUpdatesForce = false;
+    m_updates.clear();
+    m_updatesChecked = false;
+    m_serverTasks.clear();
+    m_localTaskErrors.clear();
+    m_tasks.clear();
+    m_tasksRevision = -1;
     emit modelsChanged();
     if (adding)
         emit accountErrorChanged();
     if (loading)
         emit loadingUsageChanged();
+    if (hadUpdates)
+        emit updatesChanged();
+    if (hadTasks)
+        emit tasksChanged();
 }
 
 QString AgentLauncherModel::send(Request request, const QString& agent, QJsonObject values, bool browse)

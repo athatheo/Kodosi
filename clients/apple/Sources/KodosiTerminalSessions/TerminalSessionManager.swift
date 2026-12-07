@@ -468,13 +468,13 @@ public final class TerminalSessionManager {
                 return
             }
             do {
-                let files = try await AgentPicture.write([ready])
-                defer { Task.detached { AgentPicture.remove(files) } }
-                _ = try await commandSink.request("session.picture", [
-                    "sessionId": .string(sessionId),
-                    "expectedRuntimeIncarnationId": .string(incarnation),
-                    "path": .string(files[0].path),
-                ])
+                try await AgentPicture.withFiles([ready]) { [commandSink] files in
+                    _ = try await commandSink.request("session.picture", [
+                        "sessionId": .string(sessionId),
+                        "expectedRuntimeIncarnationId": .string(incarnation),
+                        "path": .string(files[0].path),
+                    ])
+                }
             } catch {
                 inputErrorsBySession[sessionId] = error.localizedDescription
             }

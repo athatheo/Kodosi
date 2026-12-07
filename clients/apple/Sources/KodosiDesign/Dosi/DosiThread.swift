@@ -53,7 +53,8 @@ public struct DosiRow: Identifiable, Equatable {
 
     private static func itemMatches(_ item: DosiItem, query: String) -> Bool {
         let words: [String] = switch item.body {
-        case let .person(text), let .text(text, _), let .reasoning(text, _, _): [text]
+        case let .person(text, attachments): [text] + attachments.map(\.name)
+        case let .text(text, _), let .reasoning(text, _, _): [text]
         case let .tool(tool): [tool.target?.value, tool.text, tool.output].compactMap(\.self)
         case let .notice(notice): [notice.text ?? ""]
         case let .question(question): [question.question] + question.options + (question.answer ?? [])
@@ -460,6 +461,11 @@ struct DosiRowView: View {
         content.environment(\.dosiComputer, row.computer).environment(\.openURL, OpenURLAction { url in
             let clicked = ClickedLink(url.written, otherComputer: row.computer)
             if case let .open(target) = clicked.decision {
+                #if os(macOS)
+                    if ExternalOpen.openIfIsolated(target) {
+                        return .handled
+                    }
+                #endif
                 return .systemAction(target)
             }
             clicked.reviewInKeyWindow(from: .terminal)
@@ -472,10 +478,10 @@ struct DosiRowView: View {
         case let .divider(label):
             LabeledDivider(label: label).padding(.top, 14).padding(.bottom, 2)
         case let .item(item):
-            if case let .person(text) = item.body {
+            if case let .person(text, attachments) = item.body {
                 let computer = place.dosi.waiting(item)
                 VStack(alignment: .trailing, spacing: 4) {
-                    PersonBubble(text: text)
+                    PersonBubble(text: text, files: attachments.map(\.name))
                     if let computer {
                         DosiWaiting(item: item, computer: computer).transition(AnyTransition.rise)
                     }

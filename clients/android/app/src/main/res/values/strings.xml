@@ -244,6 +244,13 @@
     <string name="wake_from_sleep">Wake from sleep</string>
     <string name="computer_asleep">Asleep</string>
     <string name="computer_agents">Agents</string>
+    <string name="check_for_updates">Check for updates</string>
+    <string name="update_all">Update all</string>
+    <string name="install">Install</string>
+    <string name="not_installed">Not installed</string>
+    <string name="installing">Installing…</string>
+    <string name="updating">Updating…</string>
+    <string name="up_to_date">Up to date</string>
     <string name="wake_computer">Wake</string>
     <string name="waking">Waking…</string>
     <string name="wake_named">Wake %1$s</string>
@@ -817,4 +824,16 @@
     <string name="dosi_act_other_doing">using</string>
     <string name="dosi_act_other_done_about">used %1$s</string>
     <string name="dosi_act_other_doing_about">using %1$s</string>
+    <string name="share_sign_in">Sign in to Kodosi, then share again.</string>
+    <string name="share_pending">Finish the share already open in Kodosi, then share again.</string>
+    <string name="share_unreadable">Kodosi cannot open these shared items. Try sharing fewer items or picking them in Kodosi.</string>
+    <string name="share_text_too_long">This text is too long for one message. Shorten it and share again.</string>
+    <string name="share_send_title">Send to Kodosi</string>
+    <string name="share_add_message">Add a message</string>
+    <string name="share_choose_computer">Choose a computer</string>
+    <string name="share_session_unavailable">This session is no longer available.</string>
+    <plurals name="share_items_count">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
 </resources>

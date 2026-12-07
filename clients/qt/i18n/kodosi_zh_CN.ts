@@ -22,70 +22,6 @@
         <translation>默认</translation>
     </message>
     <message>
-        <source>Asking %1 for its models</source>
-        <translation>正在获取 %1 的模型</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1 没有可用的模型</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>不受限制</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>自动</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>询问</translation>
-    </message>
-    <message>
-        <source>Never asks, and runs every command as you.</source>
-        <translation>从不询问，以你的权限运行每条命令。</translation>
-    </message>
-    <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>在修改文件或运行命令之前询问。</translation>
-    </message>
-    <message>
-        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
-        <translation>安全时直接执行，否则会询问你。会多消耗 token。</translation>
-    </message>
-    <message>
-        <source>Works on its own and asks before anything it cannot undo.</source>
-        <translation>自行工作，执行无法撤销的操作前会询问。</translation>
-    </message>
-    <message>
-        <source>Goes ahead on its own, except what you blocked.</source>
-        <translation>自行执行，你屏蔽的除外。</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>简洁</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>详细</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>标准</translation>
-    </message>
-    <message>
-        <source>Shows less of its work.</source>
-        <translation>少显示一些工作过程。</translation>
-    </message>
-    <message>
-        <source>Shows every step in full.</source>
-        <translation>完整显示每一步。</translation>
-    </message>
-    <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>使用 Agent 自己的设置。</translation>
-    </message>
-    <message>
         <source>New sessions start with these. What you choose in the launcher changes them too.</source>
         <translation>新会话将以这些设置启动。你在启动器中的选择也会更改它们。</translation>
     </message>
@@ -159,18 +95,6 @@
     <message>
         <source>Another subscription with its own sign-in</source>
         <translation>另一个订阅，单独登录</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>默认</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its models</source>
-        <translation>正在获取 %1 的模型</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1 没有可用的模型</translation>
     </message>
     <message>
         <source>Choose a folder…</source>
@@ -289,30 +213,6 @@
         <translation>%1 首次使用时会要求你登录。</translation>
     </message>
     <message>
-        <source>Ask</source>
-        <translation>询问</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>不受限制</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>自动</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>简洁</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>标准</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>详细</translation>
-    </message>
-    <message>
         <source>Opens in</source>
         <translation>打开位置</translation>
     </message>
@@ -333,12 +233,47 @@
         <translation>更多</translation>
     </message>
     <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>在修改文件或运行命令之前询问。</translation>
+        <source>Fast mode</source>
+        <translation>快速模式</translation>
+    </message>
+    <message>
+        <source>Answers faster and costs more.</source>
+        <translation>回答更快，费用更高。</translation>
+    </message>
+</context>
+<context>
+    <name>AgentOptions</name>
+    <message>
+        <source>Default</source>
+        <translation>默认</translation>
+    </message>
+    <message>
+        <source>Asking %1 for its models</source>
+        <translation>正在获取 %1 的模型</translation>
+    </message>
+    <message>
+        <source>%1 lists no models</source>
+        <translation>%1 没有可用的模型</translation>
+    </message>
+    <message>
+        <source>Unrestricted</source>
+        <translation>不受限制</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>询问</translation>
     </message>
     <message>
         <source>Never asks, and runs every command as you.</source>
         <translation>从不询问，以你的权限运行每条命令。</translation>
+    </message>
+    <message>
+        <source>Asks before it changes files or runs commands.</source>
+        <translation>在修改文件或运行命令之前询问。</translation>
     </message>
     <message>
         <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
@@ -353,24 +288,28 @@
         <translation>自行执行，你屏蔽的除外。</translation>
     </message>
     <message>
-        <source>Shows less of its work.</source>
-        <translation>少显示一些工作过程。</translation>
+        <source>Quiet</source>
+        <translation>简洁</translation>
     </message>
     <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>使用 Agent 自己的设置。</translation>
+        <source>Detailed</source>
+        <translation>详细</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>标准</translation>
+    </message>
+    <message>
+        <source>Shows less of its work.</source>
+        <translation>少显示一些工作过程。</translation>
     </message>
     <message>
         <source>Shows every step in full.</source>
         <translation>完整显示每一步。</translation>
     </message>
     <message>
-        <source>Fast mode</source>
-        <translation>快速模式</translation>
-    </message>
-    <message>
-        <source>Answers faster and costs more.</source>
-        <translation>回答更快，费用更高。</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>使用 Agent 自己的设置。</translation>
     </message>
 </context>
 <context>
@@ -1858,6 +1797,10 @@
 <context>
     <name>DosiComposer</name>
     <message>
+        <source>Attach files</source>
+        <translation>添加附件</translation>
+    </message>
+    <message>
         <source>Do not send</source>
         <translation>不发送</translation>
     </message>
@@ -1928,8 +1871,8 @@
 <context>
     <name>DosiSettings</name>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>管理你所有 Agent 的 Agent</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>你在 Kodosi 中的个人助手</translation>
     </message>
     <message>
         <source>Use Dosi</source>
@@ -1976,8 +1919,8 @@
         <translation>复制</translation>
     </message>
     <message>
-        <source>Dosi reads these at the start of each conversation, on all your computers.</source>
-        <translation>在你的所有电脑上，Dosi 都会在每次对话开始时读取这些内容。</translation>
+        <source>Saved in SOUL.md and synced across your computers.</source>
+        <translation>保存在 SOUL.md 中，并在你的所有电脑间同步。</translation>
     </message>
     <message>
         <source>Instructions</source>
@@ -2006,6 +1949,22 @@
     <message>
         <source>Edit</source>
         <translation>编辑</translation>
+    </message>
+    <message>
+        <source>Saved in USER.md and synced across your computers.</source>
+        <translation>保存在 USER.md 中，并在你的所有电脑间同步。</translation>
+    </message>
+    <message>
+        <source>About you</source>
+        <translation>关于你</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>空</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>清除</translation>
     </message>
     <message>
         <source>Dosi reads these lines in every conversation, on all your computers.</source>
@@ -2142,8 +2101,8 @@
         <translation>打开设置</translation>
     </message>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>管理你所有 Agent 的 Agent</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>你在 Kodosi 中的个人助手</translation>
     </message>
     <message>
         <source>What needs me?</source>
@@ -3003,6 +2962,10 @@
         <source>You can change it later in Settings.</source>
         <translation>你之后可以在设置中更改。</translation>
     </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>Dosi 在这台电脑上的工作将停止。</translation>
+    </message>
 </context>
 <context>
     <name>KeyboardSettings</name>
@@ -3177,6 +3140,42 @@
     <message>
         <source>Failed</source>
         <translation>失败</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>检查更新</translation>
+    </message>
+    <message>
+        <source>Update all</source>
+        <translation>全部更新</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>更新</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>安装</translation>
+    </message>
+    <message>
+        <source>Not installed</source>
+        <translation>未安装</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>正在安装…</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>正在更新…</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>已是最新</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>重试</translation>
     </message>
 </context>
 <context>
@@ -4030,6 +4029,10 @@
         <translation>
             <numerusform>%n 个正在运行的程序将停止。</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>Dosi 在这台电脑上的工作将停止。</translation>
     </message>
 </context>
 <context>
@@ -5395,6 +5398,10 @@
     <message>
         <source>Kodosi could not ask for a new account.</source>
         <translation>Kodosi 无法请求新账号。</translation>
+    </message>
+    <message>
+        <source>Kodosi could not reach this computer.</source>
+        <translation>Kodosi 无法连接到这台电脑。</translation>
     </message>
 </context>
 <context>

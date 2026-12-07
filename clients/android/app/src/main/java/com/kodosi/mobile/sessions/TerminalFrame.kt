@@ -7,7 +7,6 @@ class TerminalFrame internal constructor(
     val cols: Int,
     val rows: Int,
     val cursor: Cursor,
-    val foreground: Int,
     val background: Int,
     val cursorColor: Int,
     val mouseTracking: Boolean,
@@ -138,9 +137,8 @@ internal class TerminalFrames {
                 },
                 wideTail = buffer.get(11).toInt() != 0
             ),
-            foreground = buffer.getInt(12),
-            background = buffer.getInt(16),
-            cursorColor = buffer.getInt(20),
+            background = buffer.getInt(12),
+            cursorColor = buffer.getInt(16),
             mouseTracking = buffer.get(10).toInt() != 0,
             placementGeneration = buffer.getLong(PLACEMENT_GENERATION_AT),
             images = images,
@@ -207,9 +205,9 @@ internal class TerminalFrames {
         const val WRAPS = 1
         const val CONTINUES = 2
         const val CHANGED = 4
-        const val HEADER_BYTES = 32
+        const val HEADER_BYTES = 28
         const val CELL_BYTES = 12
-        const val PLACEMENT_GENERATION_AT = 24
+        const val PLACEMENT_GENERATION_AT = 20
         private const val GLYPH_BITS = 9
         private const val GLYPHS = 1 shl GLYPH_BITS
         private const val GOLDEN = -0x61c88647

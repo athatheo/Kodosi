@@ -119,14 +119,13 @@ impl Content {
         self.ciphertext = encrypted.ciphertext;
         Ok(())
     }
-    pub(crate) fn decrypt(&self, key: &Secret) -> Result<Zeroizing<Vec<u8>>> {
+    pub(crate) fn decrypt(&self, key: &Secret, limit: usize) -> Result<Zeroizing<Vec<u8>>> {
         open(
             key.as_ref(),
             &self.context()?,
-            &Sealed {
-                nonce: self.nonce.clone(),
-                ciphertext: self.ciphertext.clone(),
-            },
+            &self.nonce,
+            &self.ciphertext,
+            limit,
         )
     }
 }
@@ -410,7 +409,7 @@ fn unwrap_for(state: &State, user: &str, device: &str, project: &ProjectKeyPair)
             )
         },
     )?;
-    key_bytes(&open(derived.as_ref(), &context, &recipient.sealed)?)
+    open_key(derived.as_ref(), &context, &recipient.sealed)
 }
 
 fn history_context(project: Uuid, epoch: u64) -> Result<Vec<u8>> {
@@ -434,19 +433,27 @@ pub(crate) fn seal_previous(
 }
 
 pub(crate) fn open_previous(state: &State, current: &Secret) -> Result<Secret> {
-    key_bytes(&open(
+    open_key(
         current.as_ref(),
         &history_context(state.project_id, state.epoch)?,
         state
             .previous_key
             .as_ref()
             .ok_or_else(|| invalid("Project history keys are incomplete."))?,
-    )?)
+    )
 }
 
-fn key_bytes(bytes: &[u8]) -> Result<Secret> {
+fn open_key(key: &[u8], context: &[u8], sealed: &Sealed) -> Result<Secret> {
+    let bytes = open(
+        key,
+        context,
+        &sealed.nonce,
+        &sealed.ciphertext,
+        32 + aead::AES_256_GCM.tag_len(),
+    )?;
     Ok(Zeroizing::new(
         bytes
+            .as_slice()
             .try_into()
             .map_err(|_| invalid("Invalid project key size."))?,
     ))
@@ -461,12 +468,18 @@ fn seal(key: &[u8], context: &[u8], bytes: &[u8]) -> Result<Sealed> {
     })
 }
 
-fn open(key: &[u8], context: &[u8], sealed: &Sealed) -> Result<Zeroizing<Vec<u8>>> {
+fn open(
+    key: &[u8],
+    context: &[u8],
+    nonce: &str,
+    ciphertext: &str,
+    limit: usize,
+) -> Result<Zeroizing<Vec<u8>>> {
     crypto::open(
         key,
         context,
-        &decode(&sealed.nonce, crypto::NONCE_BYTES)?,
-        decode(&sealed.ciphertext, 256 * 1024)?,
+        &decode(nonce, crypto::NONCE_BYTES)?,
+        decode(ciphertext, limit)?,
     )
     .ok_or_else(|| invalid("Project content could not be authenticated."))
 }

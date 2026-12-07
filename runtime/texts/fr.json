@@ -1,4 +1,7 @@
 {
+"A Dosi attachment is no longer available. Add it again.": "Une pièce jointe de Dosi n’est plus disponible. Ajoutez-la de nouveau.",
+"Connect to Dosi's computer to send attachments. Your draft was not sent.": "Connectez-vous à l’ordinateur de Dosi pour envoyer des pièces jointes. Votre brouillon n’a pas été envoyé.",
+"Dosi's attachments folder is full. Remove old files on that computer and try again.": "Le dossier des pièces jointes de Dosi est plein. Supprimez d’anciens fichiers sur cet ordinateur et réessayez.",
 "A device that uses the code joins your account and gets full control of your sessions.": "Un appareil qui utilise le code rejoint votre compte et obtient le contrôle total de vos sessions.",
 "A line of Dosi's memory has at most {most} characters.": "Une ligne de la mémoire de Dosi compte au plus {most} caractères.",
 "A message takes up to {most} files, {megabytes} MB in all.": "Un message accepte jusqu’à {most} fichiers, {megabytes} Mo au total.",
@@ -472,5 +475,15 @@
 "{reason} Kodosi did not send some of your last input.": "{reason} Kodosi n'a pas envoyé une partie de votre dernière saisie.",
 "{reason} {error}": "{reason} {error}",
 "{sentence} {next}": "{sentence} {next}",
-"“{device}” is my device.": "« {device} » est mon appareil."
+"“{device}” is my device.": "« {device} » est mon appareil.",
+"Could not reach the download server for {agent}.": "Impossible de joindre le serveur de téléchargement pour {agent}.",
+"Install {tool} on this computer first.": "Installez d'abord {tool} sur cet ordinateur.",
+"Installing {agent} took too long.": "L'installation de {agent} a pris trop de temps.",
+"This computer did not allow changing {agent}.": "Cet ordinateur n'a pas autorisé la modification de {agent}.",
+"Updating {agent} took too long.": "La mise à jour de {agent} a pris trop de temps.",
+"{agent} could not be installed.": "Impossible d'installer {agent}.",
+"{agent} could not be updated.": "Impossible de mettre à jour {agent}.",
+"{agent} finished installing, but this computer's shell cannot find it yet.": "{agent} est installé, mais le shell de cet ordinateur ne le trouve pas encore.",
+"{agent} installed in ~/.local/bin, which is not in this computer's PATH yet.": "{agent} a été installé dans ~/.local/bin, qui n'est pas encore dans le PATH de cet ordinateur.",
+"{agent} is not installed on this computer.": "{agent} n'est pas installé sur cet ordinateur."
 }

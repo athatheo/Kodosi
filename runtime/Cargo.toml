@@ -70,7 +70,7 @@ version.workspace = true
 [features]
 default = ["host"]
 talk = ["dep:ptts", "dep:rustfft", "dep:tract-onnx", "dep:xn"]
-host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:httparse", "dep:image", "dep:kodosi-pty", "dep:rusqlite", "dep:screen", "dep:shared-browser", "dep:tar", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
+host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:httparse", "dep:image", "dep:kodosi-pty", "dep:rusqlite", "dep:screen", "dep:serde_yaml", "dep:shared-browser", "dep:tar", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
 
 [dependencies]
 ghostty-vt = { path = "crates/ghostty-vt" }
@@ -99,6 +99,7 @@ rustls-platform-verifier = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 socket2 = { workspace = true }
 serde_json = { workspace = true, features = ["raw_value"] }
+serde_yaml = { version = "0.9.34", optional = true }
 specta = { workspace = true, features = ["derive", "serde_json"] }
 screen = { path = "../libs/screen/crates/screen", optional = true }
 stream = { path = "../libs/stream/crates/stream" }

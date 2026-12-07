@@ -68,7 +68,7 @@ private:
     qint64 m_checkpointAcquisitionTimeoutMs;
     bool m_waitingForFreshCatalog = true;
 
-    void runtimeChanged(bool running);
+    void runtimeChanged();
     void catalogSnapshotApplied();
     void reconcile();
     void tryAttach(Binding& binding);

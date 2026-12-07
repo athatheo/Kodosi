@@ -477,6 +477,8 @@ fun ListLine(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    monoSubtitle: Boolean = false,
+    titleColor: Color = Color.Unspecified,
     leading: (@Composable () -> Unit)? = null,
     trailing: @Composable () -> Unit = {}
 ) {
@@ -487,8 +489,24 @@ fun ListLine(
         modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
         content = {
             Box(contentAlignment = Alignment.Center) { leading?.invoke() }
-            Text(title, style = KodosiType.body, color = colors.ink)
-            if (hasSubtitle) Text(subtitle, style = KodosiType.footnote, color = colors.inkMuted)
+            Text(
+                title,
+                style = KodosiType.body,
+                color = if (titleColor ==
+                    Color.Unspecified
+                ) {
+                    colors.ink
+                } else {
+                    titleColor
+                }
+            )
+            if (hasSubtitle) {
+                Text(
+                    subtitle,
+                    style = if (monoSubtitle) KodosiType.mono else KodosiType.footnote,
+                    color = colors.inkMuted
+                )
+            }
             androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),

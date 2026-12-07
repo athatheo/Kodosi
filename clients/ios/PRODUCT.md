@@ -52,6 +52,9 @@ turn speech into text in any of your languages shows no mic key.
 The canvas opens full screen on demand and never interrupts you automatically. When an agent shows
 or updates something, a banner names the item so you can tap to open it.
 
+In the shared browser, pinch to read a detail and use two fingers to move around the page.
+Only your view changes; everyone else keeps their place.
+
 On a session of one of your Macs, the canvas can show that Mac's screen. One finger taps, drags,
 and scrolls as in the shared browser, and two fingers zoom and move the view. Text copied on the
 Mac is on your clipboard too, and pasting there brings your clipboard along.
@@ -74,8 +77,11 @@ device that kept a notebook has a **Notes** key on the sign-in pages, which open
 a sheet that stays up when the sign-in comes back.
 
 ### Remote Dosi
-Dosi runs on your computers. You pick which of your computers to message, and that machine's Dosi
-handles the turn. Dosi's page also follows the canvas of that computer's Dosi while it is in front:
+Dosi runs on your computers. You pick which of your computers to message and can attach photos or
+files to the message. Sharing text, links, photos, or files from another app to Kodosi lets you add
+an optional note and tap Dosi or any running session to send it straight there. If the selected
+computer is offline while sending files, the attachments stay in the composer for retry. Dosi's page
+also follows the canvas of the selected computer's Dosi while it is in front:
 a key at the top opens it over the page once it shows something, a banner names what Dosi just
 showed, and a step that showed something opens it there.
 
@@ -99,7 +105,7 @@ so no audio leaves it. A device that can't turn English speech into text shows n
 ### Waking a computer
 Machines lists your computers. Each has a page, which also opens from Settings and from its name
 in the Sessions list, to wake it, check its wake, put it to sleep and choose when it stays awake. The page also shows what the
-computer runs and the agents on it. iOS lets only apps with a special entitlement send the wake
+computer runs and the agents on it, where you can install missing agents, check for updates, and update them in place. iOS lets only apps with a special entitlement send the wake
 signal, so an iPhone or iPad never sends it. It asks one of your awake computers on the network of
 the sleeping computer.
 

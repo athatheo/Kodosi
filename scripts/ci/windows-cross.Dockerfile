@@ -7,12 +7,11 @@ RUN apt-get update \
 
 ARG RUST_VERSION
 RUN rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt,llvm-tools-preview \
-        --target x86_64-pc-windows-msvc,aarch64-pc-windows-msvc \
+        --target x86_64-pc-windows-msvc \
     && rustup default "$RUST_VERSION" \
     && cargo install cargo-xwin --version 0.24.2
 
-ENV CARGO_TARGET_DIR=/src/runtime/target/windows-cross \
-    XWIN_CACHE_DIR=/cache/xwin \
+ENV XWIN_CACHE_DIR=/cache/xwin \
     XWIN_ACCEPT_LICENSE=true
 ENV XWIN_VERSION=17 \
     XWIN_SDK_VERSION=10.0.26100 \

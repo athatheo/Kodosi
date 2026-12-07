@@ -41,12 +41,21 @@ internal static class Limits
     public static Guid Id(Guid value, string field)
         => value != Guid.Empty ? value : throw ApiException.Invalid($"{field} is required.");
 
-    public static byte[] Base64(string? text, string field, int max)
+    public static byte[] Base64(string? text, string field, int max, string? quota = null)
     {
-        if (string.IsNullOrEmpty(text) || text.Length > ((max + 2) / 3) * 4)
+        Base64Length(text, field, max, quota);
+        return Convert.FromBase64String(text!);
+    }
+
+    public static int Base64Length(string? text, string field, int max, string? quota = null)
+    {
+        ApiException TooLarge(string message) => quota is null ? ApiException.Invalid(message) : ApiException.OverLimit(quota, max, message);
+        if (string.IsNullOrEmpty(text))
             throw ApiException.Invalid($"{field} has an invalid length.");
+        if (text.Length > System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(max))
+            throw TooLarge($"{field} has an invalid length.");
         if (!System.Buffers.Text.Base64.IsValid(text, out var length))
             throw ApiException.Invalid($"{field} must be base64.");
-        return length <= max ? Convert.FromBase64String(text) : throw ApiException.Invalid($"{field} is too large.");
+        return length <= max ? length : throw TooLarge($"{field} is too large.");
     }
 }

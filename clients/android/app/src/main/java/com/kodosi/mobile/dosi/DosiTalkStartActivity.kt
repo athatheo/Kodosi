@@ -41,15 +41,13 @@ class DosiTalkStartActivity : Activity() {
                 shortcuts.removeDynamicShortcuts(listOf(SHORTCUT))
                 return
             }
-            shortcuts.setDynamicShortcuts(
-                listOf(
-                    ShortcutInfo.Builder(context, SHORTCUT)
-                        .setShortLabel(context.getString(R.string.talk))
-                        .setLongLabel(label)
-                        .setIcon(Icon.createWithResource(context, R.mipmap.ic_shortcut_dosi))
-                        .setIntent(intent(context))
-                        .build()
-                )
+            shortcuts.pushDynamicShortcut(
+                ShortcutInfo.Builder(context, SHORTCUT)
+                    .setShortLabel(context.getString(R.string.talk))
+                    .setLongLabel(label)
+                    .setIcon(Icon.createWithResource(context, R.mipmap.ic_shortcut_dosi))
+                    .setIntent(intent(context))
+                    .build()
             )
         }
     }

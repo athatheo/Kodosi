@@ -11,6 +11,8 @@ public final class DosiStore {
     public private(set) var loadingEarlier = false
     public private(set) var seenTurn: String?
     public var draft = ""
+    public private(set) var attachments = DraftAttachments()
+    public private(set) var sending = false
 
     @ObservationIgnored private let commands: CommandSink
     @ObservationIgnored private var primed = false
@@ -25,6 +27,10 @@ public final class DosiStore {
 
     public var busy: Bool {
         state == .working || state == .stopping
+    }
+
+    public var workingHere: Bool {
+        snapshot?.workingHere == true
     }
 
     public var queued: [DosiQueued] {
@@ -71,6 +77,9 @@ public final class DosiStore {
         seenTurn = nil
         primed = false
         draft = ""
+        attachments.discard()
+        attachments = DraftAttachments()
+        sending = false
     }
 
     public func see() {
@@ -139,15 +148,51 @@ public final class DosiStore {
         }
     }
 
-    public func send(_ text: String, context: DosiContext, to computer: DosiComputer? = nil) async throws {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        var fields: [String: JSONValue] = ["text": .string(text)]
-        fields["context"] = context.json
-        if let computer {
-            fields["device"] = .string(computer.device)
+    @discardableResult
+    public func submit(context: DosiContext, to computer: DosiComputer? = nil) async throws -> Bool {
+        let attachments = attachments
+        guard !sending, attachments.preparing == 0,
+              !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty else { return false }
+        let typed = draft
+        let pictures = attachments.pictures
+        let files = attachments.files
+        sending = true
+        defer {
+            if attachments === self.attachments {
+                sending = false
+            }
         }
-        _ = try await commands.request("dosi.send", fields)
+        try await send(typed, context: context, to: computer, pictures: pictures.map(\.data), files: files.map(\.url))
+        guard attachments === self.attachments else { return false }
+        if !typed.isEmpty, draft.hasPrefix(typed) {
+            draft = String(draft.dropFirst(typed.count).drop(while: \.isWhitespace))
+        }
+        attachments.sent(pictures, files)
+        return true
+    }
+
+    public func send(_ text: String, context: DosiContext, to computer: DosiComputer? = nil, pictures: [Data] = [], files: [URL] = []) async throws {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty || !pictures.isEmpty || !files.isEmpty else { return }
+        let owner = attachments
+        @MainActor func send(_ written: [URL]) async throws {
+            guard attachments === owner else { throw CancellationError() }
+            var fields: [String: JSONValue] = ["text": .string(text)]
+            fields["context"] = context.json
+            fields["device"] = computer.map { .string($0.device) }
+            if !written.isEmpty {
+                fields["pictures"] = .array(written.map { .string($0.path) })
+            }
+            if !files.isEmpty {
+                fields["files"] = .array(files.map { .string($0.path) })
+            }
+            _ = try await commands.request("dosi.send", fields)
+        }
+        if pictures.isEmpty {
+            try await send([])
+        } else {
+            try await AgentPicture.withFiles(pictures, send)
+        }
     }
 
     public func stop() {
@@ -225,6 +270,14 @@ public final class DosiStore {
 
     public func writeInstructions(_ text: String?) async throws -> DosiInstructions {
         try await commands.request("dosi.instructions.write", ["text": text.map(JSONValue.string) ?? .null]).value("instructions")
+    }
+
+    public func user() async throws -> DosiInstructions {
+        try await commands.request("dosi.user.read").value("user")
+    }
+
+    public func writeUser(_ text: String?) async throws -> DosiInstructions {
+        try await commands.request("dosi.user.write", ["text": text.map(JSONValue.string) ?? .null]).value("user")
     }
 
     public func loadEarlier() async throws {

@@ -1,4 +1,7 @@
 {
+"A Dosi attachment is no longer available. Add it again.": "有一个 Dosi 附件已不可用。请重新添加。",
+"Connect to Dosi's computer to send attachments. Your draft was not sent.": "请连接到 Dosi 所在的电脑以发送附件。草稿尚未发送。",
+"Dosi's attachments folder is full. Remove old files on that computer and try again.": "Dosi 的附件文件夹已满。请在该电脑上删除旧文件后重试。",
 "A device that uses the code joins your account and gets full control of your sessions.": "使用此验证码的设备将加入你的账号，并能完全控制你的会话。",
 "A line of Dosi's memory has at most {most} characters.": "Dosi 记忆中的每一行最多 {most} 个字符。",
 "A message takes up to {most} files, {megabytes} MB in all.": "一条消息最多可包含 {most} 个文件，合计不超过 {megabytes} MB。",
@@ -472,5 +475,15 @@
 "{reason} Kodosi did not send some of your last input.": "{reason}Kodosi 没有发送你最后输入的一部分。",
 "{reason} {error}": "{reason}{error}",
 "{sentence} {next}": "{sentence}{next}",
-"“{device}” is my device.": "“{device}”是我的设备。"
+"“{device}” is my device.": "“{device}”是我的设备。",
+"Could not reach the download server for {agent}.": "无法连接 {agent} 的下载服务器。",
+"Install {tool} on this computer first.": "请先在这台电脑上安装 {tool}。",
+"Installing {agent} took too long.": "安装 {agent} 用时过长。",
+"This computer did not allow changing {agent}.": "这台电脑不允许更改 {agent}。",
+"Updating {agent} took too long.": "更新 {agent} 用时过长。",
+"{agent} could not be installed.": "无法安装 {agent}。",
+"{agent} could not be updated.": "无法更新 {agent}。",
+"{agent} finished installing, but this computer's shell cannot find it yet.": "{agent} 已安装完成，但这台电脑的 Shell 暂时还找不到它。",
+"{agent} installed in ~/.local/bin, which is not in this computer's PATH yet.": "{agent} 已安装到 ~/.local/bin，但该路径尚未加入这台电脑的 PATH。",
+"{agent} is not installed on this computer.": "这台电脑尚未安装 {agent}。"
 }

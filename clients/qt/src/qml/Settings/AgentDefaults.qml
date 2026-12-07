@@ -32,37 +32,6 @@ ListGroup {
         if (visible && agent.length > 0)
             Models.Launcher.loadModels(agent)
     }
-    function modelRows(): var {
-        const rows = [{ id: "menu.default", kind: "choice", title: qsTr("Default"), current: modelId.length === 0 }]
-        if (!modelSet)
-            rows.push({ id: "menu.models", kind: "note", working: loadingModels,
-                title: loadingModels ? qsTr("Asking %1 for its models").arg(agentLabel) : qsTr("%1 lists no models").arg(agentLabel) })
-        for (const entry of modelSet ? modelSet.models : [])
-            rows.push({ id: entry.id, kind: "choice", title: entry.label, current: entry.id === modelId,
-                detail: entry.label.toLowerCase() === entry.id.toLowerCase() ? "" : entry.id })
-        return rows
-    }
-    function permissionLabel(id: string): string {
-        return id === "unrestricted" ? qsTr("Unrestricted") : id === "auto" ? qsTr("Auto") : qsTr("Ask")
-    }
-    function permissionDetail(id: string): string {
-        if (id === "unrestricted")
-            return qsTr("Never asks, and runs every command as you.")
-        if (id !== "auto")
-            return qsTr("Asks before it changes files or runs commands.")
-        if (agent === "claude" || agent === "copilot" || agent === "codex")
-            return qsTr("Goes ahead when it is safe and asks you otherwise. Uses extra tokens.")
-        if (agent === "antigravity")
-            return qsTr("Works on its own and asks before anything it cannot undo.")
-        return qsTr("Goes ahead on its own, except what you blocked.")
-    }
-    function outputLabel(id: string): string {
-        return id === "quiet" ? qsTr("Quiet") : id === "detailed" ? qsTr("Detailed") : qsTr("Standard")
-    }
-    function outputDetail(id: string): string {
-        return id === "quiet" ? qsTr("Shows less of its work.") : id === "detailed" ? qsTr("Shows every step in full.")
-            : qsTr("Uses the agent's own setting.")
-    }
 
     footer: qsTr("New sessions start with these. What you choose in the launcher changes them too.")
     onVisibleChanged: loadModels()
@@ -216,7 +185,7 @@ ListGroup {
                     PickerList {
                         id: modelList
 
-                        rows: root.modelRows()
+                        rows: AgentOptions.modelRows(root.modelSet, root.modelId, root.loadingModels, root.agentLabel)
                         listWidth: 290
                         objectName: "settings.agents.list.model"
                         Accessible.id: objectName
@@ -300,10 +269,10 @@ ListGroup {
     ModeSetting {
         visible: root.info !== null && (root.info.permissions || []).length > 1
         title: qsTr("Permissions")
-        detail: root.permissionDetail(root.permissions)
+        detail: AgentOptions.permissionDetail(root.agent, root.permissions)
         iconName: Models.Chats.modeIcon(root.permissions)
         tint: root.permissions === "unrestricted" ? KodosiTheme.tileAmber : Identity.kindTint(root.agent)
-        options: (root.info ? root.info.permissions || [] : []).map(id => ({ value: id, label: root.permissionLabel(id) }))
+        options: (root.info ? root.info.permissions || [] : []).map(id => ({ value: id, label: AgentOptions.permissionLabel(id) }))
         current: root.permissions
         identifier: "settings.agents.permissions"
         onPicked: value => Models.Launcher.choose("permissions", root.agent, value)
@@ -311,10 +280,10 @@ ListGroup {
     ModeSetting {
         visible: root.plan !== null && (root.plan.outputs || []).length > 0
         title: qsTr("Verbosity")
-        detail: root.outputDetail(root.output)
+        detail: AgentOptions.outputDetail(root.output)
         iconName: "lines"
         tint: KodosiTheme.tileGraphite
-        options: (root.plan ? root.plan.outputs || [] : []).map(id => ({ value: id, label: root.outputLabel(id) }))
+        options: (root.plan ? root.plan.outputs || [] : []).map(id => ({ value: id, label: AgentOptions.outputLabel(id) }))
         current: root.output
         identifier: "settings.agents.output"
         onPicked: value => Models.Launcher.choose("output", root.agent, value)

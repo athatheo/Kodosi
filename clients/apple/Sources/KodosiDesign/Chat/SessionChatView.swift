@@ -64,7 +64,7 @@ public struct SessionChatView<ModelKey: View>: View {
             .layoutPriority(1)
         }
         .background(theme.colors.chat)
-        .takesFiles(chat)
+        .takesFiles(chat.attachments, enabled: chat.canWrite)
         .environment(\.chatPictures, ChatPictureShow(chat: chat, open: openPicture))
         .environment(\.chatCanvas, ChatCanvas(canvas: canvas, open: openCanvas))
         .environment(\.chatDraft, chat)
@@ -84,6 +84,11 @@ public struct SessionChatView<ModelKey: View>: View {
             }
             let clicked = ClickedLink(link, otherComputer: otherComputer)
             if case let .open(target) = clicked.decision {
+                #if os(macOS)
+                    if ExternalOpen.openIfIsolated(target) {
+                        return .handled
+                    }
+                #endif
                 return .systemAction(target)
             }
             clicked.reviewInKeyWindow(from: .terminal)

@@ -278,7 +278,7 @@ export function DeleteAccount({ kcContext, i18n }: Page<"delete-account-confirm.
           id="kc-delete"
           className={buttonClass({ variant: "danger", size: "lg", className: "w-full" })}
         >
-          <Trash aria-hidden />
+          <Trash />
           {msgStr("kdsDelete")}
         </button>
       </form>

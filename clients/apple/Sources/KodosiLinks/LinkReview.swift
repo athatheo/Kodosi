@@ -36,7 +36,7 @@ public extension ClickedLink {
                 alert.addButton(withTitle: String(localized: "Open", bundle: .module))
                 alert.beginSheetModal(for: window) { response in
                     if response == .alertSecondButtonReturn {
-                        NSWorkspace.shared.open(url)
+                        ExternalOpen.open(url)
                     }
                 }
             case let .refuse(refusal):

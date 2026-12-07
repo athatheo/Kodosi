@@ -11,6 +11,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const PAUSE: Duration = Duration::from_millis(10);
 
 struct Device {
+    seq: u32,
     notebook: Notebook,
     network: BackendClient,
     root: tempfile::TempDir,
@@ -35,6 +36,7 @@ impl Device {
             Notebook::load(&kodosi_os::fs::canonicalize(root.path()).unwrap(), computer);
         notebook.quiet = pause;
         Self {
+            seq: 0,
             notebook,
             network,
             root,
@@ -108,8 +110,20 @@ impl Device {
     }
 
     async fn write(&mut self, text: &str) {
-        let base = self.day().await.0;
-        self.send(&json!({"type": "edit", "view": "view", "leaf": DAY, "seq": 1, "base": base, "text": text}));
+        let book = self.book().await;
+        let day = book["leaves"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["leaf"] == DAY);
+        let base = day.and_then(|l| l["rev"].as_u64()).unwrap_or(1);
+        let remove = day
+            .and_then(|l| l["body"]["text"].as_str())
+            .unwrap_or("")
+            .encode_utf16()
+            .count();
+        self.seq += 1;
+        self.send(&json!({"type": "edit", "view": "view", "leaf": DAY, "seq": self.seq, "epoch": book["epoch"], "base": base, "change": {"text": {"at": 0, "remove": remove, "insert": text}}}));
         self.hear(|frame| frame["type"] == "saved").await;
     }
 
@@ -364,8 +378,16 @@ async fn a_full_project_is_not_gone_and_gets_the_note_once_it_has_room() {
 #[tokio::test]
 async fn notes_that_a_computer_kept_without_an_account_join_the_account_that_signs_in() {
     let server = NotesServer::start().await;
+    let writing = |name| {
+        (0..640)
+            .map(|n| crate::hex::sha256_hex(format!("{name}{n}").as_bytes()))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let signed_in = format!("Finish the total\n{}", writing("Mac"));
+    let offline = format!("Gift cards are not coupons\n{}", writing("Laptop"));
     let mut mac = Device::sign_in(&server).await;
-    mac.write("Finish the total").await;
+    mac.write(&signed_in).await;
     until("the server has the note of the Mac", || {
         server.versions() == [1]
     })
@@ -373,14 +395,14 @@ async fn notes_that_a_computer_kept_without_an_account_join_the_account_that_sig
 
     let mut laptop = Device::without_account(&server, true);
     assert_eq!(laptop.book().await["reach"], "here");
-    laptop.write("Gift cards are not coupons").await;
+    laptop.write(&offline).await;
     server.sign_in(&laptop.network).await;
     laptop.signed_in(&server);
-    let both = "Finish the total\nGift cards are not coupons";
-    until_text("the laptop has both writings", &mut laptop, both).await;
+    let both = format!("{signed_in}\n{offline}");
+    until_text("the laptop has both writings", &mut laptop, &both).await;
     until("the server has both writings", || server.versions() == [2]).await;
     mac.notebook.project_changed(None);
-    until_text("the Mac has both writings", &mut mac, both).await;
+    until_text("the Mac has both writings", &mut mac, &both).await;
     assert!(!laptop.root.path().join(FOLDER).join(LOCAL).exists());
 }
 
@@ -416,14 +438,14 @@ async fn each_account_has_its_own_notebook_on_a_device_and_a_page_of_one_writes_
     let mut mac = Device::sign_in(&ana).await;
     mac.write("Finish the total").await;
     until("the server of Ana has her note", || ana.versions() == [1]).await;
-    let (of_ana, base) = (mac.notebook.state().unwrap(), mac.day().await.0);
+    let (of_ana, book) = (mac.notebook.state().unwrap(), mac.book().await);
 
     let (_storage, network) = ben.device().await;
     mac.notebook
         .follow(Some(ben.user()), Reach::Synced, &network);
     assert_ne!(mac.notebook.state(), Some(of_ana));
     assert_eq!(mac.text().await, "");
-    let late = json!({"type": "edit", "view": "view", "leaf": DAY, "seq": 2, "base": base, "text": "Finish the total today"});
+    let late = json!({"type": "edit", "view": "view", "leaf": DAY, "seq": 2, "epoch": book["epoch"], "base": book["leaves"][0]["rev"], "change": {"text": {"at": 16, "remove": 0, "insert": " today"}}});
     mac.notebook.frame(of_ana, &late.to_string());
     mac.write("Gift cards are not coupons").await;
     until("the server of Ben has his note", || ben.versions() == [1]).await;

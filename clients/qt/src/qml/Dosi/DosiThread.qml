@@ -27,7 +27,7 @@ Item {
         const hits = []
         const topWords = row.kind === "work"
             ? []
-            : [row.text, row.name, row.question, row.answered, ...(row.options || []), ...(row.outputs || [])]
+            : [row.text, row.name, row.question, row.answered, ...(row.files || []), ...(row.options || []), ...(row.outputs || [])]
         if (topWords.some(has))
             hits.push(row.id || "")
         for (const thought of row.thoughts || []) {
@@ -333,6 +333,7 @@ Item {
 
                         width: parent.width
                         text: entry.row.text || ""
+                        files: entry.row.files || []
                         onLinkActivated: link => linkReview.follow(link, entry.row.computer || "")
                     }
                     Row {
@@ -531,7 +532,7 @@ Item {
         }
         PlainLabel {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: qsTr("Your agent for your agents")
+            text: qsTr("Your personal assistant in Kodosi")
             color: KodosiTheme.inkMuted
             font.pixelSize: KodosiTheme.fontCallout
         }

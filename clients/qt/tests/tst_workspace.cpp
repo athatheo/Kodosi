@@ -283,7 +283,6 @@ private slots:
         QCOMPARE(decision.action, kodosi::LinkDecision::Action::Refuse);
         QCOMPARE(decision.reason, QStringLiteral("The file is on studio."));
     }
-
     void dosiSettledTurnFoldsReasoningToolsAndAnsweredQuestionsIntoOneWorkRowAboveAnswer()
     {
         Fixture f;
@@ -323,6 +322,35 @@ private slots:
         QCOMPARE(work.value(QStringLiteral("thoughts")).toStringList(), QStringList { QStringLiteral("Checking cluster") });
         QCOMPARE(work.value(QStringLiteral("memories")).toList().size(), 1);
         QCOMPARE(work.value(QStringLiteral("duration")).toString(), QStringLiteral("3s"));
+    }
+
+    void dosiWorkingHereTracksLocalWorkAndIgnoresRemoteState()
+    {
+        Fixture f;
+        f.workspace.apply(accountEvent(test::id(50), 1), 1);
+        QVERIFY(!f.workspace.dosi().workingHere());
+
+        QSignalSpy changed(&f.workspace.dosi(), &kodosi::DosiModel::changed);
+        f.workspace.apply({ { QStringLiteral("type"), QStringLiteral("dosi.snapshot") },
+            { QStringLiteral("dosi"), QJsonObject {
+                { QStringLiteral("state"), QStringLiteral("working") },
+                { QStringLiteral("workingHere"), false },
+                { QStringLiteral("remote"), QJsonObject { { QStringLiteral("computer"), QStringLiteral("Mac") } } },
+            } } }, 1);
+        QVERIFY(f.workspace.dosi().busy());
+        QVERIFY(!f.workspace.dosi().workingHere());
+        QCOMPARE(changed.count(), 1);
+
+        f.workspace.apply({ { QStringLiteral("type"), QStringLiteral("dosi.snapshot") },
+            { QStringLiteral("dosi"), QJsonObject {
+                { QStringLiteral("state"), QStringLiteral("working") },
+                { QStringLiteral("workingHere"), true },
+            } } }, 1);
+        QVERIFY(f.workspace.dosi().workingHere());
+        QCOMPARE(changed.count(), 2);
+
+        f.workspace.apply(accountEvent({}, 2), 2);
+        QVERIFY(!f.workspace.dosi().workingHere());
     }
 };
 QTEST_MAIN(WorkspaceTest)

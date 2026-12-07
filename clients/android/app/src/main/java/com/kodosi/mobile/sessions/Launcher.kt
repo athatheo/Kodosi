@@ -10,9 +10,13 @@ import com.kodosi.mobile.runtime.value
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -102,9 +106,28 @@ data class FolderList(
     }
 }
 
+@Serializable
+data class AgentUpdateInfo(
+    val agent: String,
+    val installedVersion: String? = null,
+    val latestVersion: String? = null,
+    val updateAvailable: Boolean = false,
+    val canUpdate: Boolean = false
+)
+
+@Serializable
+data class AgentUpdatesReply(val agents: List<AgentUpdateInfo> = emptyList(), val checkedAtMs: Long = 0)
+
+@Serializable
+data class AgentTask(val agent: String, val kind: String, val status: String, val message: String? = null)
+
+@Serializable
+data class AgentTasksReply(val revision: Long = 0, val tasks: List<AgentTask> = emptyList())
+
 data class LauncherState(
     val loaded: Boolean = false,
     val agents: List<AgentInfo> = emptyList(),
+    val allAgents: List<AgentInfo> = emptyList(),
     val agent: String? = null,
     val picks: List<AgentPick> = emptyList(),
     val viewChosen: Boolean = false,
@@ -116,9 +139,20 @@ data class LauncherState(
     val folders: FolderList? = null,
     val usage: List<JsonObject> = emptyList(),
     val usageRead: Boolean = false,
-    val readingUsage: Boolean = false
+    val readingUsage: Boolean = false,
+    val updates: Map<String, AgentUpdateInfo> = emptyMap(),
+    val updatesChecked: Boolean = false,
+    val checkingUpdates: Boolean = false,
+    val tasks: Map<String, AgentTask> = emptyMap()
 ) {
     val loadingUsage: Boolean get() = readingUsage && !usageRead
+
+    val updatableAgents: List<AgentInfo>
+        get() = agents.filter { info ->
+            tasks[info.agent]?.status != "running" &&
+                updates[info.agent]?.updateAvailable == true &&
+                updates[info.agent]?.canUpdate == true
+        }
 
     val pick: AgentPick? get() = picks.firstOrNull { it.agent == agent }
 
@@ -144,23 +178,29 @@ class Launcher(private val commands: CommandSink, val computer: String) {
         field = MutableStateFlow(LauncherState())
     private var changes = 0
     private var listed: TimeMark? = null
+    private var checksUpdatesAgain = false
+    private var checksUpdatesForce = false
+    private var serverTasks: Map<String, AgentTask> = emptyMap()
+    private var localTaskErrors: Map<String, AgentTask> = emptyMap()
+    private var tasksRevision: Long? = null
 
     suspend fun refresh() {
         list()
         models(state.value.agent)
     }
 
-    suspend fun agents() {
-        if (listed?.let { it.elapsedNow() < RELISTING } != true) list()
+    suspend fun agents(force: Boolean = false) {
+        if (force || listed?.let { it.elapsedNow() < RELISTING } != true) list()
     }
 
     private suspend fun list() {
         val asOf = changes
         val result = commands.request("provider.agents", fields("computer" to computer)).value<JsonObject>("result")
-        val agents = result.objects("agents").map {
+        val allAgents = result.objects("agents").map {
             RuntimeJson.decodeFromJsonElement(AgentInfo.serializer(), it)
-        }.filter { it.installed }
-        state.update { it.copy(loaded = true, agents = agents) }
+        }
+        val agents = allAgents.filter { it.installed }
+        state.update { it.copy(loaded = true, agents = agents, allAgents = allAgents) }
         val choice = RuntimeJson.decodeFromJsonElement(AgentChoice.serializer(), result.getValue("choice"))
         if (changes == asOf) {
             state.update { it.copy(agent = choice.agent?.takeIf { id -> agents.any { it.agent == id } }) }
@@ -283,6 +323,152 @@ class Launcher(private val commands: CommandSink, val computer: String) {
             state.update { it.copy(usage = result.objects("accounts"), usageRead = true) }
         } finally {
             state.update { it.copy(readingUsage = false) }
+        }
+    }
+
+    suspend fun checkUpdates(force: Boolean = false) {
+        if (state.value.checkingUpdates) {
+            checksUpdatesAgain = true
+            checksUpdatesForce = checksUpdatesForce || force
+            return
+        }
+        state.update { it.copy(checkingUpdates = true) }
+        var runForce = force
+        try {
+            do {
+                checksUpdatesAgain = false
+                checksUpdatesForce = false
+                try {
+                    val reply = commands.request(
+                        "provider.agentUpdates",
+                        fields("computer" to computer, "force" to runForce)
+                    ).value<AgentUpdatesReply>("result")
+                    state.update {
+                        it.copy(
+                            updates = reply.agents.associateBy { info -> info.agent },
+                            updatesChecked = true
+                        )
+                    }
+                    if (runForce) {
+                        try {
+                            agents(force = true)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                }
+                runForce = checksUpdatesForce
+            } while (checksUpdatesAgain && currentCoroutineContext().isActive)
+        } finally {
+            state.update { it.copy(checkingUpdates = false) }
+        }
+    }
+
+    suspend fun installAgent(agent: String) {
+        localTaskErrors = localTaskErrors - agent
+        rebuildTasks()
+        try {
+            val reply = commands.request(
+                "provider.installAgent",
+                fields("computer" to computer, "agent" to agent)
+            ).value<AgentTasksReply>("result")
+            if (adoptTasks(reply)) {
+                refreshAfterTask()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            localTaskErrors = localTaskErrors + (agent to AgentTask(agent, "install", "failed", error.localizedMessage))
+            rebuildTasks()
+        }
+    }
+
+    suspend fun updateAgent(agent: String) {
+        localTaskErrors = localTaskErrors - agent
+        rebuildTasks()
+        try {
+            val reply = commands.request(
+                "provider.updateAgent",
+                fields("computer" to computer, "agent" to agent)
+            ).value<AgentTasksReply>("result")
+            if (adoptTasks(reply)) {
+                refreshAfterTask()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            localTaskErrors = localTaskErrors + (agent to AgentTask(agent, "update", "failed", error.localizedMessage))
+            rebuildTasks()
+        }
+    }
+
+    suspend fun updateAllAgents() {
+        state.value.updatableAgents.forEach { info -> updateAgent(info.agent) }
+    }
+
+    suspend fun watchTasks() {
+        var first = true
+        while (currentCoroutineContext().isActive) {
+            try {
+                val base = fields("computer" to computer)
+                val rev = tasksRevision
+                val request = if (!first && rev != null) JsonObject(base + fields("after" to rev)) else base
+                first = false
+                val reply = commands.request("provider.agentTasks", request).value<AgentTasksReply>("result")
+                if (adoptTasks(reply)) {
+                    refreshAfterTask()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                delay(2.seconds)
+            }
+        }
+    }
+
+    private suspend fun refreshAfterTask() {
+        try {
+            agents(force = true)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+        }
+        checkUpdates(force = true)
+    }
+
+    private fun adoptTasks(reply: AgentTasksReply): Boolean {
+        val current = tasksRevision
+        if (current != null && reply.revision < current && !(reply.revision == 0L && reply.tasks.isEmpty())) {
+            return false
+        }
+        val previouslyRunning = serverTasks.values
+            .filter { it.status == "running" }
+            .map { it.agent }
+            .toSet()
+        val next = reply.tasks.associateBy { it.agent }
+        val finished = previouslyRunning.any { agent -> next[agent]?.status == "done" }
+        tasksRevision = reply.revision
+        if (next != serverTasks) {
+            val cleared = next.entries.filter { (agent, task) -> serverTasks[agent] != task }.map { it.key }
+            if (cleared.isNotEmpty()) {
+                localTaskErrors = localTaskErrors - cleared.toSet()
+            }
+            serverTasks = next
+            rebuildTasks()
+        }
+        return finished
+    }
+
+    private fun rebuildTasks() {
+        val merged = serverTasks + localTaskErrors.filter { (agent, _) ->
+            serverTasks[agent]?.status != "running"
+        }
+        if (merged != state.value.tasks) {
+            state.update { it.copy(tasks = merged) }
         }
     }
 

@@ -62,10 +62,12 @@ struct MachinesSheet: View {
                     MachineList(machines: machines, shown: shown?.id)
                 }
                 if let shown {
-                    MachinePage(machine: shown).id(shown.id).padding(.horizontal, 22)
+                    ScrollView {
+                        MachinePage(machine: shown).id(shown.id).padding(.horizontal, 22).padding(.bottom, 22)
+                    }
+                    .frame(maxHeight: 560)
                 }
             }
-            .padding(.bottom, 22)
             .frame(minHeight: listed ? 220 : nil, alignment: .top)
         }
         .frame(idealWidth: listed ? 760 : 520, maxWidth: listed ? 760 : 520)
@@ -166,9 +168,8 @@ private struct MachinePage: View {
                 }
                 .transition(AnyTransition.rise)
             }
-            let agents = machine.online ? launcher.installed : []
             let wakes = machine.power?.wakes
-            if keepAwake != nil || wakes != nil || !agents.isEmpty {
+            if keepAwake != nil || wakes != nil {
                 ListGroup {
                     if let keepAwake {
                         ListRow(String(localized: "Stay awake"),
@@ -189,17 +190,10 @@ private struct MachinePage: View {
                         WakeRow(wakes: wakes, note: machine.power?.note, check: machine.power?.canTest == true ? { confirmingTest = true } : nil)
                             .accessibilityIdentifier("panel.machines.wakes")
                     }
-                    if !agents.isEmpty {
-                        ListRow(String(localized: "Agents"), symbol: .agents, tint: TileTint.blue) {
-                            HStack(spacing: 6) {
-                                ForEach(agents) { agent in
-                                    AgentMark(kind: agent.kind, size: 24).tip(verbatim: agent.kind.label)
-                                        .accessibilityLabel(Text(verbatim: agent.kind.label))
-                                }
-                            }
-                        }
-                    }
                 }
+            }
+            if machine.online {
+                MachineAgentsSection(launcher: launcher)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -207,9 +201,11 @@ private struct MachinePage: View {
         .animation(theme.motion.spring, value: machine)
         .animation(theme.motion.spring, value: launcher.catalog)
         .task(id: "\(machine.id) \(machine.online)") {
-            if machine.online {
-                await launcher.refresh()
-            }
+            guard machine.online else { return }
+            async let catalog: Void = launcher.refresh()
+            async let updates: Void = launcher.checkUpdates()
+            async let tasks: Void = launcher.watchTasks()
+            _ = await (catalog, updates, tasks)
         }
         .confirmationDialog("Put \(machine.name) to sleep?", isPresented: $confirmingSleep, titleVisibility: .visible) {
             Button("Sleep") {

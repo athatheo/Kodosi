@@ -22,70 +22,6 @@
         <translation>デフォルト</translation>
     </message>
     <message>
-        <source>Asking %1 for its models</source>
-        <translation>%1 のモデルを取得中</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1 に使用できるモデルがありません</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>制限なし</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>自動</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>確認</translation>
-    </message>
-    <message>
-        <source>Never asks, and runs every command as you.</source>
-        <translation>確認せずに、すべてのコマンドをあなたの権限で実行します。</translation>
-    </message>
-    <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>ファイルを変更したりコマンドを実行したりする前に確認します。</translation>
-    </message>
-    <message>
-        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
-        <translation>安全なときはそのまま進め、それ以外は確認します。トークンを多めに使います。</translation>
-    </message>
-    <message>
-        <source>Works on its own and asks before anything it cannot undo.</source>
-        <translation>自分で作業を進め、元に戻せない操作の前に確認します。</translation>
-    </message>
-    <message>
-        <source>Goes ahead on its own, except what you blocked.</source>
-        <translation>ブロックしたもの以外は自分で進めます。</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>簡潔</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>詳細</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>標準</translation>
-    </message>
-    <message>
-        <source>Shows less of its work.</source>
-        <translation>作業の表示を減らします。</translation>
-    </message>
-    <message>
-        <source>Shows every step in full.</source>
-        <translation>すべてのステップを詳しく表示します。</translation>
-    </message>
-    <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>エージェント自身の設定を使います。</translation>
-    </message>
-    <message>
         <source>New sessions start with these. What you choose in the launcher changes them too.</source>
         <translation>新しいセッションはこの設定で始まります。ランチャーで選んだ内容もここに反映されます。</translation>
     </message>
@@ -159,18 +95,6 @@
     <message>
         <source>Another subscription with its own sign-in</source>
         <translation>別のサブスクリプション（個別にサインイン）</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>デフォルト</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its models</source>
-        <translation>%1 のモデルを取得中</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1 に使用できるモデルがありません</translation>
     </message>
     <message>
         <source>Choose a folder…</source>
@@ -289,30 +213,6 @@
         <translation>%1 は初回起動時にサインインが必要です。</translation>
     </message>
     <message>
-        <source>Ask</source>
-        <translation>確認</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>制限なし</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>自動</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>簡潔</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>標準</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>詳細</translation>
-    </message>
-    <message>
         <source>Opens in</source>
         <translation>開く場所</translation>
     </message>
@@ -333,12 +233,47 @@
         <translation>その他</translation>
     </message>
     <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>ファイルを変更したりコマンドを実行したりする前に確認します。</translation>
+        <source>Fast mode</source>
+        <translation>高速モード</translation>
+    </message>
+    <message>
+        <source>Answers faster and costs more.</source>
+        <translation>応答が速くなり、料金が高くなります。</translation>
+    </message>
+</context>
+<context>
+    <name>AgentOptions</name>
+    <message>
+        <source>Default</source>
+        <translation>デフォルト</translation>
+    </message>
+    <message>
+        <source>Asking %1 for its models</source>
+        <translation>%1 のモデルを取得中</translation>
+    </message>
+    <message>
+        <source>%1 lists no models</source>
+        <translation>%1 に使用できるモデルがありません</translation>
+    </message>
+    <message>
+        <source>Unrestricted</source>
+        <translation>制限なし</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自動</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>確認</translation>
     </message>
     <message>
         <source>Never asks, and runs every command as you.</source>
         <translation>確認せずに、すべてのコマンドをあなたの権限で実行します。</translation>
+    </message>
+    <message>
+        <source>Asks before it changes files or runs commands.</source>
+        <translation>ファイルを変更したりコマンドを実行したりする前に確認します。</translation>
     </message>
     <message>
         <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
@@ -353,24 +288,28 @@
         <translation>ブロックしたもの以外は自分で進めます。</translation>
     </message>
     <message>
-        <source>Shows less of its work.</source>
-        <translation>作業の表示を減らします。</translation>
+        <source>Quiet</source>
+        <translation>簡潔</translation>
     </message>
     <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>エージェント自身の設定を使います。</translation>
+        <source>Detailed</source>
+        <translation>詳細</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>標準</translation>
+    </message>
+    <message>
+        <source>Shows less of its work.</source>
+        <translation>作業の表示を減らします。</translation>
     </message>
     <message>
         <source>Shows every step in full.</source>
         <translation>すべてのステップを詳しく表示します。</translation>
     </message>
     <message>
-        <source>Fast mode</source>
-        <translation>高速モード</translation>
-    </message>
-    <message>
-        <source>Answers faster and costs more.</source>
-        <translation>応答が速くなり、料金が高くなります。</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>エージェント自身の設定を使います。</translation>
     </message>
 </context>
 <context>
@@ -1858,6 +1797,10 @@
 <context>
     <name>DosiComposer</name>
     <message>
+        <source>Attach files</source>
+        <translation>ファイルを添付</translation>
+    </message>
+    <message>
         <source>Do not send</source>
         <translation>送信しない</translation>
     </message>
@@ -1928,8 +1871,8 @@
 <context>
     <name>DosiSettings</name>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>あなたのエージェントたちを見守るエージェント</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Kodosi のパーソナルアシスタント</translation>
     </message>
     <message>
         <source>Use Dosi</source>
@@ -1976,8 +1919,8 @@
         <translation>コピー</translation>
     </message>
     <message>
-        <source>Dosi reads these at the start of each conversation, on all your computers.</source>
-        <translation>Dosi は会話のはじめに毎回これを読みます。すべてのコンピュータで共通です。</translation>
+        <source>Saved in SOUL.md and synced across your computers.</source>
+        <translation>SOUL.md に保存され、すべてのコンピュータ間で同期されます。</translation>
     </message>
     <message>
         <source>Instructions</source>
@@ -2006,6 +1949,22 @@
     <message>
         <source>Edit</source>
         <translation>編集</translation>
+    </message>
+    <message>
+        <source>Saved in USER.md and synced across your computers.</source>
+        <translation>USER.md に保存され、すべてのコンピュータ間で同期されます。</translation>
+    </message>
+    <message>
+        <source>About you</source>
+        <translation>あなたについて</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>空</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>消去</translation>
     </message>
     <message>
         <source>Dosi reads these lines in every conversation, on all your computers.</source>
@@ -2142,8 +2101,8 @@
         <translation>設定を開く</translation>
     </message>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>あなたのエージェントたちを見守るエージェント</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Kodosi のパーソナルアシスタント</translation>
     </message>
     <message>
         <source>What needs me?</source>
@@ -3003,6 +2962,10 @@
         <source>You can change it later in Settings.</source>
         <translation>あとで設定から変更できます。</translation>
     </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>このコンピュータでの Dosi の作業が停止します。</translation>
+    </message>
 </context>
 <context>
     <name>KeyboardSettings</name>
@@ -3177,6 +3140,42 @@
     <message>
         <source>Failed</source>
         <translation>失敗</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>アップデートを確認</translation>
+    </message>
+    <message>
+        <source>Update all</source>
+        <translation>すべてアップデート</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>アップデート</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>インストール</translation>
+    </message>
+    <message>
+        <source>Not installed</source>
+        <translation>未インストール</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>インストール中…</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>アップデート中…</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>最新</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>再試行</translation>
     </message>
 </context>
 <context>
@@ -4030,6 +4029,10 @@
         <translation>
             <numerusform>実行中のプログラム %n 個が停止します。</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>このコンピュータでの Dosi の作業が停止します。</translation>
     </message>
 </context>
 <context>
@@ -5395,6 +5398,10 @@
     <message>
         <source>Kodosi could not ask for a new account.</source>
         <translation>Kodosi は新しいアカウントを要求できませんでした。</translation>
+    </message>
+    <message>
+        <source>Kodosi could not reach this computer.</source>
+        <translation>Kodosi はこのコンピューターに接続できませんでした。</translation>
     </message>
 </context>
 <context>

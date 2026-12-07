@@ -300,7 +300,7 @@ fn read(path: &Path) -> Option<String> {
     Some(text)
 }
 
-const fn install(agent: Agent) -> &'static str {
+pub(super) const fn install(agent: Agent) -> &'static str {
     if cfg!(windows) {
         return match agent {
             Agent::Claude => "irm https://claude.ai/install.ps1 | iex",

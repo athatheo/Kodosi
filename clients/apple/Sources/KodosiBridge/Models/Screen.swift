@@ -111,6 +111,39 @@ public struct VideoPlacement: Equatable, Sendable {
     }
 }
 
+struct VideoZoom {
+    private(set) var scale: CGFloat = 1
+    private var center = CGPoint.zero
+
+    func placement(of source: CGSize, in view: CGSize) -> VideoPlacement? {
+        guard source.width > 0, source.height > 0, view.width > 0, view.height > 0 else { return nil }
+        if scale == 1 {
+            return VideoPlacement(source: source, look: CGRect(origin: .zero, size: source))
+        }
+        let fit = min(view.width / source.width, view.height / source.height) * scale
+        let width = min(view.width / fit, source.width)
+        let height = min(view.height / fit, source.height)
+        let look = CGRect(x: min(max(center.x - width / 2, 0), source.width - width),
+                          y: min(max(center.y - height / 2, 0), source.height - height), width: width, height: height)
+        return VideoPlacement(source: source, look: look)
+    }
+
+    @discardableResult
+    mutating func zoom(by factor: CGFloat, at anchor: CGPoint, in view: CGSize, from before: VideoPlacement, maximum: CGFloat) -> Bool {
+        let next = min(max(scale * factor, 1), maximum)
+        guard next != scale, let held = before.sourcePoint(anchor, in: view, clamped: true) else { return false }
+        scale = next
+        let fit = min(view.width / before.source.width, view.height / before.source.height) * next
+        center = CGPoint(x: held.x - (anchor.x - view.width / 2) / fit, y: held.y - (anchor.y - view.height / 2) / fit)
+        return true
+    }
+
+    mutating func pan(by distance: CGSize, in view: CGSize, from before: VideoPlacement) {
+        let fit = before.fit(in: view)
+        center = CGPoint(x: before.look.midX + distance.width / fit, y: before.look.midY + distance.height / fit)
+    }
+}
+
 struct ScreenMessage: Decodable, Sendable {
     struct Shape: Decodable, Sendable {
         let id: UInt64

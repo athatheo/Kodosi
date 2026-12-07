@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QSet>
 #include <QStringList>
+#include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -19,6 +20,7 @@ class DosiModel final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString state READ state NOTIFY changed FINAL)
     Q_PROPERTY(bool busy READ busy NOTIFY changed FINAL)
+    Q_PROPERTY(bool workingHere READ workingHere NOTIFY changed FINAL)
     Q_PROPERTY(QString mood READ mood NOTIFY changed FINAL)
     Q_PROPERTY(QString line READ line NOTIFY changed FINAL)
     Q_PROPERTY(bool unseen READ unseen NOTIFY changed FINAL)
@@ -32,7 +34,10 @@ class DosiModel final : public QObject {
     Q_PROPERTY(QVariantMap touches READ touches NOTIFY touchesChanged FINAL)
     Q_PROPERTY(QVariantMap details READ details NOTIFY changed FINAL)
     Q_PROPERTY(QVariantMap instructions READ instructions NOTIFY instructionsChanged FINAL)
+    Q_PROPERTY(QVariantMap user READ user NOTIFY userChanged FINAL)
     Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged FINAL)
+    Q_PROPERTY(QStringList attachmentNames READ attachmentNames NOTIFY draftChanged FINAL)
+    Q_PROPERTY(bool sendingFiles READ sendingFiles NOTIFY draftChanged FINAL)
     Q_PROPERTY(QVariantMap canvas READ canvas NOTIFY canvasChanged FINAL)
 
 public:
@@ -40,6 +45,7 @@ public:
 
     QString state() const;
     bool busy() const;
+    bool workingHere() const;
     QString mood() const;
     QString line() const;
     bool unseen() const;
@@ -53,8 +59,14 @@ public:
     QVariantMap touches() const { return m_touches; }
     QVariantMap details() const;
     QVariantMap instructions() const { return m_instructions; }
+    QVariantMap user() const { return m_user; }
     QString draft() const { return m_draft; }
     void setDraft(const QString& draft);
+    QStringList attachmentNames() const;
+    bool sendingFiles() const { return m_sendingFiles; }
+    Q_INVOKABLE void addFiles(const QList<QUrl>& files);
+    Q_INVOKABLE bool pasteFiles();
+    Q_INVOKABLE void removeFile(int index);
     QVariantMap canvas() const;
 
     Q_INVOKABLE void send(const QString& text = {});
@@ -67,6 +79,9 @@ public:
     Q_INVOKABLE void loadInstructions();
     Q_INVOKABLE void saveInstructions(const QString& text);
     Q_INVOKABLE void resetInstructions();
+    Q_INVOKABLE void loadUser();
+    Q_INVOKABLE void saveUser(const QString& text);
+    Q_INVOKABLE void resetUser();
     Q_INVOKABLE void rememberLimit(const QString& text);
     Q_INVOKABLE void forget(const QString& line);
     Q_INVOKABLE void loadEarlier();
@@ -81,6 +96,7 @@ signals:
     void changed();
     void touchesChanged();
     void instructionsChanged();
+    void userChanged();
     void draftChanged();
     void canvasChanged();
     void asked();
@@ -103,9 +119,15 @@ private:
     QVariantMap m_touches;
     QSet<QString> m_touched;
     QVariantMap m_instructions;
+    QVariantMap m_user;
     QHash<QString, Pending> m_pending;
     QString m_seenTurn;
     QString m_draft;
+    QStringList m_files;
+    QStringList m_preparedPictures;
+    QString m_fileRequest;
+    quint64 m_fileGeneration = 0;
+    bool m_sendingFiles = false;
     bool m_primed = false;
     bool m_earlier = false;
     bool m_loadingEarlier = false;
@@ -127,6 +149,8 @@ private:
     QVariantMap workRow(const QVariantList& trail, bool starts) const;
     QVariantMap row(const QVariantMap& item, bool starts) const;
     void reset();
+    void sendFiles(const QString& message, QJsonObject values);
+    void endFileSend();
 };
 
 }

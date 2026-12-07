@@ -103,7 +103,7 @@ fun ScreenView(model: AppModel, session: String, computer: String, shared: Boole
             verticalAlignment = Alignment.CenterVertically
         ) {
             ScreenSources(feed, Modifier.weight(1f, fill = false))
-            if (zoom > 1f) ActionIcon(AppSymbol.SHRINK, R.string.screen_whole, feed::showWhole)
+            if (zoom.scale > 1f) ActionIcon(AppSymbol.SHRINK, R.string.screen_whole, feed::showWhole)
             Box(Modifier.weight(1f))
             KeyboardButton(view, enabled = picture && controls)
         }

@@ -236,6 +236,13 @@
     <string name="wake_from_sleep">Reactivación desde la suspensión</string>
     <string name="computer_asleep">Suspendido</string>
     <string name="computer_agents">Agentes</string>
+    <string name="check_for_updates">Buscar actualizaciones</string>
+    <string name="update_all">Actualizar todo</string>
+    <string name="install">Instalar</string>
+    <string name="not_installed">No instalado</string>
+    <string name="installing">Instalando…</string>
+    <string name="updating">Actualizando…</string>
+    <string name="up_to_date">Actualizado</string>
     <string name="wake_computer">Reactivar</string>
     <string name="waking">Reactivando…</string>
     <string name="wake_named">Reactivar %1$s</string>
@@ -830,4 +837,16 @@
     <string name="dosi_act_other_doing">usando</string>
     <string name="dosi_act_other_done_about">usó %1$s</string>
     <string name="dosi_act_other_doing_about">usando %1$s</string>
+    <string name="share_sign_in">Inicia sesión en Kodosi y vuelve a compartir.</string>
+    <string name="share_pending">Termina el envío ya abierto en Kodosi y vuelve a compartir.</string>
+    <string name="share_unreadable">Kodosi no puede abrir estos elementos compartidos. Prueba a compartir menos elementos o elegirlos en Kodosi.</string>
+    <string name="share_text_too_long">Este texto es demasiado largo para un solo mensaje. Acórtalo y vuelve a compartir.</string>
+    <string name="share_send_title">Enviar a Kodosi</string>
+    <string name="share_add_message">Añadir un mensaje</string>
+    <string name="share_choose_computer">Elegir un ordenador</string>
+    <string name="share_session_unavailable">Esta sesión ya no está disponible.</string>
+    <plurals name="share_items_count">
+        <item quantity="one">%d archivo</item>
+        <item quantity="other">%d archivos</item>
+    </plurals>
 </resources>

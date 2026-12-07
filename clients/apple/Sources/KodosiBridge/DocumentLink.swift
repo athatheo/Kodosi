@@ -123,14 +123,19 @@ public final class DocumentLink: Sendable {
     @MainActor
     public func sendMessage(_ id: String, _ text: String, pictures: [Data], files: [URL], promptFor: (agent: String, incarnation: String)? = nil) async throws {
         guard let pipe else { throw RuntimeError.unavailable }
-        let written = pictures.isEmpty ? [] : try await AgentPicture.write(pictures)
-        defer { Task.detached { AgentPicture.remove(written) } }
-        var fields: [String: JSONValue] = [
-            "pipe": .string(pipe), "messageId": .string(id), "text": .string(text),
-            "pictures": .array(written.map { .string($0.path) }), "files": .array(files.map { .string($0.path) }),
-        ]
-        fields["promptFor"] = promptFor.map { .object(["agent": .string($0.agent), "incarnationId": .string($0.incarnation)]) }
-        _ = try await commands.request("chat.send", fields)
+        @MainActor func send(_ written: [URL]) async throws {
+            var fields: [String: JSONValue] = [
+                "pipe": .string(pipe), "messageId": .string(id), "text": .string(text),
+                "pictures": .array(written.map { .string($0.path) }), "files": .array(files.map { .string($0.path) }),
+            ]
+            fields["promptFor"] = promptFor.map { .object(["agent": .string($0.agent), "incarnationId": .string($0.incarnation)]) }
+            _ = try await commands.request("chat.send", fields)
+        }
+        if pictures.isEmpty {
+            try await send([])
+        } else {
+            try await AgentPicture.withFiles(pictures, send)
+        }
     }
 
     @MainActor

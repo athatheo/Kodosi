@@ -102,7 +102,7 @@ function parseSingleLine(raw: string, tasks: boolean): Line {
   return { kind: "text", text: raw };
 }
 
-function printSingleLine(line: Line): string {
+export function printSingleLine(line: Line): string {
   const pad = line.indent ? "  ".repeat(line.indent) : "";
   switch (line.kind) {
     case "open":
@@ -554,6 +554,7 @@ export function extractPreview(
   for (const line of lines) {
     if (line.kind === "open") openTasks += 1;
     if (line.kind === "done") doneTasks += 1;
+    if (title && summary) continue;
     if (line.kind === "ink" || line.kind === "file" || line.kind === "hr") continue;
     const raw =
       line.kind === "table" ? line.text.replaceAll("|", " ").replace(/-+/g, " ") : line.text;
@@ -604,15 +605,21 @@ export function parseImportedMarkdown(
   };
 }
 
+const wordsPerLine = new WeakMap<Line, number>();
+
 export function countWords(lines: readonly Line[]): { words: number; chars: number } {
   let wordCount = 0;
   let chars = 0;
   for (const line of lines) {
     if (isNonEditableBlock(line)) continue;
-    const trimmed = line.text.trim();
-    if (!trimmed) continue;
-    chars += line.text.length;
-    wordCount += trimmed.split(/\s+/).length;
+    let words = wordsPerLine.get(line);
+    if (words === undefined) {
+      const trimmed = line.text.trim();
+      words = trimmed ? trimmed.split(/\s+/).length : 0;
+      wordsPerLine.set(line, words);
+    }
+    if (words) chars += line.text.length;
+    wordCount += words;
   }
   return { words: wordCount, chars };
 }

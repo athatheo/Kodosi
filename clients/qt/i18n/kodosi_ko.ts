@@ -22,70 +22,6 @@
         <translation>기본값</translation>
     </message>
     <message>
-        <source>Asking %1 for its models</source>
-        <translation>%1에서 모델을 가져오는 중</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1에 사용할 수 있는 모델이 없어요</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>제한 없음</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>자동</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>묻기</translation>
-    </message>
-    <message>
-        <source>Never asks, and runs every command as you.</source>
-        <translation>묻지 않고 모든 명령을 내 권한으로 실행해요.</translation>
-    </message>
-    <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>파일을 바꾸거나 명령을 실행하기 전에 물어봐요.</translation>
-    </message>
-    <message>
-        <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
-        <translation>안전하면 바로 진행하고, 아니면 물어봐요. 토큰이 더 들어요.</translation>
-    </message>
-    <message>
-        <source>Works on its own and asks before anything it cannot undo.</source>
-        <translation>스스로 작업하고, 되돌릴 수 없는 작업 전에는 물어봐요.</translation>
-    </message>
-    <message>
-        <source>Goes ahead on its own, except what you blocked.</source>
-        <translation>차단한 것만 빼고 스스로 진행해요.</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>간결</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>자세히</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>표준</translation>
-    </message>
-    <message>
-        <source>Shows less of its work.</source>
-        <translation>작업을 덜 보여줘요.</translation>
-    </message>
-    <message>
-        <source>Shows every step in full.</source>
-        <translation>모든 단계를 자세히 보여줘요.</translation>
-    </message>
-    <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>에이전트 자체 설정을 따라요.</translation>
-    </message>
-    <message>
         <source>New sessions start with these. What you choose in the launcher changes them too.</source>
         <translation>새 세션은 이 설정으로 시작해요. 런처에서 고른 것도 여기에 반영돼요.</translation>
     </message>
@@ -159,18 +95,6 @@
     <message>
         <source>Another subscription with its own sign-in</source>
         <translation>로그인이 따로 있는 다른 구독</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>기본값</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its models</source>
-        <translation>%1에서 모델을 가져오는 중</translation>
-    </message>
-    <message>
-        <source>%1 lists no models</source>
-        <translation>%1에 사용할 수 있는 모델이 없어요</translation>
     </message>
     <message>
         <source>Choose a folder…</source>
@@ -289,30 +213,6 @@
         <translation>처음 한 번은 %1에서 로그인을 요청해요.</translation>
     </message>
     <message>
-        <source>Ask</source>
-        <translation>묻기</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>제한 없음</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>자동</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>간결</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>표준</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>자세히</translation>
-    </message>
-    <message>
         <source>Opens in</source>
         <translation>여는 곳</translation>
     </message>
@@ -333,12 +233,47 @@
         <translation>더 보기</translation>
     </message>
     <message>
-        <source>Asks before it changes files or runs commands.</source>
-        <translation>파일을 바꾸거나 명령을 실행하기 전에 물어봐요.</translation>
+        <source>Fast mode</source>
+        <translation>빠른 모드</translation>
+    </message>
+    <message>
+        <source>Answers faster and costs more.</source>
+        <translation>더 빨리 답하고 비용이 더 들어요.</translation>
+    </message>
+</context>
+<context>
+    <name>AgentOptions</name>
+    <message>
+        <source>Default</source>
+        <translation>기본값</translation>
+    </message>
+    <message>
+        <source>Asking %1 for its models</source>
+        <translation>%1에서 모델을 가져오는 중</translation>
+    </message>
+    <message>
+        <source>%1 lists no models</source>
+        <translation>%1에 사용할 수 있는 모델이 없어요</translation>
+    </message>
+    <message>
+        <source>Unrestricted</source>
+        <translation>제한 없음</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>자동</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>묻기</translation>
     </message>
     <message>
         <source>Never asks, and runs every command as you.</source>
         <translation>묻지 않고 모든 명령을 내 권한으로 실행해요.</translation>
+    </message>
+    <message>
+        <source>Asks before it changes files or runs commands.</source>
+        <translation>파일을 바꾸거나 명령을 실행하기 전에 물어봐요.</translation>
     </message>
     <message>
         <source>Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</source>
@@ -353,24 +288,28 @@
         <translation>차단한 것만 빼고 스스로 진행해요.</translation>
     </message>
     <message>
-        <source>Shows less of its work.</source>
-        <translation>작업을 덜 보여줘요.</translation>
+        <source>Quiet</source>
+        <translation>간결</translation>
     </message>
     <message>
-        <source>Uses the agent&apos;s own setting.</source>
-        <translation>에이전트 자체 설정을 따라요.</translation>
+        <source>Detailed</source>
+        <translation>자세히</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>표준</translation>
+    </message>
+    <message>
+        <source>Shows less of its work.</source>
+        <translation>작업을 덜 보여줘요.</translation>
     </message>
     <message>
         <source>Shows every step in full.</source>
         <translation>모든 단계를 자세히 보여줘요.</translation>
     </message>
     <message>
-        <source>Fast mode</source>
-        <translation>빠른 모드</translation>
-    </message>
-    <message>
-        <source>Answers faster and costs more.</source>
-        <translation>더 빨리 답하고 비용이 더 들어요.</translation>
+        <source>Uses the agent&apos;s own setting.</source>
+        <translation>에이전트 자체 설정을 따라요.</translation>
     </message>
 </context>
 <context>
@@ -1858,6 +1797,10 @@
 <context>
     <name>DosiComposer</name>
     <message>
+        <source>Attach files</source>
+        <translation>파일 첨부</translation>
+    </message>
+    <message>
         <source>Do not send</source>
         <translation>보내지 않기</translation>
     </message>
@@ -1928,8 +1871,8 @@
 <context>
     <name>DosiSettings</name>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>내 에이전트들을 위한 에이전트</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Kodosi의 개인 어시스턴트</translation>
     </message>
     <message>
         <source>Use Dosi</source>
@@ -1976,8 +1919,8 @@
         <translation>복사</translation>
     </message>
     <message>
-        <source>Dosi reads these at the start of each conversation, on all your computers.</source>
-        <translation>Dosi는 대화를 시작할 때마다 이 내용을 읽어요. 모든 컴퓨터에 적용돼요.</translation>
+        <source>Saved in SOUL.md and synced across your computers.</source>
+        <translation>SOUL.md에 저장되어 모든 컴퓨터에 동기화됩니다.</translation>
     </message>
     <message>
         <source>Instructions</source>
@@ -2006,6 +1949,22 @@
     <message>
         <source>Edit</source>
         <translation>편집</translation>
+    </message>
+    <message>
+        <source>Saved in USER.md and synced across your computers.</source>
+        <translation>USER.md에 저장되어 모든 컴퓨터에 동기화됩니다.</translation>
+    </message>
+    <message>
+        <source>About you</source>
+        <translation>사용자 정보</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>비어 있음</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>지우기</translation>
     </message>
     <message>
         <source>Dosi reads these lines in every conversation, on all your computers.</source>
@@ -2142,8 +2101,8 @@
         <translation>설정 열기</translation>
     </message>
     <message>
-        <source>Your agent for your agents</source>
-        <translation>내 에이전트들을 위한 에이전트</translation>
+        <source>Your personal assistant in Kodosi</source>
+        <translation>Kodosi의 개인 어시스턴트</translation>
     </message>
     <message>
         <source>What needs me?</source>
@@ -3003,6 +2962,10 @@
         <source>You can change it later in Settings.</source>
         <translation>나중에 설정에서 바꿀 수 있어요.</translation>
     </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>이 컴퓨터에서 진행 중인 Dosi의 작업이 멈춰요.</translation>
+    </message>
 </context>
 <context>
     <name>KeyboardSettings</name>
@@ -3177,6 +3140,42 @@
     <message>
         <source>Failed</source>
         <translation>실패</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>업데이트 확인</translation>
+    </message>
+    <message>
+        <source>Update all</source>
+        <translation>모두 업데이트</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>업데이트</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>설치</translation>
+    </message>
+    <message>
+        <source>Not installed</source>
+        <translation>설치되지 않음</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>설치 중…</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>업데이트 중…</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>최신 상태</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>다시 시도</translation>
     </message>
 </context>
 <context>
@@ -4030,6 +4029,10 @@
         <translation>
             <numerusform>실행 중인 프로그램 %n개가 중지됩니다.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Dosi&apos;s work on this computer stops.</source>
+        <translation>이 컴퓨터에서 진행 중인 Dosi의 작업이 멈춰요.</translation>
     </message>
 </context>
 <context>
@@ -5395,6 +5398,10 @@
     <message>
         <source>Kodosi could not ask for a new account.</source>
         <translation>Kodosi가 새 계정을 요청하지 못했어요.</translation>
+    </message>
+    <message>
+        <source>Kodosi could not reach this computer.</source>
+        <translation>Kodosi가 이 컴퓨터에 연결하지 못했습니다.</translation>
     </message>
 </context>
 <context>

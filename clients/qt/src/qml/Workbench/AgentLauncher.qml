@@ -145,43 +145,12 @@ ColumnLayout {
                 subtitle: qsTr("Another subscription with its own sign-in"), icon: "slot", glyph: "add" })
         return rows
     }
-    function modelRows(): var {
-        const rows = [{ id: "menu.default", kind: "choice", title: qsTr("Default"), current: modelId.length === 0 }]
-        if (!modelSet)
-            rows.push({ id: "menu.models", kind: "note", working: loadingModels,
-                title: loadingModels ? qsTr("Asking %1 for its models").arg(agentLabel) : qsTr("%1 lists no models").arg(agentLabel) })
-        for (const entry of modelSet ? modelSet.models : [])
-            rows.push({ id: entry.id, kind: "choice", title: entry.label, current: entry.id === modelId,
-                detail: entry.label.toLowerCase() === entry.id.toLowerCase() ? "" : entry.id })
-        return rows
-    }
-    function permissionLabel(id: string): string {
-        return id === "unrestricted" ? qsTr("Unrestricted") : id === "auto" ? qsTr("Auto") : qsTr("Ask")
-    }
-    function permissionDetail(id: string): string {
-        if (id === "unrestricted")
-            return qsTr("Never asks, and runs every command as you.")
-        if (id !== "auto")
-            return qsTr("Asks before it changes files or runs commands.")
-        if (agentId === "claude" || agentId === "copilot" || agentId === "codex")
-            return qsTr("Goes ahead when it is safe and asks you otherwise. Uses extra tokens.")
-        if (agentId === "antigravity")
-            return qsTr("Works on its own and asks before anything it cannot undo.")
-        return qsTr("Goes ahead on its own, except what you blocked.")
-    }
-    function outputLabel(id: string): string {
-        return id === "quiet" ? qsTr("Quiet") : id === "detailed" ? qsTr("Detailed") : qsTr("Standard")
-    }
-    function outputDetail(id: string): string {
-        return id === "quiet" ? qsTr("Shows less of its work.") : id === "detailed" ? qsTr("Shows every step in full.")
-            : qsTr("Uses the agent's own setting.")
-    }
     function permissionOptions(): var {
-        return (info ? info.permissions || [] : []).map(id => ({ id: id, label: permissionLabel(id), detail: permissionDetail(id),
+        return (info ? info.permissions || [] : []).map(id => ({ id: id, label: AgentOptions.permissionLabel(id), detail: AgentOptions.permissionDetail(agentId, id),
             caution: id === "unrestricted" }))
     }
     function outputOptions(): var {
-        return outputs.map(id => ({ id: id, label: outputLabel(id), detail: outputDetail(id), caution: false }))
+        return outputs.map(id => ({ id: id, label: AgentOptions.outputLabel(id), detail: AgentOptions.outputDetail(id), caution: false }))
     }
     function effortLevels(): var {
         return efforts.map(entry => ({ id: entry.id, label: Models.DesktopSettings.effortLabel(entry.id) }))
@@ -890,8 +859,8 @@ ColumnLayout {
                         objectName: "launcher.modes"
                         Accessible.id: objectName
                         Accessible.name: qsTr("More")
-                        Accessible.description: [root.permissionLabel(root.permissions)]
-                            .concat(root.outputs.length === 0 ? [] : [root.outputLabel(root.output)])
+                        Accessible.description: [AgentOptions.permissionLabel(root.permissions)]
+                            .concat(root.outputs.length === 0 ? [] : [AgentOptions.outputLabel(root.output)])
                             .concat(root.chat ? [qsTr("Chat")] : []).join(", ")
                         glyph: KIcon {
                             width: KodosiTheme.scaled(11)
@@ -1176,7 +1145,7 @@ ColumnLayout {
 
             PickerList {
                 id: modelList
-                rows: root.modelRows()
+                rows: AgentOptions.modelRows(root.modelSet, root.modelId, root.loadingModels, root.agentLabel)
                 listWidth: 290
                 objectName: "launcher.list.model"
                 Accessible.id: objectName

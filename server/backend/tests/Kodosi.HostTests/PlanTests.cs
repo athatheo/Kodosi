@@ -36,11 +36,11 @@ public sealed class PlanTests(PostgresFixture postgres)
         return project;
     }
 
-    private static ProjectService.ContentWrite Item(TestUser author, Guid project, Guid id, string kind)
+    private static ProjectService.ContentWrite Item(TestUser author, Guid project, Guid id, string kind, int ciphertextBytes = 40 * 1024)
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new { roomId = project, id, kind, version = 1, keyVersion = 1, epoch = 1,
             authorId = author.User.Id, deviceId = author.Device.Id, nonce = Convert.ToBase64String(new byte[12]),
-            ciphertext = Convert.ToBase64String(new byte[40 * 1024]) }, TestJson.Options);
+            ciphertext = Convert.ToBase64String(new byte[ciphertextBytes]) }, TestJson.Options);
         return new(0, author.Device.Id, Convert.ToBase64String(bytes),
             Convert.ToBase64String(author.Fixture.Sign(Proofs.Tagged("kodosi-room-content-v1"u8, bytes))));
     }
@@ -95,6 +95,27 @@ public sealed class PlanTests(PostgresFixture postgres)
         store.Db.ChangeTracker.Clear();
         Assert.Equal(kept, await store.Db.ProjectItems.Where(x => x.ProjectId == project).OrderBy(x => x.Sequence).Select(x => x.Id).ToListAsync(ct));
         Assert.False((await store.Db.Projects.SingleAsync(x => x.Id == project, ct)).HistoryTrimmed);
+    }
+
+    [Fact]
+    public async Task APrivateNotebookCanReadBackALargeMergedWeekWithoutEnlargingSharedProjectItems()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var owner = await store.UserAsync("ana");
+        var notes = await KeyedProjectAsync(store, owner, notes: true);
+        var project = await KeyedProjectAsync(store, owner);
+        var week = Guid.CreateVersion7();
+        var merged = Item(owner, notes, week, "task", 300 * 1024);
+        await store.Projects.PutContentAsync(notes, week, owner.User.Id, merged, ct);
+        var page = JsonSerializer.SerializeToElement(await store.Projects.ContentAsync(notes, owner.User.Id, null, 0, null, null, ct), TestJson.Options);
+        Assert.Equal(merged.Body, Assert.Single(page.GetProperty("items").EnumerateArray()).GetProperty("body").GetString());
+        var refusal = await Assert.ThrowsAsync<ApiException>(() => store.Projects.PutContentAsync(
+            project, week, owner.User.Id, Item(owner, project, week, "task", 300 * 1024), ct));
+        Assert.Equal(400, refusal.Status);
+        var over = await Assert.ThrowsAsync<ApiException>(() => store.Projects.PutContentAsync(
+            notes, week, owner.User.Id, Item(owner, notes, week, "task", 1024 * 1024), ct));
+        Assert.Equal("note-unit", over.Limit);
     }
 
     [Fact]

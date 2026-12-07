@@ -6,6 +6,7 @@ set_source_files_properties(
     qml/Controls/Tip.qml
     qml/Controls/Prose.qml
     qml/Controls/KIconPaths.qml
+    qml/Workbench/AgentOptions.qml
     qml/Workbench/DocumentViews.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE
 )
@@ -475,6 +476,7 @@ qt_add_qml_module(kodosi-ui
         qml/Theme/Mentions.qml
         qml/Workbench/AgentChoiceMenu.qml
         qml/Workbench/AgentLauncher.qml
+        qml/Workbench/AgentOptions.qml
         qml/Workbench/CanvasBody.qml
         qml/Workbench/CanvasBrowser.qml
         qml/Workbench/CanvasDock.qml

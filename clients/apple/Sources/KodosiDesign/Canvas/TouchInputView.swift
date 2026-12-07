@@ -2,12 +2,13 @@
     import KodosiBridge
     import UIKit
 
-    class TouchInputView: UIView, UIKeyInput {
+    class TouchInputView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         private static let dragDistance: CGFloat = 10
         private static let slowestMomentum: CGFloat = 20
 
         var target: any InputTarget
-        let scroll: UIPanGestureRecognizer
+        private let pinch = UIPinchGestureRecognizer()
+        private let move = UIPanGestureRecognizer()
         private var keyboard = false
         private var taps = BrowserTaps()
         private var holdStart: CGPoint?
@@ -20,7 +21,6 @@
 
         init(target: any InputTarget) {
             self.target = target
-            scroll = UIPanGestureRecognizer()
             super.init(frame: .zero)
             backgroundColor = .clear
             let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
@@ -28,8 +28,16 @@
             tap.require(toFail: hold)
             let pair = UITapGestureRecognizer(target: self, action: #selector(pairTapped))
             pair.numberOfTouchesRequired = 2
-            scroll.addTarget(self, action: #selector(scrolled))
-            for touch in [hold, tap, pair, scroll] {
+            let scroll = UIPanGestureRecognizer(target: self, action: #selector(scrolled))
+            scroll.maximumNumberOfTouches = 1
+            pinch.addTarget(self, action: #selector(pinched))
+            move.addTarget(self, action: #selector(moved))
+            move.minimumNumberOfTouches = 2
+            for gesture in [pinch, move] {
+                pair.require(toFail: gesture)
+                gesture.delegate = self
+            }
+            for touch in [hold, tap, pair, scroll, pinch, move] {
                 touch.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
                 addGestureRecognizer(touch)
             }
@@ -178,6 +186,23 @@
             click(at: gesture.location(in: self), button: .right)
         }
 
+        @objc private func pinched(_ gesture: UIPinchGestureRecognizer) {
+            guard gesture.state == .began || gesture.state == .changed else { return }
+            target.zoom(by: gesture.scale, at: gesture.location(in: self), in: bounds.size)
+            gesture.scale = 1
+        }
+
+        @objc private func moved(_ gesture: UIPanGestureRecognizer) {
+            guard gesture.state == .began || gesture.state == .changed else { return }
+            let moved = gesture.translation(in: self)
+            target.pan(by: CGSize(width: -moved.x, height: -moved.y), in: bounds.size)
+            gesture.setTranslation(.zero, in: self)
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            [pinch, move].contains(gesture) && [pinch, move].contains(other)
+        }
+
         @objc private func held(_ gesture: UILongPressGestureRecognizer) {
             let location = gesture.location(in: self)
             switch gesture.state {
@@ -232,7 +257,7 @@
         }
 
         private func scroll(by moved: CGPoint, at location: CGPoint) {
-            guard moved != .zero, let fit = target.fit(in: bounds.size), fit > 0,
+            guard moved != .zero, let fit = target.placement(in: bounds.size)?.fit(in: bounds.size), fit > 0,
                   let point = target.streamPoint(location, in: bounds.size) else { return }
             target.send(.mouse(.mouseWheel, x: point.x, y: point.y, deltaX: Double(-moved.x / fit), deltaY: Double(-moved.y / fit)))
         }

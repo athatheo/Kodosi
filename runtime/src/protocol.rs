@@ -32,7 +32,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 143;
+pub const VERSION: u32 = 145;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -897,6 +897,32 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
     },
+    #[serde(rename = "provider.agentUpdates")]
+    InspectAgentUpdates {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(default)]
+        force: bool,
+    },
+    #[serde(rename = "provider.installAgent")]
+    InstallAgent {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        agent: Agent,
+    },
+    #[serde(rename = "provider.updateAgent")]
+    UpdateAgent {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        agent: Agent,
+    },
+    #[serde(rename = "provider.agentTasks")]
+    InspectAgentTasks {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(default)]
+        after: Option<u64>,
+    },
     #[serde(rename = "provider.addAccount")]
     AddAgentAccount {
         #[serde(rename = "requestId")]
@@ -977,6 +1003,10 @@ pub enum Command {
         context: Option<DosiContext>,
         #[serde(default)]
         device: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pictures: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
     },
     #[serde(rename = "dosi.stop")]
     DosiStop {
@@ -1036,6 +1066,13 @@ pub enum Command {
         request_id: String,
         words: String,
     },
+    #[serde(rename = "dosi.read")]
+    DosiRead {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(rename = "itemId")]
+        item_id: String,
+    },
     /// The person lets Dosi listen to a call. The transcript grows in a file on Dosi's canvas, and
     /// the call ends at the latest when the app that sent this closes.
     #[serde(rename = "dosi.listen.start")]
@@ -1093,6 +1130,18 @@ pub enum Command {
     },
     #[serde(rename = "dosi.instructions.write")]
     DosiWriteInstructions {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(default)]
+        text: Option<String>,
+    },
+    #[serde(rename = "dosi.user.read")]
+    DosiReadUser {
+        #[serde(rename = "requestId")]
+        request_id: String,
+    },
+    #[serde(rename = "dosi.user.write")]
+    DosiWriteUser {
         #[serde(rename = "requestId")]
         request_id: String,
         #[serde(default)]
@@ -1916,6 +1965,8 @@ pub enum EventBody {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         instructions: Option<crate::dosi::DosiInstructions>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        user: Option<crate::dosi::DosiInstructions>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         page: Option<crate::dosi::DosiPage>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         live_version: Option<u64>,
@@ -1998,6 +2049,14 @@ pub enum ProviderReply {
     AgentModels(crate::agents::AgentModelsReply),
     #[serde(rename = "provider.usage")]
     Usage(crate::agents::AgentUsageReply),
+    #[serde(rename = "provider.agentUpdates")]
+    AgentUpdates(crate::agents::AgentUpdatesReply),
+    #[serde(rename = "provider.installAgent")]
+    InstallAgent(crate::agents::AgentTasksReply),
+    #[serde(rename = "provider.updateAgent")]
+    UpdateAgent(crate::agents::AgentTasksReply),
+    #[serde(rename = "provider.agentTasks")]
+    AgentTasks(crate::agents::AgentTasksReply),
     #[serde(rename = "provider.addAccount")]
     AddAccount(crate::agents::AgentAccount),
     #[serde(rename = "provider.choose")]
@@ -2768,6 +2827,10 @@ impl Command {
             Self::InspectAgents { .. } => "provider.agents",
             Self::InspectAgentModels { .. } => "provider.agentModels",
             Self::InspectUsage { .. } => "provider.usage",
+            Self::InspectAgentUpdates { .. } => "provider.agentUpdates",
+            Self::InstallAgent { .. } => "provider.installAgent",
+            Self::UpdateAgent { .. } => "provider.updateAgent",
+            Self::InspectAgentTasks { .. } => "provider.agentTasks",
             Self::AddAgentAccount { .. } => "provider.addAccount",
             Self::ChooseAgent { .. } => "provider.choose",
             Self::ListFolders { .. } => "folders.list",
@@ -2787,6 +2850,7 @@ impl Command {
             Self::DosiRemember { .. } => "dosi.remember",
             Self::DosiForget { .. } => "dosi.forget",
             Self::DosiSearch { .. } => "dosi.search",
+            Self::DosiRead { .. } => "dosi.read",
             Self::DosiListenStart { .. } => "dosi.listen.start",
             Self::DosiListenHeard { .. } => "dosi.listen.heard",
             Self::DosiListenStop { .. } => "dosi.listen.stop",
@@ -2795,6 +2859,8 @@ impl Command {
             Self::DosiConfigure { .. } => "dosi.setup",
             Self::DosiReadInstructions { .. } => "dosi.instructions.read",
             Self::DosiWriteInstructions { .. } => "dosi.instructions.write",
+            Self::DosiReadUser { .. } => "dosi.user.read",
+            Self::DosiWriteUser { .. } => "dosi.user.write",
             Self::DosiHistory { .. } => "dosi.history",
             Self::DosiLive { .. } => "dosi.live",
             Self::DosiWarm { .. } => "dosi.warm",
@@ -2816,6 +2882,7 @@ impl Command {
                 | Self::DosiRemember { .. }
                 | Self::DosiForget { .. }
                 | Self::DosiSearch { .. }
+                | Self::DosiRead { .. }
                 | Self::DosiListenStart { .. }
                 | Self::DosiListenHeard { .. }
                 | Self::DosiListenStop { .. }
@@ -2824,6 +2891,8 @@ impl Command {
                 | Self::DosiConfigure { .. }
                 | Self::DosiReadInstructions { .. }
                 | Self::DosiWriteInstructions { .. }
+                | Self::DosiReadUser { .. }
+                | Self::DosiWriteUser { .. }
                 | Self::DosiHistory { .. }
                 | Self::DosiLive { .. }
                 | Self::DosiWarm { .. }
@@ -2859,6 +2928,10 @@ impl Command {
             Self::InspectAgents { .. }
                 | Self::InspectAgentModels { .. }
                 | Self::InspectUsage { .. }
+                | Self::InspectAgentUpdates { .. }
+                | Self::InstallAgent { .. }
+                | Self::UpdateAgent { .. }
+                | Self::InspectAgentTasks { .. }
                 | Self::AddAgentAccount { .. }
                 | Self::ChooseAgent { .. }
                 | Self::ListFolders { .. }
@@ -2985,6 +3058,10 @@ impl Command {
             | Self::InspectAgents { request_id }
             | Self::InspectAgentModels { request_id, .. }
             | Self::InspectUsage { request_id }
+            | Self::InspectAgentUpdates { request_id, .. }
+            | Self::InstallAgent { request_id, .. }
+            | Self::UpdateAgent { request_id, .. }
+            | Self::InspectAgentTasks { request_id, .. }
             | Self::AddAgentAccount { request_id, .. }
             | Self::ChooseAgent { request_id, .. }
             | Self::ListFolders { request_id, .. }
@@ -3004,6 +3081,7 @@ impl Command {
             | Self::DosiRemember { request_id, .. }
             | Self::DosiForget { request_id, .. }
             | Self::DosiSearch { request_id, .. }
+            | Self::DosiRead { request_id, .. }
             | Self::DosiListenStart { request_id, .. }
             | Self::DosiListenHeard { request_id, .. }
             | Self::DosiListenStop { request_id, .. }
@@ -3012,6 +3090,8 @@ impl Command {
             | Self::DosiConfigure { request_id, .. }
             | Self::DosiReadInstructions { request_id }
             | Self::DosiWriteInstructions { request_id, .. }
+            | Self::DosiReadUser { request_id }
+            | Self::DosiWriteUser { request_id, .. }
             | Self::DosiHistory { request_id, .. }
             | Self::DosiLive { request_id, .. }
             | Self::DosiWarm { request_id, .. }
@@ -3314,18 +3394,7 @@ impl Command {
                         crate::chat::MOST_MESSAGE_ID
                     )));
                 }
-                if pictures.len() + files.len() > crate::terminal::MOST_MESSAGE_FILES {
-                    return Err(Error::Text(crate::terminal::too_many_files()));
-                }
-                if pictures
-                    .iter()
-                    .chain(files)
-                    .any(|file| !std::path::Path::new(file).is_absolute())
-                {
-                    return Err(Error::Invalid(
-                        "Name the file by its absolute path.".to_owned(),
-                    ));
-                }
+                message_files(pictures, files)?;
             }
             Self::ChatPicture { pipe, name, .. } => {
                 parse_id(pipe)?;
@@ -3355,9 +3424,14 @@ impl Command {
                 text,
                 context,
                 device,
+                pictures,
+                files,
                 ..
             } => {
-                writing(text, "message", MAX_MESSAGE_BYTES)?;
+                message_files(pictures, files)?;
+                if !text.is_empty() || pictures.is_empty() && files.is_empty() {
+                    writing(text, "message", MAX_MESSAGE_BYTES)?;
+                }
                 if let Some(context) = context {
                     for id in [&context.terminal, &context.project].into_iter().flatten() {
                         parse_id(id)?;
@@ -3367,7 +3441,9 @@ impl Command {
                     parse_id(device)?;
                 }
             }
-            Self::DosiUnqueue { queued_id: id, .. } | Self::DosiHistory { before: id, .. } => {
+            Self::DosiUnqueue { queued_id: id, .. }
+            | Self::DosiRead { item_id: id, .. }
+            | Self::DosiHistory { before: id, .. } => {
                 parse_id(id)?;
             }
             Self::DosiAnswer {
@@ -3437,7 +3513,12 @@ impl Command {
                 }
                 writing(line, "line", MAX_MEMORY_LINE_BYTES)?;
             }
-            Self::DosiSearch { words, .. } => text(words, "words", MAX_QUESTION_BYTES)?,
+            Self::DosiSearch { words, .. } => {
+                text(words, "words", MAX_QUESTION_BYTES)?;
+                if words.trim().is_empty() {
+                    return Err(Error::Invalid("Give the words to find.".to_owned()));
+                }
+            }
             Self::DosiListenStart {
                 source,
                 utc_offset_minutes,
@@ -3478,6 +3559,12 @@ impl Command {
                 text: Some(instructions),
                 ..
             } => writing(instructions, "instructions", MAX_INSTRUCTIONS_BYTES)?,
+            Self::DosiWriteUser {
+                text: Some(user), ..
+            } if user.trim().is_empty() => {}
+            Self::DosiWriteUser {
+                text: Some(user), ..
+            } => writing(user, "user profile", MAX_INSTRUCTIONS_BYTES)?,
             _ => {}
         }
         Ok(())
@@ -3828,6 +3915,22 @@ fn text(value: &str, label: &str, maximum: usize) -> Result<()> {
         return Err(Error::Invalid(format!(
             "{label} must contain 1 to {maximum} bytes without control characters"
         )));
+    }
+    Ok(())
+}
+
+fn message_files(pictures: &[String], files: &[String]) -> Result<()> {
+    if pictures.len() + files.len() > crate::terminal::MOST_MESSAGE_FILES {
+        return Err(Error::Text(crate::terminal::too_many_files()));
+    }
+    if pictures
+        .iter()
+        .chain(files)
+        .any(|file| !std::path::Path::new(file).is_absolute())
+    {
+        return Err(Error::Invalid(
+            "Name the file by its absolute path.".to_owned(),
+        ));
     }
     Ok(())
 }

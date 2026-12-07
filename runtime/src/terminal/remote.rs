@@ -386,13 +386,13 @@ impl RemoteTerminal {
     pub(crate) fn attach(
         &self,
         file: SentFile,
-        page: bool,
+        to: FileUse,
     ) -> impl Future<Output = Result<String>> + Send + use<> {
         let (done, attached) = oneshot::channel();
         let queued = self.send_files(vec![Outgoing {
             shown: Some(file.name.clone()),
             file,
-            to: if page { FileUse::Page } else { FileUse::Canvas },
+            to,
             following: false,
             done: Some(done),
         }]);

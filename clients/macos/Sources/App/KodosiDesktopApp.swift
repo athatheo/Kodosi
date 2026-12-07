@@ -1,6 +1,7 @@
 import AppKit
 import KodosiBridge
 import KodosiDesign
+import KodosiLinks
 import SwiftUI
 
 public enum DesktopApp {
@@ -21,6 +22,9 @@ struct KodosiDesktopApp: App {
                 .frame(minWidth: AppDelegate.minimumWindowSize.width, minHeight: AppDelegate.minimumWindowSize.height)
                 .environment(appDelegate.dependencies)
                 .environment(appDelegate.dependencies.notes)
+                .environment(\.openURL, OpenURLAction { url in
+                    ExternalOpen.openIfIsolated(url) ? .handled : .systemAction
+                })
                 .kodosiTheme()
                 .defaultAppStorage(appDelegate.storageBootstrap.defaults)
         }
@@ -33,6 +37,9 @@ struct KodosiDesktopApp: App {
             NotesWindowView()
                 .environment(\.appWindow, .notes)
                 .environment(appDelegate.dependencies)
+                .environment(\.openURL, OpenURLAction { url in
+                    ExternalOpen.openIfIsolated(url) ? .handled : .systemAction
+                })
                 .kodosiTheme(ground: false)
                 .defaultAppStorage(appDelegate.storageBootstrap.defaults)
         }
@@ -45,8 +52,24 @@ struct KodosiDesktopApp: App {
         MenuBarExtra(isInserted: .constant(appDelegate.dependencies.settings.keepRunning)) {
             MenuBarMenu(dependencies: appDelegate.dependencies)
         } label: {
-            Image("MenuBarMark").accessibilityLabel(Text("Kodosi"))
+            MenuBarMarkView()
         }
+    }
+}
+
+private struct MenuBarMarkView: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+
+    var body: some View {
+        Group {
+            if contrast == .increased || differentiateWithoutColor {
+                Image("MenuBarMarkTemplate").renderingMode(.template)
+            } else {
+                Image("MenuBarMark").renderingMode(.original)
+            }
+        }
+        .accessibilityLabel(Text("Kodosi"))
     }
 }
 

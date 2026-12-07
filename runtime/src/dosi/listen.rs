@@ -487,6 +487,10 @@ impl Listening {
         &self.name
     }
 
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub(crate) fn has_lost_its_app(&self) -> bool {
         self.app.is_cancelled()
     }

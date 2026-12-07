@@ -1,4 +1,7 @@
 {
+"A Dosi attachment is no longer available. Add it again.": "Dosi 첨부 파일을 더 이상 사용할 수 없습니다. 다시 추가하세요.",
+"Connect to Dosi's computer to send attachments. Your draft was not sent.": "첨부 파일을 보내려면 Dosi의 컴퓨터에 연결하세요. 초안은 전송되지 않았습니다.",
+"Dosi's attachments folder is full. Remove old files on that computer and try again.": "Dosi의 첨부 파일 폴더가 가득 찼습니다. 해당 컴퓨터에서 오래된 파일을 삭제하고 다시 시도하세요.",
 "A device that uses the code joins your account and gets full control of your sessions.": "이 코드를 사용하는 기기는 내 계정에 추가되고 내 세션에 대한 전체 권한을 가져요.",
 "A line of Dosi's memory has at most {most} characters.": "Dosi 기억의 한 줄에는 {most}자까지 쓸 수 있어요.",
 "A message takes up to {most} files, {megabytes} MB in all.": "한 메시지에는 파일을 {most}개까지, 모두 합쳐 {megabytes}MB까지 넣을 수 있어요.",
@@ -472,5 +475,15 @@
 "{reason} Kodosi did not send some of your last input.": "{reason} 마지막 입력의 일부를 보내지 못했어요.",
 "{reason} {error}": "{reason} {error}",
 "{sentence} {next}": "{sentence} {next}",
-"“{device}” is my device.": "'{device}'은(는) 내 기기예요."
+"“{device}” is my device.": "'{device}'은(는) 내 기기예요.",
+"Could not reach the download server for {agent}.": "{agent} 다운로드 서버에 연결하지 못했습니다.",
+"Install {tool} on this computer first.": "먼저 이 컴퓨터에 {tool}을(를) 설치하세요.",
+"Installing {agent} took too long.": "{agent} 설치에 시간이 너무 오래 걸렸습니다.",
+"This computer did not allow changing {agent}.": "이 컴퓨터에서 {agent} 변경이 허용되지 않았습니다.",
+"Updating {agent} took too long.": "{agent} 업데이트에 시간이 너무 오래 걸렸습니다.",
+"{agent} could not be installed.": "{agent}을(를) 설치하지 못했습니다.",
+"{agent} could not be updated.": "{agent}을(를) 업데이트하지 못했습니다.",
+"{agent} finished installing, but this computer's shell cannot find it yet.": "{agent} 설치가 완료되었지만 이 컴퓨터의 셸에서 아직 찾을 수 없습니다.",
+"{agent} installed in ~/.local/bin, which is not in this computer's PATH yet.": "{agent}이(가) ~/.local/bin에 설치되었지만 아직 이 컴퓨터의 PATH에 포함되어 있지 않습니다.",
+"{agent} is not installed on this computer.": "{agent}이(가) 이 컴퓨터에 설치되어 있지 않습니다."
 }

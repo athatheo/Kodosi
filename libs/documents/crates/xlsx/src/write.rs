@@ -5,7 +5,7 @@ use std::{
 };
 
 use document::Unwritable;
-use package::{Package, Parts, RELATIONSHIPS, escape, rewrite};
+use package::{Package, Parts, RELATIONSHIPS, escape, rewrite, spliced};
 use roxmltree::{Document, Node as Xml};
 
 use crate::{
@@ -66,19 +66,6 @@ const AFTER_CALCULATION: [&str; 9] = [
 ];
 
 type Edit = (std::ops::Range<usize>, String);
-
-fn spliced(xml: &str, mut edits: Vec<Edit>) -> String {
-    edits.sort_by_key(|(range, _)| (range.start, range.end));
-    let mut new_xml = String::with_capacity(xml.len());
-    let mut at = 0;
-    for (range, text) in edits {
-        new_xml.push_str(&xml[at..range.start]);
-        new_xml.push_str(&text);
-        at = range.end;
-    }
-    new_xml.push_str(&xml[at..]);
-    new_xml
-}
 
 fn failed(error: impl std::fmt::Display) -> Unwritable {
     Unwritable(error.to_string())

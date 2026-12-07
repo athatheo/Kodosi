@@ -47,10 +47,10 @@ import {
   TextAlignCenter,
   TextAlignEnd,
   TextAlignStart,
-  Trash2,
+  TextWrap,
+  Trash,
   Underline,
   Undo2,
-  WrapText,
 } from "lucide";
 import type { Align, CellLook, MarkName, SheetControl, Vertical } from "./control";
 
@@ -336,7 +336,7 @@ export class XlsxBar {
           },
           {
             label: say("Delete sheet…"),
-            icon: Trash2,
+            icon: Trash,
             disabled: sheets.length < 2,
             run: () => openPanel(picker.element, this.deletePanel(control, name)),
           },
@@ -367,7 +367,7 @@ export class XlsxBar {
     line.textContent = say("This deletes {name} and its cells. Undo brings them back.", { name });
     return panelOf(
       [[say("Delete"), line]],
-      footOf([{ label: say("Delete sheet"), icon: Trash2, press: () => control.removeSheet() }]),
+      footOf([{ label: say("Delete sheet"), icon: Trash, press: () => control.removeSheet() }]),
     );
   }
 
@@ -420,7 +420,7 @@ export class XlsxBar {
     const wrap = wellOf(say("Wrap"), [
       {
         label: say("Wrap text"),
-        icon: WrapText,
+        icon: TextWrap,
         press: () => {
           const on = !(control.look()?.wrap ?? false);
           control.setWrap(on);

@@ -87,6 +87,8 @@ Files open as tabs or cards, with support for adding files via the system file p
 copy, removing items, or asking the agent about selected content. Documents, spreadsheets,
 presentations, PDFs, and text files edit live, images support zoom, and the shared browser
 provides tabs, history, an address bar, named remote cursors, keyboard input, and downloads.
+Pinch to read a detail and use two fingers to move around the page. Only your view changes;
+everyone else keeps their place.
 
 On a session of one of your Macs, the canvas can show that Mac's screen, with a picker for its
 displays and windows. One finger taps, drags, and scrolls as in the shared browser, and two fingers
@@ -119,6 +121,11 @@ block or report users from their profile, request, project member list, or chat 
 **Dosi** provides your synced conversation, choice prompts, and target-computer picker (any online
 computer, or the one that answered last, which is the default). Messages for an offline computer
 queue until it returns, and you can stop a turn, cancel a queued message, or start a new chat.
+Pictures and files use the same picker, previews, and remove keys as session chat. A message with
+attachments waits in the composer until its computer is online. Sharing text, links, photos, or
+files to Kodosi from another Android app lets you add an optional note and tap Dosi or any running
+session to send it straight there, or pick Dosi or a recent session directly from Android's share
+sheet. If the target computer is offline while sending files, they stay in the composer for retry.
 While Dosi's screen is in front, it follows the canvas of that computer's Dosi: a key in its header
 opens the canvas once it shows something, and a notice names what Dosi just showed. A file in
 the conversation opens only on the Dosi canvas that showed it. Find in chat, in Dosi's menu, finds words in

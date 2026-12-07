@@ -34,7 +34,8 @@ export interface Nib {
 }
 
 export function strokeId(): number {
-  return crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+  const [high = 0, low = 0] = crypto.getRandomValues(new Uint32Array(2));
+  return (high & 0x1fffff) * 0x100000000 + low;
 }
 
 export function pack(id: number, nib: Nib, points: readonly Point[]): Stroke {

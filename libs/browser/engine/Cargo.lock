@@ -797,7 +797,7 @@ dependencies = [
 
 [[package]]
 name = "kodosi-browser"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "adblock",
  "base64",
@@ -1087,9 +1087,9 @@ dependencies = [
 
 [[package]]
 name = "psl"
-version = "2.1.266"
+version = "2.1.271"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7f5c6a15f97e7cce4912311348122307cfa7c32b2449155b1fcad0fa914cdc2"
+checksum = "25275108ac5be41cf3447b3abd2b6235f105947785db0fef91d7bea08cce80b6"
 dependencies = [
  "psl-types",
 ]

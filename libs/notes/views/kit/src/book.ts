@@ -1,21 +1,29 @@
 import {
   type Body,
+  type Changes,
   type DayEntry,
+  type EditBase,
   type FileMeta,
   type Ink,
   type LeafState,
+  MOST_EDIT_BYTES,
+  MOST_EDIT_PARTS,
   MOST_FRAME_BYTES,
   type PageEntry,
   type Reach,
   type ToNotes,
   type ToView,
 } from "@notes/contract";
+import { changes, compose, sameFile, splice, type TextStep } from "./changes";
 import { mondayOf } from "./dates";
 import { sameInks } from "./ink";
 
 const QUIET = 250;
 const SAVE_WITHIN = 2000;
 const PATIENCE = 4000;
+const MOST_IN_FLIGHT = 8;
+const MOST_FILE_CACHE_BYTES = 4 * 1024 * 1024;
+const MOST_LOCALLY_REMOVED_IDS = 128;
 const TIMESTAMP_SYNC_GAP = 30_000;
 /** More than what an edit takes besides its text and its drawings. */
 const ENVELOPE = 512;
@@ -43,17 +51,30 @@ export interface LoadedFile {
   readonly data: string;
 }
 
+interface Basis {
+  epoch: string;
+  base: EditBase;
+  body: Body;
+  restore?: Changes;
+}
+
+interface Flight {
+  edit: Edit;
+  body: Body;
+  version: number;
+}
+
 interface Draft {
-  text: string;
-  ink: Readonly<Record<string, Ink>>;
-  files: Readonly<Record<string, FileMeta>>;
-  drew: boolean;
-  filesChanged: boolean;
-  dirty: boolean;
-  flown: Edit | undefined;
-  was: string | undefined;
+  origin: Basis;
+  body: Body;
+  version: number;
+  retrySeq: number | undefined;
+  next: Changes | undefined;
+  pending: boolean;
+  flights: Flight[];
   save: PendingSave | undefined;
   patience: ReturnType<typeof setTimeout> | undefined;
+  fullRebased?: boolean;
 }
 
 interface Hooks {
@@ -61,6 +82,8 @@ interface Hooks {
   changed(leaf: string): void;
   arrived(monday: string): void;
   full(leaf: string): void;
+  missingFiles(leaf: string): void;
+  unsaved(leaf: string): void;
   room(): void;
   held(): void;
   fileLoaded(id: string): void;
@@ -80,14 +103,7 @@ function sameFiles(
   return keys.every((k) => {
     const x = a[k];
     const y = b[k];
-    return (
-      x &&
-      y &&
-      x.name === y.name &&
-      x.mime === y.mime &&
-      x.size === y.size &&
-      x.localPath === y.localPath
-    );
+    return x && y && sameFile(x, y);
   });
 }
 
@@ -123,11 +139,87 @@ const utf8 = new TextEncoder();
 
 // A UTF-16 unit is at most three bytes of UTF-8, and JSON writes some as six, so an edit without drawings is
 // measured only when its words come near the limit.
-function fits(edit: Edit): boolean {
-  const words = edit.text.length + (edit.was?.length ?? 0);
-  if (!edit.ink && !edit.files && words * 6 + ENVELOPE <= MOST_FRAME_BYTES) return true;
+function fitsSingleFrame(edit: Edit): boolean {
+  const { change } = edit;
+  if (
+    !edit.restore &&
+    !change.ink &&
+    !change.files &&
+    (change.text?.insert.length ?? 0) * 6 + ENVELOPE <= MOST_FRAME_BYTES
+  )
+    return true;
   const json = JSON.stringify(edit);
   return json.length * 3 <= MOST_FRAME_BYTES || utf8.encode(json).length <= MOST_FRAME_BYTES;
+}
+
+function safeCut(text: string, end: number): number {
+  if (end <= 0 || end >= text.length) return Math.max(0, Math.min(end, text.length));
+  const code = text.charCodeAt(end - 1);
+  return code >= 0xd800 && code <= 0xdbff ? end - 1 : end;
+}
+
+function framesOf(edit: Edit): readonly ToNotes[] | undefined {
+  const { change } = edit;
+  if (
+    !edit.restore &&
+    !change.ink &&
+    !change.files &&
+    (change.text?.insert.length ?? 0) * 6 + ENVELOPE <= MOST_FRAME_BYTES
+  )
+    return [edit];
+  const json = JSON.stringify(edit);
+  if (json.length * 3 <= MOST_FRAME_BYTES) return [edit];
+  const totalBytes = utf8.encode(json).length;
+  if (totalBytes <= MOST_FRAME_BYTES) return [edit];
+  if (totalBytes > MOST_EDIT_BYTES) return undefined;
+
+  const chunks: string[] = [];
+  let at = 0;
+  const probe = (part: string) =>
+    utf8.encode(
+      JSON.stringify({
+        type: "editPart",
+        view: edit.view,
+        leaf: edit.leaf,
+        seq: edit.seq,
+        epoch: edit.epoch,
+        index: MOST_EDIT_PARTS,
+        total: MOST_EDIT_PARTS,
+        part,
+      }),
+    ).length <= MOST_FRAME_BYTES;
+
+  while (at < json.length) {
+    if (chunks.length >= MOST_EDIT_PARTS) return undefined;
+    let end = safeCut(json, Math.min(json.length, at + MOST_FRAME_BYTES - ENVELOPE));
+    if (end <= at) return undefined;
+    if (!probe(json.slice(at, end))) {
+      let low = at;
+      let high = end;
+      while (low < high) {
+        const mid = safeCut(json, Math.ceil((low + high) / 2));
+        if (mid <= low) break;
+        if (probe(json.slice(at, mid))) low = mid;
+        else high = mid - 1;
+      }
+      if (low <= at) return undefined;
+      end = low;
+    }
+    chunks.push(json.slice(at, end));
+    at = end;
+  }
+  const total = chunks.length;
+  if (total < 2 || total > MOST_EDIT_PARTS) return undefined;
+  return chunks.map((part, index) => ({
+    type: "editPart",
+    view: edit.view,
+    leaf: edit.leaf,
+    seq: edit.seq,
+    epoch: edit.epoch,
+    index,
+    total,
+    part,
+  }));
 }
 
 export class Book {
@@ -137,15 +229,20 @@ export class Book {
   days: DayEntry[] = [];
   ready = false;
   full = false;
+  oversized: string | undefined;
   /** Why the writing stays on this device, while some of it waits. */
   held: Reach | undefined;
   private pagesRev = 1;
+  private epoch = "";
   private seq = 0;
-  private readonly leaves = new Map<string, { rev: number; body: Body }>();
+  private version = 0;
+  private readonly leaves = new Map<string, { epoch: string; rev: number; body: Body }>();
   private readonly drafts = new Map<string, Draft>();
+  private readonly failed = new Set<string>();
   private readonly weeks = new Map<string, boolean>();
   private readonly fileCache = new Map<string, LoadedFile>();
-  private readonly deletedFiles = new Map<string, LoadedFile>();
+  private fileCacheBytes = 0;
+  private readonly locallyRemovedFiles = new Set<string>();
   private readonly requestedFiles = new Set<string>();
   private readonly pendingFileSaves = new Map<
     string,
@@ -157,7 +254,7 @@ export class Book {
   >();
   private readonly pendingSaveWaiters = new Map<
     string,
-    { seq: number; resolve: (ok: boolean) => void; timer: ReturnType<typeof setTimeout> }[]
+    { version: number; resolve: (ok: boolean) => void; timer: ReturnType<typeof setTimeout> }[]
   >();
   private readonly requestedLeaves = new Set<string>();
   private readonly syncedUpdatedAt = new Map<string, number>();
@@ -210,7 +307,7 @@ export class Book {
       this.list(this.pages, false);
     }
     this.sendList();
-    for (const leaf of this.drafts.keys()) this.flush(leaf, true);
+    for (const leaf of this.drafts.keys()) this.flush(leaf, true, true);
     for (const [id, pending] of this.pendingFileSaves) {
       clearTimeout(pending.timer);
       pending.resolve(false);
@@ -234,11 +331,7 @@ export class Book {
   }
 
   body(leaf: string): Body {
-    const draft = this.drafts.get(leaf);
-    if (draft && (draft.dirty || draft.flown)) {
-      return { text: draft.text, ink: { ...draft.ink }, files: { ...draft.files } };
-    }
-    return this.leaves.get(leaf)?.body ?? BLANK;
+    return this.drafts.get(leaf)?.body ?? this.leaves.get(leaf)?.body ?? BLANK;
   }
 
   isLoaded(leaf: string): boolean {
@@ -297,12 +390,25 @@ export class Book {
     }
   }
 
-  private settleSaveWaiters(leaf: string, seq: number, ok: boolean): void {
+  hasFailed(leaf: string): boolean {
+    return this.failed.has(leaf);
+  }
+
+  discardDraft(leaf: string): void {
+    const draft = this.drafts.get(leaf);
+    if (draft) {
+      this.forget(leaf);
+      this.settleSaveWaiters(leaf, draft.version, false);
+    }
+    if (this.failed.delete(leaf)) this.hooks.unsaved(leaf);
+  }
+
+  private settleSaveWaiters(leaf: string, version: number, ok: boolean): void {
     const waiters = this.pendingSaveWaiters.get(leaf);
     if (!waiters) return;
     const remaining: typeof waiters = [];
     for (const w of waiters) {
-      if (w.seq <= seq) {
+      if (w.version <= version) {
         clearTimeout(w.timer);
         w.resolve(ok);
       } else {
@@ -313,31 +419,42 @@ export class Book {
     else this.pendingSaveWaiters.delete(leaf);
   }
 
-  rememberFiles(ids: Iterable<string>): void {
-    for (const id of ids) {
-      const cached = this.fileCache.get(id);
-      if (!cached) continue;
-      this.deletedFiles.delete(id);
-      this.deletedFiles.set(id, cached);
-      while (this.deletedFiles.size > 12) {
-        const oldest = this.deletedFiles.keys().next().value;
-        if (oldest !== undefined) this.deletedFiles.delete(oldest);
-      }
+  private cacheFile(file: LoadedFile): void {
+    const existing = this.fileCache.get(file.id);
+    if (existing) {
+      this.fileCacheBytes -= existing.data.length;
+      this.fileCache.delete(file.id);
+    }
+    this.fileCache.set(file.id, file);
+    this.fileCacheBytes += file.data.length;
+    while (this.fileCacheBytes > MOST_FILE_CACHE_BYTES && this.fileCache.size > 1) {
+      const oldest = this.fileCache.entries().next().value;
+      if (!oldest) break;
+      this.fileCache.delete(oldest[0]);
+      this.fileCacheBytes -= oldest[1].data.length;
     }
   }
 
-  async restoreFiles(ids: Iterable<string>): Promise<void> {
-    for (const id of ids) {
-      const saved = this.deletedFiles.get(id) ?? this.fileCache.get(id);
-      if (!saved?.data) continue;
-      const ok = await this.putFile(saved.id, saved.name, saved.mime, saved.size, saved.data);
-      if (ok) this.deletedFiles.delete(id);
+  private uncacheFile(id: string): void {
+    const existing = this.fileCache.get(id);
+    if (!existing) return;
+    this.fileCache.delete(id);
+    this.fileCacheBytes -= existing.data.length;
+  }
+
+  private noteRemovedFile(id: string): void {
+    this.locallyRemovedFiles.delete(id);
+    this.locallyRemovedFiles.add(id);
+    while (this.locallyRemovedFiles.size > MOST_LOCALLY_REMOVED_IDS) {
+      const oldest = this.locallyRemovedFiles.values().next().value;
+      if (oldest === undefined) break;
+      this.locallyRemovedFiles.delete(oldest);
     }
   }
 
   dropFile(id: string): void {
-    this.fileCache.delete(id);
-    this.deletedFiles.delete(id);
+    this.uncacheFile(id);
+    this.locallyRemovedFiles.delete(id);
     this.requestedFiles.delete(id);
     if (this.ready) this.post({ type: "dropFile", id });
   }
@@ -347,19 +464,16 @@ export class Book {
     text: string,
     ink: Readonly<Record<string, Ink>>,
     files: Readonly<Record<string, FileMeta>>,
-    drew: boolean,
-    filesChanged = false,
     timeoutMs = 8000,
   ): Promise<boolean> {
-    if (!this.edited(leaf, text, ink, files, drew, filesChanged)) {
+    if (!this.edited(leaf, text, ink, files)) {
       return Promise.resolve(false);
     }
-    this.flush(leaf, true);
-    const seq = this.drafts.get(leaf)?.flown?.seq;
-    if (seq === undefined) return Promise.resolve(true);
+    const version = this.drafts.get(leaf)?.version;
+    if (version === undefined) return Promise.resolve(true);
     return new Promise((resolve) => {
       const entry = {
-        seq,
+        version,
         resolve,
         timer: setTimeout(() => {
           const list = this.pendingSaveWaiters.get(leaf);
@@ -374,18 +488,16 @@ export class Book {
       const list = this.pendingSaveWaiters.get(leaf) ?? [];
       list.push(entry);
       this.pendingSaveWaiters.set(leaf, list);
+      this.flush(leaf);
     });
   }
 
   canFitText(leaf: string, text: string): boolean {
-    return fits({
-      type: "edit",
-      view: this.view,
-      leaf,
-      seq: Number.MAX_SAFE_INTEGER,
-      base: Number.MAX_SAFE_INTEGER,
-      text,
-    });
+    const basis = this.basis(leaf);
+    const words = splice(basis.body.text, text.toWellFormed());
+    return (
+      framesOf(this.edit(leaf, this.seq + 1, basis, words ? { text: words } : {})) !== undefined
+    );
   }
 
   week(monday: string): void {
@@ -406,7 +518,7 @@ export class Book {
 
   putFile(id: string, name: string, mime: string, size: number, data: string): Promise<boolean> {
     if (!data) return Promise.resolve(false);
-    this.fileCache.set(id, { id, name, mime, size, data });
+    this.cacheFile({ id, name, mime, size, data });
     return new Promise((resolve) => {
       const existing = this.pendingFileSaves.get(id);
       if (existing) {
@@ -431,49 +543,76 @@ export class Book {
     text: string,
     ink: Readonly<Record<string, Ink>>,
     files: Readonly<Record<string, FileMeta>>,
-    drew: boolean,
-    filesChanged = false,
+    step?: TextStep,
   ): boolean {
-    const prevFiles = this.body(leaf).files;
-    if (filesChanged) {
-      const removed = Object.keys(prevFiles).filter((id) => !(id in files));
-      if (removed.length) this.rememberFiles(removed);
-      const restored = Object.keys(files).filter(
-        (id) => !(id in prevFiles) && this.deletedFiles.has(id),
-      );
-      if (restored.length) void this.restoreFiles(restored);
-    }
     const known = this.drafts.get(leaf);
-    const drawn = (known?.drew ?? false) || drew;
-    const fChanged = (known?.filesChanged ?? false) || filesChanged;
-    const was = known?.flown?.text ?? known?.was;
-    const longest: Edit = {
-      type: "edit",
-      view: this.view,
-      leaf,
-      seq: Number.MAX_SAFE_INTEGER,
-      base: Number.MAX_SAFE_INTEGER,
-      text,
-      ...(was === undefined ? {} : { was }),
-      ...(drawn ? { ink } : {}),
-      ...(fChanged ? { files } : {}),
-    };
-    if (!fits(longest)) return false;
+    let basis = this.basis(leaf);
+    const current = (known?.body ?? basis.body).text;
+    const direct = step && step.before === current;
+    const body = { text: direct || text === current ? text : text.toWellFormed(), ink, files };
+
+    let next: Changes | undefined;
+    if (!known || known.next !== undefined || !known.pending) {
+      let change = changes(
+        basis.body,
+        body,
+        direct ? compose(known?.next?.text, step.splice, body.text) : undefined,
+      );
+      if (fitsSingleFrame(this.edit(leaf, this.seq + 1, basis, change))) {
+        next = change;
+      } else {
+        if (known?.next && known.flights.length < MOST_IN_FLIGHT) {
+          this.flush(leaf, true);
+          basis = this.basis(leaf);
+          change = changes(basis.body, body);
+        }
+        const probe = this.edit(leaf, this.seq + 1, basis, change);
+        if (fitsSingleFrame(probe)) {
+          next = change;
+        } else if (!framesOf(probe)) {
+          this.hooks.full(leaf);
+          return false;
+        }
+      }
+    }
+
+    const prevFiles = this.body(leaf).files;
+    if (prevFiles !== files) {
+      for (const id of Object.keys(prevFiles)) {
+        if (!(id in files)) this.noteRemovedFile(id);
+      }
+      for (const id of Object.keys(files)) {
+        if (id in prevFiles || !this.locallyRemovedFiles.has(id)) continue;
+        const cached = this.fileCache.get(id);
+        if (cached?.data) {
+          void this.putFile(cached.id, cached.name, cached.mime, cached.size, cached.data);
+        }
+      }
+    }
+
+    const version = ++this.version;
     const draft = known ?? {
-      text,
-      ink,
-      files,
-      drew: false,
-      filesChanged: false,
-      dirty: false,
-      flown: undefined,
-      was: undefined,
+      origin: basis,
+      body,
+      version,
+      retrySeq: undefined,
+      next: undefined,
+      pending: false,
+      flights: [],
       save: undefined,
       patience: undefined,
     };
     this.drafts.set(leaf, draft);
-    Object.assign(draft, { text, ink, files, dirty: true, drew: drawn, filesChanged: fChanged });
-    if (!draft.flown) draft.save = afterTyping(draft.save, () => this.flush(leaf));
+    Object.assign(draft, {
+      body,
+      version,
+      retrySeq: undefined,
+      next,
+      pending: true,
+      fullRebased: false,
+    });
+    if (this.failed.delete(leaf)) this.hooks.unsaved(leaf);
+    if (!draft.flights.length) draft.save = afterTyping(draft.save, () => this.flush(leaf));
 
     if (leaf.startsWith("page:")) {
       const id = leaf.slice(5);
@@ -502,45 +641,91 @@ export class Book {
     return true;
   }
 
-  flush(leaf: string, now = false): void {
+  flush(leaf: string, now = false, closing = false): void {
     const draft = this.drafts.get(leaf);
-    if (!draft?.dirty || (draft.flown && !now)) return;
+    if (!draft?.pending) return;
+    if (!closing && draft.flights.length >= MOST_IN_FLIGHT) return;
+    if (!now && draft.flights.length) return;
     clearTimeout(draft.save?.timer);
     draft.save = undefined;
-    const was = draft.flown?.text ?? draft.was;
-    this.seq += 1;
-    const edit: Edit = {
+
+    const basis = this.basis(leaf);
+    const change = draft.next ?? changes(basis.body, draft.body);
+    if (!basis.restore && !change.text && !change.ink && !change.files) {
+      draft.next = undefined;
+      draft.pending = false;
+      if (!draft.flights.length) {
+        this.drafts.delete(leaf);
+        this.settleSaveWaiters(leaf, draft.version, true);
+      }
+      return;
+    }
+
+    const sendSeq = draft.retrySeq ?? ++this.seq;
+    const edit = this.edit(leaf, sendSeq, basis, change);
+    const frames = framesOf(edit);
+    if (!frames) {
+      this.failed.add(leaf);
+      this.hooks.unsaved(leaf);
+      this.settleSaveWaiters(leaf, draft.version, false);
+      return;
+    }
+    draft.retrySeq = undefined;
+    draft.next = undefined;
+    draft.pending = false;
+    draft.flights.push({ edit, body: draft.body, version: draft.version });
+    this.send(leaf, frames);
+  }
+
+  private basis(leaf: string): Basis {
+    const draft = this.drafts.get(leaf);
+    const flight = draft?.flights.at(-1);
+    if (flight)
+      return { epoch: flight.edit.epoch, base: { after: flight.edit.seq }, body: flight.body };
+    const known = this.leaves.get(leaf);
+    return (
+      draft?.origin ?? {
+        epoch: known?.epoch ?? this.epoch,
+        base: known?.rev ?? 1,
+        body: known?.body ?? BLANK,
+      }
+    );
+  }
+
+  private edit(leaf: string, seq: number, { epoch, base, restore }: Basis, change: Changes): Edit {
+    return {
       type: "edit",
       view: this.view,
       leaf,
-      seq: this.seq,
-      base: this.leaves.get(leaf)?.rev ?? 1,
-      text: draft.text.toWellFormed(),
-      ...(was === undefined ? {} : { was }),
-      ...(draft.drew ? { ink: { ...draft.ink } } : {}),
-      ...(draft.filesChanged ? { files: { ...draft.files } } : {}),
+      seq,
+      epoch,
+      base,
+      ...(restore && { restore }),
+      change,
     };
-    Object.assign(draft, {
-      dirty: false,
-      drew: false,
-      filesChanged: false,
-      flown: edit,
-      was: undefined,
-    });
-    this.send(leaf, edit);
   }
 
-  private send(leaf: string, edit: Edit): void {
+  private send(leaf: string, frames: readonly ToNotes[]): void {
     const draft = this.drafts.get(leaf);
     if (!draft) return;
     clearTimeout(draft.patience);
     draft.patience = setTimeout(() => this.again(leaf), PATIENCE);
-    this.post(edit);
+    for (const frame of frames) this.post(frame);
   }
 
   private again(leaf: string): void {
-    const edit = this.drafts.get(leaf)?.flown;
-    if (edit) this.send(leaf, edit);
+    const draft = this.drafts.get(leaf);
+    if (!draft) return;
+    if (draft.flights.length) {
+      clearTimeout(draft.patience);
+      draft.patience = setTimeout(() => this.again(leaf), PATIENCE);
+      for (const flight of draft.flights) {
+        const frames = framesOf(flight.edit);
+        if (frames) for (const frame of frames) this.post(frame);
+      }
+    } else if (draft.pending) {
+      this.flush(leaf);
+    }
   }
 
   list(pages: PageEntry[], quietly = false, categories?: string[]): boolean {
@@ -581,6 +766,7 @@ export class Book {
     clearTimeout(draft?.save?.timer);
     clearTimeout(draft?.patience);
     this.drafts.delete(leaf);
+    this.failed.delete(leaf);
   }
 
   take(message: ToView): void {
@@ -588,6 +774,7 @@ export class Book {
     switch (message.type) {
       case "book": {
         this.sendList();
+        this.epoch = message.epoch;
         this.pages = message.pages;
         this.categories = message.categories ?? [];
         this.days = message.days;
@@ -596,15 +783,14 @@ export class Book {
         for (const leaf of [...this.leaves.keys()]) {
           if (!this.drafts.has(leaf) && !loaded.has(leaf)) this.leaves.delete(leaf);
         }
-        // The answer has this week only, so the other weeks are requested again when they are shown.
-        for (const monday of [...this.weeks.keys()]) {
-          if (monday !== this.thisWeek) this.weeks.delete(monday);
-        }
-        this.weeks.set(this.thisWeek, true);
+        this.weeks.clear();
+        if (message.week === this.thisWeek) this.weeks.set(this.thisWeek, true);
         this.ready = true;
         this.full = message.full;
+        this.oversized = message.oversized;
         this.held = message.unsent ? message.reach : undefined;
         this.keep(message.leaves, true);
+        if (message.week !== this.thisWeek) this.week(this.thisWeek);
         this.hooks.listed();
         break;
       }
@@ -623,56 +809,100 @@ export class Book {
       case "leaf": {
         this.requestedLeaves.delete(message.leaf);
         const draft = this.drafts.get(message.leaf);
-        if ((this.leaves.get(message.leaf)?.rev ?? 0) > message.rev) {
+        const known = this.leaves.get(message.leaf);
+        if (known?.epoch === this.epoch && known.rev >= message.rev) {
           this.settleLeafWaiters(message.leaf, true);
           break;
         }
-        if (
-          this.leaves.has(message.leaf) &&
-          (this.leaves.get(message.leaf)?.rev ?? 0) === message.rev
-        ) {
-          this.settleLeafWaiters(message.leaf, true);
-          break;
-        }
-        if (draft?.dirty || draft?.flown) {
-          this.settleLeafWaiters(message.leaf, true);
-          break;
-        }
-        this.leaves.set(message.leaf, { rev: message.rev, body: message.body });
+        this.leaves.set(message.leaf, { epoch: this.epoch, rev: message.rev, body: message.body });
         this.settleLeafWaiters(message.leaf, true);
-        this.hooks.changed(message.leaf);
+        if (!draft) this.hooks.changed(message.leaf);
         break;
       }
       case "saved": {
         const draft = this.drafts.get(message.leaf);
-        const flown = draft?.flown;
-        if (!draft || flown?.seq !== message.seq) break;
-        const body = message.body ?? {
-          text: flown.text,
-          ink: { ...draft.ink },
-          files: { ...draft.files },
+        const index = draft?.flights.findIndex((f) => f.edit.seq === message.seq) ?? -1;
+        const flight = draft?.flights[index];
+        if (!draft || !flight) break;
+        const body = message.body ?? flight.body;
+        const known = this.leaves.get(message.leaf);
+        const newer = known?.epoch === message.epoch && known.rev > message.rev;
+        if (!newer) this.leaves.set(message.leaf, { epoch: message.epoch, rev: message.rev, body });
+        draft.flights.splice(0, index + 1);
+        draft.origin = {
+          epoch: message.epoch,
+          base: message.body ? { after: message.seq } : message.rev,
+          body: flight.body,
         };
-        this.leaves.set(message.leaf, { rev: message.rev, body });
+        if (flight.version > 0) this.settleSaveWaiters(message.leaf, flight.version, true);
+        if (this.failed.delete(message.leaf)) this.hooks.unsaved(message.leaf);
+        if (draft.flights.length) {
+          clearTimeout(draft.patience);
+          draft.patience = setTimeout(() => this.again(message.leaf), PATIENCE);
+          break;
+        }
         clearTimeout(draft.patience);
-        draft.flown = undefined;
-        this.settleSaveWaiters(message.leaf, message.seq, true);
-        if (draft.dirty) {
-          if (message.body) draft.was = flown.text;
+        if (draft.pending) {
           this.flush(message.leaf);
         } else {
           this.drafts.delete(message.leaf);
-          if (message.body) this.hooks.changed(message.leaf);
+          if (message.body || newer) this.hooks.changed(message.leaf);
         }
         break;
       }
-      case "full":
-        if (this.drafts.get(message.leaf)?.flown?.seq !== message.seq) break;
-        this.leaves.set(message.leaf, { rev: message.rev, body: message.body });
+      case "rebase": {
+        const { leaf, seq, epoch, rev, seen, body } = message;
+        const draft = this.drafts.get(leaf);
+        if (!draft || draft.flights.at(-1)?.edit.seq !== seq) break;
+        if (seen >= seq) {
+          this.take({ type: "saved", to: this.view, epoch, leaf, seq, rev, body });
+          break;
+        }
+        clearTimeout(draft.patience);
+        const from = draft.flights.find((f) => f.edit.seq === seen)?.body ?? draft.origin.body;
+        this.leaves.set(leaf, { epoch, rev, body });
+        draft.origin = { epoch, base: rev, body: from, restore: changes(body, from) };
+        draft.retrySeq = seq;
+        draft.next = changes(from, draft.body);
+        draft.pending = true;
+        draft.flights.length = 0;
+        this.flush(leaf);
+        break;
+      }
+      case "full": {
+        const draft = this.drafts.get(message.leaf);
+        if (!draft || draft.flights.at(-1)?.edit.seq !== message.seq) break;
+        if (draft.pending && !draft.fullRebased) {
+          draft.fullRebased = true;
+          this.take({ ...message, type: "rebase" });
+          break;
+        }
+        this.leaves.set(message.leaf, {
+          epoch: message.epoch,
+          rev: message.rev,
+          body: message.body,
+        });
         this.forget(message.leaf);
-        this.settleSaveWaiters(message.leaf, message.seq, false);
+        this.failed.delete(message.leaf);
+        this.settleSaveWaiters(message.leaf, draft.version, false);
         this.hooks.changed(message.leaf);
         this.hooks.full(message.leaf);
         break;
+      }
+      case "missingFiles": {
+        const draft = this.drafts.get(message.leaf);
+        if (!draft || draft.flights.at(-1)?.edit.seq !== message.seq) break;
+        this.leaves.set(message.leaf, {
+          epoch: message.epoch,
+          rev: message.rev,
+          body: message.body,
+        });
+        this.forget(message.leaf);
+        this.settleSaveWaiters(message.leaf, draft.version, false);
+        this.hooks.changed(message.leaf);
+        this.hooks.missingFiles(message.leaf);
+        break;
+      }
       case "pages": {
         if (message.rev <= this.pagesRev) break;
         // A list of this view that still waits is the newer one, and the answer to it brings both together.
@@ -699,7 +929,7 @@ export class Book {
       case "file":
         this.requestedFiles.delete(message.id);
         if (message.data) {
-          this.fileCache.set(message.id, {
+          this.cacheFile({
             id: message.id,
             name: message.name,
             mime: message.mime,
@@ -714,13 +944,13 @@ export class Book {
         this.pendingFileSaves.delete(message.id);
         if (pending) {
           clearTimeout(pending.timer);
-          if (!message.ok) this.fileCache.delete(message.id);
+          if (!message.ok) this.uncacheFile(message.id);
           pending.resolve(message.ok);
         }
         break;
       }
       case "fileChanged":
-        this.fileCache.delete(message.id);
+        this.uncacheFile(message.id);
         this.requestedFiles.delete(message.id);
         this.hooks.fileLoaded(message.id);
         break;
@@ -732,6 +962,7 @@ export class Book {
         this.hooks.room();
         break;
       case "sync":
+        this.oversized = message.oversized;
         this.held = message.unsent ? message.reach : undefined;
         this.hooks.held();
         break;
@@ -742,12 +973,12 @@ export class Book {
     for (const { leaf, rev, body } of leaves) {
       this.requestedLeaves.delete(leaf);
       const draft = this.drafts.get(leaf);
-      if (draft?.dirty || draft?.flown) {
+      const shown = this.leaves.get(leaf)?.body;
+      this.leaves.set(leaf, { epoch: this.epoch, rev, body });
+      if (draft) {
         this.settleLeafWaiters(leaf, true);
         continue;
       }
-      const shown = this.leaves.get(leaf)?.body;
-      this.leaves.set(leaf, { rev, body });
       this.settleLeafWaiters(leaf, true);
       if (!silent && !same(shown, body)) this.hooks.changed(leaf);
     }

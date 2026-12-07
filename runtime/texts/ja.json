@@ -1,4 +1,7 @@
 {
+"A Dosi attachment is no longer available. Add it again.": "Dosi の添付ファイルを利用できません。もう一度追加してください。",
+"Connect to Dosi's computer to send attachments. Your draft was not sent.": "添付ファイルを送るには Dosi のコンピュータに接続してください。下書きは送信されていません。",
+"Dosi's attachments folder is full. Remove old files on that computer and try again.": "Dosi の添付ファイルフォルダがいっぱいです。そのコンピュータの古いファイルを削除して、もう一度お試しください。",
 "A device that uses the code joins your account and gets full control of your sessions.": "このコードを使ったデバイスはあなたのアカウントに加わり、あなたのセッションをフル操作できるようになります。",
 "A line of Dosi's memory has at most {most} characters.": "Dosi の記憶の 1 行は {most} 文字までです。",
 "A message takes up to {most} files, {megabytes} MB in all.": "1 つのメッセージに添付できるファイルは {most} 個、合計 {megabytes} MB までです。",
@@ -472,5 +475,15 @@
 "{reason} Kodosi did not send some of your last input.": "{reason}直前の入力の一部を送信できませんでした。",
 "{reason} {error}": "{reason}{error}",
 "{sentence} {next}": "{sentence}{next}",
-"“{device}” is my device.": "「{device}」は自分のデバイスです。"
+"“{device}” is my device.": "「{device}」は自分のデバイスです。",
+"Could not reach the download server for {agent}.": "{agent} のダウンロードサーバーに接続できませんでした。",
+"Install {tool} on this computer first.": "先にこのコンピューターに {tool} をインストールしてください。",
+"Installing {agent} took too long.": "{agent} のインストールに時間がかかりすぎました。",
+"This computer did not allow changing {agent}.": "このコンピューターは {agent} の変更を許可しませんでした。",
+"Updating {agent} took too long.": "{agent} のアップデートに時間がかかりすぎました。",
+"{agent} could not be installed.": "{agent} をインストールできませんでした。",
+"{agent} could not be updated.": "{agent} をアップデートできませんでした。",
+"{agent} finished installing, but this computer's shell cannot find it yet.": "{agent} のインストールは完了しましたが、このコンピューターのシェルからはまだ見つかりません。",
+"{agent} installed in ~/.local/bin, which is not in this computer's PATH yet.": "{agent} は ~/.local/bin にインストールされましたが、このコンピューターの PATH にまだ含まれていません。",
+"{agent} is not installed on this computer.": "{agent} はこのコンピューターにインストールされていません。"
 }

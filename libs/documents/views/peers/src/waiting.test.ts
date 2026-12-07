@@ -8,9 +8,13 @@ import { Waiting } from "./waiting";
 const schema = new Schema({
   nodes: {
     doc: { content: "paragraph+" },
-    paragraph: { content: "text*", attrs: { id: { default: null } } },
+    paragraph: {
+      content: "text*",
+      attrs: { id: { default: null }, align: { default: null }, indent: { default: null } },
+    },
     text: {},
   },
+  marks: { strong: {} },
 });
 
 function docOf(...paragraphs: [string, string][]): ProseNode {
@@ -87,5 +91,45 @@ test("a batch that the document took before the snapshot does not come twice", (
     const { waiting, state } = copyOf(doc, type);
     waiting.sending(1);
     expect(shown(snapshot, waiting.loaded(snapshot, state, sent).steps)).toEqual([["a", "axyb"]]);
+  }
+});
+
+test("reopening an editor preserves unsent text and marks without repeating the accepted batch", () => {
+  const { waiting, state } = copyOf(plan, (start) => {
+    const first = typed(start, " A", planEnd);
+    const second = typed(first, " B", planEnd + 2);
+    return second.apply(second.tr.addMark(planEnd + 2, planEnd + 4, schema.mark("strong")));
+  });
+  waiting.sending(1);
+  const reopened = new Schema(schema.spec);
+  const snapshot = reopened.nodeFromJSON(
+    docOf(["i2", "Remote intro"], ["p2", "Plan A"], ["e2", "Remote end"]).toJSON(),
+  );
+  const carried = waiting.loaded(snapshot, state, "taken");
+  expect(carried.lost).toBeUndefined();
+  const moved = new Transform(snapshot);
+  for (const step of carried.steps) moved.step(step);
+  expect(moved.doc.child(1).textContent).toBe("Plan A B");
+  expect(moved.doc.child(1).lastChild?.marks[0]?.type).toBe(reopened.marks.strong);
+});
+
+test("reopening keeps local text for copying when a paragraph edit would overwrite remote formatting or identity", () => {
+  const doc = docOf(["p", "Plan"]);
+  for (const [attr, value] of [
+    ["align", "right"],
+    ["id", "reopened"],
+  ] as const) {
+    const { waiting, state } = copyOf(doc, (start) =>
+      start.apply(
+        start.tr
+          .setNodeMarkup(0, undefined, { ...doc.child(0).attrs, indent: "720" })
+          .insertText(" B", 5),
+      ),
+    );
+    const remote = new Transform(doc).setNodeAttribute(0, attr, value).doc;
+    const snapshot = new Schema(schema.spec).nodeFromJSON(remote.toJSON());
+    const carried = waiting.loaded(snapshot, state, "none");
+    expect(carried.steps, attr).toHaveLength(0);
+    expect(carried.lost, attr).toBe(" B");
   }
 });

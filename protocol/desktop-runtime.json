@@ -11354,6 +11354,234 @@
               }
             ]
           },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "force": {
+            "type": "boolean"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "provider.agentUpdates"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "agent": {
+            "oneOf": [
+              {
+                "const": "claude"
+              },
+              {
+                "const": "codex"
+              },
+              {
+                "const": "copilot"
+              },
+              {
+                "const": "cursor"
+              },
+              {
+                "const": "opencode"
+              },
+              {
+                "const": "antigravity"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "provider.installAgent"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "agent"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "agent": {
+            "oneOf": [
+              {
+                "const": "claude"
+              },
+              {
+                "const": "codex"
+              },
+              {
+                "const": "copilot"
+              },
+              {
+                "const": "cursor"
+              },
+              {
+                "const": "opencode"
+              },
+              {
+                "const": "antigravity"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "provider.updateAgent"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "agent"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "after": {
+            "anyOf": [
+              {
+                "format": "u64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "provider.agentTasks"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "agent": {
             "oneOf": [
               {
@@ -12265,6 +12493,18 @@
               }
             ]
           },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pictures": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "requestId": {
             "type": "string"
           },
@@ -12659,6 +12899,52 @@
           "type",
           "requestId",
           "words"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "dosi.read"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "itemId"
         ],
         "type": "object"
       },
@@ -13263,6 +13549,100 @@
           },
           "type": {
             "const": "dosi.instructions.write"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "dosi.user.read"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "dosi.user.write"
           }
         },
         "required": [
@@ -20135,6 +20515,479 @@
                 ]
               },
               "operation": {
+                "const": "provider.agentUpdates"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "result": {
+                "additionalProperties": false,
+                "properties": {
+                  "agents": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "agent": {
+                          "oneOf": [
+                            {
+                              "const": "claude"
+                            },
+                            {
+                              "const": "codex"
+                            },
+                            {
+                              "const": "copilot"
+                            },
+                            {
+                              "const": "cursor"
+                            },
+                            {
+                              "const": "opencode"
+                            },
+                            {
+                              "const": "antigravity"
+                            }
+                          ]
+                        },
+                        "canUpdate": {
+                          "type": "boolean"
+                        },
+                        "installedVersion": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "latestVersion": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "updateAvailable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "agent",
+                        "updateAvailable",
+                        "canUpdate"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "checkedAtMs": {
+                    "format": "u64",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "agents",
+                  "checkedAtMs"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "const": "provider.result"
+              }
+            },
+            "required": [
+              "accountUserId",
+              "accountEpoch",
+              "type",
+              "requestId",
+              "operation",
+              "result"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "accountEpoch": {
+                "format": "u64",
+                "type": "integer"
+              },
+              "accountUserId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "operation": {
+                "const": "provider.installAgent"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "result": {
+                "additionalProperties": false,
+                "properties": {
+                  "revision": {
+                    "format": "u64",
+                    "type": "integer"
+                  },
+                  "tasks": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "agent": {
+                          "oneOf": [
+                            {
+                              "const": "claude"
+                            },
+                            {
+                              "const": "codex"
+                            },
+                            {
+                              "const": "copilot"
+                            },
+                            {
+                              "const": "cursor"
+                            },
+                            {
+                              "const": "opencode"
+                            },
+                            {
+                              "const": "antigravity"
+                            }
+                          ]
+                        },
+                        "kind": {
+                          "oneOf": [
+                            {
+                              "const": "install"
+                            },
+                            {
+                              "const": "update"
+                            }
+                          ]
+                        },
+                        "message": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "oneOf": [
+                            {
+                              "const": "running"
+                            },
+                            {
+                              "const": "done"
+                            },
+                            {
+                              "const": "failed"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "agent",
+                        "kind",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "tasks"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "const": "provider.result"
+              }
+            },
+            "required": [
+              "accountUserId",
+              "accountEpoch",
+              "type",
+              "requestId",
+              "operation",
+              "result"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "accountEpoch": {
+                "format": "u64",
+                "type": "integer"
+              },
+              "accountUserId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "operation": {
+                "const": "provider.updateAgent"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "result": {
+                "additionalProperties": false,
+                "properties": {
+                  "revision": {
+                    "format": "u64",
+                    "type": "integer"
+                  },
+                  "tasks": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "agent": {
+                          "oneOf": [
+                            {
+                              "const": "claude"
+                            },
+                            {
+                              "const": "codex"
+                            },
+                            {
+                              "const": "copilot"
+                            },
+                            {
+                              "const": "cursor"
+                            },
+                            {
+                              "const": "opencode"
+                            },
+                            {
+                              "const": "antigravity"
+                            }
+                          ]
+                        },
+                        "kind": {
+                          "oneOf": [
+                            {
+                              "const": "install"
+                            },
+                            {
+                              "const": "update"
+                            }
+                          ]
+                        },
+                        "message": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "oneOf": [
+                            {
+                              "const": "running"
+                            },
+                            {
+                              "const": "done"
+                            },
+                            {
+                              "const": "failed"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "agent",
+                        "kind",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "tasks"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "const": "provider.result"
+              }
+            },
+            "required": [
+              "accountUserId",
+              "accountEpoch",
+              "type",
+              "requestId",
+              "operation",
+              "result"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "accountEpoch": {
+                "format": "u64",
+                "type": "integer"
+              },
+              "accountUserId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "operation": {
+                "const": "provider.agentTasks"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "result": {
+                "additionalProperties": false,
+                "properties": {
+                  "revision": {
+                    "format": "u64",
+                    "type": "integer"
+                  },
+                  "tasks": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "agent": {
+                          "oneOf": [
+                            {
+                              "const": "claude"
+                            },
+                            {
+                              "const": "codex"
+                            },
+                            {
+                              "const": "copilot"
+                            },
+                            {
+                              "const": "cursor"
+                            },
+                            {
+                              "const": "opencode"
+                            },
+                            {
+                              "const": "antigravity"
+                            }
+                          ]
+                        },
+                        "kind": {
+                          "oneOf": [
+                            {
+                              "const": "install"
+                            },
+                            {
+                              "const": "update"
+                            }
+                          ]
+                        },
+                        "message": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "oneOf": [
+                            {
+                              "const": "running"
+                            },
+                            {
+                              "const": "done"
+                            },
+                            {
+                              "const": "failed"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "agent",
+                        "kind",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "tasks"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "const": "provider.result"
+              }
+            },
+            "required": [
+              "accountUserId",
+              "accountEpoch",
+              "type",
+              "requestId",
+              "operation",
+              "result"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "accountEpoch": {
+                "format": "u64",
+                "type": "integer"
+              },
+              "accountUserId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "operation": {
                 "const": "provider.addAccount"
               },
               "requestId": {
@@ -21293,6 +22146,25 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "attachments": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "sha256": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "sha256"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
                             "kind": {
                               "const": "person"
                             },
@@ -21741,6 +22613,25 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "attachments": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "sha256": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "sha256"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -21973,13 +22864,21 @@
                     "const": "off"
                   }
                 ]
+              },
+              "userEdited": {
+                "type": "boolean"
+              },
+              "workingHere": {
+                "type": "boolean"
               }
             },
             "required": [
               "state",
+              "workingHere",
               "setup",
               "agents",
               "instructionsEdited",
+              "userEdited",
               "folder",
               "shared",
               "remote",
@@ -22035,6 +22934,25 @@
                   {
                     "additionalProperties": false,
                     "properties": {
+                      "attachments": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "sha256": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "sha256"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
                       "kind": {
                         "const": "person"
                       },
@@ -23608,6 +24526,9 @@
                       "format": "i64",
                       "type": "integer"
                     },
+                    "id": {
+                      "type": "string"
+                    },
                     "person": {
                       "type": "boolean"
                     },
@@ -23616,6 +24537,7 @@
                     }
                   },
                   "required": [
+                    "id",
                     "at",
                     "person",
                     "text"
@@ -23748,6 +24670,25 @@
                                 {
                                   "additionalProperties": false,
                                   "properties": {
+                                    "attachments": {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "sha256": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "sha256"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
                                     "kind": {
                                       "const": "person"
                                     },
@@ -24165,6 +25106,25 @@
                             {
                               "additionalProperties": false,
                               "properties": {
+                                "attachments": {
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "sha256": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "sha256"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
                                 "kind": {
                                   "const": "person"
                                 },
@@ -24543,6 +25503,29 @@
           },
           "type": {
             "const": "dosi.result"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "edited": {
+                    "type": "boolean"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text",
+                  "edited"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -24925,7 +25908,7 @@
     ]
   },
   "ffiAbiVersion": 16,
-  "protocolVersion": 143,
+  "protocolVersion": 145,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

@@ -10,16 +10,7 @@ extension AppModel {
     }
 
     func personName(_ id: String) -> String {
-        if id == account.userId {
-            return account.selfName
-        }
-        if let name = people.name(of: id) {
-            return name
-        }
-        if let member = projects.member(id) {
-            return member.personName
-        }
-        return String(localized: "Guest")
+        people.name(of: id, account: account, projects: projects) ?? String(localized: "Guest")
     }
 
     func sharedNames(of session: RuntimeSession) -> [String] {

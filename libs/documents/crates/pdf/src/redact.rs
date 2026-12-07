@@ -3,7 +3,7 @@ use lopdf::{
     content::{Content, Operation},
 };
 
-use crate::read::{inherited, number_of};
+use crate::read::{inherited, number_of, numbers};
 
 const WIDEST_LETTER: f64 = 1.1;
 const DEEPEST_FORM: usize = 16;
@@ -187,11 +187,6 @@ fn dictionary_of(document: &Document, object: &Object) -> Option<Dictionary> {
     object.as_dict().ok().cloned()
 }
 
-fn numbers_of(document: &Document, object: &Object) -> Option<Vec<f64>> {
-    let (_, object) = document.dereference(object).ok()?;
-    object.as_array().ok()?.iter().map(number_of).collect()
-}
-
 fn xobject(document: &Document, resources: &Dictionary, name: &[u8]) -> Option<ObjectId> {
     let (_, objects) = document.dereference(resources.get(b"XObject").ok()?).ok()?;
     objects.as_dict().ok()?.get(name).ok()?.as_reference().ok()
@@ -270,7 +265,7 @@ impl Redaction<'_> {
             .dict
             .get(b"Matrix")
             .ok()
-            .and_then(|matrix| numbers_of(self.document, matrix))
+            .and_then(|matrix| numbers(self.document, matrix))
             .and_then(|numbers| <[f64; 6]>::try_from(numbers).ok())
             .unwrap_or(IDENTITY);
         let graphics = multiply(matrix, state.graphics);
@@ -278,7 +273,7 @@ impl Redaction<'_> {
             .dict
             .get(b"BBox")
             .ok()
-            .and_then(|bounds| numbers_of(self.document, bounds))
+            .and_then(|bounds| numbers(self.document, bounds))
             .and_then(|numbers| <[f64; 4]>::try_from(numbers).ok());
         if bounds.is_some_and(|bounds| !hits(landing(bounds, graphics), self.rects)) {
             return Ok(());

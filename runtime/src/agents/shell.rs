@@ -224,13 +224,47 @@ async fn ask(shell: &Path, family: Family, interactive: bool) -> Option<Facts> {
 
 #[cfg(windows)]
 async fn probe(_shell: &Path) -> Facts {
+    let session = kodosi_os::process::session_environment();
+    let path = session
+        .as_ref()
+        .and_then(|vars| {
+            vars.iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case("PATH"))
+                .map(|(_, value)| value.clone())
+        })
+        .map(|registry_path| {
+            let mut entries: Vec<PathBuf> = std::env::split_paths(&registry_path).collect();
+            if let Some(current) = std::env::var_os("PATH") {
+                for dir in std::env::split_paths(&current) {
+                    if !entries
+                        .iter()
+                        .any(|existing| existing.as_os_str().eq_ignore_ascii_case(dir.as_os_str()))
+                    {
+                        entries.push(dir);
+                    }
+                }
+            }
+            std::env::join_paths(entries).unwrap_or(registry_path)
+        });
+    let variables = Agent::ALL
+        .into_iter()
+        .filter_map(|agent| agent.home().map(|(_, variable)| variable))
+        .filter_map(|variable| {
+            let value = session
+                .as_ref()
+                .and_then(|vars| {
+                    vars.iter()
+                        .find(|(name, _)| name.eq_ignore_ascii_case(variable))
+                        .and_then(|(_, value)| value.to_str().map(str::to_owned))
+                })
+                .or_else(|| std::env::var(variable).ok())?;
+            Some((variable.to_owned(), value))
+        })
+        .filter(|(_, value)| !value.is_empty())
+        .collect();
     Facts {
-        variables: Agent::ALL
-            .into_iter()
-            .filter_map(|agent| agent.home().map(|(_, variable)| variable))
-            .filter_map(|variable| Some((variable.to_owned(), std::env::var(variable).ok()?)))
-            .filter(|(_, value)| !value.is_empty())
-            .collect(),
+        path,
+        variables,
         ..Facts::default()
     }
 }

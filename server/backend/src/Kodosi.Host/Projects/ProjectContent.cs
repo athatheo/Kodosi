@@ -12,7 +12,8 @@ namespace Kodosi.Projects;
 public sealed partial class ProjectService
 {
     private const int MaximumKeyStateBytes = 3 * 1024 * 1024;
-    private const int MaximumItemBytes = 64 * 1024;
+    internal const int MaximumItemBytes = 64 * 1024;
+    internal const int MaximumNoteBytes = 1024 * 1024;
     private const int KeyHistoryPageBytes = 4 * 1024 * 1024;
     private const int KeyHistoryPageStates = 256;
 
@@ -153,16 +154,19 @@ public sealed partial class ProjectService
         var query = db.ProjectItems.AsNoTracking().Where(x => x.ProjectId == id && (kind == null || x.Kind == kind)
             && x.Sequence > after && (before == null || x.Position < before) && (x.Kind != "message" || x.Position > cleared));
         var take = limit ?? 100;
-        var items = before != null ? await query.OrderByDescending(x => x.Position).Take(take + 1).ToListAsync(ct)
-            : await query.OrderBy(x => x.Sequence).Take(take + 1).ToListAsync(ct);
+        var ordered = before != null ? query.OrderByDescending(x => x.Position) : query.OrderBy(x => x.Sequence);
         var selected = new List<ProjectItem>();
         var bytes = 0;
-        foreach (var item in items.Take(take))
+        var more = false;
+        await foreach (var item in ordered.Take(take + 1).AsAsyncEnumerable().WithCancellation(ct))
         {
-            if (bytes + item.Body.Length + item.Signature.Length > 2 * 1024 * 1024) break;
+            if (selected.Count == take || bytes + item.Body.Length + item.Signature.Length > 2 * 1024 * 1024)
+            {
+                more = true;
+                break;
+            }
             bytes += item.Body.Length + item.Signature.Length; selected.Add(item);
         }
-        var more = items.Count > selected.Count;
         return new { sequence = project.ContentSequence, keyVersion = project.KeyVersion, hasMore = more,
             historyTrimmed = project.HistoryTrimmed, clearedPosition = cleared,
             items = selected.OrderBy(x => before != null ? x.Position : x.Sequence).Select(ItemDto) };
@@ -201,7 +205,10 @@ public sealed partial class ProjectService
         var device = signer is not null && signer.UserId == userId && signer.Id == request.DeviceId
             ? signer
             : await devices.RequireDeviceAsync(userId, request.DeviceId, ct);
-        var body = Limits.Base64(request.Body, "Project content", MaximumItemBytes);
+        var largeNote = request.Body?.Length >= System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(MaximumItemBytes)
+            && await db.Projects.AnyAsync(p => p.Id == id && p.Notes && p.OwnerUserId == userId, ct);
+        var limit = largeNote ? MaximumNoteBytes : MaximumItemBytes;
+        var body = Limits.Base64(request.Body, "Project content", limit, largeNote ? "note-unit" : null);
         var signature = Limits.Base64(request.Signature, "Content signature", IdentityWireFormat.MlDsa65SignatureLength);
         if (!SignatureVerifier.Verify(device.SigningPublicKey, Proofs.Tagged(DomainTags.ProjectContentV1, body), signature))
             throw ApiException.Forbidden("Invalid project content signature.");
@@ -213,8 +220,8 @@ public sealed partial class ProjectService
             || content.Id != itemId || content.AuthorId != userId
             || content.DeviceId != device.Id || request.ExpectedVersion < 0 || version != request.ExpectedVersion + 1)
             throw ApiException.Invalid("Invalid project content identity.");
-        if (Limits.Base64(content.Nonce, "Content nonce", 12).Length != 12
-            || Limits.Base64(content.Ciphertext, "Encrypted content", MaximumItemBytes).Length < 16)
+        if (Limits.Base64Length(content.Nonce, "Content nonce", 12) != 12
+            || Limits.Base64Length(content.Ciphertext, "Encrypted content", limit) < 16)
             throw ApiException.Invalid("Invalid encrypted project content.");
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var project = await RequireMemberForUpdateAsync(id, userId, ct);

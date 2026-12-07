@@ -1,5 +1,6 @@
 import KodosiBridge
 import KodosiDesign
+import KodosiLinks
 import SwiftUI
 
 struct ProjectConversationView: View {
@@ -70,7 +71,9 @@ struct ProjectConversationView: View {
         } message: { Text("The messages up to now disappear from all your devices. Everyone else keeps them.") }
         .animation(theme.motion.snappy, value: copied)
         .environment(\.openURL, OpenURLAction { url in
-            guard let id = ProjectMentions.terminalId(in: url) else { return .systemAction }
+            guard let id = ProjectMentions.terminalId(in: url) else {
+                return ExternalOpen.openIfIsolated(url) ? .handled : .systemAction
+            }
             if deps.session(id) != nil {
                 workspace.shownSection = 0
                 workspace.selectedTerminal = id

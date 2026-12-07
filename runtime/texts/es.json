@@ -1,4 +1,7 @@
 {
+"A Dosi attachment is no longer available. Add it again.": "Un archivo adjunto de Dosi ya no está disponible. Vuelve a añadirlo.",
+"Connect to Dosi's computer to send attachments. Your draft was not sent.": "Conéctate al ordenador de Dosi para enviar archivos adjuntos. No se ha enviado tu borrador.",
+"Dosi's attachments folder is full. Remove old files on that computer and try again.": "La carpeta de archivos adjuntos de Dosi está llena. Elimina archivos antiguos de ese ordenador y vuelve a intentarlo.",
 "A device that uses the code joins your account and gets full control of your sessions.": "Un dispositivo que use el código se une a tu cuenta y tendrá control total de tus sesiones.",
 "A line of Dosi's memory has at most {most} characters.": "Una línea de la memoria de Dosi tiene como máximo {most} caracteres.",
 "A message takes up to {most} files, {megabytes} MB in all.": "Un mensaje admite hasta {most} archivos, {megabytes} MB en total.",
@@ -472,5 +475,15 @@
 "{reason} Kodosi did not send some of your last input.": "{reason} Kodosi no ha enviado parte de tu última entrada.",
 "{reason} {error}": "{reason} {error}",
 "{sentence} {next}": "{sentence} {next}",
-"“{device}” is my device.": "«{device}» es mi dispositivo."
+"“{device}” is my device.": "«{device}» es mi dispositivo.",
+"Could not reach the download server for {agent}.": "No se pudo conectar con el servidor de descarga de {agent}.",
+"Install {tool} on this computer first.": "Instala primero {tool} en este equipo.",
+"Installing {agent} took too long.": "La instalación de {agent} tardó demasiado.",
+"This computer did not allow changing {agent}.": "Este equipo no permitió modificar {agent}.",
+"Updating {agent} took too long.": "La actualización de {agent} tardó demasiado.",
+"{agent} could not be installed.": "No se pudo instalar {agent}.",
+"{agent} could not be updated.": "No se pudo actualizar {agent}.",
+"{agent} finished installing, but this computer's shell cannot find it yet.": "{agent} terminó de instalarse, pero la shell de este equipo aún no lo encuentra.",
+"{agent} installed in ~/.local/bin, which is not in this computer's PATH yet.": "{agent} se instaló en ~/.local/bin, que aún no está en el PATH de este equipo.",
+"{agent} is not installed on this computer.": "{agent} no está instalado en este equipo."
 }

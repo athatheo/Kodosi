@@ -339,6 +339,7 @@ impl Content {
             }
             Payload::Dosi { .. }
             | Payload::DosiInstructions { .. }
+            | Payload::DosiUser { .. }
             | Payload::DosiMemory { .. }
             | Payload::Note { .. } => {}
             _ => return Err(invalid("Project content has a different type.")),
@@ -1383,7 +1384,16 @@ impl BackendClient {
     }
 
     fn project_payload(cached: &CachedProject, project: Uuid, item: &Item) -> Result<Payload> {
-        let bytes = identity::pins::decode(&item.body, 64 * 1024)?;
+        Self::read_project_payload(cached, project, item, crate::protocol::PROJECT_ITEM_BYTES)
+    }
+
+    fn read_project_payload(
+        cached: &CachedProject,
+        project: Uuid,
+        item: &Item,
+        limit: usize,
+    ) -> Result<Payload> {
+        let bytes = identity::pins::decode(&item.body, limit)?;
         let content: project_crypto::Content = serde_json::from_slice(&bytes)?;
         if content.project_id != project
             || content.id != item.id
@@ -1417,7 +1427,7 @@ impl BackendClient {
             .keys
             .get(&content.epoch)
             .ok_or_else(|| Error::Text(text!("Project history keys are still arriving.")))?;
-        Ok(serde_json::from_slice(&content.decrypt(key)?)?)
+        Ok(serde_json::from_slice(&content.decrypt(key, bytes.len())?)?)
     }
 
     async fn read_page(
