@@ -1009,26 +1009,40 @@ impl Agent for Antigravity {
             "m": "session/prompt",
             "p": {"sessionId": conversation, "prompt": prompt},
         }));
-        let handed = Some(Handed {
-            queued,
-            text,
-            by,
-            pictures,
-        });
         match &mut self.turn {
             Some(turn) => {
+                if let Some(id) = &queued {
+                    chat.give(id, super::ChatGiven::Step);
+                }
                 turn.prompt = self.sent;
-                turn.handed = handed;
+                turn.handed = Some(Handed {
+                    queued,
+                    text,
+                    by,
+                    pictures,
+                });
             }
             None => {
+                let at = crate::identity::now_ms();
+                self.told = None;
+                self.finish_writing(chat);
+                let body = pictured(&text, by, pictures);
+                match queued {
+                    Some(id) => chat.read_queued(id, at, body),
+                    None => {
+                        chat.push(at, body);
+                    }
+                }
+                self.now = Some(ChatNow::Thinking);
                 self.turn = Some(Turn {
-                    at: crate::identity::now_ms(),
+                    at,
                     stopped: false,
                     prompt: self.sent,
-                    handed,
+                    handed: None,
                 });
             }
         }
+        self.show(chat);
         commands
     }
 

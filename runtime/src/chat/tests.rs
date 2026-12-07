@@ -1121,3 +1121,59 @@ async fn a_message_with_too_long_an_id_is_refused() {
     assert_eq!(heard, [("m".to_owned(), None)]);
     assert_eq!(queued, ["Fix the login test"]);
 }
+
+#[test]
+fn antigravity_shows_sent_message_and_thinking_immediately_on_dispatch() {
+    let mut play = Play::new(Box::new(Antigravity::default()));
+    play.take(&json!({"k": "hello", "agent": "antigravity", "folder": "/tmp"}));
+    drop(play.agent.commands(&mut play.chat));
+    play.take(&json!({"k": "reply", "tag": "session:new", "r": {"sessionId": "s1"}}));
+    drop(play.agent.commands(&mut play.chat));
+    play.follow();
+
+    let queued = play
+        .chat
+        .queue("idk".to_owned(), Some(sam()), vec![])
+        .unwrap();
+    let commands = play.agent.commands(&mut play.chat);
+    play.follow();
+
+    assert_eq!(commands.len(), 1);
+    assert_eq!(commands[0]["m"], "session/prompt");
+    assert!(
+        play.view.queued.is_empty(),
+        "dispatched prompt must not linger in queued"
+    );
+    assert_eq!(play.view.state, ChatState::Working);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
+    assert_eq!(play.view.items.len(), 1);
+    assert_eq!(play.view.items[0].id, queued);
+    assert!(matches!(&play.view.items[0].body, ChatBody::Person { text, .. } if text == "idk"));
+}
+
+#[test]
+fn copilot_marks_initial_prompt_starting_and_keeps_its_id_when_echoed() {
+    let mut play = Play::new(Box::new(Copilot::default()));
+    play.more(copilot!("start"), &[]);
+    let queued = play
+        .chat
+        .queue("hello".to_owned(), Some(sam()), vec![])
+        .unwrap();
+    let commands = play.agent.commands(&mut play.chat);
+    play.follow();
+
+    assert_eq!(commands.len(), 1);
+    assert_eq!(play.view.queued.len(), 1);
+    assert!(
+        play.view.queued[0].starting,
+        "idle prompt must render in thread without flashing queued"
+    );
+
+    play.take(&json!({"k": "event", "t": 1, "type": "user.message", "data": {"content": "hello"}}));
+    play.follow();
+    assert!(play.view.queued.is_empty());
+    assert_eq!(
+        play.view.items.last().map(|item| item.id.as_str()),
+        Some(queued.as_str())
+    );
+}

@@ -216,7 +216,7 @@ internal fun ChatDock(
                     Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
-            view.queued.forEach { queued -> Queued(chat, queued, agent, showTerminal) }
+            view.queued.filterNot { it.starting }.forEach { queued -> Queued(chat, queued, agent, showTerminal) }
         },
         card = {
             AnimatedContent(

@@ -537,7 +537,6 @@ Item {
                                 session: root.session
                                 sessionId: root.sessionId
                                 identifier: root.objectName
-                                inChat: root.chatting
                                 projectEmbedded: root.projectEmbedded
                                 zoomed: root.zoomed
                                 onCanvasRequested: section => root.canvasRequested(section)

@@ -306,7 +306,6 @@ private struct SessionActions: View {
     let projectEmbedded: Bool
     @State private var open = false
     @State private var hovered = false
-    @State private var flyout: AgentActions.Flyout?
 
     var body: some View {
         Button { open.toggle() } label: {
@@ -320,11 +319,6 @@ private struct SessionActions: View {
         .accessibilityLabel(Text("Actions"))
         .accessibilityIdentifier("\(stageId).actions")
         .kodosiPopover(isPresented: $open, arrowEdge: .bottom, alignment: .trailing) { menu.chromeScope() }
-        .onChange(of: open) { _, open in
-            if !open {
-                flyout = nil
-            }
-        }
         .background {
             Color.clear.kodosiPopover(isPresented: Binding(get: { deps.workbench.sharingSessionId == session.id }, set: {
                 if !$0 {
@@ -338,37 +332,29 @@ private struct SessionActions: View {
 
     private var menu: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if !deps.workbench.showsChat(session), session.canControl, let live = session.programLive {
-                AgentActions(session: session, agent: AgentKind(program: session.program), live: live, stageId: stageId, flyout: $flyout,
-                             inSessionMenu: true)
-            }
             if session.canControl {
                 PanelMenuHeader(title: "Canvas")
                 PanelMenuRow(Text("Open Browser"), icon: .symbol(.browserA), identifier: "\(stageId).browser") {
                     deps.openBrowser(of: session)
                     canvasPlace.show(session, .browser)
                 }
-                .closesFlyout($flyout)
                 if session.showsScreen == true {
                     PanelMenuRow(Text("Open Screen"), icon: .symbol(CanvasSymbol.screen), identifier: "\(stageId).screen") {
                         deps.openScreen(of: session)
                         canvasPlace.show(session, .screen)
                     }
-                    .closesFlyout($flyout)
                 }
                 PanelMenuRow(Text("Add a File…"), icon: .symbol(CanvasSymbol.addFile), identifier: "\(stageId).addFile") {
                     if deps.addFile(to: session) {
                         canvasPlace.show(session, .files)
                     }
                 }
-                .closesFlyout($flyout)
                 PanelMenuDivider()
             }
             PanelMenuHeader(title: "Session")
             PanelMenuRow(Text("Minimize"), icon: .symbol(.minimize), identifier: "\(stageId).minimize") {
                 deps.dismissSession(session.id)
             }
-            .closesFlyout($flyout)
             if !projectEmbedded {
                 PanelMenuRow(Text(isFocused ? "Show all" : "Zoom"),
                              icon: .symbol(isFocused ? .shrink : .expand),
@@ -376,18 +362,15 @@ private struct SessionActions: View {
                 {
                     deps.workbench.toggleFocus(session.id)
                 }
-                .closesFlyout($flyout)
             }
             if session.isOwner {
                 PanelMenuRow(Text("Share…"), icon: .symbol(.share), identifier: "\(stageId).share") {
                     deps.workbench.sharingSessionId = session.id
                 }
-                .closesFlyout($flyout)
             }
             PanelMenuRow(Text("Details"), icon: .symbol(.info), identifier: "\(stageId).details") {
                 deps.workbench.detailsSessionId = session.id
             }
-            .closesFlyout($flyout)
             if session.isOwner, session.projectId != nil {
                 PanelMenuRow(Text("Remove from project"), icon: .symbol(.leave),
                              identifier: "\(stageId).removeFromProject", destructive: true)
@@ -398,7 +381,6 @@ private struct SessionActions: View {
                         } catch { deps.errorMessage = error.localizedDescription }
                     }
                 }
-                .closesFlyout($flyout)
             }
         }
         .padding(6).panelMenuWidth(220)

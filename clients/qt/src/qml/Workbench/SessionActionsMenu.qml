@@ -12,7 +12,6 @@ KMenu {
     required property string sessionId
     property string identifier: ""
     property bool agentOnly: false
-    property bool inChat: false
     property bool projectEmbedded: false
     property bool zoomed: false
     readonly property bool shareable: session.isOwner === true
@@ -221,7 +220,7 @@ KMenu {
             && launcher !== null
         readonly property var models: changesModel ? launcher.models[agent] || null : null
         readonly property string output: settings.output ?? ""
-        readonly property bool shown: (root.agentOnly || !root.inChat) && root.session.canControl === true
+        readonly property bool shown: root.agentOnly && root.session.canControl === true
             && (changesModel || changesModes || output.length > 0 || live.fast === true)
         readonly property string model: pending.model ?? settings.model ?? ""
         readonly property var modelEntry: (models ? models.models || [] : []).find(option => option.id === model) || ({})

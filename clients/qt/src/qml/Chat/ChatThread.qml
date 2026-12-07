@@ -21,7 +21,6 @@ Item {
     readonly property real side: (width - column) / 2
     property bool following: true
     property bool endShown: true
-    property real spacer: 0
     property bool settled: false
 
     function toEnd(animated: bool): void {
@@ -40,17 +39,7 @@ Item {
         following = false
     }
     function measure(): void {
-        const lines = root.chat.lines
-        let newest = -1
-        for (let index = lines.length - 1; index >= 0; --index) {
-            if (lines[index].kind === "person") {
-                newest = index
-                break
-            }
-        }
         const last = list.count > 0 ? list.itemAtIndex(list.count - 1) : null
-        const first = newest >= 0 ? list.itemAtIndex(newest) : null
-        spacer = first && last ? Math.max(0, list.height - 18 - (last.y + last.height - first.y)) : 0
         endShown = !last || last.y + last.height <= list.contentY + list.height + 1
         if (following && !latest.running)
             list.positionViewAtEnd()
@@ -159,7 +148,7 @@ Item {
         }
         footer: Item {
             width: 1
-            height: root.spacer + 12
+            height: 16
         }
 
         delegate: Item {

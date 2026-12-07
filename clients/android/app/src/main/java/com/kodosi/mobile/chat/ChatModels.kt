@@ -314,12 +314,15 @@ enum class ChangeSign {
 data class ChatQueued(
     val id: String,
     val text: String,
+    val mentions: List<ChatMention> = emptyList(),
     val handoff: ChatMention? = null,
     val pictures: List<ChatPicture> = emptyList(),
     val files: List<ChatFile> = emptyList(),
+    val by: ChatPerson? = null,
     val refused: String? = null,
     val terminal: Boolean = false,
-    val given: ChatGiven? = null
+    val given: ChatGiven? = null,
+    val starting: Boolean = false
 )
 
 @Serializable

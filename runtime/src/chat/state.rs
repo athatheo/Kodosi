@@ -348,11 +348,17 @@ impl Chat {
     }
 
     pub(super) fn refuse(&mut self, id: &str, reason: Option<String>) {
-        self.change_queued(id, |queued| queued.refused = reason);
+        self.change_queued(id, |queued| {
+            queued.refused = reason;
+            queued.starting = false;
+        });
     }
 
     pub(super) fn in_terminal(&mut self, id: &str) {
-        self.change_queued(id, |queued| queued.terminal = true);
+        self.change_queued(id, |queued| {
+            queued.terminal = true;
+            queued.starting = false;
+        });
     }
 
     pub(super) fn give(&mut self, id: &str, given: ChatGiven) {

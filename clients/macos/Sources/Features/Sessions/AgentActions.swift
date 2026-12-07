@@ -15,7 +15,6 @@ struct AgentActions: View {
     let live: AgentLive
     let stageId: String
     @Binding var flyout: Flyout?
-    var inSessionMenu = false
 
     private var settings: AgentSettings {
         session.programSettings ?? AgentSettings()
@@ -74,17 +73,14 @@ struct AgentActions: View {
     }
 
     var body: some View {
-        let showModel = !inSessionMenu && changesModel
-        let showFast = !inSessionMenu && live.fast
-        let shownOutput = inSessionMenu ? nil : output
-        if showModel || showFast || !live.permissions.isEmpty || shownOutput != nil {
+        if changesModel || live.fast || !live.permissions.isEmpty || output != nil {
             PanelMenuHeader(verbatim: agent.label)
                 .task {
-                    if showModel {
+                    if changesModel {
                         await launcher?.loadModels(agent.rawValue)
                     }
                 }
-            if showModel {
+            if changesModel {
                 FlyoutRow(
                     title: Text("Model"), icon: .agent, value: modelValue, waits: pending.model != nil || pending.effort != nil || pending.context != nil,
                     agent: agent, open: flyoutBinding(.model), identifier: "\(stageId).agent.model",
@@ -95,7 +91,7 @@ struct AgentActions: View {
                 }
                 .kodosiFlyout(isPresented: flyout == .model) { modelFlyout.chromeScope() }
             }
-            if showFast {
+            if live.fast {
                 Toggle(isOn: Binding(get: { fast }, set: { deps.changeAgent(AgentSettings(fast: $0), in: session) })) {
                     HStack(spacing: 9) {
                         Image(icon: .bolt).font(scaled: 12.5, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
@@ -122,15 +118,12 @@ struct AgentActions: View {
                 ) { EmptyView() }
                     .kodosiFlyout(isPresented: flyout == .permissions) { permissionsFlyout.chromeScope() }
             }
-            if let output = shownOutput {
+            if let output {
                 FlyoutRow(
                     title: Text("Verbosity"), icon: .lines, value: output.label, waits: false, agent: agent,
                     open: flyoutBinding(.output), identifier: "\(stageId).agent.output",
                 ) { EmptyView() }
                     .kodosiFlyout(isPresented: flyout == .output) { outputFlyout(output).chromeScope() }
-            }
-            if inSessionMenu {
-                PanelMenuDivider()
             }
         }
     }
