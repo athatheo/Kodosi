@@ -195,7 +195,7 @@ struct SessionTileView: View {
                     Button("Dismiss") { manager.clearInputError(for: session.id) }.buttonStyle(.kodosi(.ghost, size: .small))
                 }
                 .padding(.leading, 12).padding(.trailing, 4).frame(height: 34)
-                .background(theme.colors.cautionSoft, in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+                .raised(Radius.sm, fill: theme.colors.raised)
                 .padding(.top, 5)
             }
             let outside = session.programOutside == true && session.kind == .local && !deps.workbench.notedOutside.contains(session.id)

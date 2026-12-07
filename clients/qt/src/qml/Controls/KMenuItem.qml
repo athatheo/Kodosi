@@ -76,9 +76,11 @@ MenuItem {
             readonly property string shown: root.hint.length > 0 ? root.hint : (root.subMenu as KMenu)?.hint ?? ""
 
             visible: shown.length > 0
+            Layout.maximumWidth: 120
             text: shown
             color: KodosiTheme.inkFaint
             font.pixelSize: KodosiTheme.fontCaption
+            elide: Text.ElideRight
         }
         CountBadge {
             count: root.badge

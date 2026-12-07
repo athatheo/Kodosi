@@ -29,10 +29,6 @@ struct ProjectContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .id(workspace.shownSection)
-        .transition(.asymmetric(
-            insertion: workspace.shownSection == 0 || theme.motion.reduced ? .identity : .opacity.combined(with: .offset(y: 6)),
-            removal: .identity,
-        ))
     }
 }
 

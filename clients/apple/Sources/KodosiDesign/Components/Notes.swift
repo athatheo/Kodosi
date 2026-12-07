@@ -121,7 +121,7 @@ public struct ErrorNote: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.colors.cautionSoft, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+        .raised(Radius.md, fill: theme.colors.raised)
     }
 }
 

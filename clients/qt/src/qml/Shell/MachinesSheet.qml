@@ -300,8 +300,7 @@ KPopover {
                         wrapMode: Text.WordWrap
                         padding: 10
                         leftPadding: 12
-                        background: Rectangle {
-                            color: KodosiTheme.cautionSoft
+                        background: Raised {
                             radius: KodosiTheme.radiusMd
                         }
                     }
@@ -513,8 +512,7 @@ KPopover {
                                     padding: 10
                                     leftPadding: 12
                                     font.pixelSize: KodosiTheme.fontFootnote
-                                    background: Rectangle {
-                                        color: KodosiTheme.cautionSoft
+                                    background: Raised {
                                         radius: KodosiTheme.radiusMd
                                     }
                                 }

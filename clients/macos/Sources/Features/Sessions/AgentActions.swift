@@ -279,14 +279,15 @@ private struct FlyoutRow<Accessory: View>: View {
                 Image(icon: icon).font(scaled: 12.5, weight: .semibold)
                     .foregroundStyle(caution ? theme.colors.caution : lit ? theme.colors.ink : theme.colors.inkMuted)
                     .frame(width: 18)
-                title.font(scaled: 13, weight: .medium).foregroundStyle(theme.colors.ink).lineLimit(1)
+                title.font(scaled: 13, weight: .medium).foregroundStyle(theme.colors.ink).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: 12)
                 if waits {
                     Image(icon: .clock).font(scaled: 10, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
                         .help(String(localized: "\(agent.label) changes when it finishes its turn."))
                         .transition(AnyTransition.pop)
                 }
-                Text(verbatim: value).appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted).lineLimit(1).fixedSize()
+                Text(verbatim: value).appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
+                    .lineLimit(1).truncationMode(.middle)
                 accessory()
                 Image(icon: .chevronRight)
                     .font(scaled: 9, weight: .bold)

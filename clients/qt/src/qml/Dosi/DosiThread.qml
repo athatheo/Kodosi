@@ -64,7 +64,7 @@ Item {
 
         anchors.fill: parent
         clip: true
-        topMargin: Math.max(10, height - contentHeight - bottomMargin)
+        topMargin: 10
         bottomMargin: 8
         leftMargin: 14
         rightMargin: 14

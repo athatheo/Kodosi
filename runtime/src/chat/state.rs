@@ -350,6 +350,7 @@ impl Chat {
     pub(super) fn refuse(&mut self, id: &str, reason: Option<String>) {
         self.change_queued(id, |queued| {
             queued.refused = reason;
+            queued.given = None;
             queued.starting = false;
         });
     }

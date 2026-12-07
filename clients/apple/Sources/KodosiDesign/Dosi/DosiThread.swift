@@ -115,9 +115,17 @@ public struct DosiThread: View {
                     VStack(alignment: .leading, spacing: 0) {
                         if place.dosi.earlier, let first = items.first {
                             Button {
+                                let anchor = first.id
                                 Task {
                                     try? await place.dosi.loadEarlier()
-                                    proxy.scrollTo(first.id, anchor: .top)
+                                    let target = DosiRow.rows(place.dosi.items).first { row in
+                                        switch row.kind {
+                                        case .divider: false
+                                        case let .item(item): item.id == anchor
+                                        case let .tools(run): run.contains { $0.id == anchor }
+                                        }
+                                    }?.id ?? anchor
+                                    proxy.scrollTo(target, anchor: .top)
                                 }
                             } label: { Label { Text("Earlier", bundle: .module) } icon: { Image(icon: .arrowUp) } }
                                 .buttonStyle(.kodosi(.ghost, size: .small)).frame(maxWidth: .infinity)

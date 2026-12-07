@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import Kodosi 1.0
 import QtQuick
+import QtQuick.Controls.Basic
 
 FocusScope {
     id: root
@@ -129,6 +130,7 @@ FocusScope {
         boundsBehavior: Flickable.StopAtBounds
         model: root.matches
         currentIndex: -1
+        ScrollBar.vertical: KScrollBar {}
         highlightFollowsCurrentItem: true
         highlightMoveDuration: root.hovering ? KodosiTheme.motionSnappy : 0
         highlightResizeDuration: 0

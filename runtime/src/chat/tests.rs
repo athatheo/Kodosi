@@ -1177,3 +1177,25 @@ fn copilot_marks_initial_prompt_starting_and_keeps_its_id_when_echoed() {
         Some(queued.as_str())
     );
 }
+
+#[test]
+fn refused_starting_prompt_clears_given_so_it_remains_removable() {
+    let mut play = Play::new(Box::new(Copilot::default()));
+    play.more(copilot!("start"), &[]);
+    let queued = play
+        .chat
+        .queue("hello".to_owned(), Some(sam()), vec![])
+        .unwrap();
+    let commands = play.agent.commands(&mut play.chat);
+    play.follow();
+    assert!(play.view.queued[0].starting);
+    assert_eq!(play.view.queued[0].given, Some(ChatGiven::Turn));
+
+    play.take(&json!({"k": "did", "n": commands[0]["n"], "error": "rate limited"}));
+    play.follow();
+    assert_eq!(play.view.queued.len(), 1);
+    assert_eq!(play.view.queued[0].id, queued);
+    assert!(!play.view.queued[0].starting);
+    assert_eq!(play.view.queued[0].given, None);
+    assert_eq!(play.view.queued[0].refused.as_deref(), Some("rate limited"));
+}

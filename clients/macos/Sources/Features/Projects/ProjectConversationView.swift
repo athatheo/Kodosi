@@ -12,6 +12,7 @@ struct ProjectConversationView: View {
     let workspace: ProjectWorkspace
     @State private var copied = false
     @State private var confirmingClear = false
+    @State private var scrolling = false
 
     private var messages: [ProjectMessage] {
         deps.projects.snapshots[projectId]?.messages ?? []
@@ -106,13 +107,19 @@ struct ProjectConversationView: View {
                     Color.clear.frame(height: 1).id("latest")
                 }
                 .scrollTargetLayout().padding(.horizontal, 14).padding(.vertical, 10)
+                .animation(theme.motion.spring, value: messages.last?.id)
             }
             .defaultScrollAnchor(.bottom)
             .scrollPosition(id: $state.readingMessage, anchor: .bottom)
+            .onScrollPhaseChange { _, phase in
+                scrolling = phase == .interacting || phase == .decelerating
+            }
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - 36
             } action: { _, latest in
-                state.followsLatest = latest
+                if latest || scrolling {
+                    state.followsLatest = latest
+                }
             }
             .overlay {
                 if messages.isEmpty {
@@ -136,7 +143,6 @@ struct ProjectConversationView: View {
                 }
             }
             .animation(theme.motion.spring, value: state.followsLatest)
-            .animation(theme.motion.spring, value: messages.last?.id)
             .onChange(of: messages.last?.id) { _, _ in
                 if state.followsLatest {
                     withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }

@@ -72,7 +72,6 @@ struct MachinesSheet: View {
             .frame(minHeight: listed ? 220 : nil, alignment: .top)
         }
         .frame(idealWidth: listed ? 760 : 520, maxWidth: listed ? 760 : 520)
-        .animation(theme.motion.spring, value: machines)
         .onAppear {
             if deps.account.userId != nil {
                 deps.perform("devices.refresh")
@@ -199,7 +198,7 @@ private struct MachinePage: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .buttonStyle(.kodosi(.secondary))
-        .animation(theme.motion.spring, value: machine)
+        .animation(theme.motion.fade, value: machine.power?.problem != nil)
         .animation(theme.motion.fade, value: launcher.catalog)
         .task(id: "\(machine.id) \(machine.online)") {
             guard machine.online else { return }

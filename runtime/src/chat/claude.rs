@@ -1009,19 +1009,25 @@ impl Claude {
         }
         if is_command(&handed.text) {
             self.ran_command(chat, handed, at);
+            if !error.is_empty() {
+                chat.push(
+                    at,
+                    ChatBody::Note {
+                        note: ChatNote::Failed {
+                            error: start_of(error, MOST_TARGET).to_owned(),
+                            text: String::new(),
+                        },
+                    },
+                );
+            }
+        } else if !error.is_empty() {
+            chat.refuse(
+                &handed.queued,
+                Some(start_of(error, MOST_TARGET).to_owned()),
+            );
+            self.held = true;
         } else {
             chat.unqueue(&handed.queued);
-        }
-        if !error.is_empty() {
-            chat.push(
-                at,
-                ChatBody::Note {
-                    note: ChatNote::Failed {
-                        error: start_of(error, MOST_TARGET).to_owned(),
-                        text: String::new(),
-                    },
-                },
-            );
         }
     }
 

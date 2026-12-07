@@ -180,12 +180,19 @@ impl Antigravity {
                     self.conversation = Some(conversation);
                 }
                 let first = text(&self.start, "prompt").trim();
-                if name == "new" && !first.is_empty() {
-                    chat.queue(first.to_owned(), None, Vec::new());
-                }
+                let first_id = if name == "new" && !first.is_empty() {
+                    chat.queue(first.to_owned(), None, Vec::new())
+                } else {
+                    None
+                };
                 self.finish_writing(chat);
                 self.took(chat, result);
                 self.starting = self.choose(result);
+                if self.starting
+                    && let Some(id) = first_id
+                {
+                    chat.give(&id, super::ChatGiven::Turn);
+                }
             }
             ("session", None) => self.not_started(chat, event, at),
             ("prompt", result) if self.is_latest(name) => self.end_turn(chat, result, event, at),
@@ -381,12 +388,15 @@ impl Antigravity {
         let Some(handed) = self.turn.as_mut().and_then(|turn| turn.handed.take()) else {
             return;
         };
-        if let Some(queued) = &handed.queued {
-            chat.unqueue(queued);
-        }
         self.told = None;
         self.finish_writing(chat);
-        chat.push(at, pictured(&handed.text, handed.by, handed.pictures));
+        let body = pictured(&handed.text, handed.by, handed.pictures);
+        match handed.queued {
+            Some(queued) => chat.read_queued(queued, at, body),
+            None => {
+                chat.push(at, body);
+            }
+        }
     }
 
     fn cancel(&mut self) -> Option<Value> {
@@ -698,6 +708,13 @@ impl Antigravity {
         let Some(turn) = self.turn.take() else {
             return;
         };
+        if let Some(Handed {
+            queued: Some(queued),
+            ..
+        }) = turn.handed
+        {
+            chat.take_back(&queued);
+        }
         self.now = None;
         self.finish_writing(chat);
         let end = match result.map(|result| text(result, "stopReason")) {

@@ -131,7 +131,10 @@ struct ProjectScreen: View {
                 }
             }
             .id(section)
-            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: theme.motion.reduced ? 0 : 6)), removal: .identity))
+            .transition(.asymmetric(
+                insertion: .opacity.combined(with: .offset(y: theme.motion.reduced ? 0 : 6)),
+                removal: .opacity,
+            ))
         }
         .animation(theme.motion.snappy, value: section)
     }

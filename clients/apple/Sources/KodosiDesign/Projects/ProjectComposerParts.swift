@@ -142,9 +142,11 @@ public struct ProjectMentionSuggestions: View {
             case .person: PersonAvatar(name: target.name, key: target.id, size: Self.face)
             case let .terminal(kind): AgentMark(kind: kind, size: Self.face)
             }
-            Text(target.name).appTextStyle(.body).fontWeight(.medium).foregroundStyle(theme.colors.ink).lineLimit(1)
+            Text(target.name).appTextStyle(.body).fontWeight(.medium).foregroundStyle(theme.colors.ink)
+                .lineLimit(1).layoutPriority(1)
             if let detail = target.detail {
-                Text(detail).appTextStyle(.caption).fontWeight(.regular).foregroundStyle(theme.colors.inkFaint).lineLimit(1)
+                Text(detail).appTextStyle(.caption).fontWeight(.regular).foregroundStyle(theme.colors.inkFaint)
+                    .lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 4)
             if highlighted {
