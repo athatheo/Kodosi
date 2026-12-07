@@ -6,7 +6,9 @@ public struct DosiRow: Identifiable, Equatable {
     public enum Kind: Equatable {
         case divider(String)
         case item(DosiItem)
-        case tools([DosiItem])
+        case work([DosiItem])
+        case file(DosiItem, name: String, steps: [DosiItem])
+        case footer(text: String, itemId: String)
     }
 
     public let id: String
@@ -15,36 +17,236 @@ public struct DosiRow: Identifiable, Equatable {
 
     var computer: String? {
         switch kind {
-        case .divider: nil
+        case .divider, .footer: nil
         case let .item(item): item.computer
-        case let .tools(items): items.first?.computer
+        case let .work(items): items.first?.computer
+        case let .file(item, _, _): item.computer
         }
     }
 
-    public static func rows(_ items: [DosiItem], now: Date = .now, calendar: Calendar = .current) -> [DosiRow] {
-        var rows: [DosiRow] = []
+    @MainActor static func visible(_ items: [DosiItem], in dosi: DosiStore, live: String? = nil) -> [DosiRow] {
+        rows(items, live: live, canvasFile: { item in
+            guard case let .tool(tool) = item.body, tool.action == .show, tool.target?.kind == .file,
+                  let owner = dosi.canvas(showing: tool, on: item.computer),
+                  case let .item(file)? = owner.canvas?.shown(by: tool, in: owner.workingDir)
+            else { return nil }
+            return (owner.id, file.key, file.name)
+        })
+    }
+
+    func matches(_ query: String) -> [ChatFindHit] {
+        switch kind {
+        case .divider, .footer:
+            return []
+        case let .item(item):
+            return Self.itemMatches(item, query: query) ? [ChatFindHit(row: id, target: item.id)] : []
+        case let .work(items):
+            return items.compactMap { Self.itemMatches($0, query: query) ? ChatFindHit(row: id, target: $0.id) : nil }
+        case let .file(_, name, items):
+            let matched = items.compactMap { Self.itemMatches($0, query: query) ? ChatFindHit(row: id, target: $0.id) : nil }
+            if !matched.isEmpty {
+                return matched
+            }
+            return name.localizedCaseInsensitiveContains(query) ? [ChatFindHit(row: id, target: id)] : []
+        }
+    }
+
+    private static func itemMatches(_ item: DosiItem, query: String) -> Bool {
+        let words: [String] = switch item.body {
+        case let .person(text), let .text(text, _), let .reasoning(text, _, _): [text]
+        case let .tool(tool): [tool.target?.value, tool.text, tool.output].compactMap(\.self)
+        case let .notice(notice): [notice.text ?? ""]
+        case let .question(question): [question.question] + question.options + (question.answer ?? [])
+        }
+        return words.contains { $0.localizedCaseInsensitiveContains(query) }
+    }
+
+    public static func rows(
+        _ items: [DosiItem],
+        live: String? = nil,
+        canvasFile: (DosiItem) -> (canvasId: String, key: String, name: String)? = { _ in nil },
+        now: Date = .now,
+        calendar: Calendar = .current,
+    ) -> [DosiRow] {
+        struct FileKey: Hashable { let canvas: String; let key: String }
+        var result: [DosiRow] = []
+        var files: [FileKey: Int] = [:]
         var previous: DosiItem?
-        var shown: String?
+        var shownDivider: String?
+
+        func emitDivider(for item: DosiItem) {
+            if let label = divider(after: previous, before: item, now: now, calendar: calendar), label != shownDivider {
+                result.append(DosiRow(id: "divider.\(item.id)", kind: .divider(label), startsTurn: false))
+                shownDivider = label
+            }
+        }
+
+        func appendFile(_ item: DosiItem, resolved: (canvasId: String, key: String, name: String), starts: inout Bool) {
+            let key = FileKey(canvas: resolved.canvasId, key: resolved.key)
+            if let index = files[key], case let .file(first, name, prior) = result[index].kind {
+                result[index] = DosiRow(id: first.id, kind: .file(first, name: name, steps: prior + [item]), startsTurn: result[index].startsTurn)
+            } else {
+                files[key] = result.count
+                result.append(DosiRow(id: item.id, kind: .file(item, name: resolved.name, steps: [item]), startsTurn: starts))
+                starts = false
+            }
+        }
+
         var index = items.startIndex
         while index < items.endIndex {
-            let item = items[index]
-            if let label = divider(after: previous, before: item, now: now, calendar: calendar), label != shown {
-                rows.append(DosiRow(id: "divider.\(item.id)", kind: .divider(label), startsTurn: false))
-                shown = label
+            let first = items[index]
+            if case .person = first.body {
+                emitDivider(for: first)
+                result.append(DosiRow(id: first.id, kind: .item(first), startsTurn: true))
+                previous = first
+                index += 1
+                continue
             }
-            let starts = startsTurn(item, after: previous)
-            var run = [item]
-            if case .tool = item.body {
-                while index + 1 < items.endIndex, case .tool = items[index + 1].body, items[index + 1].turn == item.turn {
-                    index += 1
-                    run.append(items[index])
+
+            // Collect contiguous non-person items belonging to the same Dosi turn.
+            var turnItems = [first]
+            while index + 1 < items.endIndex {
+                let next = items[index + 1]
+                if case .person = next.body {
+                    break
                 }
+                if next.turn != first.turn || next.computer != first.computer {
+                    break
+                }
+                index += 1
+                turnItems.append(next)
             }
-            rows.append(DosiRow(id: item.id, kind: run.count > 1 ? .tools(run) : .item(item), startsTurn: starts))
-            previous = run.last
             index += 1
+
+            emitDivider(for: first)
+            var starts = startsTurn(first, after: previous)
+            let isLiveTurn = live == first.turn
+
+            if !isLiveTurn {
+                let finalTextIndex = turnItems.lastIndex { item in
+                    if case let .text(text, _) = item.body {
+                        return !text.isEmpty
+                    }
+                    return false
+                }
+                var trail: [DosiItem] = []
+                var turnFiles: [(DosiItem, (canvasId: String, key: String, name: String))] = []
+                var openQuestions: [DosiItem] = []
+                var notices: [DosiItem] = []
+                var finalText: DosiItem?
+
+                for (i, item) in turnItems.enumerated() {
+                    if i == finalTextIndex {
+                        finalText = item
+                        continue
+                    }
+                    if let resolved = canvasFile(item) {
+                        turnFiles.append((item, resolved))
+                        continue
+                    }
+                    switch item.body {
+                    case let .reasoning(text, _, _):
+                        if !text.isEmpty {
+                            trail.append(item)
+                        }
+                    case .tool:
+                        trail.append(item)
+                    case let .text(text, _):
+                        if !text.isEmpty {
+                            trail.append(item)
+                        }
+                    case let .question(question):
+                        if question.answer != nil {
+                            trail.append(item)
+                        } else {
+                            openQuestions.append(item)
+                        }
+                    case .notice:
+                        notices.append(item)
+                    case .person:
+                        break
+                    }
+                }
+
+                if let firstTrail = trail.first {
+                    result.append(DosiRow(id: "work.\(firstTrail.id)", kind: .work(trail), startsTurn: starts))
+                    starts = false
+                }
+                if let finalText {
+                    result.append(DosiRow(id: finalText.id, kind: .item(finalText), startsTurn: starts))
+                    starts = false
+                }
+                let hadTurnFiles = !turnFiles.isEmpty
+                for (item, resolved) in turnFiles {
+                    appendFile(item, resolved: resolved, starts: &starts)
+                }
+                if let finalText, hadTurnFiles, case let .text(text, false) = finalText.body, !text.isEmpty {
+                    result.append(DosiRow(id: "foot.\(finalText.id)", kind: .footer(text: text, itemId: finalText.id), startsTurn: false))
+                }
+                for question in openQuestions {
+                    result.append(DosiRow(id: question.id, kind: .item(question), startsTurn: starts))
+                    starts = false
+                }
+                for notice in notices {
+                    result.append(DosiRow(id: notice.id, kind: .item(notice), startsTurn: starts))
+                    starts = false
+                }
+            } else {
+                var work: [DosiItem] = []
+                func flushWork() {
+                    guard let firstWork = work.first else { return }
+                    result.append(DosiRow(id: "work.\(firstWork.id)", kind: .work(work), startsTurn: starts))
+                    starts = false
+                    work = []
+                }
+                for (i, item) in turnItems.enumerated() {
+                    if let resolved = canvasFile(item) {
+                        flushWork()
+                        appendFile(item, resolved: resolved, starts: &starts)
+                        continue
+                    }
+                    switch item.body {
+                    case let .reasoning(text, writing, _):
+                        if !text.isEmpty {
+                            if writing {
+                                flushWork()
+                                result.append(DosiRow(id: item.id, kind: .item(item), startsTurn: starts))
+                                starts = false
+                            } else {
+                                work.append(item)
+                            }
+                        }
+                    case .tool:
+                        work.append(item)
+                    case let .text(text, writing):
+                        if writing || i == turnItems.count - 1 {
+                            flushWork()
+                            result.append(DosiRow(id: item.id, kind: .item(item), startsTurn: starts))
+                            starts = false
+                        } else if !text.isEmpty {
+                            work.append(item)
+                        }
+                    case let .question(question):
+                        if question.answer != nil {
+                            work.append(item)
+                        } else {
+                            flushWork()
+                            result.append(DosiRow(id: item.id, kind: .item(item), startsTurn: starts))
+                            starts = false
+                        }
+                    case .notice:
+                        flushWork()
+                        result.append(DosiRow(id: item.id, kind: .item(item), startsTurn: starts))
+                        starts = false
+                    case .person:
+                        break
+                    }
+                }
+                flushWork()
+            }
+            previous = turnItems.last
         }
-        return rows
+        return result
     }
 
     static func label(_ date: Date, now: Date, calendar: Calendar) -> String {
@@ -85,6 +287,10 @@ public struct DosiThread: View {
     @Environment(DosiPlace.self) private var place
     @Environment(\.theme) private var theme
     let listening: Bool
+    @Binding var finding: Bool
+    @State private var query = ""
+    @State private var match = 0
+    @State private var anchored = false
     @State private var following = true
     @State private var viewport: CGFloat = 0
     @State private var position = ScrollPosition(edge: .bottom)
@@ -95,14 +301,38 @@ public struct DosiThread: View {
         removal: .opacity.combined(with: .offset(y: -12)),
     )
 
-    public init(listening: Bool) {
+    public init(listening: Bool, finding: Binding<Bool>) {
         self.listening = listening
+        _finding = finding
     }
 
     public var body: some View {
         let items = place.dosi.items
-        let rows = DosiRow.rows(items)
         let live = place.dosi.busy ? items.last?.turn : nil
+        let rows = DosiRow.visible(items, in: place.dosi, live: live)
+        let hits = finding && !query.isEmpty ? rows.flatMap { $0.matches(query) } : []
+        let index = min(match, max(0, hits.count - 1))
+        let hit = hits.indices.contains(index) ? hits[index] : nil
+        let person = items.last {
+            if case .person = $0.body {
+                true
+            } else {
+                false
+            }
+        }?.id
+        let lastReply = items.last {
+            if case .text = $0.body {
+                true
+            } else {
+                false
+            }
+        }?.id
+        let deferredFooterIds = Set(rows.compactMap { row -> String? in
+            if case let .footer(_, itemId) = row.kind {
+                return itemId
+            }
+            return nil
+        })
         let starts = items.last.map { last in
             if case .person = last.body {
                 return true
@@ -110,71 +340,103 @@ public struct DosiThread: View {
             return false
         } ?? true
         ScrollViewReader { proxy in
-            SteadyScrollView {
-                VStack(spacing: 0) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if place.dosi.earlier, let first = items.first {
-                            Button {
-                                Task {
-                                    try? await place.dosi.loadEarlier()
-                                    proxy.scrollTo(first.id, anchor: .top)
-                                }
-                            } label: { Label { Text("Earlier", bundle: .module) } icon: { Image(icon: .arrowUp) } }
-                                .buttonStyle(.kodosi(.ghost, size: .small)).frame(maxWidth: .infinity)
-                                .disabled(place.dosi.loadingEarlier).padding(.bottom, 4)
-                                .accessibilityIdentifier("dosi.earlier")
+            VStack(spacing: 0) {
+                if finding {
+                    ChatFindBar(query: $query, index: index, count: hits.count, move: { step in
+                        if !hits.isEmpty {
+                            match = (index + step + hits.count) % hits.count
                         }
-                        ForEach(rows) { row in
-                            DosiRowView(row: row, live: live).id(row.id).transition(Self.row)
+                    }, close: { finding = false })
+                }
+                SteadyScrollView {
+                    VStack(spacing: 0) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            if place.dosi.earlier, let first = items.first {
+                                Button {
+                                    Task {
+                                        try? await place.dosi.loadEarlier()
+                                        proxy.scrollTo(first.id, anchor: .top)
+                                    }
+                                } label: { Label { Text("Earlier", bundle: .module) } icon: { Image(icon: .arrowUp) } }
+                                    .buttonStyle(.kodosi(.ghost, size: .small)).frame(maxWidth: .infinity)
+                                    .disabled(place.dosi.loadingEarlier).padding(.bottom, 4)
+                                    .accessibilityIdentifier("dosi.earlier")
+                            }
+                            ForEach(rows) { row in
+                                DosiRowView(row: row, live: live, deferredFooterIds: deferredFooterIds,
+                                            find: { finding = true }, hold: { following = false })
+                                    .overlay {
+                                        if hit?.row == row.id {
+                                            RoundedRectangle(cornerRadius: Radius.sm).strokeBorder(theme.colors.accent, lineWidth: 1).allowsHitTesting(false)
+                                        }
+                                    }
+                                    .id(row.id).transition(Self.row)
+                            }
+                            if thinking, place.dosi.pending {
+                                DosiTurnRow(turn: "", starts: starts, live: "") { DosiThinking() }
+                                    .transition(.asymmetric(insertion: Self.row, removal: .opacity))
+                            }
+                            if let remote = place.dosi.snapshot?.remote, place.dosi.state == .working {
+                                DosiAway(computer: remote.computer).padding(.top, 12).transition(AnyTransition.rise)
+                            }
                         }
-                        if thinking, place.dosi.pending {
-                            DosiTurnRow(turn: "", starts: starts, live: "") { DosiThinking() }
-                                .transition(.asymmetric(insertion: Self.row, removal: .opacity))
-                        }
-                        if let remote = place.dosi.snapshot?.remote, place.dosi.state == .working {
-                            DosiAway(computer: remote.computer).padding(.top, 12).transition(AnyTransition.rise)
-                        }
-                    }
-                    .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 8)
-                    .frame(minHeight: max(viewport - 1, 0), alignment: .bottom)
-                    .animation(theme.motion.spring, value: rows.map(\.id))
-                    .animation(theme.motion.spring, value: place.dosi.pending)
-                    Color.clear.frame(height: 1).id("latest")
-                }
-            }
-            .followsEnd($following, position: $position, viewport: $viewport)
-            .scrollIndicators(.automatic)
-            .scrollDismissesKeyboard(.interactively)
-            .task(id: place.dosi.pending) {
-                guard place.dosi.pending else {
-                    thinking = false
-                    return
-                }
-                if !starts {
-                    try? await Task.sleep(for: .milliseconds(600))
-                }
-                if !Task.isCancelled {
-                    withAnimation(theme.motion.spring) { thinking = true }
-                }
-            }
-            .onChange(of: place.dosi.snapshot?.conversation?.id) { _, _ in
-                following = true
-            }
-            .overlay {
-                let welcome = items.isEmpty && place.dosi.snapshot != nil
-                ZStack {
-                    if welcome {
-                        DosiWelcome(listening: listening).transition(.opacity)
+                        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 8)
+                        .frame(minHeight: max(viewport - 1, 0), alignment: .bottom)
+                        .animation(theme.motion.spring, value: rows.map(\.id))
+                        .animation(theme.motion.spring, value: place.dosi.pending)
+                        Color.clear.frame(height: 1).id("latest")
                     }
                 }
-                .animation(theme.motion.fade, value: welcome)
-            }
-            .overlay(alignment: .bottom) {
-                ZStack {
-                    if !following {
-                        LatestKey {
-                            following = true
-                            withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }
+                .environment(\.chatFindTarget, hit?.target)
+                .environment(\.lastDosiReply, lastReply)
+                .followsEnd($following, position: $position, viewport: $viewport, holding: anchored || finding)
+                .onChange(of: query) { match = 0 }
+                .onChange(of: hit) { _, selected in
+                    if let selected {
+                        following = false; proxy.scrollTo(selected.row, anchor: .center)
+                    }
+                }
+                .onChange(of: person) { before, next in
+                    if let next, before != nil, following, !finding {
+                        anchored = true
+                        following = false
+                        proxy.scrollTo(next, anchor: .top)
+                    }
+                }
+                .scrollIndicators(.automatic)
+                .scrollDismissesKeyboard(.interactively)
+                .task(id: place.dosi.pending) {
+                    guard place.dosi.pending else {
+                        thinking = false
+                        return
+                    }
+                    if !starts {
+                        try? await Task.sleep(for: .milliseconds(600))
+                    }
+                    if !Task.isCancelled {
+                        withAnimation(theme.motion.spring) { thinking = true }
+                    }
+                }
+                .onChange(of: place.dosi.snapshot?.conversation?.id) { _, _ in
+                    following = true
+                }
+                .overlay {
+                    let welcome = items.isEmpty && place.dosi.snapshot != nil
+                    ZStack {
+                        if welcome {
+                            DosiWelcome(listening: listening).transition(.opacity)
+                        }
+                    }
+                    .animation(theme.motion.fade, value: welcome)
+                }
+                .overlay(alignment: .bottom) {
+                    ZStack {
+                        if !following {
+                            LatestKey {
+                                anchored = false
+                                following = true
+                                withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }
+                            }
                         }
                     }
                 }
@@ -187,8 +449,12 @@ public struct DosiThread: View {
 struct DosiRowView: View {
     @Environment(DosiPlace.self) private var place
     @Environment(\.theme) private var theme
+    @Environment(\.lastDosiReply) private var lastReply
     let row: DosiRow
     let live: String?
+    let deferredFooterIds: Set<String>
+    let find: () -> Void
+    let hold: () -> Void
 
     var body: some View {
         content.environment(\.dosiComputer, row.computer).environment(\.openURL, OpenURLAction { url in
@@ -217,10 +483,26 @@ struct DosiRowView: View {
                 .padding(.top, 12)
                 .animation(theme.motion.snappy, value: computer)
             } else {
-                DosiTurnRow(turn: item.turn, starts: row.startsTurn, live: live) { DosiItemContent(item: item) }
+                DosiTurnRow(turn: item.turn, starts: row.startsTurn, live: live) {
+                    DosiItemContent(item: item, deferFooter: deferredFooterIds.contains(item.id), find: find, hold: hold)
+                }
             }
-        case let .tools(items):
-            DosiTurnRow(turn: items[0].turn, starts: row.startsTurn, live: live) { DosiToolGroup(items: items) }
+        case let .work(items):
+            DosiTurnRow(turn: items[0].turn, starts: row.startsTurn, live: live) {
+                DosiWork(items: items, hold: hold)
+            }
+        case let .file(item, name, steps):
+            DosiTurnRow(turn: item.turn, starts: row.startsTurn, live: live) {
+                DosiCanvasResult(item: item, name: name, steps: steps, hold: hold)
+            }
+        case let .footer(text, itemId):
+            if lastReply == itemId {
+                DosiTurnRow(turn: "", starts: false, live: live) {
+                    MessageKeys(text: text, row: itemId, scope: "dosi") { words in
+                        place.dosi.ask(about: words.components(separatedBy: .newlines).map { "> " + $0 }.joined(separator: "\n") + "\n\n")
+                    }
+                }
+            }
         }
     }
 }
@@ -248,22 +530,46 @@ struct DosiTurnRow<Content: View>: View {
 
 struct DosiItemContent: View {
     let item: DosiItem
+    let deferFooter: Bool
+    let find: () -> Void
+    let hold: () -> Void
+    @Environment(DosiPlace.self) private var place
+    @Environment(\.chatFindTarget) private var findTarget
+    @Environment(\.lastDosiReply) private var lastReply
+    @State private var quoting = false
 
     var body: some View {
         switch item.body {
         case let .text(text, live):
-            AgentProse(text: text, live: live)
+            VStack(alignment: .leading, spacing: 2) {
+                AgentProse(text: text, live: live)
+                    .contextMenu {
+                        if !live {
+                            Button { Pasteboard.copy(text) } label: { Text("Copy", bundle: .module) }
+                            Button { quoting = true } label: { Text("Quote selection", bundle: .module) }
+                            Button { place.dosi.ask(about: text) } label: { Text("Add to draft", bundle: .module) }
+                            Divider()
+                            Button(action: find) { Text("Find in chat", bundle: .module) }
+                        }
+                    }
+                    .sheet(isPresented: $quoting) { ChatQuote(text: text, insert: quote) }
+                if !live, !text.isEmpty, !deferFooter, lastReply == item.id {
+                    MessageKeys(text: text, row: item.id, scope: "dosi", insertQuote: quote)
+                }
+            }
         case let .reasoning(text, live, seconds):
-            DosiThought(text: text, live: live, seconds: seconds)
-        case let .tool(tool):
-            DosiReceipt(tool: tool)
+            ThinkingDisclosure(text: text, live: live, seconds: seconds, reveal: findTarget == item.id, hold: hold)
         case let .question(question):
             DosiQuestionView(item: item, question: question)
         case let .notice(notice):
             DosiNoticeView(notice: notice)
-        case .person:
+        case .person, .tool:
             EmptyView()
         }
+    }
+
+    private func quote(_ words: String) {
+        place.dosi.ask(about: words.components(separatedBy: .newlines).map { "> " + $0 }.joined(separator: "\n") + "\n\n")
     }
 }
 

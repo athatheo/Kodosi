@@ -7,6 +7,7 @@ const HISTORY = 1000
 const HISTORY_PART = 20
 const ASKED = 64
 const COMMAND_WORDS = 160
+const DISPLAY_WORDS = 48 * 1024
 const SHOWN_MS = 1500
 const PICKERS = new Set(['rewind'])
 // A UTF-16 unit can take 3 UTF-8 bytes, so this keeps a batch under the host's 8 MiB limit.
@@ -125,7 +126,12 @@ async function slashCommands($) {
   try {
     return (await $.command.list())
       .filter(command => !command.name.startsWith('_'))
-      .map(command => ({ name: command.name, description: String(command.description || '').slice(0, COMMAND_WORDS) }))
+      .map(command => ({
+        name: command.name,
+        description: String(command.description || '').slice(0, COMMAND_WORDS),
+        origin: display(command.plugin || command.source, COMMAND_WORDS),
+        hint: display(command.argumentHint, COMMAND_WORDS),
+      }))
   } catch (error) {
     return []
   }
@@ -153,15 +159,56 @@ function brief(value, depth) {
   return out
 }
 
-function blocks(content, left = { pictures: MOST_ROW_PICTURES }) {
+function display(value, limit) {
+  if (typeof value !== 'string') return undefined
+  if (value.length <= limit) return value
+  const last = value.charCodeAt(limit - 1)
+  return value.slice(0, last >= 0xd800 && last <= 0xdbff ? limit - 1 : limit)
+}
+
+function toolInput(name, input) {
+  if (typeof name !== 'string' || !name.startsWith('mcp__')) return brief(input, 0)
+  const out = {}
+  for (const key of ['query', 'pattern', 'path', 'filename', 'owner', 'repo', 'name', 'title', 'url']) {
+    const value = input?.[key]
+    if (typeof value === 'string' && (key !== 'url' || value.length <= 2048)) out[key] = display(value, key === 'url' ? 2048 : 400)
+  }
+  return out
+}
+
+function source(hit) {
+  if (!hit || typeof hit.url !== 'string' || hit.url.length > 2048) return []
+  return [{ title: display(hit.title, COMMAND_WORDS), url: hit.url }]
+}
+
+function searchSources(result) {
+  if (!Array.isArray(result?.results)) return undefined
+  const sources = []
+  for (const group of result.results.slice(0, 64)) {
+    if (!Array.isArray(group?.content)) continue
+    sources.push(...group.content.slice(0, 16 - sources.length).flatMap(source))
+    if (sources.length === 16) break
+  }
+  return sources
+}
+
+function blocks(content, visible = false, left = { pictures: MOST_ROW_PICTURES }) {
   if (typeof content === 'string') return [{ type: 'text', text: brief(content, 0) }]
   if (!Array.isArray(content)) return []
   return content.slice(0, 100).map(block => {
     if (!block || typeof block !== 'object') return { type: 'unknown' }
-    if (block.type === 'text') return { type: 'text', text: brief(block.text, 0) }
-    if (block.type === 'tool_use') return { type: 'tool_use', id: block.id, name: block.name, input: brief(block.input, 0) }
+    if ((block.type === 'text' || block.type === 'thinking') && Array.isArray(block.annotations?.audience) && !block.annotations.audience.includes('user')) return { type: 'unknown' }
+    if (block.type === 'text') {
+      const sources = visible && Array.isArray(block.citations) ? block.citations
+        .slice(0, 64).filter(citation => citation?.type === 'web_search_result_location').flatMap(source).slice(0, 16) : undefined
+      return { type: 'text', text: typeof block.text === 'string' ? brief(block.text, 0) : '', sources }
+    }
+    if (visible && block.type === 'thinking' && block.display !== 'omitted' && typeof block.signature === 'string' && block.signature && typeof block.thinking === 'string') {
+      return { type: 'thinking', text: display(block.thinking, DISPLAY_WORDS) }
+    }
+    if (block.type === 'tool_use') return { type: 'tool_use', id: block.id, name: block.name, input: toolInput(block.name, block.input) }
     if (block.type === 'tool_result') {
-      return { type: 'tool_result', tool_use_id: block.tool_use_id, is_error: block.is_error === true, content: blocks(block.content, left) }
+      return { type: 'tool_result', tool_use_id: block.tool_use_id, is_error: block.is_error === true, content: blocks(block.content, false, left) }
     }
     if (block.type === 'image') return { type: 'image', picture: picture(block.source, left) }
     return { type: String(block.type) }
@@ -202,10 +249,11 @@ function earlier(rows) {
       uuid: row.uuid,
       toolUses: (row.toolUses || []).map(use => ({
         tool: use.tool,
-        input: brief(use.input, 0),
+        input: toolInput(use.tool, use.input),
         text: brief(use.text, 0),
         isError: use.isError === true,
         pictures: resultPictures(use.result, left),
+        sources: use.tool === 'WebSearch' ? searchSources(use.result) : undefined,
       })),
     })
   }
@@ -243,9 +291,11 @@ async function hello($, rewound) {
     facts.mode = mode || undefined
     facts.bypass = bypass
     tell($, 'hello', facts)
+    const arriving = new Set(early.filter(event => event.k === 'row' && event.uuid).map(event => event.uuid))
     let part = []
     let size = 0
     for (const row of rows) {
+      if (arriving.has(row.uuid)) continue
       const length = JSON.stringify(row).length
       if (part.length > 0 && (part.length >= HISTORY_PART || size + length > MOST_BATCH)) {
         tell($, 'history', { rows: part })
@@ -423,7 +473,7 @@ export function register(on) {
         origin: e.origin,
         uuid: e.uuid,
         agent: e.agentId,
-        content: blocks(message.content),
+        content: blocks(message.content, door === 'response' && !e.agentId),
       })
     } else if (message.type === 'system' && message.name === 'away_summary' && !e.agentId) {
       tell($, 'recap', { uuid: e.uuid, content: blocks(message.content) })
@@ -450,16 +500,12 @@ export function register(on) {
     if (!socket || e.agentId) return yield* next(e)
     tell($, 'step', { model: e.model, effort: e.effort })
     const stream = next(e)
-    let thought = -1
     let item = await stream.next()
     while (!item.done) {
       const piece = item.value
       if (piece.kind === 'text') tell($, 'text', { block: piece.index, text: piece.text })
       else if (piece.kind === 'tool') tell($, 'tool', { id: piece.id, name: piece.name })
-      else if (piece.kind === 'thinking' && piece.index !== thought) {
-        thought = piece.index
-        tell($, 'think', {})
-      }
+      else if (piece.kind === 'thinking') tell($, 'think', { block: piece.index, text: display(piece.text, DISPLAY_WORDS) })
       yield piece
       item = await stream.next()
     }
@@ -494,7 +540,7 @@ export function register(on) {
       ask: id,
       call,
       tool: e.tool_name,
-      input: brief(e.tool_input, 0),
+      input: toolInput(e.tool_name, e.tool_input),
       suggestions: e.permission_suggestions,
       mode: e.permission_mode,
       agent: e.agent_id,
@@ -526,7 +572,11 @@ export function register(on) {
   })
 
   on('classic.PostToolUse', async ($, e, next) => {
-    tell($, 'done', { id: e.tool_use_id, result: brief(unpictured(e.tool_response), 0) })
+    tell($, 'done', {
+      id: e.tool_use_id,
+      result: e.tool_name === 'WebSearch' || (typeof e.tool_name === 'string' && e.tool_name.startsWith('mcp__')) ? undefined : brief(unpictured(e.tool_response), 0),
+      sources: e.tool_name === 'WebSearch' ? searchSources(e.tool_response) : undefined,
+    })
     const record = e.tool_response
     if (stopping && record && record.backgroundedByTurnAbort && typeof record.backgroundTaskId === 'string') {
       moved.push({ call: e.tool_use_id, task: record.backgroundTaskId })

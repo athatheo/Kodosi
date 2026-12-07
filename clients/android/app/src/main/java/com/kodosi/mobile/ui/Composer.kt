@@ -61,10 +61,10 @@ fun MessageComposer(
     stop: (() -> Unit)? = null,
     talk: (() -> Unit)? = null,
     attachments: ComposerAttachments? = null,
+    interaction: MutableInteractionSource = remember { MutableInteractionSource() },
     facts: (@Composable () -> Unit)? = null
 ) {
     val colors = KodosiTheme.colors
-    val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(20.dp)
     val field: @Composable (Modifier, PaddingValues) -> Unit = { modifier, padding ->

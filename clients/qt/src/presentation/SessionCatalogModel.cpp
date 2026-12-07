@@ -394,7 +394,7 @@ QVariantMap SessionCatalogModel::fields(const Session& session) const
         { QStringLiteral("direct"), !local && s->direct }, { QStringLiteral("look"), s->look },
         { QStringLiteral("face"), s->face }, { QStringLiteral("shownFace"), s->shownFace },
         { QStringLiteral("helpers"), s->helpers },
-        { QStringLiteral("offersContinue"), s->stopped && p.canType && !s->working },
+        { QStringLiteral("stopped"), s->stopped }, { QStringLiteral("offersContinue"), s->stopped && p.canType && !s->working },
         { QStringLiteral("added"), s->added }, { QStringLiteral("removed"), s->removed },
         { QStringLiteral("isOwner"), s->isOwner }, { QStringLiteral("showsScreen"), s->showsScreen },
         { QStringLiteral("hostDeviceId"), local ? QString {} : s->hostDeviceId },

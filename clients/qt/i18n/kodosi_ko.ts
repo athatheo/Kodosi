@@ -1152,6 +1152,34 @@
             <numerusform>%n단계</numerusform>
         </translation>
     </message>
+    <message>
+        <source>%1 ms</source>
+        <translation>%1밀리초</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>입력</translation>
+    </message>
+    <message>
+        <source>Output</source>
+        <translation>출력</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>오류</translation>
+    </message>
+    <message>
+        <source>Preparing</source>
+        <translation>준비 중</translation>
+    </message>
+    <message>
+        <source>Needs your answer</source>
+        <translation>답변 필요</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>실행 중</translation>
+    </message>
 </context>
 <context>
     <name>ChatThread</name>
@@ -1191,93 +1219,74 @@
         <source>Sign in with its own steps in the terminal.</source>
         <translation>터미널에 나오는 단계로 로그인하세요.</translation>
     </message>
+    <message>
+        <source>Find in chat</source>
+        <translation>채팅에서 찾기</translation>
+    </message>
+    <message>
+        <source>Previous match</source>
+        <translation>이전 검색 결과</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>다음 검색 결과</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>복사</translation>
+    </message>
+    <message>
+        <source>Quote in reply</source>
+        <translation>답장에 인용</translation>
+    </message>
+    <message>
+        <source>Use as new draft</source>
+        <translation>새 초안으로 사용</translation>
+    </message>
+    <message>
+        <source>agent of %1</source>
+        <translation>%1의 에이전트</translation>
+    </message>
+    <message>
+        <source>%1 messages in %2</source>
+        <translation>%2의 메시지 %1개</translation>
+    </message>
+</context>
+<context>
+    <name>ChatTrace</name>
+    <message>
+        <source>Thinking</source>
+        <translation>생각 중</translation>
+    </message>
+    <message>
+        <source>Thought</source>
+        <translation>생각</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>세부 정보</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>숨기기</translation>
+    </message>
+    <message>
+        <source>Open %1 on canvas</source>
+        <translation>캔버스에서 %1 열기</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n references</source>
+        <translation>
+            <numerusform>참고 %n개</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>ChatWords</name>
-    <message numerus="yes">
-        <source>ran %n commands</source>
-        <translation>
-            <numerusform>명령 %n개 실행함</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>read %n files</source>
-        <translation>
-            <numerusform>파일 %n개 읽음</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>changed %n files</source>
-        <translation>
-            <numerusform>파일 %n개 수정함</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>wrote %n files</source>
-        <translation>
-            <numerusform>파일 %n개 작성함</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>made %n searches</source>
-        <translation>
-            <numerusform>%n번 검색함</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>fetched %n pages</source>
-        <translation>
-            <numerusform>페이지 %n개 가져옴</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>asked %n helpers</source>
-        <translation>
-            <numerusform>서브에이전트 %n개에게 맡김</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>used %n skills</source>
-        <translation>
-            <numerusform>스킬 %n개 사용함</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>asked %n questions</source>
-        <translation>
-            <numerusform>질문 %n개 함</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>made %n plans</source>
-        <translation>
-            <numerusform>계획 %n개 세움</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>used %n tools</source>
-        <translation>
-            <numerusform>도구 %n개 사용함</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n failed</source>
-        <translation>
-            <numerusform>%n개 실패</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n denied</source>
-        <translation>
-            <numerusform>%n개 거부됨</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n stopped</source>
-        <translation>
-            <numerusform>%n개 중지됨</numerusform>
-        </translation>
-    </message>
     <message>
         <source>Ask</source>
         <translation>묻기</translation>
@@ -1336,8 +1345,46 @@
         <translation>단계 보기</translation>
     </message>
     <message>
-        <source>Done</source>
-        <translation>완료</translation>
+        <source>Thought</source>
+        <translation>생각</translation>
+    </message>
+    <message>
+        <source>Hide steps</source>
+        <translation>단계 숨기기</translation>
+    </message>
+    <message>
+        <source>All %1</source>
+        <translation>전체 %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n failed</source>
+        <translation>
+            <numerusform>%n개 실패</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Filter %n files</source>
+        <translation>
+            <numerusform>파일 %n개 필터링</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Changed %n files</source>
+        <translation>
+            <numerusform>파일 %n개 변경</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n helpers</source>
+        <translation>
+            <numerusform>도우미 %n개</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>All %n steps</source>
+        <translation>
+            <numerusform>전체 %n단계</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -2075,14 +2122,6 @@
         <translation>보내지 않기</translation>
     </message>
     <message>
-        <source>thought for %1s</source>
-        <translation>%1초 동안 생각함</translation>
-    </message>
-    <message>
-        <source>thought</source>
-        <translation>생각함</translation>
-    </message>
-    <message>
         <source>Stopped</source>
         <translation>중지됨</translation>
     </message>
@@ -2117,6 +2156,10 @@
     <message>
         <source>Tell me when my agents finish</source>
         <translation>에이전트 작업이 끝나면 알려 줘</translation>
+    </message>
+    <message>
+        <source>Thought for %1s</source>
+        <translation>%1초 동안 생각함</translation>
     </message>
 </context>
 <context>
@@ -5920,6 +5963,20 @@
     <message>
         <source>A message takes up to %1 files, %2 MB in all.</source>
         <translation>한 메시지에는 파일을 %1개까지, 모두 합쳐 %2MB까지 넣을 수 있어요.</translation>
+    </message>
+    <message>
+        <source>Thought</source>
+        <translation>생각</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n decisions</source>
+        <translation>
+            <numerusform>결정 %n건</numerusform>
+        </translation>
     </message>
 </context>
 <context>

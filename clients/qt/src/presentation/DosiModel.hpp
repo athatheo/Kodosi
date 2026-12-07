@@ -71,7 +71,8 @@ public:
     Q_INVOKABLE void forget(const QString& line);
     Q_INVOKABLE void loadEarlier();
     Q_INVOKABLE void open(const QString& place, const QString& value);
-    Q_INVOKABLE void show(const QString& place, const QString& value, const QString& computer);
+    Q_INVOKABLE void show(const QString& itemId, const QString& sessionId, const QString& key);
+    Q_INVOKABLE void showSection(const QString& place, const QString& value, const QString& computer);
     Q_INVOKABLE void ask(const QString& words);
     Q_INVOKABLE static QString moodLabel(const QString& name);
     QVariantList buildRows(const QDateTime& now) const;
@@ -121,8 +122,10 @@ private:
     void rebuild();
     void refreshSeen();
     QJsonObject context() const;
-    QVariantMap present(const QVariantMap& tool, const QString& itemId) const;
-    QVariantMap row(const QVariantMap& item, const QVariantList& run, bool starts) const;
+    QVariantMap confirmedCanvas(const QVariantMap& item) const;
+    QVariantMap present(const QVariantMap& item) const;
+    QVariantMap workRow(const QVariantList& trail, bool starts) const;
+    QVariantMap row(const QVariantMap& item, bool starts) const;
     void reset();
 };
 

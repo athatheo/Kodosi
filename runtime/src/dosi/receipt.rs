@@ -203,7 +203,7 @@ fn canvas(words: &[&str]) -> Option<Shown> {
     let (kind, value) = match shown {
         "browser" | "screen" | "window" => (DosiTargetKind::Tool, shown),
         address if crate::canvas::is_address(address) => (DosiTargetKind::Url, address),
-        path => (DosiTargetKind::File, file_name(path)),
+        path => (DosiTargetKind::File, path),
     };
     Some(simple(DosiAction::Show, kind, Some(value), None))
 }

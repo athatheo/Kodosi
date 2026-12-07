@@ -3,8 +3,9 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 
 use super::{
-    ChatAnswer, ChatBody, ChatFacts, ChatNow, ChatOption, ChatPerson, ChatPicture, ChatQuestion,
-    ChatState, MOST_CALLS, MOST_OPTIONS, MOST_TARGET, MOST_TEXT, ToolState,
+    ChatAnswer, ChatBody, ChatCommand, ChatFacts, ChatNow, ChatOption, ChatPerson, ChatPicture,
+    ChatQuestion, ChatSource, ChatState, MOST_CALLS, MOST_OPTIONS, MOST_OUTPUT, MOST_TARGET,
+    MOST_TEXT, ToolDetail, ToolState,
     antigravity::Antigravity,
     claude::Claude,
     codex::Codex,
@@ -116,10 +117,11 @@ pub(super) fn person(said: &str, by: Option<ChatPerson>) -> ChatBody {
 }
 
 pub(super) fn pictured(said: &str, by: Option<ChatPerson>, pictures: Vec<ChatPicture>) -> ChatBody {
-    let heard = Message::heard(said);
+    let heard = Message::heard(said, by.is_none());
     ChatBody::Person {
         text: ends_of(&heard.words, MOST_TEXT),
         by,
+        relay: heard.relay,
         mentions: heard.mentions,
         handoff: heard.handoff,
         pictures: heard
@@ -136,6 +138,154 @@ pub(super) fn answer(words: &str, live: bool) -> ChatBody {
     ChatBody::Text {
         text: start_of(words, MOST_TEXT).to_owned(),
         live,
+    }
+}
+
+pub(super) fn reasoning(words: &str, live: bool) -> ChatBody {
+    ChatBody::Reasoning {
+        text: start_of(words, MOST_TEXT).to_owned(),
+        live,
+    }
+}
+
+pub(super) fn native_command(name: &str) -> ChatCommand {
+    ChatCommand {
+        name: name.to_owned(),
+        description: String::new(),
+        origin: "builtin".to_owned(),
+        hint: String::new(),
+        opens: None,
+        terminal: false,
+    }
+}
+
+pub(super) fn sources<'a>(entries: impl Iterator<Item = &'a Value>) -> Vec<ChatSource> {
+    let mut sources = Vec::new();
+    for entry in entries.take(64).filter(|entry| visible_content(entry)) {
+        let address = text(entry, "url");
+        let Some(url) = web_source(address) else {
+            continue;
+        };
+        if sources
+            .iter()
+            .any(|known: &ChatSource| known.url == address)
+        {
+            continue;
+        }
+        let title = text(entry, "title").trim();
+        let label = if title.is_empty() || title.chars().any(crate::links::is_hidden) {
+            url.host_str().unwrap_or_default()
+        } else {
+            title
+        };
+        sources.push(ChatSource {
+            label: start_of(label, MOST_TARGET).to_owned(),
+            url: address.to_owned(),
+        });
+        if sources.len() == 16 {
+            break;
+        }
+    }
+    sources
+}
+
+pub(super) fn visible_content(block: &Value) -> bool {
+    block
+        .pointer("/annotations/audience")
+        .is_none_or(|audience| {
+            audience
+                .as_array()
+                .is_some_and(|roles| roles.iter().any(|role| role == "user"))
+        })
+}
+
+fn web_source(address: &str) -> Option<url::Url> {
+    if address.len() > 2048 || address.contains(char::is_whitespace) || address.contains('\\') {
+        return None;
+    }
+    let url = url::Url::parse(address).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    let private = url.query_pairs().any(|(key, _)| private_key(&key))
+        || url.fragment().is_some_and(|fragment| {
+            url::form_urlencoded::parse(fragment.as_bytes()).any(|(key, _)| private_key(&key))
+        });
+    // A source can be opened from another device; a loopback address there is not this source.
+    (!private
+        && crate::links::decide(address, Some("session host")).action
+            == crate::links::LinkAction::Open)
+        .then_some(url)
+}
+
+fn private_key(key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    [
+        "token",
+        "secret",
+        "password",
+        "passwd",
+        "cookie",
+        "private_key",
+        "signature",
+        "credential",
+        "session",
+        "authorization",
+        "api_key",
+        "apikey",
+        "api-key",
+    ]
+    .iter()
+    .any(|part| key.contains(part))
+        || matches!(key.as_str(), "key" | "sig" | "auth" | "code")
+}
+
+pub(super) fn mcp_text(value: &str) -> &str {
+    let text = start_of(value.trim(), MOST_OUTPUT);
+    if text.lines().any(|line| {
+        let line = line.trim_start();
+        line.starts_with(['{', '['])
+            || line.contains("-----BEGIN ")
+            || line
+                .split_once([':', '='])
+                .is_some_and(|(key, _)| private_key(key.trim()))
+    }) || text.split_whitespace().any(|word| {
+        word.eq_ignore_ascii_case("bearer")
+            || word.split_once(':').is_some_and(|(scheme, rest)| {
+                scheme.eq_ignore_ascii_case("data") && rest.contains(',')
+                    || (scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https"))
+                        && web_source(word).is_none()
+            })
+            || word.len() > 160
+                && word
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"+/=_-".contains(&c))
+    }) {
+        return "";
+    }
+    text
+}
+
+pub(super) fn mcp(server: &str, tool: &str, arguments: &Value) -> ToolDetail {
+    // Arguments and results are arbitrary MCP payloads. Only project readable fields, never serialize them.
+    let input = [
+        "query", "pattern", "path", "filename", "owner", "repo", "name", "title", "url",
+    ]
+    .into_iter()
+    .filter_map(|key| {
+        let value = mcp_text(text(arguments, key));
+        (!value.is_empty() && (key != "url" || web_source(value).is_some()))
+            .then(|| format!("{key}: {}", start_of(value, MOST_TARGET)))
+    })
+    .collect::<Vec<_>>()
+    .join("\n");
+    ToolDetail::Mcp {
+        server: start_of(mcp_text(server), MOST_TARGET).to_owned(),
+        tool: start_of(mcp_text(tool), MOST_TARGET).to_owned(),
+        input,
+        output: String::new(),
+        error: String::new(),
+        ms: None,
     }
 }
 
@@ -184,7 +334,9 @@ pub(super) fn open_items(chat: &Chat) -> Vec<String> {
         .iter()
         .filter_map(|item| match &item.body {
             ChatBody::Tool { tool } if tool.state.is_open() => Some(item.id.clone()),
-            ChatBody::Text { live: true, .. } => Some(item.id.clone()),
+            ChatBody::Text { live: true, .. } | ChatBody::Reasoning { live: true, .. } => {
+                Some(item.id.clone())
+            }
             _ => None,
         })
         .collect()
@@ -192,9 +344,10 @@ pub(super) fn open_items(chat: &Chat) -> Vec<String> {
 
 pub(super) fn stop_open(chat: &mut Chat) {
     for item in open_items(chat) {
-        match chat.body(&item).cloned() {
-            Some(ChatBody::Text { text, .. }) => chat.put(&item, answer(&text, false)),
-            _ => chat.change_tool(&item, |tool| tool.state = ToolState::Stopped),
+        if chat.tool(&item).is_some() {
+            chat.change_tool(&item, |tool| tool.state = ToolState::Stopped);
+        } else {
+            chat.finish_text(&item);
         }
     }
 }

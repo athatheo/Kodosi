@@ -126,6 +126,42 @@ QString detailKind(const QJsonObject& tool)
     return text(tool.value(QStringLiteral("detail")).toObject(), "kind");
 }
 
+enum class WorkMark { Done, Quiet, Failed, Asking };
+
+WorkMark workMark(const QString& state)
+{
+    if (state == QStringLiteral("asking"))
+        return WorkMark::Asking;
+    if (state == QStringLiteral("failed"))
+        return WorkMark::Failed;
+    return state == QStringLiteral("done") ? WorkMark::Done : WorkMark::Quiet;
+}
+
+WorkMark workMark(const QJsonObject& tool)
+{
+    auto mark = workMark(text(tool, "state"));
+    if (text(tool, "kind") == QStringLiteral("agent")) {
+        const auto children = tool.value(QStringLiteral("detail")).toObject().value(QStringLiteral("children")).toArray();
+        for (const auto& child : children)
+            mark = std::max(mark, workMark(text(child.toObject(), "state")));
+    }
+    return mark;
+}
+
+QString indicator(WorkMark mark)
+{
+    switch (mark) {
+    case WorkMark::Asking:
+        return QStringLiteral("question");
+    case WorkMark::Failed:
+        return QStringLiteral("failed");
+    case WorkMark::Done:
+    case WorkMark::Quiet:
+        return {};
+    }
+    return {};
+}
+
 bool answers(const QJsonObject& item)
 {
     const auto kind = kindOf(item);
@@ -160,6 +196,7 @@ struct Row {
     QList<QJsonObject> work;
     QString text;
     bool live = false;
+    qint64 durationMs = 0;
     std::optional<TurnClose> close;
 
     [[nodiscard]] bool agents() const
@@ -178,13 +215,13 @@ std::optional<Row> answerRow(const QJsonObject& item, const std::optional<TurnCl
     const auto values = body(item);
     if (kindOf(item) == QStringLiteral("text"))
         return Row { .id = id, .kind = QStringLiteral("answer"), .at = at(item), .item = {}, .work = {},
-            .text = text(values, "text"), .live = values.value(QStringLiteral("live")).toBool() && !close, .close = close };
+            .text = text(values, "text"), .live = values.value(QStringLiteral("live")).toBool() && !close, .durationMs = 0, .close = close };
     const auto tool = toolOf(item);
     const auto plan = text(tool.value(QStringLiteral("detail")).toObject(), "text");
     if (detailKind(tool) != QStringLiteral("plan") || plan.isEmpty())
         return std::nullopt;
     return Row { .id = id, .kind = QStringLiteral("plan"), .at = at(item), .item = {}, .work = {}, .text = plan,
-        .live = open(tool) && !close, .close = close };
+        .live = open(tool) && !close, .durationMs = 0, .close = close };
 }
 
 QList<Row> rows(const QList<QJsonObject>& items, bool lastTurnRuns)
@@ -192,6 +229,10 @@ QList<Row> rows(const QList<QJsonObject>& items, bool lastTurnRuns)
     QList<Row> rows;
     QList<QJsonObject> turn;
     const auto fold = [&](bool ended, const QJsonObject* closing = nullptr, const TurnClose& close = {}) {
+        if (turn.isEmpty() && !(closing && close.says())) {
+            turn.clear();
+            return;
+        }
         std::optional<qsizetype> answer;
         if (ended) {
             for (auto index = turn.size() - 1; index >= 0; --index) {
@@ -203,40 +244,129 @@ QList<Row> rows(const QList<QJsonObject>& items, bool lastTurnRuns)
         } else if (!turn.isEmpty() && answers(turn.last())) {
             answer = turn.size() - 1;
         }
-        bool closed = false;
+
+        if (ended) {
+            QList<QJsonObject> trail;
+            QList<Row> outputs;
+            QJsonArray citations;
+            QString citationsId;
+            qint64 citationsAt = 0;
+            std::optional<Row> finalAnswer;
+
+            for (qsizetype index = 0; index < turn.size(); ++index) {
+                const auto& item = turn.at(index);
+                if (answer == index) {
+                    finalAnswer = answerRow(item, TurnClose { .how = close.how, .ms = 0 });
+                    continue;
+                }
+                const auto kind = kindOf(item);
+                if (kind == QStringLiteral("reasoning")) {
+                    if (!text(body(item), "text").isEmpty())
+                        trail.append(item);
+                } else if (kind == QStringLiteral("tool")) {
+                    trail.append(item);
+                } else if (kind == QStringLiteral("text")) {
+                    const auto words = text(body(item), "text");
+                    if (!words.isEmpty())
+                        trail.append(item);
+                } else if (kind == QStringLiteral("canvasFile") || kind == QStringLiteral("pictures")) {
+                    outputs.append(Row { .id = text(item, "id"), .kind = kind, .at = at(item), .item = item,
+                        .work = {}, .text = {}, .live = false, .durationMs = 0, .close = {} });
+                } else if (kind == QStringLiteral("sources")) {
+                    if (citationsId.isEmpty()) {
+                        citationsId = text(item, "id");
+                        citationsAt = at(item);
+                    }
+                    for (const auto& s : body(item).value(QStringLiteral("sources")).toArray())
+                        citations.append(s);
+                }
+            }
+            const bool hasTrailing = !outputs.isEmpty() || (!citationsId.isEmpty() && !citations.isEmpty());
+            const TurnClose footerClose { .how = close.how, .ms = trail.isEmpty() ? close.ms : 0 };
+            QString footerWords;
+            QString footerId;
+            qint64 footerAt = 0;
+            if (finalAnswer) {
+                if (hasTrailing) {
+                    footerWords = finalAnswer->text;
+                    footerId = QStringLiteral("foot.") + finalAnswer->id;
+                    footerAt = finalAnswer->at;
+                    finalAnswer->close = std::nullopt;
+                } else {
+                    finalAnswer->close = footerClose;
+                }
+            }
+            if (!trail.isEmpty()) {
+                rows.append(Row { .id = QStringLiteral("work.") + text(trail.first(), "id"), .kind = QStringLiteral("work"),
+                    .at = at(trail.first()), .item = {}, .work = trail, .text = {}, .live = false, .durationMs = close.ms, .close = {} });
+            }
+            if (finalAnswer)
+                rows.append(*finalAnswer);
+            rows.append(outputs);
+            if (!citationsId.isEmpty() && !citations.isEmpty()) {
+                QJsonObject srcBody { { QStringLiteral("kind"), QStringLiteral("sources") },
+                    { QStringLiteral("sources"), citations } };
+                rows.append(Row { .id = citationsId, .kind = QStringLiteral("sources"), .at = citationsAt,
+                    .item = QJsonObject { { QStringLiteral("id"), citationsId }, { QStringLiteral("at"), citationsAt }, { QStringLiteral("body"), srcBody } },
+                    .work = {}, .text = {}, .live = false, .durationMs = 0, .close = {} });
+            }
+            if (!footerId.isEmpty()) {
+                rows.append(Row { .id = footerId, .kind = QStringLiteral("end"), .at = footerAt,
+                    .item = {}, .work = {}, .text = footerWords, .live = false, .durationMs = 0, .close = footerClose });
+            } else if (closing && !finalAnswer && close.says()) {
+                rows.append(Row { .id = text(*closing, "id"), .kind = QStringLiteral("end"), .at = at(*closing),
+                    .item = {}, .work = {}, .text = {}, .live = false, .durationMs = 0, .close = close });
+            }
+            turn.clear();
+            return;
+        }
+
         QList<QJsonObject> work;
         const auto endWork = [&] {
             if (work.isEmpty())
                 return;
             rows.append(Row { .id = QStringLiteral("work.") + text(work.first(), "id"), .kind = QStringLiteral("work"),
-                .at = at(work.first()), .item = {}, .work = work, .text = {}, .live = false, .close = {} });
+                .at = at(work.first()), .item = {}, .work = work, .text = {}, .live = false, .durationMs = 0, .close = {} });
             work.clear();
         };
         for (qsizetype index = 0; index < turn.size(); ++index) {
             const auto& item = turn.at(index);
+            const auto kind = kindOf(item);
             if (answer == index) {
                 endWork();
-                if (auto row = answerRow(item, ended ? std::optional(close) : std::nullopt)) {
+                if (auto row = answerRow(item, std::nullopt))
                     rows.append(*row);
-                    closed = ended;
+            } else if (kind == QStringLiteral("text")) {
+                const bool writing = body(item).value(QStringLiteral("live")).toBool();
+                const auto words = text(body(item), "text");
+                if (writing || index == turn.size() - 1) {
+                    endWork();
+                    rows.append(Row { .id = text(item, "id"), .kind = QStringLiteral("answer"), .at = at(item),
+                        .item = {}, .work = {}, .text = words, .live = writing, .durationMs = 0, .close = {} });
+                } else if (!words.isEmpty()) {
+                    work.append(item);
                 }
-            } else if (kindOf(item) == QStringLiteral("text")) {
-                endWork();
-                rows.append(Row { .id = text(item, "id"), .kind = QStringLiteral("answer"), .at = at(item), .item = {},
-                    .work = {}, .text = text(body(item), "text"), .live = false, .close = {} });
-            } else if (kindOf(item) == QStringLiteral("pictures")) {
-                endWork();
-                rows.append(Row { .id = text(item, "id"), .kind = QStringLiteral("pictures"), .at = at(item), .item = item,
-                    .work = {}, .text = {}, .live = false, .close = {} });
-            } else {
+            } else if (kind == QStringLiteral("reasoning")) {
+                const bool writing = body(item).value(QStringLiteral("live")).toBool();
+                if (!text(body(item), "text").isEmpty()) {
+                    if (writing) {
+                        endWork();
+                        rows.append(Row { .id = text(item, "id"), .kind = kind, .at = at(item), .item = item,
+                            .work = {}, .text = {}, .live = true, .durationMs = 0, .close = {} });
+                    } else {
+                        work.append(item);
+                    }
+                }
+            } else if (kind == QStringLiteral("tool")) {
                 work.append(item);
+            } else {
+                endWork();
+                rows.append(Row { .id = text(item, "id"), .kind = kind, .at = at(item), .item = item,
+                    .work = {}, .text = {}, .live = false, .durationMs = 0, .close = {} });
             }
         }
         endWork();
         turn.clear();
-        if (closing && !closed && close.says())
-            rows.append(Row { .id = text(*closing, "id"), .kind = QStringLiteral("end"), .at = at(*closing), .item = {},
-                .work = {}, .text = {}, .live = false, .close = close });
     };
     for (const auto& item : items) {
         const auto kind = kindOf(item);
@@ -244,8 +374,6 @@ QList<Row> rows(const QList<QJsonObject>& items, bool lastTurnRuns)
             fold(true);
             rows.append(Row { .id = text(item, "id"), .kind = kind, .at = at(item), .item = item, .work = {}, .text = {},
                 .live = false, .close = {} });
-        } else if (kind == QStringLiteral("text") || kind == QStringLiteral("tool") || kind == QStringLiteral("pictures")) {
-            turn.append(item);
         } else if (kind == QStringLiteral("turn")) {
             fold(true, &item, TurnClose { .how = text(body(item), "end"),
                 .ms = static_cast<qint64>(body(item).value(QStringLiteral("ms")).toDouble()) });
@@ -253,27 +381,12 @@ QList<Row> rows(const QList<QJsonObject>& items, bool lastTurnRuns)
             fold(true);
             rows.append(Row { .id = text(item, "id"), .kind = kind, .at = at(item), .item = item, .work = {},
                 .text = text(body(item).value(QStringLiteral("note")).toObject(), "kind"), .live = false, .close = {} });
+        } else {
+            turn.append(item);
         }
     }
     fold(!lastTurnRuns);
     return rows;
-}
-
-QString mainKind(const QList<QJsonObject>& tools)
-{
-    QHash<QString, int> counts;
-    for (const auto& tool : tools)
-        ++counts[text(tool, "kind")];
-    QString main = QStringLiteral("other");
-    int most = 0;
-    for (const auto& tool : tools) {
-        const auto kind = text(tool, "kind");
-        if (counts.value(kind) > most) {
-            most = counts.value(kind);
-            main = kind;
-        }
-    }
-    return main;
 }
 
 bool mono(const QString& kind)
@@ -359,7 +472,8 @@ void insertMentions(QVariantMap& shown, const QJsonObject& said)
 bool knownItem(const QJsonValue& value)
 {
     static const QSet<QString> kinds { QStringLiteral("person"), QStringLiteral("text"), QStringLiteral("tool"),
-        QStringLiteral("pictures"), QStringLiteral("turn"), QStringLiteral("note") };
+        QStringLiteral("pictures"), QStringLiteral("turn"), QStringLiteral("note"), QStringLiteral("reasoning"),
+        QStringLiteral("canvasFile"), QStringLiteral("sources") };
     const auto item = value.toObject();
     return item.value(QStringLiteral("id")).isString() && item.value(QStringLiteral("at")).isDouble()
         && kinds.contains(kindOf(item));
@@ -768,6 +882,14 @@ void SessionChat::toggle(const QString& id)
     emit openedChanged();
 }
 
+void SessionChat::ensureOpen(const QString& id)
+{
+    if (id.isEmpty() || m_opened.contains(id))
+        return;
+    m_opened.append(id);
+    emit openedChanged();
+}
+
 void SessionChat::request(const QJsonObject& request)
 {
     if (!m_documents || m_pipe.isEmpty())
@@ -856,7 +978,8 @@ bool SessionChat::apply(Snapshot& chat, const QJsonObject& change)
             chat.items.append(item.toObject());
     } else if (kind == QStringLiteral("text")) {
         const auto found = lastOf(text(change, "id"));
-        if (found >= 0 && kindOf(chat.items.at(found)) == QStringLiteral("text")) {
+        if (found >= 0 && (kindOf(chat.items.at(found)) == QStringLiteral("text")
+                || kindOf(chat.items.at(found)) == QStringLiteral("reasoning"))) {
             auto& item = chat.items[found];
             auto values = body(item);
             values.insert(QStringLiteral("text"), text(values, "text") + text(change, "text"));
@@ -1035,6 +1158,13 @@ QVariantMap SessionChat::step(const QJsonObject& item)
     } else if (shape == QStringLiteral("output")) {
         shown.insert(QStringLiteral("text"), text(detail, "text"));
         opens = !text(detail, "text").isEmpty();
+    } else if (shape == QStringLiteral("mcp")) {
+        shown = detail.toVariantMap();
+        if (detail.value(QStringLiteral("ms")).isDouble()) {
+            const auto ms = static_cast<qint64>(detail.value(QStringLiteral("ms")).toDouble());
+            shown.insert(QStringLiteral("duration"), ms >= 1000 ? ChatWords::duration(ms) : QStringLiteral("%1 ms").arg(ms));
+        }
+        opens = true;
     } else if (shape == QStringLiteral("question")) {
         const auto questions = detail.value(QStringLiteral("questions")).toArray();
         const auto given = detail.value(QStringLiteral("answers")).toArray();
@@ -1053,7 +1183,8 @@ QVariantMap SessionChat::step(const QJsonObject& item)
             { QStringLiteral("steps"), detail.value(QStringLiteral("steps")).toInt() },
             { QStringLiteral("doing"), doing.isEmpty() ? QString {} : text(doing, "target") },
             { QStringLiteral("doingIcon"), doing.isEmpty() ? QString {} : ChatWords::icon(text(doing, "kind")) },
-            { QStringLiteral("said"), said(id + QStringLiteral(".said"), text(detail, "said")).rich } });
+            { QStringLiteral("said"), said(id + QStringLiteral(".said"), text(detail, "said")).rich },
+            { QStringLiteral("children"), detail.value(QStringLiteral("children")).toArray().toVariantList() } });
         opens = true;
     }
     const auto pictures = shownPictures(tool.value(QStringLiteral("pictures")), id);
@@ -1175,6 +1306,7 @@ void SessionChat::shape()
     std::optional<QDate> day;
     bool agentBefore = false;
     QSet<QString> kept;
+    QSet<QString> expandable;
     for (const auto& row : folded) {
         if (row.at > 0) {
             const auto date = QDateTime::fromMSecsSinceEpoch(row.at).date();
@@ -1196,6 +1328,31 @@ void SessionChat::shape()
             line.insert({ { QStringLiteral("text"), text(values, "text") }, { QStringLiteral("byId"), text(by, "id") },
                 { QStringLiteral("byName"), text(by, "name") }, { QStringLiteral("pictures"), pictures },
                 { QStringLiteral("files"), fileNames(values) } });
+            if (const auto relay = values.value(QStringLiteral("relay")).toObject(); !relay.isEmpty()) {
+                const auto session = text(relay, "session");
+                QString sessionId;
+                if (!session.isEmpty()) {
+                    for (const auto& entry : std::as_const(m_peers)) {
+                        const auto peer = entry.toMap();
+                        const auto peerName = peer.value(QStringLiteral("name")).toString();
+                        if (peerName == session || peerName.compare(session, Qt::CaseInsensitive) == 0) {
+                            sessionId = peer.value(QStringLiteral("id")).toString();
+                            if (peerName == session)
+                                break;
+                        }
+                    }
+                }
+                line.insert(QStringLiteral("relay"),
+                    QVariantMap {
+                        { QStringLiteral("person"), text(relay, "person") },
+                        { QStringLiteral("agent"), text(relay, "agent") },
+                        { QStringLiteral("agentLabel"), text(relay, "agentLabel") },
+                        { QStringLiteral("session"), session },
+                        { QStringLiteral("sessionId"), sessionId },
+                        { QStringLiteral("project"), text(relay, "project") },
+                        { QStringLiteral("count"), relay.value(QStringLiteral("count")).toInt() },
+                    });
+            }
             insertMentions(line, values);
             addToAlbum(pictures);
         } else if (row.kind == QStringLiteral("pictures")) {
@@ -1203,6 +1360,14 @@ void SessionChat::shape()
             const auto pictures = shownPictures(values.value(QStringLiteral("pictures")), row.id, text(values, "text"));
             line.insert({ { QStringLiteral("text"), text(values, "text") }, { QStringLiteral("pictures"), pictures } });
             addToAlbum(pictures);
+        } else if (row.kind == QStringLiteral("reasoning")) {
+            expandable.insert(row.id);
+            line.insert({ { QStringLiteral("text"), text(body(row.item), "text") }, { QStringLiteral("live"), row.live } });
+        } else if (row.kind == QStringLiteral("canvasFile")) {
+            line.insert(body(row.item).toVariantMap());
+        } else if (row.kind == QStringLiteral("sources")) {
+            expandable.insert(row.id);
+            line.insert(body(row.item).toVariantMap());
         } else if (row.kind == QStringLiteral("answer") || row.kind == QStringLiteral("plan")) {
             kept.insert(row.id);
             line.insert({ { QStringLiteral("blocks"), blocks(row.id, row.text) }, { QStringLiteral("live"), row.live },
@@ -1210,31 +1375,211 @@ void SessionChat::shape()
             if (row.close)
                 insertClose(line, *row.close);
         } else if (row.kind == QStringLiteral("work")) {
+            expandable.insert(row.id);
+            expandable.insert(row.id + QStringLiteral(".rail"));
+            expandable.insert(row.id + QStringLiteral(".thought"));
+            expandable.insert(row.id + QStringLiteral(".files"));
             const auto tools = toolsOf(row.work);
-            QList<QJsonObject> ended;
-            QList<QJsonObject> done;
+            int decisionsCount = 0;
+            int helpersCount = 0;
+            int failedCount = 0;
             for (const auto& tool : tools) {
-                if (!open(tool))
-                    ended.append(tool);
-                if (text(tool, "state") == QStringLiteral("done"))
-                    done.append(tool);
+                if (workMark(tool) == WorkMark::Failed)
+                    ++failedCount;
+                if (text(tool, "kind") == QStringLiteral("agent"))
+                    ++helpersCount;
+                if (detailKind(tool) == QStringLiteral("question")
+                    && !tool.value(QStringLiteral("detail")).toObject().value(QStringLiteral("answers")).toArray().isEmpty()) {
+                    ++decisionsCount;
+                }
             }
+            QStringList reasoningTexts;
             QVariantList steps;
+            QVariantList changedFiles;
+            QHash<QString, qsizetype> changedIndex;
+            int changedAdded = 0;
+            int changedRemoved = 0;
+            auto groupMark = tools.isEmpty() ? WorkMark::Quiet : WorkMark::Done;
+            QString firstFailed;
+            QString firstHelper;
+
+            const auto mergeFileEntry = [](QVariantList& list, QHash<QString, qsizetype>& idxMap, const QVariantMap& entry) {
+                const auto path = entry.value(QStringLiteral("path")).toString();
+                if (idxMap.contains(path)) {
+                    const auto idx = idxMap.value(path);
+                    auto existing = list.at(idx).toMap();
+                    existing.insert(QStringLiteral("added"),
+                        existing.value(QStringLiteral("added")).toInt() + entry.value(QStringLiteral("added")).toInt());
+                    existing.insert(QStringLiteral("removed"),
+                        existing.value(QStringLiteral("removed")).toInt() + entry.value(QStringLiteral("removed")).toInt());
+                    auto lines = existing.value(QStringLiteral("lines")).toList();
+                    const auto incoming = entry.value(QStringLiteral("lines")).toList();
+                    bool more = existing.value(QStringLiteral("more")).toBool() || entry.value(QStringLiteral("more")).toBool();
+                    for (const auto& l : incoming) {
+                        if (lines.size() >= mostChangeLines) {
+                            more = true;
+                            break;
+                        }
+                        lines.append(l);
+                    }
+                    existing.insert(QStringLiteral("lines"), lines);
+                    existing.insert(QStringLiteral("more"), more);
+                    list[idx] = existing;
+                } else {
+                    idxMap.insert(path, list.size());
+                    list.append(entry);
+                }
+            };
+
+            QVariantList railEntries;
+            QVariantList pendingBatchFiles;
+            QHash<QString, qsizetype> pendingBatchIndex;
+            QVariantList pendingBatchSteps;
+            QString pendingBatchId;
+            int pendingBatchAdded = 0;
+            int pendingBatchRemoved = 0;
+            const auto flushFileBatch = [&] {
+                if (pendingBatchSteps.isEmpty())
+                    return;
+                if (pendingBatchSteps.size() >= 4) {
+                    const auto batchId = QStringLiteral("files.") + pendingBatchId;
+                    expandable.insert(batchId);
+                    railEntries.append(QVariantMap {
+                        { QStringLiteral("id"), batchId },
+                        { QStringLiteral("kind"), QStringLiteral("fileBatch") },
+                        { QStringLiteral("count"), static_cast<int>(pendingBatchFiles.size()) },
+                        { QStringLiteral("added"), pendingBatchAdded },
+                        { QStringLiteral("removed"), pendingBatchRemoved },
+                        { QStringLiteral("files"), pendingBatchFiles },
+                    });
+                } else {
+                    for (const auto& s : pendingBatchSteps)
+                        railEntries.append(s);
+                }
+                pendingBatchFiles.clear();
+                pendingBatchIndex.clear();
+                pendingBatchSteps.clear();
+                pendingBatchId.clear();
+                pendingBatchAdded = 0;
+                pendingBatchRemoved = 0;
+            };
+
             for (const auto& item : row.work) {
-                if (kindOf(item) == QStringLiteral("tool") && detailKind(toolOf(item)) == QStringLiteral("plan"))
-                    kept.insert(text(item, "id") + QStringLiteral(".plan"));
-                if (kindOf(item) == QStringLiteral("tool") && detailKind(toolOf(item)) == QStringLiteral("agent"))
-                    kept.insert(text(item, "id") + QStringLiteral(".said"));
-                steps.append(step(item));
-                addToAlbum(steps.last().toMap().value(QStringLiteral("pictures")).toList());
+                const auto itemKind = kindOf(item);
+                const auto id = text(item, "id");
+                if (itemKind == QStringLiteral("reasoning")) {
+                    const auto thought = text(body(item), "text");
+                    if (!thought.isEmpty())
+                        reasoningTexts.append(thought);
+                    continue;
+                }
+                if (itemKind == QStringLiteral("text")) {
+                    flushFileBatch();
+                    const auto commentary = text(body(item), "text");
+                    if (!commentary.isEmpty()) {
+                        railEntries.append(QVariantMap {
+                            { QStringLiteral("id"), id },
+                            { QStringLiteral("kind"), QStringLiteral("commentary") },
+                            { QStringLiteral("text"), commentary },
+                        });
+                    }
+                    continue;
+                }
+                if (itemKind != QStringLiteral("tool"))
+                    continue;
+                const auto tool = toolOf(item);
+                if (detailKind(tool) == QStringLiteral("plan"))
+                    kept.insert(id + QStringLiteral(".plan"));
+                if (detailKind(tool) == QStringLiteral("agent"))
+                    kept.insert(id + QStringLiteral(".said"));
+                auto shown = step(item);
+                shown.insert(QStringLiteral("kind"), QStringLiteral("step"));
+                const auto mark = workMark(tool);
+                groupMark = std::max(groupMark, mark);
+                const auto ind = indicator(mark);
+                if (!ind.isEmpty())
+                    shown.insert(QStringLiteral("indicator"), ind);
+                if (mark == WorkMark::Failed && firstFailed.isEmpty())
+                    firstFailed = id;
+                if (text(tool, "kind") == QStringLiteral("agent") && firstHelper.isEmpty())
+                    firstHelper = id;
+                if (shown.value(QStringLiteral("opens")).toBool())
+                    expandable.insert(id);
+                addToAlbum(shown.value(QStringLiteral("pictures")).toList());
+                steps.append(shown);
+
+                const auto toolKind = text(tool, "kind");
+                if ((toolKind == QStringLiteral("edit") || toolKind == QStringLiteral("write"))
+                    && detailKind(tool) == QStringLiteral("change")) {
+                    const auto detail = shown.value(QStringLiteral("detail")).toMap();
+                    const auto rawPath = detail.value(QStringLiteral("path")).toString();
+                    const auto folder = text(m_chat->facts, "folder");
+                    const auto prefix = folder.isEmpty() ? QString {} : (folder.endsWith(u'/') ? folder : folder + u'/');
+                    const auto path = !prefix.isEmpty() && rawPath.startsWith(prefix) ? rawPath.mid(prefix.size()) : rawPath;
+                    const auto slash = path.lastIndexOf(u'/');
+                    const auto trimmed = path.startsWith(u'/') ? path.mid(1) : path;
+                    const auto firstSlash = trimmed.indexOf(u'/');
+                    const auto added = detail.value(QStringLiteral("added")).toInt();
+                    const auto removed = detail.value(QStringLiteral("removed")).toInt();
+                    changedAdded += added;
+                    changedRemoved += removed;
+                    QVariantMap fileEntry {
+                        { QStringLiteral("id"), id },
+                        { QStringLiteral("path"), path },
+                        { QStringLiteral("dir"), slash >= 0 ? path.left(slash + 1) : QString {} },
+                        { QStringLiteral("name"), SessionCatalogModel::folderName(path) },
+                        { QStringLiteral("topDir"), firstSlash >= 0 ? trimmed.left(firstSlash + 1) : QString {} },
+                        { QStringLiteral("added"), added },
+                        { QStringLiteral("removed"), removed },
+                        { QStringLiteral("lines"), detail.value(QStringLiteral("lines")).toList() },
+                        { QStringLiteral("more"), detail.value(QStringLiteral("more")).toBool() },
+                    };
+                    mergeFileEntry(changedFiles, changedIndex, fileEntry);
+                    if (pendingBatchId.isEmpty())
+                        pendingBatchId = id;
+                    mergeFileEntry(pendingBatchFiles, pendingBatchIndex, fileEntry);
+                    pendingBatchSteps.append(shown);
+                    pendingBatchAdded += added;
+                    pendingBatchRemoved += removed;
+                } else {
+                    flushFileBatch();
+                    railEntries.append(shown);
+                }
             }
-            line.insert({ { QStringLiteral("icon"), ChatWords::icon(mainKind(tools)) },
-                { QStringLiteral("summary"), !done.isEmpty() ? ChatWords::summary(done)
-                        : ended.isEmpty() ? tr("%n steps", "", static_cast<int>(tools.size())) : QString {} },
-                { QStringLiteral("setbacks"), ChatWords::setbacks(ended) },
-                { QStringLiteral("done"), !tools.isEmpty() && done.size() == tools.size() },
-                { QStringLiteral("steps"), steps } });
+            flushFileBatch();
+
+            const auto stepCount = tools.isEmpty() ? static_cast<int>(railEntries.size()) : static_cast<int>(tools.size());
+            QString summary;
+            if (groupMark == WorkMark::Asking) {
+                summary = QCoreApplication::translate("ChatStep", "Needs your answer");
+            } else if (tools.isEmpty() && !reasoningTexts.isEmpty()) {
+                summary = tr("Thought");
+            } else {
+                const auto stepsText = tr("%n steps", "", stepCount);
+                summary = decisionsCount > 0 ? tr("%1, %2").arg(stepsText, tr("%n decisions", "", decisionsCount)) : stepsText;
+            }
+            line.insert({
+                { QStringLiteral("summary"), summary },
+                { QStringLiteral("stepsCount"), stepCount },
+                { QStringLiteral("decisionsCount"), decisionsCount },
+                { QStringLiteral("failedCount"), failedCount },
+                { QStringLiteral("helpersCount"), helpersCount },
+                { QStringLiteral("duration"), row.durationMs >= 1000 ? ChatWords::duration(row.durationMs) : QString {} },
+                { QStringLiteral("reasoning"), reasoningTexts },
+                { QStringLiteral("changedFiles"), changedFiles },
+                { QStringLiteral("changedAdded"), changedAdded },
+                { QStringLiteral("changedRemoved"), changedRemoved },
+                { QStringLiteral("firstFailed"), firstFailed },
+                { QStringLiteral("firstHelper"), firstHelper },
+                { QStringLiteral("steps"), steps },
+                { QStringLiteral("railEntries"), railEntries },
+            });
+            const auto groupInd = indicator(groupMark);
+            if (!groupInd.isEmpty())
+                line.insert(QStringLiteral("indicator"), groupInd);
         } else if (row.kind == QStringLiteral("end") && row.close) {
+            if (!row.text.isEmpty())
+                line.insert(QStringLiteral("text"), row.text);
             insertClose(line, *row.close);
         } else if (row.kind == QStringLiteral("note")) {
             const auto note = body(row.item).value(QStringLiteral("note")).toObject();
@@ -1243,9 +1588,15 @@ void SessionChat::shape()
         }
         lines.append(line);
     }
-    const auto last = folded.isEmpty() ? QString {} : folded.last().kind;
-    const bool answering = (last == QStringLiteral("answer") || last == QStringLiteral("plan")) && folded.last().live;
-    if (live && m_chat->asks.isEmpty() && !answering)
+    if (m_opened.removeIf([&expandable](const QString& id) { return !expandable.contains(id); }))
+        emit openedChanged();
+    const auto now = text(m_chat->now, "kind");
+    const bool reporting = std::ranges::any_of(folded, [&now](const Row& row) {
+        return row.live && (row.kind == QStringLiteral("plan")
+            || (row.kind == QStringLiteral("answer") && (now.isEmpty() || now == QStringLiteral("writing")))
+            || (row.kind == QStringLiteral("reasoning") && (now.isEmpty() || now == QStringLiteral("thinking"))));
+    });
+    if (live && m_chat->asks.isEmpty() && !reporting)
         lines.append(QVariantMap { { QStringLiteral("id"), QStringLiteral("now") }, { QStringLiteral("kind"), QStringLiteral("now") },
             { QStringLiteral("lead"), !agentBefore }, { QStringLiteral("at"), 0 }, { QStringLiteral("words"), nowWords() } });
     if (m_chat->state == QStringLiteral("working")) {
@@ -1256,6 +1607,17 @@ void SessionChat::shape()
                 lines[index] = line;
                 break;
             }
+        }
+    }
+    for (auto index = lines.size() - 1; index >= 0; --index) {
+        auto line = lines.at(index).toMap();
+        const auto kind = line.value(QStringLiteral("kind")).toString();
+        const bool isFooter = (kind == QStringLiteral("end") && !line.value(QStringLiteral("text")).toString().isEmpty())
+            || ((kind == QStringLiteral("answer") || kind == QStringLiteral("plan")) && line.value(QStringLiteral("ends")).toBool());
+        if (isFooter) {
+            line.insert(QStringLiteral("latest"), true);
+            lines[index] = line;
+            break;
         }
     }
     const bool empty = folded.isEmpty() && !live;
@@ -1339,7 +1701,8 @@ void SessionChat::shape()
         const auto command = value.toObject();
         commands.append(QVariantMap { { QStringLiteral("name"), text(command, "name") },
             { QStringLiteral("description"), text(command, "description") }, { QStringLiteral("opens"), text(command, "opens") },
-            { QStringLiteral("terminal"), command.value(QStringLiteral("terminal")).toBool() } });
+            { QStringLiteral("terminal"), command.value(QStringLiteral("terminal")).toBool() },
+            { QStringLiteral("origin"), text(command, "origin") }, { QStringLiteral("hint"), text(command, "hint") } });
     }
     if (commands != m_commands) {
         m_commands = commands;

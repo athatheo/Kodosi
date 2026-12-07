@@ -29,6 +29,14 @@ public final class SessionChat {
     }
 
     public var drafted = 0
+    public var quote: String? {
+        didSet {
+            if quote != oldValue {
+                draftMessage = nil
+            }
+        }
+    }
+
     public private(set) var pictures: [ChatDraftPicture] = [] {
         didSet {
             draftMessage = nil
@@ -183,7 +191,13 @@ public final class SessionChat {
             answer(question, .deny(text))
             return true
         }
-        guard !text.isEmpty || !pictures.isEmpty || !files.isEmpty, preparing == 0, !sending, let link else { return false }
+        guard !text.isEmpty || quote != nil || !pictures.isEmpty || !files.isEmpty, preparing == 0, !sending, let link else { return false }
+        let sentQuote = quote
+        let words = if let sentQuote {
+            sentQuote.components(separatedBy: .newlines).map { "> " + $0 }.joined(separator: "\n") + (text.isEmpty ? "" : "\n\n" + text)
+        } else {
+            text
+        }
         let typed = draft
         let sentPictures = pictures
         let sentFiles = files
@@ -194,7 +208,10 @@ public final class SessionChat {
         Task {
             defer { sending = false }
             do {
-                try await link.sendMessage(message, text, pictures: sentPictures.map(\.data), files: sentFiles.map(\.url))
+                try await link.sendMessage(message, words, pictures: sentPictures.map(\.data), files: sentFiles.map(\.url))
+                if quote == sentQuote {
+                    quote = nil
+                }
                 if draft.hasPrefix(typed) {
                     draft = String(draft.dropFirst(typed.count).drop(while: \.isWhitespace))
                 }
@@ -498,7 +515,11 @@ extension ChatSnapshot {
     }
 
     private mutating func append(_ more: String, to id: String) {
-        guard let index = items.lastIndex(where: { $0.id == id }), case let .text(text, live) = items[index].body else { return }
-        items[index].body = .text(text + more, live: live)
+        guard let index = items.lastIndex(where: { $0.id == id }) else { return }
+        switch items[index].body {
+        case let .text(text, live): items[index].body = .text(text + more, live: live)
+        case let .reasoning(text, live): items[index].body = .reasoning(text + more, live: live)
+        default: break
+        }
     }
 }

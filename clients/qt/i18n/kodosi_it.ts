@@ -1157,6 +1157,34 @@
             <numerusform>%n passaggi</numerusform>
         </translation>
     </message>
+    <message>
+        <source>%1 ms</source>
+        <translation>%1 ms</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>Input</translation>
+    </message>
+    <message>
+        <source>Output</source>
+        <translation>Output</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>Errore</translation>
+    </message>
+    <message>
+        <source>Preparing</source>
+        <translation>Preparazione</translation>
+    </message>
+    <message>
+        <source>Needs your answer</source>
+        <translation>Attende la tua risposta</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>In esecuzione</translation>
+    </message>
 </context>
 <context>
     <name>ChatThread</name>
@@ -1196,107 +1224,75 @@
         <source>Sign in with its own steps in the terminal.</source>
         <translation>Accedi con i suoi passaggi nel terminale.</translation>
     </message>
+    <message>
+        <source>Find in chat</source>
+        <translation>Cerca nella chat</translation>
+    </message>
+    <message>
+        <source>Previous match</source>
+        <translation>Risultato precedente</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Risultato successivo</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Chiudi</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copia</translation>
+    </message>
+    <message>
+        <source>Quote in reply</source>
+        <translation>Cita nella risposta</translation>
+    </message>
+    <message>
+        <source>Use as new draft</source>
+        <translation>Usa come nuova bozza</translation>
+    </message>
+    <message>
+        <source>agent of %1</source>
+        <translation>agente di %1</translation>
+    </message>
+    <message>
+        <source>%1 messages in %2</source>
+        <translation>%1 messaggi in %2</translation>
+    </message>
+</context>
+<context>
+    <name>ChatTrace</name>
+    <message>
+        <source>Thinking</source>
+        <translation>Sta pensando</translation>
+    </message>
+    <message>
+        <source>Thought</source>
+        <translation>Pensiero</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Dettagli</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>Nascondi</translation>
+    </message>
+    <message>
+        <source>Open %1 on canvas</source>
+        <translation>Apri %1 sulla lavagna</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n references</source>
+        <translation>
+            <numerusform>%n riferimento</numerusform>
+            <numerusform>%n riferimenti</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>ChatWords</name>
-    <message numerus="yes">
-        <source>ran %n commands</source>
-        <translation>
-            <numerusform>ha eseguito %n comando</numerusform>
-            <numerusform>ha eseguito %n comandi</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>read %n files</source>
-        <translation>
-            <numerusform>ha letto %n file</numerusform>
-            <numerusform>ha letto %n file</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>changed %n files</source>
-        <translation>
-            <numerusform>ha modificato %n file</numerusform>
-            <numerusform>ha modificato %n file</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>wrote %n files</source>
-        <translation>
-            <numerusform>ha scritto %n file</numerusform>
-            <numerusform>ha scritto %n file</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>made %n searches</source>
-        <translation>
-            <numerusform>ha fatto %n ricerca</numerusform>
-            <numerusform>ha fatto %n ricerche</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>fetched %n pages</source>
-        <translation>
-            <numerusform>ha recuperato %n pagina</numerusform>
-            <numerusform>ha recuperato %n pagine</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>asked %n helpers</source>
-        <translation>
-            <numerusform>ha chiesto a %n assistente</numerusform>
-            <numerusform>ha chiesto a %n assistenti</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>used %n skills</source>
-        <translation>
-            <numerusform>ha usato %n skill</numerusform>
-            <numerusform>ha usato %n skill</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>asked %n questions</source>
-        <translation>
-            <numerusform>ha fatto %n domanda</numerusform>
-            <numerusform>ha fatto %n domande</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>made %n plans</source>
-        <translation>
-            <numerusform>ha fatto %n piano</numerusform>
-            <numerusform>ha fatto %n piani</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>used %n tools</source>
-        <translation>
-            <numerusform>ha usato %n strumento</numerusform>
-            <numerusform>ha usato %n strumenti</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n failed</source>
-        <translation>
-            <numerusform>%n non riuscito</numerusform>
-            <numerusform>%n non riusciti</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n denied</source>
-        <translation>
-            <numerusform>%n negato</numerusform>
-            <numerusform>%n negati</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n stopped</source>
-        <translation>
-            <numerusform>%n interrotto</numerusform>
-            <numerusform>%n interrotti</numerusform>
-        </translation>
-    </message>
     <message>
         <source>Ask</source>
         <translation>Chiedi</translation>
@@ -1355,8 +1351,51 @@
         <translation>Mostra i passaggi</translation>
     </message>
     <message>
-        <source>Done</source>
-        <translation>Fine</translation>
+        <source>Thought</source>
+        <translation>Pensiero</translation>
+    </message>
+    <message>
+        <source>Hide steps</source>
+        <translation>Nascondi passaggi</translation>
+    </message>
+    <message>
+        <source>All %1</source>
+        <translation>Tutti (%1)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n failed</source>
+        <translation>
+            <numerusform>%n non riuscito</numerusform>
+            <numerusform>%n non riusciti</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Filter %n files</source>
+        <translation>
+            <numerusform>Filtra %n file</numerusform>
+            <numerusform>Filtra %n file</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Changed %n files</source>
+        <translation>
+            <numerusform>%n file modificato</numerusform>
+            <numerusform>%n file modificati</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n helpers</source>
+        <translation>
+            <numerusform>%n assistente</numerusform>
+            <numerusform>%n assistenti</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>All %n steps</source>
+        <translation>
+            <numerusform>Tutti i %n passaggio</numerusform>
+            <numerusform>Tutti i %n passaggi</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -2094,14 +2133,6 @@
         <translation>Non inviare</translation>
     </message>
     <message>
-        <source>thought for %1s</source>
-        <translation>ha pensato per %1 s</translation>
-    </message>
-    <message>
-        <source>thought</source>
-        <translation>ha pensato</translation>
-    </message>
-    <message>
         <source>Stopped</source>
         <translation>Interrotto</translation>
     </message>
@@ -2136,6 +2167,10 @@
     <message>
         <source>Tell me when my agents finish</source>
         <translation>Avvisami quando i miei agenti finiscono</translation>
+    </message>
+    <message>
+        <source>Thought for %1s</source>
+        <translation>Ha pensato per %1s</translation>
     </message>
 </context>
 <context>
@@ -5958,6 +5993,21 @@
     <message>
         <source>A message takes up to %1 files, %2 MB in all.</source>
         <translation>Un messaggio accetta fino a %1 file, %2 MB in tutto.</translation>
+    </message>
+    <message>
+        <source>Thought</source>
+        <translation>Pensiero</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n decisions</source>
+        <translation>
+            <numerusform>%n decisione</numerusform>
+            <numerusform>%n decisioni</numerusform>
+        </translation>
     </message>
 </context>
 <context>

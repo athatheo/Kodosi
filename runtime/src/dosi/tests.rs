@@ -125,7 +125,7 @@ fn what_dosi_puts_on_its_canvas_shows_as_a_step_that_names_it() {
             "kodosi show notes/overnight.html",
             DosiAction::Show,
             DosiTargetKind::File,
-            "overnight.html",
+            "notes/overnight.html",
         ),
         (
             "kodosi show https://example.com/a",

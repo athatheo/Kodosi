@@ -49,82 +49,22 @@
     </message>
 </context>
 <context>
-    <name>ChatWords</name>
+    <name>ChatTrace</name>
     <message numerus="yes">
-        <source>ran %n commands</source>
+        <source>%n references</source>
         <translation>
-            <numerusform>ran %n command</numerusform>
-            <numerusform>ran %n commands</numerusform>
+            <numerusform>%n reference</numerusform>
+            <numerusform>%n references</numerusform>
         </translation>
     </message>
+</context>
+<context>
+    <name>ChatWork</name>
     <message numerus="yes">
-        <source>read %n files</source>
+        <source>Filter %n files</source>
         <translation>
-            <numerusform>read %n file</numerusform>
-            <numerusform>read %n files</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>changed %n files</source>
-        <translation>
-            <numerusform>changed %n file</numerusform>
-            <numerusform>changed %n files</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>wrote %n files</source>
-        <translation>
-            <numerusform>wrote %n file</numerusform>
-            <numerusform>wrote %n files</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>made %n searches</source>
-        <translation>
-            <numerusform>made %n search</numerusform>
-            <numerusform>made %n searches</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>fetched %n pages</source>
-        <translation>
-            <numerusform>fetched %n page</numerusform>
-            <numerusform>fetched %n pages</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>asked %n helpers</source>
-        <translation>
-            <numerusform>asked %n helper</numerusform>
-            <numerusform>asked %n helpers</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>used %n skills</source>
-        <translation>
-            <numerusform>used %n skill</numerusform>
-            <numerusform>used %n skills</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>asked %n questions</source>
-        <translation>
-            <numerusform>asked %n question</numerusform>
-            <numerusform>asked %n questions</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>made %n plans</source>
-        <translation>
-            <numerusform>made %n plan</numerusform>
-            <numerusform>made %n plans</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>used %n tools</source>
-        <translation>
-            <numerusform>used %n tool</numerusform>
-            <numerusform>used %n tools</numerusform>
+            <numerusform>Filter %n file</numerusform>
+            <numerusform>Filter %n files</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -135,17 +75,24 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n denied</source>
+        <source>Changed %n files</source>
         <translation>
-            <numerusform>%n denied</numerusform>
-            <numerusform>%n denied</numerusform>
+            <numerusform>Changed %n file</numerusform>
+            <numerusform>Changed %n files</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n stopped</source>
+        <source>%n helpers</source>
         <translation>
-            <numerusform>%n stopped</numerusform>
-            <numerusform>%n stopped</numerusform>
+            <numerusform>%n helper</numerusform>
+            <numerusform>%n helpers</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>All %n steps</source>
+        <translation>
+            <numerusform>All %n step</numerusform>
+            <numerusform>All %n steps</numerusform>
         </translation>
     </message>
 </context>
@@ -309,6 +256,13 @@
         <translation>
             <numerusform>%n step</numerusform>
             <numerusform>%n steps</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n decisions</source>
+        <translation>
+            <numerusform>%n decision</numerusform>
+            <numerusform>%n decisions</numerusform>
         </translation>
     </message>
 </context>

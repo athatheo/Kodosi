@@ -192,8 +192,10 @@ their icon, owner, and session name. Mentions render as tinted chips.
 A session's chat composer is one object. The facts of the session (model, mode, and use) are quiet
 words on its face beside its round keys, and a fact that opens something rises as a key in the
 same form under the pointer. A picture or file of the next message that still gets ready shows a
-spinner in its place, and Send waits for it. A turn ends with a quiet row under its last answer:
-the key that copies the answer, then how the turn ended. No key of a message covers its words.
+spinner in its place, and Send waits for it. The opening of a new turn stays within reach while its
+reply grows. The latest answer has its copy and quote keys underneath; older keys yield to the
+words until the pointer or keyboard reaches them. A stopped or failed turn keeps its status in
+sight. No key of a message covers its words.
 
 A picture in the conversation keeps its room from its size before it comes, on a quiet well, and
 fades in; one that the chat cannot show keeps the sign of a picture there. A message shows one
@@ -208,6 +210,9 @@ Talking in a chat replaces the composer with a talk bar: bars that rise with you
 talking does, a stop key with a copper square in the place of the mic, and Send in its own place,
 whose ring fills during the pause that sends. Words that did not go out yet wait above it as your
 own message, faint where the recognizer may still change them.
+
+A file result in either chat uses the [copper K artwork](../../docs/brand/kodosi-mark.png) beside
+the filename, not a typeset initial.
 
 Dosi's avatar is the Dosi icon come alive: its head, the wordmark's rounded o, in the dark with two
 copper eyes, sitting directly at the bottom of the sidebar without a container box. Its face and a

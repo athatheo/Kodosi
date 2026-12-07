@@ -400,8 +400,13 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
 
             is ChatChange.Text -> {
                 val index = items.indexOfLast { it.id == change.id }
-                val body = items.getOrNull(index)?.body as? ChatBody.Text ?: continue
-                items[index] = items[index].copy(body = body.copy(text = body.text + change.text))
+                val item = items.getOrNull(index) ?: continue
+                val appended = when (val body = item.body) {
+                    is ChatBody.Text -> body.copy(text = body.text + change.text)
+                    is ChatBody.Reasoning -> body.copy(text = body.text + change.text)
+                    else -> continue
+                }
+                items[index] = item.copy(body = appended)
             }
 
             is ChatChange.Remove -> items.removeAll { it.id == change.id }

@@ -7,6 +7,13 @@ public struct ProjectMentionCompletion: Equatable {
 
     public init() {}
 
+    static func caret(in text: String, selection: TextSelection?) -> String.Index? {
+        guard let selection else { return text.endIndex }
+        guard case let .selection(range) = selection.indices, range.isEmpty,
+              let caret = range.lowerBound.samePosition(in: text), caret <= text.endIndex else { return nil }
+        return caret
+    }
+
     public func query(in draft: String, focused: Bool) -> String? {
         guard focused, let query = ProjectMentions.query(in: draft), query != dismissed else { return nil }
         return query

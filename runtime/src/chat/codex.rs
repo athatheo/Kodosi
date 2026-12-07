@@ -6,20 +6,23 @@ use std::{
 use serde_json::{Map, Value, json};
 
 use super::{
-    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatFacts, ChatGiven, ChatMode,
-    ChatNote, ChatNow, ChatPerson, ChatPicture, ChatTask, ChatTool, MOST_OUTPUT, MOST_QUESTIONS,
-    MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
+    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatChild, ChatContext, ChatFacts,
+    ChatGiven, ChatMode, ChatNote, ChatNow, ChatPerson, ChatPicture, ChatTask, ChatTool,
+    MOST_OUTPUT, MOST_QUESTIONS, MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail,
+    ToolKind, ToolState, TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, list, open_items, person, pictured, plan_command, question,
-        remember, show_state, stop_open, text, words,
+        Agent, Places, Stop, answer, list, mcp, mcp_text, native_command, open_items, person,
+        pictured, plan_command, question, reasoning, remember, show_state, sources, stop_open,
+        text, visible_content, words,
     },
     diff, pictures,
-    state::{Chat, ends_of, start_of},
+    state::{Chat, ends_of, joined, start_of},
 };
 
 const HISTORY: u64 = 20;
 const IMPLEMENT: &str = "Implement the plan.";
-const MOST_PASSED: usize = 64;
+const MOST_THREADS: usize = 64;
+const MOST_CHILDREN: usize = 16;
 
 #[derive(Default)]
 pub(super) struct Codex {
@@ -29,6 +32,8 @@ pub(super) struct Codex {
     passed: VecDeque<String>,
     turn: Option<Turn>,
     items: HashMap<String, String>,
+    summary_part: Option<(String, u64)>,
+    children: VecDeque<(String, Child)>,
     asked: HashMap<String, Asked>,
     calls: VecDeque<Value>,
     handed: VecDeque<Handed>,
@@ -41,6 +46,26 @@ pub(super) struct Codex {
     stopped: Vec<String>,
     now: Option<ChatNow>,
     held: bool,
+}
+
+#[derive(Default)]
+struct Child {
+    name: String,
+    model: String,
+    state: Option<ToolState>,
+    text: String,
+}
+
+impl Child {
+    fn shown(&self, id: &str) -> Option<ChatChild> {
+        Some(ChatChild {
+            id: id.to_owned(),
+            name: self.name.clone(),
+            model: self.model.clone(),
+            state: self.state?,
+            text: self.text.clone(),
+        })
+    }
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -114,6 +139,7 @@ impl Codex {
                 ..ChatFacts::default()
             };
         });
+        chat.set_commands(["compact", "plan"].map(native_command));
         self.call("modes", "collaborationMode/list", &json!({}));
         self.call("limits", "account/rateLimits/read", &Value::Null);
         self.call("loaded", "thread/loaded/list", &json!({}));
@@ -316,6 +342,25 @@ impl Codex {
         if id.is_empty() {
             return;
         }
+        if self
+            .thread
+            .as_deref()
+            .is_some_and(|parent| text(thread, "parentThreadId") == parent)
+            && id.len() <= MOST_TARGET
+        {
+            let child = self.child(id);
+            if let Some(name) =
+                words(thread, "agentNickname").or_else(|| words(thread, "agentRole"))
+            {
+                child.name = name;
+            }
+            if let Some(model) = words(thread, "model") {
+                child.model = model;
+            }
+            if let Some(shown) = child.shown(id) {
+                refresh_children(chat, &[shown]);
+            }
+        }
         if thread.get("ephemeral").and_then(Value::as_bool) != Some(false)
             || thread
                 .get("parentThreadId")
@@ -341,7 +386,7 @@ impl Codex {
         if self.passed.iter().any(|passed| passed == thread) {
             return;
         }
-        if self.passed.len() >= MOST_PASSED {
+        if self.passed.len() >= MOST_THREADS {
             self.passed.pop_front();
         }
         self.passed.push_back(thread.to_owned());
@@ -364,6 +409,8 @@ impl Codex {
         chat.reset();
         self.turn = None;
         self.items.clear();
+        self.children.clear();
+        self.summary_part = None;
         self.asked.clear();
         self.handed.clear();
         self.stopped.clear();
@@ -450,11 +497,17 @@ impl Codex {
                     ..Turn::default()
                 });
                 self.now = None;
+                self.summary_part = None;
                 self.held = false;
                 self.plan = None;
                 return self.close_plan(chat);
             }
             "turn/completed" => {
+                for item in
+                    list(&params["turn"], "items").filter(|item| text(item, "type") == "reasoning")
+                {
+                    self.summary(chat, item, at, true);
+                }
                 let closed = self.end_turn(chat, &params["turn"], at);
                 let (steering, handed) = std::mem::take(&mut self.handed)
                     .into_iter()
@@ -478,6 +531,18 @@ impl Codex {
             })),
             "item/started" => self.item(chat, params, at, false),
             "item/completed" => self.item(chat, params, at, true),
+            "item/reasoning/summaryTextDelta" => self.summary_delta(chat, params, at),
+            "item/mcpToolCall/progress" => {
+                if let Some(id) = self.items.get(text(params, "itemId")) {
+                    chat.change_tool(id, |tool| {
+                        if tool.state.is_open()
+                            && let Some(ToolDetail::Mcp { output, .. }) = &mut tool.detail
+                        {
+                            mcp_text(text(params, "message")).clone_into(output);
+                        }
+                    });
+                }
+            }
             "item/agentMessage/delta" | "item/plan/delta" | "item/commandExecution/outputDelta" => {
                 self.piece(chat, text(event, "m"), params);
             }
@@ -529,7 +594,9 @@ impl Codex {
         };
         let more = text(params, "delta");
         match method {
-            "item/agentMessage/delta" => {
+            "item/agentMessage/delta"
+                if matches!(chat.body(&item), Some(ChatBody::Text { live: true, .. })) =>
+            {
                 chat.write(&item, more);
                 self.now = Some(ChatNow::Writing);
             }
@@ -539,11 +606,158 @@ impl Codex {
                     text.push_str(start_of(more, room));
                 }
             }),
-            _ => chat.change_tool(&item, |tool| {
+            "item/commandExecution/outputDelta" => chat.change_tool(&item, |tool| {
                 if let Some(ToolDetail::Command { output, .. }) = &mut tool.detail {
                     *output = ends_of(&format!("{output}{more}"), MOST_OUTPUT);
                 }
             }),
+            _ => {}
+        }
+    }
+
+    fn summary_delta(&mut self, chat: &mut Chat, params: &Value, at: u64) {
+        let id = text(params, "itemId");
+        let more = text(params, "delta");
+        if id.is_empty() || id.len() > MOST_TARGET || more.is_empty() {
+            return;
+        }
+        let index = params
+            .get("summaryIndex")
+            .and_then(Value::as_u64)
+            .unwrap_or_default();
+        if let Some(shown) = self.items.get(id) {
+            if !matches!(
+                chat.body(shown),
+                Some(ChatBody::Reasoning { live: true, .. })
+            ) {
+                return;
+            }
+            if self
+                .summary_part
+                .as_ref()
+                .is_some_and(|(last, part)| last == id && *part != index)
+            {
+                chat.write(shown, "\n\n");
+            }
+            chat.write(shown, more);
+        } else {
+            let shown = chat.push(at, reasoning(more, true));
+            remember(&mut self.items, chat, id, shown);
+        }
+        self.summary_part = Some((id.to_owned(), index));
+        self.now = Some(ChatNow::Thinking);
+    }
+
+    fn summary(&mut self, chat: &mut Chat, item: &Value, at: u64, done: bool) {
+        let id = text(item, "id");
+        if id.is_empty() || id.len() > MOST_TARGET {
+            return;
+        }
+        // `content` and textDelta are model-private; only the separate summary is displayable.
+        let summary = joined(
+            list(item, "summary").filter_map(Value::as_str),
+            "\n\n",
+            MOST_TEXT,
+        );
+        match self.items.get(id) {
+            Some(shown) if !matches!(chat.body(shown), Some(ChatBody::Reasoning { .. })) => return,
+            Some(shown) if done && summary.is_empty() => chat.finish_text(shown),
+            Some(shown) if done => chat.put(shown, reasoning(&summary, false)),
+            None if !summary.is_empty() => {
+                let shown = chat.push(at, reasoning(&summary, !done));
+                remember(&mut self.items, chat, id, shown);
+            }
+            _ => {}
+        }
+        if !done {
+            self.summary_part = item
+                .get("summary")
+                .and_then(Value::as_array)
+                .and_then(|parts| parts.len().checked_sub(1))
+                .map(|index| (id.to_owned(), index as u64));
+            self.now = Some(ChatNow::Thinking);
+        } else if self.now == Some(ChatNow::Thinking) {
+            self.now = None;
+        }
+    }
+
+    fn child(&mut self, id: &str) -> &mut Child {
+        if let Some(index) = self.children.iter().position(|(known, _)| known == id) {
+            return &mut self.children[index].1;
+        }
+        if self.children.len() >= MOST_THREADS {
+            self.children.pop_front();
+        }
+        &mut self
+            .children
+            .push_back_mut((id.to_owned(), Child::default()))
+            .1
+    }
+
+    fn collab(&mut self, chat: &mut Chat, item: &Value) -> ToolDetail {
+        let states = &item["agentsStates"];
+        let previous = self
+            .items
+            .get(text(item, "id"))
+            .and_then(|id| chat.tool(id))
+            .and_then(|tool| match &tool.detail {
+                Some(ToolDetail::Agent { children, .. }) => Some(children.as_slice()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        let mut children = Vec::new();
+        let mut ids = Vec::new();
+        for id in list(item, "receiverThreadIds")
+            .filter_map(Value::as_str)
+            .chain(
+                states
+                    .as_object()
+                    .into_iter()
+                    .flat_map(|states| states.keys().map(String::as_str)),
+            )
+            .chain(previous.iter().map(|child| child.id.as_str()))
+        {
+            if id.is_empty() || id.len() > MOST_TARGET || ids.contains(&id) {
+                continue;
+            }
+            ids.push(id);
+            let child = self.child(id);
+            if text(item, "tool") == "spawnAgent"
+                && child.model.is_empty()
+                && let Some(model) = words(item, "model")
+            {
+                child.model = model;
+            }
+            let reported = &states[id];
+            child.state = match text(reported, "status") {
+                "pendingInit" => Some(ToolState::Preparing),
+                "running" => Some(ToolState::Running),
+                "completed" => Some(ToolState::Done),
+                "errored" | "notFound" => Some(ToolState::Failed),
+                "interrupted" | "shutdown" => Some(ToolState::Stopped),
+                _ => child.state,
+            };
+            if let Some(message) = reported
+                .get("message")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
+                start_of(message, MOST_TARGET * 2).clone_into(&mut child.text);
+            }
+            if let Some(shown) = child.shown(id) {
+                children.push(shown);
+            }
+            if ids.len() == MOST_CHILDREN {
+                break;
+            }
+        }
+        refresh_children(chat, &children);
+        ToolDetail::Agent {
+            name: words(item, "tool").unwrap_or_default(),
+            steps: 0,
+            doing: None,
+            said: String::new(),
+            children,
         }
     }
 
@@ -556,6 +770,16 @@ impl Codex {
         if !done && let Some(turn) = words(params, "turnId") {
             self.turn.get_or_insert_default().id = Some(turn);
         }
+        let kind = text(item, "type");
+        if kind == "reasoning" {
+            self.summary(chat, item, at, done);
+            return;
+        }
+        let detail = match kind {
+            "collabAgentToolCall" => Some(self.collab(chat, item)),
+            "mcpToolCall" => Some(mcp_call(item)),
+            _ => None,
+        };
         let known = self.items.get(id).cloned();
         if done
             && let Some(shown) = &known
@@ -564,19 +788,13 @@ impl Codex {
             self.now = None;
         }
         let places = &Places::of(chat);
-        let shown = match (text(item, "type"), known) {
+        let shown = match (kind, known) {
             ("userMessage", None) => self.said_by_person(chat, item, at),
             ("agentMessage", None) => Some(chat.push(at, answer(text(item, "text"), !done))),
             ("agentMessage", Some(shown)) if done => {
                 chat.put(&shown, answer(text(item, "text"), false));
                 if self.now == Some(ChatNow::Writing) {
                     self.now = None;
-                }
-                None
-            }
-            ("reasoning", _) => {
-                if !done {
-                    self.now = Some(ChatNow::Thinking);
                 }
                 None
             }
@@ -621,6 +839,10 @@ impl Codex {
             (kind, None) => other(kind, item, places).map(|mut tool| {
                 let (looked_at, for_person) = pictures_of(kind, item);
                 tool.pictures = looked_at;
+                tool.detail = detail;
+                if done && kind == "webSearch" {
+                    tool.state = ToolState::Done;
+                }
                 let shown = chat.push(
                     at,
                     ChatBody::Tool {
@@ -633,10 +855,17 @@ impl Codex {
                 shown
             }),
             (kind, Some(shown)) if done => {
-                let state = state_of(item);
+                let state = if kind == "webSearch" {
+                    ToolState::Done
+                } else {
+                    state_of(item)
+                };
                 let (looked_at, for_person) = pictures_of(kind, item);
                 chat.change_tool(&shown, |tool| {
                     tool.state = state;
+                    if let Some(detail) = detail {
+                        tool.detail = Some(detail);
+                    }
                     if !looked_at.is_empty() {
                         tool.pictures = looked_at;
                     }
@@ -656,6 +885,12 @@ impl Codex {
         }
         if done && text(item, "type") == "plan" {
             self.plan = self.items.get(id).cloned();
+        }
+        if done
+            && kind == "webSearch"
+            && let Some(shown) = self.items.get(id)
+        {
+            chat.set_sources(shown, at, sources(list(item, "results")));
         }
     }
 
@@ -904,8 +1139,8 @@ impl Codex {
         };
         let open = open_items(chat);
         for item in &open {
-            match chat.body(item).cloned() {
-                Some(ChatBody::Text { text, .. }) => chat.put(item, answer(&text, false)),
+            match chat.body(item) {
+                Some(ChatBody::Text { .. } | ChatBody::Reasoning { .. }) => chat.finish_text(item),
                 _ => chat.change_tool(item, |tool| match &mut tool.detail {
                     Some(ToolDetail::Command { background, .. })
                         if !stopped
@@ -922,7 +1157,12 @@ impl Codex {
             self.stopped = self
                 .items
                 .iter()
-                .filter(|(_, shown)| open.contains(shown))
+                .filter(|(_, shown)| {
+                    open.contains(shown)
+                        && chat.tool(shown).is_some_and(|tool| {
+                            matches!(tool.detail, Some(ToolDetail::Command { .. }))
+                        })
+                })
                 .map(|(item, _)| item.clone())
                 .collect();
             if let (false, Some(thread)) = (self.stopped.is_empty(), self.thread.clone()) {
@@ -1376,6 +1616,55 @@ fn state_of(item: &Value) -> ToolState {
     }
 }
 
+fn refresh_children(chat: &mut Chat, latest: &[ChatChild]) {
+    let rows = chat
+        .items()
+        .iter()
+        .filter_map(|row| {
+            let ChatBody::Tool { tool } = &row.body else {
+                return None;
+            };
+            let Some(ToolDetail::Agent { children, .. }) = &tool.detail else {
+                return None;
+            };
+            children
+                .iter()
+                .any(|child| latest.iter().any(|new| new.id == child.id && new != child))
+                .then(|| row.id.clone())
+        })
+        .collect::<Vec<_>>();
+    for row in rows {
+        chat.change_tool(&row, |tool| {
+            if let Some(ToolDetail::Agent { children, .. }) = &mut tool.detail {
+                for child in children {
+                    if let Some(new) = latest.iter().find(|new| new.id == child.id) {
+                        child.clone_from(new);
+                    }
+                }
+            }
+        });
+    }
+}
+
+fn mcp_call(item: &Value) -> ToolDetail {
+    let mut detail = mcp(text(item, "server"), text(item, "tool"), &item["arguments"]);
+    if let ToolDetail::Mcp {
+        output, error, ms, ..
+    } = &mut detail
+    {
+        *output = joined(
+            list(&item["result"], "content")
+                .filter(|block| text(block, "type") == "text" && visible_content(block))
+                .map(|block| mcp_text(text(block, "text"))),
+            "\n",
+            MOST_OUTPUT,
+        );
+        mcp_text(text(&item["error"], "message")).clone_into(error);
+        *ms = item.get("durationMs").and_then(Value::as_u64);
+    }
+    detail
+}
+
 fn described(item: &Value, places: &Places) -> Option<ChatTool> {
     match text(item, "type") {
         "commandExecution" => Some(command(item, places)),
@@ -1553,6 +1842,24 @@ pub(super) fn take_pictures(event: &mut Value, folder: &Path) {
                 .get("type")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
+            if kind == "reasoning" {
+                return;
+            }
+            if kind == "mcpToolCall" {
+                if let Some(content) = fields
+                    .get_mut("result")
+                    .and_then(|result| result.get_mut("content"))
+                    .and_then(Value::as_array_mut)
+                {
+                    for block in content
+                        .iter_mut()
+                        .filter(|block| text(block, "type") == "image")
+                    {
+                        take_pictures(block, folder);
+                    }
+                }
+                return;
+            }
             let file = |key: &str| fields.get(key).and_then(Value::as_str).map(Path::new);
             let kept = match kind {
                 "localImage" | "imageView" => {
@@ -1574,17 +1881,19 @@ pub(super) fn take_pictures(event: &mut Value, folder: &Path) {
                     })
                     .and_then(Value::as_str)
                     .map(|data| pictures::keep_bytes(data, folder)),
-                _ => None,
+                _ => {
+                    for (key, inner) in fields.iter_mut() {
+                        if key != pictures::KEY {
+                            take_pictures(inner, folder);
+                        }
+                    }
+                    return;
+                }
             };
             if let Some(kept) = kept {
                 fields.remove("result");
                 fields.remove("data");
                 fields.insert(pictures::KEY.to_owned(), pictures::shown(&kept));
-            }
-            for (key, inner) in fields.iter_mut() {
-                if key != pictures::KEY {
-                    take_pictures(inner, folder);
-                }
             }
         }
         Value::Array(items) => {
@@ -1598,14 +1907,16 @@ pub(super) fn take_pictures(event: &mut Value, folder: &Path) {
 
 pub(super) fn has_pictures(event: &Value) -> bool {
     match event {
-        Value::Object(fields) => {
-            !fields.contains_key(pictures::KEY)
-                && matches!(
-                    fields.get("type").and_then(Value::as_str),
-                    Some("localImage" | "imageView" | "imageGeneration" | "image")
-                )
-                || fields.values().any(has_pictures)
-        }
+        Value::Object(fields) => match text(event, "type") {
+            "reasoning" => false,
+            "mcpToolCall" => list(&event["result"], "content")
+                .filter(|block| text(block, "type") == "image")
+                .any(has_pictures),
+            "localImage" | "imageView" | "imageGeneration" | "image" => {
+                !fields.contains_key(pictures::KEY)
+            }
+            _ => fields.values().any(has_pictures),
+        },
         Value::Array(items) => items.iter().any(has_pictures),
         _ => false,
     }

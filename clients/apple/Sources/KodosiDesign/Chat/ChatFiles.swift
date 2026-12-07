@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 
 extension SessionChat {
     var unsent: Bool {
-        typed || ((!pictures.isEmpty || !files.isEmpty || preparing > 0) && question == nil)
+        typed || ((quote != nil || !pictures.isEmpty || !files.isEmpty || preparing > 0) && question == nil)
     }
 
     var sendable: Bool {

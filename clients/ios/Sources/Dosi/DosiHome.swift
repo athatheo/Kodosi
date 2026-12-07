@@ -34,7 +34,7 @@ struct DosiHome: View {
 
     private func show(_ tool: DosiTool, on computer: String?) {
         guard let canvas = model.dosi.canvas(showing: tool, on: computer) else { return }
-        if let shown = canvas.canvas?.shown(by: tool) {
+        if let shown = canvas.canvas?.shown(by: tool, in: canvas.workingDir) {
             model.sessions.canvas.open(shown, in: canvas)
         } else {
             model.sessions.canvas.open(canvas)
@@ -74,13 +74,14 @@ private struct DosiScreen: View {
     @FocusState private var composing: Bool
     @Binding var openCanvas: String?
     @State private var shown = false
+    @State private var finding = false
     @State private var width: CGFloat = 0
     @State private var viewing: String?
     @State private var arrival: CanvasNews?
 
     var body: some View {
         let canvas = model.dosiCanvas
-        DosiThread(listening: composing || model.dosiTalk.shown?.phase == .listening)
+        DosiThread(listening: composing || model.dosiTalk.shown?.phase == .listening, finding: $finding)
             .contentMargins(.horizontal, max(0, (width - 760) / 2), for: .scrollContent)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .scrollDismissesKeyboard(.interactively)
@@ -100,6 +101,16 @@ private struct DosiScreen: View {
                 if !model.dosi.items.isEmpty {
                     ToolbarItem(placement: .primaryAction) { DosiNewChat() }
                         .sharedBackgroundVisibility(.hidden)
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button("Find in chat", icon: .search) { finding.toggle() }
+                                .accessibilityIdentifier("dosi.find")
+                        } label: {
+                            ActionsKey(lit: false).touchTarget()
+                        }
+                        .accessibilityLabel(Text("More"))
+                    }
+                    .sharedBackgroundVisibility(.hidden)
                 }
             }
             .overlay(alignment: .top) {

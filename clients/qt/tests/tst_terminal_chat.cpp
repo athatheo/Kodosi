@@ -206,6 +206,74 @@ private slots:
         QCOMPARE(commands.of(QStringLiteral("document.close")).size(), 2);
     }
 
+    void reasoningDeltasAndResultsKeepTheirPlaceAcrossAReplacement()
+    {
+        OpenChat open;
+        const auto frame = [&open](const QByteArray& json) { open.frame(QJsonDocument::fromJson(json).object()); };
+        frame(R"({"snapshot":{"revision":1,"state":"working","facts":{},"items":[
+            {"id":"r","at":1,"body":{"kind":"reasoning","text":"One","live":true}},
+            {"id":"f","at":2,"body":{"kind":"canvasFile","key":"/shown/report.md","name":"report.md"}},
+            {"id":"a","at":3,"body":{"kind":"text","text":"An","live":true}},
+            {"id":"s","at":4,"body":{"kind":"sources","sources":[{"label":"Docs","url":"https:\/\/example.org/"}]}}
+        ]}})");
+        frame(R"({"update":{"revision":2,"changes":[
+            {"change":"text","id":"r","text":" thought"},
+            {"change":"text","id":"a","text":" answer"}
+        ]}})");
+        auto lines = open.chat->lines();
+        QVERIFY(lines.size() >= 4);
+        QCOMPARE(lines.at(0).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("One thought"));
+        QCOMPARE(lines.at(1).toMap().value(QStringLiteral("key")).toString(), QStringLiteral("/shown/report.md"));
+        QCOMPARE(lines.at(2).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("An answer"));
+        QCOMPARE(lines.at(3).toMap().value(QStringLiteral("sources")).toList().size(), 1);
+        frame(R"({"update":{"revision":3,"changes":[
+            {"change":"item","item":{"id":"r","at":1,"body":{"kind":"reasoning","text":"One thought"}}},
+            {"change":"state","state":"idle"}
+        ]}})");
+        lines = open.chat->lines();
+        QCOMPARE(lines.size(), 5);
+        QCOMPARE(lines.at(0).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("work"));
+        QCOMPARE(lines.at(0).toMap().value(QStringLiteral("reasoning")).toStringList(), QStringList { QStringLiteral("One thought") });
+        QCOMPARE(lines.at(1).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("answer"));
+        QCOMPARE(lines.at(2).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("canvasFile"));
+        QCOMPARE(lines.at(3).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("sources"));
+        QCOMPARE(lines.at(4).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("end"));
+        QCOMPARE(lines.at(4).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("An answer"));
+    }
+
+    void childStateUpdatesDoNotChangeTheOutcomeOfTheCallThatStartedIt()
+    {
+        OpenChat open;
+        const auto call = [](const QString& id, const QString& state) {
+            const QJsonObject child { { QStringLiteral("id"), id }, { QStringLiteral("name"), id }, { QStringLiteral("model"), QString {} },
+                { QStringLiteral("state"), state }, { QStringLiteral("text"), QString {} } };
+            const QJsonObject detail { { QStringLiteral("kind"), QStringLiteral("agent") }, { QStringLiteral("steps"), 0 },
+                { QStringLiteral("children"), QJsonArray { child } } };
+            const QJsonObject tool { { QStringLiteral("name"), QStringLiteral("spawnAgent") }, { QStringLiteral("kind"), QStringLiteral("agent") },
+                { QStringLiteral("state"), QStringLiteral("done") }, { QStringLiteral("detail"), detail } };
+            return item(id, { { QStringLiteral("kind"), QStringLiteral("tool") }, { QStringLiteral("tool"), tool } });
+        };
+        const auto frame = [&open](const QByteArray& json) { open.frame(QJsonDocument::fromJson(json).object()); };
+        const auto work = [&open] { return line(open.chat->lines(), QStringLiteral("work")); };
+        const auto replace = [&](int revision, const QString& id, const QString& child) {
+            frame(update(revision, { QJsonObject { { QStringLiteral("change"), QStringLiteral("item") }, { QStringLiteral("item"), call(id, child) } } }));
+        };
+        const auto first = QStringLiteral("first");
+        const auto second = QStringLiteral("second");
+        frame(snapshot(1, QStringLiteral("idle"), { call(first, QStringLiteral("done")), call(second, QStringLiteral("running")) }));
+        QVERIFY(!work().contains(QStringLiteral("indicator")));
+        replace(2, second, QStringLiteral("failed"));
+        QCOMPARE(work().value(QStringLiteral("indicator")).toString(), QStringLiteral("failed"));
+        QCOMPARE(work().value(QStringLiteral("firstFailed")).toString(), second);
+        QCOMPARE(work().value(QStringLiteral("steps")).toList().last().toMap().value(QStringLiteral("state")).toString(), QStringLiteral("done"));
+        replace(3, first, QStringLiteral("asking"));
+        QCOMPARE(work().value(QStringLiteral("indicator")).toString(), QStringLiteral("question"));
+        replace(4, first, QStringLiteral("done"));
+        replace(5, second, QStringLiteral("done"));
+        QVERIFY(!work().contains(QStringLiteral("indicator")));
+        QVERIFY(work().value(QStringLiteral("firstFailed")).toString().isEmpty());
+    }
+
     void aPictureComesFromTheRuntimeUprightAtTheSizeOfItsFrameUnlessNoViewWaitsForIt()
     {
         OpenChat open;

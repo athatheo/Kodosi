@@ -103,6 +103,20 @@ QtObject {
         return fragment.length > 40 || fragment.indexOf("\n") >= 0 || fragment.split(" ").length > 3 ? "" : "@" + fragment
     }
 
+    function queryAt(field: TextEdit): string {
+        return field.selectionStart === field.selectionEnd ? query(field.text.slice(0, field.cursorPosition)) : ""
+    }
+
+    function insertAt(field: TextEdit, target: var): void {
+        const at = field.cursorPosition
+        const before = field.text.slice(0, at)
+        const suffix = field.text.slice(at)
+        const prefix = complete(start(before), target)
+        field.text = (/^\s/.test(suffix) ? prefix.slice(0, -1) : prefix) + suffix
+        field.cursorPosition = prefix.length
+        field.forceActiveFocus()
+    }
+
     function suggestions(query: string, targets: var, selfId: string): var {
         if (query.length === 0)
             return []

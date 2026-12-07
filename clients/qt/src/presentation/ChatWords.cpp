@@ -24,31 +24,6 @@ bool open(const QJsonObject& tool)
     const auto state = tool.value(QStringLiteral("state")).toString();
     return state == QStringLiteral("preparing") || state == QStringLiteral("asking") || state == QStringLiteral("running");
 }
-
-QString clause(const QString& kind, int count)
-{
-    if (kind == QStringLiteral("command"))
-        return ChatWords::tr("ran %n commands", "", count);
-    if (kind == QStringLiteral("read"))
-        return ChatWords::tr("read %n files", "", count);
-    if (kind == QStringLiteral("edit"))
-        return ChatWords::tr("changed %n files", "", count);
-    if (kind == QStringLiteral("write"))
-        return ChatWords::tr("wrote %n files", "", count);
-    if (kind == QStringLiteral("search"))
-        return ChatWords::tr("made %n searches", "", count);
-    if (kind == QStringLiteral("web"))
-        return ChatWords::tr("fetched %n pages", "", count);
-    if (kind == QStringLiteral("agent"))
-        return ChatWords::tr("asked %n helpers", "", count);
-    if (kind == QStringLiteral("skill"))
-        return ChatWords::tr("used %n skills", "", count);
-    if (kind == QStringLiteral("question"))
-        return ChatWords::tr("asked %n questions", "", count);
-    if (kind == QStringLiteral("plan"))
-        return ChatWords::tr("made %n plans", "", count);
-    return ChatWords::tr("used %n tools", "", count);
-}
 }
 
 QString ChatWords::icon(const QString& kind)
@@ -62,6 +37,16 @@ QString ChatWords::step(const QJsonObject& tool)
 {
     const auto kind = tool.value(QStringLiteral("kind")).toString();
     const auto detail = tool.value(QStringLiteral("detail")).toObject();
+    if (detail.value(QStringLiteral("kind")).toString() == QStringLiteral("mcp")) {
+        const QStringList parts { detail.value(QStringLiteral("server")).toString(), detail.value(QStringLiteral("tool")).toString() };
+        QStringList nonEmpty;
+        for (const auto& part : parts) {
+            if (!part.isEmpty())
+                nonEmpty.append(part);
+        }
+        if (!nonEmpty.isEmpty())
+            return nonEmpty.join(QStringLiteral(" · "));
+    }
     const auto questions = detail.value(QStringLiteral("questions")).toArray();
     if (kind == QStringLiteral("question") && detail.value(QStringLiteral("kind")).toString() == QStringLiteral("question")
         && !questions.isEmpty()) {
@@ -74,52 +59,6 @@ QString ChatWords::step(const QJsonObject& tool)
         subject = tool.value(QStringLiteral("name")).toString();
     const auto deed = DosiWords::deed(action(kind));
     return open(tool) ? deed.doing(subject) : deed.done(subject);
-}
-
-QString ChatWords::summary(const QList<QJsonObject>& tools)
-{
-    QStringList order;
-    QHash<QString, int> counts;
-    QHash<QString, QSet<QString>> files;
-    for (const auto& tool : tools) {
-        const auto kind = tool.value(QStringLiteral("kind")).toString();
-        const auto target = tool.value(QStringLiteral("target")).toString();
-        if (!counts.contains(kind))
-            order.append(kind);
-        if ((kind == QStringLiteral("read") || kind == QStringLiteral("edit") || kind == QStringLiteral("write"))
-            && !target.isEmpty()) {
-            files[kind].insert(target);
-            counts[kind] = static_cast<int>(files[kind].size());
-        } else {
-            ++counts[kind];
-        }
-    }
-    QStringList clauses;
-    for (const auto& kind : order)
-        clauses.append(clause(kind, counts.value(kind)));
-    auto sentence = QLocale().createSeparatedList(clauses);
-    if (!sentence.isEmpty())
-        sentence[0] = sentence[0].toUpper();
-    return sentence;
-}
-
-QVariantList ChatWords::setbacks(const QList<QJsonObject>& tools)
-{
-    const auto count = [&tools](const QString& state) {
-        return static_cast<int>(std::ranges::count_if(
-            tools, [&state](const QJsonObject& tool) { return tool.value(QStringLiteral("state")).toString() == state; }));
-    };
-    QVariantList words;
-    const auto add = [&](const QString& state, const QString& said) {
-        words.append(QVariantMap { { QStringLiteral("state"), state }, { QStringLiteral("words"), said } });
-    };
-    if (const auto failed = count(QStringLiteral("failed")))
-        add(QStringLiteral("failed"), tr("%n failed", "", failed));
-    if (const auto denied = count(QStringLiteral("denied")))
-        add(QStringLiteral("denied"), tr("%n denied", "", denied));
-    if (const auto stopped = count(QStringLiteral("stopped")))
-        add(QStringLiteral("stopped"), tr("%n stopped", "", stopped));
-    return words;
 }
 
 QString ChatWords::mode(const QString& mode)

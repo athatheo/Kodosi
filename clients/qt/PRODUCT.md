@@ -10,6 +10,9 @@ control is keyboard-accessible, works with screen readers, and shows visible foc
 
 - Plain `Ctrl` keystrokes always pass through to programs inside the terminal, so app shortcuts
   use `Ctrl+Shift` paired with the corresponding macOS shortcut key.
+- In a session's chat or Dosi, `Ctrl+Shift+F` finds words in the focused conversation. A message's context
+  menu quotes it in a reply or uses it as a new draft when the composer is empty.
+  When Dosi offers session names after `@`, Tab inserts the selected name without sending.
 - Updates are handled natively by the system package manager on Linux and App Installer on
   Windows.
 - HTML pages, live document editors, and Notes only load when Chromium's sandbox is available.

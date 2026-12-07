@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,6 +49,8 @@ fun SessionChatView(
     session: RuntimeSession,
     openSession: (String) -> Unit,
     openCanvas: (String) -> Unit,
+    finding: Boolean,
+    closeFind: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val chat = remember(session.id) { model.canvas.chat(session.id) }
@@ -108,7 +111,9 @@ fun SessionChatView(
             if (shown != null) showing(shown) else links.open(address, session.hostName)
         }
     }
-    val shownFiles = remember(session.canvas?.items) { session.canvas?.items.orEmpty().map { it.key } }
+    val shownFiles = remember(session.canvas?.items) {
+        session.canvas?.items.orEmpty().filter { it.available }.map { it.key }
+    }
     val submit: (text: String, typed: String, lost: () -> Unit) -> Boolean = { text, typed, lost ->
         chat.submit(text, scope) { taken ->
             if (taken) {
@@ -134,6 +139,8 @@ fun SessionChatView(
         LocalLinkOpener provides opener,
         LocalProseFolder provides view.facts.folder,
         LocalProseShown provides shownFiles,
+        LocalDraftActions provides remember(chat, draft) { DraftActions(draft, chat::write) }
+            .takeIf { view.canWrite && view.asks.isEmpty() && !talk.on },
         LocalChatPictures provides pictureSource
     ) {
         Box(modifier.semantics { testTagsAsResourceId = true }, contentAlignment = Alignment.TopCenter) {
@@ -146,7 +153,20 @@ fun SessionChatView(
                     sent,
                     terminals,
                     hideKeyboard,
-                    Modifier.weight(1f).fillMaxWidth()
+                    openFile = { key ->
+                        val current = model.sessions.state.value.sessions.firstOrNull {
+                            it.id == session.id && it.incarnationId == session.incarnationId
+                        }
+                        if (current?.canvas?.availableFile(key) != null) {
+                            openCanvas(key)
+                        }
+                    },
+                    finding = finding,
+                    closeFind = {
+                        hideKeyboard()
+                        closeFind()
+                    },
+                    modifier = Modifier.weight(1f).fillMaxWidth()
                 )
                 ChatDock(
                     chat,
@@ -186,6 +206,21 @@ fun SessionChatView(
         key(start) { PictureViewer(chat, viewed, start) { viewing = null } }
     }
 }
+
+internal class DraftActions(private val draft: TextFieldState, private val write: (String) -> Unit) {
+    val empty: Boolean get() = draft.text.isEmpty()
+
+    fun quote(words: String) {
+        val quote = words.lineSequence().joinToString("\n") { "> $it" }
+        write((if (empty) "" else "\n\n") + quote + "\n\n")
+    }
+
+    fun reuse(words: String) {
+        if (empty) write(words)
+    }
+}
+
+internal val LocalDraftActions = compositionLocalOf<DraftActions?> { null }
 
 private fun TextFieldState.leave(sent: String) {
     val now = text.toString()

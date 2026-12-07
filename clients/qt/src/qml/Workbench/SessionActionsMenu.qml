@@ -12,6 +12,7 @@ KMenu {
     required property string sessionId
     property string identifier: ""
     property bool agentOnly: false
+    property bool chatting: false
     readonly property bool shareable: session.isOwner === true
     readonly property bool changesAgent: agentChanges.shown
     readonly property var launcher: agentChanges.launcher
@@ -19,10 +20,18 @@ KMenu {
     signal canvasRequested(string section)
     signal shareRequested()
     signal inspectRequested()
+    signal findRequested()
 
     cascade: true
     onAboutToShow: agentChanges.loadModels()
 
+    KMenuItem {
+        visible: root.chatting
+        iconName: "search"
+        text: qsTranslate("ChatThread", "Find in chat")
+        hint: "Ctrl+Shift+F"
+        onTriggered: root.findRequested()
+    }
     PlainLabel {
         visible: agentChanges.shown
         height: visible ? implicitHeight : 0

@@ -14,8 +14,41 @@ Item {
     readonly property var details: Models.Dosi.details
     readonly property var rows: Models.Dosi.rows
     readonly property bool thinkingStarts: rows.length === 0 || rows[rows.length - 1].kind === "person"
+    property var opened: []
 
     signal settingsRequested
+    signal composerRequested
+
+    function find(): void {
+        findBar.find()
+    }
+    function rowHits(row: var, needle: string): var {
+        const has = text => !!text && String(text).toLowerCase().includes(needle)
+        const hits = []
+        const topWords = row.kind === "work"
+            ? []
+            : [row.text, row.name, row.question, row.answered, ...(row.options || []), ...(row.outputs || [])]
+        if (topWords.some(has))
+            hits.push(row.id || "")
+        for (const thought of row.thoughts || []) {
+            if (has(thought)) {
+                hits.push("thought")
+                break
+            }
+        }
+        for (const step of row.steps || []) {
+            if ([step.receipt, step.targetValue, step.output, step.text, step.question, step.answered].some(has))
+                hits.push(step.id || row.id || "")
+        }
+        return hits
+    }
+    function revealHit(rowIndex: int): void {
+        if (rowIndex < 0 || rowIndex >= root.rows.length)
+            return
+        const row = root.rows[rowIndex]
+        if (row && row.id && !root.opened.includes(row.id))
+            root.opened = root.opened.concat([row.id])
+    }
 
     function think(): void {
         if (!Models.Dosi.pending) {
@@ -29,7 +62,7 @@ Item {
         }
     }
     function toEnd(): void {
-        if (root.following)
+        if (root.following && !findBar.visible)
             list.positionViewAtEnd()
     }
     function showLatest(): void {
@@ -47,6 +80,8 @@ Item {
         function onChanged() {
             if (Models.Dosi.empty)
                 root.following = true
+            if (root.opened.length)
+                root.opened = root.opened.filter(id => root.rows.some(row => row.id === id))
             root.think()
         }
 
@@ -59,10 +94,37 @@ Item {
     }
     Component.onCompleted: think()
 
+    ChatFindBar {
+        id: findBar
+        x: 8
+        width: root.width - 16
+        look: KodosiTheme.look
+        rows: root.rows
+        hitsOf: root.rowHits
+        onClosed: root.composerRequested()
+        onCurrentHitChanged: {
+            if (currentHit) {
+                root.following = false
+                root.revealHit(currentHit.row)
+                Qt.callLater(() => { if (findBar.matchRow >= 0) list.positionViewAtIndex(findBar.matchRow, ListView.Center) })
+            }
+        }
+    }
+    ChatMessageMenu {
+        id: actions
+        draftable: !Models.Dosi.asking && ["idle", "working"].includes(Models.Dosi.state)
+        draft: Models.Dosi.draft
+        onWriteDraft: words => {
+            Models.Dosi.draft = words
+            root.composerRequested()
+        }
+        onFindRequested: root.find()
+    }
     ListView {
         id: list
 
         anchors.fill: parent
+        anchors.topMargin: findBar.visible ? findBar.height + 4 : 0
         clip: true
         topMargin: Math.max(10, height - contentHeight - bottomMargin)
         bottomMargin: 8
@@ -84,7 +146,7 @@ Item {
                 root.following = false
         }
         onAtYEndChanged: {
-            if (atYEnd)
+            if (atYEnd && !findBar.visible)
                 root.following = true
         }
 
@@ -186,14 +248,36 @@ Item {
             id: entry
 
             required property var modelData
+            required property int index
             readonly property var row: modelData
             readonly property string kind: row.kind || ""
             readonly property real gap: kind === "divider" ? 14 : kind === "person" ? 12 : row.starts ? 12 : 6
+            readonly property bool message: (kind === "person" || kind === "text") && !row.live && !!row.text
 
             width: ListView.view.width - 28
             height: gap + body.height
             transformOrigin: Item.Bottom
             ListView.onAdd: arrive.restart()
+            activeFocusOnTab: message
+            Keys.onPressed: event => {
+                if (entry.message && (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)))) {
+                    actions.showFor(entry, entry.row.text, 16, Math.min(entry.height, 32))
+                    event.accepted = true
+                }
+            }
+            TapHandler {
+                enabled: entry.message
+                acceptedButtons: Qt.RightButton
+                onTapped: point => actions.showFor(entry, entry.row.text, point.position.x, point.position.y)
+            }
+            Rectangle {
+                x: -7
+                y: entry.gap
+                width: 2
+                height: body.height
+                color: KodosiTheme.accentStrong
+                visible: entry.index === findBar.matchRow || entry.activeFocus
+            }
 
             ParallelAnimation {
                 id: arrive
@@ -300,8 +384,8 @@ Item {
                         x: 28
                         width: parent.width - 28
                         sourceComponent: entry.kind === "text" ? proseView
-                            : entry.kind === "reasoning" ? thoughtView
-                            : entry.kind === "tool" || entry.kind === "tools" ? stepsView
+                            : entry.kind === "reasoning" || entry.kind === "canvasFile" ? traceView
+                            : entry.kind === "work" ? stepsView
                             : entry.kind === "question" ? questionView : noticeView
                     }
                 }
@@ -315,71 +399,26 @@ Item {
                 }
             }
             Component {
-                id: thoughtView
-                Column {
-                    id: thinking
-
-                    property bool open: false
-
-                    spacing: 5
-
-                    AbstractButton {
-                        id: toggle
-                        implicitWidth: toggleRow.implicitWidth
-                        implicitHeight: KodosiTheme.scaled(18)
-                        enabled: (entry.row.text || "").length > 0
-                        onClicked: thinking.open = !thinking.open
-
-                        contentItem: Row {
-                            id: toggleRow
-                            spacing: 6
-
-                            KIcon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: KodosiTheme.scaled(10)
-                                height: KodosiTheme.scaled(10)
-                                name: "disclosure"
-                                rotation: thinking.open ? 90 : 0
-                                color: KodosiTheme.inkFaint
-
-                                Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
-                            }
-                            ShimmerText {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: entry.row.live ? qsTr("thinking")
-                                    : entry.row.seconds >= 0 ? qsTr("thought for %1s").arg(entry.row.seconds) : qsTr("thought")
-                                color: KodosiTheme.inkFaint
-                                font.family: "monospace"
-                                font.pixelSize: KodosiTheme.fontCaption
-                            }
-                        }
+                id: traceView
+                ChatTrace {
+                    line: entry.row
+                    open: root.opened.includes(entry.row.id)
+                    available: !!entry.row.canvasId && !!entry.row.key
+                    onHeld: root.following = false
+                    look: KodosiTheme.look
+                    onToggleRequested: {
+                        root.following = false
+                        root.opened = open ? root.opened.filter(id => id !== entry.row.id) : root.opened.concat(entry.row.id)
                     }
-                    Item {
-                        visible: thinking.open
-                        width: thinking.width
-                        height: thoughtText.implicitHeight
-
-                        Rectangle {
-                            x: 4
-                            width: 1
-                            height: parent.height
-                            color: KodosiTheme.lifted
-                        }
-                        KReadOnlyText {
-                            id: thoughtText
-                            x: 16
-                            width: parent.width - 16
-                            text: entry.row.text || ""
-                            color: KodosiTheme.inkFaint
-                            font.pixelSize: KodosiTheme.fontFootnote
-                        }
-                    }
+                    onFileRequested: key => Models.Dosi.show(entry.row.id, entry.row.canvasId, key)
                 }
             }
             Component {
                 id: stepsView
                 DosiSteps {
                     row: entry.row
+                    revealTarget: entry.index === findBar.matchRow && findBar.currentHit ? (findBar.currentHit.target || "") : ""
+                    onHeld: root.following = false
                 }
             }
             Component {
@@ -396,15 +435,18 @@ Item {
                     readonly property bool fresh: entry.row.tone === "fresh"
                     readonly property bool stopped: entry.row.tone === "stopped" || fresh
 
-                    height: stopped ? KodosiTheme.scaled(18) : card.height
+                    height: stopped ? KodosiTheme.scaled(22) : card.height
 
-                    Rectangle {
+                    Item {
                         visible: parent.stopped
-                        width: stoppedLabel.implicitWidth + 16
-                        height: KodosiTheme.scaled(18)
-                        radius: height / 2
-                        color: KodosiTheme.alpha(KodosiTheme.ink, 0.06)
+                        width: stoppedLabel.implicitWidth + 18
+                        height: KodosiTheme.scaled(22)
 
+                        Raised {
+                            anchors.fill: parent
+                            radius: height / 2
+                            fill: KodosiTheme.raised
+                        }
                         PlainLabel {
                             id: stoppedLabel
                             anchors.centerIn: parent

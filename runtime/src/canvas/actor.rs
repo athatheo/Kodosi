@@ -27,6 +27,12 @@ const JOBS: usize = 64;
 const CHECK: Duration = Duration::from_secs(1);
 
 type Reply = oneshot::Sender<Result<CanvasAnswer, Text>>;
+type ShowReply = oneshot::Sender<Result<ShowResult, Text>>;
+
+pub(crate) struct ShowResult {
+    pub(crate) answer: CanvasAnswer,
+    pub(crate) files: Vec<(String, String)>,
+}
 
 #[derive(Clone)]
 pub(crate) struct CanvasServices {
@@ -60,7 +66,7 @@ impl CanvasServices {
 enum Job {
     Show {
         show: Show,
-        reply: Reply,
+        reply: ShowReply,
     },
     Browse {
         folder: PathBuf,
@@ -218,7 +224,7 @@ impl CanvasHandle {
             .collect()
     }
 
-    pub(crate) async fn show(&self, show: Show) -> Result<CanvasAnswer, Text> {
+    pub(crate) async fn show(&self, show: Show) -> Result<ShowResult, Text> {
         self.ask(|reply| Job::Show { show, reply }).await
     }
 
@@ -670,7 +676,7 @@ impl Actor {
         }
     }
 
-    async fn show(&mut self, show: Show, reply: Reply) {
+    async fn show(&mut self, show: Show, reply: ShowReply) {
         let Show {
             paths,
             address,
@@ -743,16 +749,25 @@ impl Actor {
             self.open = Some(self.mark(key));
         }
         self.publish();
+        let files = showing
+            .shown
+            .into_iter()
+            .filter(|file| self.files.contains(&file.key))
+            .map(|file| (file.key, file.name))
+            .collect();
         let Some(browser) = browser else {
-            drop(reply.send(Ok(CanvasAnswer::Text {
-                text: lines.join("\n"),
-                code: 0,
+            drop(reply.send(Ok(ShowResult {
+                answer: CanvasAnswer::Text {
+                    text: lines.join("\n"),
+                    code: 0,
+                },
+                files,
             })));
             return;
         };
         tokio::spawn(async move {
             let opened = open_addresses(&browser, addresses, &folder, &session, agent, lines);
-            drop(reply.send(opened.await));
+            drop(reply.send(opened.await.map(|answer| ShowResult { answer, files })));
         });
     }
 

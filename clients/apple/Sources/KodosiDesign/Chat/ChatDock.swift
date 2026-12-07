@@ -16,6 +16,7 @@ struct ChatDock<ModelKey: View>: View {
     let modelKey: (_ model: String, _ effort: String?, _ open: Binding<Bool>) -> ModelKey
     let goOn: (() -> Void)?
     let showTerminal: () -> Void
+    let find: () -> Void
     let sent: () -> Void
     @State private var sends = 0
     @State private var selection: TextSelection?
@@ -38,7 +39,15 @@ struct ChatDock<ModelKey: View>: View {
 
     private var mentions: [ProjectMention] {
         guard suggestions.isEmpty else { return [] }
-        return mentioning.suggestions(in: chat.draft, focused: focused.wrappedValue, targets: chat.peers.map(ProjectMention.init(peer:)))
+        return mentioning.suggestions(in: mentionPrefix, focused: focused.wrappedValue, targets: chat.peers.map(ProjectMention.init(peer:)))
+    }
+
+    private var mentionCaret: String.Index? {
+        ProjectMentionCompletion.caret(in: chat.draft, selection: selection)
+    }
+
+    private var mentionPrefix: String {
+        mentionCaret.map { String(chat.draft[..<$0]) } ?? ""
     }
 
     private var placeholder: String {
@@ -118,7 +127,7 @@ struct ChatDock<ModelKey: View>: View {
         .animation(theme.motion.snappy, value: suggestions.isEmpty)
         .animation(theme.motion.snappy, value: mentions.map(\.id))
         .onChange(of: chat.draft) { _, _ in picked = 0 }
-        .onChange(of: mentioning.query(in: chat.draft, focused: focused.wrappedValue)) { mentioning.queryChanged() }
+        .onChange(of: mentioning.query(in: mentionPrefix, focused: focused.wrappedValue)) { mentioning.queryChanged() }
         .onChange(of: chat.drafted) {
             if focused.wrappedValue {
                 selection = TextSelection(insertionPoint: chat.draft.endIndex)
@@ -152,6 +161,24 @@ struct ChatDock<ModelKey: View>: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let quote = chat.quote {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(icon: .quote).font(mac: 10, ios: .caption).foregroundStyle(theme.colors.accent)
+                        .padding(.top, 2).accessibilityHidden(true)
+                    Text(verbatim: quote).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).lineLimit(2)
+                    Spacer(minLength: 4)
+                    IconButton(title: "Remove", bundle: .module, symbol: .close, identifier: "chat.quote.remove", size: 22) {
+                        chat.quote = nil
+                    }
+                }
+                .padding(.horizontal, 9).padding(.vertical, 6)
+                .well(Radius.sm)
+                .overlay(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 1).fill(theme.colors.accent).frame(width: 2)
+                        .padding(.vertical, 4)
+                }
+                .padding(.horizontal, 8).padding(.top, 7)
+            }
             if !chat.pictures.isEmpty || !chat.files.isEmpty || chat.preparing > 0 {
                 ChatDraftFiles(chat: chat).transition(AnyTransition.rise)
             }
@@ -195,8 +222,7 @@ struct ChatDock<ModelKey: View>: View {
             .onKeyPress(.upArrow) { move(-1) }
             .onKeyPress(.downArrow) { move(1) }
             .onKeyPress(.escape) {
-                _ = mentioning.dismiss(in: chat.draft, focused: focused.wrappedValue)
-                return .handled
+                mentioning.dismiss(in: mentionPrefix, focused: focused.wrappedValue) ? .handled : .ignored
             }
             .accessibilityIdentifier("chat.input")
         #if os(macOS)
@@ -227,6 +253,13 @@ struct ChatDock<ModelKey: View>: View {
                     .accessibilityLabel(Text("Send", bundle: .module))
                     .accessibilityIdentifier("chat.send")
                     .transition(AnyTransition.pop)
+            }
+        }
+        .background {
+            if !chat.items.isEmpty, takesKeys {
+                Button(action: find) { EmptyView() }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .hidden()
             }
         }
     }
@@ -273,7 +306,7 @@ struct ChatDock<ModelKey: View>: View {
 
     private func send() {
         guard chat.sendable else { return }
-        if let control = chat.control(of: chat.draft) {
+        if chat.quote == nil, let control = chat.control(of: chat.draft) {
             chat.draft = ""
             open(control)
             return
@@ -285,15 +318,18 @@ struct ChatDock<ModelKey: View>: View {
     }
 
     private func mention(_ target: ProjectMention) {
-        mentioning.pick(target, in: &chat.draft)
-        selection = TextSelection(insertionPoint: chat.draft.endIndex)
+        guard let caret = mentionCaret else { return }
+        let pick = ProjectMentions.completion(in: chat.draft, at: caret, with: target)
+        chat.draft = pick.text
+        selection = TextSelection(insertionPoint: chat.draft.index(chat.draft.startIndex, offsetBy: pick.offset))
+        _ = mentioning.dismiss(in: String(chat.draft.prefix(pick.offset)), focused: focused.wrappedValue)
         focused.wrappedValue = true
     }
 
     private func handOff(_ target: ProjectMention) {
-        guard let peer = chat.peers.first(where: { $0.terminal == target.id }) else { return }
-        if let at = chat.draft.lastIndex(of: "@") {
-            chat.draft = String(chat.draft[..<at])
+        guard let peer = chat.peers.first(where: { $0.terminal == target.id }), let caret = mentionCaret else { return }
+        if let at = chat.draft[..<caret].lastIndex(of: "@") {
+            chat.draft.removeSubrange(at ..< caret)
         }
         mentioning.sent()
         chat.handOff(peer)
@@ -372,7 +408,7 @@ extension [ChatItem] {
     var workingHelpers: [ChatHelper] {
         compactMap { item in
             guard case let .tool(tool) = item.body, tool.kind == .agent, tool.state == .running else { return nil }
-            guard case let .agent(kind, steps, doing, said)? = tool.detail else {
+            guard case let .agent(kind, steps, doing, said, _)? = tool.detail else {
                 return ChatHelper(id: item.id, kind: "", task: tool.target, steps: 0, doing: nil, said: "")
             }
             return ChatHelper(id: item.id, kind: kind, task: tool.target, steps: steps, doing: doing, said: said)

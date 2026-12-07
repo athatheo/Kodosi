@@ -6,10 +6,11 @@ struct DosiPanel: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @FocusState private var composing: Bool
+    @State private var finding = false
 
     var body: some View {
         VStack(spacing: 0) {
-            DosiThread(listening: composing).arrive(delay: 0.12, rise: 8)
+            DosiThread(listening: composing, finding: $finding).arrive(delay: 0.12, rise: 8)
             if deps.listener.busy {
                 DosiListeningBar().transition(AnyTransition.rise)
             } else if deps.listener.refusedMicrophone {
@@ -27,6 +28,13 @@ struct DosiPanel: View {
                 .transition(AnyTransition.rise)
             }
             DosiComposer(focused: $composing)
+        }
+        .background {
+            if !deps.dosi.items.isEmpty, composing || deps.workbench.selectedSessionId == nil {
+                Button { finding.toggle() } label: { EmptyView() }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .hidden()
+            }
         }
         .animation(theme.motion.spring, value: deps.listener.busy)
         .animation(theme.motion.spring, value: deps.listener.refusedMicrophone)

@@ -4,7 +4,7 @@ import Kodosi 1.0
 import QtQuick
 import QtQuick.Layouts
 
-Item {
+FocusScope {
     id: root
 
     signal settingsRequested
@@ -24,12 +24,22 @@ Item {
         spacing: 0
 
         DosiThread {
+            id: thread
             Layout.fillWidth: true
             Layout.fillHeight: true
             listening: composer.focused
             opacity: arrive.progress
             transform: Arrive { id: arrive; delay: 120; rise: 8 }
             onSettingsRequested: root.settingsRequested()
+            onComposerRequested: {
+                composer.focusField()
+                composer.toEnd()
+            }
+        }
+        Shortcut {
+            sequence: "Ctrl+Shift+F"
+            enabled: root.visible && root.activeFocus
+            onActivated: thread.find()
         }
         DosiComposer {
             id: composer

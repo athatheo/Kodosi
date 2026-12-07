@@ -5,12 +5,12 @@ use serde_json::{Value, json};
 use super::{
     AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatCommand, ChatContext, ChatControl,
     ChatFacts, ChatGiven, ChatMode, ChatNote, ChatNow, ChatPerson, ChatPicture, ChatQuestion,
-    ChatSetting, ChatSettingKind, ChatStep, ChatTool, MOST_CALLS, MOST_CHOICES, MOST_OUTPUT,
-    MOST_QUESTIONS, MOST_QUEUED, MOST_TARGET, MOST_TEXT, PlanChoice, ToolDetail, ToolKind,
-    ToolState, TurnEnd,
+    ChatSetting, ChatSettingKind, ChatStep, ChatTool, MOST_CALLS, MOST_CHOICES, MOST_ITEMS,
+    MOST_OUTPUT, MOST_QUESTIONS, MOST_QUEUED, MOST_TARGET, MOST_TEXT, PlanChoice, ToolDetail,
+    ToolKind, ToolState, TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, is_command, list, person, pictured, question, show_state,
-        stop_open, text, words,
+        Agent, Places, Stop, answer, is_command, list, mcp, mcp_text, person, pictured, question,
+        reasoning, show_state, sources, stop_open, text, words,
     },
     diff,
     mention::with_pictures,
@@ -37,7 +37,7 @@ pub(super) struct Claude {
     helpers: HashMap<String, Helper>,
     asked: HashMap<String, Asked>,
     rows: Rows,
-    writing: Option<Writing>,
+    writing: VecDeque<Writing>,
     turn: Option<Turn>,
     now: Option<ChatNow>,
     compacting: bool,
@@ -151,6 +151,7 @@ enum AskKind {
 struct Writing {
     block: u64,
     item: String,
+    thought: bool,
 }
 
 struct Turn {
@@ -286,6 +287,8 @@ impl Claude {
                 terminal: opens.is_none() && shows_view(&name),
                 opens,
                 description: start_of(text(command, "description"), MOST_TARGET).to_owned(),
+                origin: words(command, "origin").unwrap_or_default(),
+                hint: words(command, "hint").unwrap_or_default(),
                 name,
             })
         }));
@@ -346,16 +349,23 @@ impl Claude {
                 } else {
                     ToolState::Done
                 };
-                finish(&mut tool, text(used, "text"));
+                if failed && matches!(tool.detail, Some(ToolDetail::Mcp { .. })) {
+                    fail(&mut tool, text(used, "text"));
+                } else {
+                    finish(&mut tool, text(used, "text"));
+                }
                 tool.pictures = list(used, "pictures")
                     .map(|part| pictures::of(part).unwrap_or_default())
                     .collect();
-                chat.push(
+                let id = chat.push(
                     0,
                     ChatBody::Tool {
                         tool: Box::new(tool),
                     },
                 );
+                if name == "WebSearch" {
+                    chat.set_sources(&id, 0, sources(list(used, "sources")));
+                }
             }
         }
     }
@@ -379,11 +389,8 @@ impl Claude {
                 ("command", "text") if helper.is_empty() => {
                     self.command(chat, event, text(block, "text"), at);
                 }
-                ("response", "text") if helper.is_empty() => {
-                    self.end_writing(chat, Some(text(block, "text")));
-                    if self.writing.take().is_none() && text(block, "text") != NO_CONTENT {
-                        chat.push(at, answer(text(block, "text"), false));
-                    }
+                ("response", "text" | "thinking") if helper.is_empty() => {
+                    self.written(chat, block, at)
                 }
                 ("response", "text") => self.said(chat, helper, text(block, "text")),
                 ("response", "tool_use") if helper.is_empty() => self.call(chat, block, at),
@@ -500,7 +507,7 @@ impl Claude {
         at: u64,
     ) {
         self.held &= from_chat;
-        self.end_writing(chat, None);
+        self.end_writing(chat);
         // Claude Code may rewrite injected prompts, which run in order, so a mismatch is the oldest.
         let handed = from_chat
             .then(|| {
@@ -515,35 +522,83 @@ impl Claude {
         }
     }
 
-    fn write(&mut self, chat: &mut Chat, event: &Value, at: u64) {
+    fn write(&mut self, chat: &mut Chat, event: &Value, at: u64, thought: bool) {
         let block = event
             .get("block")
             .and_then(Value::as_u64)
             .unwrap_or_default();
         let more = text(event, "text");
-        match &self.writing {
-            Some(writing) if writing.block == block => chat.write(&writing.item, more),
+        self.now = Some(if thought {
+            ChatNow::Thinking
+        } else {
+            ChatNow::Writing
+        });
+        if more.is_empty() {
+            return;
+        }
+        match self.writing.back() {
+            Some(writing) if writing.block == block && writing.thought == thought => {
+                chat.write(&writing.item, more)
+            }
             _ => {
-                self.end_writing(chat, None);
-                let item = chat.push(at, answer(more, true));
-                self.writing = Some(Writing { block, item });
+                self.end_writing(chat);
+                let item = chat.push(
+                    at,
+                    if thought {
+                        reasoning(more, true)
+                    } else {
+                        answer(more, true)
+                    },
+                );
+                if self.writing.len() >= MOST_ITEMS {
+                    self.writing.pop_front();
+                }
+                self.writing.push_back(Writing {
+                    block,
+                    item,
+                    thought,
+                });
             }
         }
-        self.now = Some(ChatNow::Writing);
     }
 
-    fn end_writing(&mut self, chat: &mut Chat, whole: Option<&str>) {
-        let Some(writing) = &self.writing else {
+    fn written(&mut self, chat: &mut Chat, block: &Value, at: u64) {
+        let thought = text(block, "type") == "thinking";
+        let whole = text(block, "text");
+        if thought && whole.is_empty() {
             return;
+        }
+        let known = self
+            .writing
+            .iter()
+            .position(|writing| writing.thought == thought)
+            .and_then(|index| self.writing.remove(index));
+        if whole.is_empty() || whole == NO_CONTENT {
+            if let Some(known) = known {
+                chat.finish_text(&known.item);
+            }
+            return;
+        }
+        let body = if thought {
+            reasoning(whole, false)
+        } else {
+            answer(whole, false)
         };
-        let written = match (whole, chat.body(&writing.item)) {
-            (Some(whole), _) => whole.to_owned(),
-            (None, Some(ChatBody::Text { text, .. })) => text.clone(),
-            _ => String::new(),
+        let id = match known {
+            Some(writing) => {
+                chat.put(&writing.item, body);
+                writing.item
+            }
+            None => chat.push(at, body),
         };
-        chat.put(&writing.item, answer(&written, false));
-        if whole.is_none() {
-            self.writing = None;
+        if !thought {
+            chat.set_sources(&id, at, sources(list(block, "sources")));
+        }
+    }
+
+    fn end_writing(&self, chat: &mut Chat) {
+        if let Some(writing) = self.writing.back() {
+            chat.finish_text(&writing.item);
         }
     }
 
@@ -552,7 +607,7 @@ impl Claude {
         if id.is_empty() || is_hidden(name, &Value::Null) {
             return;
         }
-        self.end_writing(chat, None);
+        self.end_writing(chat);
         let tool = described(name, &Value::Null, &Places::of(chat));
         let item = chat.push(
             at,
@@ -860,6 +915,13 @@ impl Claude {
         };
         let result = event.get("result").unwrap_or(&Value::Null);
         let works = self.works(id);
+        if chat
+            .tool(&item)
+            .is_some_and(|tool| tool.name == "WebSearch")
+        {
+            let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
+            chat.set_sources(&item, at, sources(list(event, "sources")));
+        }
         chat.change_tool(&item, |tool| {
             if tool.state.is_open() && !works {
                 tool.state = ToolState::Done;
@@ -898,7 +960,7 @@ impl Claude {
 
     fn end_turn(&mut self, chat: &mut Chat, event: &Value, at: u64) -> Vec<String> {
         let stopped = self.turn.take().is_some_and(|turn| turn.stopped);
-        self.end_writing(chat, None);
+        self.end_writing(chat);
         self.now = None;
         let open = chat
             .items()
@@ -1026,7 +1088,7 @@ impl Claude {
     }
 
     fn ran_command(&mut self, chat: &mut Chat, handed: Handed, at: u64) {
-        self.end_writing(chat, None);
+        self.end_writing(chat);
         chat.read_queued(handed.queued, at, person(&handed.text, handed.by));
         self.ran = Some(handed.text);
     }
@@ -1099,16 +1161,17 @@ impl Agent for Claude {
             }
             "turn" => self.helper(helper).working = true,
             "step" if helper.is_empty() => {
-                self.end_writing(chat, None);
+                self.end_writing(chat);
+                self.writing.clear();
                 chat.change_facts(|facts| {
                     facts.model = words(event, "model").or_else(|| facts.model.take());
                     facts.effort = words(event, "effort").or_else(|| facts.effort.take());
                 });
             }
-            "think" if helper.is_empty() => self.now = Some(ChatNow::Thinking),
-            "text" if helper.is_empty() => self.write(chat, event, at),
+            "think" if helper.is_empty() => self.write(chat, event, at, true),
+            "text" if helper.is_empty() => self.write(chat, event, at, false),
             "tool" if helper.is_empty() => self.begin(chat, event, at),
-            "stepEnd" if helper.is_empty() => self.end_writing(chat, None),
+            "stepEnd" if helper.is_empty() => self.end_writing(chat),
             "turnEnd" if helper.is_empty() => closed = self.end_turn(chat, event, at),
             "turnEnd" => self.end_helper(chat, helper, text(event, "reason")),
             "ask" => self.ask(chat, event),
@@ -1179,7 +1242,7 @@ impl Agent for Claude {
 
     fn lost(&mut self, chat: &mut Chat) -> Vec<String> {
         self.linked = false;
-        self.end_writing(chat, None);
+        self.end_writing(chat);
         self.turn = None;
         self.now = None;
         self.compacting = false;
@@ -1673,6 +1736,7 @@ fn described(name: &str, input: &Value, places: &Places) -> ChatTool {
                 steps: 0,
                 doing: None,
                 said: String::new(),
+                children: Vec::new(),
             }),
         ),
         ToolKind::Skill => (text(input, "skill"), None),
@@ -1694,6 +1758,14 @@ fn described(name: &str, input: &Value, places: &Places) -> ChatTool {
                 text: start_of(text(input, "plan"), MOST_TEXT).to_owned(),
             }),
         ),
+        ToolKind::Other
+            if let Some((server, tool)) = name
+                .strip_prefix("mcp__")
+                .and_then(|name| name.split_once("__"))
+                .filter(|(server, tool)| !server.is_empty() && !tool.is_empty()) =>
+        {
+            (tool, Some(mcp(server, tool, input)))
+        }
         ToolKind::Edit | ToolKind::Write | ToolKind::Other => ("", None),
     };
     ChatTool {
@@ -1750,6 +1822,7 @@ fn always(suggestion: &Value, places: &Places) -> Option<AskAlways> {
 
 fn finish(tool: &mut ChatTool, output: &str) {
     match &mut tool.detail {
+        Some(ToolDetail::Mcp { output: shown, .. }) => mcp_text(output).clone_into(shown),
         Some(ToolDetail::Command {
             output: shown,
             background: false,
@@ -1773,6 +1846,7 @@ fn finish(tool: &mut ChatTool, output: &str) {
 
 fn fail(tool: &mut ChatTool, error: &str) {
     match &mut tool.detail {
+        Some(ToolDetail::Mcp { error: shown, .. }) => mcp_text(error).clone_into(shown),
         Some(ToolDetail::Command { output, .. }) => *output = ends_of(error, MOST_OUTPUT),
         _ if !error.is_empty() => {
             tool.detail = Some(ToolDetail::Output {

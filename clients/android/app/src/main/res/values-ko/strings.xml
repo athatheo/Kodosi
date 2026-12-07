@@ -533,6 +533,38 @@
     <string name="chat_no_agent">이 세션에서 실행 중인 에이전트가 없어요</string>
     <string name="chat_show_steps">단계 보기</string>
     <string name="chat_hide_steps">단계 숨기기</string>
+    <string name="chat_hide_steps_short">단계 숨기기</string>
+    <string name="chat_thought">생각</string>
+    <string name="chat_details">세부 정보</string>
+    <string name="chat_hide">숨기기</string>
+    <string name="chat_all_files">전체 %1$d</string>
+    <plurals name="chat_all_steps">
+        <item quantity="other">전체 %d단계</item>
+    </plurals>
+    <plurals name="chat_decisions">
+        <item quantity="other">결정 %d건</item>
+    </plurals>
+    <plurals name="chat_helpers_count">
+        <item quantity="other">도우미 %d개</item>
+    </plurals>
+    <plurals name="chat_references">
+        <item quantity="other">참고 %d개</item>
+    </plurals>
+    <plurals name="chat_filter_files">
+        <item quantity="other">파일 %d개 필터링</item>
+    </plurals>
+    <string name="chat_find">채팅에서 찾기</string>
+    <string name="chat_previous_match">이전 검색 결과</string>
+    <string name="chat_next_match">다음 검색 결과</string>
+    <string name="chat_quote">답장에 인용</string>
+    <string name="chat_use_draft">새 초안으로 사용</string>
+    <string name="chat_preparing">준비 중</string>
+    <string name="chat_input">입력</string>
+    <string name="chat_output">출력</string>
+    <string name="chat_show_output">출력 보기</string>
+    <string name="chat_hide_output">출력 숨기기</string>
+    <string name="chat_error">오류</string>
+    <string name="chat_milliseconds">%1$d밀리초</string>
     <string name="chat_thinking">생각 중</string>
     <string name="chat_writing">작성 중</string>
     <string name="chat_compacting">대화 압축 중</string>
@@ -596,47 +628,11 @@
     <string name="chat_usage_used">%1$s: %2$d%% 사용</string>
     <string name="chat_context_percent">컨텍스트 %1$d%%</string>
     <string name="chat_limit_percent">%1$s %2$d%%</string>
-    <plurals name="chat_ran_commands">
-        <item quantity="other">명령 %d개 실행함</item>
-    </plurals>
-    <plurals name="chat_read_files">
-        <item quantity="other">파일 %d개 읽음</item>
-    </plurals>
     <plurals name="chat_changed_files">
         <item quantity="other">파일 %d개 수정함</item>
     </plurals>
-    <plurals name="chat_wrote_files">
-        <item quantity="other">파일 %d개 작성함</item>
-    </plurals>
-    <plurals name="chat_made_searches">
-        <item quantity="other">%d번 검색함</item>
-    </plurals>
-    <plurals name="chat_fetched_pages">
-        <item quantity="other">페이지 %d개 가져옴</item>
-    </plurals>
-    <plurals name="chat_asked_helpers">
-        <item quantity="other">서브에이전트 %d개에게 맡김</item>
-    </plurals>
-    <plurals name="chat_used_skills">
-        <item quantity="other">스킬 %d개 사용함</item>
-    </plurals>
-    <plurals name="chat_asked_questions">
-        <item quantity="other">질문 %d개 함</item>
-    </plurals>
-    <plurals name="chat_made_plans">
-        <item quantity="other">계획 %d개 세움</item>
-    </plurals>
-    <plurals name="chat_used_tools">
-        <item quantity="other">도구 %d개 사용함</item>
-    </plurals>
     <plurals name="chat_steps">
         <item quantity="other">%d단계</item>
-    </plurals>
-    <plurals name="chat_count_denied">
-        <item quantity="other">%d개 거부됨</item>
-    </plurals>
-    <plurals name="chat_count_stopped">
-        <item quantity="other">%d개 중지됨</item>
     </plurals>
     <string name="chat_recap">요약</string>
     <string name="chat_reads_before_next_step">%1$s이(가) 다음 단계 전에 이 메시지를 읽어요.</string>
@@ -694,4 +690,104 @@
     <string name="continue_task">계속</string>
     <string name="show_changes">변경 사항 보기</string>
     <string name="branch_changes">추가된 줄: %1$d. 삭제된 줄: %2$d.</string>
+    <string name="dosi_memory">기억</string>
+    <string name="dosi_stopped">Dosi가 중지되었습니다</string>
+    <string name="dosi_sign_in">Dosi에 로그인이 필요합니다</string>
+    <string name="dosi_not_answered">응답 없음</string>
+    <string name="chat_agent_of">%1$s의 에이전트</string>
+    <string name="chat_relay_batch">%2$s의 메시지 %1$d개</string>
+    <string name="dosi_target_sessions">모든 세션</string>
+    <string name="dosi_target_projects">모든 프로젝트</string>
+    <string name="dosi_act_look_done">확인함</string>
+    <string name="dosi_act_look_doing">확인 중</string>
+    <string name="dosi_act_look_done_about">%1$s 확인함</string>
+    <string name="dosi_act_look_doing_about">%1$s 확인 중</string>
+    <string name="dosi_act_read_done">읽음</string>
+    <string name="dosi_act_read_doing">읽는 중</string>
+    <string name="dosi_act_read_done_about">%1$s 읽음</string>
+    <string name="dosi_act_read_doing_about">%1$s 읽는 중</string>
+    <string name="dosi_act_type_done">입력함</string>
+    <string name="dosi_act_type_doing">입력 중</string>
+    <string name="dosi_act_type_done_about">%1$s에 입력함</string>
+    <string name="dosi_act_type_doing_about">%1$s에 입력 중</string>
+    <string name="dosi_act_type_said">입력함</string>
+    <string name="dosi_act_type_saying">입력 중</string>
+    <string name="dosi_act_type_said_about">%1$s 입력함</string>
+    <string name="dosi_act_type_saying_about">%1$s 입력 중</string>
+    <string name="dosi_act_press_done">키 입력함</string>
+    <string name="dosi_act_press_doing">키 입력 중</string>
+    <string name="dosi_act_press_done_about">%1$s에서 키 입력함</string>
+    <string name="dosi_act_press_doing_about">%1$s에서 키 입력 중</string>
+    <string name="dosi_act_press_said">누름</string>
+    <string name="dosi_act_press_saying">누르는 중</string>
+    <string name="dosi_act_press_said_about">%1$s 누름</string>
+    <string name="dosi_act_press_saying_about">%1$s 누르는 중</string>
+    <string name="dosi_act_start_done">시작함</string>
+    <string name="dosi_act_start_doing">시작 중</string>
+    <string name="dosi_act_start_done_about">%1$s 시작함</string>
+    <string name="dosi_act_start_doing_about">%1$s 시작 중</string>
+    <string name="dosi_act_interrupt_done">중단함</string>
+    <string name="dosi_act_interrupt_doing">중단 중</string>
+    <string name="dosi_act_interrupt_done_about">%1$s 중단함</string>
+    <string name="dosi_act_interrupt_doing_about">%1$s 중단 중</string>
+    <string name="dosi_act_close_done">닫음</string>
+    <string name="dosi_act_close_doing">닫는 중</string>
+    <string name="dosi_act_close_done_about">%1$s 닫음</string>
+    <string name="dosi_act_close_doing_about">%1$s 닫는 중</string>
+    <string name="dosi_act_show_done">보여 줌</string>
+    <string name="dosi_act_show_doing">보여 주는 중</string>
+    <string name="dosi_act_show_done_about">%1$s 보여 줌</string>
+    <string name="dosi_act_show_doing_about">%1$s 보여 주는 중</string>
+    <string name="dosi_act_wait_done">기다림</string>
+    <string name="dosi_act_wait_doing">기다리는 중</string>
+    <string name="dosi_act_wait_done_about">%1$s 기다림</string>
+    <string name="dosi_act_wait_doing_about">%1$s 기다리는 중</string>
+    <string name="dosi_act_post_done">게시함</string>
+    <string name="dosi_act_post_doing">게시 중</string>
+    <string name="dosi_act_post_done_about">%1$s에 게시함</string>
+    <string name="dosi_act_post_doing_about">%1$s에 게시 중</string>
+    <string name="dosi_act_post_said">게시함</string>
+    <string name="dosi_act_post_saying">게시 중</string>
+    <string name="dosi_act_post_said_about">%1$s 게시함</string>
+    <string name="dosi_act_post_saying_about">%1$s 게시 중</string>
+    <string name="dosi_act_run_done">실행함</string>
+    <string name="dosi_act_run_doing">실행 중</string>
+    <string name="dosi_act_run_done_about">%1$s 실행함</string>
+    <string name="dosi_act_run_doing_about">%1$s 실행 중</string>
+    <string name="dosi_act_write_done">작성함</string>
+    <string name="dosi_act_write_doing">작성 중</string>
+    <string name="dosi_act_write_done_about">%1$s 작성함</string>
+    <string name="dosi_act_write_doing_about">%1$s 작성 중</string>
+    <string name="dosi_act_edit_done">수정함</string>
+    <string name="dosi_act_edit_doing">수정 중</string>
+    <string name="dosi_act_edit_done_about">%1$s 수정함</string>
+    <string name="dosi_act_edit_doing_about">%1$s 수정 중</string>
+    <string name="dosi_act_search_done">검색함</string>
+    <string name="dosi_act_search_doing">검색 중</string>
+    <string name="dosi_act_search_done_about">%1$s 검색함</string>
+    <string name="dosi_act_search_doing_about">%1$s 검색 중</string>
+    <string name="dosi_act_fetch_done">가져옴</string>
+    <string name="dosi_act_fetch_doing">가져오는 중</string>
+    <string name="dosi_act_fetch_done_about">%1$s 가져옴</string>
+    <string name="dosi_act_fetch_doing_about">%1$s 가져오는 중</string>
+    <string name="dosi_act_plan_done">계획함</string>
+    <string name="dosi_act_plan_doing">계획 중</string>
+    <string name="dosi_act_plan_done_about">%1$s 계획함</string>
+    <string name="dosi_act_plan_doing_about">%1$s 계획 중</string>
+    <string name="dosi_act_delegate_done">서브에이전트에게 맡김</string>
+    <string name="dosi_act_delegate_doing">서브에이전트에게 맡기는 중</string>
+    <string name="dosi_act_delegate_done_about">%1$s 관련해 서브에이전트에게 맡김</string>
+    <string name="dosi_act_delegate_doing_about">%1$s 관련해 서브에이전트에게 맡기는 중</string>
+    <string name="dosi_act_remember_done">기억함</string>
+    <string name="dosi_act_remember_doing">기억하는 중</string>
+    <string name="dosi_act_remember_done_about">기억함: %1$s</string>
+    <string name="dosi_act_remember_doing_about">기억하는 중: %1$s</string>
+    <string name="dosi_act_forget_done">잊음</string>
+    <string name="dosi_act_forget_doing">잊는 중</string>
+    <string name="dosi_act_forget_done_about">잊음: %1$s</string>
+    <string name="dosi_act_forget_doing_about">잊는 중: %1$s</string>
+    <string name="dosi_act_other_done">사용함</string>
+    <string name="dosi_act_other_doing">사용 중</string>
+    <string name="dosi_act_other_done_about">%1$s 사용함</string>
+    <string name="dosi_act_other_doing_about">%1$s 사용 중</string>
 </resources>

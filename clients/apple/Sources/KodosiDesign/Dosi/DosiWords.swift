@@ -147,7 +147,9 @@ public enum DosiWords {
 
     public static func receipt(_ tool: DosiTool) -> String {
         let deed = deed(tool.action)
-        let place = tool.target.map(target).flatMap { $0.isEmpty ? nil : $0 }
+        let place = tool.target.map { item in
+            tool.action == .show && item.kind == .file ? HostPath.folderName(item.value) : target(item)
+        }.flatMap { $0.isEmpty ? nil : $0 }
         guard tool.text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else {
             return tool.status == .running ? deed.doing(place) : deed.done(place)
         }

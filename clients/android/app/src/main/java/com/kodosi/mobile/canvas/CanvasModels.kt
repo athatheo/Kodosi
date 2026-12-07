@@ -29,20 +29,35 @@ data class Canvas(
         browser?.tabs.orEmpty().joinToString("\n") { it.url }.encodeToByteArray()
     )?.decodeToString()?.ifEmpty { null }
 
-    fun shownBy(step: JsonObject): String? {
-        val target = (step["target"] as? JsonObject)?.takeIf { step.string("action") == "show" } ?: return null
-        val value = target.string("value")
-        return when (target.string("kind")) {
-            "file" -> items.filter { it.name == value }.maxByOrNull { it.changed }?.key
+    fun availableFile(key: String): CanvasItem? = items.firstOrNull { it.key == key && it.available }
 
+    fun shownFileTarget(value: String, workingDir: String? = null): CanvasItem? {
+        items.firstOrNull { it.key == value }?.let { return it.takeIf { file -> file.available } }
+        if (value.isBlank()) return null
+        if ('/' in value || '\\' in value) {
+            val dir = workingDir?.trimEnd('/', '\\')?.takeIf(String::isNotBlank) ?: return null
+            val cleaned = value.removePrefix("./").removePrefix(".\\")
+            if (cleaned.startsWith('/') || cleaned.startsWith('\\') || ".." in cleaned.split('/', '\\')) return null
+            val sep = if ('\\' in dir && '/' !in dir) '\\' else '/'
+            val full = "$dir$sep${cleaned.replace(if (sep == '/') '\\' else '/', sep)}"
+            return items.firstOrNull { it.key == full }?.takeIf { it.available }
+        }
+        return items.singleOrNull {
+            it.name == value || it.key.substringAfterLast('/').substringAfterLast('\\') == value
+        }
+            ?.takeIf { it.available }
+    }
+
+    fun shownSection(step: JsonObject): String? {
+        val target = (step["target"] as? JsonObject)?.takeIf { step.string("action") == "show" } ?: return null
+        val value = target.string("value")?.takeIf(String::isNotBlank) ?: return null
+        return when (target.string("kind")) {
             "url" -> "browser".takeIf { browser != null }
 
-            "tool" -> if (value ==
-                "browser"
-            ) {
-                "browser".takeIf { browser != null }
-            } else {
-                "screen".takeIf { screen != null }
+            "tool" -> when (value) {
+                "browser" -> value.takeIf { browser != null }
+                "screen", "window" -> "screen".takeIf { screen != null }
+                else -> null
             }
 
             else -> null
@@ -79,7 +94,9 @@ data class CanvasItem(
     val bytes: Long,
     val changed: Long,
     val missing: Boolean = false
-)
+) {
+    val available: Boolean get() = !missing && key.isNotEmpty() && key != "browser" && key != "screen"
+}
 
 @Serializable
 data class CanvasBrowser(

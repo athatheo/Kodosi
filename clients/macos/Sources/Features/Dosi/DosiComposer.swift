@@ -63,25 +63,14 @@ struct DosiComposer: View {
                 LookingDosiFace(mood: dosi.mood(listening: focused.wrappedValue), follows: !dosi.busy && !focused.wrappedValue)
                     .fold(FoldPart.face)
                     .frame(width: 30, height: 30)
-                TextField("Ask Dosi", text: draft, axis: .vertical)
-                    .lineLimit(1 ... 8).textFieldStyle(.plain).appTextStyle(.callout).focused(focused)
-                    .padding(.vertical, 7)
-                    .accessibilityIdentifier("dosi.input")
-                    .disabled(!deps.canAskDosi)
-                    .onKeyPress(.return, phases: .down) { press in
-                        guard press.modifiers.isDisjoint(with: [.option, .shift]) else { return .ignored }
-                        send()
-                        return .handled
+                DosiInput(String(localized: "Ask Dosi"), text: draft, focused: focused, enabled: deps.canAskDosi, submit: send) {
+                    if talk.phase == .off {
+                        deps.workbench.closeDosi()
+                    } else {
+                        talk.end(keepingWords: false)
                     }
-                    .onKeyPress(.escape) {
-                        if talk.phase == .off {
-                            deps.workbench.closeDosi()
-                        } else {
-                            talk.end(keepingWords: false)
-                        }
-                        return .handled
-                    }
-                    .arrive(delay: 0.12, rise: 0)
+                }
+                .arrive(delay: 0.12, rise: 0)
                 DosiVoiceKeys()
                 action.frame(width: 30, height: 30)
             }

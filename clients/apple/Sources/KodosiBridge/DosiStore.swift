@@ -92,7 +92,11 @@ public final class DosiStore {
 
     public func canvas(showing tool: DosiTool, on computer: String?) -> RuntimeSession? {
         let there = canvases.filter { $0.otherComputer == computer }
-        return there.first { $0.canvas?.shown(by: tool) != nil } ?? there.first
+        let matches = there.filter { $0.canvas?.shown(by: tool, in: $0.workingDir) != nil }
+        if tool.target?.kind == .file {
+            return matches.count == 1 ? matches[0] : nil
+        }
+        return matches.first ?? there.first
     }
 
     public func ask(about words: String) {

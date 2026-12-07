@@ -165,6 +165,7 @@ fun SessionScreen(
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val chatting = session?.shownFace == SessionFace.CHAT
     val chatShown = chatting && session.isConnected
+    var finding by rememberSaveable(sessionId, chatShown) { mutableStateOf(false) }
     val news by model.canvas.news.collectAsStateWithLifecycle()
     var composing by rememberSaveable(sessionId) { mutableStateOf(false) }
     val draft = rememberSaveable(sessionId, saver = TextFieldState.Saver) { TextFieldState() }
@@ -218,12 +219,11 @@ fun SessionScreen(
     val awake = if (preferences.keepScreenOn) Modifier.keepScreenOn() else Modifier
     Column(Modifier.fillMaxSize().then(awake).background(colors.surface).statusBarsPadding().imePadding()) {
         if (!(typing && landscape) || chatShown) {
-            FlowRow(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.End,
-                itemVerticalAlignment = Alignment.CenterVertically
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.weight(1f).widthIn(min = 208.dp)) {
+                Box(Modifier.weight(1f)) {
                     Header(
                         session,
                         online,
@@ -238,35 +238,34 @@ fun SessionScreen(
                         system = session?.hostDeviceId?.let { account.power[it]?.system }
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (typing && !landscape && !composing && !chatShown) {
-                        ActionIcon(
-                            AppSymbol.COMPOSE,
-                            R.string.compose,
-                            { composing = true },
-                            enabled = session?.canControl == true
-                        )
-                    }
-                    if (session != null && (session.face != null || chatting)) {
-                        FaceSwitch(chatting) { shown ->
-                            composing = false
-                            focus.clearFocus()
-                            keyboard?.hide()
-                            model.sessions.pick(if (shown) SessionFace.CHAT else SessionFace.TERMINAL, sessionId)
-                        }
-                    }
-                    if (session?.canvas != null) ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(null) })
-                    SessionActions(
-                        model,
-                        session,
-                        view.takeUnless { chatShown },
-                        back,
-                        canvas,
-                        { renaming = true },
-                        { sharing = true },
-                        { closing = true }
+                if (typing && !landscape && !composing && !chatShown) {
+                    ActionIcon(
+                        AppSymbol.COMPOSE,
+                        R.string.compose,
+                        { composing = true },
+                        enabled = session?.canControl == true
                     )
                 }
+                if (session != null && (session.face != null || chatting)) {
+                    FaceSwitch(chatting) { shown ->
+                        composing = false
+                        focus.clearFocus()
+                        keyboard?.hide()
+                        model.sessions.pick(if (shown) SessionFace.CHAT else SessionFace.TERMINAL, sessionId)
+                    }
+                }
+                if (session?.canvas != null) ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(null) })
+                SessionActions(
+                    model,
+                    session,
+                    view.takeUnless { chatShown },
+                    back,
+                    canvas,
+                    { renaming = true },
+                    { sharing = true },
+                    { closing = true },
+                    find = if (chatShown) ({ finding = true }) else null
+                )
             }
         }
         news[sessionId]?.let { key ->
@@ -275,7 +274,9 @@ fun SessionScreen(
             }
         }
         if (chatShown) {
-            SessionChatView(model, session, terminal, canvas, Modifier.weight(1f).fillMaxWidth())
+            SessionChatView(model, session, terminal, canvas, finding, {
+                finding = false
+            }, Modifier.weight(1f).fillMaxWidth())
         } else {
             Box(
                 Modifier
@@ -498,13 +499,20 @@ private fun SessionActions(
     canvas: (String?) -> Unit,
     rename: () -> Unit,
     share: () -> Unit,
-    close: () -> Unit
+    close: () -> Unit,
+    find: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
     Box {
         ActionIcon(AppSymbol.MENU, R.string.session_actions, { menu = true }, open = menu)
         KodosiMenu(menu, { menu = false }) {
+            if (find != null) {
+                KodosiMenuItem(text = { Text(stringResource(R.string.chat_find)) }, onClick = {
+                    menu = false
+                    find()
+                })
+            }
             if (session?.canControl == true && session.programLive != null) {
                 AgentSettingsSection(model, session)
             }
@@ -623,17 +631,17 @@ private fun Header(
     val colors = KodosiTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)
+        modifier = Modifier.fillMaxWidth().padding(end = 4.dp)
     ) {
         ActionIcon(AppSymbol.BACK, R.string.back, back)
         if (session != null) {
             AgentMark(
                 session.agent,
-                28.dp,
+                24.dp,
                 account = session.programAccount,
                 activity = if (session.isWorking) MarkActivity.WORKING else MarkActivity.AWAKE
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             Column(
                 Modifier.weight(1f).heightIn(min = 48.dp).clickable(
                     interactionSource = remember { MutableInteractionSource() },

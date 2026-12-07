@@ -53,7 +53,9 @@ supported. Pictures and other files pasted or dropped onto the terminal go to th
 computer, which types their paths. In the chat view, a long press on a message, also one that still
 waits for the agent, or on a finished agent answer offers to copy it as written, to select part of
 it, or to read it aloud in the voice of its language. The answer that ends a turn also has the keys
-that copy it and read it aloud right under it. Typing `@` lists your other running agents to
+that copy it and read it aloud right under it. A long press also quotes the words in a reply or
+uses them as a new draft when the composer is empty. Find in chat, in the session menu, moves
+between matches in the loaded conversation. Typing `@` lists your other running agents to
 mention, and a long press on one hands its work over instead. The attach key in the composer adds
 pictures from the system photo picker or any files from the system file picker, and pictures and
 files pasted or dropped into the field join the message too; they wait above your words until Send
@@ -118,8 +120,10 @@ block or report users from their profile, request, project member list, or chat 
 computer, or the one that answered last, which is the default). Messages for an offline computer
 queue until it returns, and you can stop a turn, cancel a queued message, or start a new chat.
 While Dosi's screen is in front, it follows the canvas of that computer's Dosi: a key in its header
-opens the canvas once it shows something, a notice names what Dosi just showed, and a step that
-showed something opens it there.
+opens the canvas once it shows something, and a notice names what Dosi just showed. A file in
+the conversation opens only on the Dosi canvas that showed it. Find in chat, in Dosi's menu, finds words in
+the loaded conversation, and a long press on a message offers the same draft actions as session chat.
+Typing `@` in Dosi lists visible running agents; tapping one inserts its session name without sending.
 
 The mic key beside Send in Dosi starts a talk: you speak in English, and Dosi answers aloud. A talk
 bar takes the composer's place and shows your words while you say them and the sentence that Dosi

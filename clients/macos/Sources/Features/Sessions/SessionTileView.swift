@@ -28,6 +28,7 @@ struct SessionTileView: View {
     @State private var confirmingClose = false
     @State private var choosingOffline = false
     @State private var isClosing = false
+    @State private var finding = false
     @State private var hovered = false
     @State private var lit = false
     @State private var joined: AvatarStack.Person?
@@ -58,7 +59,7 @@ struct SessionTileView: View {
             SessionTileHeader(
                 session: session, isFocused: isFocused, projectEmbedded: projectEmbedded, inTitleBar: inTitleBar,
                 showsActions: hovered || lit && !joinsCanvas, viewers: viewers, fill: headerFill, isClosing: isClosing,
-                renaming: $renaming, select: select, close: askToClose,
+                renaming: $renaming, find: showsChat ? { finding.toggle() } : nil, select: select, close: askToClose,
             )
             .background {
                 if !joinsCanvas {
@@ -165,14 +166,14 @@ struct SessionTileView: View {
                                     otherComputer: session.otherComputer, canvas: session.canvas,
                                     openCanvas: openCanvas,
                                     names: [session.name, session.projectName, session.folderName].compactMap(\.self),
-                                    keys: chatKeys, openSession: openSession)
+                                    keys: chatKeys, openSession: openSession, finding: $finding)
                     {
                         deps.pickFace(.terminal, for: session.id)
                     } modelKey: { name, effort, open in
                         ChatModelKey(session: session, name: name, effort: effort, open: open)
                     }
                     .chatDrop(chat)
-                    .environment(\.chatTakesKeys, interactionEnabled && stageVisible && tileVisible)
+                    .environment(\.chatTakesKeys, isFocused && interactionEnabled && stageVisible && tileVisible && !deps.workbench.dosiComposing)
                 }
             }
         }

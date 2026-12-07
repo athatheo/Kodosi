@@ -17,6 +17,7 @@ struct SessionTileHeader: View {
     let fill: Color
     let isClosing: Bool
     @Binding var renaming: Bool
+    var find: (() -> Void)?
     let select: () -> Void
     let close: () -> Void
 
@@ -155,7 +156,7 @@ struct SessionTileHeader: View {
 
     private var actions: some View {
         HStack(spacing: 0) {
-            SessionActions(session: session, stageId: stageId)
+            SessionActions(session: session, stageId: stageId, find: find)
             if !canvasOpen {
                 IconButton(title: "Minimize", symbol: .minimize, identifier: "\(stageId).minimize", size: 26) {
                     deps.dismissSession(session.id)
@@ -261,6 +262,7 @@ private struct SessionActions: View {
     @Environment(\.canvasPlace) private var canvasPlace
     let session: RuntimeSession
     let stageId: String
+    var find: (() -> Void)?
     @State private var open = false
     @State private var hovered = false
     @State private var flyout: AgentActions.Flyout?
@@ -294,6 +296,14 @@ private struct SessionActions: View {
 
     private var menu: some View {
         VStack(alignment: .leading, spacing: 2) {
+            if let find {
+                PanelMenuRow(Text("Find in chat"), icon: .symbol(.search), identifier: "\(stageId).find") {
+                    open = false
+                    find()
+                }
+                .closesFlyout($flyout)
+                PanelMenuDivider()
+            }
             if session.canControl, let live = session.programLive {
                 AgentActions(session: session, agent: AgentKind(program: session.program), live: live, stageId: stageId, flyout: $flyout,
                              inSessionMenu: true)

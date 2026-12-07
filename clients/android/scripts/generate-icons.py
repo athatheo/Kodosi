@@ -34,6 +34,7 @@ SYMBOLS = {
     "MORE": "more",
     "SEND": "send",
     "CANVAS": "canvas",
+    "OPEN": "open",
     "CLOSE": "close",
     "FOLDER": "folder",
     "KEYBOARD": "keyboard",

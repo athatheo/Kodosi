@@ -1152,6 +1152,34 @@
             <numerusform>%n ステップ</numerusform>
         </translation>
     </message>
+    <message>
+        <source>%1 ms</source>
+        <translation>%1 ミリ秒</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>入力</translation>
+    </message>
+    <message>
+        <source>Output</source>
+        <translation>出力</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>エラー</translation>
+    </message>
+    <message>
+        <source>Preparing</source>
+        <translation>準備中</translation>
+    </message>
+    <message>
+        <source>Needs your answer</source>
+        <translation>回答が必要</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>実行中</translation>
+    </message>
 </context>
 <context>
     <name>ChatThread</name>
@@ -1191,93 +1219,74 @@
         <source>Sign in with its own steps in the terminal.</source>
         <translation>ターミナルに表示される手順でサインインしてください。</translation>
     </message>
+    <message>
+        <source>Find in chat</source>
+        <translation>チャット内を検索</translation>
+    </message>
+    <message>
+        <source>Previous match</source>
+        <translation>前の一致</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>次の一致</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>コピー</translation>
+    </message>
+    <message>
+        <source>Quote in reply</source>
+        <translation>返信に引用</translation>
+    </message>
+    <message>
+        <source>Use as new draft</source>
+        <translation>新しい下書きとして使う</translation>
+    </message>
+    <message>
+        <source>agent of %1</source>
+        <translation>%1のエージェント</translation>
+    </message>
+    <message>
+        <source>%1 messages in %2</source>
+        <translation>%2に%1件のメッセージ</translation>
+    </message>
+</context>
+<context>
+    <name>ChatTrace</name>
+    <message>
+        <source>Thinking</source>
+        <translation>思考中</translation>
+    </message>
+    <message>
+        <source>Thought</source>
+        <translation>思考</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>詳細</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>非表示</translation>
+    </message>
+    <message>
+        <source>Open %1 on canvas</source>
+        <translation>キャンバスで%1を開く</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n references</source>
+        <translation>
+            <numerusform>%n件の参照</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>ChatWords</name>
-    <message numerus="yes">
-        <source>ran %n commands</source>
-        <translation>
-            <numerusform>コマンドを %n 回実行</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>read %n files</source>
-        <translation>
-            <numerusform>ファイルを %n 件読み込み</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>changed %n files</source>
-        <translation>
-            <numerusform>ファイルを %n 件変更</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>wrote %n files</source>
-        <translation>
-            <numerusform>ファイルを %n 件書き込み</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>made %n searches</source>
-        <translation>
-            <numerusform>%n 回検索</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>fetched %n pages</source>
-        <translation>
-            <numerusform>ページを %n 件取得</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>asked %n helpers</source>
-        <translation>
-            <numerusform>サブエージェント %n 個に依頼</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>used %n skills</source>
-        <translation>
-            <numerusform>スキルを %n 個使用</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>asked %n questions</source>
-        <translation>
-            <numerusform>%n 件質問</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>made %n plans</source>
-        <translation>
-            <numerusform>計画を %n 件作成</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>used %n tools</source>
-        <translation>
-            <numerusform>ツールを %n 個使用</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n failed</source>
-        <translation>
-            <numerusform>%n 件失敗</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n denied</source>
-        <translation>
-            <numerusform>%n 件拒否</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n stopped</source>
-        <translation>
-            <numerusform>%n 件停止</numerusform>
-        </translation>
-    </message>
     <message>
         <source>Ask</source>
         <translation>確認</translation>
@@ -1336,8 +1345,46 @@
         <translation>ステップを表示</translation>
     </message>
     <message>
-        <source>Done</source>
-        <translation>完了</translation>
+        <source>Thought</source>
+        <translation>思考</translation>
+    </message>
+    <message>
+        <source>Hide steps</source>
+        <translation>ステップを隠す</translation>
+    </message>
+    <message>
+        <source>All %1</source>
+        <translation>すべて (%1)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n failed</source>
+        <translation>
+            <numerusform>%n件失敗</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Filter %n files</source>
+        <translation>
+            <numerusform>%n件のファイルを絞り込む</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Changed %n files</source>
+        <translation>
+            <numerusform>%n件のファイルを変更</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n helpers</source>
+        <translation>
+            <numerusform>ヘルパー%n件</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>All %n steps</source>
+        <translation>
+            <numerusform>全%nステップ</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -2075,14 +2122,6 @@
         <translation>送信しない</translation>
     </message>
     <message>
-        <source>thought for %1s</source>
-        <translation>%1 秒間思考</translation>
-    </message>
-    <message>
-        <source>thought</source>
-        <translation>思考</translation>
-    </message>
-    <message>
         <source>Stopped</source>
         <translation>停止済み</translation>
     </message>
@@ -2117,6 +2156,10 @@
     <message>
         <source>Tell me when my agents finish</source>
         <translation>エージェントの作業が終わったら教えて</translation>
+    </message>
+    <message>
+        <source>Thought for %1s</source>
+        <translation>%1s思考しました</translation>
     </message>
 </context>
 <context>
@@ -5920,6 +5963,20 @@
     <message>
         <source>A message takes up to %1 files, %2 MB in all.</source>
         <translation>1 つのメッセージに添付できるファイルは %1 個、合計 %2 MB までです。</translation>
+    </message>
+    <message>
+        <source>Thought</source>
+        <translation>思考</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n decisions</source>
+        <translation>
+            <numerusform>%n件の決定</numerusform>
+        </translation>
     </message>
 </context>
 <context>

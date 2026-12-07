@@ -2,9 +2,9 @@ use std::collections::HashMap;
 
 use super::{
     ChatAsk, ChatBody, ChatChange, ChatCommand, ChatFacts, ChatGiven, ChatItem, ChatNow, ChatPeer,
-    ChatPerson, ChatPicture, ChatQueued, ChatSetting, ChatSnapshot, ChatState, ChatTask, ChatTool,
-    ChatUpdate, MOST_ASKS, MOST_COMMANDS, MOST_ITEMS, MOST_QUEUED, MOST_SETTINGS, MOST_TARGET,
-    MOST_TASKS, MOST_TEXT, ToolKind, ToolState,
+    ChatPerson, ChatPicture, ChatQueued, ChatSetting, ChatSnapshot, ChatSource, ChatState,
+    ChatTask, ChatTool, ChatUpdate, MOST_ASKS, MOST_COMMANDS, MOST_ITEMS, MOST_QUEUED,
+    MOST_SETTINGS, MOST_TARGET, MOST_TASKS, MOST_TEXT, ToolKind, ToolState,
     mention::{Message, picture},
 };
 
@@ -84,6 +84,19 @@ impl Chat {
         self.push_named(id, at, body);
     }
 
+    pub(super) fn set_sources(&mut self, parent: &str, at: u64, sources: Vec<ChatSource>) {
+        if sources.is_empty() || self.body(parent).is_none() {
+            return;
+        }
+        let id = format!("{parent}:sources");
+        let body = ChatBody::Sources { sources };
+        if self.body(&id).is_some() {
+            self.put(&id, body);
+        } else {
+            self.push_named(id, at, body);
+        }
+    }
+
     fn push_named(&mut self, id: String, at: u64, body: ChatBody) {
         let item = ChatItem {
             id,
@@ -160,7 +173,8 @@ impl Chat {
         let Some(item) = self.items.iter_mut().rev().find(|item| item.id == id) else {
             return;
         };
-        let ChatBody::Text { text, .. } = &mut item.body else {
+        let (ChatBody::Text { text, .. } | ChatBody::Reasoning { text, .. }) = &mut item.body
+        else {
             return;
         };
         let room = MOST_TEXT.saturating_sub(text.len());
@@ -174,7 +188,7 @@ impl Chat {
                 item:
                     ChatItem {
                         id: earlier,
-                        body: ChatBody::Text { text, .. },
+                        body: ChatBody::Text { text, .. } | ChatBody::Reasoning { text, .. },
                         ..
                     },
             } if earlier == id => Some(text),
@@ -191,6 +205,21 @@ impl Chat {
                 text: more.to_owned(),
             }),
         }
+    }
+
+    pub(super) fn finish_text(&mut self, id: &str) {
+        let body = match self.body(id) {
+            Some(ChatBody::Text { text, live: true }) => ChatBody::Text {
+                text: text.clone(),
+                live: false,
+            },
+            Some(ChatBody::Reasoning { text, live: true }) => ChatBody::Reasoning {
+                text: text.clone(),
+                live: false,
+            },
+            _ => return,
+        };
+        self.put(id, body);
     }
 
     pub(super) fn remove(&mut self, id: &str) {
@@ -330,9 +359,7 @@ impl Chat {
         let pictures = match &mut body {
             ChatBody::Person { pictures, .. } | ChatBody::Pictures { pictures, .. } => pictures,
             ChatBody::Tool { tool } => &mut tool.pictures,
-            ChatBody::Text { .. } | ChatBody::Turn { .. } | ChatBody::Note { .. } => {
-                return body;
-            }
+            _ => return body,
         };
         for picture in pictures.iter_mut() {
             *picture = self.sized_picture(std::mem::take(picture));
@@ -535,6 +562,25 @@ impl Chat {
 
 pub(super) fn start_of(text: &str, most: usize) -> &str {
     &text[..text.floor_char_boundary(most)]
+}
+
+pub(super) fn joined<'a>(
+    parts: impl Iterator<Item = &'a str>,
+    separator: &str,
+    most: usize,
+) -> String {
+    let mut result = String::new();
+    for part in parts.filter(|part| !part.is_empty()) {
+        if !result.is_empty() {
+            result.push_str(start_of(separator, most - result.len()));
+        }
+        let room = most - result.len();
+        result.push_str(start_of(part, room));
+        if part.len() >= room {
+            break;
+        }
+    }
+    result
 }
 
 pub(super) fn ends_of(text: &str, most: usize) -> String {

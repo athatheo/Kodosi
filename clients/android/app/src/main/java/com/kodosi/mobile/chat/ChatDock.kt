@@ -155,18 +155,21 @@ internal fun ChatDock(
     val shownSuggestions = remember { mutableStateOf(suggestions) }
     SideEffect { if (suggestions.isNotEmpty()) shownSuggestions.value = suggestions }
     var handedOff by remember { mutableStateOf<String?>(null) }
-    val query = ChatMentionMatch.query(typed)?.takeIf { suggestions.isEmpty() && typed != handedOff }
+    val query = if (draft.selection.collapsed && suggestions.isEmpty() && typed != handedOff) {
+        ChatMentionMatch.query(typed, draft.selection.end)
+    } else {
+        null
+    }
     val namedPeers = query?.let { ChatMentionMatch.peers(view.peers, it) }.orEmpty()
     val shownPeers = remember { mutableStateOf(namedPeers) }
     SideEffect { if (namedPeers.isNotEmpty()) shownPeers.value = namedPeers }
     val mentionPeer: (ChatPeer) -> Unit = { peer ->
-        draft.setTextAndPlaceCursorAtEnd(ChatMentionMatch.naming(draft.text.toString(), peer))
+        ChatMentionMatch.complete(draft, peer)
     }
     val handOffPeer: (ChatPeer) -> Unit = { peer ->
-        if (handOff(peer)) {
-            val rest = ChatMentionMatch.unnamed(draft.text.toString())
-            draft.setTextAndPlaceCursorAtEnd(rest)
-            handedOff = rest
+        if (query != null && handOff(peer)) {
+            ChatMentionMatch.complete(draft, null)
+            handedOff = draft.text.toString()
         }
     }
     val composer = remember { FocusRequester() }
@@ -273,8 +276,8 @@ internal fun ChatDock(
                     ChatPeerList(
                         namedPeers.ifEmpty { shownPeers.value },
                         mentionPeer,
-                        handOffPeer,
-                        Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp)
+                        Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp),
+                        handOff = handOffPeer
                     )
                 }
                 TalkNoteLine(talk.note, startTalk) { talk.note = null }

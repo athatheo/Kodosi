@@ -1,6 +1,6 @@
 import Foundation
 @testable import KodosiBridge
-import KodosiDesign
+@testable import KodosiDesign
 import Testing
 
 private func canvasEvent(_ type: String, fields: [String: JSONValue] = [:]) throws -> RuntimeEvent {
@@ -30,6 +30,29 @@ private func canvasTerminal(canvas: [String: JSONValue]?, remote: Bool = false) 
 }
 
 private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: .document, view: .text, revision: 1, bytes: 4, changed: 1)
+
+@Test func `Dosi never opens a different file with the same name or a failed receipt`() throws {
+    let files: [JSONValue] = ["/one", "/two"].map { root in
+        .object(["key": .string("\(root)/notes.md"), "name": .string("notes.md"), "kind": .string("page"),
+                 "revision": .uint(1), "bytes": .uint(1), "changed": .uint(1)])
+    }
+    let canvas = try #require(try canvasTerminal(canvas: ["items": .array(files)]).canvas)
+    func tool(_ value: String, _ status: DosiTool.Status) -> DosiTool {
+        DosiTool(action: .show, target: DosiTarget(kind: .file, value: value), text: nil, status: status, output: nil)
+    }
+    #expect(canvas.shown(by: tool("notes.md", .done)) == nil)
+    #expect(canvas.shown(by: tool("/two/notes.md", .done))?.key == "/two/notes.md")
+    #expect(canvas.shown(by: tool("/one/notes.md", .failed)) == nil)
+}
+
+@Test func `editing an agent mention preserves the rest of the draft`() throws {
+    let draft = "Ask 🧭 @Ma about @Other and café."
+    let caret = try #require(draft.range(of: "@Ma")?.upperBound)
+    let target = ProjectMention(id: "m", name: "Map Agent", kind: .terminal(.codex))
+    let result = ProjectMentions.completion(in: draft, at: caret, with: target)
+    #expect(result.text == "Ask 🧭 @Map Agent about @Other and café.")
+    #expect(String(result.text.dropFirst(result.offset)) == " about @Other and café.")
+}
 
 @MainActor
 @Test func `remote canvas announcements follow host order without replaying the initial snapshot`() throws {
@@ -96,6 +119,123 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     #expect(news == [.open, .open] && frames == 2)
     opening.cancel()
     _ = await opening.result
+}
+
+@Test func `settled turn folds reasoning and tools into one trail above the answer without swallowing failures into canvas files`() throws {
+    func chatItem(_ id: String, _ at: UInt64, _ body: [String: JSONValue]) -> JSONValue {
+        .object(["id": .string(id), "at": .uint(at), "body": .object(body)])
+    }
+    let itemsJSON: [JSONValue] = [
+        chatItem("r1", 100, ["kind": .string("reasoning"), "text": .string("Check CLOCK_MONOTONIC wrap"), "live": .bool(false)]),
+        chatItem("t1", 101, ["kind": .string("tool"), "tool": .object([
+            "name": .string("bash"), "kind": .string("command"), "state": .string("failed"),
+            "target": .string("cargo test cache::ttl"),
+            "detail": .object(["kind": .string("command"), "command": .string("cargo test"), "output": .string("assertion failed: evicted_bytes == 4096"), "background": .bool(false)]),
+        ])]),
+        chatItem("c1", 102, ["kind": .string("canvasFile"), "key": .string("/tmp/eviction-audit.md"), "name": .string("eviction-audit.md")]),
+        chatItem("a1", 103, ["kind": .string("text"), "text": .string("Switched to monotonic_now()."), "live": .bool(false)]),
+        chatItem("s1", 104, ["kind": .string("sources"), "sources": .array([
+            .object(["label": .string("clock_gettime(2)"), "url": .string("https://man7.org/linux/man-pages/man2/clock_gettime.2.html")]),
+        ])]),
+        chatItem("end1", 105, ["kind": .string("turn"), "end": .string("done"), "ms": .uint(42000)]),
+    ]
+    let items = try JSONDecoder().decode([ChatItem].self, from: JSONEncoder().encode(itemsJSON))
+    let rows = ChatRow.rows(items, live: false)
+    #expect(rows.count == 5)
+    guard case let .work(trail, ms) = rows[0].kind else { Issue.record("Expected 1-line-above trail first"); return }
+    #expect(trail.map(\.id) == ["r1", "t1"] && ms == 42000)
+    guard case let .answer(text, false, nil) = rows[1].kind else { Issue.record("Expected answer directly below trail without inline footer"); return }
+    #expect(text == "Switched to monotonic_now().")
+    #expect(rows[2].kind == .canvasFile(key: "/tmp/eviction-audit.md", name: "eviction-audit.md"))
+    guard case .sources = rows[3].kind else { Issue.record("Expected quiet references below canvas file"); return }
+    guard case let .end(_, footerWords) = rows[4].kind else { Issue.record("Expected Copy/Quote footer at bottom below canvas file and references"); return }
+    #expect(footerWords == "Switched to monotonic_now().")
+
+    // Deep Find locates folded failure, folded reasoning, and folded source by exact target ID.
+    #expect(rows.flatMap { $0.matches("evicted_bytes") } == [ChatFindHit(row: rows[0].id, target: "t1")])
+    #expect(rows.flatMap { $0.matches("CLOCK_MONOTONIC") } == [ChatFindHit(row: rows[0].id, target: "r1")])
+    #expect(rows.flatMap { $0.matches("clock_gettime") } == [ChatFindHit(row: rows[3].id, target: rows[3].id)])
+
+    // 400 consecutive file edits coalesce into one rail batch instead of 400 rows.
+    let editsJSON: [JSONValue] = (0 ..< 400).map { i in
+        chatItem("e\(i)", UInt64(i), ["kind": .string("tool"), "tool": .object([
+            "name": .string("edit"), "kind": .string("edit"), "state": .string("done"),
+            "target": .string("runtime/src/file_\(i).rs"),
+            "detail": .object(["kind": .string("change"), "path": .string("runtime/src/file_\(i).rs"), "added": .int(2), "removed": .int(1), "lines": .array([])]),
+        ])])
+    }
+    let edits = try JSONDecoder().decode([ChatItem].self, from: JSONEncoder().encode(editsJSON))
+    let rail = TrailRailEntry.coalesce(edits)
+    #expect(rail.count == 1)
+    guard case let .fileBatch(_, batchItems, batchFiles) = rail[0] else { Issue.record("Expected coalesced batch"); return }
+    #expect(batchItems.count == 400 && batchFiles.count == 400 && rail[0].added == 800 && rail[0].removed == 400)
+}
+
+@Test func `Dosi settled turn folds reasoning, tools, and answered questions into one trail above the answer while keeping canvas files above the footer`() throws {
+    func dosiItem(_ id: String, _ turn: String, _ at: Int64, _ body: [String: JSONValue]) -> JSONValue {
+        .object(["id": .string(id), "turn": .string(turn), "at": .int(at), "body": .object(body)])
+    }
+    let itemsJSON: [JSONValue] = [
+        dosiItem("r1", "t1", 1000, ["kind": .string("reasoning"), "text": .string("Inspecting api-refactor and staging memory"), "live": .bool(false), "seconds": .int(2)]),
+        dosiItem("s1", "t1", 1500, ["kind": .string("tool"), "action": .string("read"), "target": .object(["kind": .string("terminal"), "value": .string("api-refactor")]), "status": .string("done")]),
+        dosiItem("s2", "t1", 2000, ["kind": .string("tool"), "action": .string("remember"), "text": .string("Prefer monotonic clocks"), "status": .string("done")]),
+        dosiItem("q1", "t1", 2500, ["kind": .string("question"), "question": .string("Deploy to staging?"), "options": .array([.string("Yes"), .string("No")]), "multiple": .bool(false), "answer": .array([.string("Yes")])]),
+        dosiItem("f1", "t1", 3000, ["kind": .string("tool"), "action": .string("show"), "target": .object(["kind": .string("file"), "value": .string("/tmp/summary.md")]), "status": .string("done"), "output": .string("shown on canvas")]),
+        dosiItem("a1", "t1", 3500, ["kind": .string("text"), "text": .string("All agents look green."), "live": .bool(false)]),
+        dosiItem("q2", "t1", 4000, ["kind": .string("question"), "question": .string("Restart worker?"), "options": .array([.string("Now"), .string("Later")]), "multiple": .bool(false)]),
+    ]
+    let items = try JSONDecoder().decode([DosiItem].self, from: JSONEncoder().encode(itemsJSON))
+    let rows = DosiRow.rows(items, live: nil, canvasFile: { item in
+        if item.id == "f1" {
+            return ("dosi-canvas", "/tmp/summary.md", "summary.md")
+        }
+        return nil
+    })
+    // [0] divider, [1] work([r1, s1, s2, q1]), [2] item(a1), [3] file(summary.md), [4] footer(a1), [5] open question(q2)
+    #expect(rows.count == 6)
+    guard case let .work(trail) = rows[1].kind else { Issue.record("Expected folded Dosi work trail first"); return }
+    #expect(trail.map(\.id) == ["r1", "s1", "s2", "q1"] && rows[1].startsTurn)
+    guard case let .item(ans) = rows[2].kind else { Issue.record("Expected answer below work trail"); return }
+    #expect(ans.id == "a1" && !rows[2].startsTurn)
+    guard case let .file(_, name, steps) = rows[3].kind else { Issue.record("Expected dedicated canvas file row"); return }
+    #expect(name == "summary.md" && steps.map(\.id) == ["f1"])
+    guard case let .footer(text, itemId) = rows[4].kind else { Issue.record("Expected Copy/Quote footer below canvas file"); return }
+    #expect(text == "All agents look green." && itemId == "a1")
+    guard case let .item(openQ) = rows[5].kind else { Issue.record("Expected open question to stay interactive"); return }
+    #expect(openQ.id == "q2")
+
+    // Deep Find resolves exact item IDs inside folded Dosi trail & canvas file output.
+    #expect(rows.flatMap { $0.matches("monotonic clocks") } == [ChatFindHit(row: rows[1].id, target: "s2")])
+    #expect(rows.flatMap { $0.matches("Deploy to staging") } == [ChatFindHit(row: rows[1].id, target: "q1")])
+    #expect(rows.flatMap { $0.matches("shown on canvas") } == [ChatFindHit(row: rows[3].id, target: "f1")])
+}
+
+@Test func `relayed agent and project messages decode cleanly and match Deep Find by sender or text`() throws {
+    let itemJSON: JSONValue = .object([
+        "id": .string("p1"),
+        "at": .uint(1000),
+        "body": .object([
+            "kind": .string("person"),
+            "text": .string("Can you check the types in lru.rs?"),
+            "relay": .object([
+                "person": .string("Ben"),
+                "agent": .string("codex"),
+                "agentLabel": .string("Codex"),
+                "session": .string("Reviewer"),
+                "project": .string("Launch"),
+            ]),
+        ]),
+    ])
+    let items = try JSONDecoder().decode([ChatItem].self, from: JSONEncoder().encode([itemJSON]))
+    let rows = ChatRow.rows(items, live: false)
+    #expect(rows.count == 1)
+    guard case let .person(said, _) = rows[0].kind else { Issue.record("Expected person row"); return }
+    #expect(said.relay?.agent == "codex")
+    #expect(said.relay?.session == "Reviewer")
+    #expect(said.relay?.project == "Launch")
+    #expect(rows[0].matches("Reviewer") == [ChatFindHit(row: "p1", target: "p1")])
+    #expect(rows[0].matches("Launch") == [ChatFindHit(row: "p1", target: "p1")])
+    #expect(rows[0].matches("lru.rs") == [ChatFindHit(row: "p1", target: "p1")])
 }
 
 @MainActor

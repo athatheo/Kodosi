@@ -145,13 +145,16 @@ public struct ChatItem: Decodable, Equatable, Identifiable, Sendable {
 public enum ChatBody: Decodable, Equatable, Sendable {
     case person(ChatSaid, by: ChatPerson?)
     case text(String, live: Bool)
+    case reasoning(String, live: Bool)
+    case canvasFile(key: String, name: String)
+    case sources([ChatSource])
     case tool(ChatTool)
     case pictures([ChatPicture], text: String)
     case turn(TurnEnd, ms: UInt64)
     case note(ChatNote)
 
     private enum Key: String, CodingKey {
-        case kind, text, by, live, tool, pictures, end, ms, note
+        case kind, text, by, live, tool, pictures, end, ms, note, key, name, sources
     }
 
     public init(from decoder: any Decoder) throws {
@@ -160,6 +163,9 @@ public enum ChatBody: Decodable, Equatable, Sendable {
         case "person":
             self = try .person(ChatSaid(from: decoder), by: fields.decodeIfPresent(ChatPerson.self, forKey: .by))
         case "text": self = try .text(fields.decode(String.self, forKey: .text), live: fields.decodeIfPresent(Bool.self, forKey: .live) ?? false)
+        case "reasoning": self = try .reasoning(fields.decode(String.self, forKey: .text), live: fields.decodeIfPresent(Bool.self, forKey: .live) ?? false)
+        case "canvasFile": self = try .canvasFile(key: fields.decode(String.self, forKey: .key), name: fields.decode(String.self, forKey: .name))
+        case "sources": self = try .sources(fields.decode([ChatSource].self, forKey: .sources))
         case "tool": self = try .tool(fields.decode(ChatTool.self, forKey: .tool))
         case "pictures":
             self = try .pictures(fields.decode([ChatPicture].self, forKey: .pictures), text: fields.decodeIfPresent(String.self, forKey: .text) ?? "")
@@ -242,12 +248,13 @@ public enum ChatToolDetail: Decodable, Equatable, Sendable {
     case command(command: String, output: String, background: Bool)
     case change(path: String, added: Int, removed: Int, lines: [ChangeLine])
     case output(String)
+    case mcp(ChatMCP)
     case question([ChatQuestion], answers: [String])
     case plan(String)
-    case agent(name: String, steps: Int, doing: ChatStep?, said: String)
+    case agent(name: String, steps: Int, doing: ChatStep?, said: String, children: [ChatChild])
 
     private enum Key: String, CodingKey {
-        case kind, command, output, background, path, added, removed, lines, text, questions, answers, name, steps, doing, said
+        case kind, command, output, background, path, added, removed, lines, text, questions, answers, name, steps, doing, said, children
     }
 
     public init(from decoder: any Decoder) throws {
@@ -261,17 +268,41 @@ public enum ChatToolDetail: Decodable, Equatable, Sendable {
             self = try .change(path: fields.decode(String.self, forKey: .path), added: fields.decode(Int.self, forKey: .added),
                                removed: fields.decode(Int.self, forKey: .removed), lines: fields.decode([ChangeLine].self, forKey: .lines))
         case "output": self = try .output(fields.decode(String.self, forKey: .text))
+        case "mcp": self = try .mcp(ChatMCP(from: decoder))
         case "question":
             self = try .question(fields.decode([ChatQuestion].self, forKey: .questions),
                                  answers: fields.decodeIfPresent([String].self, forKey: .answers) ?? [])
         case "plan": self = try .plan(fields.decode(String.self, forKey: .text))
         case "agent":
             self = try .agent(name: text(.name), steps: fields.decodeIfPresent(Int.self, forKey: .steps) ?? 0,
-                              doing: fields.decodeIfPresent(ChatStep.self, forKey: .doing), said: text(.said))
+                              doing: fields.decodeIfPresent(ChatStep.self, forKey: .doing), said: text(.said),
+                              children: fields.decodeIfPresent([ChatChild].self, forKey: .children) ?? [])
         case let kind:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: fields, debugDescription: "Unknown tool detail \(kind)")
         }
     }
+}
+
+public struct ChatMCP: Decodable, Equatable, Sendable {
+    public let server: String
+    public let tool: String
+    public let input: String
+    public let output: String
+    public let error: String
+    public let ms: UInt64?
+}
+
+public struct ChatChild: Identifiable, Decodable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let state: ChatToolState
+    public let model: String
+    public let text: String
+}
+
+public struct ChatSource: Decodable, Equatable, Sendable {
+    public let label: String
+    public let url: String
 }
 
 public struct ChatStep: Decodable, Equatable, Sendable {
@@ -331,6 +362,8 @@ public enum ChatGiven: String, Decodable, Sendable {
 public struct ChatCommand: Decodable, Equatable, Identifiable, Sendable {
     public let name: String
     public let description: String
+    public let origin: String
+    public let hint: String
     public let opens: ChatControl?
     public let terminal: Bool
 
@@ -339,13 +372,15 @@ public struct ChatCommand: Decodable, Equatable, Identifiable, Sendable {
     }
 
     private enum Key: String, CodingKey {
-        case name, description, opens, terminal
+        case name, description, opens, terminal, origin, hint
     }
 
     public init(from decoder: any Decoder) throws {
         let fields = try decoder.container(keyedBy: Key.self)
         name = try fields.decode(String.self, forKey: .name)
         description = try fields.decodeIfPresent(String.self, forKey: .description) ?? ""
+        origin = try fields.decodeIfPresent(String.self, forKey: .origin) ?? ""
+        hint = try fields.decodeIfPresent(String.self, forKey: .hint) ?? ""
         opens = try fields.decodeIfPresent(ChatControl.self, forKey: .opens)
         terminal = try fields.decodeIfPresent(Bool.self, forKey: .terminal) ?? false
     }

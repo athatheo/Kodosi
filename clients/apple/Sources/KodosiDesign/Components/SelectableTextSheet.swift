@@ -7,16 +7,19 @@
         @Environment(\.theme) private var theme
         @Environment(\.dismiss) private var dismiss
         let text: String
+        let quote: ((String) -> Void)?
+        @State private var selection = ""
 
-        public init(text: String) {
+        public init(text: String, quote: ((String) -> Void)? = nil) {
             self.text = text
+            self.quote = quote
         }
 
         public var body: some View {
             NavigationStack {
                 SelectableText(
                     text: text, color: UIColor(theme.colors.ink), code: UIColor(theme.colors.ink.opacity(0.08)),
-                    tint: UIColor(theme.colors.accent),
+                    tint: UIColor(theme.colors.accent), selection: $selection,
                 )
                 .padding(.horizontal, 16)
                 .background(theme.colors.surface)
@@ -29,6 +32,12 @@
                         }
                     }
                     .sharedBackgroundVisibility(.hidden)
+                    if let quote {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button { quote(selection); dismiss() } label: { Text("Quote selection", bundle: .module) }
+                                .disabled(selection.isEmpty)
+                        }
+                    }
                 }
             }
             .presentationDetents([.medium, .large])
@@ -41,19 +50,30 @@
         let color: UIColor
         let code: UIColor
         let tint: UIColor
+        @Binding var selection: String
 
-        final class Shown {
+        final class Shown: NSObject, UITextViewDelegate {
             var text: NSAttributedString?
+            var selection: Binding<String>
+
+            init(_ selection: Binding<String>) {
+                self.selection = selection
+            }
+
+            func textViewDidChangeSelection(_ textView: UITextView) {
+                selection.wrappedValue = textView.selectedTextRange.flatMap { textView.text(in: $0) } ?? ""
+            }
         }
 
         func makeCoordinator() -> Shown {
-            Shown()
+            Shown($selection)
         }
 
-        func makeUIView(context _: Context) -> UITextView {
+        func makeUIView(context: Context) -> UITextView {
             let view = UITextView()
             view.isEditable = false
             view.isSelectable = true
+            view.delegate = context.coordinator
             view.backgroundColor = .clear
             view.adjustsFontForContentSizeCategory = true
             view.dataDetectorTypes = [.link]

@@ -541,6 +541,43 @@
     <string name="chat_no_agent">In dieser Session läuft kein Agent</string>
     <string name="chat_show_steps">Schritte anzeigen</string>
     <string name="chat_hide_steps">Schritte ausblenden</string>
+    <string name="chat_hide_steps_short">Schritte ausblenden</string>
+    <string name="chat_thought">Gedankengang</string>
+    <string name="chat_details">Details</string>
+    <string name="chat_hide">Ausblenden</string>
+    <string name="chat_all_files">Alle %1$d</string>
+    <plurals name="chat_all_steps">
+        <item quantity="one">Alle %d Schritt</item>
+        <item quantity="other">Alle %d Schritte</item>
+    </plurals>
+    <plurals name="chat_decisions">
+        <item quantity="one">%d Entscheidung</item>
+        <item quantity="other">%d Entscheidungen</item>
+    </plurals>
+    <plurals name="chat_helpers_count">
+        <item quantity="one">%d Helfer</item>
+        <item quantity="other">%d Helfer</item>
+    </plurals>
+    <plurals name="chat_references">
+        <item quantity="one">%d Referenz</item>
+        <item quantity="other">%d Referenzen</item>
+    </plurals>
+    <plurals name="chat_filter_files">
+        <item quantity="one">%d Datei filtern</item>
+        <item quantity="other">%d Dateien filtern</item>
+    </plurals>
+    <string name="chat_find">Im Chat suchen</string>
+    <string name="chat_previous_match">Vorheriger Treffer</string>
+    <string name="chat_next_match">Nächster Treffer</string>
+    <string name="chat_quote">In Antwort zitieren</string>
+    <string name="chat_use_draft">Als neuen Entwurf verwenden</string>
+    <string name="chat_preparing">Wird vorbereitet</string>
+    <string name="chat_input">Eingabe</string>
+    <string name="chat_output">Ausgabe</string>
+    <string name="chat_show_output">Ausgabe anzeigen</string>
+    <string name="chat_hide_output">Ausgabe ausblenden</string>
+    <string name="chat_error">Fehler</string>
+    <string name="chat_milliseconds">%1$d ms</string>
     <string name="chat_thinking">denkt nach</string>
     <string name="chat_writing">schreibt</string>
     <string name="chat_compacting">kürzt den Verlauf</string>
@@ -606,61 +643,13 @@
     <string name="chat_usage_used">%1$s: %2$d %% genutzt</string>
     <string name="chat_context_percent">%1$d %% Kontext</string>
     <string name="chat_limit_percent">%1$s %2$d %%</string>
-    <plurals name="chat_ran_commands">
-        <item quantity="one">%d Befehl ausgeführt</item>
-        <item quantity="other">%d Befehle ausgeführt</item>
-    </plurals>
-    <plurals name="chat_read_files">
-        <item quantity="one">%d Datei gelesen</item>
-        <item quantity="other">%d Dateien gelesen</item>
-    </plurals>
     <plurals name="chat_changed_files">
         <item quantity="one">%d Datei geändert</item>
         <item quantity="other">%d Dateien geändert</item>
     </plurals>
-    <plurals name="chat_wrote_files">
-        <item quantity="one">%d Datei geschrieben</item>
-        <item quantity="other">%d Dateien geschrieben</item>
-    </plurals>
-    <plurals name="chat_made_searches">
-        <item quantity="one">%d-mal gesucht</item>
-        <item quantity="other">%d-mal gesucht</item>
-    </plurals>
-    <plurals name="chat_fetched_pages">
-        <item quantity="one">%d Seite abgerufen</item>
-        <item quantity="other">%d Seiten abgerufen</item>
-    </plurals>
-    <plurals name="chat_asked_helpers">
-        <item quantity="one">%d Helfer gefragt</item>
-        <item quantity="other">%d Helfer gefragt</item>
-    </plurals>
-    <plurals name="chat_used_skills">
-        <item quantity="one">%d Skill verwendet</item>
-        <item quantity="other">%d Skills verwendet</item>
-    </plurals>
-    <plurals name="chat_asked_questions">
-        <item quantity="one">%d Frage gestellt</item>
-        <item quantity="other">%d Fragen gestellt</item>
-    </plurals>
-    <plurals name="chat_made_plans">
-        <item quantity="one">%d Plan erstellt</item>
-        <item quantity="other">%d Pläne erstellt</item>
-    </plurals>
-    <plurals name="chat_used_tools">
-        <item quantity="one">%d Werkzeug verwendet</item>
-        <item quantity="other">%d Werkzeuge verwendet</item>
-    </plurals>
     <plurals name="chat_steps">
         <item quantity="one">%d Schritt</item>
         <item quantity="other">%d Schritte</item>
-    </plurals>
-    <plurals name="chat_count_denied">
-        <item quantity="one">%d abgelehnt</item>
-        <item quantity="other">%d abgelehnt</item>
-    </plurals>
-    <plurals name="chat_count_stopped">
-        <item quantity="one">%d gestoppt</item>
-        <item quantity="other">%d gestoppt</item>
     </plurals>
     <string name="chat_recap">Rückblick</string>
     <string name="chat_reads_before_next_step">%1$s liest das vor seinem nächsten Schritt.</string>
@@ -721,4 +710,104 @@
     <string name="continue_task">Weiter</string>
     <string name="show_changes">Änderungen zeigen</string>
     <string name="branch_changes">Hinzugefügte Zeilen: %1$d. Entfernte Zeilen: %2$d.</string>
+    <string name="dosi_memory">Gedächtnis</string>
+    <string name="dosi_stopped">Dosi wurde angehalten</string>
+    <string name="dosi_sign_in">Dosi benötigt deine Anmeldung</string>
+    <string name="dosi_not_answered">nicht beantwortet</string>
+    <string name="chat_agent_of">Agent von %1$s</string>
+    <string name="chat_relay_batch">%1$d Nachrichten in %2$s</string>
+    <string name="dosi_target_sessions">Sessions</string>
+    <string name="dosi_target_projects">Projekte</string>
+    <string name="dosi_act_look_done">angesehen</string>
+    <string name="dosi_act_look_doing">sieht sich an</string>
+    <string name="dosi_act_look_done_about">%1$s angesehen</string>
+    <string name="dosi_act_look_doing_about">sieht sich %1$s an</string>
+    <string name="dosi_act_read_done">gelesen</string>
+    <string name="dosi_act_read_doing">liest</string>
+    <string name="dosi_act_read_done_about">%1$s gelesen</string>
+    <string name="dosi_act_read_doing_about">liest %1$s</string>
+    <string name="dosi_act_type_done">eingegeben</string>
+    <string name="dosi_act_type_doing">tippt</string>
+    <string name="dosi_act_type_done_about">in %1$s eingegeben</string>
+    <string name="dosi_act_type_doing_about">tippt in %1$s</string>
+    <string name="dosi_act_type_said">eingegeben</string>
+    <string name="dosi_act_type_saying">tippt</string>
+    <string name="dosi_act_type_said_about">%1$s eingegeben</string>
+    <string name="dosi_act_type_saying_about">tippt %1$s</string>
+    <string name="dosi_act_press_done">Tasten gedrückt</string>
+    <string name="dosi_act_press_doing">drückt Tasten</string>
+    <string name="dosi_act_press_done_about">Tasten in %1$s gedrückt</string>
+    <string name="dosi_act_press_doing_about">drückt Tasten in %1$s</string>
+    <string name="dosi_act_press_said">gedrückt</string>
+    <string name="dosi_act_press_saying">drückt</string>
+    <string name="dosi_act_press_said_about">%1$s gedrückt</string>
+    <string name="dosi_act_press_saying_about">drückt %1$s</string>
+    <string name="dosi_act_start_done">gestartet</string>
+    <string name="dosi_act_start_doing">startet</string>
+    <string name="dosi_act_start_done_about">%1$s gestartet</string>
+    <string name="dosi_act_start_doing_about">startet %1$s</string>
+    <string name="dosi_act_interrupt_done">unterbrochen</string>
+    <string name="dosi_act_interrupt_doing">unterbricht</string>
+    <string name="dosi_act_interrupt_done_about">%1$s unterbrochen</string>
+    <string name="dosi_act_interrupt_doing_about">unterbricht %1$s</string>
+    <string name="dosi_act_close_done">geschlossen</string>
+    <string name="dosi_act_close_doing">schließt</string>
+    <string name="dosi_act_close_done_about">%1$s geschlossen</string>
+    <string name="dosi_act_close_doing_about">schließt %1$s</string>
+    <string name="dosi_act_show_done">gezeigt</string>
+    <string name="dosi_act_show_doing">zeigt</string>
+    <string name="dosi_act_show_done_about">%1$s gezeigt</string>
+    <string name="dosi_act_show_doing_about">zeigt %1$s</string>
+    <string name="dosi_act_wait_done">gewartet</string>
+    <string name="dosi_act_wait_doing">wartet</string>
+    <string name="dosi_act_wait_done_about">auf %1$s gewartet</string>
+    <string name="dosi_act_wait_doing_about">wartet auf %1$s</string>
+    <string name="dosi_act_post_done">gepostet</string>
+    <string name="dosi_act_post_doing">postet</string>
+    <string name="dosi_act_post_done_about">in %1$s gepostet</string>
+    <string name="dosi_act_post_doing_about">postet in %1$s</string>
+    <string name="dosi_act_post_said">gepostet</string>
+    <string name="dosi_act_post_saying">postet</string>
+    <string name="dosi_act_post_said_about">%1$s gepostet</string>
+    <string name="dosi_act_post_saying_about">postet %1$s</string>
+    <string name="dosi_act_run_done">ausgeführt</string>
+    <string name="dosi_act_run_doing">führt aus</string>
+    <string name="dosi_act_run_done_about">%1$s ausgeführt</string>
+    <string name="dosi_act_run_doing_about">führt %1$s aus</string>
+    <string name="dosi_act_write_done">geschrieben</string>
+    <string name="dosi_act_write_doing">schreibt</string>
+    <string name="dosi_act_write_done_about">%1$s geschrieben</string>
+    <string name="dosi_act_write_doing_about">schreibt %1$s</string>
+    <string name="dosi_act_edit_done">geändert</string>
+    <string name="dosi_act_edit_doing">ändert</string>
+    <string name="dosi_act_edit_done_about">%1$s geändert</string>
+    <string name="dosi_act_edit_doing_about">ändert %1$s</string>
+    <string name="dosi_act_search_done">gesucht</string>
+    <string name="dosi_act_search_doing">sucht</string>
+    <string name="dosi_act_search_done_about">nach %1$s gesucht</string>
+    <string name="dosi_act_search_doing_about">sucht nach %1$s</string>
+    <string name="dosi_act_fetch_done">abgerufen</string>
+    <string name="dosi_act_fetch_doing">ruft ab</string>
+    <string name="dosi_act_fetch_done_about">%1$s abgerufen</string>
+    <string name="dosi_act_fetch_doing_about">ruft %1$s ab</string>
+    <string name="dosi_act_plan_done">geplant</string>
+    <string name="dosi_act_plan_doing">plant</string>
+    <string name="dosi_act_plan_done_about">%1$s geplant</string>
+    <string name="dosi_act_plan_doing_about">plant %1$s</string>
+    <string name="dosi_act_delegate_done">einen Helfer gefragt</string>
+    <string name="dosi_act_delegate_doing">fragt einen Helfer</string>
+    <string name="dosi_act_delegate_done_about">einen Helfer zu %1$s gefragt</string>
+    <string name="dosi_act_delegate_doing_about">fragt einen Helfer zu %1$s</string>
+    <string name="dosi_act_remember_done">gemerkt</string>
+    <string name="dosi_act_remember_doing">merkt sich</string>
+    <string name="dosi_act_remember_done_about">gemerkt: %1$s</string>
+    <string name="dosi_act_remember_doing_about">merkt sich: %1$s</string>
+    <string name="dosi_act_forget_done">vergessen</string>
+    <string name="dosi_act_forget_doing">vergisst</string>
+    <string name="dosi_act_forget_done_about">vergessen: %1$s</string>
+    <string name="dosi_act_forget_doing_about">vergisst: %1$s</string>
+    <string name="dosi_act_other_done">verwendet</string>
+    <string name="dosi_act_other_doing">verwendet gerade</string>
+    <string name="dosi_act_other_done_about">%1$s verwendet</string>
+    <string name="dosi_act_other_doing_about">verwendet %1$s</string>
 </resources>

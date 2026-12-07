@@ -26,6 +26,19 @@ read without opening it; the mark shows on all your devices until you open it on
 ### Chat view
 Any session running a supported agent can also be viewed as a chat: your messages, the agent's
 replies and actions, the helpers working for it, and its prompts with clickable answer buttons.
+When the provider sends readable thinking, it opens in a bounded scrollable panel while the agent
+works and folds when the turn ends unless you toggled it. Once a turn finishes, its thinking, tool
+steps and earlier commentary fold into one quiet line above the answer, marking any reported
+question or failure even when the call that started a helper succeeded. Opening that line shows
+aggregated outcomes—including a filterable file list when many files changed—and a borderless step
+rail with each step's reported arguments, results, errors and helper activity. A file shown on the
+session's canvas has its own row with the Kodosi mark and an open arrow without absorbing earlier
+steps; external references fold behind a quiet line when the provider reports them. Dosi's conversation uses the same quiet one-line trail above each answer: showing stacked marks for
+touched sessions and projects, surfacing clickable session/project targets, memory updates, and
+answered decisions when unfolded, and keeping open choice prompts interactive and Dosi canvas files
+on their own rows above message actions.
+You can find words in the loaded chat—unfolding matched thinking, steps or references—or quote
+part of an answer in your next message without sending it yet.
 Pictures and other files that you paste, drop or pick go with your message: pictures at the size
 that the agents read and without where a photo was taken, other files as they are. The chat shows
 the pictures themselves: yours, those pasted into the agent's terminal, those that a tool gave the
@@ -39,6 +52,8 @@ opens in its terminal or in its chat, until you set the answer as the default fo
 which Settings changes later. Typing `@` in a chat
 names another of your running agents so the two can talk, and you can hand an agent's work to the
 chat's agent, which reads the first agent's conversation and carries on without disturbing it.
+Messages relayed from another agent, project chat, or person appear as incoming multiplayer cards
+showing the sender's mark, owner, and clickable session or project chip instead of raw wrapper text.
 
 ### Sharing
 Share any session with friends or with a project, from any of your devices. Everyone with access

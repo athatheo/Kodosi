@@ -175,7 +175,7 @@ extension AppDependencies {
 
     func show(_ tool: DosiTool, on computer: String?) {
         guard let shown = dosi.canvas(showing: tool, on: computer) else { return }
-        if let item = shown.canvas?.shown(by: tool) {
+        if let item = shown.canvas?.shown(by: tool, in: shown.workingDir) {
             canvas.open(item, in: shown)
         }
         workbench.showDosiCanvas(on: shown.hostDeviceId)

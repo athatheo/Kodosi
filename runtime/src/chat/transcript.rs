@@ -24,14 +24,46 @@ pub(crate) fn transcript(chat: &ChatSnapshot, folders: &[PathBuf]) -> Option<Str
             ChatBody::Person {
                 text: words,
                 by,
+                relay,
                 handoff,
                 pictures,
                 files,
                 ..
             } => {
                 let person = by.as_ref().map_or("User", |by| by.name.as_str());
-                match handoff {
-                    Some(handoff) if words.is_empty() => paragraph(
+                match (relay, handoff) {
+                    (Some(relay), _) if relay.count > 1 => paragraph(
+                        &mut text,
+                        &format!(
+                            "{} messages in {} from {}.",
+                            relay.count, relay.project, relay.person
+                        ),
+                    ),
+                    (Some(relay), _) if !relay.agent_label.is_empty() => {
+                        let place = if relay.session.is_empty() {
+                            format!("{} (agent of {})", relay.agent_label, relay.person)
+                        } else {
+                            format!(
+                                "{} ({}, agent of {})",
+                                relay.agent_label, relay.session, relay.person
+                            )
+                        };
+                        let who = if relay.project.is_empty() {
+                            place
+                        } else {
+                            format!("{place} in {}", relay.project)
+                        };
+                        paragraph(&mut text, &format!("{who}: {words}"));
+                    }
+                    (Some(relay), _) => {
+                        let who = if relay.project.is_empty() {
+                            relay.person.clone()
+                        } else {
+                            format!("{} in {}", relay.person, relay.project)
+                        };
+                        paragraph(&mut text, &format!("{who}: {words}"));
+                    }
+                    (None, Some(handoff)) if words.is_empty() => paragraph(
                         &mut text,
                         &format!("{person} handed over the work of {}.", handoff.name),
                     ),
@@ -47,6 +79,8 @@ pub(crate) fn transcript(chat: &ChatSnapshot, folders: &[PathBuf]) -> Option<Str
             }
             ChatBody::Text { text: words, .. } => {
                 paragraph(&mut text, &format!("{agent}: {words}"));
+            }
+            ChatBody::Reasoning { .. } | ChatBody::Sources { .. } | ChatBody::CanvasFile { .. } => {
             }
             ChatBody::Pictures {
                 pictures: shown,

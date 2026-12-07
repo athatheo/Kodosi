@@ -511,12 +511,14 @@ Item {
                         SessionActionsMenu {
                             id: actionsMenu
 
+                            chatting: root.chatting
                             session: root.session
                             sessionId: root.sessionId
                             identifier: root.objectName
                             onCanvasRequested: section => root.canvasRequested(section)
                             onShareRequested: root.shareSessionRequested(root.sessionId)
                             onInspectRequested: root.inspectSessionRequested(root.sessionId)
+                            onFindRequested: (chatView.item as SessionChatView)?.find()
                         }
                     }
                     KIconButton {

@@ -67,13 +67,14 @@ internal object ChatCommandMatch {
     fun commands(commands: List<ChatCommand>, draft: String): List<ChatCommand> {
         if (!draft.startsWith("/") || draft.any { it.isWhitespace() }) return emptyList()
         val typed = draft.drop(1).lowercase()
-        val starting = commands.filter { it.name.lowercase().startsWith(typed) }
+        val (starting, rest) = commands.partition { it.name.startsWith(typed, ignoreCase = true) }
         if (typed.isEmpty()) return starting
-        return starting + commands.filter { !it.name.lowercase().startsWith(typed) && typed in it.name.lowercase() }
+        val (named, described) = rest.partition { it.name.contains(typed, ignoreCase = true) }
+        return starting + named + described.filter { it.description.contains(typed, ignoreCase = true) }
     }
 }
 
-private val CommandRow = 40.dp
+private val CommandRow = 48.dp
 
 @Composable
 internal fun ChatCommandList(
@@ -90,19 +91,31 @@ internal fun ChatCommandList(
         contentPadding = PaddingValues(4.dp)
     ) {
         itemsIndexed(commands, key = { _, command -> command.name }) { _, command ->
-            Row(
+            Column(
                 Modifier.fillMaxWidth().heightIn(min = CommandRow).clip(RoundedCornerShape(Radius.sm))
                     .clickable(role = Role.Button) { choose(command) }.padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.Center
             ) {
-                Text("/${command.name}", style = ChatType.mono, color = colors.ink, maxLines = 1, softWrap = false)
-                if (command.terminal) {
-                    NeedsTerminalView()
-                } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
-                        command.description,
-                        style = KodosiType.footnote,
+                        "/${command.name}" + command.hint?.let { " $it" }.orEmpty(),
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = ChatType.mono,
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (command.terminal) NeedsTerminalView()
+                }
+                val detail = listOfNotNull(command.origin, command.description)
+                    .filter(String::isNotBlank).joinToString(" · ")
+                if (detail.isNotEmpty()) {
+                    Text(
+                        detail,
+                        style = KodosiType.caption,
                         color = colors.inkMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

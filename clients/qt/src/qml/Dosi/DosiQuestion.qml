@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import Kodosi 1.0
 import QtQuick
-import QtQuick.Controls.Basic
 import Kodosi.Models 1.0 as Models
 
 Item {
@@ -10,7 +9,6 @@ Item {
 
     property var row: ({})
     property var picked: []
-    readonly property bool answered: row.open === false
     readonly property var session: row.sessionId ? Models.Sessions.presentationForSession(row.sessionId) : null
     readonly property string words: own.text.trim()
     readonly property var choices: (row.options || []).filter(option => picked.indexOf(option) >= 0)
@@ -34,70 +32,16 @@ Item {
             Models.Dosi.answer(row.id, choices)
     }
 
-    implicitHeight: answered ? pill.height : card.height
+    implicitHeight: card.height
     Accessible.role: Accessible.Grouping
     Accessible.name: row.question || ""
 
-    Behavior on implicitHeight { NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
-
-    Item {
-        id: pill
-
-        width: Math.min(pillRow.implicitWidth + 18, root.width)
-        height: KodosiTheme.scaled(22)
-        opacity: root.answered ? 1 : 0
-        scale: root.answered ? 1 : 0.9
-        visible: opacity > 0
-        transformOrigin: Item.Left
-
-        Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionSnappy } }
-        Behavior on scale { NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutBack; easing.overshoot: KodosiTheme.overshoot } }
-
-        Rectangle {
-            anchors.fill: parent
-            radius: height / 2
-            color: KodosiTheme.surface
-        }
-        Row {
-            id: pillRow
-            x: 8
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 7
-
-            KIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                width: KodosiTheme.scaled(12)
-                height: KodosiTheme.scaled(12)
-                name: root.row.skipped ? "empty" : "check"
-                color: root.row.skipped ? KodosiTheme.inkFaint : KodosiTheme.ready
-            }
-            PlainLabel {
-                anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(implicitWidth, root.width - 40)
-                text: root.row.answered || ""
-                color: KodosiTheme.inkMuted
-                font.family: "monospace"
-                font.pixelSize: KodosiTheme.fontCaption
-                elide: Text.ElideRight
-            }
-        }
-        HoverHandler { id: pillHover }
-        ToolTip.visible: pillHover.hovered
-        ToolTip.text: root.row.question || ""
-        ToolTip.delay: Tip.delay
-    }
     Item {
         id: card
 
         width: root.width
         height: content.implicitHeight + 22
-        opacity: root.answered ? 0 : 1
-        scale: root.answered ? 0.96 : 1
-        visible: opacity > 0
         transformOrigin: Item.TopLeft
-
-        Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionSnappy } }
-        Behavior on scale { NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
 
         Raised {
             anchors.fill: parent

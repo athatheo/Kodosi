@@ -54,10 +54,22 @@ public struct Canvas: Decodable, Equatable, Sendable {
         shown.first { $0.key == key }
     }
 
-    public func shown(by tool: DosiTool) -> CanvasShown? {
+    public func shown(by tool: DosiTool, in folder: String? = nil) -> CanvasShown? {
         guard tool.action == .show, let target = tool.target else { return nil }
         switch target.kind {
-        case .file: return items.filter { $0.name == target.value }.max { $0.changed < $1.changed }.map(CanvasShown.item)
+        case .file:
+            guard tool.status == .done, !target.value.isEmpty else { return nil }
+            let files = items.filter { !$0.missing }
+            if let exact = files.first(where: { $0.key == target.value }) {
+                return .item(exact)
+            }
+            if let folder, !target.value.hasPrefix("/"), !target.value.hasPrefix("\\"),
+               let joined = files.first(where: { $0.key == folder + "/" + target.value || $0.key == folder + "\\" + target.value })
+            {
+                return .item(joined)
+            }
+            let named = files.filter { $0.name == target.value }
+            return named.count == 1 ? .item(named[0]) : nil
         case .url: return browser.map(CanvasShown.browser)
         case .tool where target.value == CanvasShown.browserKey: return browser.map(CanvasShown.browser)
         case .tool: return screen == nil ? nil : .screen

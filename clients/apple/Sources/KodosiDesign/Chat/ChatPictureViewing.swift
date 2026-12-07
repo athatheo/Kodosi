@@ -24,7 +24,7 @@ extension SessionChat {
             case let .person(said, _): add(said.pictures)
             case let .tool(tool): add(tool.pictures)
             case let .pictures(pictures, text): add(pictures, caption: text)
-            case .text, .turn, .note: break
+            case .text, .reasoning, .canvasFile, .sources, .turn, .note: break
             }
         }
         for queued in queued {
