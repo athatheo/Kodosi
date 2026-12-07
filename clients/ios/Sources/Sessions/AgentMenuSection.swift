@@ -6,7 +6,6 @@ struct AgentMenuSection: View {
     @Environment(AppModel.self) private var model
     let session: RuntimeSession
     let live: AgentLive
-    var nested = false
 
     private var agent: AgentKind {
         AgentKind(program: session.program)
@@ -67,20 +66,8 @@ struct AgentMenuSection: View {
 
     var body: some View {
         if shows {
-            if nested {
-                Menu {
-                    rows
-                } label: {
-                    Label(agent.label, icon: .agent)
-                    if !summary.isEmpty {
-                        Text(verbatim: summary)
-                    }
-                }
-                .accessibilityIdentifier("terminal.menu.agent")
-            } else {
-                Section(agent.label) {
-                    rows
-                }
+            Section(agent.label) {
+                rows
             }
         }
     }
@@ -161,23 +148,6 @@ struct AgentMenuSection: View {
 
     private var shows: Bool {
         session.canControl && ((launcher != nil && (live.model || live.effort || live.context)) || live.fast || !live.permissions.isEmpty)
-    }
-
-    private var summary: String {
-        var values: [String] = []
-        if !modelChoices.isEmpty {
-            values.append(modelLabel)
-            if let currentWindow {
-                values.append(currentWindow.label)
-            }
-        }
-        if !effortLevels.isEmpty, let effortLabel {
-            values.append(effortLabel)
-        }
-        if !live.permissions.isEmpty, let currentPermissions {
-            values.append(currentPermissions.label)
-        }
-        return values.joined(separator: " · ")
     }
 
     private var effortLabel: String? {

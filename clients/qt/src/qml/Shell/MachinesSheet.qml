@@ -219,12 +219,12 @@ KPopover {
             Flickable {
                 Layout.alignment: Qt.AlignTop
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(detail.implicitHeight, root.parent ? Math.max(240, root.parent.height - 140) : 560)
+                Layout.preferredHeight: Math.min(detail.implicitHeight, root.parent ? Math.max(240, root.parent.height - 140) : 620)
                 contentWidth: width
                 contentHeight: detail.implicitHeight
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                ScrollBar.vertical: KScrollBar { policy: KScrollBar.AsNeeded }
 
                 ColumnLayout {
                     id: detail
@@ -370,6 +370,7 @@ KPopover {
 
                         RowLayout {
                             Layout.fillWidth: true
+                            Layout.minimumHeight: 28
                             spacing: 8
 
                             PlainLabel {
@@ -431,6 +432,7 @@ KPopover {
                                     readonly property bool upToDate: installed && updateInfo.updateAvailable !== true && root.launcher.updatesChecked === true && !!(updateInfo.installedVersion || "") && !!(updateInfo.latestVersion || "")
 
                                     objectName: "machines.agent." + agentId
+                                    minimumHeight: 56
                                     title: Models.DesktopSettings.agentLabel(agentId)
                                     titleColor: (installed || running) ? KodosiTheme.ink : KodosiTheme.inkMuted
                                     monoSubtitle: installed && subtitle.length > 0

@@ -12,11 +12,12 @@ Item {
     property color titleColor: KodosiTheme.ink
     property string iconName: ""
     property color tint: KodosiTheme.accent
+    property real minimumHeight: 48
     property alias leading: leadingSlot.data
     default property alias trailing: trailingRow.data
 
     width: parent ? parent.width : implicitWidth
-    implicitHeight: Math.max(48, text.implicitHeight + 18)
+    implicitHeight: Math.max(minimumHeight, text.implicitHeight + 18)
 
     Rectangle {
         visible: root.Positioner.index > 0
