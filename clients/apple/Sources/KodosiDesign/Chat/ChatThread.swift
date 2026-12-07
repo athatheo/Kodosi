@@ -82,10 +82,6 @@ struct ChatThread: View {
     @State private var position = ScrollPosition(id: "latest", anchor: .bottom)
 
     var body: some View {
-        GeometryReader { area in thread(viewport: area.size.height) }
-    }
-
-    private func thread(viewport: CGFloat) -> some View {
         let starting = chat.queued.first(where: \.starting)
         let rows = ChatRow.rows(chat.items, live: chat.working, starting: starting)
         let turns = ChatTurn.turns(rows, now: showsNow(rows))
@@ -102,9 +98,8 @@ struct ChatThread: View {
                             Color.clear.frame(height: 1).onScrollVisibilityChange(threshold: 0.5) { endShown = $0 }
                         }
                     }
-                    .frame(minHeight: turn.id == newest?.id ? viewport : nil, alignment: .top)
                 }
-                Color.clear.frame(height: 12).id("latest")
+                Color.clear.frame(height: 16).id("latest")
             }
             .scrollTargetLayout()
             .environment(\.measuresProseBlocks, true)

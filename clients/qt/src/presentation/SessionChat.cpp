@@ -1158,8 +1158,31 @@ QVariantMap SessionChat::shapedFacts() const
 
 void SessionChat::shape()
 {
+    QJsonObject starting;
+    for (const auto& value : m_chat->queued) {
+        const auto waiting = value.toObject();
+        if (waiting.value(QStringLiteral("starting")).toBool()) {
+            starting = waiting;
+            break;
+        }
+    }
     const auto live = working();
-    const auto folded = rows(m_chat->items, live);
+    auto items = m_chat->items;
+    if (!starting.isEmpty()) {
+        QJsonObject body { { QStringLiteral("kind"), QStringLiteral("person") },
+            { QStringLiteral("text"), starting.value(QStringLiteral("text")) },
+            { QStringLiteral("pictures"), starting.value(QStringLiteral("pictures")) },
+            { QStringLiteral("files"), starting.value(QStringLiteral("files")) } };
+        if (starting.contains(QStringLiteral("by")))
+            body.insert(QStringLiteral("by"), starting.value(QStringLiteral("by")));
+        if (starting.contains(QStringLiteral("mentions")))
+            body.insert(QStringLiteral("mentions"), starting.value(QStringLiteral("mentions")));
+        if (starting.contains(QStringLiteral("handoff")))
+            body.insert(QStringLiteral("handoff"), starting.value(QStringLiteral("handoff")));
+        items.append(QJsonObject { { QStringLiteral("id"), starting.value(QStringLiteral("id")) },
+            { QStringLiteral("at"), 0 }, { QStringLiteral("body"), body } });
+    }
+    const auto folded = rows(items, live);
     QVariantList lines;
     QVariantList album;
     QSet<QString> inAlbum;
@@ -1274,6 +1297,8 @@ void SessionChat::shape()
     QVariantList queued;
     for (const auto& value : m_chat->queued) {
         const auto waiting = value.toObject();
+        if (waiting.value(QStringLiteral("starting")).toBool())
+            continue;
         const auto pictures = shownPictures(waiting.value(QStringLiteral("pictures")), QStringLiteral("queued.") + text(waiting, "id"));
         QVariantMap entry { { QStringLiteral("id"), text(waiting, "id") }, { QStringLiteral("text"), text(waiting, "text") },
             { QStringLiteral("refused"), text(waiting, "refused") },

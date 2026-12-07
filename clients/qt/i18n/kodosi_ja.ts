@@ -674,6 +674,26 @@
         <translation>コンピュータ</translation>
     </message>
     <message>
+        <source>Open</source>
+        <translation>開く</translation>
+    </message>
+    <message>
+        <source>Browser</source>
+        <translation>ブラウザ</translation>
+    </message>
+    <message>
+        <source>Screen</source>
+        <translation>画面</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>ファイル</translation>
+    </message>
+    <message>
+        <source>Add a file…</source>
+        <translation>ファイルを追加…</translation>
+    </message>
+    <message>
         <source>Side by side</source>
         <translation>並べて表示</translation>
     </message>
@@ -684,6 +704,14 @@
     <message>
         <source>Hide canvas</source>
         <translation>キャンバスを非表示</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>アクション</translation>
+    </message>
+    <message>
+        <source>Close session</source>
+        <translation>セッションを閉じる</translation>
     </message>
     <message>
         <source>All files</source>
@@ -708,6 +736,14 @@
     <message>
         <source>Connecting</source>
         <translation>接続中</translation>
+    </message>
+    <message>
+        <source>Open Browser</source>
+        <translation>ブラウザを開く</translation>
+    </message>
+    <message>
+        <source>Open Screen</source>
+        <translation>画面を開く</translation>
     </message>
     <message>
         <source>Save a copy</source>
@@ -4131,6 +4167,18 @@
         <translation>セッション</translation>
     </message>
     <message>
+        <source>Minimize</source>
+        <translation>最小化</translation>
+    </message>
+    <message>
+        <source>Return to tiles</source>
+        <translation>タイル表示に戻る</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>ズーム</translation>
+    </message>
+    <message>
         <source>Share…</source>
         <translation>共有…</translation>
     </message>
@@ -4380,18 +4428,6 @@
         <translation>セッションの操作に失敗しました</translation>
     </message>
     <message>
-        <source>Minimize</source>
-        <translation>最小化</translation>
-    </message>
-    <message>
-        <source>Return to tiles</source>
-        <translation>タイル表示に戻る</translation>
-    </message>
-    <message>
-        <source>Zoom</source>
-        <translation>ズーム</translation>
-    </message>
-    <message>
         <source>Close session</source>
         <translation>セッションを閉じる</translation>
     </message>
@@ -4486,6 +4522,10 @@
     <message>
         <source>Closing</source>
         <translation>終了中</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>キャンバス</translation>
     </message>
     <message>
         <source>No access</source>

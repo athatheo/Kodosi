@@ -377,17 +377,23 @@ impl Copilot {
         if said.is_empty() && pictures.is_empty() {
             return;
         }
-        let by = match self.handed.front() {
-            Some(handed) if handed.text == said => self.handed.pop_front().and_then(|handed| {
-                chat.unqueue(&handed.queued);
-                handed.by
-            }),
+        let (queued, by) = match self.handed.front() {
+            Some(handed) if handed.text == said => self
+                .handed
+                .pop_front()
+                .map_or((None, None), |handed| (Some(handed.queued), handed.by)),
             _ => {
                 self.held = false;
-                None
+                (None, None)
             }
         };
-        chat.push(at, pictured(said, by, pictures));
+        let body = pictured(said, by, pictures);
+        match queued {
+            Some(id) => chat.read_queued(id, at, body),
+            None => {
+                chat.push(at, body);
+            }
+        }
     }
 
     fn message(&mut self, chat: &mut Chat, data: &Value, at: u64) {
@@ -908,6 +914,7 @@ impl Agent for Copilot {
         self.turn = None;
         self.now = None;
         self.handed.clear();
+        chat.take_back_all();
         self.helpers.clear();
         self.helper_calls.clear();
         stop_open(chat);
@@ -1056,13 +1063,15 @@ impl Agent for Copilot {
             plan_command(&queued.said)
         };
         let text = plan.unwrap_or(&queued.said);
+        let queued_id = queued.id.clone();
+        let mode_only = text.is_empty() && queued.pictured.is_empty();
         self.handed.push_back(Handed {
             n: self.sent,
-            queued: queued.id.clone(),
+            queued: queued_id.clone(),
             text: text.to_owned(),
             by: queued.by.clone(),
             into_turn,
-            mode_only: text.is_empty() && queued.pictured.is_empty(),
+            mode_only,
         });
         let mut command = json!({"do": "prompt", "n": self.sent, "text": text});
         if !queued.pictured.is_empty() {
@@ -1073,6 +1082,8 @@ impl Agent for Copilot {
         }
         if into_turn {
             command["steer"] = json!(true);
+        } else if !mode_only {
+            chat.give(&queued_id, ChatGiven::Turn);
         }
         vec![command]
     }

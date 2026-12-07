@@ -173,8 +173,11 @@ theme.
 
 ### Canvas and drag-and-drop
 A session and its open canvas form two lobes of one body, with a soft waist at the seam between
-them. Canvas tab controls sit in a recessed well, with files and browser tabs sitting above their
-content. Drop targets show a dashed copper outline while the dragged item appears as a lifted chip.
+them. The session name and view switch stay on the left lobe while the compact canvas tabs, the
+stationary canvas toggle, the actions menu, and the session close key stay anchored at the trailing
+edge without shifting as the canvas opens, widens, or closes. Canvas tab controls sit in a recessed
+well, with files and browser tabs sitting above their content. Drop targets show a dashed copper
+outline while the dragged item appears as a lifted chip.
 A session dragged within its list in the sidebar leaves a dashed slot where it would land, and the
 other rows move aside for it.
 
@@ -221,9 +224,9 @@ navigation through lists updates immediately without lag. When reduced motion is
 or Kodosi Settings) or when the window is hidden, transitions become instant and looping animations
 stop.
 
-- Terminals and what the canvas shows take their new size and place in the frame of a change. The
-  canvas opens, closes and widens in one frame, and so do the single and grid views, a dropped tile
-  and a note under a terminal.
+- Terminals take their new size and place in the frame of a change while the canvas waist settles
+  around the seam; single and grid views, a dropped tile, and a note under a terminal switch in one
+  frame.
 - A segmented control and a section's tabs move only their thumb. What the choice changes, such as
   the layout of the stage, shows at once.
 - A chat keeps earlier turns in place. Sending from earlier in the thread goes straight to the

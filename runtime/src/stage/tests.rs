@@ -99,3 +99,26 @@ fn a_session_follows_no_restart_on_another_computer_of_another_person_or_after_a
     assert_eq!(app.list(&listed), [] as [&str; 0]);
     assert_eq!(app.staged(), ["kept 2"]);
 }
+
+#[test]
+fn empty_canvas_opens_on_demand_and_stays_open_until_hidden_or_switched() {
+    let mut app = App::new();
+    app.account(&Saved::default());
+    app.list(&[on_mini("a"), on_mini("b")]);
+    app.show("a");
+    app.show("b");
+
+    app.act(json!({"type": "canvas", "id": "a", "showsCanvas": false}));
+    assert_eq!(app.stage["canvas"].as_str(), Some("a"));
+
+    app.list(&[on_mini("a"), on_mini("b")]);
+    assert_eq!(app.stage["canvas"].as_str(), Some("a"));
+
+    app.act(json!({"type": "select", "id": "b"}));
+    assert_eq!(app.stage["canvas"].as_str(), None);
+
+    app.act(json!({"type": "canvas", "id": "b", "showsCanvas": false}));
+    assert_eq!(app.stage["canvas"].as_str(), Some("b"));
+    app.act(json!({"type": "hideCanvas"}));
+    assert_eq!(app.stage["canvas"].as_str(), None);
+}

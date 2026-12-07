@@ -111,9 +111,9 @@ struct ComputerDetailView: View {
         .background(theme.colors.surface)
         .navigationTitle(device.title)
         .navigationBarTitleDisplayMode(.inline)
-        .animation(theme.motion.spring, value: power)
-        .animation(theme.motion.spring, value: online)
-        .animation(theme.motion.spring, value: launcher.catalog)
+        .animation(theme.motion.fade, value: power?.problem != nil)
+        .animation(theme.motion.fade, value: online)
+        .animation(theme.motion.fade, value: launcher.catalog)
         .task(id: "\(deviceId) \(online)") {
             guard online else { return }
             async let catalog: Void = launcher.refresh()

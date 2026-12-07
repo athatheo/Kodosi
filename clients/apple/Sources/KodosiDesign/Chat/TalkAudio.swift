@@ -2,7 +2,7 @@ import AVFoundation
 
 #if os(iOS)
     @MainActor
-    public struct TalkAudio {
+    public struct TalkAudio: @unchecked Sendable {
         private let category: AVAudioSession.Category
         private let mode: AVAudioSession.Mode
         private let options: AVAudioSession.CategoryOptions
@@ -18,7 +18,7 @@ import AVFoundation
             quietAlerts = session.prefersNoInterruptionsFromSystemAlerts
         }
 
-        public func take(answering: Bool = false) throws {
+        public nonisolated func take(answering: Bool = false) throws {
             let session = AVAudioSession.sharedInstance()
             if answering {
                 try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .defaultToSpeaker])
@@ -30,7 +30,7 @@ import AVFoundation
             try session.setActive(true)
         }
 
-        public func restore() {
+        public nonisolated func restore() {
             let session = AVAudioSession.sharedInstance()
             try? session.setActive(false, options: .notifyOthersOnDeactivation)
             try? session.setCategory(category, mode: mode, options: options)
@@ -59,10 +59,10 @@ import AVFoundation
     }
 #else
     @MainActor
-    struct TalkAudio {
-        func take() throws {}
+    struct TalkAudio: Sendable {
+        nonisolated func take() throws {}
 
-        func restore() {}
+        nonisolated func restore() {}
 
         func watch(ended _: @escaping @MainActor (any Error?) -> Void) -> [any NSObjectProtocol] {
             []

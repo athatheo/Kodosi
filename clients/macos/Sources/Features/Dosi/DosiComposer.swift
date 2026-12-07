@@ -78,7 +78,7 @@ struct DosiComposer: View {
                         }
                         return .handled
                     }
-                    .arrive(delay: 0.12, rise: 0)
+                    .arrive(delay: talk.phase == .off ? 0.12 : 0, rise: 0)
                 ChatAttachKey(dosi.attachments, enabled: deps.canAskDosi && !dosi.sending, identifier: "dosi.attach")
                     .id(ObjectIdentifier(dosi.attachments))
                 DosiVoiceKeys()

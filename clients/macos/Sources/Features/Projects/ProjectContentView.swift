@@ -29,10 +29,6 @@ struct ProjectContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .id(workspace.shownSection)
-        .transition(.asymmetric(
-            insertion: workspace.shownSection == 0 || theme.motion.reduced ? .identity : .opacity.combined(with: .offset(y: 6)),
-            removal: .identity,
-        ))
     }
 }
 
@@ -141,15 +137,16 @@ private struct ProjectSessions: View {
 
     @ContentBuilder
     private func pair(_ current: RuntimeSession) -> some View {
-        let open = workspace.showsCanvas && deps.canvas.showsSomething(current)
-        CanvasStage(canvas: open ? current : nil, look: current.terminalLook, wide: $workspace.canvasWide,
-                    width: $workspace.canvasWidth, tab: tabFrame?.offsetBy(dx: -stageFrame.minX, dy: -stageFrame.minY), always: true,
-                    chat: deps.workbench.showsChat(current))
-        {
+        let open = workspace.showsCanvas
+        let hide: @MainActor () -> Void = {
             deps.canvas.closeCanvas(current.id)
             workspace.showsCanvas = false
             workspace.canvasWide = false
-        } terminal: {
+        }
+        CanvasStage(canvas: open ? current : nil, look: current.terminalLook, wide: $workspace.canvasWide,
+                    width: $workspace.canvasWidth, tab: tabFrame?.offsetBy(dx: -stageFrame.minX, dy: -stageFrame.minY), always: true,
+                    chat: deps.workbench.showsChat(current), projectEmbedded: true, hide: hide)
+        {
             SessionTileView(session: current, isFocused: false, projectEmbedded: true)
                 .environment(\.terminalStageVisible, deps.workbench.section == .projects)
                 .transformEnvironment(\.terminalInteractionEnabled) { $0 = $0 && interactive }
@@ -160,11 +157,15 @@ private struct ProjectSessions: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { stageFrame = $0 }
         .padding([.horizontal, .bottom], 6)
         .environment(\.tileRadius, Radius.xl)
-        .environment(\.canvasPlace, CanvasPlace(open: open ? current.id : nil) { session, section in
-            deps.canvas.show(section, in: session)
+        .environment(\.canvasPlace, CanvasPlace(open: open ? current.id : nil, show: { session, section in
+            if let section {
+                deps.canvas.show(section, in: session)
+            } else {
+                deps.canvas.open(session)
+            }
             workspace.selectedTerminal = session.id
             workspace.showsCanvas = true
-        })
+        }, hide: hide))
     }
 
     private var interactive: Bool {

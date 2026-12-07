@@ -8,6 +8,7 @@ Item {
     required property Look look
     property bool chatting: false
     property real seam: width
+    property real chatEnd: seam
     property real depth: 0
     property real radius: KodosiTheme.radiusTile
     property rect tab: Qt.rect(0, 0, 0, 0)
@@ -90,7 +91,7 @@ Item {
     }
     function leftBand(): string {
         const w = width;
-        if (seam <= 0.5 || seam >= w - 0.5)
+        if (part <= 0.001 || seam <= 0.5 || seam >= w - 0.5)
             return "M 0 " + n(band) + " L 0 " + n(r) + corner(0, r, r, 0, 0, 0) + " L " + n(w - r) + " 0"
                 + corner(w - r, 0, w, r, w, 0) + " L " + n(w) + " " + n(band) + " Z";
         const edge = seam - gap / 2;
@@ -107,7 +108,7 @@ Item {
     }
     function rightBand(): string {
         const w = width;
-        if (seam <= 0.5 || seam >= w - 0.5)
+        if (part <= 0.001 || seam <= 0.5 || seam >= w - 0.5)
             return "";
         const edge = seam + gap / 2;
         let path = "M " + n(w) + " " + n(band) + " L " + n(w) + " " + n(r) + corner(w, r, w - r, 0, w, 0);
@@ -198,7 +199,7 @@ Item {
         LinearGradient {
             id: chatGround
 
-            readonly property real side: root.width > 0 ? Math.max(0, Math.min(1, root.seam / root.width)) : 1
+            readonly property real side: root.width > 0 ? Math.max(0, Math.min(1, root.chatEnd / root.width)) : 1
 
             x1: 0
             y1: 0

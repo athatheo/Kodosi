@@ -259,16 +259,16 @@ private final class TalkListener: TalkInput {
             loudness: { decibels in Task { @MainActor in loudness(decibels) } },
         )
         let listener = TalkListener(recognizer: recognizer, microphone: microphone)
+        let engine: AVAudioEngine
         do {
-            try listener.audio.take()
             try await recognizer.start(heard: heard, ended: ended)
             try Task.checkCancellation()
-            try microphone.start()
+            engine = try await microphone.start(audio: listener.audio)
         } catch {
             await listener.stop()
             throw error
         }
-        listener.watch(ended: ended)
+        listener.watch(engine: engine, ended: ended)
         return listener
     }
 
@@ -279,9 +279,8 @@ private final class TalkListener: TalkInput {
             NotificationCenter.default.removeObserver(observer)
         }
         observers = []
-        microphone.stop()
+        await microphone.stop(audio: audio)
         await recognizer.stop()
-        audio.restore()
     }
 
     static func available() async -> Bool {
@@ -293,16 +292,18 @@ private final class TalkListener: TalkInput {
         return found
     }
 
-    private func watch(ended: @escaping @MainActor (any Error?) -> Void) {
+    private func watch(engine: AVAudioEngine, ended: @escaping @MainActor (any Error?) -> Void) {
         observers = audio.watch(ended: ended)
         let center = NotificationCenter.default
-        observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: microphone.engine, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
+        observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in
                 guard let self, !self.stopped else { return }
                 do {
-                    try self.microphone.restart()
+                    try await microphone.restart()
                 } catch {
-                    ended(error)
+                    if !stopped {
+                        ended(error)
+                    }
                 }
             }
         })
@@ -310,7 +311,8 @@ private final class TalkListener: TalkInput {
 }
 
 private final class Microphone: @unchecked Sendable {
-    let engine = AVAudioEngine()
+    private static let queue = DispatchQueue(label: "com.kodosi.talk.audio", qos: .userInitiated)
+    private var engine: AVAudioEngine?
     private let format: AVAudioFormat
     private let feed: @Sendable (AVAudioPCMBuffer) -> Void
     private let loudness: @Sendable (Double) -> Void
@@ -323,7 +325,47 @@ private final class Microphone: @unchecked Sendable {
         self.loudness = loudness
     }
 
-    func start() throws {
+    func start(audio: TalkAudio) async throws -> AVAudioEngine {
+        try await withCheckedThrowingContinuation { continuation in
+            Self.queue.async {
+                do {
+                    try audio.take()
+                    let engine = try self.startOnQueue()
+                    continuation.resume(returning: engine)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    func restart() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            Self.queue.async {
+                do {
+                    self.stopOnQueue()
+                    _ = try self.startOnQueue()
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    func stop(audio: TalkAudio) async {
+        await withCheckedContinuation { continuation in
+            Self.queue.async {
+                self.stopOnQueue()
+                audio.restore()
+                continuation.resume()
+            }
+        }
+    }
+
+    private func startOnQueue() throws -> AVAudioEngine {
+        let engine = engine ?? AVAudioEngine()
+        self.engine = engine
         let node = engine.inputNode
         let hardware = node.outputFormat(forBus: 0)
         guard hardware.sampleRate > 0, hardware.channelCount > 0 else { throw TalkInputFailure.noMicrophone }
@@ -334,14 +376,11 @@ private final class Microphone: @unchecked Sendable {
         tapped = true
         engine.prepare()
         try engine.start()
+        return engine
     }
 
-    func restart() throws {
-        stop()
-        try start()
-    }
-
-    func stop() {
+    private func stopOnQueue() {
+        guard let engine else { return }
         engine.stop()
         if tapped {
             engine.inputNode.removeTap(onBus: 0)

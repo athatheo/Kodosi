@@ -40,7 +40,7 @@ public struct ProjectRecovery: View {
                 .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(theme.colors.caution)
                 .frame(width: 56, height: 56)
-                .background(theme.colors.cautionSoft, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                .well(17)
                 .arrive()
             VStack(spacing: 6) {
                 Text("This did not load", bundle: .module)

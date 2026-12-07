@@ -12,6 +12,8 @@ KMenu {
     required property string sessionId
     property string identifier: ""
     property bool agentOnly: false
+    property bool projectEmbedded: false
+    property bool zoomed: false
     readonly property bool shareable: session.isOwner === true
     readonly property bool changesAgent: agentChanges.shown
     readonly property var launcher: agentChanges.launcher
@@ -95,11 +97,6 @@ KMenu {
         options: agentChanges.outputOptions
         current: agentChanges.output
     }
-    MenuSeparator {
-        visible: agentChanges.shown && !root.agentOnly
-        height: visible ? implicitHeight : 0
-        contentItem: Rectangle { implicitHeight: 1; color: KodosiTheme.hairline }
-    }
     PlainLabel {
         visible: !root.agentOnly && root.session.canControl === true
         height: visible ? implicitHeight : 0
@@ -155,6 +152,23 @@ KMenu {
         font.weight: Font.Medium
     }
     KMenuItem {
+        text: qsTr("Minimize")
+        iconName: "minimize"
+        visible: !root.agentOnly
+        objectName: root.identifier + ".minimize"
+        onTriggered: Models.SessionActions.minimize(root.sessionId)
+    }
+    KMenuItem {
+        text: root.zoomed ? qsTr("Return to tiles") : qsTr("Zoom")
+        iconName: root.zoomed ? "shrink" : "expand"
+        visible: !root.agentOnly && !root.projectEmbedded
+        objectName: root.identifier + ".focus"
+        onTriggered: {
+            Models.DesktopState.selectSession(root.sessionId);
+            Models.DesktopState.toggleFocusForSelectedSession();
+        }
+    }
+    KMenuItem {
         text: qsTr("Share…")
         iconName: "share"
         visible: !root.agentOnly && root.shareable
@@ -201,7 +215,7 @@ KMenu {
             && launcher !== null
         readonly property var models: changesModel ? launcher.models[agent] || null : null
         readonly property string output: settings.output ?? ""
-        readonly property bool shown: root.session.canControl === true
+        readonly property bool shown: root.agentOnly && root.session.canControl === true
             && (changesModel || changesModes || output.length > 0 || live.fast === true)
         readonly property string model: pending.model ?? settings.model ?? ""
         readonly property var modelEntry: (models ? models.models || [] : []).find(option => option.id === model) || ({})
@@ -239,7 +253,7 @@ KMenu {
         }
 
         function loadModels(): void {
-            if (changesModel)
+            if (root.agentOnly && changesModel)
                 launcher.loadModels(agent)
         }
         function modelLabel(id: string): string {

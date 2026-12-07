@@ -675,6 +675,26 @@
         <translation>Υπολογιστής</translation>
     </message>
     <message>
+        <source>Open</source>
+        <translation>Άνοιγμα</translation>
+    </message>
+    <message>
+        <source>Browser</source>
+        <translation>Browser</translation>
+    </message>
+    <message>
+        <source>Screen</source>
+        <translation>Οθόνη</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Αρχεία</translation>
+    </message>
+    <message>
+        <source>Add a file…</source>
+        <translation>Προσθήκη αρχείου…</translation>
+    </message>
+    <message>
         <source>Side by side</source>
         <translation>Δίπλα-δίπλα</translation>
     </message>
@@ -685,6 +705,14 @@
     <message>
         <source>Hide canvas</source>
         <translation>Απόκρυψη canvas</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>Ενέργειες</translation>
+    </message>
+    <message>
+        <source>Close session</source>
+        <translation>Κλείσιμο συνεδρίας</translation>
     </message>
     <message>
         <source>All files</source>
@@ -709,6 +737,14 @@
     <message>
         <source>Connecting</source>
         <translation>Γίνεται σύνδεση</translation>
+    </message>
+    <message>
+        <source>Open Browser</source>
+        <translation>Άνοιγμα browser</translation>
+    </message>
+    <message>
+        <source>Open Screen</source>
+        <translation>Άνοιγμα οθόνης</translation>
     </message>
     <message>
         <source>Save a copy</source>
@@ -4158,6 +4194,18 @@
         <translation>Συνεδρία</translation>
     </message>
     <message>
+        <source>Minimize</source>
+        <translation>Ελαχιστοποίηση</translation>
+    </message>
+    <message>
+        <source>Return to tiles</source>
+        <translation>Επιστροφή στα πλακίδια</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Ζουμ</translation>
+    </message>
+    <message>
         <source>Share…</source>
         <translation>Κοινή χρήση…</translation>
     </message>
@@ -4408,18 +4456,6 @@
         <translation>Η ενέργεια συνεδρίας απέτυχε</translation>
     </message>
     <message>
-        <source>Minimize</source>
-        <translation>Ελαχιστοποίηση</translation>
-    </message>
-    <message>
-        <source>Return to tiles</source>
-        <translation>Επιστροφή στα πλακίδια</translation>
-    </message>
-    <message>
-        <source>Zoom</source>
-        <translation>Ζουμ</translation>
-    </message>
-    <message>
         <source>Close session</source>
         <translation>Κλείσιμο συνεδρίας</translation>
     </message>
@@ -4514,6 +4550,10 @@
     <message>
         <source>Closing</source>
         <translation>Κλείσιμο</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>Canvas</translation>
     </message>
     <message>
         <source>No access</source>

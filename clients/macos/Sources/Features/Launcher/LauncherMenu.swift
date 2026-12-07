@@ -109,7 +109,7 @@ enum LauncherMenu: String, Equatable {
         rows += (models ?? []).map { model in
             PickerRow(
                 id: model.id, title: model.label,
-                detail: model.label.caseInsensitiveCompare(model.id) == .orderedSame ? nil : model.id,
+                subtitle: model.label.caseInsensitiveCompare(model.id) == .orderedSame ? nil : model.id,
                 current: model.id == current,
             )
         }

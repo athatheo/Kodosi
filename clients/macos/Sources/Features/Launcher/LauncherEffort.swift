@@ -178,7 +178,7 @@ struct LauncherModelMenu: View {
         VStack(spacing: 0) {
             PickerList(
                 rows: LauncherMenu.model.rows(plan, recents: [], directory: directory, loading: loading),
-                identifier: "launcher.list.model", width: 290, pick: pick, close: close,
+                identifier: "launcher.list.model", width: 310, pick: pick, close: close,
             )
             if !plan.efforts.isEmpty {
                 Rectangle().fill(theme.colors.hairline.opacity(0.6)).frame(height: 0.5)
@@ -202,7 +202,7 @@ struct LauncherModelMenu: View {
                 }
             }
         }
-        .frame(width: 290)
+        .frame(width: 310)
     }
 }
 

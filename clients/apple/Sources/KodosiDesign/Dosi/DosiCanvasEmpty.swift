@@ -24,3 +24,25 @@ public struct DosiCanvasEmpty: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
+
+public struct SessionCanvasEmpty<Actions: View>: View {
+    @Environment(\.theme) private var theme
+    private let actions: Actions
+
+    public init(@ContentBuilder actions: () -> Actions) {
+        self.actions = actions()
+    }
+
+    public var body: some View {
+        VStack(spacing: 14) {
+            Image(icon: .canvas)
+                .font(.system(size: 30, weight: .light))
+                .foregroundStyle(theme.colors.inkFaint)
+            Text("The canvas shows nothing.", bundle: .module)
+                .appTextStyle(.callout).foregroundStyle(theme.colors.inkMuted)
+            actions
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}

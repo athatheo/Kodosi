@@ -12,6 +12,7 @@ struct ProjectConversationView: View {
     let workspace: ProjectWorkspace
     @State private var copied = false
     @State private var confirmingClear = false
+    @State private var scrollPhase = ScrollPhase.idle
 
     private var messages: [ProjectMessage] {
         deps.projects.snapshots[projectId]?.messages ?? []
@@ -106,13 +107,28 @@ struct ProjectConversationView: View {
                     Color.clear.frame(height: 1).id("latest")
                 }
                 .scrollTargetLayout().padding(.horizontal, 14).padding(.vertical, 10)
+                .animation(theme.motion.spring, value: messages.last?.id)
             }
             .defaultScrollAnchor(.bottom)
             .scrollPosition(id: $state.readingMessage, anchor: .bottom)
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - 36
-            } action: { _, latest in
-                state.followsLatest = latest
+            .onScrollPhaseChange { _, phase in
+                scrollPhase = phase
+            }
+            .onScrollGeometryChange(for: ScrollGeometry.self, of: \.self) { old, new in
+                let end = max(0, new.contentSize.height - new.containerSize.height)
+                let offset = new.contentOffset.y
+                let latest = offset >= end - 36
+                if latest {
+                    state.followsLatest = true
+                } else {
+                    let sameSize = abs(old.contentSize.height - new.contentSize.height) < 1
+                        && abs(old.containerSize.height - new.containerSize.height) < 1
+                    let movedUp = old.contentOffset.y - offset > (scrollPhase == .idle ? 8 : 0.5)
+                    let userDrag = scrollPhase == .tracking || scrollPhase == .interacting || scrollPhase == .decelerating
+                    if userDrag || (sameSize && movedUp) {
+                        state.followsLatest = false
+                    }
+                }
             }
             .overlay {
                 if messages.isEmpty {
@@ -136,7 +152,6 @@ struct ProjectConversationView: View {
                 }
             }
             .animation(theme.motion.spring, value: state.followsLatest)
-            .animation(theme.motion.spring, value: messages.last?.id)
             .onChange(of: messages.last?.id) { _, _ in
                 if state.followsLatest {
                     withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }

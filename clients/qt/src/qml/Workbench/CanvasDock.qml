@@ -11,6 +11,7 @@ Row {
     required property string sessionId
     property string chosen: ""
     property bool inPanel: false
+    property bool compact: false
     property string identifier: "canvas.key"
     property var session: Models.Sessions.presentationForSession(sessionId)
     readonly property Look look: KodosiTheme.lookNamed(session.look)
@@ -102,12 +103,12 @@ Row {
 
                     required property string modelData
                     readonly property bool selected: modelData === root.chosen
-                    readonly property bool closing: root.inPanel && (selected || hovered)
+                    readonly property bool closing: root.inPanel && !root.compact && (selected || hovered)
                     readonly property bool news: !selected && Models.Canvas.revision >= 0 && root.canvas
                         && ((modelData === "browser" && Models.Canvas.isNew(root.sessionId, "browser"))
                             || (modelData === "files" && (root.canvas.items || []).some(item => Models.Canvas.isNew(root.sessionId, item.key))))
-                    readonly property string words: selected || closing ? root.title(modelData)
-                        : root.toldSection === modelData ? root.toldWords : ""
+                    readonly property string words: !root.compact && (selected || closing) ? root.title(modelData)
+                        : !selected && root.toldSection === modelData ? root.toldWords : ""
                     readonly property int count: modelData === "files" && root.canvas ? (root.canvas.items || []).length : 0
                     readonly property bool doing: modelData === "browser" && !!root.canvas && !!root.canvas.browser
                         && !!root.canvas.browser.doing
@@ -229,7 +230,7 @@ Row {
         id: adder
 
         anchors.verticalCenter: parent.verticalCenter
-        visible: root.inPanel
+        visible: root.inPanel && !root.compact
         glyph: "add"
         size: 26
         terminalLook: root.look

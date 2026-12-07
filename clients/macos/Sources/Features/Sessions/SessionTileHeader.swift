@@ -40,6 +40,9 @@ struct SessionTileHeader: View {
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle()).onTapGesture(perform: select)
                     .layoutPriority(1)
+                if session.face != nil || face.wrappedValue == .chat {
+                    SessionFaceSwitch(face: face, identifier: "\(stageId).face").transition(AnyTransition.pop)
+                }
                 if session.activity != nil || session.progress != nil {
                     HeaderActivity(session: session)
                         .frame(maxHeight: .infinity)
@@ -52,6 +55,9 @@ struct SessionTileHeader: View {
                 }
                 .sessionHeaderHandle(session, draggable: draggable, select: select)
                 .layoutPriority(3)
+                if session.face != nil || face.wrappedValue == .chat {
+                    SessionFaceSwitch(face: face, identifier: "\(stageId).face").transition(AnyTransition.pop)
+                }
                 if session.activity != nil || session.progress != nil {
                     HeaderActivity(session: session)
                         .sessionHeaderHandle(session, draggable: draggable, select: select)
@@ -98,20 +104,16 @@ struct SessionTileHeader: View {
                     .transition(AnyTransition.pop)
             }
             status
-            if session.face != nil || face.wrappedValue == .chat {
-                SessionFaceSwitch(face: face, identifier: "\(stageId).face").transition(AnyTransition.pop)
-            }
             AvatarStack(people: viewers, size: 20, limit: 3, ring: fill)
                 .help(viewers.isEmpty ? "" : String(localized: "Here now: \(viewers.map(\.name).joined(separator: ", "))"))
-            if session.canvas != nil, !canvasOpen {
-                CanvasDock(session: session, store: deps.canvas, chosen: nil, identifier: "\(stageId).canvas") { section in
-                    canvasPlace.show(session, section)
-                }
-                .transition(AnyTransition.pop)
+            if !canvasOpen {
+                SessionTileTrailingControls(
+                    session: session, isFocused: isFocused, projectEmbedded: projectEmbedded,
+                    showsActions: showsActions, isClosing: isClosing, close: close,
+                )
             }
-            actions
         }
-        .padding(.leading, 11).padding(.trailing, canvasOpen ? 6 + CanvasBody.clearance : 6).frame(height: Self.height)
+        .padding(.leading, 11).padding(.trailing, canvasOpen ? 10 + CanvasBody.clearance : 6).frame(height: Self.height)
     }
 
     private var face: Binding<SessionFace> {
@@ -152,27 +154,66 @@ struct SessionTileHeader: View {
             }
         }
     }
+}
 
-    private var actions: some View {
-        HStack(spacing: 0) {
-            SessionActions(session: session, stageId: stageId)
-            if !canvasOpen {
-                IconButton(title: "Minimize", symbol: .minimize, identifier: "\(stageId).minimize", size: 26) {
-                    deps.dismissSession(session.id)
+struct SessionTileTrailingControls: View {
+    @Environment(AppDependencies.self) private var deps
+    @Environment(\.theme) private var theme
+    @Environment(\.canvasPlace) private var canvasPlace
+    let session: RuntimeSession
+    let isFocused: Bool
+    let projectEmbedded: Bool
+    let showsActions: Bool
+    let isClosing: Bool
+    let close: () -> Void
+
+    private var stageId: String {
+        AccessibilityIdentifier.stageSession(session.id)
+    }
+
+    private var canvasOpen: Bool {
+        canvasPlace.open == session.id
+    }
+
+    private var hasCanvas: Bool {
+        !(session.canvas?.sections.isEmpty ?? true)
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if hasCanvas {
+                CanvasDock(
+                    session: session, store: deps.canvas,
+                    chosen: canvasOpen ? deps.canvas.current(session)?.section : nil,
+                    identifier: "\(stageId).canvas", compact: true,
+                ) { section in
+                    canvasPlace.show(session, section)
+                }
+                .transition(AnyTransition.pop)
+            }
+            IconButton(
+                title: canvasOpen ? "Hide canvas" : "Canvas",
+                symbol: canvasOpen ? .canvas.fill : .canvas,
+                identifier: canvasOpen ? "canvas.hide" : "\(stageId).canvasToggle",
+                size: 26, active: canvasOpen,
+            ) {
+                if canvasOpen {
+                    canvasPlace.hide()
+                } else {
+                    canvasPlace.show(session, nil)
                 }
             }
-            if !projectEmbedded, !canvasOpen {
-                IconButton(title: isFocused ? "Show all" : "Zoom",
-                           symbol: isFocused ? .shrink : .expand,
-                           identifier: "\(stageId).focus", size: 26)
-                {
-                    deps.workbench.toggleFocus(session.id)
-                }
+            Rectangle()
+                .fill(theme.colors.hairline.opacity(0.8))
+                .frame(width: 1, height: 14)
+            HStack(spacing: 0) {
+                SessionActions(session: session, stageId: stageId, isFocused: isFocused, projectEmbedded: projectEmbedded)
+                IconButton(title: "Close session", symbol: .close, identifier: "\(stageId).close", size: 26, destructive: true, action: close)
+                    .disabled(!session.canClose || isClosing)
             }
-            IconButton(title: "Close session", symbol: .close, identifier: "\(stageId).close", size: 26, destructive: true, action: close)
-                .disabled(!session.canClose || isClosing)
+            .opacity(showsActions ? 1 : 0.28)
         }
-        .opacity(showsActions ? 1 : 0.28)
+        .animation(theme.motion.snappy, value: hasCanvas)
     }
 }
 
@@ -261,26 +302,23 @@ private struct SessionActions: View {
     @Environment(\.canvasPlace) private var canvasPlace
     let session: RuntimeSession
     let stageId: String
+    let isFocused: Bool
+    let projectEmbedded: Bool
     @State private var open = false
     @State private var hovered = false
-    @State private var flyout: AgentActions.Flyout?
 
     var body: some View {
         Button { open.toggle() } label: {
-            ActionsKey(lit: open || hovered)
+            IconButtonFace(symbol: .more, size: 26, hovered: hovered, open: open)
         }
         .buttonStyle(PressScaleStyle(scale: 0.9))
         .onHover { hovered = $0 }
         .animation(theme.motion.hover, value: hovered)
+        .animation(theme.motion.snappy, value: open)
         .help("Actions")
         .accessibilityLabel(Text("Actions"))
         .accessibilityIdentifier("\(stageId).actions")
         .kodosiPopover(isPresented: $open, arrowEdge: .bottom, alignment: .trailing) { menu.chromeScope() }
-        .onChange(of: open) { _, open in
-            if !open {
-                flyout = nil
-            }
-        }
         .background {
             Color.clear.kodosiPopover(isPresented: Binding(get: { deps.workbench.sharingSessionId == session.id }, set: {
                 if !$0 {
@@ -294,43 +332,45 @@ private struct SessionActions: View {
 
     private var menu: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if session.canControl, let live = session.programLive {
-                AgentActions(session: session, agent: AgentKind(program: session.program), live: live, stageId: stageId, flyout: $flyout,
-                             inSessionMenu: true)
-            }
             if session.canControl {
                 PanelMenuHeader(title: "Canvas")
                 PanelMenuRow(Text("Open Browser"), icon: .symbol(.browserA), identifier: "\(stageId).browser") {
                     deps.openBrowser(of: session)
                     canvasPlace.show(session, .browser)
                 }
-                .closesFlyout($flyout)
                 if session.showsScreen == true {
                     PanelMenuRow(Text("Open Screen"), icon: .symbol(CanvasSymbol.screen), identifier: "\(stageId).screen") {
                         deps.openScreen(of: session)
                         canvasPlace.show(session, .screen)
                     }
-                    .closesFlyout($flyout)
                 }
                 PanelMenuRow(Text("Add a File…"), icon: .symbol(CanvasSymbol.addFile), identifier: "\(stageId).addFile") {
                     if deps.addFile(to: session) {
                         canvasPlace.show(session, .files)
                     }
                 }
-                .closesFlyout($flyout)
                 PanelMenuDivider()
             }
             PanelMenuHeader(title: "Session")
+            PanelMenuRow(Text("Minimize"), icon: .symbol(.minimize), identifier: "\(stageId).minimize") {
+                deps.dismissSession(session.id)
+            }
+            if !projectEmbedded {
+                PanelMenuRow(Text(isFocused ? "Show all" : "Zoom"),
+                             icon: .symbol(isFocused ? .shrink : .expand),
+                             identifier: "\(stageId).focus")
+                {
+                    deps.workbench.toggleFocus(session.id)
+                }
+            }
             if session.isOwner {
                 PanelMenuRow(Text("Share…"), icon: .symbol(.share), identifier: "\(stageId).share") {
                     deps.workbench.sharingSessionId = session.id
                 }
-                .closesFlyout($flyout)
             }
             PanelMenuRow(Text("Details"), icon: .symbol(.info), identifier: "\(stageId).details") {
                 deps.workbench.detailsSessionId = session.id
             }
-            .closesFlyout($flyout)
             if session.isOwner, session.projectId != nil {
                 PanelMenuRow(Text("Remove from project"), icon: .symbol(.leave),
                              identifier: "\(stageId).removeFromProject", destructive: true)
@@ -341,7 +381,6 @@ private struct SessionActions: View {
                         } catch { deps.errorMessage = error.localizedDescription }
                     }
                 }
-                .closesFlyout($flyout)
             }
         }
         .padding(6).panelMenuWidth(220)

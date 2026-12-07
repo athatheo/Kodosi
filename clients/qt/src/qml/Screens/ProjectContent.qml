@@ -631,10 +631,10 @@ Item {
                                 anchors.bottomMargin: 6
                                 visible: root.terminalShown
                                 always: true
+                                projectEmbedded: true
                                 radius: KodosiTheme.radiusXl
                                 tab: root.tabRect
-                                canvasSessionId: root.terminalShown && root.presentation.showsCanvas === true && !!shown.canvas
-                                    && Models.Canvas.revision >= 0 && Models.Canvas.showsSomething(root.shownTerminal) ? root.shownTerminal : ""
+                                canvasSessionId: root.terminalShown && root.presentation.showsCanvas === true ? root.shownTerminal : ""
                                 wide: root.presentation.canvasWide === true
                                 chosenWidth: root.presentation.canvasWidth || 0
                                 onHideRequested: {
@@ -648,6 +648,13 @@ Item {
                                     const tile = terminal.item as SessionTile;
                                     if (tile)
                                         tile.forceTerminalFocus();
+                                }
+                                onInspectSessionRequested: id => root.inspectSessionRequested(id)
+                                onShareSessionRequested: id => root.shareSessionRequested(id)
+                                onCloseRequested: {
+                                    const tile = terminal.item as SessionTile;
+                                    if (tile)
+                                        tile.requestClose();
                                 }
                                 onYChanged: Qt.callLater(root.placeTab)
                                 onWidthChanged: Qt.callLater(root.placeTab)

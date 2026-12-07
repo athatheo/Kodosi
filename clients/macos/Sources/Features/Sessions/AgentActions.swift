@@ -15,7 +15,6 @@ struct AgentActions: View {
     let live: AgentLive
     let stageId: String
     @Binding var flyout: Flyout?
-    var inSessionMenu = false
 
     private var settings: AgentSettings {
         session.programSettings ?? AgentSettings()
@@ -74,17 +73,14 @@ struct AgentActions: View {
     }
 
     var body: some View {
-        let showModel = !inSessionMenu && changesModel
-        let showFast = !inSessionMenu && live.fast
-        let shownOutput = inSessionMenu ? nil : output
-        if showModel || showFast || !live.permissions.isEmpty || shownOutput != nil {
+        if changesModel || live.fast || !live.permissions.isEmpty || output != nil {
             PanelMenuHeader(verbatim: agent.label)
                 .task {
-                    if showModel {
+                    if changesModel {
                         await launcher?.loadModels(agent.rawValue)
                     }
                 }
-            if showModel {
+            if changesModel {
                 FlyoutRow(
                     title: Text("Model"), icon: .agent, value: modelValue, waits: pending.model != nil || pending.effort != nil || pending.context != nil,
                     agent: agent, open: flyoutBinding(.model), identifier: "\(stageId).agent.model",
@@ -95,7 +91,7 @@ struct AgentActions: View {
                 }
                 .kodosiFlyout(isPresented: flyout == .model) { modelFlyout.chromeScope() }
             }
-            if showFast {
+            if live.fast {
                 Toggle(isOn: Binding(get: { fast }, set: { deps.changeAgent(AgentSettings(fast: $0), in: session) })) {
                     HStack(spacing: 9) {
                         Image(icon: .bolt).font(scaled: 12.5, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
@@ -122,15 +118,12 @@ struct AgentActions: View {
                 ) { EmptyView() }
                     .kodosiFlyout(isPresented: flyout == .permissions) { permissionsFlyout.chromeScope() }
             }
-            if let output = shownOutput {
+            if let output {
                 FlyoutRow(
                     title: Text("Verbosity"), icon: .lines, value: output.label, waits: false, agent: agent,
                     open: flyoutBinding(.output), identifier: "\(stageId).agent.output",
                 ) { EmptyView() }
                     .kodosiFlyout(isPresented: flyout == .output) { outputFlyout(output).chromeScope() }
-            }
-            if inSessionMenu {
-                PanelMenuDivider()
             }
         }
     }
@@ -162,7 +155,7 @@ struct AgentActions: View {
         VStack(spacing: 0) {
             if live.model {
                 PickerList(
-                    rows: modelRows, identifier: "\(stageId).agent.models", width: 260,
+                    rows: modelRows, identifier: "\(stageId).agent.models", width: 310,
                     pick: { change(AgentSettings(model: $0)) }, close: { flyout = nil },
                 )
             }
@@ -184,7 +177,7 @@ struct AgentActions: View {
             }
             note(keeps: live.keeps)
         }
-        .frame(width: 260)
+        .frame(width: 310)
         .task { await launcher?.loadModels(agent.rawValue, ask: true) }
     }
 
@@ -199,7 +192,7 @@ struct AgentActions: View {
         return models.models.map { option in
             PickerRow(
                 id: option.id, title: option.label,
-                detail: option.label.caseInsensitiveCompare(option.id) == .orderedSame ? nil : option.id,
+                subtitle: option.label.caseInsensitiveCompare(option.id) == .orderedSame ? nil : option.id,
                 current: option.id == model,
             )
         }
@@ -286,14 +279,15 @@ private struct FlyoutRow<Accessory: View>: View {
                 Image(icon: icon).font(scaled: 12.5, weight: .semibold)
                     .foregroundStyle(caution ? theme.colors.caution : lit ? theme.colors.ink : theme.colors.inkMuted)
                     .frame(width: 18)
-                title.font(scaled: 13, weight: .medium).foregroundStyle(theme.colors.ink).lineLimit(1)
+                title.font(scaled: 13, weight: .medium).foregroundStyle(theme.colors.ink).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: 12)
                 if waits {
                     Image(icon: .clock).font(scaled: 10, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
                         .help(String(localized: "\(agent.label) changes when it finishes its turn."))
                         .transition(AnyTransition.pop)
                 }
-                Text(verbatim: value).appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted).lineLimit(1).fixedSize()
+                Text(verbatim: value).appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
+                    .lineLimit(1).truncationMode(.middle)
                 accessory()
                 Image(icon: .chevronRight)
                     .font(scaled: 9, weight: .bold)

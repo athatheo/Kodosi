@@ -148,9 +148,6 @@ struct SessionMenu: View {
 
     var body: some View {
         Menu {
-            if let live = session.programLive {
-                AgentMenuSection(session: session, live: live, nested: true)
-            }
             if session.canControl {
                 Section {
                     Button("Open Browser", icon: .browserA, action: openBrowser)
@@ -201,7 +198,6 @@ struct SessionMenu: View {
         }
         .menuStyle(.button)
         .buttonStyle(PressScaleStyle(scale: 0.9))
-        .loadsAgentModels(of: session)
         .accessibilityLabel(Text("Session actions"))
         .accessibilityIdentifier("terminal.menu")
     }

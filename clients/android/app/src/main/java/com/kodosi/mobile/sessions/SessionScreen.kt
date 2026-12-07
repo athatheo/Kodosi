@@ -505,9 +505,6 @@ private fun SessionActions(
     Box {
         ActionIcon(AppSymbol.MENU, R.string.session_actions, { menu = true }, open = menu)
         KodosiMenu(menu, { menu = false }) {
-            if (session?.canControl == true && session.programLive != null) {
-                AgentSettingsSection(model, session)
-            }
             if (session?.canControl == true || session?.canvas?.browser != null) {
                 KodosiMenuItem(text = { Text(stringResource(R.string.wake_browser)) }, onClick = {
                     menu = false

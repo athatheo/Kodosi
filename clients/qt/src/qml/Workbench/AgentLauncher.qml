@@ -1141,12 +1141,12 @@ ColumnLayout {
                 root.closeMenu()
         }
         contentItem: Column {
-            width: 290
+            width: 310
 
             PickerList {
                 id: modelList
                 rows: AgentOptions.modelRows(root.modelSet, root.modelId, root.loadingModels, root.agentLabel)
-                listWidth: 290
+                listWidth: 310
                 objectName: "launcher.list.model"
                 Accessible.id: objectName
                 onPicked: id => root.pick("model", id)

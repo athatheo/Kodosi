@@ -13,6 +13,8 @@ Item {
     property bool wide: false
     property real chosenWidth: 0
     property bool always: false
+    property bool projectEmbedded: false
+    property bool zoomedSession: false
     property rect tab: Qt.rect(0, 0, 0, 0)
     property real radius: KodosiTheme.radiusTile
     readonly property real narrowest: 380
@@ -33,6 +35,9 @@ Item {
     signal wideChosen(bool wide)
     signal widthChosen(real width)
     signal asked()
+    signal inspectSessionRequested(string sessionId)
+    signal shareSessionRequested(string sessionId)
+    signal closeRequested()
 
     Behavior on part { NumberAnimation { duration: KodosiTheme.motionSoft; easing.type: Easing.OutCubic } }
 
@@ -41,16 +46,13 @@ Item {
         visible: root.joined
         look: root.look
         chatting: root.chatting
-        seam: root.zoomed ? 0 : root.beside ? root.width - root.panel : root.width
+        seam: root.zoomed ? 0 : root.width - root.panel
+        chatEnd: root.zoomed ? 0 : root.beside ? root.width - root.panel : root.width
         depth: root.beside && !root.zoomed ? 14 : 0
         radius: root.radius
         tab: root.tab
 
-        Behavior on seam {
-            enabled: root.open
-            NumberAnimation { duration: KodosiTheme.motionSoft; easing.type: Easing.OutCubic }
-        }
-        Behavior on depth { NumberAnimation { duration: KodosiTheme.motionSoft; easing.type: Easing.OutCubic } }
+        Behavior on depth { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
     }
     Loader {
         x: root.zoomed ? 0 : root.width - root.panel
@@ -58,20 +60,22 @@ Item {
         height: root.height
         z: 1
         active: root.open
-        opacity: status === Loader.Ready ? 1 : 0
-
-        Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }
 
         sourceComponent: CanvasPanel {
             sessionId: root.canvasSessionId
             wide: root.zoomed
             chatting: root.chatting
+            projectEmbedded: root.projectEmbedded
+            zoomedSession: root.zoomedSession
             onWiden: wide => root.wideChosen(wide)
             onHide: root.hideRequested()
             onAsked: {
                 root.wideChosen(false);
                 root.asked();
             }
+            onInspectSessionRequested: id => root.inspectSessionRequested(id)
+            onShareSessionRequested: id => root.shareSessionRequested(id)
+            onCloseRequested: root.closeRequested()
         }
     }
     Item {

@@ -57,7 +57,7 @@ struct SessionTileView: View {
         VStack(spacing: 0) {
             SessionTileHeader(
                 session: session, isFocused: isFocused, projectEmbedded: projectEmbedded, inTitleBar: inTitleBar,
-                showsActions: hovered || lit && !joinsCanvas, viewers: viewers, fill: headerFill, isClosing: isClosing,
+                showsActions: hovered || lit, viewers: viewers, fill: headerFill, isClosing: isClosing,
                 renaming: $renaming, select: select, close: askToClose,
             )
             .background {
@@ -85,7 +85,9 @@ struct SessionTileView: View {
             withAnimation(theme.motion.snappy) { lit = selected }
         }
         .onChange(of: deps.workbench.closeRequest) { _, id in
-            guard id == session.id, !projectEmbedded else { return }
+            guard id == session.id,
+                  projectEmbedded ? deps.workbench.section == .projects : deps.workbench.section == .sessions
+            else { return }
             deps.workbench.closeRequest = nil
             askToClose()
         }
@@ -193,7 +195,7 @@ struct SessionTileView: View {
                     Button("Dismiss") { manager.clearInputError(for: session.id) }.buttonStyle(.kodosi(.ghost, size: .small))
                 }
                 .padding(.leading, 12).padding(.trailing, 4).frame(height: 34)
-                .background(theme.colors.cautionSoft, in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+                .raised(Radius.sm, fill: theme.colors.raised)
                 .padding(.top, 5)
             }
             let outside = session.programOutside == true && session.kind == .local && !deps.workbench.notedOutside.contains(session.id)

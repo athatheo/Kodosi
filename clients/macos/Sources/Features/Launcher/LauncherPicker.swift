@@ -232,8 +232,8 @@ struct PickerList: View {
                         : row.kind == .note ? theme.colors.inkFaint : theme.colors.ink)
                 if let subtitle = row.subtitle {
                     Text(verbatim: subtitle)
-                        .appTextStyle(row.icon == .folder ? .monoCaption : .footnote)
-                        .foregroundStyle(theme.colors.inkMuted)
+                        .appTextStyle(row.icon == .folder || row.icon == .none ? .monoCaption : .footnote)
+                        .foregroundStyle(row.icon == .none ? theme.colors.inkFaint : theme.colors.inkMuted)
                         .truncationMode(.middle)
                 }
             }
