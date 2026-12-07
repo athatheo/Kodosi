@@ -375,8 +375,18 @@ fn parse_sender(desc: &str, reply_session: Option<&str>) -> (String, String, Str
         } else {
             (details.to_owned(), String::new())
         };
+        let person = if person == "the person" {
+            String::new()
+        } else {
+            person
+        };
         let agent = labeled(agent_label);
         return (person, agent, agent_label.to_owned(), session);
     }
-    (desc.to_owned(), String::new(), String::new(), String::new())
+    let person = if desc == "the person" {
+        String::new()
+    } else {
+        desc.to_owned()
+    };
+    (person, String::new(), String::new(), String::new())
 }

@@ -141,6 +141,61 @@
                                                 "format": "u32",
                                                 "type": "integer"
                                               },
+                                              "files": {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "added": {
+                                                      "format": "u32",
+                                                      "type": "integer"
+                                                    },
+                                                    "lines": {
+                                                      "items": {
+                                                        "additionalProperties": false,
+                                                        "properties": {
+                                                          "sign": {
+                                                            "oneOf": [
+                                                              {
+                                                                "const": "same"
+                                                              },
+                                                              {
+                                                                "const": "added"
+                                                              },
+                                                              {
+                                                                "const": "removed"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "text": {
+                                                            "type": "string"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "sign",
+                                                          "text"
+                                                        ],
+                                                        "type": "object"
+                                                      },
+                                                      "type": "array"
+                                                    },
+                                                    "path": {
+                                                      "type": "string"
+                                                    },
+                                                    "removed": {
+                                                      "format": "u32",
+                                                      "type": "integer"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "path",
+                                                    "added",
+                                                    "removed",
+                                                    "lines"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
+                                              },
                                               "kind": {
                                                 "const": "change"
                                               },
@@ -1291,6 +1346,61 @@
                                               "added": {
                                                 "format": "u32",
                                                 "type": "integer"
+                                              },
+                                              "files": {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "added": {
+                                                      "format": "u32",
+                                                      "type": "integer"
+                                                    },
+                                                    "lines": {
+                                                      "items": {
+                                                        "additionalProperties": false,
+                                                        "properties": {
+                                                          "sign": {
+                                                            "oneOf": [
+                                                              {
+                                                                "const": "same"
+                                                              },
+                                                              {
+                                                                "const": "added"
+                                                              },
+                                                              {
+                                                                "const": "removed"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "text": {
+                                                            "type": "string"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "sign",
+                                                          "text"
+                                                        ],
+                                                        "type": "object"
+                                                      },
+                                                      "type": "array"
+                                                    },
+                                                    "path": {
+                                                      "type": "string"
+                                                    },
+                                                    "removed": {
+                                                      "format": "u32",
+                                                      "type": "integer"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "path",
+                                                    "added",
+                                                    "removed",
+                                                    "lines"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
                                               },
                                               "kind": {
                                                 "const": "change"
@@ -2552,6 +2662,61 @@
                                                         "format": "u32",
                                                         "type": "integer"
                                                       },
+                                                      "files": {
+                                                        "items": {
+                                                          "additionalProperties": false,
+                                                          "properties": {
+                                                            "added": {
+                                                              "format": "u32",
+                                                              "type": "integer"
+                                                            },
+                                                            "lines": {
+                                                              "items": {
+                                                                "additionalProperties": false,
+                                                                "properties": {
+                                                                  "sign": {
+                                                                    "oneOf": [
+                                                                      {
+                                                                        "const": "same"
+                                                                      },
+                                                                      {
+                                                                        "const": "added"
+                                                                      },
+                                                                      {
+                                                                        "const": "removed"
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  "text": {
+                                                                    "type": "string"
+                                                                  }
+                                                                },
+                                                                "required": [
+                                                                  "sign",
+                                                                  "text"
+                                                                ],
+                                                                "type": "object"
+                                                              },
+                                                              "type": "array"
+                                                            },
+                                                            "path": {
+                                                              "type": "string"
+                                                            },
+                                                            "removed": {
+                                                              "format": "u32",
+                                                              "type": "integer"
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "path",
+                                                            "added",
+                                                            "removed",
+                                                            "lines"
+                                                          ],
+                                                          "type": "object"
+                                                        },
+                                                        "type": "array"
+                                                      },
                                                       "kind": {
                                                         "const": "change"
                                                       },
@@ -3316,6 +3481,61 @@
                                                         "added": {
                                                           "format": "u32",
                                                           "type": "integer"
+                                                        },
+                                                        "files": {
+                                                          "items": {
+                                                            "additionalProperties": false,
+                                                            "properties": {
+                                                              "added": {
+                                                                "format": "u32",
+                                                                "type": "integer"
+                                                              },
+                                                              "lines": {
+                                                                "items": {
+                                                                  "additionalProperties": false,
+                                                                  "properties": {
+                                                                    "sign": {
+                                                                      "oneOf": [
+                                                                        {
+                                                                          "const": "same"
+                                                                        },
+                                                                        {
+                                                                          "const": "added"
+                                                                        },
+                                                                        {
+                                                                          "const": "removed"
+                                                                        }
+                                                                      ]
+                                                                    },
+                                                                    "text": {
+                                                                      "type": "string"
+                                                                    }
+                                                                  },
+                                                                  "required": [
+                                                                    "sign",
+                                                                    "text"
+                                                                  ],
+                                                                  "type": "object"
+                                                                },
+                                                                "type": "array"
+                                                              },
+                                                              "path": {
+                                                                "type": "string"
+                                                              },
+                                                              "removed": {
+                                                                "format": "u32",
+                                                                "type": "integer"
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "path",
+                                                              "added",
+                                                              "removed",
+                                                              "lines"
+                                                            ],
+                                                            "type": "object"
+                                                          },
+                                                          "type": "array"
                                                         },
                                                         "kind": {
                                                           "const": "change"

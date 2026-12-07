@@ -1191,6 +1191,10 @@
         <translation>%1のエージェント</translation>
     </message>
     <message>
+        <source>your agent</source>
+        <translation>あなたのエージェント</translation>
+    </message>
+    <message>
         <source>%1 messages in %2</source>
         <translation>%2に%1件のメッセージ</translation>
     </message>

@@ -44,7 +44,11 @@ internal fun ChatRow.matchTargets(query: String): List<String> {
     fun ChatTool.matches(): Boolean = name.has() || target.has() || when (val d = detail) {
         is ChatToolDetail.Command -> d.command.has() || d.output.has()
 
-        is ChatToolDetail.Change -> d.path.has() || d.lines.any { it.text.has() }
+        is ChatToolDetail.Change -> if (d.files.isEmpty()) {
+            d.path.has() || d.lines.any { it.text.has() }
+        } else {
+            d.files.any { it.path.has() || it.lines.any { line -> line.text.has() } }
+        }
 
         is ChatToolDetail.Mcp -> listOf(d.server, d.tool, d.input, d.output, d.error).any { it.has() }
 

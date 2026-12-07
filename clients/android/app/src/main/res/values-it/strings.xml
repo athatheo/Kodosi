@@ -742,6 +742,7 @@
     <string name="dosi_sign_in">Dosi richiede l\’accesso</string>
     <string name="dosi_not_answered">senza risposta</string>
     <string name="chat_agent_of">agente di %1$s</string>
+    <string name="chat_your_agent">il tuo agente</string>
     <string name="chat_relay_batch">%1$d messaggi in %2$s</string>
     <string name="dosi_target_sessions">tutte le sessioni</string>
     <string name="dosi_target_projects">tutti i progetti</string>

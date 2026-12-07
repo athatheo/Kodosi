@@ -1191,6 +1191,10 @@
         <translation>%1의 에이전트</translation>
     </message>
     <message>
+        <source>your agent</source>
+        <translation>내 에이전트</translation>
+    </message>
+    <message>
         <source>%1 messages in %2</source>
         <translation>%2의 메시지 %1개</translation>
     </message>

@@ -1196,6 +1196,10 @@
         <translation>Agent von %1</translation>
     </message>
     <message>
+        <source>your agent</source>
+        <translation>dein Agent</translation>
+    </message>
+    <message>
         <source>%1 messages in %2</source>
         <translation>%1 Nachrichten in %2</translation>
     </message>

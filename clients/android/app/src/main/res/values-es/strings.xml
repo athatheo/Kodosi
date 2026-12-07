@@ -742,6 +742,7 @@
     <string name="dosi_sign_in">Dosi necesita que inicies sesión</string>
     <string name="dosi_not_answered">sin respuesta</string>
     <string name="chat_agent_of">agente de %1$s</string>
+    <string name="chat_your_agent">tu agente</string>
     <string name="chat_relay_batch">%1$d mensajes en %2$s</string>
     <string name="dosi_target_sessions">las sesiones</string>
     <string name="dosi_target_projects">los proyectos</string>

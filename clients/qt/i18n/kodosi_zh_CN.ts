@@ -1191,6 +1191,10 @@
         <translation>%1 的代理</translation>
     </message>
     <message>
+        <source>your agent</source>
+        <translation>你的代理</translation>
+    </message>
+    <message>
         <source>%1 messages in %2</source>
         <translation>%2 中有 %1 条消息</translation>
     </message>

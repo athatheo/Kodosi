@@ -170,7 +170,10 @@ private extension ChatTool {
     var searchWords: [String] {
         let fields: [String] = switch detail {
         case let .command(command, output, _): [command, output]
-        case let .change(path, _, _, lines): [path] + lines.map(\.text)
+        case let .change(path, _, _, lines, files):
+            files.isEmpty
+                ? [path] + lines.map(\.text)
+                : files.flatMap { [$0.path] + $0.lines.map(\.text) }
         case let .output(text), let .plan(text): [text]
         case let .question(questions, answers): questions.map(\.question) + answers
         case let .agent(name, _, doing, said, children): [name, doing?.target ?? "", said] + children.flatMap { [$0.name, $0.model, $0.text] }

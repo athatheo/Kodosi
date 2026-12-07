@@ -138,10 +138,17 @@ enum TrailRailEntry: Identifiable, Equatable {
         for item in items {
             if case let .tool(tool) = item.body,
                [.edit, .write].contains(tool.kind),
-               case let .change(path, added, removed, lines)? = tool.detail
+               case let .change(path, added, removed, lines, files)? = tool.detail
             {
-                let display = ChangedFileEntry.relative(path, to: folder)
-                pending.append((item, ChangedFileEntry(id: item.id, path: path, displayPath: display, added: added, removed: removed, lines: lines)))
+                if files.isEmpty {
+                    let display = ChangedFileEntry.relative(path, to: folder)
+                    pending.append((item, ChangedFileEntry(id: item.id, path: path, displayPath: display, added: added, removed: removed, lines: lines)))
+                } else {
+                    for (offset, file) in files.enumerated() {
+                        let display = ChangedFileEntry.relative(file.path, to: folder)
+                        pending.append((item, ChangedFileEntry(id: "\(item.id).\(offset)", path: file.path, displayPath: display, added: file.added, removed: file.removed, lines: file.lines)))
+                    }
+                }
             } else {
                 flush()
                 if case .reasoning = item.body {
@@ -395,12 +402,18 @@ struct ChatWork: View {
     }
 
     private static func changedFiles(in items: [ChatItem], folder: String?) -> [ChangedFileEntry] {
-        let entries = items.compactMap { item -> ChangedFileEntry? in
+        let entries = items.flatMap { item -> [ChangedFileEntry] in
             guard case let .tool(tool) = item.body,
-                  case let .change(path, added, removed, lines)? = tool.detail
-            else { return nil }
-            let display = ChangedFileEntry.relative(path, to: folder)
-            return ChangedFileEntry(id: item.id, path: path, displayPath: display, added: added, removed: removed, lines: lines)
+                  case let .change(path, added, removed, lines, files)? = tool.detail
+            else { return [] }
+            if files.isEmpty {
+                let display = ChangedFileEntry.relative(path, to: folder)
+                return [ChangedFileEntry(id: item.id, path: path, displayPath: display, added: added, removed: removed, lines: lines)]
+            }
+            return files.enumerated().map { offset, file in
+                let display = ChangedFileEntry.relative(file.path, to: folder)
+                return ChangedFileEntry(id: "\(item.id).\(offset)", path: file.path, displayPath: display, added: file.added, removed: file.removed, lines: file.lines)
+            }
         }
         return ChangedFileEntry.merged(entries)
     }
@@ -418,7 +431,7 @@ private struct ChatFileBatchLine: View {
     private var matchedPath: String? {
         guard let item = matchedItem,
               case let .tool(tool) = item.body,
-              case let .change(path, _, _, _)? = tool.detail
+              case let .change(path, _, _, _, _)? = tool.detail
         else { return nil }
         return path
     }
@@ -786,15 +799,31 @@ struct ChatStepDetail: View {
                         .appTextStyle(.caption).fontWeight(.regular).foregroundStyle(theme.colors.inkFaint)
                 }
             }
-        case let .change(path, added, removed, lines):
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(verbatim: HostPath.folderName(path)).appTextStyle(.monoCaption).foregroundStyle(theme.colors.inkMuted).lineLimit(1)
-                    Text(verbatim: "+\(added)").appTextStyle(.monoCaption).foregroundStyle(theme.colors.ready)
-                    Text(verbatim: "−\(removed)").appTextStyle(.monoCaption).foregroundStyle(theme.colors.danger)
+        case let .change(path, added, removed, lines, files):
+            if files.count > 1 {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(files.enumerated()), id: \.offset) { _, file in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text(verbatim: HostPath.folderName(file.path)).appTextStyle(.monoCaption).foregroundStyle(theme.colors.inkMuted).lineLimit(1)
+                                Text(verbatim: "+\(file.added)").appTextStyle(.monoCaption).foregroundStyle(theme.colors.ready)
+                                Text(verbatim: "−\(file.removed)").appTextStyle(.monoCaption).foregroundStyle(theme.colors.danger)
+                            }
+                            .help(file.path)
+                            ChangeLines(lines: file.lines, most: 40)
+                        }
+                    }
                 }
-                .help(path)
-                ChangeLines(lines: lines, most: 40)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(verbatim: HostPath.folderName(path)).appTextStyle(.monoCaption).foregroundStyle(theme.colors.inkMuted).lineLimit(1)
+                        Text(verbatim: "+\(added)").appTextStyle(.monoCaption).foregroundStyle(theme.colors.ready)
+                        Text(verbatim: "−\(removed)").appTextStyle(.monoCaption).foregroundStyle(theme.colors.danger)
+                    }
+                    .help(path)
+                    ChangeLines(lines: lines, most: 40)
+                }
             }
         case let .output(text):
             CodeTile(text: "", output: text)

@@ -438,12 +438,17 @@ Item {
                                 }
                             }
                             PlainLabel {
-                                visible: relayed.isAgent && (relayed.relay.person || "").length > 0
+                                visible: relayed.isAgent
                                 height: KodosiTheme.scaled(22)
                                 verticalAlignment: Text.AlignVCenter
-                                text: (relayed.relay.session || "").length > 0
-                                    ? relayed.agentName + " · " + qsTr("agent of %1").arg(relayed.relay.person || "")
-                                    : qsTr("agent of %1").arg(relayed.relay.person || "")
+                                text: {
+                                    const owner = (relayed.relay.person || "").length > 0
+                                        ? qsTr("agent of %1").arg(relayed.relay.person || "")
+                                        : qsTr("your agent")
+                                    return (relayed.relay.session || "").length > 0
+                                        ? relayed.agentName + " · " + owner
+                                        : owner
+                                }
                                 color: root.look.inkMuted
                                 font.pixelSize: KodosiTheme.fontCaption
                             }

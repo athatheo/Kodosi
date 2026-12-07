@@ -165,9 +165,26 @@ internal fun coalesceRail(items: List<ChatItem>, folder: String? = null, thresho
             val tool = (body as? ChatBody.Tool)?.tool
             val change = tool?.detail as? ChatToolDetail.Change
             if (tool != null && change != null && (tool.kind == ChatToolKind.EDIT || tool.kind == ChatToolKind.WRITE)) {
-                val display = ChangedFileEntry.relative(change.path, folder)
-                pending +=
-                    item to ChangedFileEntry(item.id, change.path, display, change.added, change.removed, change.lines)
+                if (change.files.isEmpty()) {
+                    val display = ChangedFileEntry.relative(change.path, folder)
+                    pending +=
+                        item to
+                        ChangedFileEntry(item.id, change.path, display, change.added, change.removed, change.lines)
+                } else {
+                    change.files.forEachIndexed { index, file ->
+                        val display = ChangedFileEntry.relative(file.path, folder)
+                        pending +=
+                            item to
+                            ChangedFileEntry(
+                                "${item.id}.$index",
+                                file.path,
+                                display,
+                                file.added,
+                                file.removed,
+                                file.lines
+                            )
+                    }
+                }
             } else {
                 flush()
                 if (body is ChatBody.Reasoning) continue
@@ -178,10 +195,18 @@ internal fun coalesceRail(items: List<ChatItem>, folder: String? = null, thresho
     }
 
 private fun changedFilesIn(items: List<ChatItem>, folder: String?): List<ChangedFileEntry> = mergeChangedFiles(
-    items.mapNotNull { item ->
-        val change = ((item.body as? ChatBody.Tool)?.tool?.detail as? ChatToolDetail.Change) ?: return@mapNotNull null
-        val display = ChangedFileEntry.relative(change.path, folder)
-        ChangedFileEntry(item.id, change.path, display, change.added, change.removed, change.lines)
+    items.flatMap { item ->
+        val change =
+            ((item.body as? ChatBody.Tool)?.tool?.detail as? ChatToolDetail.Change) ?: return@flatMap emptyList()
+        if (change.files.isEmpty()) {
+            val display = ChangedFileEntry.relative(change.path, folder)
+            listOf(ChangedFileEntry(item.id, change.path, display, change.added, change.removed, change.lines))
+        } else {
+            change.files.mapIndexed { index, file ->
+                val display = ChangedFileEntry.relative(file.path, folder)
+                ChangedFileEntry("${item.id}.$index", file.path, display, file.added, file.removed, file.lines)
+            }
+        }
     }
 )
 
@@ -818,22 +843,27 @@ private fun StepDetail(tool: ChatTool, modifier: Modifier = Modifier) {
             }
 
             is ChatToolDetail.Change -> {
-                Row(
-                    Modifier.semantics(mergeDescendants = true) { contentDescription = detail.path },
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        lastName(detail.path),
-                        style = ChatType.monoCaption,
-                        color = colors.inkMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.MiddleEllipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Text("+${detail.added}", style = ChatType.monoCaption, color = colors.ready)
-                    Text("−${detail.removed}", style = ChatType.monoCaption, color = colors.danger)
+                val entries = detail.files.ifEmpty {
+                    listOf(ChatFileChange(detail.path, detail.added, detail.removed, detail.lines))
                 }
-                ChangeLines(detail.lines)
+                entries.forEach { file ->
+                    Row(
+                        Modifier.semantics(mergeDescendants = true) { contentDescription = file.path },
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            lastName(file.path),
+                            style = ChatType.monoCaption,
+                            color = colors.inkMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.MiddleEllipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Text("+${file.added}", style = ChatType.monoCaption, color = colors.ready)
+                        Text("−${file.removed}", style = ChatType.monoCaption, color = colors.danger)
+                    }
+                    ChangeLines(file.lines)
+                }
             }
 
             is ChatToolDetail.Output -> Printed("", detail.text)

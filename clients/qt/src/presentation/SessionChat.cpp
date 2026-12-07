@@ -1149,11 +1149,26 @@ QVariantMap SessionChat::step(const QJsonObject& item)
     } else if (shape == QStringLiteral("change")) {
         const auto path = text(detail, "path");
         const auto lines = detail.value(QStringLiteral("lines")).toArray();
+        QVariantList shapedFiles;
+        for (const auto& fileVal : detail.value(QStringLiteral("files")).toArray()) {
+            const auto fileObj = fileVal.toObject();
+            const auto filePath = text(fileObj, "path");
+            const auto fileLines = fileObj.value(QStringLiteral("lines")).toArray();
+            shapedFiles.append(QVariantMap {
+                { QStringLiteral("path"), filePath },
+                { QStringLiteral("name"), SessionCatalogModel::folderName(filePath) },
+                { QStringLiteral("added"), fileObj.value(QStringLiteral("added")).toInt() },
+                { QStringLiteral("removed"), fileObj.value(QStringLiteral("removed")).toInt() },
+                { QStringLiteral("lines"), changeLines(fileLines, mostChangeLines) },
+                { QStringLiteral("more"), fileLines.size() > mostChangeLines },
+            });
+        }
         shown.insert({ { QStringLiteral("path"), path }, { QStringLiteral("name"), SessionCatalogModel::folderName(path) },
             { QStringLiteral("added"), detail.value(QStringLiteral("added")).toInt() },
             { QStringLiteral("removed"), detail.value(QStringLiteral("removed")).toInt() },
             { QStringLiteral("lines"), changeLines(lines, mostChangeLines) },
-            { QStringLiteral("more"), lines.size() > mostChangeLines } });
+            { QStringLiteral("more"), lines.size() > mostChangeLines },
+            { QStringLiteral("files"), shapedFiles } });
         opens = true;
     } else if (shape == QStringLiteral("output")) {
         shown.insert(QStringLiteral("text"), text(detail, "text"));
@@ -1512,35 +1527,41 @@ void SessionChat::shape()
                 if ((toolKind == QStringLiteral("edit") || toolKind == QStringLiteral("write"))
                     && detailKind(tool) == QStringLiteral("change")) {
                     const auto detail = shown.value(QStringLiteral("detail")).toMap();
-                    const auto rawPath = detail.value(QStringLiteral("path")).toString();
                     const auto folder = text(m_chat->facts, "folder");
                     const auto prefix = folder.isEmpty() ? QString {} : (folder.endsWith(u'/') ? folder : folder + u'/');
-                    const auto path = !prefix.isEmpty() && rawPath.startsWith(prefix) ? rawPath.mid(prefix.size()) : rawPath;
-                    const auto slash = path.lastIndexOf(u'/');
-                    const auto trimmed = path.startsWith(u'/') ? path.mid(1) : path;
-                    const auto firstSlash = trimmed.indexOf(u'/');
-                    const auto added = detail.value(QStringLiteral("added")).toInt();
-                    const auto removed = detail.value(QStringLiteral("removed")).toInt();
-                    changedAdded += added;
-                    changedRemoved += removed;
-                    QVariantMap fileEntry {
-                        { QStringLiteral("id"), id },
-                        { QStringLiteral("path"), path },
-                        { QStringLiteral("dir"), slash >= 0 ? path.left(slash + 1) : QString {} },
-                        { QStringLiteral("name"), SessionCatalogModel::folderName(path) },
-                        { QStringLiteral("topDir"), firstSlash >= 0 ? trimmed.left(firstSlash + 1) : QString {} },
-                        { QStringLiteral("added"), added },
-                        { QStringLiteral("removed"), removed },
-                        { QStringLiteral("lines"), detail.value(QStringLiteral("lines")).toList() },
-                        { QStringLiteral("more"), detail.value(QStringLiteral("more")).toBool() },
-                    };
-                    mergeFileEntry(changedFiles, changedIndex, fileEntry);
+                    auto detailFiles = detail.value(QStringLiteral("files")).toList();
+                    if (detailFiles.isEmpty())
+                        detailFiles.append(detail);
                     if (pendingBatchId.isEmpty())
                         pendingBatchId = id;
-                    mergeFileEntry(pendingBatchFiles, pendingBatchIndex, fileEntry);
                     pendingBatchSteps.append(shown);
-                    pendingBatchAdded += added;
-                    pendingBatchRemoved += removed;
+                    for (qsizetype fileIdx = 0; fileIdx < detailFiles.size(); ++fileIdx) {
+                        const auto fileMap = detailFiles.at(fileIdx).toMap();
+                        const auto rawPath = fileMap.value(QStringLiteral("path")).toString();
+                        const auto path = !prefix.isEmpty() && rawPath.startsWith(prefix) ? rawPath.mid(prefix.size()) : rawPath;
+                        const auto slash = path.lastIndexOf(u'/');
+                        const auto trimmed = path.startsWith(u'/') ? path.mid(1) : path;
+                        const auto firstSlash = trimmed.indexOf(u'/');
+                        const auto added = fileMap.value(QStringLiteral("added")).toInt();
+                        const auto removed = fileMap.value(QStringLiteral("removed")).toInt();
+                        changedAdded += added;
+                        changedRemoved += removed;
+                        QVariantMap fileEntry {
+                            { QStringLiteral("id"), detailFiles.size() == 1 ? id : id + u'.' + QString::number(fileIdx) },
+                            { QStringLiteral("path"), path },
+                            { QStringLiteral("dir"), slash >= 0 ? path.left(slash + 1) : QString {} },
+                            { QStringLiteral("name"), SessionCatalogModel::folderName(path) },
+                            { QStringLiteral("topDir"), firstSlash >= 0 ? trimmed.left(firstSlash + 1) : QString {} },
+                            { QStringLiteral("added"), added },
+                            { QStringLiteral("removed"), removed },
+                            { QStringLiteral("lines"), fileMap.value(QStringLiteral("lines")).toList() },
+                            { QStringLiteral("more"), fileMap.value(QStringLiteral("more")).toBool() },
+                        };
+                        mergeFileEntry(changedFiles, changedIndex, fileEntry);
+                        mergeFileEntry(pendingBatchFiles, pendingBatchIndex, fileEntry);
+                        pendingBatchAdded += added;
+                        pendingBatchRemoved += removed;
+                    }
                 } else {
                     flushFileBatch();
                     railEntries.append(shown);

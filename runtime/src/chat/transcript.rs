@@ -40,13 +40,15 @@ pub(crate) fn transcript(chat: &ChatSnapshot, folders: &[PathBuf]) -> Option<Str
                         ),
                     ),
                     (Some(relay), _) if !relay.agent_label.is_empty() => {
-                        let place = if relay.session.is_empty() {
-                            format!("{} (agent of {})", relay.agent_label, relay.person)
+                        let owner = if relay.person.is_empty() {
+                            "your agent".to_owned()
                         } else {
-                            format!(
-                                "{} ({}, agent of {})",
-                                relay.agent_label, relay.session, relay.person
-                            )
+                            format!("agent of {}", relay.person)
+                        };
+                        let place = if relay.session.is_empty() {
+                            format!("{} ({owner})", relay.agent_label)
+                        } else {
+                            format!("{} ({}, {owner})", relay.agent_label, relay.session)
                         };
                         let who = if relay.project.is_empty() {
                             place

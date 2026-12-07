@@ -284,6 +284,9 @@ enum class ChatToolState {
 }
 
 @Serializable
+data class ChatFileChange(val path: String, val added: Int, val removed: Int, val lines: List<ChangeLine>)
+
+@Serializable
 @JsonClassDiscriminator("kind")
 sealed interface ChatToolDetail {
     @Serializable
@@ -293,8 +296,13 @@ sealed interface ChatToolDetail {
 
     @Serializable
     @SerialName("change")
-    data class Change(val path: String, val added: Int, val removed: Int, val lines: List<ChangeLine>) :
-        ChatToolDetail
+    data class Change(
+        val path: String,
+        val added: Int,
+        val removed: Int,
+        val lines: List<ChangeLine>,
+        val files: List<ChatFileChange> = emptyList()
+    ) : ChatToolDetail
 
     @Serializable
     @SerialName("output")

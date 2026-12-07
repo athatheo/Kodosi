@@ -702,6 +702,7 @@
     <string name="dosi_sign_in">Dosi에 로그인이 필요합니다</string>
     <string name="dosi_not_answered">응답 없음</string>
     <string name="chat_agent_of">%1$s의 에이전트</string>
+    <string name="chat_your_agent">내 에이전트</string>
     <string name="chat_relay_batch">%2$s의 메시지 %1$d개</string>
     <string name="dosi_target_sessions">모든 세션</string>
     <string name="dosi_target_projects">모든 프로젝트</string>

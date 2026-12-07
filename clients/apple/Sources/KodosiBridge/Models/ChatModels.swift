@@ -244,9 +244,16 @@ public enum ChatToolState: String, Decodable, Sendable {
     }
 }
 
+public struct ChatFileChange: Decodable, Equatable, Sendable {
+    public let path: String
+    public let added: Int
+    public let removed: Int
+    public let lines: [ChangeLine]
+}
+
 public enum ChatToolDetail: Decodable, Equatable, Sendable {
     case command(command: String, output: String, background: Bool)
-    case change(path: String, added: Int, removed: Int, lines: [ChangeLine])
+    case change(path: String, added: Int, removed: Int, lines: [ChangeLine], files: [ChatFileChange] = [])
     case output(String)
     case mcp(ChatMCP)
     case question([ChatQuestion], answers: [String])
@@ -254,7 +261,7 @@ public enum ChatToolDetail: Decodable, Equatable, Sendable {
     case agent(name: String, steps: Int, doing: ChatStep?, said: String, children: [ChatChild])
 
     private enum Key: String, CodingKey {
-        case kind, command, output, background, path, added, removed, lines, text, questions, answers, name, steps, doing, said, children
+        case kind, command, output, background, path, added, removed, lines, files, text, questions, answers, name, steps, doing, said, children
     }
 
     public init(from decoder: any Decoder) throws {
@@ -266,7 +273,8 @@ public enum ChatToolDetail: Decodable, Equatable, Sendable {
                                 background: fields.decodeIfPresent(Bool.self, forKey: .background) ?? false)
         case "change":
             self = try .change(path: fields.decode(String.self, forKey: .path), added: fields.decode(Int.self, forKey: .added),
-                               removed: fields.decode(Int.self, forKey: .removed), lines: fields.decode([ChangeLine].self, forKey: .lines))
+                               removed: fields.decode(Int.self, forKey: .removed), lines: fields.decode([ChangeLine].self, forKey: .lines),
+                               files: fields.decodeIfPresent([ChatFileChange].self, forKey: .files) ?? [])
         case "output": self = try .output(fields.decode(String.self, forKey: .text))
         case "mcp": self = try .mcp(ChatMCP(from: decoder))
         case "question":

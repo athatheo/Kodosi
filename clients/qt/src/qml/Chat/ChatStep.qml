@@ -173,39 +173,50 @@ Column {
 
             Column {
                 bottomPadding: 6
-                spacing: 4
+                spacing: 8
 
-                Row {
-                    spacing: 6
-                    ToolTip.visible: changeHover.hovered
-                    ToolTip.text: root.detail.path || ""
-                    ToolTip.delay: Tip.delay
+                Repeater {
+                    model: (root.detail.files && root.detail.files.length > 1) ? root.detail.files : [root.detail]
 
-                    HoverHandler { id: changeHover }
-                    PlainLabel {
-                        text: root.detail.name || ""
-                        color: root.look.inkMuted
-                        font.family: "monospace"
-                        font.pixelSize: KodosiTheme.fontCaption
+                    Column {
+                        id: fileBlock
+                        required property var modelData
+                        width: parent ? parent.width : 0
+                        spacing: 4
+
+                        Row {
+                            spacing: 6
+                            ToolTip.visible: changeHover.hovered
+                            ToolTip.text: fileBlock.modelData.path || ""
+                            ToolTip.delay: Tip.delay
+
+                            HoverHandler { id: changeHover }
+                            PlainLabel {
+                                text: fileBlock.modelData.name || ""
+                                color: root.look.inkMuted
+                                font.family: "monospace"
+                                font.pixelSize: KodosiTheme.fontCaption
+                            }
+                            PlainLabel {
+                                text: "+" + (fileBlock.modelData.added ?? 0)
+                                color: root.look.ready
+                                font.family: "monospace"
+                                font.pixelSize: KodosiTheme.fontCaption
+                            }
+                            PlainLabel {
+                                text: "−" + (fileBlock.modelData.removed ?? 0)
+                                color: root.look.danger
+                                font.family: "monospace"
+                                font.pixelSize: KodosiTheme.fontCaption
+                            }
+                        }
+                        ChangeLines {
+                            width: parent.width
+                            lines: fileBlock.modelData.lines || []
+                            more: fileBlock.modelData.more === true
+                            look: root.look
+                        }
                     }
-                    PlainLabel {
-                        text: "+" + (root.detail.added ?? 0)
-                        color: root.look.ready
-                        font.family: "monospace"
-                        font.pixelSize: KodosiTheme.fontCaption
-                    }
-                    PlainLabel {
-                        text: "−" + (root.detail.removed ?? 0)
-                        color: root.look.danger
-                        font.family: "monospace"
-                        font.pixelSize: KodosiTheme.fontCaption
-                    }
-                }
-                ChangeLines {
-                    width: parent.width
-                    lines: root.detail.lines || []
-                    more: root.detail.more === true
-                    look: root.look
                 }
             }
         }

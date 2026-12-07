@@ -1728,17 +1728,19 @@ fn command(item: &Value, places: &Places) -> ChatTool {
 fn change(item: &Value, places: &Places) -> Option<ChatTool> {
     let changes = list(item, "changes").collect::<Vec<_>>();
     let first = changes.first()?;
-    let lines = changes
+    let files = changes
         .iter()
         .map(|change| {
             let given = text(change, "diff");
-            match text(&change["kind"], "type") {
+            let diff_change = match text(&change["kind"], "type") {
                 "add" if !given.contains("@@") => diff::written(given),
                 "delete" if !given.contains("@@") => diff::between(given, ""),
                 _ => diff::hunks(given),
-            }
+            };
+            diff_change.file(text(change, "path").to_owned())
         })
-        .reduce(diff::Change::then)?;
+        .collect::<Vec<_>>();
+    let detail = diff::detail_many(files)?;
     let names = changes
         .iter()
         .map(|change| places.file(text(change, "path")))
@@ -1753,7 +1755,7 @@ fn change(item: &Value, places: &Places) -> Option<ChatTool> {
         },
         state: ToolState::Running,
         target: start_of(&names, MOST_TARGET).to_owned(),
-        detail: Some(lines.detail(text(first, "path").to_owned())),
+        detail: Some(detail),
         pictures: Vec::new(),
     })
 }

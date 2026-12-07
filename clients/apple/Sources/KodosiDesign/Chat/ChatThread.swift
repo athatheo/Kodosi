@@ -135,7 +135,7 @@ struct ChatThread: View {
                                     Color.clear.frame(height: 1).onScrollVisibilityChange(threshold: 0.5) { endShown = $0 }
                                 }
                             }
-                            .frame(minHeight: turn.id == newest?.id ? viewport : nil, alignment: .top)
+                            .frame(minHeight: anchored && turn.id == newest?.id ? viewport : nil, alignment: .top)
                         }
                         Color.clear.frame(height: 12).id("latest")
                     }
@@ -186,11 +186,12 @@ struct ChatThread: View {
                 .onChange(of: newest?.id) { previous, id in
                     let own = newest?.by == nil || me == nil || newest?.by?.id == me
                     if let id, !finding, following || (wantsNextTurn && own) || endShown {
-                        if previous != nil || wantsNextTurn || chat.working {
+                        if previous != nil || wantsNextTurn {
                             following = false
                             anchored = true
                             reader.scrollTo("opening.\(id)", anchor: .top)
                         } else {
+                            anchored = false
                             toEnd()
                         }
                     }
@@ -436,14 +437,14 @@ private struct ChatRelayMessage: View {
                             .appTextStyle(.caption).fontWeight(.semibold).foregroundStyle(theme.colors.ink)
                     }
                 }
-                if !relay.person.isEmpty {
-                    let role = relay.session.isEmpty
-                        ? String(localized: "agent of \(relay.person)", bundle: .module)
-                        : "\(relay.agentLabel.isEmpty ? agentKind.label : relay.agentLabel) · "
-                        + String(localized: "agent of \(relay.person)", bundle: .module)
-                    Text(verbatim: role)
-                        .appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted).lineLimit(1)
-                }
+                let owner = relay.person.isEmpty
+                    ? String(localized: "your agent", bundle: .module)
+                    : String(localized: "agent of \(relay.person)", bundle: .module)
+                let role = relay.session.isEmpty
+                    ? owner
+                    : "\(relay.agentLabel.isEmpty ? agentKind.label : relay.agentLabel) · \(owner)"
+                Text(verbatim: role)
+                    .appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted).lineLimit(1)
             } else if relay.count <= 1 {
                 PersonAvatar(name: relay.person, key: relay.person, size: 15).accessibilityHidden(true)
                 Text(verbatim: relay.person).appTextStyle(.caption).fontWeight(.semibold)

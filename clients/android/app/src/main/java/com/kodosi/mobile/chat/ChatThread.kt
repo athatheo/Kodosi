@@ -639,16 +639,18 @@ private fun Relayed(entry: ThreadEntry.Person, relay: ChatRelay, terminals: Ment
                         )
                     }
                 }
-                if (relay.person.isNotEmpty()) {
-                    val role = if (relay.session.isEmpty()) {
-                        stringResource(R.string.chat_agent_of, relay.person)
-                    } else {
-                        "${relay.agentLabel.ifEmpty { agentLabel(kind) }} · " +
-                            stringResource(R.string.chat_agent_of, relay.person)
-                    }
-                    Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.CenterStart) {
-                        Text(role, style = KodosiType.caption, color = colors.inkMuted, maxLines = 1)
-                    }
+                val owner = if (relay.person.isEmpty()) {
+                    stringResource(R.string.chat_your_agent)
+                } else {
+                    stringResource(R.string.chat_agent_of, relay.person)
+                }
+                val role = if (relay.session.isEmpty()) {
+                    owner
+                } else {
+                    "${relay.agentLabel.ifEmpty { agentLabel(kind) }} · $owner"
+                }
+                Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(role, style = KodosiType.caption, color = colors.inkMuted, maxLines = 1)
                 }
             } else if (relay.count <= 1) {
                 Row(

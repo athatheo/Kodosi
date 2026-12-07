@@ -352,6 +352,8 @@ pub enum ToolDetail {
         added: u32,
         removed: u32,
         lines: Vec<ChangeLine>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<FileChange>,
     },
     Output {
         text: String,
@@ -384,6 +386,15 @@ pub enum ToolDetail {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         children: Vec<ChatChild>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FileChange {
+    pub path: String,
+    pub added: u32,
+    pub removed: u32,
+    pub lines: Vec<ChangeLine>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

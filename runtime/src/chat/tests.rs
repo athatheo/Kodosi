@@ -724,6 +724,7 @@ fn a_change_of_a_file_by_codex_shows_its_lines_and_is_allowed_once_or_for_the_se
                 line(ChangeSign::Removed, "- The totl must show two decimals."),
                 line(ChangeSign::Added, "- The total must show two decimals."),
             ],
+            files: Vec::new(),
         })
     );
 
@@ -1491,4 +1492,86 @@ fn parses_kodosi_agent_project_and_person_relayed_messages_strictly() {
             ..
         }
     ));
+
+    // 7. Unsigned-in local agent ("agent of the person") clears person so UI renders "your agent"
+    let local_agent = format!(
+        "[Kodosi] Message from Copilot CLI (agent of the person, session \"Billing Fix\", folder /tmp/work): \"All 6 tests pass.\" If you answer: kodosi session message \"Billing Fix\" \"text\". {judgment} it."
+    );
+    let parsed = Message::heard(&local_agent, true);
+    assert_eq!(parsed.words, "All 6 tests pass.");
+    assert_eq!(
+        parsed.relay,
+        Some(ChatRelay {
+            person: String::new(),
+            agent: "copilot".to_owned(),
+            agent_label: "Copilot CLI".to_owned(),
+            session: "Billing Fix".to_owned(),
+            project: String::new(),
+            count: 0,
+        })
+    );
+}
+
+#[test]
+fn copilot_multi_file_apply_patch_preserves_every_changed_file() {
+    let mut play = Play::copilot("", &[]);
+    let patch = concat!(
+        "*** Begin Patch\n",
+        "*** Update File: /work/a.py\n",
+        "*** Update File: /work/b.py\n",
+        "*** End Patch",
+    );
+    let diff = concat!(
+        "\ndiff --git a/work/a.py b/work/a.py\n",
+        "--- a/work/a.py\n",
+        "+++ b/work/a.py\n",
+        "@@ -1,2 +1,2 @@\n",
+        "-x = 1\n",
+        "+x = 2\n",
+        "\ndiff --git a/work/b.py b/work/b.py\n",
+        "--- a/work/b.py\n",
+        "+++ b/work/b.py\n",
+        "@@ -1,1 +1,2 @@\n",
+        " y = 1\n",
+        "+y = 2\n",
+    );
+    play.take(&json!({
+        "k": "event",
+        "type": "tool.execution_start",
+        "at": 1000,
+        "data": {
+            "toolCallId": "p1",
+            "toolName": "apply_patch",
+            "arguments": patch
+        }
+    }));
+    play.take(&json!({
+        "k": "event",
+        "type": "tool.execution_complete",
+        "at": 1100,
+        "data": {
+            "toolCallId": "p1",
+            "success": true,
+            "result": { "content": "Modified 2 file(s)", "detailedContent": diff }
+        }
+    }));
+    let tools = play.tools();
+    let tool = tools.last().expect("patch tool");
+    let Some(ToolDetail::Change {
+        path,
+        added,
+        removed,
+        files,
+        ..
+    }) = &tool.detail
+    else {
+        panic!("expected ToolDetail::Change, got {:?}", tool.detail);
+    };
+    assert_eq!(path, "/work/a.py");
+    assert_eq!((*added, *removed), (2, 1));
+    assert_eq!(files.len(), 2);
+    assert_eq!(files[0].path, "/work/a.py");
+    assert_eq!((files[0].added, files[0].removed), (1, 1));
+    assert_eq!(files[1].path, "/work/b.py");
+    assert_eq!((files[1].added, files[1].removed), (1, 0));
 }

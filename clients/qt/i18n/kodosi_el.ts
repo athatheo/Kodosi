@@ -1196,6 +1196,10 @@
         <translation>πράκτορας του/της %1</translation>
     </message>
     <message>
+        <source>your agent</source>
+        <translation>ο πράκτοράς σου</translation>
+    </message>
+    <message>
         <source>%1 messages in %2</source>
         <translation>%1 μηνύματα στο %2</translation>
     </message>
