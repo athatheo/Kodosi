@@ -376,6 +376,7 @@ Item {
                             session: root.session
                             sessionId: root.sessionId
                             identifier: "stage.tile." + root.sessionId
+                            inChat: root.chatting
                             projectEmbedded: root.projectEmbedded
                             zoomed: root.zoomedSession
                             onCanvasRequested: section => Models.Canvas.show(root.sessionId, section)

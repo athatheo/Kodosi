@@ -219,9 +219,9 @@ FocusScope {
                         width: parent.width
                         visible: !!row.modelData.subtitle
                         text: row.modelData.subtitle || ""
-                        color: KodosiTheme.inkMuted
-                        font.family: row.modelData.icon === "folder" ? "monospace" : Application.font.family
-                        font.pixelSize: KodosiTheme.fontFootnote
+                        color: !row.modelData.icon ? KodosiTheme.inkFaint : KodosiTheme.inkMuted
+                        font.family: !row.modelData.icon || row.modelData.icon === "folder" ? "monospace" : Application.font.family
+                        font.pixelSize: !row.modelData.icon ? KodosiTheme.fontCaption : KodosiTheme.fontFootnote
                         elide: Text.ElideMiddle
                     }
                 }

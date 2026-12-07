@@ -162,7 +162,7 @@ struct AgentActions: View {
         VStack(spacing: 0) {
             if live.model {
                 PickerList(
-                    rows: modelRows, identifier: "\(stageId).agent.models", width: 260,
+                    rows: modelRows, identifier: "\(stageId).agent.models", width: 310,
                     pick: { change(AgentSettings(model: $0)) }, close: { flyout = nil },
                 )
             }
@@ -184,7 +184,7 @@ struct AgentActions: View {
             }
             note(keeps: live.keeps)
         }
-        .frame(width: 260)
+        .frame(width: 310)
         .task { await launcher?.loadModels(agent.rawValue, ask: true) }
     }
 
@@ -199,7 +199,7 @@ struct AgentActions: View {
         return models.models.map { option in
             PickerRow(
                 id: option.id, title: option.label,
-                detail: option.label.caseInsensitiveCompare(option.id) == .orderedSame ? nil : option.id,
+                subtitle: option.label.caseInsensitiveCompare(option.id) == .orderedSame ? nil : option.id,
                 current: option.id == model,
             )
         }

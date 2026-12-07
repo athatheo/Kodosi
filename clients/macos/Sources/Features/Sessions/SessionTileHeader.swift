@@ -338,7 +338,7 @@ private struct SessionActions: View {
 
     private var menu: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if session.canControl, let live = session.programLive {
+            if !deps.workbench.showsChat(session), session.canControl, let live = session.programLive {
                 AgentActions(session: session, agent: AgentKind(program: session.program), live: live, stageId: stageId, flyout: $flyout,
                              inSessionMenu: true)
             }

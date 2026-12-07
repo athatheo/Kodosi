@@ -180,13 +180,13 @@ ListGroup {
                 x: modelButton.width - width
                 onOpened: modelList.reset()
                 contentItem: Column {
-                    width: 290
+                    width: 310
 
                     PickerList {
                         id: modelList
 
                         rows: AgentOptions.modelRows(root.modelSet, root.modelId, root.loadingModels, root.agentLabel)
-                        listWidth: 290
+                        listWidth: 310
                         objectName: "settings.agents.list.model"
                         Accessible.id: objectName
                         onPicked: id => {

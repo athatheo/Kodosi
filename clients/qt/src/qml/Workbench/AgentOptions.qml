@@ -10,7 +10,7 @@ QtObject {
                 title: loading ? qsTr("Asking %1 for its models").arg(agentLabel) : qsTr("%1 lists no models").arg(agentLabel) })
         for (const entry of modelSet ? modelSet.models : [])
             rows.push({ id: entry.id, kind: "choice", title: entry.label, current: entry.id === modelId,
-                detail: entry.label.toLowerCase() === entry.id.toLowerCase() ? "" : entry.id })
+                subtitle: entry.label.toLowerCase() === entry.id.toLowerCase() ? "" : entry.id })
         return rows
     }
 
