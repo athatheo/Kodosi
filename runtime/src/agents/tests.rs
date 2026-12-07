@@ -479,3 +479,192 @@ fn a_running_agent_changes_with_its_own_commands() {
         "no mode turns back on the checks that its server started without"
     );
 }
+
+#[test]
+fn parses_cli_versions_and_never_suggests_downgrading_prereleases() {
+    assert_eq!(
+        manage::parse_version(Agent::Claude, "2.1.337 (Claude Code)\n").as_deref(),
+        Some("2.1.337")
+    );
+    assert_eq!(
+        manage::parse_version(Agent::Codex, "codex-cli 0.173.0\n").as_deref(),
+        Some("0.173.0")
+    );
+    assert_eq!(
+        manage::parse_version(Agent::Codex, "rust-v0.174.0").as_deref(),
+        Some("0.174.0")
+    );
+    assert_eq!(
+        manage::parse_version(
+            Agent::Copilot,
+            "GitHub Copilot CLI 1.0.122-1.\nRun 'copilot update' to check for updates.\n"
+        )
+        .as_deref(),
+        Some("1.0.122-1")
+    );
+    assert_eq!(
+        manage::parse_version(Agent::Cursor, "cursor-agent 2026.12.04-3564be9").as_deref(),
+        Some("2026.12.04-3564be9")
+    );
+    assert_eq!(
+        manage::parse_version(Agent::Cursor, "© Café — 🚀 2026.12.04-3564be9").as_deref(),
+        Some("2026.12.04-3564be9")
+    );
+    assert_eq!(
+        manage::parse_version(Agent::Cursor, "<html>© Captive Portal — offline</html>"),
+        None
+    );
+    assert_eq!(
+        manage::parse_version(Agent::Opencode, "v2.4.5").as_deref(),
+        Some("2.4.5")
+    );
+    assert_eq!(
+        manage::parse_version(Agent::Antigravity, "1.5.25\n").as_deref(),
+        Some("1.5.25")
+    );
+
+    assert!(manage::is_newer(Agent::Codex, "0.173.0", "0.174.0"));
+    assert!(!manage::is_newer(Agent::Codex, "0.174.0", "0.174.0"));
+    assert!(!manage::is_newer(Agent::Codex, "0.174.0", "0.173.0"));
+    assert!(
+        !manage::is_newer(Agent::Copilot, "1.0.122-1", "1.0.121"),
+        "a newer prerelease must never be asked to downgrade to an older stable release"
+    );
+    assert!(
+        manage::is_newer(Agent::Copilot, "1.0.122-1", "1.0.122"),
+        "the final release supersedes a prerelease of the same version"
+    );
+    assert!(!manage::is_newer(Agent::Copilot, "1.0.122", "1.0.122-1"));
+    assert!(manage::is_newer(
+        Agent::Cursor,
+        "2026.12.03-1111111",
+        "2026.12.04-3564be9"
+    ));
+    assert!(!manage::is_newer(
+        Agent::Cursor,
+        "2026.12.04-3564be9",
+        "2026.12.03-1111111"
+    ));
+    assert!(!manage::is_newer(Agent::Claude, "unknown", "2.1.337"));
+}
+
+#[cfg(unix)]
+#[test]
+fn detects_install_route_and_picks_matching_update_command() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = kodosi_os::fs::canonicalize(dir.path()).unwrap();
+    let bin = root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    for tool in ["brew", "npm", "pnpm", "curl", "bash"] {
+        let path = bin.join(tool);
+        fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let facts = Facts {
+        path: Some(bin.clone().into()),
+        variables: Vec::new(),
+        definitions: Vec::new(),
+    };
+
+    assert_eq!(
+        manage::detect_route(Path::new("/opt/homebrew/Caskroom/codex/0.173.0/codex")),
+        manage::InstallRoute::HomebrewCask
+    );
+    assert_eq!(
+        manage::detect_route(Path::new(
+            "/home/linuxbrew/.linuxbrew/Cellar/codex/0.173.0/bin/codex"
+        )),
+        manage::InstallRoute::HomebrewFormula
+    );
+    assert_eq!(
+        manage::detect_route(Path::new(
+            "/usr/local/lib/node_modules/@openai/codex/bin/codex"
+        )),
+        manage::InstallRoute::Npm
+    );
+    assert_eq!(
+        manage::detect_route(Path::new(r"C:\Users\me\AppData\Roaming\npm\opencode.cmd")),
+        manage::InstallRoute::Npm
+    );
+    assert_eq!(
+        manage::detect_route(Path::new("/Users/me/Library/pnpm/codex")),
+        manage::InstallRoute::Pnpm
+    );
+    assert_eq!(
+        manage::detect_route(Path::new("/Users/me/.bun/bin/claude")),
+        manage::InstallRoute::Bun
+    );
+    assert_eq!(
+        manage::detect_route(Path::new("/Users/me/.local/share/claude/versions/2.1.337")),
+        manage::InstallRoute::Native
+    );
+
+    let cask_codex = root.join("Caskroom").join("codex").join("codex");
+    fs::create_dir_all(cask_codex.parent().unwrap()).unwrap();
+    fs::write(&cask_codex, "").unwrap();
+    let spec = manage::update_spec(Agent::Codex, &root, &facts, &cask_codex, Some("0.173.0"))
+        .expect("brew cask spec");
+    assert_eq!(spec.program, bin.join("brew").as_os_str());
+    assert_eq!(spec.args, ["upgrade", "--cask", "codex"]);
+
+    let formula_codex = root.join("Cellar").join("codex").join("codex");
+    fs::create_dir_all(formula_codex.parent().unwrap()).unwrap();
+    fs::write(&formula_codex, "").unwrap();
+    let spec = manage::update_spec(Agent::Codex, &root, &facts, &formula_codex, Some("0.173.0"))
+        .expect("brew formula spec");
+    assert_eq!(spec.program, bin.join("brew").as_os_str());
+    assert_eq!(spec.args, ["upgrade", "codex"]);
+
+    let cask_copilot = root.join("Caskroom").join("copilot-cli").join("copilot");
+    fs::create_dir_all(cask_copilot.parent().unwrap()).unwrap();
+    fs::write(&cask_copilot, "").unwrap();
+    let spec = manage::update_spec(
+        Agent::Copilot,
+        &root,
+        &facts,
+        &cask_copilot,
+        Some("1.0.121"),
+    )
+    .expect("copilot self-update");
+    assert_eq!(spec.program, cask_copilot.as_os_str());
+    assert_eq!(spec.args, ["update"]);
+
+    let npm_opencode = root
+        .join("node_modules")
+        .join("opencode-ai")
+        .join("opencode");
+    fs::create_dir_all(npm_opencode.parent().unwrap()).unwrap();
+    fs::write(&npm_opencode, "").unwrap();
+    let v1 = manage::update_spec(
+        Agent::Opencode,
+        &root,
+        &facts,
+        &npm_opencode,
+        Some("1.19.6"),
+    )
+    .expect("v1 npm");
+    assert_eq!(v1.args, ["install", "-g", "opencode-ai@latest"]);
+    let v2 = manage::update_spec(Agent::Opencode, &root, &facts, &npm_opencode, Some("2.4.5"))
+        .expect("v2 npm");
+    assert_eq!(v2.args, ["install", "-g", "@opencode/cli@latest"]);
+}
+
+#[test]
+fn agent_management_commands_work_on_other_computers() {
+    let id = uuid::Uuid::now_v7();
+    for raw in [
+        format!(r#"{{"type":"provider.agentUpdates","requestId":"{id}","force":true}}"#),
+        format!(r#"{{"type":"provider.installAgent","requestId":"{id}","agent":"antigravity"}}"#),
+        format!(r#"{{"type":"provider.updateAgent","requestId":"{id}","agent":"claude"}}"#),
+        format!(r#"{{"type":"provider.agentTasks","requestId":"{id}","after":3}}"#),
+    ] {
+        let command: crate::Command = serde_json::from_str(&raw).expect("valid command");
+        command.validate().expect("validates");
+        assert!(
+            command.runs_on_other_computers(),
+            "{raw} must be allowed over owner-only remote host calls"
+        );
+    }
+}

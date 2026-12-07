@@ -115,6 +115,47 @@ public struct AgentUsageReply: Decodable, Sendable {
     public var accounts: [AccountUsage]
 }
 
+public struct AgentUpdateInfo: Decodable, Equatable, Identifiable, Sendable {
+    public var agent: String
+    public var installedVersion: String?
+    public var latestVersion: String?
+    public var updateAvailable: Bool
+    public var canUpdate: Bool
+
+    public var id: String {
+        agent
+    }
+}
+
+public struct AgentUpdatesReply: Decodable, Equatable, Sendable {
+    public var agents: [AgentUpdateInfo]
+    public var checkedAtMs: UInt64
+}
+
+public enum AgentTaskKind: String, Decodable, Equatable, Sendable {
+    case install, update
+}
+
+public enum AgentTaskStatus: String, Decodable, Equatable, Sendable {
+    case running, done, failed
+}
+
+public struct AgentTask: Decodable, Equatable, Identifiable, Sendable {
+    public var agent: String
+    public var kind: AgentTaskKind
+    public var status: AgentTaskStatus
+    public var message: String?
+
+    public var id: String {
+        agent
+    }
+}
+
+public struct AgentTasksReply: Decodable, Equatable, Sendable {
+    public var revision: UInt64
+    public var tasks: [AgentTask]
+}
+
 public struct AccountUsage: Decodable, Equatable, Sendable {
     public var agent: String
     public var account: String

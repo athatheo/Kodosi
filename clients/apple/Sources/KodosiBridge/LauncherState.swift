@@ -18,11 +18,20 @@ public final class LauncherState {
     public private(set) var places: FolderList?
     public private(set) var usage: [String: AccountUsage] = [:]
     public private(set) var usageRead = false
+    public private(set) var updates: [String: AgentUpdateInfo] = [:]
+    public private(set) var updatesChecked = false
+    public private(set) var checkingUpdates = false
+    public private(set) var tasks: [String: AgentTask] = [:]
     public private(set) var failure: String?
     public private(set) var readingUsage = false
     private var refreshing = false
     private var refreshesAgain = false
     private var refreshedAt: ContinuousClock.Instant?
+    private var checksUpdatesAgain = false
+    private var checksUpdatesForce = false
+    private var serverTasks: [String: AgentTask] = [:]
+    private var localTaskErrors: [String: AgentTask] = [:]
+    private var tasksRevision: UInt64?
     private var changes = 0
 
     private struct Chosen: Decodable {
@@ -43,6 +52,25 @@ public final class LauncherState {
 
     public var installed: [AgentInfo] {
         catalog?.agents.filter(\.installed) ?? []
+    }
+
+    public var allAgents: [AgentInfo] {
+        catalog?.agents ?? []
+    }
+
+    public var updatableAgents: [AgentInfo] {
+        installed.filter { info in
+            guard tasks[info.agent]?.status != .running else { return false }
+            return updates[info.agent]?.updateAvailable == true && updates[info.agent]?.canUpdate == true
+        }
+    }
+
+    public func updateInfo(for agent: String) -> AgentUpdateInfo? {
+        updates[agent]
+    }
+
+    public func task(for agent: String) -> AgentTask? {
+        tasks[agent]
     }
 
     public func agent(_ id: String?) -> AgentInfo? {
@@ -109,6 +137,139 @@ public final class LauncherState {
             usageRead = true
         } catch {
             Logger.app.warning("Plan usage unknown: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    public func checkUpdates(force: Bool = false) async {
+        if checkingUpdates {
+            checksUpdatesAgain = true
+            checksUpdatesForce = checksUpdatesForce || force
+            return
+        }
+        checkingUpdates = true
+        defer { checkingUpdates = false }
+        var runForce = force
+        repeat {
+            checksUpdatesAgain = false
+            checksUpdatesForce = false
+            do {
+                let reply = try await commands.request("provider.agentUpdates", fields(["force": .bool(runForce)]))
+                let answer: AgentUpdatesReply = try reply.value("result")
+                let mapped = Dictionary(answer.agents.map { ($0.agent, $0) }) { first, _ in first }
+                if mapped != updates {
+                    updates = mapped
+                }
+                updatesChecked = true
+                if runForce {
+                    await refresh(force: true)
+                }
+            } catch {
+                if !(error is CancellationError) {
+                    Logger.app.warning("Agent updates unknown: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+            runForce = checksUpdatesForce
+        } while checksUpdatesAgain && !Task.isCancelled
+    }
+
+    public func installAgent(_ agent: String) async {
+        localTaskErrors.removeValue(forKey: agent)
+        rebuildTasks()
+        do {
+            let reply = try await commands.request("provider.installAgent", fields(["agent": .string(agent)]))
+            let answer: AgentTasksReply = try reply.value("result")
+            if adoptTasks(answer) {
+                await refresh(force: true)
+                await checkUpdates(force: true)
+            }
+        } catch {
+            if !(error is CancellationError) {
+                localTaskErrors[agent] = AgentTask(agent: agent, kind: .install, status: .failed, message: error.localizedDescription)
+                rebuildTasks()
+            }
+        }
+    }
+
+    public func updateAgent(_ agent: String) async {
+        localTaskErrors.removeValue(forKey: agent)
+        rebuildTasks()
+        do {
+            let reply = try await commands.request("provider.updateAgent", fields(["agent": .string(agent)]))
+            let answer: AgentTasksReply = try reply.value("result")
+            if adoptTasks(answer) {
+                await refresh(force: true)
+                await checkUpdates(force: true)
+            }
+        } catch {
+            if !(error is CancellationError) {
+                localTaskErrors[agent] = AgentTask(agent: agent, kind: .update, status: .failed, message: error.localizedDescription)
+                rebuildTasks()
+            }
+        }
+    }
+
+    public func updateAllAgents() async {
+        for info in updatableAgents {
+            await updateAgent(info.agent)
+        }
+    }
+
+    public func watchTasks() async {
+        var first = true
+        while !Task.isCancelled {
+            do {
+                var extra: [String: JSONValue] = [:]
+                if !first, let rev = tasksRevision {
+                    extra["after"] = .uint(rev)
+                }
+                first = false
+                let reply = try await commands.request("provider.agentTasks", fields(extra))
+                let answer: AgentTasksReply = try reply.value("result")
+                let finished = adoptTasks(answer)
+                if finished {
+                    await refresh(force: true)
+                    await checkUpdates(force: true)
+                }
+            } catch {
+                if error is CancellationError || Task.isCancelled {
+                    return
+                }
+                Logger.app.warning("Agent tasks watch paused: \(error.localizedDescription, privacy: .public)")
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    @discardableResult
+    private func adoptTasks(_ reply: AgentTasksReply) -> Bool {
+        if let current = tasksRevision, reply.revision < current, !(reply.revision == 0 && reply.tasks.isEmpty) {
+            return false
+        }
+        let previouslyRunning = Set(serverTasks.values.filter { $0.status == .running }.map(\.agent))
+        let next = Dictionary(reply.tasks.map { ($0.agent, $0) }) { first, _ in first }
+        let finished = previouslyRunning.contains { agent in
+            next[agent]?.status == .done
+        }
+        tasksRevision = reply.revision
+        if next != serverTasks {
+            for agent in next.keys {
+                if next[agent] != serverTasks[agent] {
+                    localTaskErrors.removeValue(forKey: agent)
+                }
+            }
+            serverTasks = next
+            rebuildTasks()
+        }
+        return finished
+    }
+
+    private func rebuildTasks() {
+        var merged = serverTasks
+        for (agent, errorTask) in localTaskErrors where merged[agent]?.status != .running {
+            merged[agent] = errorTask
+        }
+        if merged != tasks {
+            tasks = merged
         }
     }
 

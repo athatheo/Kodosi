@@ -236,6 +236,13 @@
     <string name="wake_from_sleep">Aufwecken aus dem Ruhezustand</string>
     <string name="computer_asleep">Im Ruhezustand</string>
     <string name="computer_agents">Agents</string>
+    <string name="check_for_updates">Nach Updates suchen</string>
+    <string name="update_all">Alle aktualisieren</string>
+    <string name="install">Installieren</string>
+    <string name="not_installed">Nicht installiert</string>
+    <string name="installing">Wird installiert…</string>
+    <string name="updating">Wird aktualisiert…</string>
+    <string name="up_to_date">Aktuell</string>
     <string name="wake_computer">Aufwecken</string>
     <string name="waking">Wird aufgeweckt…</string>
     <string name="wake_named">%1$s aufwecken</string>

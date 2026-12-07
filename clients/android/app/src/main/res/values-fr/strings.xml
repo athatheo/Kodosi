@@ -236,6 +236,13 @@
     <string name="wake_from_sleep">Réveil depuis la veille</string>
     <string name="computer_asleep">En veille</string>
     <string name="computer_agents">Agents</string>
+    <string name="check_for_updates">Rechercher des mises à jour</string>
+    <string name="update_all">Tout mettre à jour</string>
+    <string name="install">Installer</string>
+    <string name="not_installed">Non installé</string>
+    <string name="installing">Installation…</string>
+    <string name="updating">Mise à jour…</string>
+    <string name="up_to_date">À jour</string>
     <string name="wake_computer">Réveiller</string>
     <string name="waking">Réveil…</string>
     <string name="wake_named">Réveiller %1$s</string>

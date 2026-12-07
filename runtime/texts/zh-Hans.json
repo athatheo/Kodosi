@@ -475,5 +475,15 @@
 "{reason} Kodosi did not send some of your last input.": "{reason}Kodosi 没有发送你最后输入的一部分。",
 "{reason} {error}": "{reason}{error}",
 "{sentence} {next}": "{sentence}{next}",
-"“{device}” is my device.": "“{device}”是我的设备。"
+"“{device}” is my device.": "“{device}”是我的设备。",
+"Could not reach the download server for {agent}.": "无法连接 {agent} 的下载服务器。",
+"Install {tool} on this computer first.": "请先在这台电脑上安装 {tool}。",
+"Installing {agent} took too long.": "安装 {agent} 用时过长。",
+"This computer did not allow changing {agent}.": "这台电脑不允许更改 {agent}。",
+"Updating {agent} took too long.": "更新 {agent} 用时过长。",
+"{agent} could not be installed.": "无法安装 {agent}。",
+"{agent} could not be updated.": "无法更新 {agent}。",
+"{agent} finished installing, but this computer's shell cannot find it yet.": "{agent} 已安装完成，但这台电脑的 Shell 暂时还找不到它。",
+"{agent} installed in ~/.local/bin, which is not in this computer's PATH yet.": "{agent} 已安装到 ~/.local/bin，但该路径尚未加入这台电脑的 PATH。",
+"{agent} is not installed on this computer.": "这台电脑尚未安装 {agent}。"
 }

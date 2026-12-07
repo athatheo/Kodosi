@@ -3098,6 +3098,42 @@
         <source>Failed</source>
         <translation>실패</translation>
     </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>업데이트 확인</translation>
+    </message>
+    <message>
+        <source>Update all</source>
+        <translation>모두 업데이트</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>업데이트</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>설치</translation>
+    </message>
+    <message>
+        <source>Not installed</source>
+        <translation>설치되지 않음</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>설치 중…</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>업데이트 중…</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>최신 상태</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>다시 시도</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -5319,6 +5355,10 @@
     <message>
         <source>Kodosi could not ask for a new account.</source>
         <translation>Kodosi가 새 계정을 요청하지 못했어요.</translation>
+    </message>
+    <message>
+        <source>Kodosi could not reach this computer.</source>
+        <translation>Kodosi가 이 컴퓨터에 연결하지 못했습니다.</translation>
     </message>
 </context>
 <context>

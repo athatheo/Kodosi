@@ -14,7 +14,9 @@ use uuid::Uuid;
 use super::{
     Agent, AgentAccount, AgentCatalog, AgentChoice, AgentChoiceChange, AgentInfo, AgentModel,
     AgentModels, AgentModelsReply, AgentOption, AgentPick, AgentSettings, AgentStart,
-    AgentUsageReply, Installed, ModelContext, Notes, Output, Permissions, as_shell_word,
+    AgentTaskKind, AgentTasksReply, AgentUpdatesReply, AgentUsageReply, Installed, ModelContext,
+    Notes, Output, Permissions, as_shell_word,
+    manage::AgentManager,
     quiet::{self, QuietSettings},
     shell_word, usage,
 };
@@ -34,6 +36,7 @@ pub struct Launcher {
     usage: usage::Readings,
     quiet: QuietSettings,
     codex_servers: OnceLock<String>,
+    manager: Arc<AgentManager>,
 }
 
 pub(crate) struct Launch {
@@ -133,6 +136,7 @@ impl Launcher {
             usage: usage::Readings::default(),
             quiet: QuietSettings::load(data_root),
             codex_servers: OnceLock::new(),
+            manager: Arc::new(AgentManager::default()),
         }
     }
 
@@ -155,13 +159,25 @@ impl Launcher {
 
     pub async fn catalog(&self) -> Result<AgentCatalog, String> {
         let (catalog, installed) = super::catalog(&self.home, &self.shell).await?;
+        Ok(self.store_catalog(catalog, installed))
+    }
+
+    pub(super) async fn refresh_catalog_from_facts(
+        &self,
+        facts: &super::shell::Facts,
+    ) -> Result<AgentCatalog, String> {
+        let (catalog, installed) = super::catalog_from_facts(&self.home, facts).await?;
+        Ok(self.store_catalog(catalog, installed))
+    }
+
+    fn store_catalog(&self, catalog: AgentCatalog, installed: Installed) -> AgentCatalog {
         let mut state = self.state();
         state.catalog = Some((Instant::now(), catalog.clone()));
         state.installed = installed;
-        Ok(AgentCatalog {
+        AgentCatalog {
             choice: state.resolved(),
             ..catalog
-        })
+        }
     }
 
     pub async fn add_account(
@@ -227,6 +243,36 @@ impl Launcher {
             .usage
             .refresh(&catalog, &self.shell, &self.home, reported)
             .await)
+    }
+
+    pub async fn agent_updates(self: &Arc<Self>, force: bool) -> Result<AgentUpdatesReply, String> {
+        self.manager
+            .check_updates(self, &self.home, &self.shell, force)
+            .await
+    }
+
+    pub fn install_agent(self: &Arc<Self>, agent: Agent) -> AgentTasksReply {
+        self.manager.start_task(
+            self,
+            self.home.clone(),
+            self.shell.clone(),
+            agent,
+            AgentTaskKind::Install,
+        )
+    }
+
+    pub fn update_agent(self: &Arc<Self>, agent: Agent) -> AgentTasksReply {
+        self.manager.start_task(
+            self,
+            self.home.clone(),
+            self.shell.clone(),
+            agent,
+            AgentTaskKind::Update,
+        )
+    }
+
+    pub async fn agent_tasks(&self, after: Option<u64>) -> AgentTasksReply {
+        self.manager.wait_tasks(after).await
     }
 
     pub fn choose(&self, change: &AgentChoiceChange) {

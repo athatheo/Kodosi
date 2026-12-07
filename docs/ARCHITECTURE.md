@@ -65,7 +65,7 @@ while every device is idle. Opening the session on any device clears the notific
 ### Remote host calls
 
 A device can open the same kind of encrypted channel to the host of another computer of the same
-person: to list its agents and folders, start sessions, change sharing, follow what its Dosi writes
+person: to list, install, and update its agents, list its folders, start sessions, change sharing, follow what its Dosi writes
 while it answers, and put the computer to sleep. The host accepts these calls only from the person's
 own approved devices. A wake signal must come from the sleeping computer's own network, so each
 computer learns while awake how it wakes, and the person's devices ask one of their awake computers

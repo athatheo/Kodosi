@@ -45,7 +45,6 @@ struct ComputerDetailView: View {
     private func page(_ device: MyDeviceEntry) -> some View {
         let online = account.computers.contains(device)
         let launcher = model.launcher(for: deviceId)
-        let agents = online ? launcher.installed : []
         return ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 hero(device, online: online)
@@ -88,16 +87,8 @@ struct ComputerDetailView: View {
                             }
                     }
                 }
-                if !agents.isEmpty {
-                    ListGroup {
-                        ListRow(String(localized: "Agents"), symbol: .agents, tint: TileTint.blue) {
-                            HStack(spacing: 6) {
-                                ForEach(agents) { agent in
-                                    AgentMark(kind: agent.kind, size: 26).accessibilityLabel(Text(verbatim: agent.kind.label))
-                                }
-                            }
-                        }
-                    }
+                if online {
+                    MachineAgentsSection(launcher: launcher)
                 }
                 if account.canRemove(device) {
                     ListGroup {
@@ -122,11 +113,13 @@ struct ComputerDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .animation(theme.motion.spring, value: power)
         .animation(theme.motion.spring, value: online)
-        .animation(theme.motion.spring, value: agents)
-        .task(id: online) {
-            if online {
-                await launcher.refresh()
-            }
+        .animation(theme.motion.spring, value: launcher.catalog)
+        .task(id: "\(deviceId) \(online)") {
+            guard online else { return }
+            async let catalog: Void = launcher.refresh()
+            async let updates: Void = launcher.checkUpdates()
+            async let tasks: Void = launcher.watchTasks()
+            _ = await (catalog, updates, tasks)
         }
     }
 

@@ -244,6 +244,13 @@
     <string name="wake_from_sleep">Wake from sleep</string>
     <string name="computer_asleep">Asleep</string>
     <string name="computer_agents">Agents</string>
+    <string name="check_for_updates">Check for updates</string>
+    <string name="update_all">Update all</string>
+    <string name="install">Install</string>
+    <string name="not_installed">Not installed</string>
+    <string name="installing">Installing…</string>
+    <string name="updating">Updating…</string>
+    <string name="up_to_date">Up to date</string>
     <string name="wake_computer">Wake</string>
     <string name="waking">Waking…</string>
     <string name="wake_named">Wake %1$s</string>

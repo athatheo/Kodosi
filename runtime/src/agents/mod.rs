@@ -4,6 +4,8 @@ mod accounts;
 mod launch;
 mod live;
 #[cfg(feature = "host")]
+mod manage;
+#[cfg(feature = "host")]
 mod models;
 #[cfg(feature = "host")]
 mod quiet;
@@ -1200,6 +1202,57 @@ pub struct AgentInfo {
     pub dosi: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentTaskKind {
+    Install,
+    Update,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentTaskStatus {
+    Running,
+    Done,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentTask {
+    pub agent: Agent,
+    pub kind: AgentTaskKind,
+    pub status: AgentTaskStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<crate::text::Text>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentUpdateInfo {
+    pub agent: Agent,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_version: Option<String>,
+    pub update_available: bool,
+    pub can_update: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentUpdatesReply {
+    pub agents: Vec<AgentUpdateInfo>,
+    pub checked_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentTasksReply {
+    pub revision: u64,
+    pub tasks: Vec<AgentTask>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 #[cfg_attr(feature = "host", derive(clap::ValueEnum))]
 #[serde(rename_all = "lowercase")]
@@ -1403,11 +1456,19 @@ pub(crate) async fn catalog(
     shell: &Path,
 ) -> Result<(AgentCatalog, Installed), String> {
     let facts = shell::facts(shell, true).await;
+    catalog_from_facts(home, &facts).await
+}
+
+#[cfg(feature = "host")]
+async fn catalog_from_facts(
+    home: &Path,
+    facts: &shell::Facts,
+) -> Result<(AgentCatalog, Installed), String> {
     let home = home.to_owned();
     let found = facts.clone();
     let (catalog, installed) = tokio::join!(
         tokio::task::spawn_blocking(move || accounts::catalog(&home, &found)),
-        installed(&facts)
+        installed(facts)
     );
     catalog
         .map(|catalog| (catalog, installed))

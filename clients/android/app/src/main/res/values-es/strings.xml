@@ -236,6 +236,13 @@
     <string name="wake_from_sleep">Reactivación desde la suspensión</string>
     <string name="computer_asleep">Suspendido</string>
     <string name="computer_agents">Agentes</string>
+    <string name="check_for_updates">Buscar actualizaciones</string>
+    <string name="update_all">Actualizar todo</string>
+    <string name="install">Instalar</string>
+    <string name="not_installed">No instalado</string>
+    <string name="installing">Instalando…</string>
+    <string name="updating">Actualizando…</string>
+    <string name="up_to_date">Actualizado</string>
     <string name="wake_computer">Reactivar</string>
     <string name="waking">Reactivando…</string>
     <string name="wake_named">Reactivar %1$s</string>

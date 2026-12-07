@@ -3118,6 +3118,42 @@
         <source>Failed</source>
         <translation>Απέτυχε</translation>
     </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>Έλεγχος για ενημερώσεις</translation>
+    </message>
+    <message>
+        <source>Update all</source>
+        <translation>Ενημέρωση όλων</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Ενημέρωση</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Εγκατάσταση</translation>
+    </message>
+    <message>
+        <source>Not installed</source>
+        <translation>Δεν έχει εγκατασταθεί</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>Γίνεται εγκατάσταση…</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>Γίνεται ενημέρωση…</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>Ενημερωμένο</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Δοκιμάστε ξανά</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -5354,6 +5390,10 @@
     <message>
         <source>Kodosi could not ask for a new account.</source>
         <translation>Το Kodosi δεν μπόρεσε να ζητήσει νέο λογαριασμό.</translation>
+    </message>
+    <message>
+        <source>Kodosi could not reach this computer.</source>
+        <translation>Το Kodosi δεν μπόρεσε να επικοινωνήσει με αυτόν τον υπολογιστή.</translation>
     </message>
 </context>
 <context>

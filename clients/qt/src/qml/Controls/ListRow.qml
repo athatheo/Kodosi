@@ -7,7 +7,9 @@ Item {
 
     property string title: ""
     property string subtitle: ""
+    property bool monoSubtitle: false
     property bool wholeSubtitle: false
+    property color titleColor: KodosiTheme.ink
     property string iconName: ""
     property color tint: KodosiTheme.accent
     property alias leading: leadingSlot.data
@@ -52,6 +54,7 @@ Item {
             PlainLabel {
                 Layout.fillWidth: true
                 text: root.title
+                color: root.titleColor
                 font.weight: Font.Medium
                 elide: Text.ElideRight
             }
@@ -60,6 +63,7 @@ Item {
                 visible: root.subtitle.length > 0
                 text: root.subtitle
                 color: KodosiTheme.inkMuted
+                font.family: root.monoSubtitle ? "monospace" : KodosiTheme.fontFamily
                 font.pixelSize: KodosiTheme.fontCaption
                 elide: root.wholeSubtitle ? Text.ElideNone : Text.ElideMiddle
                 wrapMode: root.wholeSubtitle ? Text.WordWrap : Text.NoWrap

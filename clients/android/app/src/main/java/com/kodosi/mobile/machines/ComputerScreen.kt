@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,6 +38,7 @@ import com.kodosi.mobile.sessions.agentLabel
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
+import com.kodosi.mobile.ui.BreathingDot
 import com.kodosi.mobile.ui.ButtonKind
 import com.kodosi.mobile.ui.ButtonSize
 import com.kodosi.mobile.ui.ConfirmDialog
@@ -49,6 +51,7 @@ import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.ListButton
 import com.kodosi.mobile.ui.ListGroup
 import com.kodosi.mobile.ui.ListLine
+import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.PageHeader
 import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.TileTint
@@ -92,18 +95,31 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
     val localNetwork = localNetworkGate.permission
     val launcher = model.launcher(id)
     val launched by launcher.state.collectAsStateWithLifecycle()
-    val agents = if (online) launched.agents else emptyList()
+    val orderedAgents = if (online) {
+        val active = launched.allAgents.filter { it.installed || launched.tasks[it.agent]?.status == "running" }
+        val missing = launched.allAgents.filter { !it.installed && launched.tasks[it.agent]?.status != "running" }
+        active + missing
+    } else {
+        emptyList()
+    }
+    val failedTasks = orderedAgents.mapNotNull { info ->
+        launched.tasks[info.agent]?.takeIf { it.status == "failed" && !it.message.isNullOrBlank() }
+    }
     SideEffect(device == null) {
         if (device == null) back?.invoke()
     }
     LaunchedEffect(launcher, online) {
         if (!online) return@LaunchedEffect
-        try {
-            launcher.agents()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
+        launch {
+            try {
+                launcher.agents()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+            }
         }
+        launch { launcher.checkUpdates() }
+        launch { launcher.watchTasks() }
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         PageHeader(device?.label.orEmpty(), back)
@@ -217,17 +233,165 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                     }
                 }
             }
-            if (agents.isNotEmpty()) {
+            if (orderedAgents.isNotEmpty()) {
                 item {
-                    ListGroup {
-                        ListLine(
-                            stringResource(R.string.computer_agents),
-                            leading = { IconTile(AppSymbol.AGENTS, TileTint.blue) }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            agents.forEach { agent ->
+                            Text(
+                                stringResource(R.string.computer_agents),
+                                style = KodosiType.subhead,
+                                color = colors.inkMuted,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (launched.checkingUpdates) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    BreathingDot(colors.glowOrange)
+                                    Text(
+                                        stringResource(R.string.checking_wake),
+                                        style = KodosiType.footnote,
+                                        color = colors.inkMuted
+                                    )
+                                }
+                            } else {
+                                KodosiTextButton(onClick = { scope.launch { launcher.checkUpdates(force = true) } }) {
+                                    Text(stringResource(R.string.check_for_updates))
+                                }
+                            }
+                            if (launched.updatableAgents.size > 1) {
+                                KodosiButton(
+                                    stringResource(R.string.update_all),
+                                    { scope.launch { launcher.updateAllAgents() } },
+                                    kind = ButtonKind.PRIMARY,
+                                    size = ButtonSize.SMALL
+                                )
+                            }
+                        }
+                        ListGroup {
+                            orderedAgents.forEach { agent ->
                                 val kind = AgentKind.of(agent.agent)
                                 val label = agentLabel(kind)
-                                AgentMark(kind, 26.dp, Modifier.semantics { contentDescription = label })
+                                val update = launched.updates[agent.agent]
+                                val task = launched.tasks[agent.agent]
+                                val running = task?.status == "running"
+                                val hasUpdate = agent.installed && update?.updateAvailable == true && update.canUpdate
+                                val upToDate =
+                                    agent.installed && update?.updateAvailable == false && launched.updatesChecked &&
+                                        !update.installedVersion.isNullOrBlank() &&
+                                        !update.latestVersion.isNullOrBlank()
+                                val subtitle = when {
+                                    running && task.kind == "update" -> {
+                                        val cur = update?.installedVersion
+                                        val lat = update?.latestVersion
+                                        if (!cur.isNullOrBlank() && !lat.isNullOrBlank() &&
+                                            cur != lat
+                                        ) {
+                                            "$cur → $lat"
+                                        } else {
+                                            cur
+                                        }
+                                    }
+
+                                    running -> null
+
+                                    agent.installed -> {
+                                        val cur = update?.installedVersion
+                                        val lat = update?.latestVersion
+                                        if (update?.updateAvailable == true && !cur.isNullOrBlank() &&
+                                            !lat.isNullOrBlank()
+                                        ) {
+                                            "$cur → $lat"
+                                        } else {
+                                            cur
+                                        }
+                                    }
+
+                                    else -> stringResource(R.string.not_installed)
+                                }
+                                val activity = when {
+                                    running -> MarkActivity.WORKING
+                                    agent.installed -> MarkActivity.AWAKE
+                                    else -> MarkActivity.ASLEEP
+                                }
+                                ListLine(
+                                    label,
+                                    subtitle = subtitle,
+                                    monoSubtitle = agent.installed && !subtitle.isNullOrBlank(),
+                                    titleColor = if (agent.installed || running) colors.ink else colors.inkMuted,
+                                    leading = { AgentMark(kind, 28.dp, activity = activity) }
+                                ) {
+                                    if (running) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            BreathingDot(colors.glowOrange)
+                                            Text(
+                                                stringResource(
+                                                    if (task.kind ==
+                                                        "install"
+                                                    ) {
+                                                        R.string.installing
+                                                    } else {
+                                                        R.string.updating
+                                                    }
+                                                ),
+                                                style = KodosiType.footnote,
+                                                color = colors.inkMuted
+                                            )
+                                        }
+                                    } else if (agent.installed) {
+                                        if (hasUpdate ||
+                                            (launched.updatesChecked && !upToDate && update?.canUpdate == true)
+                                        ) {
+                                            KodosiButton(
+                                                stringResource(R.string.update),
+                                                { scope.launch { launcher.updateAgent(agent.agent) } },
+                                                kind = ButtonKind.SECONDARY,
+                                                size = ButtonSize.SMALL
+                                            )
+                                        } else if (upToDate) {
+                                            val upToDateLabel = stringResource(R.string.up_to_date)
+                                            StatusSign(
+                                                StatusForm.DONE,
+                                                14.dp,
+                                                Modifier.semantics { contentDescription = upToDateLabel }
+                                            )
+                                        }
+                                    } else {
+                                        KodosiButton(
+                                            stringResource(R.string.install),
+                                            { scope.launch { launcher.installAgent(agent.agent) } },
+                                            kind = ButtonKind.SECONDARY,
+                                            size = ButtonSize.SMALL
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        failedTasks.forEach { task ->
+                            val message = task.message ?: return@forEach
+                            ErrorNote(message, Modifier.fillMaxWidth()) {
+                                KodosiButton(
+                                    stringResource(R.string.try_again),
+                                    {
+                                        scope.launch {
+                                            if (task.kind == "install") {
+                                                launcher.installAgent(task.agent)
+                                            } else {
+                                                launcher.updateAgent(task.agent)
+                                            }
+                                        }
+                                    },
+                                    kind = ButtonKind.SECONDARY,
+                                    size = ButtonSize.SMALL
+                                )
                             }
                         }
                     }

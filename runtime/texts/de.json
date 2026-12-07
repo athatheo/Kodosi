@@ -475,5 +475,15 @@
 "{reason} Kodosi did not send some of your last input.": "{reason} Kodosi hat einen Teil deiner letzten Eingabe nicht gesendet.",
 "{reason} {error}": "{reason} {error}",
 "{sentence} {next}": "{sentence} {next}",
-"“{device}” is my device.": "„{device}“ ist mein Gerät."
+"“{device}” is my device.": "„{device}“ ist mein Gerät.",
+"Could not reach the download server for {agent}.": "Der Download-Server für {agent} konnte nicht erreicht werden.",
+"Install {tool} on this computer first.": "Installiere zuerst {tool} auf diesem Rechner.",
+"Installing {agent} took too long.": "Die Installation von {agent} hat zu lange gedauert.",
+"This computer did not allow changing {agent}.": "Dieser Rechner hat das Ändern von {agent} nicht zugelassen.",
+"Updating {agent} took too long.": "Das Aktualisieren von {agent} hat zu lange gedauert.",
+"{agent} could not be installed.": "{agent} konnte nicht installiert werden.",
+"{agent} could not be updated.": "{agent} konnte nicht aktualisiert werden.",
+"{agent} finished installing, but this computer's shell cannot find it yet.": "{agent} wurde installiert, die Shell dieses Rechners findet es aber noch nicht.",
+"{agent} installed in ~/.local/bin, which is not in this computer's PATH yet.": "{agent} wurde in ~/.local/bin installiert, was noch nicht im PATH dieses Rechners liegt.",
+"{agent} is not installed on this computer.": "{agent} ist auf diesem Rechner nicht installiert."
 }

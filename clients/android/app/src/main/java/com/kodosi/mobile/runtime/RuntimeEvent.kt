@@ -42,7 +42,9 @@ class RuntimeEvent(val type: String, val accountUserId: String?, val accountEpoc
                 "friends.refresh",
                 "devices.refresh",
                 "project.list",
-                "chat.picture"
+                "chat.picture",
+                "provider.agentTasks",
+                "provider.agentUpdates"
             )
         fun parse(bytes: ByteArray): RuntimeEvent {
             val fields = RuntimeJson.parseToJsonElement(bytes.decodeToString()) as? JsonObject

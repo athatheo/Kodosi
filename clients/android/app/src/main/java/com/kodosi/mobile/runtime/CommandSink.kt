@@ -76,6 +76,14 @@ class CommandSink(private val words: Words) {
             }
             val limit = if (type in MAY_ASK_OWNER) OWNER_ANSWER_TIME + ANSWER_TIME else ANSWER_TIME
             return withTimeoutOrNull(limit) { answer.await() } ?: throw RuntimeFailure(words.unavailable)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            synchronized(pending) {
+                if (pending.remove(requestId) != null) {
+                    abandoned.addLast(Abandoned(requestId, type))
+                    if (abandoned.size > MAX_PENDING) abandoned.removeFirst()
+                }
+            }
+            throw cancelled
         } finally {
             synchronized(pending) { pending.remove(requestId) }
         }
