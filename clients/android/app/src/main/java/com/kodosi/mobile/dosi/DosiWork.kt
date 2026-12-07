@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -695,13 +694,13 @@ internal fun DosiWork(
                                 if (bottom > top) {
                                     drawLine(
                                         hairline,
-                                        Offset(10.dp.toPx(), top),
-                                        Offset(10.dp.toPx(), bottom),
+                                        Offset(11.dp.toPx(), top),
+                                        Offset(11.dp.toPx(), bottom),
                                         1.dp.toPx()
                                     )
                                 }
                             }
-                            .padding(start = 24.dp, bottom = 4.dp)
+                            .padding(bottom = 4.dp)
                     ) {
                         railItems.forEach { item ->
                             key(item.id) {
@@ -881,6 +880,7 @@ private fun DosiStepLine(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     DosiRailBadge(item, ref, failed, sessions, projects)
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         item.toolReceipt(),
                         style = ChatType.monoCaption,
@@ -916,7 +916,7 @@ private fun DosiStepLine(
                 Unfolding(expanded && output != null) {
                     Box(
                         Modifier.fillMaxWidth()
-                            .padding(bottom = 6.dp)
+                            .padding(start = 30.dp, bottom = 6.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(colors.well)
                             .padding(10.dp)
@@ -935,7 +935,7 @@ private fun DosiStepLine(
                         words,
                         style = KodosiType.footnote,
                         color = colors.inkMuted,
-                        modifier = Modifier.padding(vertical = 4.dp)
+                        modifier = Modifier.padding(start = 30.dp, top = 4.dp, bottom = 4.dp)
                     )
                 }
             }
@@ -976,8 +976,7 @@ private fun DosiRailBadge(
     val project = if (ref?.kind == "project") projects.matchProject(ref.value) else null
     if (session != null || project != null) {
         Box(
-            Modifier.offset(x = (-24).dp)
-                .size(22.dp)
+            Modifier.size(22.dp)
                 .background(colors.ground, RoundedCornerShape(7.dp))
                 .padding(2.dp),
             contentAlignment = Alignment.Center
@@ -998,8 +997,7 @@ private fun DosiRailIconBadge(symbol: AppSymbol, failed: Boolean) {
     val colors = KodosiTheme.colors
     val shape = RoundedCornerShape(6.dp)
     Box(
-        Modifier.offset(x = (-24).dp)
-            .size(22.dp)
+        Modifier.size(22.dp)
             .background(colors.ground, RoundedCornerShape(7.dp))
             .padding(1.dp)
             .raised(colors, shape, fill = colors.raised),

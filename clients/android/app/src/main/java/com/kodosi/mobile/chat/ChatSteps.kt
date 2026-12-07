@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -450,13 +449,13 @@ internal fun ChatWork(items: List<ChatItem>, ms: Long = 0, findTarget: String? =
                                 if (bottom > top) {
                                     drawLine(
                                         hairline,
-                                        Offset(10.dp.toPx(), top),
-                                        Offset(10.dp.toPx(), bottom),
+                                        Offset(12.dp.toPx(), top),
+                                        Offset(12.dp.toPx(), bottom),
                                         1.dp.toPx()
                                     )
                                 }
                             }
-                            .padding(start = 24.dp, bottom = 4.dp)
+                            .padding(bottom = 4.dp)
                     ) {
                         railEntries.forEach { entry ->
                             key(entry.key) {
@@ -567,6 +566,7 @@ private fun ChatFileBatchLine(batch: TrailRailEntry.FileBatch, matchedItem: Chat
             verticalAlignment = Alignment.CenterVertically
         ) {
             RailBadge(AppSymbol.PENCIL, null)
+            Spacer(Modifier.width(8.dp))
             Text(
                 pluralStringResource(R.plurals.chat_changed_files, batch.files.size, batch.files.size)
                     .replaceFirstChar { it.titlecase() },
@@ -586,7 +586,9 @@ private fun ChatFileBatchLine(batch: TrailRailEntry.FileBatch, matchedItem: Chat
                 tint = colors.inkFaint
             )
         }
-        Unfolding(open) { ChangedFilesExplorer(batch.files, matchedPath, hold) }
+        Unfolding(open) {
+            Box(Modifier.padding(start = 32.dp)) { ChangedFilesExplorer(batch.files, matchedPath, hold) }
+        }
     }
 }
 
@@ -710,8 +712,7 @@ private fun RailBadge(symbol: AppSymbol, sign: StatusForm?) {
     val outer = RoundedCornerShape(8.dp)
     val inner = RoundedCornerShape(6.dp)
     Box(
-        Modifier.offset(x = (-26).dp)
-            .size(24.dp)
+        Modifier.size(24.dp)
             .background(colors.surface, outer),
         contentAlignment = Alignment.Center
     ) {
@@ -760,6 +761,7 @@ private fun ChatStepLine(item: ChatItem, hold: () -> Unit, showAttention: Boolea
                     val sign = tool.mark.sign
                     val isFailed = sign == StatusForm.FAILED
                     RailBadge(ChatWords.symbol(tool.kind), sign)
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         ChatWords.step(tool),
                         style = if (ChatWords.monospaced(tool.kind)) ChatType.monoCaption else KodosiType.caption,
@@ -965,7 +967,7 @@ private fun StepDetail(tool: ChatTool, modifier: Modifier = Modifier) {
                     Column {
                         Text(
                             listOf(child.name.ifBlank { child.id }, child.model, stringResource(state))
-                                .filter(String::isNotBlank).joinToString(" · "),
+                                .filter(String::isNotBlank).joinToString("  "),
                             style = KodosiType.footnote,
                             color = colors.ink
                         )

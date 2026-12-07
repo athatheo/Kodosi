@@ -57,6 +57,11 @@ Item {
                         words.push(child.name, child.model, child.text)
                     for (const diff of detail.lines || [])
                         words.push(diff.text)
+                    for (const f of detail.files || []) {
+                        words.push(f.path)
+                        for (const diff of f.lines || [])
+                            words.push(diff.text)
+                    }
                     for (const pair of detail.pairs || [])
                         words.push(pair.question, pair.answer)
                     if (words.some(has))
@@ -396,60 +401,19 @@ Item {
                         spacing: 5
 
                         Flow {
-                            width: parent.width
-                            layoutDirection: Qt.RightToLeft
+                            anchors.right: parent.right
+                            width: Math.min(parent.width, implicitWidth)
                             spacing: 6
 
                             PlainLabel {
-                                visible: entry.line.at > 0
                                 height: KodosiTheme.scaled(22)
                                 verticalAlignment: Text.AlignVCenter
-                                text: new Date(entry.line.at).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+                                text: relayed.isAgent
+                                    ? ((relayed.relay.person || "").length > 0
+                                        ? qsTr("Sent by %1’s").arg(relayed.relay.person || "")
+                                        : qsTr("Sent by your"))
+                                    : qsTr("Sent by")
                                 color: root.look.inkFaint
-                                font.pixelSize: KodosiTheme.fontCaption2
-                            }
-                            Item {
-                                visible: (relayed.relay.project || "").length > 0
-                                width: projectChipRow.implicitWidth + 16
-                                height: KodosiTheme.scaled(22)
-
-                                Raised {
-                                    anchors.fill: parent
-                                    radius: height / 2
-                                    look: root.look
-                                    fill: root.look.raised
-                                }
-                                Row {
-                                    id: projectChipRow
-                                    anchors.centerIn: parent
-                                    spacing: 5
-
-                                    ProjectSigil {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        key: relayed.relay.project || ""
-                                        size: 13
-                                    }
-                                    PlainLabel {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: relayed.relay.project || ""
-                                        color: root.look.inkMuted
-                                        font.pixelSize: KodosiTheme.fontCaption
-                                    }
-                                }
-                            }
-                            PlainLabel {
-                                visible: relayed.isAgent
-                                height: KodosiTheme.scaled(22)
-                                verticalAlignment: Text.AlignVCenter
-                                text: {
-                                    const owner = (relayed.relay.person || "").length > 0
-                                        ? qsTr("agent of %1").arg(relayed.relay.person || "")
-                                        : qsTr("your agent")
-                                    return (relayed.relay.session || "").length > 0
-                                        ? relayed.agentName + ", " + owner
-                                        : owner
-                                }
-                                color: root.look.inkMuted
                                 font.pixelSize: KodosiTheme.fontCaption
                             }
                             AbstractButton {
@@ -496,22 +460,34 @@ Item {
                                     }
                                 }
                             }
-                            Row {
+                            Item {
                                 visible: relayed.isAgent && !(relayed.relay.session || "").length
+                                width: agentChipRow.implicitWidth + 16
                                 height: KodosiTheme.scaled(22)
-                                spacing: 4
 
-                                AgentMark {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    size: 13
-                                    program: relayed.agentKey
+                                Raised {
+                                    anchors.fill: parent
+                                    radius: height / 2
+                                    look: root.look
+                                    fill: root.look.raised
                                 }
-                                PlainLabel {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: relayed.agentName
-                                    color: root.look.ink
-                                    font.pixelSize: KodosiTheme.fontCaption
-                                    font.weight: Font.DemiBold
+                                Row {
+                                    id: agentChipRow
+                                    anchors.centerIn: parent
+                                    spacing: 5
+
+                                    AgentMark {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        size: 13
+                                        program: relayed.agentKey
+                                    }
+                                    PlainLabel {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: relayed.agentName
+                                        color: root.look.ink
+                                        font.pixelSize: KodosiTheme.fontCaption
+                                        font.weight: Font.DemiBold
+                                    }
                                 }
                             }
                             Row {
@@ -533,12 +509,42 @@ Item {
                                     font.weight: Font.DemiBold
                                 }
                             }
+                            Item {
+                                visible: (relayed.relay.project || "").length > 0
+                                width: projectChipRow.implicitWidth + 16
+                                height: KodosiTheme.scaled(22)
+
+                                Raised {
+                                    anchors.fill: parent
+                                    radius: height / 2
+                                    look: root.look
+                                    fill: root.look.raised
+                                }
+                                Row {
+                                    id: projectChipRow
+                                    anchors.centerIn: parent
+                                    spacing: 5
+
+                                    ProjectSigil {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        key: relayed.relay.project || ""
+                                        size: 13
+                                    }
+                                    PlainLabel {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: relayed.relay.project || ""
+                                        color: root.look.inkMuted
+                                        font.pixelSize: KodosiTheme.fontCaption
+                                    }
+                                }
+                            }
                             PlainLabel {
+                                visible: entry.line.at > 0
                                 height: KodosiTheme.scaled(22)
                                 verticalAlignment: Text.AlignVCenter
-                                text: qsTr("Sent by")
+                                text: new Date(entry.line.at).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
                                 color: root.look.inkFaint
-                                font.pixelSize: KodosiTheme.fontCaption
+                                font.pixelSize: KodosiTheme.fontCaption2
                             }
                         }
 

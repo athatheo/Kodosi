@@ -45,14 +45,14 @@ QString ChatWords::step(const QJsonObject& tool)
                 nonEmpty.append(part);
         }
         if (!nonEmpty.isEmpty())
-            return nonEmpty.join(QStringLiteral(" · "));
+            return nonEmpty.join(QStringLiteral(" / "));
     }
     const auto questions = detail.value(QStringLiteral("questions")).toArray();
     if (kind == QStringLiteral("question") && detail.value(QStringLiteral("kind")).toString() == QStringLiteral("question")
         && !questions.isEmpty()) {
         const auto first = questions.first().toObject().value(QStringLiteral("question")).toString();
         const auto answers = detail.value(QStringLiteral("answers")).toArray();
-        return answers.isEmpty() ? first : first + QStringLiteral(" · ") + answers.first().toString();
+        return answers.isEmpty() ? first : first + QStringLiteral(": ") + answers.first().toString();
     }
     auto subject = tool.value(QStringLiteral("target")).toString().section(u'\n', 0, 0);
     if (subject.isEmpty() && (kind == QStringLiteral("skill") || kind == QStringLiteral("other")))

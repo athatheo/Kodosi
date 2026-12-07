@@ -126,12 +126,26 @@ public struct ProjectMessageBody: View {
     }
 }
 
-public struct ProjectBubble: Shape {
+public struct ProjectBubble: InsettableShape {
+    private var inset: CGFloat = 0
+
     public init() {}
 
+    public func inset(by amount: CGFloat) -> Self {
+        var copy = self
+        copy.inset += amount
+        return copy
+    }
+
     public func path(in rect: CGRect) -> Path {
-        UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16, bottomTrailingRadius: 6, topTrailingRadius: 16, style: .continuous)
-            .path(in: rect)
+        UnevenRoundedRectangle(
+            topLeadingRadius: max(0, 14 - inset),
+            bottomLeadingRadius: max(0, 14 - inset),
+            bottomTrailingRadius: max(0, 4 - inset),
+            topTrailingRadius: max(0, 14 - inset),
+            style: .continuous,
+        )
+        .path(in: rect.insetBy(dx: inset, dy: inset))
     }
 }
 
@@ -190,17 +204,10 @@ private struct ProjectBubbleFill: ViewModifier {
     @Environment(\.theme) private var theme
 
     func body(content: Content) -> some View {
-        let shape = UnevenRoundedRectangle(
-            topLeadingRadius: 14,
-            bottomLeadingRadius: 14,
-            bottomTrailingRadius: 4,
-            topTrailingRadius: 14,
-            style: .continuous,
-        )
         content
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background { RaisedBackground(shape: shape, fill: theme.colors.lifted, elevation: .resting) }
+            .background { RaisedBackground(shape: ProjectBubble(), fill: theme.colors.lifted, elevation: .resting) }
     }
 }
 

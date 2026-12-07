@@ -1187,16 +1187,16 @@
         <translation>새 초안으로 사용</translation>
     </message>
     <message>
-        <source>agent of %1</source>
-        <translation>%1의 에이전트</translation>
-    </message>
-    <message>
-        <source>your agent</source>
-        <translation>내 에이전트</translation>
-    </message>
-    <message>
         <source>Sent by</source>
         <translation>보낸 사람:</translation>
+    </message>
+    <message>
+        <source>Sent by your</source>
+        <translation>내</translation>
+    </message>
+    <message>
+        <source>Sent by %1’s</source>
+        <translation>%1의</translation>
     </message>
     <message>
         <source>%1 messages in %2</source>

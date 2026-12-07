@@ -1187,16 +1187,16 @@
         <translation>新しい下書きとして使う</translation>
     </message>
     <message>
-        <source>agent of %1</source>
-        <translation>%1のエージェント</translation>
-    </message>
-    <message>
-        <source>your agent</source>
-        <translation>あなたのエージェント</translation>
-    </message>
-    <message>
         <source>Sent by</source>
         <translation>送信者:</translation>
+    </message>
+    <message>
+        <source>Sent by your</source>
+        <translation>あなたの</translation>
+    </message>
+    <message>
+        <source>Sent by %1’s</source>
+        <translation>%1の</translation>
     </message>
     <message>
         <source>%1 messages in %2</source>

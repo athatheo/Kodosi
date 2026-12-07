@@ -6,15 +6,18 @@ struct ChatSettingsKey: View {
     @Binding var open: Bool
 
     var body: some View {
-        Button { open.toggle() } label: {
+        Button {
+            #if os(iOS)
+                if !open {
+                    chat.askSettings()
+                }
+            #endif
+            open.toggle()
+        } label: {
             Image(icon: .settings).font(mac: 11.5, ios: .footnote, weight: .semibold)
         }
         .buttonStyle(.factKey(open: open))
-        #if os(iOS)
-            .factSheet(Text("Settings", bundle: .module), isPresented: $open, detents: [.medium, .large], identifier: "chat.settings") {
-                ChatSettings(chat: chat)
-            }
-        #else
+        #if !os(iOS)
             .kodosiPopover(isPresented: $open, arrowEdge: .top, alignment: .leading) {
                 ChatSettings(chat: chat).frame(width: 400)
             }

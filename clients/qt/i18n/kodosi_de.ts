@@ -1192,16 +1192,16 @@
         <translation>Als neuen Entwurf verwenden</translation>
     </message>
     <message>
-        <source>agent of %1</source>
-        <translation>Agent von %1</translation>
-    </message>
-    <message>
-        <source>your agent</source>
-        <translation>dein Agent</translation>
-    </message>
-    <message>
         <source>Sent by</source>
         <translation>Gesendet von</translation>
+    </message>
+    <message>
+        <source>Sent by your</source>
+        <translation>Gesendet von deinem</translation>
+    </message>
+    <message>
+        <source>Sent by %1’s</source>
+        <translation>Gesendet von %1s</translation>
     </message>
     <message>
         <source>%1 messages in %2</source>

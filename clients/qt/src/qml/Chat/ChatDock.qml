@@ -466,7 +466,7 @@ Item {
                                         PlainLabel {
                                             width: Math.max(0, parent.width - (kindWords.visible ? kindWords.width : 0))
                                             visible: helper.task.length > 0
-                                            text: helper.kind.length > 0 ? " · " + helper.task : helper.task
+                                            text: helper.kind.length > 0 ? " " + helper.task : helper.task
                                             color: helper.kind.length > 0 ? root.look.inkMuted : root.look.ink
                                             font.pixelSize: KodosiTheme.fontFootnote
                                             elide: Text.ElideRight
@@ -569,7 +569,7 @@ Item {
                         showTerminal.visible ? showTerminal.implicitWidth : 0))
                     spacing: 4
 
-                    Rectangle {
+                    Item {
                         id: bubble
 
                         readonly property real lineHeight: queuedText.contentHeight / Math.max(1, queuedText.lineCount)
@@ -579,12 +579,16 @@ Item {
                         width: Math.min(waiting.wordsWidth + 40, parent.width)
                         height: (handed.active ? handed.height : Math.max(queuedWords.visible ? queuedWords.y - 8 + queuedWords.height : 0,
                             tiles.visible ? tiles.height : 0)) + 16
-                        radius: 16
-                        bottomRightRadius: 6
-                        color: root.look.accentSoft
                         ToolTip.visible: bubbleHover.hovered
                         ToolTip.text: waitingSign.Accessible.name
                         ToolTip.delay: Tip.delay
+
+                        Raised {
+                            anchors.fill: parent
+                            radius: 14
+                            look: root.look
+                            fill: root.look.lifted
+                        }
 
                         HoverHandler { id: bubbleHover }
 
@@ -834,7 +838,7 @@ Item {
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 2
                             width: parent.width - 20
-                            text: [commandRow.modelData.origin, commandRow.modelData.description].filter(Boolean).join(" · ")
+                            text: [commandRow.modelData.origin, commandRow.modelData.description].filter(Boolean).join("  ")
                             color: root.look.inkMuted
                             font.pixelSize: KodosiTheme.fontCaption
                             elide: Text.ElideRight

@@ -1192,16 +1192,16 @@
         <translation>Χρήση ως νέο πρόχειρο</translation>
     </message>
     <message>
-        <source>agent of %1</source>
-        <translation>πράκτορας του/της %1</translation>
-    </message>
-    <message>
-        <source>your agent</source>
-        <translation>ο πράκτοράς σου</translation>
-    </message>
-    <message>
         <source>Sent by</source>
         <translation>Εστάλη από</translation>
+    </message>
+    <message>
+        <source>Sent by your</source>
+        <translation>Εστάλη από τον δικό σου</translation>
+    </message>
+    <message>
+        <source>Sent by %1’s</source>
+        <translation>Εστάλη από του/της %1</translation>
     </message>
     <message>
         <source>%1 messages in %2</source>

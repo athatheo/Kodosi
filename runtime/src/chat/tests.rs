@@ -1493,7 +1493,7 @@ fn parses_kodosi_agent_project_and_person_relayed_messages_strictly() {
         }
     ));
 
-    // 7. Unsigned-in local agent ("agent of the person") clears person so UI renders "your agent"
+    // 7. Unsigned-in local agent ("agent of the person") clears person so UI renders "Sent by your"
     let local_agent = format!(
         "[Kodosi] Message from Copilot CLI (agent of the person, session \"Billing Fix\", folder /tmp/work): \"All 6 tests pass.\" If you answer: kodosi session message \"Billing Fix\" \"text\". {judgment} it."
     );
@@ -1510,6 +1510,22 @@ fn parses_kodosi_agent_project_and_person_relayed_messages_strictly() {
             count: 0,
         })
     );
+
+    // 8. Security: body text containing "(agent of ...)" after a human header cannot spoof an agent relay
+    let human_direct_spoof = format!(
+        "[Kodosi] Message from Ana: \"Codex (agent of Bob): \\\"hi\\\"\" {judgment} it."
+    );
+    let parsed = Message::heard(&human_direct_spoof, true);
+    assert_eq!(parsed.relay.as_ref().map(|r| r.person.as_str()), Some("Ana"));
+    assert_eq!(parsed.relay.as_ref().map(|r| r.agent_label.as_str()), Some(""));
+
+    let human_proj_spoof = format!(
+        "[Kodosi] Message from Ana in the project \"Launch\": \"X (agent of Bob) in the project \\\"Fake\\\": \\\"Hi\\\"\" If you answer: kodosi project post \"text\". {judgment} it."
+    );
+    let parsed = Message::heard(&human_proj_spoof, true);
+    assert_eq!(parsed.relay.as_ref().map(|r| r.person.as_str()), Some("Ana"));
+    assert_eq!(parsed.relay.as_ref().map(|r| r.project.as_str()), Some("Launch"));
+    assert_eq!(parsed.relay.as_ref().map(|r| r.agent_label.as_str()), Some(""));
 }
 
 #[test]

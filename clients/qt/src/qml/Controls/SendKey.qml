@@ -46,7 +46,7 @@ AbstractButton {
 
             Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }
 
-            sourceComponent: LightRim {}
+            sourceComponent: LightRim { radius: KodosiTheme.radiusMd + 4 }
         }
         Rectangle {
             anchors.fill: parent

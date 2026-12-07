@@ -2,7 +2,6 @@ package com.kodosi.mobile.chat
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -55,8 +54,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -96,7 +93,6 @@ import com.kodosi.mobile.ui.ProjectMark
 import com.kodosi.mobile.ui.SelectableWords
 import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.fade
-import com.kodosi.mobile.ui.paperEdge
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.rememberEndFollowing
 import com.kodosi.mobile.ui.snappy
@@ -595,12 +591,20 @@ private fun Relayed(entry: ThreadEntry.Person, relay: ChatRelay, terminals: Ment
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.chat_sent_by), style = KodosiType.caption, color = colors.inkFaint)
-            }
             if (isAgent) {
+                Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        if (relay.person.isEmpty()) {
+                            stringResource(R.string.chat_sent_by_your)
+                        } else {
+                            stringResource(R.string.chat_sent_by_possessive, relay.person)
+                        },
+                        style = KodosiType.caption,
+                        color = colors.inkFaint
+                    )
+                }
+                val chipShape = RoundedCornerShape(50)
                 if (relay.session.isNotEmpty()) {
-                    val chipShape = RoundedCornerShape(50)
                     Row(
                         Modifier.heightIn(min = 24.dp)
                             .raised(colors, chipShape, fill = colors.raised)
@@ -631,9 +635,11 @@ private fun Relayed(entry: ThreadEntry.Person, relay: ChatRelay, terminals: Ment
                     }
                 } else {
                     Row(
-                        Modifier.heightIn(min = 24.dp),
+                        Modifier.heightIn(min = 24.dp)
+                            .raised(colors, chipShape, fill = colors.raised)
+                            .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         AgentMark(kind, 13.dp)
                         Text(
@@ -645,20 +651,10 @@ private fun Relayed(entry: ThreadEntry.Person, relay: ChatRelay, terminals: Ment
                         )
                     }
                 }
-                val owner = if (relay.person.isEmpty()) {
-                    stringResource(R.string.chat_your_agent)
-                } else {
-                    stringResource(R.string.chat_agent_of, relay.person)
-                }
-                val role = if (relay.session.isEmpty()) {
-                    owner
-                } else {
-                    "${relay.agentLabel.ifEmpty { agentLabel(kind) }}, $owner"
-                }
-                Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.CenterStart) {
-                    Text(role, style = KodosiType.caption, color = colors.inkMuted, maxLines = 1)
-                }
             } else if (relay.count <= 1) {
+                Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.chat_sent_by), style = KodosiType.caption, color = colors.inkFaint)
+                }
                 Row(
                     Modifier.heightIn(min = 24.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -672,6 +668,10 @@ private fun Relayed(entry: ThreadEntry.Person, relay: ChatRelay, terminals: Ment
                         color = colors.ink,
                         maxLines = 1
                     )
+                }
+            } else {
+                Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.chat_sent_by), style = KodosiType.caption, color = colors.inkFaint)
                 }
             }
             if (relay.project.isNotEmpty()) {
@@ -769,26 +769,6 @@ private fun Theirs(entry: ThreadEntry.Person, terminals: MentionSessions, hold: 
         if (entry.closes && entry.row.at > 0) {
             Text(ChatWords.time(entry.row.at), style = KodosiType.caption, color = colors.inkFaint)
         }
-    }
-}
-
-@Composable
-internal fun Bubble(
-    text: String,
-    fill: Color,
-    shape: Shape,
-    hold: () -> Unit,
-    modifier: Modifier = Modifier,
-    live: Boolean = false,
-    content: @Composable () -> Unit
-) {
-    MessageActions(
-        text,
-        hold,
-        modifier.widthIn(max = 640.dp).background(fill, shape).paperEdge(KodosiTheme.colors, shape),
-        live
-    ) {
-        Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { content() }
     }
 }
 
@@ -901,4 +881,3 @@ internal fun MessageActions(
 }
 
 internal val MineShape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 14.dp, bottomEnd = 4.dp)
-private val TheirsShape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 4.dp, bottomEnd = 14.dp)

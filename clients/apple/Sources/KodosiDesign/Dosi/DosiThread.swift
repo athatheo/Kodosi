@@ -418,7 +418,18 @@ public struct DosiThread: View {
                         withAnimation(theme.motion.spring) { thinking = true }
                     }
                 }
+                .onChange(of: place.dosi.busy) { _, busy in
+                    if !busy, anchored {
+                        anchored = false
+                    }
+                }
+                .onChange(of: following) { _, atEnd in
+                    if atEnd, anchored {
+                        anchored = false
+                    }
+                }
                 .onChange(of: place.dosi.snapshot?.conversation?.id) { _, _ in
+                    anchored = false
                     following = true
                 }
                 .overlay {

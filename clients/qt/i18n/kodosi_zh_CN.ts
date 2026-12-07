@@ -1187,16 +1187,16 @@
         <translation>用作新草稿</translation>
     </message>
     <message>
-        <source>agent of %1</source>
-        <translation>%1 的代理</translation>
-    </message>
-    <message>
-        <source>your agent</source>
-        <translation>你的代理</translation>
-    </message>
-    <message>
         <source>Sent by</source>
         <translation>发送者</translation>
+    </message>
+    <message>
+        <source>Sent by your</source>
+        <translation>来自你的</translation>
+    </message>
+    <message>
+        <source>Sent by %1’s</source>
+        <translation>来自 %1 的</translation>
     </message>
     <message>
         <source>%1 messages in %2</source>

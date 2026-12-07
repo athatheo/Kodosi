@@ -431,7 +431,7 @@ Column {
                             text: [child.modelData.name || child.modelData.id, child.modelData.model,
                                 ({ preparing: qsTr("Preparing"), asking: qsTr("Needs your answer"), running: qsTr("Running"),
                                     done: qsTr("Done"), failed: qsTr("Failed"), denied: qsTr("denied"),
-                                    stopped: qsTr("stopped") })[child.modelData.state]].filter(Boolean).join(" · ")
+                                    stopped: qsTr("stopped") })[child.modelData.state]].filter(Boolean).join("  ")
                             color: root.look.ink
                             font.pixelSize: KodosiTheme.fontFootnote
                             wrapMode: Text.Wrap

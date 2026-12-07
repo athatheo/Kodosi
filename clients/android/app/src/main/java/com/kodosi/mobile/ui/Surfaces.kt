@@ -96,9 +96,6 @@ fun Modifier.raised(
         .border(0.5.dp, colors.hairline.copy(alpha = if (dark) 0.5f else 0.7f), shape)
 }
 
-fun Modifier.paperEdge(colors: KodosiColors, shape: Shape): Modifier =
-    if (colors.paper) border(1.dp, colors.hairline, shape) else this
-
 fun Modifier.paperOutline(colors: KodosiColors, shape: Shape): Modifier =
     if (colors.paper) border(2.dp, colors.ink, shape) else this
 

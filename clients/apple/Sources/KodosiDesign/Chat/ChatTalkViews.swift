@@ -251,9 +251,8 @@ private struct TalkSendKey: View {
     var body: some View {
         SendKey(enabled: enabled, working: waiting, action: action)
             .overlay {
-                Circle().trim(from: 0, to: filled)
+                RoundedRectangle(cornerRadius: Radius.md + 4, style: .continuous).trim(from: 0, to: filled)
                     .stroke(theme.colors.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
                     .padding(-4)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)

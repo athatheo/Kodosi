@@ -47,7 +47,7 @@ public struct SendKey: View {
                 }
                 .overlay {
                     if working {
-                        LightRim(.working, lineWidth: 2).padding(-4)
+                        LightRim(.working, cornerRadius: Radius.md + 4, lineWidth: 2).padding(-4)
                     }
                 }
                 .touchTarget()

@@ -3,7 +3,6 @@ package com.kodosi.mobile.chat
 import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -166,13 +165,12 @@ private fun PauseRing(talk: ChatTalk?) {
         if (filled <= 0f) return@Canvas
         val line = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
         val inset = line.width / 2
-        drawArc(
-            colors.accent,
-            -90f,
-            360f * filled,
-            false,
-            Offset(inset, inset),
-            Size(size.width - line.width, size.height - line.width),
+        val radius = (10.dp.toPx() + 3.dp.toPx())
+        drawRoundRect(
+            color = colors.accent.copy(alpha = filled.coerceIn(0.25f, 1f)),
+            topLeft = Offset(inset, inset),
+            size = Size(size.width - line.width, size.height - line.width),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
             style = line
         )
     }
@@ -206,7 +204,9 @@ private fun HeardBubble(typed: String, words: HeardWords, type: () -> Unit) {
             text,
             style = KodosiType.body,
             color = colors.ink,
-            modifier = Modifier.clip(MineShape)
+            modifier = Modifier
+                .raised(colors, MineShape, fill = colors.lifted)
+                .clip(MineShape)
                 .clickable(
                     onClickLabel = stringResource(R.string.talk_type_instead),
                     role = Role.Button,
@@ -216,7 +216,6 @@ private fun HeardBubble(typed: String, words: HeardWords, type: () -> Unit) {
                     contentDescription = label
                     stateDescription = message
                 }
-                .background(colors.accentSoft)
                 .heightIn(max = 168.dp)
                 .verticalScroll(rememberScrollState(), reverseScrolling = true)
                 .padding(horizontal = 12.dp, vertical = 8.dp)

@@ -28,8 +28,13 @@ struct ChatQuote: View {
                     Spacer()
                     Button { dismiss() } label: { Text("Cancel", bundle: .module) }
                         .keyboardShortcut(.cancelAction)
-                    Button { quote(selected); dismiss() } label: { Text("Quote selection", bundle: .module) }
-                        .keyboardShortcut(.defaultAction).disabled(selected.isEmpty)
+                    Button {
+                        quote(selected.isEmpty ? text : selected)
+                        dismiss()
+                    } label: {
+                        Text(selected.isEmpty ? "Quote message" : "Quote selection", bundle: .module)
+                    }
+                    .keyboardShortcut(.defaultAction)
                 }
             }
             .padding(16).frame(minWidth: 350, idealWidth: 460, minHeight: 230, idealHeight: 330)

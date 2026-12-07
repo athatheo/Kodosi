@@ -229,9 +229,8 @@ struct ChatDock<ModelKey: View>: View {
 
     private var keys: some View {
         HStack(spacing: 4) {
-            #if os(iOS)
-                ChatAttachKey(chat.attachments, enabled: chat.canWrite, identifier: "chat.attach")
-            #endif
+            ChatAttachKey(chat.attachments, enabled: chat.canWrite, identifier: "chat.attach")
+                .id(ObjectIdentifier(chat.attachments))
             ChatFactKeys(facts: chat.facts, modelKey: modelKey, modelOpen: $modelOpen, usageOpen: $usageOpen,
                          settings: chat.commands.contains { $0.opens == .settings } ? chat : nil,
                          settingsOpen: $settingsOpen)
@@ -549,94 +548,36 @@ private struct ChatFactKeys<ModelKey: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .lineLimit(1)
         .monospacedDigit()
-    }
-
-    private var hasUsage: Bool {
-        facts.context != nil || !facts.limits.isEmpty || (facts.cost ?? 0) > 0 || facts.credits != nil
-    }
-
-    private var usageAlert: UsageLevel {
-        let levels = [facts.context?.level, facts.credits?.level].compactMap(\.self) + facts.limits.map(\.level)
-        if levels.contains(.reached) {
-            return .reached
-        }
-        return levels.contains(.near) ? .near : .normal
-    }
-
-    private func keys(_ form: ChatFactsForm) -> some View {
-        HStack(spacing: 0) {
-            model(form)
-            #if os(iOS)
-                if form == .tight || form == .least {
-                    if hasUsage || settings != nil {
-                        compactControls
-                    }
-                } else {
-                    if hasUsage {
-                        ChatUsageKey(facts: facts, open: $usageOpen, form: form).fixedSize().layoutPriority(1)
-                    }
-                    if let settings {
-                        ChatSettingsKey(chat: settings, open: $settingsOpen).fixedSize().layoutPriority(1)
-                    }
-                }
-            #else
-                if hasUsage {
-                    ChatUsageKey(facts: facts, open: $usageOpen, form: form).fixedSize().layoutPriority(1)
-                }
-                if let settings {
-                    ChatSettingsKey(chat: settings, open: $settingsOpen).fixedSize().layoutPriority(1)
-                }
-            #endif
-            if facts.background > 0 {
-                background.fixedSize().layoutPriority(1)
-            }
-        }
-    }
-
-    #if os(iOS)
-        @ContentBuilder
-        private var compactControls: some View {
-            let alert = usageAlert
-            Menu {
-                if hasUsage {
-                    Button { usageOpen = true } label: {
-                        Label { Text("Usage", bundle: .module) } icon: { Image(icon: .cost) }
-                    }
-                }
-                if let settings {
-                    Button {
-                        settings.askSettings()
-                        settingsOpen = true
-                    } label: {
-                        Label { Text("Settings", bundle: .module) } icon: { Image(icon: .settings) }
-                    }
-                }
-            } label: {
-                Image(icon: .menu).font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(theme.colors.inkMuted)
-                    .frame(width: 28, height: 28)
-                    .overlay(alignment: .topTrailing) {
-                        if alert != .normal {
-                            Circle().fill(alert.color(theme.colors)).frame(width: 6, height: 6)
-                                .offset(x: -3, y: 4).allowsHitTesting(false)
-                        }
-                    }
-                    .touchTarget()
-            }
-            .menuStyle(.button)
-            .buttonStyle(PressScaleStyle())
-            .accessibilityLabel(Text("More", bundle: .module))
+        #if os(iOS)
             .factSheet(Text("Usage", bundle: .module), isPresented: $usageOpen, detents: [.medium], identifier: "chat.usage") {
-                ChatUsage(facts: facts).padding(16)
+                ChatUsage(facts: facts).padding(20)
             }
             .factSheet(Text("Settings", bundle: .module), isPresented: $settingsOpen, detents: [.medium, .large], identifier: "chat.settings") {
                 if let settings {
                     ChatSettings(chat: settings)
                 }
             }
-            .fixedSize().layoutPriority(1)
+        #endif
+    }
+
+    private var hasUsage: Bool {
+        facts.context != nil || !facts.limits.isEmpty || (facts.cost ?? 0) > 0 || facts.credits != nil
+    }
+
+    private func keys(_ form: ChatFactsForm) -> some View {
+        HStack(spacing: 0) {
+            model(form)
+            if hasUsage {
+                ChatUsageKey(facts: facts, open: $usageOpen, form: form).fixedSize().layoutPriority(1)
+            }
+            if let settings {
+                ChatSettingsKey(chat: settings, open: $settingsOpen).fixedSize().layoutPriority(1)
+            }
+            if facts.background > 0 {
+                background.fixedSize().layoutPriority(1)
+            }
         }
-    #endif
+    }
 
     @ContentBuilder private func model(_ form: ChatFactsForm) -> some View {
         if let model = facts.model {
@@ -721,25 +662,37 @@ private struct ChatUsageKey: View {
         return String(localized: "AI credits: \(ChatWords.credits(used))", bundle: .module)
     }
 
+    private var singleRing: (used: Int, level: UsageLevel)? {
+        let limit = UsageLimit.nearest(of: facts.limits)
+        switch (facts.context, limit) {
+        case let (ctx?, lim?):
+            let rank: (UsageLevel) -> Int = { $0 == .reached ? 2 : $0 == .near ? 1 : 0 }
+            if rank(lim.level) > rank(ctx.level) || (rank(lim.level) == rank(ctx.level) && lim.used > ctx.used) {
+                return (lim.used, lim.level)
+            }
+            return (ctx.used, ctx.level)
+        case let (ctx?, nil):
+            return (ctx.used, ctx.level)
+        case let (nil, lim?):
+            return (lim.used, lim.level)
+        case (nil, nil):
+            return nil
+        }
+    }
+
     var body: some View {
         Button { open.toggle() } label: {
             HStack(spacing: form == .least ? 5 : 8) {
-                if let context = facts.context {
-                    let percent = context.used
-                    meter(used: percent, level: context.level) {
-                        form == .whole ? Text("\(percent)% context", bundle: .module) : Text(verbatim: "\(percent)%")
+                #if os(iOS)
+                    if form == .tight || form == .least, let ring = singleRing {
+                        UsageRing(used: ring.used, level: ring.level, lineWidth: 2)
+                            .frame(width: Self.ring, height: Self.ring)
+                    } else {
+                        fullMeters
                     }
-                    .animation(theme.motion.snappy, value: percent)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text("Context: \(percent)% used", bundle: .module))
-                }
-                if let limit = UsageLimit.nearest(of: facts.limits) {
-                    meter(used: limit.used, level: limit.level) {
-                        form == .whole ? Text("\(limit.window) \(limit.used)%", bundle: .module) : Text(verbatim: "\(limit.used)%")
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: limit.spoken))
-                }
+                #else
+                    fullMeters
+                #endif
                 if facts.context == nil, facts.limits.isEmpty, let cost = facts.cost, cost > 0 {
                     Text(verbatim: ChatWords.cost(cost))
                 } else if let credits {
@@ -750,11 +703,7 @@ private struct ChatUsageKey: View {
             .fontWeight(.medium)
         }
         .buttonStyle(.factKey(open: open))
-        #if os(iOS)
-            .factSheet(Text("Usage", bundle: .module), isPresented: $open, detents: [.medium], identifier: "chat.usage") {
-                ChatUsage(facts: facts).padding(20)
-            }
-        #else
+        #if !os(iOS)
             .kodosiPopover(isPresented: $open, arrowEdge: .top, alignment: .leading) {
                 ChatUsage(facts: facts)
             }
@@ -763,6 +712,25 @@ private struct ChatUsageKey: View {
             .accessibilityLabel(Text("Usage", bundle: .module))
             .accessibilityValue(Text(verbatim: credits ?? ""))
             .accessibilityIdentifier("chat.usage.key")
+    }
+
+    @ContentBuilder private var fullMeters: some View {
+        if let context = facts.context {
+            let percent = context.used
+            meter(used: percent, level: context.level) {
+                form == .whole ? Text("\(percent)% context", bundle: .module) : Text(verbatim: "\(percent)%")
+            }
+            .animation(theme.motion.snappy, value: percent)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Context: \(percent)% used", bundle: .module))
+        }
+        if let limit = UsageLimit.nearest(of: facts.limits) {
+            meter(used: limit.used, level: limit.level) {
+                form == .whole ? Text("\(limit.window) \(limit.used)%", bundle: .module) : Text(verbatim: "\(limit.used)%")
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: limit.spoken))
+        }
     }
 
     private func meter(used: Int, level: UsageLevel, words: () -> Text) -> some View {

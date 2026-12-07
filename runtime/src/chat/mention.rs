@@ -303,19 +303,33 @@ fn single_relay(rest: &str) -> Option<(String, ChatRelay)> {
 }
 
 fn split_project_header(core: &str) -> Option<(&str, &str)> {
-    // If sender is an agent, the project clause immediately follows `)` of `(agent of ...)`.
-    if let Some(agent_idx) = core.find(" (agent of ") {
+    // Only treat sender as an agent if " (agent of " precedes the first project separator and has no body boundary before it.
+    let first_proj = core.find(RELAY_PROJECT_IN)?;
+    let before_proj = &core[..first_proj];
+    if let Some(agent_idx) = before_proj.find(" (agent of ")
+        && !before_proj[..agent_idx].contains(": \"")
+        && before_proj.ends_with(')')
+    {
+        return Some((before_proj, &core[first_proj + RELAY_PROJECT_IN.len()..]));
+    }
+    if let Some(agent_idx) = core.find(" (agent of ")
+        && agent_idx < first_proj
+        && !core[..agent_idx].contains(": \"")
+    {
         let after = &core[agent_idx..];
         if let Some(pos) = after.find(&format!("){RELAY_PROJECT_IN}")) {
             let split = agent_idx + pos + 1;
             return Some((&core[..split], &core[split + RELAY_PROJECT_IN.len()..]));
         }
     }
-    core.split_once(RELAY_PROJECT_IN)
+    Some((before_proj, &core[first_proj + RELAY_PROJECT_IN.len()..]))
 }
 
 fn split_agent_header<'a>(core: &'a str, reply_session: Option<&str>) -> Option<(&'a str, &'a str)> {
     let agent_idx = core.find(" (agent of ")?;
+    if core[..agent_idx].contains(": \"") {
+        return None;
+    }
     let after_start = agent_idx + " (agent of ".len();
     let search_from = if let Some(sess) = reply_session {
         let marker = format!(", session \"{sess}\"");
@@ -383,10 +397,5 @@ fn parse_sender(desc: &str, reply_session: Option<&str>) -> (String, String, Str
         let agent = labeled(agent_label);
         return (person, agent, agent_label.to_owned(), session);
     }
-    let person = if desc == "the person" {
-        String::new()
-    } else {
-        desc.to_owned()
-    };
-    (person, String::new(), String::new(), String::new())
+    (desc.to_owned(), String::new(), String::new(), String::new())
 }

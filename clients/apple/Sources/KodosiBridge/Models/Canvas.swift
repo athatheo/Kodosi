@@ -59,14 +59,22 @@ public struct Canvas: Decodable, Equatable, Sendable {
         switch target.kind {
         case .file:
             guard tool.status == .done, !target.value.isEmpty else { return nil }
-            let files = items.filter { !$0.missing }
+            let files = items.filter { !$0.missing && $0.key != CanvasShown.browserKey && $0.key != CanvasShown.screenKey }
             if let exact = files.first(where: { $0.key == target.value }) {
                 return .item(exact)
             }
-            if let folder, !target.value.hasPrefix("/"), !target.value.hasPrefix("\\"),
-               let joined = files.first(where: { $0.key == folder + "/" + target.value || $0.key == folder + "\\" + target.value })
-            {
-                return .item(joined)
+            if let folder, !folder.isEmpty {
+                let normalized = target.value.replacingOccurrences(of: "\\", with: "/")
+                let trimmed = normalized.hasPrefix("./") ? String(normalized.dropFirst(2)) : normalized
+                let segments = trimmed.split(separator: "/")
+                if !trimmed.isEmpty, !trimmed.hasPrefix("/"), !segments.contains(".."), !segments.contains(".") {
+                    let base = folder.replacingOccurrences(of: "\\", with: "/").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                    let prefix = folder.hasPrefix("/") ? "/\(base)" : base
+                    let candidate = "\(prefix)/\(trimmed)"
+                    if let joined = files.first(where: { $0.key.replacingOccurrences(of: "\\", with: "/") == candidate }) {
+                        return .item(joined)
+                    }
+                }
             }
             let named = files.filter { $0.name == target.value }
             return named.count == 1 ? .item(named[0]) : nil

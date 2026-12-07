@@ -1192,16 +1192,16 @@
         <translation>Usar como nuevo borrador</translation>
     </message>
     <message>
-        <source>agent of %1</source>
-        <translation>agente de %1</translation>
-    </message>
-    <message>
-        <source>your agent</source>
-        <translation>tu agente</translation>
-    </message>
-    <message>
         <source>Sent by</source>
         <translation>Enviado por</translation>
+    </message>
+    <message>
+        <source>Sent by your</source>
+        <translation>Enviado por tu</translation>
+    </message>
+    <message>
+        <source>Sent by %1’s</source>
+        <translation>Enviado por el de %1</translation>
     </message>
     <message>
         <source>%1 messages in %2</source>

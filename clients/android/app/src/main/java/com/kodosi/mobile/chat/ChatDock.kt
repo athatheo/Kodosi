@@ -10,7 +10,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,8 +24,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -92,8 +91,6 @@ import com.kodosi.mobile.ui.ButtonKind
 import com.kodosi.mobile.ui.ButtonSize
 import com.kodosi.mobile.ui.Elevation
 import com.kodosi.mobile.ui.KodosiButton
-import com.kodosi.mobile.ui.KodosiMenu
-import com.kodosi.mobile.ui.KodosiMenuItem
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.MarkActivity
@@ -386,27 +383,33 @@ private fun Queued(chat: SessionChat, queued: ChatQueued, agent: AgentKind, show
             if (queued.given == null) {
                 ActionIcon(AppSymbol.CLOSE, R.string.remove, { chat.unqueue(queued) }, face = 24.dp)
             }
-            Bubble(queued.text, colors.accentSoft, MineShape, hold = {}, Modifier.weight(1f, fill = false)) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        QueuedSign(queued, agent)
-                        val handoff = queued.handoff
-                        if (handoff != null || queued.text.isNotEmpty()) {
-                            Text(
-                                handoff?.let { handOffWords(it.name) } ?: AnnotatedString(queued.text),
-                                style = KodosiType.footnote,
-                                color = colors.ink,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
+            MessageActions(
+                queued.text,
+                hold = {},
+                Modifier.weight(1f, fill = false).widthIn(max = 640.dp).raised(colors, MineShape, fill = colors.lifted)
+            ) {
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            QueuedSign(queued, agent)
+                            val handoff = queued.handoff
+                            if (handoff != null || queued.text.isNotEmpty()) {
+                                Text(
+                                    handoff?.let { handOffWords(it.name) } ?: AnnotatedString(queued.text),
+                                    style = KodosiType.footnote,
+                                    color = colors.ink,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                            }
+                            if (queued.pictures.isNotEmpty()) QueuedPictures(queued.pictures, colors.lifted)
                         }
-                        if (queued.pictures.isNotEmpty()) QueuedPictures(queued.pictures, colors.accentSoft)
+                        if (queued.files.isNotEmpty()) FileTiles(queued.files, colors.lifted)
                     }
-                    if (queued.files.isNotEmpty()) FileTiles(queued.files, colors.accentSoft)
                 }
             }
         }
@@ -599,7 +602,7 @@ private fun HelperLine(helper: ChatHelper, agent: AgentKind, says: Boolean, pres
         when {
             helper.task.isEmpty() -> Unit
             helper.kind.isEmpty() -> append(helper.task)
-            else -> withStyle(SpanStyle(color = colors.inkMuted)) { append(" · ${helper.task}") }
+            else -> withStyle(SpanStyle(color = colors.inkMuted)) { append(" ${helper.task}") }
         }
     }
     Row(
@@ -696,7 +699,6 @@ private fun FactsLine(
     val mode = facts.mode
     val hasUsage =
         facts.context != null || facts.limits.isNotEmpty() || (facts.cost ?: 0.0) > 0 || facts.credits != null
-    val compact = form == FactsForm.TIGHT || form == FactsForm.LEAST
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (model != null) {
             ChatModelKey(
@@ -716,21 +718,17 @@ private fun FactsLine(
                 FactKey(null, open = false) { ChatModeLabel(mode, form == FactsForm.WHOLE, FactWords) }
             }
         }
-        if (compact && (hasUsage || openSettings != null)) {
-            CompactFactsMenu(facts, hasUsage, menus, openSettings)
-        } else {
-            if (hasUsage) {
-                ChatUsageKey(facts, form, menus?.usage == true, menus?.setUsage ?: {}, menus != null)
-            }
-            if (openSettings != null) {
-                val words = stringResource(R.string.settings)
-                FactKey({
-                    if (menus != null) {
-                        openSettings()
-                    }
-                }, open = false, Modifier.semantics { contentDescription = words }) {
-                    AppIcon(AppSymbol.SETTINGS, Modifier.size(14.dp), tint = LocalContentColor.current)
+        if (hasUsage) {
+            ChatUsageKey(facts, form, menus?.usage == true, menus?.setUsage ?: {}, menus != null)
+        }
+        if (openSettings != null) {
+            val words = stringResource(R.string.settings)
+            FactKey({
+                if (menus != null) {
+                    openSettings()
                 }
+            }, open = false, Modifier.semantics { contentDescription = words }) {
+                AppIcon(AppSymbol.SETTINGS, Modifier.size(14.dp), tint = LocalContentColor.current)
             }
         }
         if (facts.background > 0) {
@@ -741,61 +739,6 @@ private fun FactsLine(
                     pluralStringResource(R.plurals.chat_background_commands, facts.background, facts.background)
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun CompactFactsMenu(facts: ChatFacts, hasUsage: Boolean, menus: FactsMenus?, openSettings: (() -> Unit)?) {
-    val colors = KodosiTheme.colors
-    val alert = remember(facts) {
-        val levels = listOfNotNull(facts.context?.level, facts.credits?.level) + facts.limits.map { it.level }
-        when {
-            UsageLevel.REACHED in levels -> UsageLevel.REACHED
-            UsageLevel.NEAR in levels -> UsageLevel.NEAR
-            else -> UsageLevel.NORMAL
-        }
-    }
-    var moreOpen by remember { mutableStateOf(false) }
-    val moreWords = stringResource(R.string.more)
-    Box {
-        FactKey(
-            { if (menus != null) moreOpen = true },
-            open = moreOpen,
-            Modifier.semantics { contentDescription = moreWords }
-        ) {
-            Box {
-                AppIcon(AppSymbol.MENU, Modifier.size(14.dp), tint = LocalContentColor.current)
-                if (alert != UsageLevel.NORMAL) {
-                    Box(
-                        Modifier.align(Alignment.TopEnd).size(6.dp)
-                            .background(if (alert == UsageLevel.REACHED) colors.danger else colors.caution, CircleShape)
-                    )
-                }
-            }
-        }
-        if (menus != null) {
-            KodosiMenu(moreOpen, { moreOpen = false }) {
-                if (hasUsage) {
-                    KodosiMenuItem(
-                        text = { Text(stringResource(R.string.chat_usage)) },
-                        onClick = {
-                            moreOpen = false
-                            menus.setUsage(true)
-                        }
-                    )
-                }
-                if (openSettings != null) {
-                    KodosiMenuItem(
-                        text = { Text(stringResource(R.string.settings)) },
-                        onClick = {
-                            moreOpen = false
-                            openSettings()
-                        }
-                    )
-                }
-            }
-            KodosiMenu(menus.usage, { menus.setUsage(false) }) { ChatUsage(facts) }
         }
     }
 }

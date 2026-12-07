@@ -111,7 +111,7 @@ internal fun ChatCommandList(
                     if (command.terminal) NeedsTerminalView()
                 }
                 val detail = listOfNotNull(command.origin, command.description)
-                    .filter(String::isNotBlank).joinToString(" · ")
+                    .filter(String::isNotBlank).joinToString("  ")
                 if (detail.isNotEmpty()) {
                     Text(
                         detail,
@@ -265,38 +265,66 @@ internal fun ChatModeLabel(mode: ChatMode, named: Boolean, style: TextStyle, mod
 @Composable
 internal fun ChatUsageKey(facts: ChatFacts, form: FactsForm, open: Boolean, setOpen: (Boolean) -> Unit, menu: Boolean) {
     val words = stringResource(R.string.chat_usage)
+    val nearest = UsageLimit.nearest(facts.limits)
+    val single = (form == FactsForm.TIGHT || form == FactsForm.LEAST) && (facts.context != null || nearest != null)
     Box {
         FactKey({ setOpen(true) }, open, Modifier.semantics { contentDescription = words }) {
-            facts.context?.let { context ->
-                val percent = context.used
-                UsageMark(
-                    percent / 100f,
-                    context.level,
-                    when (form) {
-                        FactsForm.WHOLE -> stringResource(R.string.chat_context_percent, percent)
-                        FactsForm.SHORT, FactsForm.TIGHT -> "$percent%"
-                        FactsForm.LEAST -> null
-                    },
-                    stringResource(R.string.chat_context_used, percent)
-                )
-            }
-            UsageLimit.nearest(facts.limits)?.let { limit ->
-                UsageMark(
-                    limit.used / 100f,
-                    limit.level,
-                    when (form) {
-                        FactsForm.WHOLE -> stringResource(
-                            R.string.chat_limit_percent,
-                            shortUsageWindow(limit.hours, limit.scope),
-                            limit.used
-                        )
+            if (single) {
+                val rank: (UsageLevel) -> Int = {
+                    when (it) {
+                        UsageLevel.REACHED -> 2
+                        UsageLevel.NEAR -> 1
+                        UsageLevel.NORMAL -> 0
+                    }
+                }
+                val ctx = facts.context
+                val chosen = when {
+                    ctx != null && nearest != null ->
+                        if (rank(nearest.level) > rank(ctx.level) ||
+                            (rank(nearest.level) == rank(ctx.level) && nearest.used > ctx.used)
+                        ) {
+                            nearest.used to nearest.level
+                        } else {
+                            ctx.used to ctx.level
+                        }
 
-                        FactsForm.SHORT, FactsForm.TIGHT -> "${limit.used}%"
+                    ctx != null -> ctx.used to ctx.level
 
-                        FactsForm.LEAST -> null
-                    },
-                    stringResource(R.string.chat_usage_used, usageWindow(limit.hours, limit.scope), limit.used)
-                )
+                    else -> nearest!!.used to nearest.level
+                }
+                UsageMark(chosen.first / 100f, chosen.second, null, words)
+            } else {
+                facts.context?.let { context ->
+                    val percent = context.used
+                    UsageMark(
+                        percent / 100f,
+                        context.level,
+                        when (form) {
+                            FactsForm.WHOLE -> stringResource(R.string.chat_context_percent, percent)
+                            FactsForm.SHORT, FactsForm.TIGHT -> "$percent%"
+                            FactsForm.LEAST -> null
+                        },
+                        stringResource(R.string.chat_context_used, percent)
+                    )
+                }
+                nearest?.let { limit ->
+                    UsageMark(
+                        limit.used / 100f,
+                        limit.level,
+                        when (form) {
+                            FactsForm.WHOLE -> stringResource(
+                                R.string.chat_limit_percent,
+                                shortUsageWindow(limit.hours, limit.scope),
+                                limit.used
+                            )
+
+                            FactsForm.SHORT, FactsForm.TIGHT -> "${limit.used}%"
+
+                            FactsForm.LEAST -> null
+                        },
+                        stringResource(R.string.chat_usage_used, usageWindow(limit.hours, limit.scope), limit.used)
+                    )
+                }
             }
             if (facts.context == null && facts.limits.isEmpty()) {
                 val shown = facts.cost?.takeIf { it > 0 }?.let { ChatWords.cost(it) }

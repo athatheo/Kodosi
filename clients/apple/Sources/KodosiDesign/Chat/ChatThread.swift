@@ -135,7 +135,7 @@ struct ChatThread: View {
                                     Color.clear.frame(height: 1).onScrollVisibilityChange(threshold: 0.5) { endShown = $0 }
                                 }
                             }
-                            .frame(minHeight: anchored && (chat.working || wantsNextTurn) && turn.id == newest?.id ? viewport : nil, alignment: .top)
+                            .frame(minHeight: anchored && turn.id == newest?.id ? viewport : nil, alignment: .top)
                         }
                         Color.clear.frame(height: 12).id("latest")
                     }
@@ -183,15 +183,20 @@ struct ChatThread: View {
                     }
                 }
                 .onChange(of: query) { match = 0 }
-                .onChange(of: chat.working) { _, working in
-                    if !working, anchored {
+                .onChange(of: chat.working || starting != nil) { _, active in
+                    if !active, anchored {
+                        anchored = false
+                    }
+                }
+                .onChange(of: following) { _, atEnd in
+                    if atEnd, anchored {
                         anchored = false
                     }
                 }
                 .onChange(of: newest?.id) { previous, id in
                     let own = newest?.by == nil || me == nil || newest?.by?.id == me
                     if let id, !finding, following || (wantsNextTurn && own) || endShown {
-                        if previous != nil || wantsNextTurn {
+                        if wantsNextTurn || (previous != nil && (chat.working || starting != nil)) {
                             following = false
                             anchored = true
                             reader.scrollTo("opening.\(id)", anchor: .top)
@@ -431,32 +436,35 @@ private struct ChatRelayMessage: View {
 
     private var eyebrow: some View {
         FlowLayout(spacing: 6, trailing: true) {
-            Text("Sent by", bundle: .module)
-                .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
             if isAgent {
+                Text(
+                    relay.person.isEmpty
+                        ? String(localized: "Sent by your", bundle: .module)
+                        : String(localized: "Sent by \(relay.person)’s", bundle: .module),
+                )
+                .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
                 if !relay.session.isEmpty {
                     sessionChip
                 } else {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
                         AgentMark(kind: agentKind, size: 13)
                         Text(verbatim: relay.agentLabel.isEmpty ? agentKind.label : relay.agentLabel)
-                            .appTextStyle(.caption).fontWeight(.semibold).foregroundStyle(theme.colors.ink)
+                            .appTextStyle(.caption).fontWeight(.semibold).foregroundStyle(theme.colors.ink).lineLimit(1)
                     }
+                    .padding(.horizontal, 8).controlHeight(22)
+                    .raisedCapsule(fill: theme.colors.raised)
                 }
-                let owner = relay.person.isEmpty
-                    ? String(localized: "your agent", bundle: .module)
-                    : String(localized: "agent of \(relay.person)", bundle: .module)
-                let role = relay.session.isEmpty
-                    ? owner
-                    : "\(relay.agentLabel.isEmpty ? agentKind.label : relay.agentLabel), \(owner)"
-                Text(verbatim: role)
-                    .appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted).lineLimit(1)
             } else if relay.count <= 1 {
+                Text("Sent by", bundle: .module)
+                    .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
                 HStack(spacing: 5) {
                     PersonAvatar(name: relay.person, key: relay.person, size: 15).accessibilityHidden(true)
                     Text(verbatim: relay.person).appTextStyle(.caption).fontWeight(.semibold)
                         .foregroundStyle(theme.colors.ink).lineLimit(1)
                 }
+            } else {
+                Text("Sent by", bundle: .module)
+                    .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
             }
             if !relay.project.isEmpty {
                 HStack(spacing: 5) {
@@ -495,14 +503,7 @@ private struct ChatRelayMessage: View {
     }
 
     private var card: some View {
-        let shape = UnevenRoundedRectangle(
-            topLeadingRadius: 14,
-            bottomLeadingRadius: 14,
-            bottomTrailingRadius: 4,
-            topTrailingRadius: 14,
-            style: .continuous,
-        )
-        return VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 4) {
             if relay.count > 1 {
                 Text("\(relay.count) messages in \(relay.project)", bundle: .module)
                     .appTextStyle(.body).fontWeight(.medium).foregroundStyle(theme.colors.ink)
@@ -515,7 +516,7 @@ private struct ChatRelayMessage: View {
             }
         }
         .padding(.leading, 12).padding(.trailing, 15).padding(.vertical, 8)
-        .background { RaisedBackground(shape: shape, fill: theme.colors.raised, elevation: .resting) }
+        .background { RaisedBackground(shape: ProjectBubble(), fill: theme.colors.raised, elevation: .resting) }
         .overlay(alignment: .trailing) {
             RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                 .fill(stripeColor)
@@ -534,13 +535,6 @@ private struct ChatOtherPerson: View {
     let time: Date?
 
     var body: some View {
-        let shape = UnevenRoundedRectangle(
-            topLeadingRadius: 14,
-            bottomLeadingRadius: 14,
-            bottomTrailingRadius: 4,
-            topTrailingRadius: 14,
-            style: .continuous,
-        )
         HStack(spacing: 0) {
             Spacer(minLength: 48)
             VStack(alignment: .trailing, spacing: 5) {
@@ -559,12 +553,12 @@ private struct ChatOtherPerson: View {
                 if let handoff = said.handoff {
                     ChatHandOffLine(handoff: handoff)
                         .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background { RaisedBackground(shape: shape, fill: theme.colors.raised, elevation: .resting) }
+                        .background { RaisedBackground(shape: ProjectBubble(), fill: theme.colors.raised, elevation: .resting) }
                 } else if !said.text.isEmpty {
                     ProjectMessageText(text: said.text, targets: targets)
                         .appTextStyle(.body).lineSpacing(2).foregroundStyle(theme.colors.ink).messageTextSelection()
                         .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background { RaisedBackground(shape: shape, fill: theme.colors.raised, elevation: .resting) }
+                        .background { RaisedBackground(shape: ProjectBubble(), fill: theme.colors.raised, elevation: .resting) }
                 }
                 if !said.files.isEmpty {
                     MessageFiles(files: said.files.map(\.name))
@@ -597,7 +591,9 @@ struct ChatTurnFoot: View {
     var body: some View {
         HStack(spacing: 8) {
             if let words {
-                MessageKeys(text: words, row: row).opacity(showKeys ? 1 : 0)
+                MessageKeys(text: words, row: row)
+                    .opacity(showKeys ? 1 : 0)
+                    .allowsHitTesting(showKeys)
             }
             switch end.how {
             case .stopped: tag(Text("Stopped", bundle: .module))
