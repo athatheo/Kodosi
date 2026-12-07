@@ -45,8 +45,24 @@ struct KodosiDesktopApp: App {
         MenuBarExtra(isInserted: .constant(appDelegate.dependencies.settings.keepRunning)) {
             MenuBarMenu(dependencies: appDelegate.dependencies)
         } label: {
-            Image("MenuBarMark").accessibilityLabel(Text("Kodosi"))
+            MenuBarMarkView()
         }
+    }
+}
+
+private struct MenuBarMarkView: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+
+    var body: some View {
+        Group {
+            if contrast == .increased || differentiateWithoutColor {
+                Image("MenuBarMarkTemplate").renderingMode(.template)
+            } else {
+                Image("MenuBarMark").renderingMode(.original)
+            }
+        }
+        .accessibilityLabel(Text("Kodosi"))
     }
 }
 
