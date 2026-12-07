@@ -107,6 +107,9 @@ Item {
     function select(): void {
         Models.DesktopState.selectSession(sessionId);
     }
+    function requestClose(): void {
+        closeConfirmation.ask(root.sessionId, root.sessionName);
+    }
     function endRename(): void {
         renaming = false;
         forceTerminalFocus();
@@ -179,7 +182,7 @@ Item {
             id: header
 
             Layout.fillWidth: true
-            Layout.preferredHeight: root.joined ? 38 : 36
+            Layout.preferredHeight: 38
             topLeftRadius: KodosiTheme.radiusTile
             topRightRadius: KodosiTheme.radiusTile
             color: root.joined ? "transparent" : root.active ? root.look.bandSelected : root.look.band
@@ -195,7 +198,7 @@ Item {
 
                 anchors.fill: parent
                 anchors.leftMargin: root.projectEmbedded ? 11 : 9
-                anchors.rightMargin: root.canvasOpen ? 16 : 6
+                anchors.rightMargin: root.canvasOpen ? 20 : 6
                 spacing: 8
 
                 AgentMark {
@@ -278,6 +281,17 @@ Item {
                         border.color: KodosiTheme.alpha(root.look.accent, 0.75)
                     }
                 }
+                SegmentedPill {
+                    compact: true
+                    symbolic: true
+                    look: root.look
+                    visible: !root.projectEmbedded && ((root.session.face || "").length > 0 || root.shownFace === "chat")
+                    identifier: root.objectName + ".face"
+                    options: [{ value: "terminal", label: qsTr("Terminal"), icon: "terminal" },
+                        { value: "chat", label: qsTr("Chat"), icon: "chat" }]
+                    currentValue: root.shownFace
+                    onActivated: value => root.pickFace(value)
+                }
                 RowLayout {
                     id: location
 
@@ -336,6 +350,17 @@ Item {
                         font.weight: Font.Medium
                         elide: Text.ElideMiddle
                     }
+                }
+                SegmentedPill {
+                    compact: true
+                    symbolic: true
+                    look: root.look
+                    visible: root.projectEmbedded && ((root.session.face || "").length > 0 || root.shownFace === "chat")
+                    identifier: root.objectName + ".face"
+                    options: [{ value: "terminal", label: qsTr("Terminal"), icon: "terminal" },
+                        { value: "chat", label: qsTr("Chat"), icon: "chat" }]
+                    currentValue: root.shownFace
+                    onActivated: value => root.pickFace(value)
                 }
                 KButton {
                     visible: (root.session.added ?? -1) >= 0
@@ -441,17 +466,6 @@ Item {
                     text: root.notice
                     visible: root.notice.length > 0
                 }
-                SegmentedPill {
-                    compact: true
-                    symbolic: true
-                    look: root.look
-                    visible: (root.session.face || "").length > 0 || root.shownFace === "chat"
-                    identifier: root.objectName + ".face"
-                    options: [{ value: "terminal", label: qsTr("Terminal"), icon: "terminal" },
-                        { value: "chat", label: qsTr("Chat"), icon: "chat" }]
-                    currentValue: root.shownFace
-                    onActivated: value => root.pickFace(value)
-                }
                 AvatarStack {
                     visible: root.viewers.length > 0
                     userIds: root.viewers
@@ -460,108 +474,86 @@ Item {
                     look: root.look
                     ring: root.look.band
                 }
-                CanvasDock {
-                    sessionId: root.sessionId
-                    identifier: root.objectName + ".canvas"
-                    visible: !!root.session.canvas && !root.canvasOpen
-                    onPressed: section => root.canvasRequested(section)
+                KIconButton {
+                    glyph: "warning"
+                    size: 26
+                    terminalLook: root.look
+                    visible: root.terminalOperationError.length > 0
+                    glyphColor: root.look.caution
+                    Accessible.name: qsTr("Session action failed")
+                    onClicked: operationFailure.open()
                 }
                 Row {
-                    spacing: 0
-                    opacity: tileHover.hovered || root.active && !root.joined ? 1 : 0.35
+                    visible: !root.canvasOpen
+                    spacing: 6
 
-                    Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }
-
-                    AbstractButton {
-                        id: actionsKey
-
-                        implicitWidth: 26
-                        implicitHeight: 26
-                        hoverEnabled: true
-                        activeFocusOnTab: true
-                        scale: pressed ? 0.9 : 1
-                        objectName: root.objectName + ".actions"
+                    CanvasDock {
+                        anchors.verticalCenter: parent.verticalCenter
+                        sessionId: root.sessionId
+                        identifier: root.objectName + ".canvas"
+                        compact: true
+                        visible: !!root.session.canvas && ((root.session.canvas.items || []).length > 0
+                            || !!root.session.canvas.browser || !!root.session.canvas.screen)
+                        onPressed: section => root.canvasRequested(section)
+                    }
+                    KIconButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        glyph: "canvas"
+                        size: 26
+                        terminalLook: root.look
+                        objectName: root.objectName + ".canvasToggle"
                         Accessible.id: objectName
-                        Accessible.name: qsTr("Actions")
-                        ToolTip.text: Accessible.name
-                        ToolTip.visible: hovered && !actionsMenu.visible
-                        ToolTip.delay: Tip.delay
+                        Accessible.name: qsTr("Canvas")
+                        onClicked: root.canvasRequested("")
+                    }
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 1
+                        height: 14
+                        color: KodosiTheme.alpha(root.look.hairline, 0.8)
+                    }
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 0
+                        opacity: tileHover.hovered || root.active ? 1 : 0.35
 
-                        Behavior on scale { NumberAnimation { duration: KodosiTheme.motionHover; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }
 
-                        contentItem: Item {
-                            KIcon {
-                                anchors.centerIn: parent
-                                width: 14
-                                height: 14
-                                name: "menu"
-                                color: root.look.accentStrong
+                        KIconButton {
+                            id: actionsKey
+
+                            glyph: "more"
+                            size: 26
+                            terminalLook: root.look
+                            open: actionsMenu.visible
+                            objectName: root.objectName + ".actions"
+                            Accessible.id: objectName
+                            Accessible.name: qsTr("Actions")
+                            onClicked: actionsMenu.popup(actionsKey, actionsKey.width - actionsMenu.width, actionsKey.height + 4)
+
+                            SessionActionsMenu {
+                                id: actionsMenu
+
+                                session: root.session
+                                sessionId: root.sessionId
+                                identifier: root.objectName
+                                projectEmbedded: root.projectEmbedded
+                                zoomed: root.zoomed
+                                onCanvasRequested: section => root.canvasRequested(section)
+                                onShareRequested: root.shareSessionRequested(root.sessionId)
+                                onInspectRequested: root.inspectSessionRequested(root.sessionId)
                             }
                         }
-                        background: Rectangle {
-                            radius: KodosiTheme.radiusXs
-                            color: actionsKey.hovered || actionsMenu.visible ? root.look.accentSoft : "transparent"
-                            border.width: actionsKey.visualFocus ? 1.5 : 0
-                            border.color: root.look.accentStrong
-
-                            Behavior on color { ColorAnimation { duration: KodosiTheme.motionHover } }
+                        KIconButton {
+                            Accessible.id: objectName
+                            Accessible.name: qsTr("Close session")
+                            glyph: "close"
+                            size: 26
+                            terminalLook: root.look
+                            destructive: true
+                            objectName: root.objectName + ".close"
+                            onClicked: root.requestClose()
                         }
-                        onClicked: actionsMenu.popup(actionsKey, actionsKey.width - actionsMenu.width, actionsKey.height + 4)
-
-                        SessionActionsMenu {
-                            id: actionsMenu
-
-                            session: root.session
-                            sessionId: root.sessionId
-                            identifier: root.objectName
-                            onCanvasRequested: section => root.canvasRequested(section)
-                            onShareRequested: root.shareSessionRequested(root.sessionId)
-                            onInspectRequested: root.inspectSessionRequested(root.sessionId)
-                        }
-                    }
-                    KIconButton {
-                        glyph: "warning"
-                        size: 26
-                        terminalLook: root.look
-                        visible: root.terminalOperationError.length > 0
-                        glyphColor: root.look.caution
-                        Accessible.name: qsTr("Session action failed")
-                        onClicked: operationFailure.open()
-                    }
-                    KIconButton {
-                        Accessible.id: objectName
-                        Accessible.name: qsTr("Minimize")
-                        glyph: "minimize"
-                        size: 26
-                        terminalLook: root.look
-                        visible: !root.canvasOpen
-                        objectName: root.objectName + ".minimize"
-                        onClicked: Models.SessionActions.minimize(root.sessionId)
-                    }
-                    KIconButton {
-                        Accessible.id: objectName
-                        Accessible.name: root.zoomed ? qsTr("Return to tiles") : qsTr("Zoom")
-                        glyph: root.zoomed ? "shrink" : "expand"
-                        size: 26
-                        terminalLook: root.look
-                        active: root.zoomed
-                        objectName: root.objectName + ".focus"
-                        visible: !root.projectEmbedded && !root.canvasOpen
-
-                        onClicked: {
-                            Models.DesktopState.selectSession(root.sessionId);
-                            Models.DesktopState.toggleFocusForSelectedSession();
-                        }
-                    }
-                    KIconButton {
-                        Accessible.id: objectName
-                        Accessible.name: qsTr("Close session")
-                        glyph: "close"
-                        size: 26
-                        terminalLook: root.look
-                        destructive: true
-                        objectName: root.objectName + ".close"
-                        onClicked: closeConfirmation.ask(root.sessionId, root.sessionName)
                     }
                 }
             }

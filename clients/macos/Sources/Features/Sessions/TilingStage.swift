@@ -16,12 +16,22 @@ struct TilingStage: View {
 
     private var canvasSession: RuntimeSession? {
         workbench.canvasSessionId.flatMap { id in
-            presentedSessionIds.contains(id) ? deps.session(id).flatMap { deps.canvas.showsSomething($0) ? $0 : nil } : nil
+            presentedSessionIds.contains(id) ? deps.session(id) : nil
         }
     }
 
+    private var activeSession: RuntimeSession? {
+        let presented: (String) -> RuntimeSession? = { id in
+            presentedSessionIds.contains(id) ? deps.session(id) : nil
+        }
+        return canvasSession
+            ?? workbench.focusedSessionId.flatMap(presented)
+            ?? workbench.selectedSessionId.flatMap(presented)
+            ?? presentedSessionIds.first.flatMap(deps.session)
+    }
+
     private var canvasLook: TerminalLook {
-        (canvasSession ?? workbench.selectedSessionId.flatMap(deps.session))?.terminalLook ?? .dark
+        activeSession?.terminalLook ?? .dark
     }
 
     var body: some View {
@@ -32,19 +42,22 @@ struct TilingStage: View {
                 }
         } else {
             let alone = workbench.focusedSessionId != nil || presentedSessionIds.count == 1
-            CanvasStage(canvas: canvasSession, look: canvasLook, wide: $workbench.canvasWide,
-                        width: $workbench.canvasWidth,
-                        chat: canvasSession.map(workbench.showsChat) ?? false)
-            {
+            let hide: @MainActor () -> Void = {
                 workbench.canvasSessionId.map(deps.canvas.closeCanvas)
                 workbench.hideCanvas()
-            } terminal: {
+            }
+            CanvasStage(canvas: canvasSession, look: canvasLook, wide: $workbench.canvasWide,
+                        width: $workbench.canvasWidth, always: alone,
+                        chat: activeSession.map(workbench.showsChat) ?? false,
+                        isFocused: canvasSession.map { workbench.focusedSessionId == $0.id } ?? false,
+                        hide: hide)
+            {
                 tiles(alone: alone).onGeometryChange(for: CGSize.self, of: \.size) { workbench.tileRoom = $0 }
             }
             .padding(Self.edge)
-            .environment(\.canvasPlace, CanvasPlace(open: canvasSession?.id) { session, section in
+            .environment(\.canvasPlace, CanvasPlace(open: canvasSession?.id, show: { session, section in
                 workbench.openCanvas(session.id, at: section)
-            })
+            }, hide: hide))
             .animation(theme.motion.snappy, value: dropTarget)
         }
     }

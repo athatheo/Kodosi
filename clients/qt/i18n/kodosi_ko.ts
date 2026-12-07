@@ -674,6 +674,26 @@
         <translation>컴퓨터</translation>
     </message>
     <message>
+        <source>Open</source>
+        <translation>열기</translation>
+    </message>
+    <message>
+        <source>Browser</source>
+        <translation>브라우저</translation>
+    </message>
+    <message>
+        <source>Screen</source>
+        <translation>화면</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>파일</translation>
+    </message>
+    <message>
+        <source>Add a file…</source>
+        <translation>파일 추가…</translation>
+    </message>
+    <message>
         <source>Side by side</source>
         <translation>나란히 보기</translation>
     </message>
@@ -684,6 +704,14 @@
     <message>
         <source>Hide canvas</source>
         <translation>캔버스 숨기기</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>동작</translation>
+    </message>
+    <message>
+        <source>Close session</source>
+        <translation>세션 닫기</translation>
     </message>
     <message>
         <source>All files</source>
@@ -708,6 +736,14 @@
     <message>
         <source>Connecting</source>
         <translation>연결 중</translation>
+    </message>
+    <message>
+        <source>Open Browser</source>
+        <translation>브라우저 열기</translation>
+    </message>
+    <message>
+        <source>Open Screen</source>
+        <translation>화면 열기</translation>
     </message>
     <message>
         <source>Save a copy</source>
@@ -4131,6 +4167,18 @@
         <translation>세션</translation>
     </message>
     <message>
+        <source>Minimize</source>
+        <translation>최소화</translation>
+    </message>
+    <message>
+        <source>Return to tiles</source>
+        <translation>타일로 돌아가기</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>확대/축소</translation>
+    </message>
+    <message>
         <source>Share…</source>
         <translation>공유…</translation>
     </message>
@@ -4380,18 +4428,6 @@
         <translation>세션 동작을 실행하지 못했어요</translation>
     </message>
     <message>
-        <source>Minimize</source>
-        <translation>최소화</translation>
-    </message>
-    <message>
-        <source>Return to tiles</source>
-        <translation>타일로 돌아가기</translation>
-    </message>
-    <message>
-        <source>Zoom</source>
-        <translation>확대/축소</translation>
-    </message>
-    <message>
         <source>Close session</source>
         <translation>세션 닫기</translation>
     </message>
@@ -4486,6 +4522,10 @@
     <message>
         <source>Closing</source>
         <translation>닫는 중</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>캔버스</translation>
     </message>
     <message>
         <source>No access</source>

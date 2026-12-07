@@ -12,6 +12,8 @@ KMenu {
     required property string sessionId
     property string identifier: ""
     property bool agentOnly: false
+    property bool projectEmbedded: false
+    property bool zoomed: false
     readonly property bool shareable: session.isOwner === true
     readonly property bool changesAgent: agentChanges.shown
     readonly property var launcher: agentChanges.launcher
@@ -153,6 +155,23 @@ KMenu {
         color: KodosiTheme.inkFaint
         font.pixelSize: KodosiTheme.fontCaption
         font.weight: Font.Medium
+    }
+    KMenuItem {
+        text: qsTr("Minimize")
+        iconName: "minimize"
+        visible: !root.agentOnly
+        objectName: root.identifier + ".minimize"
+        onTriggered: Models.SessionActions.minimize(root.sessionId)
+    }
+    KMenuItem {
+        text: root.zoomed ? qsTr("Return to tiles") : qsTr("Zoom")
+        iconName: root.zoomed ? "shrink" : "expand"
+        visible: !root.agentOnly && !root.projectEmbedded
+        objectName: root.identifier + ".focus"
+        onTriggered: {
+            Models.DesktopState.selectSession(root.sessionId);
+            Models.DesktopState.toggleFocusForSelectedSession();
+        }
     }
     KMenuItem {
         text: qsTr("Share…")

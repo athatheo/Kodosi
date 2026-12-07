@@ -197,8 +197,6 @@ void Workspace::openCanvas(const QString& sessionId, const QString& section)
 
 bool Workspace::canvasOpen(const QString& sessionId) const
 {
-    if (!m_canvas->showsSomething(sessionId))
-        return false;
     if (m_desktop.activeView() == DesktopStateModel::Projects) {
         const auto view = m_projects.presentation();
         return view.value(QStringLiteral("showsCanvas")).toBool() && view.value(QStringLiteral("terminal")).toString() == sessionId;

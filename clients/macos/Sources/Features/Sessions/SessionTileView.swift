@@ -57,7 +57,7 @@ struct SessionTileView: View {
         VStack(spacing: 0) {
             SessionTileHeader(
                 session: session, isFocused: isFocused, projectEmbedded: projectEmbedded, inTitleBar: inTitleBar,
-                showsActions: hovered || lit && !joinsCanvas, viewers: viewers, fill: headerFill, isClosing: isClosing,
+                showsActions: hovered || lit, viewers: viewers, fill: headerFill, isClosing: isClosing,
                 renaming: $renaming, select: select, close: askToClose,
             )
             .background {
@@ -85,7 +85,9 @@ struct SessionTileView: View {
             withAnimation(theme.motion.snappy) { lit = selected }
         }
         .onChange(of: deps.workbench.closeRequest) { _, id in
-            guard id == session.id, !projectEmbedded else { return }
+            guard id == session.id,
+                  projectEmbedded ? deps.workbench.section == .projects : deps.workbench.section == .sessions
+            else { return }
             deps.workbench.closeRequest = nil
             askToClose()
         }

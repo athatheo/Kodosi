@@ -2,7 +2,7 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-struct CanvasBody: View {
+struct CanvasBody: View, Animatable {
     static let band: CGFloat = 38
     nonisolated static let waist: CGFloat = 14
     static let split: CGFloat = 10
@@ -17,6 +17,11 @@ struct CanvasBody: View {
     var chatEnd: CGFloat?
     var outline = true
     var shadow = true
+
+    nonisolated var animatableData: CGFloat {
+        get { depth }
+        set { depth = newValue }
+    }
 
     var body: some View {
         let lobes = Lobes(seam: seam, depth: depth, radius: radius)
@@ -36,11 +41,15 @@ struct CanvasBody: View {
             }
             GeometryReader { geometry in
                 let width = geometry.size.width
-                UnevenRoundedRectangle(bottomTrailingRadius: end, style: .continuous).fill(band)
-                    .frame(width: max(0, min(width, seam - gap / 2)), height: Self.band)
-                UnevenRoundedRectangle(bottomLeadingRadius: end, style: .continuous).fill(band)
-                    .frame(width: max(0, width - seam - gap / 2), height: Self.band)
-                    .offset(x: min(width, seam + gap / 2))
+                if part > 0.001 {
+                    UnevenRoundedRectangle(bottomTrailingRadius: end, style: .continuous).fill(band)
+                        .frame(width: max(0, min(width, seam - gap / 2)), height: Self.band)
+                    UnevenRoundedRectangle(bottomLeadingRadius: end, style: .continuous).fill(band)
+                        .frame(width: max(0, width - seam - gap / 2), height: Self.band)
+                        .offset(x: min(width, seam + gap / 2))
+                } else {
+                    Rectangle().fill(band).frame(width: width, height: Self.band)
+                }
             }
             .clipShape(lobes)
             if let tab {
@@ -102,14 +111,14 @@ nonisolated struct Lobes: Shape {
         let bottom = dip(depth / CanvasBody.waist * Self.floor, reach: Self.floorReach)
         var path = Path()
         path.move(to: CGPoint(x: rect.minX + r, y: rect.minY))
-        if top > 0.5 {
+        if top > 0.1 {
             Self.valley(&path, at: x, y: rect.minY, depth: top, reach: Self.reach)
         }
         path.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
         Self.corner(&path, to: CGPoint(x: rect.maxX, y: rect.minY + r), at: CGPoint(x: rect.maxX, y: rect.minY))
         path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - r))
         Self.corner(&path, to: CGPoint(x: rect.maxX - r, y: rect.maxY), at: CGPoint(x: rect.maxX, y: rect.maxY))
-        if bottom > 0.5 {
+        if bottom > 0.1 {
             Self.valley(&path, at: x, y: rect.maxY, depth: -bottom, reach: -Self.floorReach)
         }
         path.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))

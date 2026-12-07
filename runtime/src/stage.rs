@@ -29,7 +29,6 @@ pub struct Stage {
     waiting_selected: Option<String>,
     saved_order: Vec<String>,
     stand_in: Option<String>,
-    awaited_canvas: Option<String>,
     canvases_left_open: BTreeSet<String>,
     departures: Vec<Departure>,
     closing: BTreeSet<String>,
@@ -206,12 +205,7 @@ pub fn step(mut stage: Stage, action: Action) -> Step {
             stage.choose(&id);
             stage.focused = Some(id.clone());
             stage.canvases_left_open.remove(&id);
-            if shows_canvas {
-                stage.canvas = Some(id);
-                stage.awaited_canvas = None;
-            } else {
-                stage.awaited_canvas = Some(id);
-            }
+            stage.canvas = Some(id);
         }
         Action::HideCanvas => stage.hide_canvas(),
         Action::Pin { id, origin } => {
@@ -509,23 +503,6 @@ impl Stage {
             .filter(|session| session.shows_canvas)
             .map(|session| session.id.clone())
             .collect();
-        if self
-            .canvas
-            .as_ref()
-            .is_some_and(|id| !self.showing.contains(id))
-        {
-            self.hide_canvas();
-        }
-        if let Some(id) = self
-            .awaited_canvas
-            .clone()
-            .filter(|id| self.showing.contains(id))
-        {
-            self.awaited_canvas = None;
-            if self.focused.as_deref() == Some(id.as_str()) {
-                self.canvas = Some(id);
-            }
-        }
         self.canvases_left_open.retain(|id| listed(id).is_some());
         self.closing.retain(|id| listed(id).is_some());
 

@@ -12,12 +12,14 @@ public struct CanvasDock: View {
     let close: ((CanvasSection) -> Void)?
     let open: ((CanvasSection) -> Void)?
     let add: (() -> Void)?
+    let compact: Bool
     @State private var told: Told?
     @State private var tellings = 0
     @State private var pointed: CanvasSection?
     @State private var adding = false
 
     public init(session: RuntimeSession, store: CanvasStore, chosen: CanvasSection?, identifier: String,
+                compact: Bool = false,
                 press: @escaping (CanvasSection) -> Void, close: ((CanvasSection) -> Void)? = nil,
                 open: ((CanvasSection) -> Void)? = nil, add: (() -> Void)? = nil)
     {
@@ -25,6 +27,7 @@ public struct CanvasDock: View {
         self.store = store
         self.chosen = chosen
         self.identifier = identifier
+        self.compact = compact
         self.press = press
         self.close = close
         self.open = open
@@ -106,7 +109,8 @@ public struct CanvasDock: View {
     private func key(_ section: CanvasSection, canvas: KodosiBridge.Canvas?) -> some View {
         let selected = section == chosen
         let closing = close != nil && (selected || pointed == section)
-        let words: String? = selected || closing ? section.title : told?.section == section ? told?.words : nil
+        let words: String? = !compact && (selected || closing) ? section.title
+            : !selected && told?.section == section ? told?.words : nil
         let count = section == .files ? canvas?.items.count ?? 0 : 0
         let news = !selected && (canvas?.shown.contains { $0.section == section && store.isNew($0, in: session.id) } ?? false)
         let newest = section == .files ? canvas?.items.map(\.changed).max() : nil
