@@ -236,6 +236,13 @@
     <string name="wake_from_sleep">从睡眠中唤醒</string>
     <string name="computer_asleep">睡眠中</string>
     <string name="computer_agents">Agent</string>
+    <string name="check_for_updates">检查更新</string>
+    <string name="update_all">全部更新</string>
+    <string name="install">安装</string>
+    <string name="not_installed">未安装</string>
+    <string name="installing">正在安装…</string>
+    <string name="updating">正在更新…</string>
+    <string name="up_to_date">已是最新</string>
     <string name="wake_computer">唤醒</string>
     <string name="waking">正在唤醒…</string>
     <string name="wake_named">唤醒 %1$s</string>

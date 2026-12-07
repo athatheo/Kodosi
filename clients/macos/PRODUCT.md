@@ -30,7 +30,8 @@ an agent shows waits in the main window, as it does while you work in another ap
 
 **Machines**, in the sidebar's menu and behind a right click on one of your computers in the
 sidebar, is the one place for a computer of yours: what it is, when it stays awake, if it wakes from
-sleep, and the agents on it. A computer has one power key there for its state: Wake while it sleeps,
+sleep, and the agents on it. From there you can install missing agents, check for CLI updates, and
+update them in place without opening a terminal. A computer has one power key there for its state: Wake while it sleeps,
 Sleep while it is awake. The page says little: a check when a wake was tried and worked, and words
 only for the one thing that you must change. Settings lists your devices only to add and remove
 them.

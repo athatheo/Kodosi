@@ -3098,6 +3098,42 @@
         <source>Failed</source>
         <translation>失败</translation>
     </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>检查更新</translation>
+    </message>
+    <message>
+        <source>Update all</source>
+        <translation>全部更新</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>更新</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>安装</translation>
+    </message>
+    <message>
+        <source>Not installed</source>
+        <translation>未安装</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>正在安装…</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>正在更新…</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>已是最新</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>重试</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -5319,6 +5355,10 @@
     <message>
         <source>Kodosi could not ask for a new account.</source>
         <translation>Kodosi 无法请求新账号。</translation>
+    </message>
+    <message>
+        <source>Kodosi could not reach this computer.</source>
+        <translation>Kodosi 无法连接到这台电脑。</translation>
     </message>
 </context>
 <context>

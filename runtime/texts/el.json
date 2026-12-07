@@ -475,5 +475,15 @@
 "{reason} Kodosi did not send some of your last input.": "{reason} Το Kodosi δεν έστειλε μέρος της τελευταίας εισόδου σας.",
 "{reason} {error}": "{reason} {error}",
 "{sentence} {next}": "{sentence} {next}",
-"“{device}” is my device.": "Η συσκευή «{device}» είναι δική μου."
+"“{device}” is my device.": "Η συσκευή «{device}» είναι δική μου.",
+"Could not reach the download server for {agent}.": "Δεν ήταν δυνατή η σύνδεση με τον διακομιστή λήψης για το {agent}.",
+"Install {tool} on this computer first.": "Εγκαταστήστε πρώτα το {tool} σε αυτόν τον υπολογιστή.",
+"Installing {agent} took too long.": "Η εγκατάσταση του {agent} διήρκεσε υπερβολικά πολύ.",
+"This computer did not allow changing {agent}.": "Αυτός ο υπολογιστής δεν επέτρεψε την αλλαγή του {agent}.",
+"Updating {agent} took too long.": "Η ενημέρωση του {agent} διήρκεσε υπερβολικά πολύ.",
+"{agent} could not be installed.": "Δεν ήταν δυνατή η εγκατάσταση του {agent}.",
+"{agent} could not be updated.": "Δεν ήταν δυνατή η ενημέρωση του {agent}.",
+"{agent} finished installing, but this computer's shell cannot find it yet.": "Η εγκατάσταση του {agent} ολοκληρώθηκε, αλλά το shell αυτού του υπολογιστή δεν το βρίσκει ακόμη.",
+"{agent} installed in ~/.local/bin, which is not in this computer's PATH yet.": "Το {agent} εγκαταστάθηκε στο ~/.local/bin, το οποίο δεν βρίσκεται ακόμη στο PATH αυτού του υπολογιστή.",
+"{agent} is not installed on this computer.": "Το {agent} δεν είναι εγκατεστημένο σε αυτόν τον υπολογιστή."
 }

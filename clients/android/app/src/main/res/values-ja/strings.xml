@@ -236,6 +236,13 @@
     <string name="wake_from_sleep">スリープからの復帰</string>
     <string name="computer_asleep">スリープ中</string>
     <string name="computer_agents">エージェント</string>
+    <string name="check_for_updates">アップデートを確認</string>
+    <string name="update_all">すべてアップデート</string>
+    <string name="install">インストール</string>
+    <string name="not_installed">未インストール</string>
+    <string name="installing">インストール中…</string>
+    <string name="updating">アップデート中…</string>
+    <string name="up_to_date">最新</string>
     <string name="wake_computer">スリープ解除</string>
     <string name="waking">スリープ解除中…</string>
     <string name="wake_named">%1$s のスリープを解除</string>

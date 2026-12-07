@@ -236,6 +236,13 @@
     <string name="wake_from_sleep">Αφύπνιση από ύπνο</string>
     <string name="computer_asleep">Σε ύπνο</string>
     <string name="computer_agents">Agents</string>
+    <string name="check_for_updates">Έλεγχος για ενημερώσεις</string>
+    <string name="update_all">Ενημέρωση όλων</string>
+    <string name="install">Εγκατάσταση</string>
+    <string name="not_installed">Δεν έχει εγκατασταθεί</string>
+    <string name="installing">Γίνεται εγκατάσταση…</string>
+    <string name="updating">Γίνεται ενημέρωση…</string>
+    <string name="up_to_date">Ενημερωμένο</string>
     <string name="wake_computer">Αφύπνιση</string>
     <string name="waking">Αφύπνιση…</string>
     <string name="wake_named">Αφύπνιση %1$s</string>

@@ -105,7 +105,7 @@ so no audio leaves it. A device that can't turn English speech into text shows n
 ### Waking a computer
 Machines lists your computers. Each has a page, which also opens from Settings and from its name
 in the Sessions list, to wake it, check its wake, put it to sleep and choose when it stays awake. The page also shows what the
-computer runs and the agents on it. iOS lets only apps with a special entitlement send the wake
+computer runs and the agents on it, where you can install missing agents, check for updates, and update them in place. iOS lets only apps with a special entitlement send the wake
 signal, so an iPhone or iPad never sends it. It asks one of your awake computers on the network of
 the sleeping computer.
 

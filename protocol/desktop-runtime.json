@@ -10746,6 +10746,234 @@
               }
             ]
           },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "force": {
+            "type": "boolean"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "provider.agentUpdates"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "agent": {
+            "oneOf": [
+              {
+                "const": "claude"
+              },
+              {
+                "const": "codex"
+              },
+              {
+                "const": "copilot"
+              },
+              {
+                "const": "cursor"
+              },
+              {
+                "const": "opencode"
+              },
+              {
+                "const": "antigravity"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "provider.installAgent"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "agent"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "agent": {
+            "oneOf": [
+              {
+                "const": "claude"
+              },
+              {
+                "const": "codex"
+              },
+              {
+                "const": "copilot"
+              },
+              {
+                "const": "cursor"
+              },
+              {
+                "const": "opencode"
+              },
+              {
+                "const": "antigravity"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "provider.updateAgent"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "agent"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "after": {
+            "anyOf": [
+              {
+                "format": "u64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "provider.agentTasks"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "agent": {
             "oneOf": [
               {
@@ -19644,6 +19872,479 @@
                 },
                 "required": [
                   "accounts"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "const": "provider.result"
+              }
+            },
+            "required": [
+              "accountUserId",
+              "accountEpoch",
+              "type",
+              "requestId",
+              "operation",
+              "result"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "accountEpoch": {
+                "format": "u64",
+                "type": "integer"
+              },
+              "accountUserId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "operation": {
+                "const": "provider.agentUpdates"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "result": {
+                "additionalProperties": false,
+                "properties": {
+                  "agents": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "agent": {
+                          "oneOf": [
+                            {
+                              "const": "claude"
+                            },
+                            {
+                              "const": "codex"
+                            },
+                            {
+                              "const": "copilot"
+                            },
+                            {
+                              "const": "cursor"
+                            },
+                            {
+                              "const": "opencode"
+                            },
+                            {
+                              "const": "antigravity"
+                            }
+                          ]
+                        },
+                        "canUpdate": {
+                          "type": "boolean"
+                        },
+                        "installedVersion": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "latestVersion": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "updateAvailable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "agent",
+                        "updateAvailable",
+                        "canUpdate"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "checkedAtMs": {
+                    "format": "u64",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "agents",
+                  "checkedAtMs"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "const": "provider.result"
+              }
+            },
+            "required": [
+              "accountUserId",
+              "accountEpoch",
+              "type",
+              "requestId",
+              "operation",
+              "result"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "accountEpoch": {
+                "format": "u64",
+                "type": "integer"
+              },
+              "accountUserId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "operation": {
+                "const": "provider.installAgent"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "result": {
+                "additionalProperties": false,
+                "properties": {
+                  "revision": {
+                    "format": "u64",
+                    "type": "integer"
+                  },
+                  "tasks": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "agent": {
+                          "oneOf": [
+                            {
+                              "const": "claude"
+                            },
+                            {
+                              "const": "codex"
+                            },
+                            {
+                              "const": "copilot"
+                            },
+                            {
+                              "const": "cursor"
+                            },
+                            {
+                              "const": "opencode"
+                            },
+                            {
+                              "const": "antigravity"
+                            }
+                          ]
+                        },
+                        "kind": {
+                          "oneOf": [
+                            {
+                              "const": "install"
+                            },
+                            {
+                              "const": "update"
+                            }
+                          ]
+                        },
+                        "message": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "oneOf": [
+                            {
+                              "const": "running"
+                            },
+                            {
+                              "const": "done"
+                            },
+                            {
+                              "const": "failed"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "agent",
+                        "kind",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "tasks"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "const": "provider.result"
+              }
+            },
+            "required": [
+              "accountUserId",
+              "accountEpoch",
+              "type",
+              "requestId",
+              "operation",
+              "result"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "accountEpoch": {
+                "format": "u64",
+                "type": "integer"
+              },
+              "accountUserId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "operation": {
+                "const": "provider.updateAgent"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "result": {
+                "additionalProperties": false,
+                "properties": {
+                  "revision": {
+                    "format": "u64",
+                    "type": "integer"
+                  },
+                  "tasks": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "agent": {
+                          "oneOf": [
+                            {
+                              "const": "claude"
+                            },
+                            {
+                              "const": "codex"
+                            },
+                            {
+                              "const": "copilot"
+                            },
+                            {
+                              "const": "cursor"
+                            },
+                            {
+                              "const": "opencode"
+                            },
+                            {
+                              "const": "antigravity"
+                            }
+                          ]
+                        },
+                        "kind": {
+                          "oneOf": [
+                            {
+                              "const": "install"
+                            },
+                            {
+                              "const": "update"
+                            }
+                          ]
+                        },
+                        "message": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "oneOf": [
+                            {
+                              "const": "running"
+                            },
+                            {
+                              "const": "done"
+                            },
+                            {
+                              "const": "failed"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "agent",
+                        "kind",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "tasks"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "const": "provider.result"
+              }
+            },
+            "required": [
+              "accountUserId",
+              "accountEpoch",
+              "type",
+              "requestId",
+              "operation",
+              "result"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "accountEpoch": {
+                "format": "u64",
+                "type": "integer"
+              },
+              "accountUserId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "operation": {
+                "const": "provider.agentTasks"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "result": {
+                "additionalProperties": false,
+                "properties": {
+                  "revision": {
+                    "format": "u64",
+                    "type": "integer"
+                  },
+                  "tasks": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "agent": {
+                          "oneOf": [
+                            {
+                              "const": "claude"
+                            },
+                            {
+                              "const": "codex"
+                            },
+                            {
+                              "const": "copilot"
+                            },
+                            {
+                              "const": "cursor"
+                            },
+                            {
+                              "const": "opencode"
+                            },
+                            {
+                              "const": "antigravity"
+                            }
+                          ]
+                        },
+                        "kind": {
+                          "oneOf": [
+                            {
+                              "const": "install"
+                            },
+                            {
+                              "const": "update"
+                            }
+                          ]
+                        },
+                        "message": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "oneOf": [
+                            {
+                              "const": "running"
+                            },
+                            {
+                              "const": "done"
+                            },
+                            {
+                              "const": "failed"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "agent",
+                        "kind",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "tasks"
                 ],
                 "type": "object"
               },

@@ -475,5 +475,15 @@
 "{reason} Kodosi did not send some of your last input.": "{reason}直前の入力の一部を送信できませんでした。",
 "{reason} {error}": "{reason}{error}",
 "{sentence} {next}": "{sentence}{next}",
-"“{device}” is my device.": "「{device}」は自分のデバイスです。"
+"“{device}” is my device.": "「{device}」は自分のデバイスです。",
+"Could not reach the download server for {agent}.": "{agent} のダウンロードサーバーに接続できませんでした。",
+"Install {tool} on this computer first.": "先にこのコンピューターに {tool} をインストールしてください。",
+"Installing {agent} took too long.": "{agent} のインストールに時間がかかりすぎました。",
+"This computer did not allow changing {agent}.": "このコンピューターは {agent} の変更を許可しませんでした。",
+"Updating {agent} took too long.": "{agent} のアップデートに時間がかかりすぎました。",
+"{agent} could not be installed.": "{agent} をインストールできませんでした。",
+"{agent} could not be updated.": "{agent} をアップデートできませんでした。",
+"{agent} finished installing, but this computer's shell cannot find it yet.": "{agent} のインストールは完了しましたが、このコンピューターのシェルからはまだ見つかりません。",
+"{agent} installed in ~/.local/bin, which is not in this computer's PATH yet.": "{agent} は ~/.local/bin にインストールされましたが、このコンピューターの PATH にまだ含まれていません。",
+"{agent} is not installed on this computer.": "{agent} はこのコンピューターにインストールされていません。"
 }

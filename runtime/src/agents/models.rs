@@ -83,6 +83,7 @@ pub(super) async fn run(
         .env("NO_COLOR", "1")
         .env("TERM", "dumb")
         .env("COPILOT_AUTO_UPDATE", "false")
+        .env("DISABLE_AUTOUPDATER", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

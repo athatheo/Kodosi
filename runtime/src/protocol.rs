@@ -897,6 +897,32 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
     },
+    #[serde(rename = "provider.agentUpdates")]
+    InspectAgentUpdates {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(default)]
+        force: bool,
+    },
+    #[serde(rename = "provider.installAgent")]
+    InstallAgent {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        agent: Agent,
+    },
+    #[serde(rename = "provider.updateAgent")]
+    UpdateAgent {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        agent: Agent,
+    },
+    #[serde(rename = "provider.agentTasks")]
+    InspectAgentTasks {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(default)]
+        after: Option<u64>,
+    },
     #[serde(rename = "provider.addAccount")]
     AddAgentAccount {
         #[serde(rename = "requestId")]
@@ -2023,6 +2049,14 @@ pub enum ProviderReply {
     AgentModels(crate::agents::AgentModelsReply),
     #[serde(rename = "provider.usage")]
     Usage(crate::agents::AgentUsageReply),
+    #[serde(rename = "provider.agentUpdates")]
+    AgentUpdates(crate::agents::AgentUpdatesReply),
+    #[serde(rename = "provider.installAgent")]
+    InstallAgent(crate::agents::AgentTasksReply),
+    #[serde(rename = "provider.updateAgent")]
+    UpdateAgent(crate::agents::AgentTasksReply),
+    #[serde(rename = "provider.agentTasks")]
+    AgentTasks(crate::agents::AgentTasksReply),
     #[serde(rename = "provider.addAccount")]
     AddAccount(crate::agents::AgentAccount),
     #[serde(rename = "provider.choose")]
@@ -2793,6 +2827,10 @@ impl Command {
             Self::InspectAgents { .. } => "provider.agents",
             Self::InspectAgentModels { .. } => "provider.agentModels",
             Self::InspectUsage { .. } => "provider.usage",
+            Self::InspectAgentUpdates { .. } => "provider.agentUpdates",
+            Self::InstallAgent { .. } => "provider.installAgent",
+            Self::UpdateAgent { .. } => "provider.updateAgent",
+            Self::InspectAgentTasks { .. } => "provider.agentTasks",
             Self::AddAgentAccount { .. } => "provider.addAccount",
             Self::ChooseAgent { .. } => "provider.choose",
             Self::ListFolders { .. } => "folders.list",
@@ -2890,6 +2928,10 @@ impl Command {
             Self::InspectAgents { .. }
                 | Self::InspectAgentModels { .. }
                 | Self::InspectUsage { .. }
+                | Self::InspectAgentUpdates { .. }
+                | Self::InstallAgent { .. }
+                | Self::UpdateAgent { .. }
+                | Self::InspectAgentTasks { .. }
                 | Self::AddAgentAccount { .. }
                 | Self::ChooseAgent { .. }
                 | Self::ListFolders { .. }
@@ -3016,6 +3058,10 @@ impl Command {
             | Self::InspectAgents { request_id }
             | Self::InspectAgentModels { request_id, .. }
             | Self::InspectUsage { request_id }
+            | Self::InspectAgentUpdates { request_id, .. }
+            | Self::InstallAgent { request_id, .. }
+            | Self::UpdateAgent { request_id, .. }
+            | Self::InspectAgentTasks { request_id, .. }
             | Self::AddAgentAccount { request_id, .. }
             | Self::ChooseAgent { request_id, .. }
             | Self::ListFolders { request_id, .. }

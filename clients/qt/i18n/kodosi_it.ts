@@ -3118,6 +3118,42 @@
         <source>Failed</source>
         <translation>Non riuscito</translation>
     </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>Controlla aggiornamenti</translation>
+    </message>
+    <message>
+        <source>Update all</source>
+        <translation>Aggiorna tutto</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Aggiorna</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Installa</translation>
+    </message>
+    <message>
+        <source>Not installed</source>
+        <translation>Non installato</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>Installazione…</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>Aggiornamento…</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>Aggiornato</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Riprova</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -5354,6 +5390,10 @@
     <message>
         <source>Kodosi could not ask for a new account.</source>
         <translation>Kodosi non è riuscito a richiedere un nuovo account.</translation>
+    </message>
+    <message>
+        <source>Kodosi could not reach this computer.</source>
+        <translation>Kodosi non è riuscito a raggiungere questo computer.</translation>
     </message>
 </context>
 <context>

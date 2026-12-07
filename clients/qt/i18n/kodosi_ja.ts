@@ -3098,6 +3098,42 @@
         <source>Failed</source>
         <translation>失敗</translation>
     </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>アップデートを確認</translation>
+    </message>
+    <message>
+        <source>Update all</source>
+        <translation>すべてアップデート</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>アップデート</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>インストール</translation>
+    </message>
+    <message>
+        <source>Not installed</source>
+        <translation>未インストール</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>インストール中…</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>アップデート中…</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>最新</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>再試行</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -5319,6 +5355,10 @@
     <message>
         <source>Kodosi could not ask for a new account.</source>
         <translation>Kodosi は新しいアカウントを要求できませんでした。</translation>
+    </message>
+    <message>
+        <source>Kodosi could not reach this computer.</source>
+        <translation>Kodosi はこのコンピューターに接続できませんでした。</translation>
     </message>
 </context>
 <context>

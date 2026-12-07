@@ -236,6 +236,13 @@
     <string name="wake_from_sleep">Riattivazione dalla sospensione</string>
     <string name="computer_asleep">In sospensione</string>
     <string name="computer_agents">Agenti</string>
+    <string name="check_for_updates">Controlla aggiornamenti</string>
+    <string name="update_all">Aggiorna tutto</string>
+    <string name="install">Installa</string>
+    <string name="not_installed">Non installato</string>
+    <string name="installing">Installazione…</string>
+    <string name="updating">Aggiornamento…</string>
+    <string name="up_to_date">Aggiornato</string>
     <string name="wake_computer">Riattiva</string>
     <string name="waking">Riattivazione…</string>
     <string name="wake_named">Riattiva %1$s</string>
