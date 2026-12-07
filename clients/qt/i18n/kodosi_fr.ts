@@ -1200,6 +1200,10 @@
         <translation>ton agent</translation>
     </message>
     <message>
+        <source>Sent by</source>
+        <translation>Envoyé par</translation>
+    </message>
+    <message>
         <source>%1 messages in %2</source>
         <translation>%1 messages dans %2</translation>
     </message>

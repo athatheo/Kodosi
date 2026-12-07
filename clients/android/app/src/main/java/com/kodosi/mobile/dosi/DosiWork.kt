@@ -101,7 +101,7 @@ private fun DosiItem.toolReceipt(): String {
     if (said != null) {
         val (alone, about) = dosiSaidRes(action, running)
         val phrase = stringResource(about, said).ifBlank { stringResource(alone) }
-        return if (place != null) "$phrase · $place" else phrase
+        return if (place != null) "$phrase, $place" else phrase
     }
     val (alone, about) = dosiDeedRes(action, running)
     return if (place != null) stringResource(about, place) else stringResource(alone)
@@ -454,7 +454,7 @@ internal fun DosiWork(
             }
             if (!running && seconds > 0L) {
                 Text(
-                    "· ${ChatWords.duration(seconds * 1000L)}",
+                    ChatWords.duration(seconds * 1000L),
                     style = KodosiType.footnote,
                     color = colors.inkFaint,
                     maxLines = 1

@@ -407,7 +407,7 @@ Column {
             PlainLabel {
                 visible: (root.line.duration || "").length > 0
                 anchors.verticalCenter: parent.verticalCenter
-                text: "· " + (root.line.duration || "")
+                text: root.line.duration || ""
                 color: root.look.inkFaint
                 font.pixelSize: KodosiTheme.fontFootnote
             }

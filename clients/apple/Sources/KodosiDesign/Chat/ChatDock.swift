@@ -228,21 +228,20 @@ struct ChatDock<ModelKey: View>: View {
     }
 
     private var keys: some View {
-        HStack(spacing: 6) {
-            ChatFactKeys(facts: chat.facts, modelKey: modelKey, modelOpen: $modelOpen, usageOpen: $usageOpen,
-                         settings: chat.commands.contains { $0.opens == .settings } ? chat : nil,
-                         settingsOpen: $settingsOpen)
+        HStack(spacing: 4) {
             #if os(iOS)
                 ChatAttachKey(chat.attachments, enabled: chat.canWrite, identifier: "chat.attach")
             #endif
-            if talk.available {
-                TalkKey(enabled: chat.canWrite && !meetingUsesMicrophone, action: startTalking)
-                    .transition(AnyTransition.pop)
-            }
+            ChatFactKeys(facts: chat.facts, modelKey: modelKey, modelOpen: $modelOpen, usageOpen: $usageOpen,
+                         settings: chat.commands.contains { $0.opens == .settings } ? chat : nil,
+                         settingsOpen: $settingsOpen)
             if stops {
                 StopKey { chat.stop() }
                     .tip(Text("Stop", bundle: .module))
                     .accessibilityIdentifier("chat.stop")
+                    .transition(AnyTransition.pop)
+            } else if !chat.unsent, talk.available {
+                TalkKey(enabled: chat.canWrite && !meetingUsesMicrophone, action: startTalking)
                     .transition(AnyTransition.pop)
             } else {
                 SendKey(enabled: chat.sendable, action: send)
@@ -514,7 +513,7 @@ private struct ChatHelperLine: View {
                 Text(verbatim: helper.kind).fontWeight(.semibold).foregroundStyle(theme.colors.ink).fixedSize()
             }
             if !helper.task.isEmpty {
-                Text(verbatim: helper.kind.isEmpty ? helper.task : " · \(helper.task)")
+                Text(verbatim: helper.kind.isEmpty ? helper.task : " \(helper.task)")
                     .foregroundStyle(helper.kind.isEmpty ? theme.colors.ink : theme.colors.inkMuted)
                     .truncationMode(.tail)
             }
@@ -552,20 +551,92 @@ private struct ChatFactKeys<ModelKey: View>: View {
         .monospacedDigit()
     }
 
+    private var hasUsage: Bool {
+        facts.context != nil || !facts.limits.isEmpty || (facts.cost ?? 0) > 0 || facts.credits != nil
+    }
+
+    private var usageAlert: UsageLevel {
+        let levels = [facts.context?.level, facts.credits?.level].compactMap(\.self) + facts.limits.map(\.level)
+        if levels.contains(.reached) {
+            return .reached
+        }
+        return levels.contains(.near) ? .near : .normal
+    }
+
     private func keys(_ form: ChatFactsForm) -> some View {
         HStack(spacing: 0) {
             model(form)
-            if facts.context != nil || !facts.limits.isEmpty || (facts.cost ?? 0) > 0 || facts.credits != nil {
-                ChatUsageKey(facts: facts, open: $usageOpen, form: form).fixedSize().layoutPriority(1)
-            }
-            if let settings {
-                ChatSettingsKey(chat: settings, open: $settingsOpen).fixedSize().layoutPriority(1)
-            }
+            #if os(iOS)
+                if form == .tight || form == .least {
+                    if hasUsage || settings != nil {
+                        compactControls
+                    }
+                } else {
+                    if hasUsage {
+                        ChatUsageKey(facts: facts, open: $usageOpen, form: form).fixedSize().layoutPriority(1)
+                    }
+                    if let settings {
+                        ChatSettingsKey(chat: settings, open: $settingsOpen).fixedSize().layoutPriority(1)
+                    }
+                }
+            #else
+                if hasUsage {
+                    ChatUsageKey(facts: facts, open: $usageOpen, form: form).fixedSize().layoutPriority(1)
+                }
+                if let settings {
+                    ChatSettingsKey(chat: settings, open: $settingsOpen).fixedSize().layoutPriority(1)
+                }
+            #endif
             if facts.background > 0 {
                 background.fixedSize().layoutPriority(1)
             }
         }
     }
+
+    #if os(iOS)
+        @ContentBuilder
+        private var compactControls: some View {
+            let alert = usageAlert
+            Menu {
+                if hasUsage {
+                    Button { usageOpen = true } label: {
+                        Label { Text("Usage", bundle: .module) } icon: { Image(icon: .cost) }
+                    }
+                }
+                if let settings {
+                    Button {
+                        settings.askSettings()
+                        settingsOpen = true
+                    } label: {
+                        Label { Text("Settings", bundle: .module) } icon: { Image(icon: .settings) }
+                    }
+                }
+            } label: {
+                Image(icon: .menu).font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(theme.colors.inkMuted)
+                    .frame(width: 28, height: 28)
+                    .overlay(alignment: .topTrailing) {
+                        if alert != .normal {
+                            Circle().fill(alert.color(theme.colors)).frame(width: 6, height: 6)
+                                .offset(x: -3, y: 4).allowsHitTesting(false)
+                        }
+                    }
+                    .touchTarget()
+            }
+            .menuStyle(.button)
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel(Text("More", bundle: .module))
+            .factSheet(Text("Usage", bundle: .module), isPresented: $usageOpen, detents: [.medium], identifier: "chat.usage") {
+                ChatUsage(facts: facts).padding(16)
+            }
+            .factSheet(Text("Settings", bundle: .module), isPresented: $settingsOpen, detents: [.medium, .large], identifier: "chat.settings") {
+                if let settings {
+                    ChatSettings(chat: settings)
+                }
+            }
+            .fixedSize().layoutPriority(1)
+        }
+    #endif
 
     @ContentBuilder private func model(_ form: ChatFactsForm) -> some View {
         if let model = facts.model {
@@ -738,7 +809,6 @@ public struct ChatModelFace: View {
                 }
             }
             if let mode {
-                Text(verbatim: "·").foregroundStyle(theme.colors.inkFaint).accessibilityHidden(true)
                 ChatModeLabel(mode: mode, named: form == .whole)
             }
             if opens {

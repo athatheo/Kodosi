@@ -320,7 +320,7 @@ internal fun ChatWork(items: List<ChatItem>, ms: Long = 0, findTarget: String? =
             if (ms >= 1_000L) {
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "· ${ChatWords.duration(ms)}",
+                    ChatWords.duration(ms),
                     style = KodosiType.footnote,
                     color = colors.inkFaint,
                     maxLines = 1
@@ -869,7 +869,7 @@ private fun StepDetail(tool: ChatTool, modifier: Modifier = Modifier) {
             is ChatToolDetail.Output -> Printed("", detail.text)
 
             is ChatToolDetail.Mcp -> {
-                val name = listOf(detail.server, detail.tool).filter(String::isNotBlank).joinToString(" · ")
+                val name = listOf(detail.server, detail.tool).filter(String::isNotBlank).joinToString(" / ")
                 val ms = detail.ms?.let {
                     if (it >=
                         1_000L
@@ -879,7 +879,7 @@ private fun StepDetail(tool: ChatTool, modifier: Modifier = Modifier) {
                         stringResource(R.string.chat_milliseconds, it)
                     }
                 }
-                Text(listOfNotNull(name, ms).joinToString(" · "), style = ChatType.monoCaption, color = colors.ink)
+                Text(listOfNotNull(name, ms).joinToString("  "), style = ChatType.monoCaption, color = colors.ink)
                 for ((label, value, danger) in listOf(
                     Triple(R.string.chat_input, detail.input, false),
                     Triple(R.string.chat_output, detail.output, false),

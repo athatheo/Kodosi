@@ -168,15 +168,6 @@ Item {
             font.pixelSize: KodosiTheme.fontFootnote
             font.weight: Font.Medium
         }
-        PlainLabel {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: face.modeWord.length > 0
-            text: "·"
-            color: face.look.inkFaint
-            font.pixelSize: KodosiTheme.fontFootnote
-            font.weight: Font.Medium
-            Accessible.ignored: true
-        }
         ModeMark {
             id: mode
 

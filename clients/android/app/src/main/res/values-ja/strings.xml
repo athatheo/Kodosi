@@ -703,6 +703,7 @@
     <string name="dosi_not_answered">未回答</string>
     <string name="chat_agent_of">%1$sのエージェント</string>
     <string name="chat_your_agent">あなたのエージェント</string>
+    <string name="chat_sent_by">送信者:</string>
     <string name="chat_relay_batch">%2$sに%1$d件のメッセージ</string>
     <string name="dosi_target_sessions">すべてのセッション</string>
     <string name="dosi_target_projects">すべてのプロジェクト</string>

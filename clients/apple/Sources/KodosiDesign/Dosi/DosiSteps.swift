@@ -281,7 +281,7 @@ struct DosiWork: View {
                         .fixedSize()
                     }
                     if !running, secs > 0 {
-                        Text(verbatim: "· \(secs)s")
+                        Text(verbatim: "\(secs)s")
                             .appTextStyle(.footnote)
                             .foregroundStyle(theme.colors.inkFaint)
                             .fixedSize()

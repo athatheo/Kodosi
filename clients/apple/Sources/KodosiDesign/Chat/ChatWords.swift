@@ -34,11 +34,11 @@ enum ChatWords {
 
     static func step(_ tool: ChatTool) -> String {
         if case let .mcp(call)? = tool.detail {
-            return [call.server, call.tool].filter { !$0.isEmpty }.joined(separator: " · ")
+            return [call.server, call.tool].filter { !$0.isEmpty }.joined(separator: " / ")
         }
         let subject = subject(of: tool)
         if tool.kind == .question, case let .question(questions, answers)? = tool.detail, let first = questions.first {
-            return answers.first.map { "\(first.question) · \($0)" } ?? first.question
+            return answers.first.map { "\(first.question): \($0)" } ?? first.question
         }
         let deed = deed(tool.kind)
         return tool.state.isOpen ? deed.doing(subject) : deed.done(subject)

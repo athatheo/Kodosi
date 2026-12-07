@@ -24,15 +24,19 @@ Item {
     Accessible.role: Accessible.StaticText
     Accessible.name: (handed.item as ChatHandOff)?.words ?? Mentions.plain(root.parts)
 
-    Rectangle {
+    Item {
         id: bubble
 
         anchors.right: parent.right
         width: content.width + 24
         height: content.height + 16
-        radius: 16
-        bottomRightRadius: 6
-        color: root.look.accentSoft
+
+        Raised {
+            anchors.fill: parent
+            radius: 14
+            look: root.look
+            fill: root.look.lifted
+        }
 
         Column {
             id: content

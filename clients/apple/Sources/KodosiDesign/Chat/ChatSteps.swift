@@ -224,7 +224,7 @@ struct ChatWork: View {
                             .lineLimit(1).fixedSize()
                     }
                     if ms >= 1000 {
-                        Text(verbatim: "· \(ChatWords.duration(ms))")
+                        Text(verbatim: ChatWords.duration(ms))
                             .appTextStyle(.footnote).foregroundStyle(theme.colors.inkFaint)
                             .lineLimit(1).fixedSize()
                     }

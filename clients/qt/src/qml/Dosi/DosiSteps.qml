@@ -242,7 +242,7 @@ Column {
             PlainLabel {
                 visible: !root.running && root.duration.length > 0
                 anchors.verticalCenter: parent.verticalCenter
-                text: "· " + root.duration
+                text: root.duration
                 color: KodosiTheme.inkFaint
                 font.pixelSize: KodosiTheme.fontFootnote
             }

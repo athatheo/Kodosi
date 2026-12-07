@@ -245,12 +245,6 @@ private fun RowScope.ModelFace(name: String, effort: String?, levels: List<Strin
         }
     }
     mode?.let {
-        Text(
-            "·",
-            style = FactWords,
-            color = KodosiTheme.colors.inkFaint,
-            modifier = Modifier.clearAndSetSemantics {}
-        )
         ChatModeLabel(it, form == FactsForm.WHOLE, FactWords)
     }
 }
@@ -345,7 +339,7 @@ private fun KeyChevron(open: Boolean) {
 }
 
 @Composable
-private fun ChatUsage(facts: ChatFacts) {
+internal fun ChatUsage(facts: ChatFacts) {
     val colors = KodosiTheme.colors
     Column(
         Modifier.widthIn(min = 240.dp).padding(horizontal = 14.dp, vertical = 8.dp),

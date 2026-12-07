@@ -244,9 +244,9 @@ Column {
 
                 PlainLabel {
                     width: parent.width
-                    text: [root.detail.server, root.detail.tool].filter(Boolean).join(" · ")
-                        + (root.detail.duration ? " · " + root.detail.duration
-                            : root.detail.ms == null ? "" : " · " + qsTr("%1 ms").arg(root.detail.ms))
+                    text: [root.detail.server, root.detail.tool].filter(Boolean).join(" / ")
+                        + (root.detail.duration ? "  " + root.detail.duration
+                            : root.detail.ms == null ? "" : "  " + qsTr("%1 ms").arg(root.detail.ms))
                     color: root.look.ink
                     font.family: "monospace"
                     font.pixelSize: KodosiTheme.fontCaption

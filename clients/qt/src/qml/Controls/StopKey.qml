@@ -22,7 +22,7 @@ AbstractButton {
     background: Item {
         Bezel {
             anchors.fill: parent
-            radius: width / 2
+            radius: KodosiTheme.radiusMd
             quiet: true
             look: root.look
             pressed: root.pressed
@@ -31,7 +31,7 @@ AbstractButton {
         Rectangle {
             anchors.fill: parent
             anchors.margins: -2
-            radius: width / 2
+            radius: KodosiTheme.radiusMd
             color: "transparent"
             border.width: root.visualFocus ? 1.5 : 0
             border.color: root.look.accentStrong

@@ -154,7 +154,7 @@ public enum DosiWords {
             return tool.status == .running ? deed.doing(place) : deed.done(place)
         }
         let said = said(tool)
-        return place.map { "\(said) · \($0)" } ?? said
+        return place.map { "\(said), \($0)" } ?? said
     }
 
     public static func said(_ tool: DosiTool) -> String {

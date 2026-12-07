@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -90,6 +92,8 @@ import com.kodosi.mobile.ui.ButtonKind
 import com.kodosi.mobile.ui.ButtonSize
 import com.kodosi.mobile.ui.Elevation
 import com.kodosi.mobile.ui.KodosiButton
+import com.kodosi.mobile.ui.KodosiMenu
+import com.kodosi.mobile.ui.KodosiMenuItem
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.MarkActivity
@@ -690,6 +694,9 @@ private fun FactsLine(
 ) {
     val model = facts.model
     val mode = facts.mode
+    val hasUsage =
+        facts.context != null || facts.limits.isNotEmpty() || (facts.cost ?: 0.0) > 0 || facts.credits != null
+    val compact = form == FactsForm.TIGHT || form == FactsForm.LEAST
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (model != null) {
             ChatModelKey(
@@ -709,19 +716,21 @@ private fun FactsLine(
                 FactKey(null, open = false) { ChatModeLabel(mode, form == FactsForm.WHOLE, FactWords) }
             }
         }
-        if (facts.context != null || facts.limits.isNotEmpty() || (facts.cost ?: 0.0) > 0 || facts.credits != null) {
-            ChatUsageKey(facts, form, menus?.usage == true, menus?.setUsage ?: {}, menus != null)
-        }
-        if (openSettings != null) {
-            val words = stringResource(R.string.settings)
-            FactKey({
-                if (menus !=
-                    null
-                ) {
-                    openSettings()
+        if (compact && (hasUsage || openSettings != null)) {
+            CompactFactsMenu(facts, hasUsage, menus, openSettings)
+        } else {
+            if (hasUsage) {
+                ChatUsageKey(facts, form, menus?.usage == true, menus?.setUsage ?: {}, menus != null)
+            }
+            if (openSettings != null) {
+                val words = stringResource(R.string.settings)
+                FactKey({
+                    if (menus != null) {
+                        openSettings()
+                    }
+                }, open = false, Modifier.semantics { contentDescription = words }) {
+                    AppIcon(AppSymbol.SETTINGS, Modifier.size(14.dp), tint = LocalContentColor.current)
                 }
-            }, open = false, Modifier.semantics { contentDescription = words }) {
-                AppIcon(AppSymbol.SETTINGS, Modifier.size(14.dp), tint = LocalContentColor.current)
             }
         }
         if (facts.background > 0) {
@@ -732,6 +741,61 @@ private fun FactsLine(
                     pluralStringResource(R.plurals.chat_background_commands, facts.background, facts.background)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun CompactFactsMenu(facts: ChatFacts, hasUsage: Boolean, menus: FactsMenus?, openSettings: (() -> Unit)?) {
+    val colors = KodosiTheme.colors
+    val alert = remember(facts) {
+        val levels = listOfNotNull(facts.context?.level, facts.credits?.level) + facts.limits.map { it.level }
+        when {
+            UsageLevel.REACHED in levels -> UsageLevel.REACHED
+            UsageLevel.NEAR in levels -> UsageLevel.NEAR
+            else -> UsageLevel.NORMAL
+        }
+    }
+    var moreOpen by remember { mutableStateOf(false) }
+    val moreWords = stringResource(R.string.more)
+    Box {
+        FactKey(
+            { if (menus != null) moreOpen = true },
+            open = moreOpen,
+            Modifier.semantics { contentDescription = moreWords }
+        ) {
+            Box {
+                AppIcon(AppSymbol.MENU, Modifier.size(14.dp), tint = LocalContentColor.current)
+                if (alert != UsageLevel.NORMAL) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).size(6.dp)
+                            .background(if (alert == UsageLevel.REACHED) colors.danger else colors.caution, CircleShape)
+                    )
+                }
+            }
+        }
+        if (menus != null) {
+            KodosiMenu(moreOpen, { moreOpen = false }) {
+                if (hasUsage) {
+                    KodosiMenuItem(
+                        text = { Text(stringResource(R.string.chat_usage)) },
+                        onClick = {
+                            moreOpen = false
+                            menus.setUsage(true)
+                        }
+                    )
+                }
+                if (openSettings != null) {
+                    KodosiMenuItem(
+                        text = { Text(stringResource(R.string.settings)) },
+                        onClick = {
+                            moreOpen = false
+                            openSettings()
+                        }
+                    )
+                }
+            }
+            KodosiMenu(menus.usage, { menus.setUsage(false) }) { ChatUsage(facts) }
         }
     }
 }

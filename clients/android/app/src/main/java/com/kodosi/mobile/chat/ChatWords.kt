@@ -74,12 +74,12 @@ internal object ChatWords {
         val mcp = tool.detail as? ChatToolDetail.Mcp
         if (mcp != null) {
             val parts = listOf(mcp.server, mcp.tool).filter(String::isNotBlank)
-            if (parts.isNotEmpty()) return parts.joinToString(" · ")
+            if (parts.isNotEmpty()) return parts.joinToString(" / ")
         }
         val question = tool.detail as? ChatToolDetail.Question
         val first = question?.questions?.firstOrNull()
         if (tool.kind == ChatToolKind.QUESTION && question != null && first != null) {
-            return question.answers.firstOrNull()?.let { "${first.question} · $it" } ?: first.question
+            return question.answers.firstOrNull()?.let { "${first.question}: $it" } ?: first.question
         }
         val subject = subject(tool)
         val (alone, about) = if (tool.state.isOpen) doing(tool.kind) else done(tool.kind)

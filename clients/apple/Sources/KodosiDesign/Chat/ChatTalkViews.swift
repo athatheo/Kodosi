@@ -83,10 +83,10 @@ public struct TalkKey: View {
 
     public var body: some View {
         Button(action: action) {
-            Image(icon: .mic).font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(enabled ? theme.colors.ink : theme.colors.inkFaint)
+            Image(icon: .mic).font(.system(size: 14, weight: .medium))
+                .foregroundStyle(enabled ? theme.colors.inkMuted : theme.colors.inkFaint)
                 .frame(width: 30, height: 30)
-                .background { BezelBackground(shape: Circle(), fill: theme.buttonFace(), bezel: .quiet) }
+                .contentShape(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
                 .touchTarget()
         }
         .buttonStyle(PressScaleStyle())

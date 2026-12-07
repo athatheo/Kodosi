@@ -723,6 +723,7 @@
     <string name="dosi_not_answered">nicht beantwortet</string>
     <string name="chat_agent_of">Agent von %1$s</string>
     <string name="chat_your_agent">dein Agent</string>
+    <string name="chat_sent_by">Gesendet von</string>
     <string name="chat_relay_batch">%1$d Nachrichten in %2$s</string>
     <string name="dosi_target_sessions">Sessions</string>
     <string name="dosi_target_projects">Projekte</string>

@@ -430,9 +430,10 @@ private struct ChatRelayMessage: View {
     }
 
     private var eyebrow: some View {
-        HStack(spacing: 6) {
+        FlowLayout(spacing: 6, trailing: true) {
+            Text("Sent by", bundle: .module)
+                .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
             if isAgent {
-                Text(verbatim: "↳").appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
                 if !relay.session.isEmpty {
                     sessionChip
                 } else {
@@ -447,13 +448,15 @@ private struct ChatRelayMessage: View {
                     : String(localized: "agent of \(relay.person)", bundle: .module)
                 let role = relay.session.isEmpty
                     ? owner
-                    : "\(relay.agentLabel.isEmpty ? agentKind.label : relay.agentLabel) · \(owner)"
+                    : "\(relay.agentLabel.isEmpty ? agentKind.label : relay.agentLabel), \(owner)"
                 Text(verbatim: role)
                     .appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted).lineLimit(1)
             } else if relay.count <= 1 {
-                PersonAvatar(name: relay.person, key: relay.person, size: 15).accessibilityHidden(true)
-                Text(verbatim: relay.person).appTextStyle(.caption).fontWeight(.semibold)
-                    .foregroundStyle(theme.colors.ink).lineLimit(1)
+                HStack(spacing: 5) {
+                    PersonAvatar(name: relay.person, key: relay.person, size: 15).accessibilityHidden(true)
+                    Text(verbatim: relay.person).appTextStyle(.caption).fontWeight(.semibold)
+                        .foregroundStyle(theme.colors.ink).lineLimit(1)
+                }
             }
             if !relay.project.isEmpty {
                 HStack(spacing: 5) {
@@ -542,6 +545,7 @@ private struct ChatOtherPerson: View {
             Spacer(minLength: 48)
             VStack(alignment: .trailing, spacing: 5) {
                 HStack(spacing: 5) {
+                    Text("Sent by", bundle: .module).appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
                     PersonAvatar(name: person.name, key: person.id, size: 15).accessibilityHidden(true)
                     Text(verbatim: person.name).appTextStyle(.caption).fontWeight(.semibold)
                         .foregroundStyle(theme.colors.inkMuted).lineLimit(1)

@@ -539,7 +539,7 @@ internal fun MessageKeys(text: String) {
 
 @Composable
 private fun Answer(text: String, live: Boolean, hold: () -> Unit) {
-    Bubble(text, KodosiTheme.colors.raised, TheirsShape, hold, live = live) { ChatProse(text, live) }
+    MessageActions(text, hold, Modifier.fillMaxWidth(), live = live) { ChatProse(text, live) }
 }
 
 @Composable
@@ -550,8 +550,14 @@ private fun Mine(entry: ThreadEntry.Person, terminals: MentionSessions, hold: ()
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Bubble(entry.words.text, colors.accentSoft, MineShape, hold) {
-            PersonSaid(entry.words, colors.accentSoft, terminals)
+        MessageActions(
+            entry.words.text,
+            hold,
+            Modifier.widthIn(max = 640.dp).raised(colors, MineShape, fill = colors.lifted)
+        ) {
+            Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                PersonSaid(entry.words, colors.lifted, terminals)
+            }
         }
         if (entry.closes && entry.row.at > 0) {
             Text(ChatWords.time(entry.row.at), style = KodosiType.caption, color = colors.inkFaint)
@@ -589,10 +595,10 @@ private fun Relayed(entry: ThreadEntry.Person, relay: ChatRelay, terminals: Ment
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.chat_sent_by), style = KodosiType.caption, color = colors.inkFaint)
+            }
             if (isAgent) {
-                Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
-                    Text("↳", style = KodosiType.caption, color = colors.inkFaint)
-                }
                 if (relay.session.isNotEmpty()) {
                     val chipShape = RoundedCornerShape(50)
                     Row(
@@ -647,7 +653,7 @@ private fun Relayed(entry: ThreadEntry.Person, relay: ChatRelay, terminals: Ment
                 val role = if (relay.session.isEmpty()) {
                     owner
                 } else {
-                    "${relay.agentLabel.ifEmpty { agentLabel(kind) }} · $owner"
+                    "${relay.agentLabel.ifEmpty { agentLabel(kind) }}, $owner"
                 }
                 Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.CenterStart) {
                     Text(role, style = KodosiType.caption, color = colors.inkMuted, maxLines = 1)
@@ -740,6 +746,7 @@ private fun Theirs(entry: ThreadEntry.Person, terminals: MentionSessions, hold: 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
+                Text(stringResource(R.string.chat_sent_by), style = KodosiType.caption, color = colors.inkFaint)
                 PersonAvatar(person.name, person.id, 15.dp)
                 Text(
                     person.name,

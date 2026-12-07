@@ -703,6 +703,7 @@
     <string name="dosi_not_answered">未回答</string>
     <string name="chat_agent_of">%1$s 的代理</string>
     <string name="chat_your_agent">你的代理</string>
+    <string name="chat_sent_by">发送者</string>
     <string name="chat_relay_batch">%2$s 中有 %1$d 条消息</string>
     <string name="dosi_target_sessions">所有会话</string>
     <string name="dosi_target_projects">所有项目</string>

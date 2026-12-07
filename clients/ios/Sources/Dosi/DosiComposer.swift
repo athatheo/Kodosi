@@ -102,15 +102,14 @@ struct DosiComposer: View {
             DosiInput(String(localized: "Ask Dosi"), text: $dosi.draft, focused: focused, enabled: connected, submit: send)
             ChatAttachKey(dosi.attachments, enabled: connected && !dosi.sending, identifier: "dosi.attach")
                 .id(ObjectIdentifier(dosi.attachments))
-            if model.dosiTalk.available, let computer {
-                TalkKey(enabled: connected, identifier: "dosi.talk") { model.talkWithDosi(computer) }
-                    .padding(.bottom, 2)
-                    .transition(AnyTransition.pop)
-            }
             if stops {
                 StopKey(size: 34) { model.dosi.stop() }
                     .accessibilityIdentifier("dosi.stop")
                     .disabled(dosi.state == .stopping)
+                    .transition(AnyTransition.pop)
+            } else if !typed, model.dosiTalk.available, let computer {
+                TalkKey(enabled: connected, identifier: "dosi.talk") { model.talkWithDosi(computer) }
+                    .frame(width: 34, height: 34)
                     .transition(AnyTransition.pop)
             } else {
                 SendKey(enabled: canSend, size: 34, action: send)

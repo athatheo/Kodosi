@@ -77,7 +77,7 @@ internal fun Reasoning(
             )
             val label = stringResource(if (live) R.string.thinking else R.string.chat_thought)
             Text(
-                if (!live && seconds != null) "$label · ${ChatWords.duration(seconds * 1000)}" else label,
+                if (!live && seconds != null) "$label ${ChatWords.duration(seconds * 1000)}" else label,
                 style = KodosiType.footnote,
                 color = colors.inkFaint
             )

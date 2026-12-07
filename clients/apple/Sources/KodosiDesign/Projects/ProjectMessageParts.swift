@@ -190,10 +190,17 @@ private struct ProjectBubbleFill: ViewModifier {
     @Environment(\.theme) private var theme
 
     func body(content: Content) -> some View {
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: 14,
+            bottomLeadingRadius: 14,
+            bottomTrailingRadius: 4,
+            topTrailingRadius: 14,
+            style: .continuous,
+        )
         content
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(ProjectBubble().fill(theme.colors.accentSoft))
+            .background { RaisedBackground(shape: shape, fill: theme.colors.lifted, elevation: .resting) }
     }
 }
 

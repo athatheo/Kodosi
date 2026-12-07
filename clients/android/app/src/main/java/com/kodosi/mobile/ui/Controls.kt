@@ -230,9 +230,10 @@ fun KodosiSendKey(enabled: Boolean, working: Boolean, onClick: () -> Unit) {
     ComposerKey(
         onClick,
         enabled = enabled && !working,
-        fill = if (enabled) colors.accent else lerp(colors.lifted, colors.ink, 0.08f),
+        fill = if (enabled) colors.accent else colors.ink.copy(alpha = 0.06f),
         quiet = !enabled,
-        ring = working && reduced
+        ring = working && reduced,
+        ghost = !enabled
     ) {
         AppIcon(
             AppSymbol.SEND,
@@ -253,7 +254,7 @@ fun KodosiStopKey(
     tint: Color = KodosiTheme.colors.ink
 ) {
     val colors = KodosiTheme.colors
-    ComposerKey(onClick, enabled = true, fill = colors.lifted, quiet = true, ring = false) {
+    ComposerKey(onClick, enabled = true, fill = colors.raised, quiet = true, ring = false) {
         AppIcon(AppSymbol.STOP, Modifier.size(15.dp), description = description, tint = tint, solid = true)
     }
 }
@@ -267,12 +268,20 @@ fun KodosiQuietKey(
     enabled: Boolean = true
 ) {
     val colors = KodosiTheme.colors
-    ComposerKey(onClick, enabled = enabled, fill = colors.lifted, quiet = true, ring = false, modifier = modifier) {
+    ComposerKey(
+        onClick,
+        enabled = enabled,
+        fill = Color.Transparent,
+        quiet = true,
+        ring = false,
+        ghost = true,
+        modifier = modifier
+    ) {
         AppIcon(
             symbol,
-            Modifier.size(14.dp),
+            Modifier.size(16.dp),
             description = description,
-            tint = if (enabled) colors.ink else colors.inkFaint
+            tint = if (enabled) colors.inkMuted else colors.inkFaint
         )
     }
 }
@@ -284,10 +293,12 @@ private fun ComposerKey(
     fill: Color,
     quiet: Boolean,
     ring: Boolean,
+    ghost: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = KodosiTheme.colors
+    val shape = RoundedCornerShape(Radius.md)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
@@ -297,18 +308,27 @@ private fun ComposerKey(
         label = "composer key press"
     )
     Box(
-        modifier.size(48.dp).graphicsLayer {
+        modifier.size(44.dp).graphicsLayer {
             scaleX = scale
             scaleY = scale
         }
-            .clip(CircleShape)
+            .clip(shape)
             .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Box(
-            Modifier.size(30.dp)
-                .bezel(colors, CircleShape, fill, quiet = quiet)
-                .border(1.5.dp, if (focused || ring) colors.accentStrong else Color.Transparent, CircleShape),
+            Modifier.size(32.dp)
+                .then(
+                    if (ghost) {
+                        Modifier.background(
+                            if (pressed) colors.ink.copy(alpha = 0.08f) else fill,
+                            shape
+                        )
+                    } else {
+                        Modifier.bezel(colors, shape, fill, quiet = quiet)
+                    }
+                )
+                .border(1.5.dp, if (focused || ring) colors.accentStrong else Color.Transparent, shape),
             contentAlignment = Alignment.Center,
             content = content
         )

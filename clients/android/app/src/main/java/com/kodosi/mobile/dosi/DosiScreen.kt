@@ -7,7 +7,6 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -114,7 +113,6 @@ import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.notificationSettingsIntent
-import com.kodosi.mobile.ui.paperEdge
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.rememberEndFollowing
 import com.kodosi.mobile.ui.rememberRuntimePermission
@@ -647,8 +645,8 @@ private fun DosiItemView(
                 MessageActions(body.string("text").orEmpty(), hold) {
                     DosiMessage(
                         body,
-                        colors.accentSoft,
-                        Modifier.background(colors.accentSoft, shape).paperEdge(colors, shape)
+                        colors.lifted,
+                        Modifier.raised(colors, shape, fill = colors.lifted)
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }

@@ -1195,6 +1195,10 @@
         <translation>あなたのエージェント</translation>
     </message>
     <message>
+        <source>Sent by</source>
+        <translation>送信者:</translation>
+    </message>
+    <message>
         <source>%1 messages in %2</source>
         <translation>%2に%1件のメッセージ</translation>
     </message>

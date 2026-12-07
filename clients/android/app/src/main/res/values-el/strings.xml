@@ -723,6 +723,7 @@
     <string name="dosi_not_answered">χωρίς απάντηση</string>
     <string name="chat_agent_of">πράκτορας του/της %1$s</string>
     <string name="chat_your_agent">ο πράκτοράς σου</string>
+    <string name="chat_sent_by">Εστάλη από</string>
     <string name="chat_relay_batch">%1$d μηνύματα στο %2$s</string>
     <string name="dosi_target_sessions">συνεδρίες</string>
     <string name="dosi_target_projects">έργα</string>

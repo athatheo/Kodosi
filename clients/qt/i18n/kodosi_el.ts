@@ -1200,6 +1200,10 @@
         <translation>ο πράκτοράς σου</translation>
     </message>
     <message>
+        <source>Sent by</source>
+        <translation>Εστάλη από</translation>
+    </message>
+    <message>
         <source>%1 messages in %2</source>
         <translation>%1 μηνύματα στο %2</translation>
     </message>

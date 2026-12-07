@@ -446,7 +446,7 @@ Item {
                                         ? qsTr("agent of %1").arg(relayed.relay.person || "")
                                         : qsTr("your agent")
                                     return (relayed.relay.session || "").length > 0
-                                        ? relayed.agentName + " · " + owner
+                                        ? relayed.agentName + ", " + owner
                                         : owner
                                 }
                                 color: root.look.inkMuted
@@ -514,14 +514,6 @@ Item {
                                     font.weight: Font.DemiBold
                                 }
                             }
-                            PlainLabel {
-                                visible: relayed.isAgent
-                                height: KodosiTheme.scaled(22)
-                                verticalAlignment: Text.AlignVCenter
-                                text: "↳"
-                                color: root.look.inkFaint
-                                font.pixelSize: KodosiTheme.fontCaption
-                            }
                             Row {
                                 visible: !relayed.isAgent && (relayed.relay.count || 0) <= 1
                                 height: KodosiTheme.scaled(22)
@@ -540,6 +532,13 @@ Item {
                                     font.pixelSize: KodosiTheme.fontCaption
                                     font.weight: Font.DemiBold
                                 }
+                            }
+                            PlainLabel {
+                                height: KodosiTheme.scaled(22)
+                                verticalAlignment: Text.AlignVCenter
+                                text: qsTr("Sent by")
+                                color: root.look.inkFaint
+                                font.pixelSize: KodosiTheme.fontCaption
                             }
                         }
 
@@ -656,6 +655,12 @@ Item {
                             anchors.right: parent.right
                             spacing: 5
 
+                            PlainLabel {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: qsTr("Sent by")
+                                color: root.look.inkFaint
+                                font.pixelSize: KodosiTheme.fontCaption
+                            }
                             PersonAvatar {
                                 anchors.verticalCenter: parent.verticalCenter
                                 name: entry.line.byName || ""
