@@ -24,6 +24,7 @@ struct CanvasBody: View, Animatable {
     }
 
     var body: some View {
+        let depth = max(0, depth)
         let lobes = Lobes(seam: seam, depth: depth, radius: radius)
         let part = min(1, depth / Self.waist)
         let gap = Self.split * part
@@ -37,6 +38,7 @@ struct CanvasBody: View, Animatable {
                 GeometryReader { geometry in
                     colors.chat.frame(width: max(0, min(geometry.size.width, chatEnd)))
                 }
+                .transaction(value: chatEnd) { $0.animation = nil }
                 .clipShape(lobes)
             }
             GeometryReader { geometry in

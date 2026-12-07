@@ -42,6 +42,7 @@ Item {
     property string placedKey: ""
     property int readyCount: 0
     property string failure: ""
+    property bool revealed: false
 
     signal widen(bool wide)
     signal hide()
@@ -128,7 +129,10 @@ Item {
     objectName: "canvas." + sessionId
     onDocumentViewChanged: Qt.callLater(placeDocument)
     onShelfChanged: Qt.callLater(placeDocument)
-    Component.onCompleted: placeDocument()
+    Component.onCompleted: {
+        placeDocument();
+        revealed = true;
+    }
     Component.onDestruction: {
         if (placedKey.length > 0)
             DocumentViews.hide(sessionId, placedKey);
@@ -230,6 +234,9 @@ Item {
             Row {
                 visible: !root.dosi
                 spacing: 2
+                opacity: root.revealed ? 1 : 0
+
+                Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
 
                 KIconButton {
                     id: panelAdder
@@ -399,6 +406,9 @@ Item {
             radius: KodosiTheme.radiusSm
             color: KodosiTheme.sheet
             clip: true
+            opacity: root.dosi || root.revealed ? 1 : 0
+
+            Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
 
             ColumnLayout {
                 anchors.fill: parent

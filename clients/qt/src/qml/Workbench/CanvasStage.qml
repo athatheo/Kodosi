@@ -60,9 +60,6 @@ Item {
         height: root.height
         z: 1
         active: root.open
-        opacity: status === Loader.Ready ? 1 : 0
-
-        Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
 
         sourceComponent: CanvasPanel {
             sessionId: root.canvasSessionId

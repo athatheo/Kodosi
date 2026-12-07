@@ -99,20 +99,13 @@ struct CanvasStage<Terminal: View>: View {
                     .transaction(value: open) { $0.animation = nil }
                     .transaction(value: wide) { $0.animation = nil }
                     .zIndex(open ? 2 : 0)
-                ZStack {
-                    if let canvas {
-                        CanvasPanel(session: canvas, look: look, wide: zoomed, isFocused: isFocused, projectEmbedded: projectEmbedded,
-                                    widen: pair.narrow ? nil : { wide = $0 }, hide: hide)
-                            .frame(width: zoomed ? nil : pair.panel)
-                            .id(canvas.id)
-                            .transition(.asymmetric(
-                                insertion: theme.motion.reduced ? .identity : .opacity.combined(with: .offset(x: 10)),
-                                removal: .identity,
-                            ))
-                    }
+                if let canvas {
+                    CanvasPanel(session: canvas, look: look, wide: zoomed, isFocused: isFocused, projectEmbedded: projectEmbedded,
+                                widen: pair.narrow ? nil : { wide = $0 }, hide: hide)
+                        .frame(width: zoomed ? nil : pair.panel)
+                        .id(canvas.id)
+                        .zIndex(1)
                 }
-                .animation(theme.motion.snappy, value: open)
-                .zIndex(1)
                 if beside, !zoomed {
                     CanvasHandle(look: look, width: $width, current: pair.panel,
                                  widest: max(CanvasPair.narrowest, size.width - CanvasPair.narrowest))
@@ -147,12 +140,14 @@ struct CanvasPanel: View {
     @State private var frames = CanvasFrames()
     @State private var hovered = false
     @State private var adding = false
+    @State private var revealed = false
 
     var body: some View {
         let current = deps.canvas.current(session)
         let shelf = current?.section == .files && deps.canvas.showsShelf(session.id)
+        let shown = revealed || theme.motion.reduced
         VStack(spacing: 0) {
-            header
+            header(shown: shown)
             VStack(spacing: 0) {
                 if current?.section == .files {
                     CanvasFilesBar(session: session, store: deps.canvas, chosen: current?.key) { key in
@@ -201,8 +196,14 @@ struct CanvasPanel: View {
             .clipShape(RoundedRectangle(cornerRadius: max(Radius.sm, radius - 5), style: .continuous))
             .chromeScope()
             .padding(.top, 3).padding([.horizontal, .bottom], 5)
+            .opacity(shown ? 1 : 0)
+            .offset(x: shown ? 0 : 8)
+            .animation(theme.motion.snappy, value: revealed)
         }
         .terminalScope(look)
+        .onAppear {
+            revealed = true
+        }
         .onHover { hovered = $0 }
         .animation(theme.motion.hover, value: hovered)
         .onChange(of: current, initial: true) { _, current in
@@ -215,7 +216,7 @@ struct CanvasPanel: View {
     }
 
     @ContentBuilder
-    private var header: some View {
+    private func header(shown: Bool) -> some View {
         if session.isDosi {
             HStack(spacing: 8) {
                 CanvasDock(session: session, store: deps.canvas, chosen: deps.canvas.current(session)?.section, identifier: "canvas.key") { section in
@@ -246,17 +247,21 @@ struct CanvasPanel: View {
             .padding(.leading, wide ? 7 : 7 + CanvasBody.clearance).padding(.trailing, 6).frame(height: CanvasBody.band)
         } else {
             HStack(spacing: 4) {
-                if session.canControl {
-                    adder
-                }
-                if let widen {
-                    IconButton(title: wide ? "Side by side" : "More room",
-                               symbol: wide ? .shrink : .expand,
-                               identifier: "canvas.wide", size: 26, active: wide)
-                    {
-                        widen(!wide)
+                HStack(spacing: 4) {
+                    if session.canControl {
+                        adder
+                    }
+                    if let widen {
+                        IconButton(title: wide ? "Side by side" : "More room",
+                                   symbol: wide ? .shrink : .expand,
+                                   identifier: "canvas.wide", size: 26, active: wide)
+                        {
+                            widen(!wide)
+                        }
                     }
                 }
+                .opacity(shown ? 1 : 0)
+                .animation(theme.motion.snappy, value: revealed)
                 Color.clear.frame(minWidth: 6, maxWidth: .infinity).titleBarGap()
                 SessionTileTrailingControls(
                     session: session, isFocused: isFocused, projectEmbedded: projectEmbedded,
