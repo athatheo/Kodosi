@@ -387,7 +387,7 @@ extension AppDependencies {
     }
 
     private func canvasOpen(_ id: String) -> Bool {
-        guard let session = session(id), canvas.showsSomething(session) else { return false }
+        guard session(id) != nil else { return false }
         switch workbench.section {
         case .sessions: return workbench.canvasSessionId == id
         case .projects: return workbench.selectedProjectId.flatMap { projectWorkspaces[$0] }?.showsCanvas == true

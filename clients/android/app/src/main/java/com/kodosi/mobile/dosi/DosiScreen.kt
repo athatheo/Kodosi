@@ -301,8 +301,8 @@ fun DosiScreen(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                item {
-                    if (state.earlier) {
+                if (state.earlier) {
+                    item(key = "earlier") {
                         KodosiTextButton(onClick = { scope.launch { model.runAction { model.dosi.earlier() } } }) {
                             Text(stringResource(R.string.load_older))
                         }

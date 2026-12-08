@@ -50,9 +50,9 @@ public struct MachineAgentsSection: View {
                     }
                 }
             }
-            .animation(theme.motion.spring, value: launcher.updates)
-            .animation(theme.motion.spring, value: launcher.tasks)
-            .animation(theme.motion.spring, value: launcher.checkingUpdates)
+            .animation(theme.motion.fade, value: launcher.updates)
+            .animation(theme.motion.fade, value: launcher.tasks)
+            .animation(theme.motion.fade, value: launcher.checkingUpdates)
         }
     }
 
@@ -85,6 +85,7 @@ public struct MachineAgentsSection: View {
                 .accessibilityIdentifier("machines.agents.updateAll")
             }
         }
+        .frame(minHeight: 26)
     }
 
     private func row(_ info: AgentInfo) -> some View {
@@ -106,6 +107,7 @@ public struct MachineAgentsSection: View {
                 trailingControl(info: info, update: update, task: task)
             },
         )
+        .frame(minHeight: 56)
         .accessibilityIdentifier("machines.agent.\(info.agent)")
     }
 

@@ -20,6 +20,8 @@ Column {
     readonly property var reasoning: line.reasoning || []
     readonly property var changedFiles: line.changedFiles || []
     readonly property var railEntries: line.railEntries || line.steps || []
+    readonly property bool hasChips: (line.failedCount || 0) > 0 || reasoning.length > 0 || changedFiles.length > 0 || (line.helpersCount || 0) > 0
+    readonly property bool showRail: !hasChips || railOpen
 
     signal held()
     signal linkActivated(string link)
@@ -421,6 +423,7 @@ Column {
         spacing: 8
 
         Flow {
+            visible: root.hasChips
             width: parent.width
             spacing: 5
 
@@ -553,7 +556,7 @@ Column {
 
         // Stage 2: Borderless Noiplex STEP_LINE vertical hairline rail
         Item {
-            visible: root.railOpen && root.railEntries.length > 0
+            visible: root.showRail && root.railEntries.length > 0
             width: parent.width
             implicitHeight: railColumn.implicitHeight + 4
 
@@ -571,7 +574,7 @@ Column {
                 spacing: 2
 
                 Repeater {
-                    model: Models.KeyedList { values: root.railOpen ? root.railEntries : [] }
+                    model: Models.KeyedList { values: root.open && root.showRail ? root.railEntries : [] }
 
                     Loader {
                         id: entryLoader

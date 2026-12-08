@@ -58,18 +58,10 @@ struct KodosiDesktopApp: App {
 }
 
 private struct MenuBarMarkView: View {
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
-
     var body: some View {
-        Group {
-            if contrast == .increased || differentiateWithoutColor {
-                Image("MenuBarMarkTemplate").renderingMode(.template)
-            } else {
-                Image("MenuBarMark").renderingMode(.original)
-            }
-        }
-        .accessibilityLabel(Text("Kodosi"))
+        Image("MenuBarMarkTemplate")
+            .renderingMode(.template)
+            .accessibilityLabel(Text("Kodosi"))
     }
 }
 

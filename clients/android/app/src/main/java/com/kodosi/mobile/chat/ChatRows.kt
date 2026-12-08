@@ -38,7 +38,7 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
     companion object {
         const val LONG_TURN_MS = 30_000L
 
-        fun rows(items: List<ChatItem>, live: Boolean): List<ChatRow> = buildList {
+        fun rows(items: List<ChatItem>, live: Boolean, starting: ChatQueued? = null): List<ChatRow> = buildList {
             val turn = mutableListOf<ChatItem>()
 
             fun fold(ended: Boolean, close: ChatItem? = null, end: End = End()) {
@@ -228,6 +228,23 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
                 }
             }
             fold(ended = !live)
+            starting?.let { waiting ->
+                add(
+                    ChatRow(
+                        waiting.id,
+                        0L,
+                        Kind.Person(
+                            waiting.text,
+                            waiting.by,
+                            null,
+                            waiting.mentions,
+                            waiting.handoff,
+                            waiting.pictures,
+                            waiting.files
+                        )
+                    )
+                )
+            }
         }
 
         private fun answerRow(item: ChatItem, end: End?): ChatRow? = when (val body = item.body) {

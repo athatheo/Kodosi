@@ -184,8 +184,7 @@ ColumnLayout {
         wrapMode: Text.WordWrap
         padding: 10
         leftPadding: 12
-        background: Rectangle {
-            color: KodosiTheme.cautionSoft
+        background: Raised {
             radius: KodosiTheme.radiusMd
         }
     }

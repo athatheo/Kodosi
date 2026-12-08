@@ -265,6 +265,8 @@ Item {
                                         anchors.fill: parent
                                         look: terminalTile.look
                                         chatting: terminalTile.chatting
+                                        always: root.focusMode || root.terminalCount === 1
+                                        zoomedSession: terminalTile.zoomed
                                         canvasSessionId: cell.canvasId
                                         wide: Models.DesktopState.canvasWide
                                         chosenWidth: Models.DesktopState.canvasWidth
@@ -272,6 +274,10 @@ Item {
                                         onWideChosen: chosen => Models.DesktopState.canvasWide = chosen
                                         onWidthChosen: chosen => Models.DesktopState.canvasWidth = chosen
                                         onAsked: terminalTile.forceTerminalFocus()
+                                        onInspectSessionRequested: sessionId => root.inspectSessionRequested(sessionId)
+                                        onShareSessionRequested: sessionId => root.shareSessionRequested(sessionId)
+                                        onCloseRequested: terminalTile.requestClose()
+                                        onFindRequested: terminalTile.findInChat()
 
                                         SessionTile {
                                             id: terminalTile

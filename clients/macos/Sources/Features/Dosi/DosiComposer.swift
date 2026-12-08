@@ -67,7 +67,7 @@ struct DosiComposer: View {
                     }
                 }
                 .pastesFiles(dosi.attachments, focused: focused.wrappedValue && deps.canAskDosi && !dosi.sending)
-                .arrive(delay: 0.12, rise: 0)
+                .arrive(delay: talk.phase == .off ? 0.12 : 0, rise: 0)
                 ChatAttachKey(dosi.attachments, enabled: deps.canAskDosi && !dosi.sending, identifier: "dosi.attach")
                     .id(ObjectIdentifier(dosi.attachments))
                 action.frame(width: 30, height: 30)

@@ -121,32 +121,35 @@ enum TrailRailEntry: Identifiable, Equatable {
 
     static func coalesce(_ items: [ChatItem], folder: String? = nil, threshold: Int = 4) -> [TrailRailEntry] {
         var result: [TrailRailEntry] = []
-        var pending: [(ChatItem, ChangedFileEntry)] = []
+        var pendingItems: [ChatItem] = []
+        var pendingFiles: [ChangedFileEntry] = []
         func flush() {
-            guard !pending.isEmpty else { return }
-            if pending.count >= threshold {
-                let firstId = pending[0].0.id
-                let merged = ChangedFileEntry.merged(pending.map(\.1))
-                result.append(.fileBatch(id: "files.\(firstId)", items: pending.map(\.0), files: merged))
+            guard !pendingItems.isEmpty else { return }
+            if pendingFiles.count >= threshold {
+                let firstId = pendingItems[0].id
+                let merged = ChangedFileEntry.merged(pendingFiles)
+                result.append(.fileBatch(id: "files.\(firstId)", items: pendingItems, files: merged))
             } else {
-                for (item, _) in pending {
+                for item in pendingItems {
                     result.append(.item(item))
                 }
             }
-            pending = []
+            pendingItems = []
+            pendingFiles = []
         }
         for item in items {
             if case let .tool(tool) = item.body,
                [.edit, .write].contains(tool.kind),
                case let .change(path, added, removed, lines, files)? = tool.detail
             {
+                pendingItems.append(item)
                 if files.isEmpty {
                     let display = ChangedFileEntry.relative(path, to: folder)
-                    pending.append((item, ChangedFileEntry(id: item.id, path: path, displayPath: display, added: added, removed: removed, lines: lines)))
+                    pendingFiles.append(ChangedFileEntry(id: item.id, path: path, displayPath: display, added: added, removed: removed, lines: lines))
                 } else {
                     for (offset, file) in files.enumerated() {
                         let display = ChangedFileEntry.relative(file.path, to: folder)
-                        pending.append((item, ChangedFileEntry(id: "\(item.id).\(offset)", path: file.path, displayPath: display, added: file.added, removed: file.removed, lines: file.lines)))
+                        pendingFiles.append(ChangedFileEntry(id: "\(item.id).\(offset)", path: file.path, displayPath: display, added: file.added, removed: file.removed, lines: file.lines))
                     }
                 }
             } else {
@@ -194,6 +197,8 @@ struct ChatWork: View {
         }
         let helpersCount = tools.count { $0.kind == .agent }
         let railEntries = TrailRailEntry.coalesce(items, folder: folder)
+        let hasChips = failedCount > 0 || !reasoningTexts.isEmpty || !changedFiles.isEmpty || helpersCount > 0
+        let showRail = !hasChips || railOpen
 
         VStack(alignment: .leading, spacing: 6) {
             Button {
@@ -240,76 +245,78 @@ struct ChatWork: View {
             // Stage 1: Borderless aggregated outcome chips (never > 5 items even for 400 edited files)
             if open {
                 VStack(alignment: .leading, spacing: 8) {
-                    FlowLayout(spacing: 5) {
-                        if failedCount > 0 {
-                            chip(active: false, caution: true) {
-                                hold()
-                                attention = items.first {
-                                    if case let .tool(tool) = $0.body {
-                                        return WorkMark(tool) == .failed && ChatStepDetail.shows(tool)
-                                    }
-                                    return false
-                                }?.id
-                                railOpen = true
-                            } label: {
-                                Circle().fill(theme.colors.caution).frame(width: 6, height: 6)
-                                Text("\(failedCount) failed", bundle: .module)
-                            }
-                        }
-                        if !reasoningTexts.isEmpty {
-                            chip(active: thoughtOpen) {
-                                hold()
-                                thoughtOpen.toggle()
-                            } label: {
-                                Text("Thought", bundle: .module)
-                            }
-                        }
-                        if !changedFiles.isEmpty {
-                            let added = changedFiles.reduce(0) { $0 + $1.added }
-                            let removed = changedFiles.reduce(0) { $0 + $1.removed }
-                            chip(active: filesOpen) {
-                                hold()
-                                filesOpen.toggle()
-                            } label: {
-                                if changedFiles.count == 1 {
-                                    Text(verbatim: changedFiles[0].fileName)
-                                } else {
-                                    Text("Changed \(changedFiles.count) files", bundle: .module)
+                    if hasChips {
+                        FlowLayout(spacing: 5) {
+                            if failedCount > 0 {
+                                chip(active: false, caution: true) {
+                                    hold()
+                                    attention = items.first {
+                                        if case let .tool(tool) = $0.body {
+                                            return WorkMark(tool) == .failed && ChatStepDetail.shows(tool)
+                                        }
+                                        return false
+                                    }?.id
+                                    railOpen = true
+                                } label: {
+                                    Circle().fill(theme.colors.caution).frame(width: 6, height: 6)
+                                    Text("\(failedCount) failed", bundle: .module)
                                 }
-                                Text(verbatim: "+\(added)").foregroundStyle(theme.colors.ready)
-                                Text(verbatim: "−\(removed)").foregroundStyle(theme.colors.danger)
                             }
-                        }
-                        if helpersCount > 0 {
-                            chip(active: false) {
-                                hold()
-                                attention = items.first {
-                                    if case let .tool(tool) = $0.body {
-                                        return tool.kind == .agent
-                                    }
-                                    return false
-                                }?.id
-                                railOpen = true
-                            } label: {
-                                Text("\(helpersCount) helpers", bundle: .module)
-                            }
-                        }
-                        if !railEntries.isEmpty {
-                            Button {
-                                hold()
-                                railOpen.toggle()
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Text(railOpen ? String(localized: "Hide steps", bundle: .module)
-                                        : String(localized: "All \(tools.isEmpty ? railEntries.count : tools.count) steps", bundle: .module))
-                                        .appTextStyle(.caption)
-                                    Image(icon: .disclosure).font(mac: 7.5, ios: .caption2, weight: .bold)
-                                        .rotationEffect(.degrees(railOpen ? 90 : 0))
+                            if !reasoningTexts.isEmpty {
+                                chip(active: thoughtOpen) {
+                                    hold()
+                                    thoughtOpen.toggle()
+                                } label: {
+                                    Text("Thought", bundle: .module)
                                 }
-                                .foregroundStyle(theme.colors.inkFaint)
-                                .padding(.horizontal, 8).controlHeight(26).touchTarget(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            if !changedFiles.isEmpty {
+                                let added = changedFiles.reduce(0) { $0 + $1.added }
+                                let removed = changedFiles.reduce(0) { $0 + $1.removed }
+                                chip(active: filesOpen) {
+                                    hold()
+                                    filesOpen.toggle()
+                                } label: {
+                                    if changedFiles.count == 1 {
+                                        Text(verbatim: changedFiles[0].fileName)
+                                    } else {
+                                        Text("Changed \(changedFiles.count) files", bundle: .module)
+                                    }
+                                    Text(verbatim: "+\(added)").foregroundStyle(theme.colors.ready)
+                                    Text(verbatim: "−\(removed)").foregroundStyle(theme.colors.danger)
+                                }
+                            }
+                            if helpersCount > 0 {
+                                chip(active: false) {
+                                    hold()
+                                    attention = items.first {
+                                        if case let .tool(tool) = $0.body {
+                                            return tool.kind == .agent
+                                        }
+                                        return false
+                                    }?.id
+                                    railOpen = true
+                                } label: {
+                                    Text("\(helpersCount) helpers", bundle: .module)
+                                }
+                            }
+                            if !railEntries.isEmpty {
+                                Button {
+                                    hold()
+                                    railOpen.toggle()
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(railOpen ? String(localized: "Hide steps", bundle: .module)
+                                            : String(localized: "All \(tools.isEmpty ? railEntries.count : tools.count) steps", bundle: .module))
+                                            .appTextStyle(.caption)
+                                        Image(icon: .disclosure).font(mac: 7.5, ios: .caption2, weight: .bold)
+                                            .rotationEffect(.degrees(railOpen ? 90 : 0))
+                                    }
+                                    .foregroundStyle(theme.colors.inkFaint)
+                                    .padding(.horizontal, 8).controlHeight(26).touchTarget(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
 
@@ -333,7 +340,7 @@ struct ChatWork: View {
                     }
 
                     // Stage 2: Borderless hairline vertical rail BEHIND solid icon badges (starts/ends at badge centers)
-                    if railOpen, !railEntries.isEmpty {
+                    if showRail, !railEntries.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
                             ForEach(railEntries) { entry in
                                 switch entry {

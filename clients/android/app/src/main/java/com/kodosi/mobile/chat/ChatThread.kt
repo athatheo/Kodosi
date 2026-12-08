@@ -97,7 +97,6 @@ import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.rememberEndFollowing
 import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.tint
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -216,7 +215,8 @@ internal fun ChatThread(
     closeFind: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val rows = remember(view.items, view.working) { ChatRow.rows(view.items, view.working) }
+    val starting = remember(view.queued) { view.queued.firstOrNull { it.starting } }
+    val rows = remember(view.items, view.working, starting) { ChatRow.rows(view.items, view.working, starting) }
     val working = view.state == ChatState.WORKING
     val now = showsNow(view, rows)
     val entries = remember(rows, me, working, now) { entries(rows, me, working, now) }
@@ -258,9 +258,7 @@ internal fun ChatThread(
             list.scrollToItem(matchRow)
         }
     }
-    var tail by remember { mutableIntStateOf(0) }
     val end by rememberUpdatedState(entries.size)
-    val newest by rememberUpdatedState(entries.indexOfLast { it is ThreadEntry.Person })
     val arrived = remember { Arrived() }
     val loaded = view.chat != null
     SideEffect { if (loaded) arrived.settle(entries.map { it.key }) }
@@ -268,24 +266,6 @@ internal fun ChatThread(
         if (sent == 0) return@LaunchedEffect
         following.on = true
         list.animateScrollToItem(end)
-    }
-    LaunchedEffect(list) {
-        snapshotFlow {
-            val info = list.layoutInfo
-            val visible = info.visibleItemsInfo
-            val start = visible.firstOrNull { it.index == newest }
-            val last = visible.firstOrNull { it.index == end - 1 }
-            when {
-                newest < 0 -> 0
-
-                start != null && last != null ->
-                    info.viewportEndOffset - info.viewportStartOffset - (last.offset + last.size - start.offset)
-
-                last != null && (visible.firstOrNull()?.index ?: 0) > newest -> 0
-
-                else -> null
-            }
-        }.filterNotNull().collect { tail = it.coerceAtLeast(0) }
     }
     val window = LocalView.current
     val density = LocalDensity.current
@@ -333,7 +313,7 @@ internal fun ChatThread(
                     }
                 }
                 item(key = "tail") {
-                    Spacer(Modifier.height(with(density) { maxOf(tail, 12.dp.roundToPx()).toDp() }))
+                    Spacer(Modifier.height(16.dp))
                 }
             }
             if (loaded && rows.isEmpty() && view.state != ChatState.WORKING) {

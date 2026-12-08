@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import Kodosi 1.0
 import QtQuick
+import QtQuick.Controls.Basic
 
 FocusScope {
     id: root
@@ -129,6 +130,7 @@ FocusScope {
         boundsBehavior: Flickable.StopAtBounds
         model: root.matches
         currentIndex: -1
+        ScrollBar.vertical: KScrollBar {}
         highlightFollowsCurrentItem: true
         highlightMoveDuration: root.hovering ? KodosiTheme.motionSnappy : 0
         highlightResizeDuration: 0
@@ -219,9 +221,9 @@ FocusScope {
                         width: parent.width
                         visible: !!row.modelData.subtitle
                         text: row.modelData.subtitle || ""
-                        color: KodosiTheme.inkMuted
-                        font.family: row.modelData.icon === "folder" ? "monospace" : Application.font.family
-                        font.pixelSize: KodosiTheme.fontFootnote
+                        color: !row.modelData.icon ? KodosiTheme.inkFaint : KodosiTheme.inkMuted
+                        font.family: !row.modelData.icon || row.modelData.icon === "folder" ? "monospace" : Application.font.family
+                        font.pixelSize: !row.modelData.icon ? KodosiTheme.fontCaption : KodosiTheme.fontFootnote
                         elide: Text.ElideMiddle
                     }
                 }

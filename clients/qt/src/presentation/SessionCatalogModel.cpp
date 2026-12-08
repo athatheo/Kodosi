@@ -6,6 +6,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <algorithm>
+#include <limits>
 #include <tuple>
 #include <vector>
 
@@ -121,16 +122,23 @@ QVariantList SessionCatalogModel::folderGroups() const
             && entry.place != Place::Friend && !group.value(QStringLiteral("offline")).toBool());
         sorted.push_back(entry);
     }
+    QHash<QString, int> folderRank;
+    for (int index = 0; index < m_folderOrder.size(); ++index) {
+        if (!folderRank.contains(m_folderOrder.at(index)))
+            folderRank.insert(m_folderOrder.at(index), index);
+    }
     QCollator collator;
     collator.setCaseSensitivity(Qt::CaseInsensitive);
-    std::ranges::sort(sorted, [&collator](const Folder& a, const Folder& b) {
+    std::ranges::sort(sorted, [&collator, &folderRank](const Folder& a, const Folder& b) {
         if (a.place != b.place)
             return a.place < b.place;
         if (const auto order = collator.compare(a.title, b.title); order != 0)
             return order < 0;
-        const auto rest = [](const Folder& folder) {
+        const auto rest = [&folderRank](const Folder& folder) {
             const bool named = folder.group.value(QStringLiteral("folder")).toBool();
-            return std::tuple(folder.computer, named ? 0 : 1, folder.group.value(QStringLiteral("directory")).toString());
+            const auto key = folder.group.value(QStringLiteral("key")).toString();
+            const int rank = named ? folderRank.value(key, std::numeric_limits<int>::max()) : std::numeric_limits<int>::max();
+            return std::tuple(folder.computer, named ? 0 : 1, rank, folder.group.value(QStringLiteral("directory")).toString());
         };
         return rest(a) < rest(b);
     });
@@ -153,6 +161,15 @@ QVariantList SessionCatalogModel::sessions() const
     for (const auto& session : m_sessions) result.append(fields(session));
     m_sessionsCache = result;
     return result;
+}
+
+void SessionCatalogModel::setFolderOrder(const QStringList& order)
+{
+    if (m_folderOrder == order)
+        return;
+    m_folderOrder = order;
+    m_groupsCache.reset();
+    emit folderGroupsChanged();
 }
 
 QVariantList SessionCatalogModel::listedSessions() const

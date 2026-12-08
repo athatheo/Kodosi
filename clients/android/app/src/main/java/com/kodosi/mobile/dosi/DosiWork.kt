@@ -462,6 +462,9 @@ internal fun DosiWork(
         }
 
         // Stage 1: Borderless solid top-left-lit raised chips
+        val hasChips = failedCount > 0 || reasoning.isNotEmpty() || touched.isNotEmpty() || memories.isNotEmpty() ||
+            decisions.isNotEmpty() || fileEdits.isNotEmpty()
+        val showRail = !hasChips || railOpen
         AnimatedVisibility(
             openStage,
             enter = fadeIn(fade()) + expandVertically(snappy()),
@@ -471,105 +474,115 @@ internal fun DosiWork(
                 Modifier.fillMaxWidth().padding(top = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (failedCount > 0) {
-                        DosiChip(
-                            label = pluralStringResource(R.plurals.chat_count_failed, failedCount, failedCount),
-                            caution = true,
-                            dot = true
-                        ) {
-                            hold()
-                            attention = tools.firstOrNull { it.body.string("status") == "failed" }?.id
-                            railOpen = true
+                if (hasChips) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (failedCount > 0) {
+                            DosiChip(
+                                label = pluralStringResource(R.plurals.chat_count_failed, failedCount, failedCount),
+                                caution = true,
+                                dot = true
+                            ) {
+                                hold()
+                                attention = tools.firstOrNull { it.body.string("status") == "failed" }?.id
+                                railOpen = true
+                            }
                         }
-                    }
-                    if (reasoning.isNotEmpty()) {
-                        DosiChip(
-                            label = stringResource(R.string.chat_thought),
-                            active = thoughtOpen
-                        ) {
-                            hold()
-                            thoughtOpen = !thoughtOpen
+                        if (reasoning.isNotEmpty()) {
+                            DosiChip(
+                                label = stringResource(R.string.chat_thought),
+                                active = thoughtOpen
+                            ) {
+                                hold()
+                                thoughtOpen = !thoughtOpen
+                            }
                         }
-                    }
-                    touched.take(3).forEach { ref ->
-                        val label = when (ref.kind) {
-                            "terminal" -> sessions.matchSession(ref.value)?.name ?: ref.value
-                            "project" -> projects.matchProject(ref.value)?.name ?: ref.value
-                            else -> ref.value
+                        touched.take(3).forEach { ref ->
+                            val label = when (ref.kind) {
+                                "terminal" -> sessions.matchSession(ref.value)?.name ?: ref.value
+                                "project" -> projects.matchProject(ref.value)?.name ?: ref.value
+                                else -> ref.value
+                            }
+                            DosiTargetChip(
+                                ref = ref,
+                                label = label,
+                                sessions = sessions,
+                                projects = projects
+                            ) { openTarget(ref.kind, ref.value) }
                         }
-                        DosiTargetChip(
-                            ref = ref,
-                            label = label,
-                            sessions = sessions,
-                            projects = projects
-                        ) { openTarget(ref.kind, ref.value) }
-                    }
-                    if (memories.isNotEmpty()) {
-                        DosiChip(
-                            label = stringResource(R.string.dosi_memory),
-                            active = memoryOpen,
-                            leading = AppSymbol.SPARKLE
-                        ) {
-                            hold()
-                            memoryOpen = !memoryOpen
+                        if (memories.isNotEmpty()) {
+                            DosiChip(
+                                label = stringResource(R.string.dosi_memory),
+                                active = memoryOpen,
+                                leading = AppSymbol.SPARKLE
+                            ) {
+                                hold()
+                                memoryOpen = !memoryOpen
+                            }
                         }
-                    }
-                    if (decisions.isNotEmpty()) {
-                        DosiChip(
-                            label = pluralStringResource(R.plurals.chat_decisions, decisions.size, decisions.size),
-                            active = decisionsOpen,
-                            leading = AppSymbol.CHECK,
-                            readyIcon = true
-                        ) {
-                            hold()
-                            decisionsOpen = !decisionsOpen
+                        if (decisions.isNotEmpty()) {
+                            DosiChip(
+                                label = pluralStringResource(R.plurals.chat_decisions, decisions.size, decisions.size),
+                                active = decisionsOpen,
+                                leading = AppSymbol.CHECK,
+                                readyIcon = true
+                            ) {
+                                hold()
+                                decisionsOpen = !decisionsOpen
+                            }
                         }
-                    }
-                    if (fileEdits.isNotEmpty()) {
-                        DosiChip(
-                            label = pluralStringResource(R.plurals.chat_changed_files, fileEdits.size, fileEdits.size)
-                                .replaceFirstChar { it.titlecase() },
-                            active = filesOpen
-                        ) {
-                            hold()
-                            filesOpen = !filesOpen
+                        if (fileEdits.isNotEmpty()) {
+                            DosiChip(
+                                label = pluralStringResource(
+                                    R.plurals.chat_changed_files,
+                                    fileEdits.size,
+                                    fileEdits.size
+                                )
+                                    .replaceFirstChar { it.titlecase() },
+                                active = filesOpen
+                            ) {
+                                hold()
+                                filesOpen = !filesOpen
+                            }
                         }
-                    }
-                    if (railItems.isNotEmpty()) {
-                        val railChevron by animateFloatAsState(if (railOpen) 90f else 0f, snappy(), label = "dosi rail")
-                        Row(
-                            Modifier.heightIn(min = 36.dp)
-                                .clickable(
-                                    remember { MutableInteractionSource() },
-                                    indication = null,
-                                    role = Role.Button
-                                ) {
-                                    hold()
-                                    railOpen = !railOpen
-                                }
-                                .padding(horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            val count = if (tools.isEmpty()) railItems.size else tools.size
-                            Text(
-                                if (railOpen) {
-                                    stringResource(R.string.chat_hide_steps_short)
-                                } else {
-                                    pluralStringResource(R.plurals.chat_all_steps, count, count)
-                                },
-                                style = KodosiType.caption,
-                                color = colors.inkFaint
+                        if (railItems.isNotEmpty()) {
+                            val railChevron by animateFloatAsState(
+                                if (railOpen) 90f else 0f,
+                                snappy(),
+                                label = "dosi rail"
                             )
-                            AppIcon(
-                                AppSymbol.DISCLOSURE,
-                                Modifier.size(8.dp).graphicsLayer { rotationZ = railChevron },
-                                tint = colors.inkFaint
-                            )
+                            Row(
+                                Modifier.heightIn(min = 36.dp)
+                                    .clickable(
+                                        remember { MutableInteractionSource() },
+                                        indication = null,
+                                        role = Role.Button
+                                    ) {
+                                        hold()
+                                        railOpen = !railOpen
+                                    }
+                                    .padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                val count = if (tools.isEmpty()) railItems.size else tools.size
+                                Text(
+                                    if (railOpen) {
+                                        stringResource(R.string.chat_hide_steps_short)
+                                    } else {
+                                        pluralStringResource(R.plurals.chat_all_steps, count, count)
+                                    },
+                                    style = KodosiType.caption,
+                                    color = colors.inkFaint
+                                )
+                                AppIcon(
+                                    AppSymbol.DISCLOSURE,
+                                    Modifier.size(8.dp).graphicsLayer { rotationZ = railChevron },
+                                    tint = colors.inkFaint
+                                )
+                            }
                         }
                     }
                 }
@@ -684,7 +697,7 @@ internal fun DosiWork(
                 }
 
                 // Stage 2: Trimmed hairline vertical rail behind solid icon/sigil badges
-                if (railOpen && railItems.isNotEmpty()) {
+                if (showRail && railItems.isNotEmpty()) {
                     val hairline = colors.hairline
                     Column(
                         Modifier.fillMaxWidth()

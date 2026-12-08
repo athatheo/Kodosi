@@ -513,9 +513,6 @@ private fun SessionActions(
                     find()
                 })
             }
-            if (session?.canControl == true && session.programLive != null) {
-                AgentSettingsSection(model, session)
-            }
             if (session?.canControl == true || session?.canvas?.browser != null) {
                 KodosiMenuItem(text = { Text(stringResource(R.string.wake_browser)) }, onClick = {
                     menu = false

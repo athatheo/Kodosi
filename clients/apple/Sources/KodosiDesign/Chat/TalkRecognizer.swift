@@ -32,6 +32,7 @@ public final class TalkRecognizer {
         (input, feed) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingNewest(Self.mostUnheard))
     }
 
+    @concurrent
     public static func prepare(languages: [String], names: [String]) async throws -> TalkRecognizer {
         let transcription = try await transcription(languages: languages, names: names)
         guard await AssetInventory.status(forModules: [transcription.module]) != .unsupported else {
@@ -51,7 +52,9 @@ public final class TalkRecognizer {
         }
         try await analyzer.prepareToAnalyze(in: format)
         try Task.checkCancellation()
-        return TalkRecognizer(analyzer: analyzer, format: format, results: transcription.results)
+        return await MainActor.run {
+            TalkRecognizer(analyzer: analyzer, format: format, results: transcription.results)
+        }
     }
 
     public func start(
@@ -90,6 +93,7 @@ public final class TalkRecognizer {
         await analyzer.cancelAndFinishNow()
     }
 
+    @concurrent
     public static func available(languages: [String]) async -> Bool {
         guard let chosen = await Transcriber.chosen(among: languages) else { return false }
         let module = chosen.module
@@ -98,6 +102,7 @@ public final class TalkRecognizer {
         return await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) != nil
     }
 
+    @concurrent
     private static func transcription(languages: [String], names: [String]) async throws -> Transcription {
         switch await Transcriber.chosen(among: languages) {
         case let .speech(locale)?:
@@ -115,13 +120,13 @@ public final class TalkRecognizer {
         }
     }
 
-    private static func spokenNames(_ names: [String]) -> [String] {
+    private nonisolated static func spokenNames(_ names: [String]) -> [String] {
         var seen = Set<String>()
         return names.map { $0.replacing(/[-_.\/\\]+/, with: " ").trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
-    private static func heardWords<Results: AsyncSequence & Sendable>(
+    private nonisolated static func heardWords<Results: AsyncSequence & Sendable>(
         _ results: Results, words: @escaping @Sendable (Results.Element) -> TalkResult,
     ) -> AsyncThrowingStream<TalkResult, any Error> where Results.Element: Sendable {
         AsyncThrowingStream { continuation in

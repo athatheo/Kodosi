@@ -80,16 +80,11 @@ struct ChatThread: View {
     @Binding var finding: Bool
     @State private var query = ""
     @State private var match = 0
-    @State private var anchored = false
     @State private var following = true
     @State private var endShown = true
     @State private var position = ScrollPosition(id: "latest", anchor: .bottom)
 
     var body: some View {
-        GeometryReader { area in thread(viewport: area.size.height) }
-    }
-
-    private func thread(viewport: CGFloat) -> some View {
         let starting = chat.queued.first(where: \.starting)
         let rows = ChatRow.rows(chat.items, live: chat.working, starting: starting)
         let turns = ChatTurn.turns(rows, now: showsNow(rows))
@@ -120,24 +115,13 @@ struct ChatThread: View {
                                             }
                                         }
                                         .id("line.\(line.id)")
-                                        .overlay(alignment: .topLeading) {
-                                            if line.id == newest?.id {
-                                                GeometryReader { area in
-                                                    let visible = min(viewport * 0.3, 90)
-                                                    let offset = area.size.height > viewport * 0.5 ? max(0, area.size.height - visible) : 0
-                                                    Color.clear.frame(height: 1).offset(y: offset).id("opening.\(line.id)")
-                                                }
-                                                .allowsHitTesting(false).accessibilityHidden(true)
-                                            }
-                                        }
                                 }
                                 if turn.id == turns.last?.id {
                                     Color.clear.frame(height: 1).onScrollVisibilityChange(threshold: 0.5) { endShown = $0 }
                                 }
                             }
-                            .frame(minHeight: anchored && turn.id == newest?.id ? viewport : nil, alignment: .top)
                         }
-                        Color.clear.frame(height: 12).id("latest")
+                        Color.clear.frame(height: 16).id("latest")
                     }
                     .scrollTargetLayout()
                     .environment(\.measuresProseBlocks, true)
@@ -145,7 +129,7 @@ struct ChatThread: View {
                     .chatColumn()
                 }
                 .defaultScrollAnchor(following ? .bottom : nil, for: .sizeChanges)
-                .followsEnd($following, position: $position, holding: anchored || finding)
+                .followsEnd($following, position: $position, holding: finding)
                 .environment(\.chatFindTarget, hit?.target)
                 .scrollIndicators(.automatic)
                 .scrollDismissesKeyboard(.interactively)
@@ -183,27 +167,10 @@ struct ChatThread: View {
                     }
                 }
                 .onChange(of: query) { match = 0 }
-                .onChange(of: chat.working || starting != nil) { _, active in
-                    if !active, anchored {
-                        anchored = false
-                    }
-                }
-                .onChange(of: following) { _, atEnd in
-                    if atEnd, anchored {
-                        anchored = false
-                    }
-                }
-                .onChange(of: newest?.id) { previous, id in
+                .onChange(of: newest?.id) { _, id in
                     let own = newest?.by == nil || me == nil || newest?.by?.id == me
-                    if let id, !finding, following || (wantsNextTurn && own) || endShown {
-                        if wantsNextTurn || (previous != nil && (chat.working || starting != nil)) {
-                            following = false
-                            anchored = true
-                            reader.scrollTo("opening.\(id)", anchor: .top)
-                        } else {
-                            anchored = false
-                            toEnd()
-                        }
+                    if id != nil, !finding, following || (wantsNextTurn && own) || endShown {
+                        toEnd()
                     }
                     if own || newest == nil {
                         wantsNextTurn = false
@@ -251,7 +218,6 @@ struct ChatThread: View {
     }
 
     private func toEnd() {
-        anchored = false
         following = true
         position.scrollTo(id: "latest", anchor: .bottom)
     }

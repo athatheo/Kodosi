@@ -325,7 +325,10 @@ fn split_project_header(core: &str) -> Option<(&str, &str)> {
     Some((before_proj, &core[first_proj + RELAY_PROJECT_IN.len()..]))
 }
 
-fn split_agent_header<'a>(core: &'a str, reply_session: Option<&str>) -> Option<(&'a str, &'a str)> {
+fn split_agent_header<'a>(
+    core: &'a str,
+    reply_session: Option<&str>,
+) -> Option<(&'a str, &'a str)> {
     let agent_idx = core.find(" (agent of ")?;
     if core[..agent_idx].contains(": \"") {
         return None;

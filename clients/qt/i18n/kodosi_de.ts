@@ -675,6 +675,26 @@
         <translation>Computer</translation>
     </message>
     <message>
+        <source>Open</source>
+        <translation>Öffnen</translation>
+    </message>
+    <message>
+        <source>Browser</source>
+        <translation>Browser</translation>
+    </message>
+    <message>
+        <source>Screen</source>
+        <translation>Bildschirm</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Dateien</translation>
+    </message>
+    <message>
+        <source>Add a file…</source>
+        <translation>Datei hinzufügen…</translation>
+    </message>
+    <message>
         <source>Side by side</source>
         <translation>Nebeneinander</translation>
     </message>
@@ -685,6 +705,14 @@
     <message>
         <source>Hide canvas</source>
         <translation>Canvas ausblenden</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>Aktionen</translation>
+    </message>
+    <message>
+        <source>Close session</source>
+        <translation>Session schließen</translation>
     </message>
     <message>
         <source>All files</source>
@@ -709,6 +737,14 @@
     <message>
         <source>Connecting</source>
         <translation>Verbindung wird hergestellt</translation>
+    </message>
+    <message>
+        <source>Open Browser</source>
+        <translation>Browser öffnen</translation>
+    </message>
+    <message>
+        <source>Open Screen</source>
+        <translation>Bildschirm öffnen</translation>
     </message>
     <message>
         <source>Save a copy</source>
@@ -4201,6 +4237,18 @@
         <translation>Session</translation>
     </message>
     <message>
+        <source>Minimize</source>
+        <translation>Minimieren</translation>
+    </message>
+    <message>
+        <source>Return to tiles</source>
+        <translation>Zurück zu den Kacheln</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
         <source>Share…</source>
         <translation>Teilen…</translation>
     </message>
@@ -4451,18 +4499,6 @@
         <translation>Session-Aktion fehlgeschlagen</translation>
     </message>
     <message>
-        <source>Minimize</source>
-        <translation>Minimieren</translation>
-    </message>
-    <message>
-        <source>Return to tiles</source>
-        <translation>Zurück zu den Kacheln</translation>
-    </message>
-    <message>
-        <source>Zoom</source>
-        <translation>Zoom</translation>
-    </message>
-    <message>
         <source>Close session</source>
         <translation>Session schließen</translation>
     </message>
@@ -4557,6 +4593,10 @@
     <message>
         <source>Closing</source>
         <translation>Wird geschlossen</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>Canvas</translation>
     </message>
     <message>
         <source>No access</source>

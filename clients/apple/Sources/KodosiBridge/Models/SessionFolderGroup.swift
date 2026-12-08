@@ -55,8 +55,14 @@ public struct SessionComputerGroup: Identifiable, Sendable {
         session.kind == .local ? "local" : session.hostDeviceId ?? session.ownerUserId ?? session.id
     }
 
-    public static func groups(_ sessions: [RuntimeSession], pinned: Set<String> = [], hostLabel: (RuntimeSession) -> String = \.hostLabel) -> [Self] {
+    public static func groups(
+        _ sessions: [RuntimeSession],
+        pinned: Set<String> = [],
+        folderOrder: [String] = [],
+        hostLabel: (RuntimeSession) -> String = \.hostLabel,
+    ) -> [Self] {
         let computers = Dictionary(grouping: sessions, by: key)
+        let folderRank = Dictionary(folderOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         let friendsComputers = Dictionary(grouping: computers.values.compactMap(\.first).filter { $0.kind != .local && !$0.isOwner }) {
             $0.ownerUserId ?? $0.ownerName ?? ""
         }
@@ -80,7 +86,10 @@ public struct SessionComputerGroup: Identifiable, Sendable {
                     computerId: remote ? first.hostDeviceId : nil, owner: owner, sessions: shown,
                     newestAgentTerminal: sessions.filter { $0.program != nil }.max { $0.id < $1.id },
                 )
-            }.sorted { ($0.directory == nil ? 1 : 0, $0.directory ?? "") < ($1.directory == nil ? 1 : 0, $1.directory ?? "") }
+            }.sorted {
+                ($0.directory == nil ? 1 : 0, folderRank[$0.id] ?? Int.max, $0.directory ?? "")
+                    < ($1.directory == nil ? 1 : 0, folderRank[$1.id] ?? Int.max, $1.directory ?? "")
+            }
             return folders.isEmpty ? nil : Self(id: key, computer: computer, owner: owner, title: title, folders: folders)
         }.sorted { first, second in
             guard first.rank == second.rank else { return first.rank < second.rank }

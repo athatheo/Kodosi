@@ -674,6 +674,26 @@
         <translation>电脑</translation>
     </message>
     <message>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <source>Browser</source>
+        <translation>浏览器</translation>
+    </message>
+    <message>
+        <source>Screen</source>
+        <translation>屏幕</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <source>Add a file…</source>
+        <translation>添加文件…</translation>
+    </message>
+    <message>
         <source>Side by side</source>
         <translation>并排</translation>
     </message>
@@ -684,6 +704,14 @@
     <message>
         <source>Hide canvas</source>
         <translation>隐藏画布</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>操作</translation>
+    </message>
+    <message>
+        <source>Close session</source>
+        <translation>关闭会话</translation>
     </message>
     <message>
         <source>All files</source>
@@ -708,6 +736,14 @@
     <message>
         <source>Connecting</source>
         <translation>正在连接</translation>
+    </message>
+    <message>
+        <source>Open Browser</source>
+        <translation>打开浏览器</translation>
+    </message>
+    <message>
+        <source>Open Screen</source>
+        <translation>打开屏幕</translation>
     </message>
     <message>
         <source>Save a copy</source>
@@ -4182,6 +4218,18 @@
         <translation>会话</translation>
     </message>
     <message>
+        <source>Minimize</source>
+        <translation>最小化</translation>
+    </message>
+    <message>
+        <source>Return to tiles</source>
+        <translation>返回平铺视图</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>缩放</translation>
+    </message>
+    <message>
         <source>Share…</source>
         <translation>共享…</translation>
     </message>
@@ -4431,18 +4479,6 @@
         <translation>会话操作失败</translation>
     </message>
     <message>
-        <source>Minimize</source>
-        <translation>最小化</translation>
-    </message>
-    <message>
-        <source>Return to tiles</source>
-        <translation>返回平铺视图</translation>
-    </message>
-    <message>
-        <source>Zoom</source>
-        <translation>缩放</translation>
-    </message>
-    <message>
         <source>Close session</source>
         <translation>关闭会话</translation>
     </message>
@@ -4537,6 +4573,10 @@
     <message>
         <source>Closing</source>
         <translation>正在关闭</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>画布</translation>
     </message>
     <message>
         <source>No access</source>

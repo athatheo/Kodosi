@@ -143,37 +143,38 @@ internal fun mergeChangedFiles(entries: List<ChangedFileEntry>, maxLines: Int = 
 
 internal fun coalesceRail(items: List<ChatItem>, folder: String? = null, threshold: Int = 4): List<TrailRailEntry> =
     buildList {
-        val pending = mutableListOf<Pair<ChatItem, ChangedFileEntry>>()
+        val pendingItems = mutableListOf<ChatItem>()
+        val pendingFiles = mutableListOf<ChangedFileEntry>()
         fun flush() {
-            if (pending.isEmpty()) return
-            if (pending.size >= threshold) {
+            if (pendingItems.isEmpty()) return
+            if (pendingFiles.size >= threshold) {
                 add(
                     TrailRailEntry.FileBatch(
-                        key = "files.${pending.first().first.id}",
-                        items = pending.map { it.first },
-                        files = mergeChangedFiles(pending.map { it.second })
+                        key = "files.${pendingItems.first().id}",
+                        items = pendingItems.toList(),
+                        files = mergeChangedFiles(pendingFiles)
                     )
                 )
             } else {
-                pending.forEach { add(TrailRailEntry.Item(it.first)) }
+                pendingItems.forEach { add(TrailRailEntry.Item(it)) }
             }
-            pending.clear()
+            pendingItems.clear()
+            pendingFiles.clear()
         }
         for (item in items) {
             val body = item.body
             val tool = (body as? ChatBody.Tool)?.tool
             val change = tool?.detail as? ChatToolDetail.Change
             if (tool != null && change != null && (tool.kind == ChatToolKind.EDIT || tool.kind == ChatToolKind.WRITE)) {
+                pendingItems += item
                 if (change.files.isEmpty()) {
                     val display = ChangedFileEntry.relative(change.path, folder)
-                    pending +=
-                        item to
+                    pendingFiles +=
                         ChangedFileEntry(item.id, change.path, display, change.added, change.removed, change.lines)
                 } else {
                     change.files.forEachIndexed { index, file ->
                         val display = ChangedFileEntry.relative(file.path, folder)
-                        pending +=
-                            item to
+                        pendingFiles +=
                             ChangedFileEntry(
                                 "${item.id}.$index",
                                 file.path,
@@ -328,88 +329,100 @@ internal fun ChatWork(items: List<ChatItem>, ms: Long = 0, findTarget: String? =
         }
 
         // Stage 1: Borderless Noiplex outcome chips (always <= 5 items even at 400 files!)
+        val hasChips = failedCount > 0 || reasoning.isNotEmpty() || changedFiles.isNotEmpty() || helpersCount > 0
+        val showRail = !hasChips || railOpen
         Unfolding(open) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (failedCount > 0) {
-                        TrailChip(
-                            label = pluralStringResource(R.plurals.chat_count_failed, failedCount, failedCount),
-                            caution = true,
-                            dot = true
-                        ) {
-                            hold()
-                            attention = items.firstOrNull {
-                                (it.body as? ChatBody.Tool)?.tool?.let { t -> t.mark == WorkMark.FAILED && shows(t) } ==
-                                    true
-                            }?.id
-                            railOpen = true
+                if (hasChips) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (failedCount > 0) {
+                            TrailChip(
+                                label = pluralStringResource(R.plurals.chat_count_failed, failedCount, failedCount),
+                                caution = true,
+                                dot = true
+                            ) {
+                                hold()
+                                attention = items.firstOrNull {
+                                    (it.body as? ChatBody.Tool)?.tool?.let { t ->
+                                        t.mark == WorkMark.FAILED && shows(t)
+                                    } ==
+                                        true
+                                }?.id
+                                railOpen = true
+                            }
                         }
-                    }
-                    if (reasoning.isNotEmpty()) {
-                        TrailChip(label = stringResource(R.string.chat_thought), active = thoughtOpen) {
-                            hold()
-                            thoughtOpen = !thoughtOpen
+                        if (reasoning.isNotEmpty()) {
+                            TrailChip(label = stringResource(R.string.chat_thought), active = thoughtOpen) {
+                                hold()
+                                thoughtOpen = !thoughtOpen
+                            }
                         }
-                    }
-                    if (changedFiles.isNotEmpty()) {
-                        val added = changedFiles.sumOf { it.added }
-                        val removed = changedFiles.sumOf { it.removed }
-                        val fileLabel = if (changedFiles.size == 1) {
-                            changedFiles.first().fileName
-                        } else {
-                            pluralStringResource(R.plurals.chat_changed_files, changedFiles.size, changedFiles.size)
-                                .replaceFirstChar { it.titlecase() }
+                        if (changedFiles.isNotEmpty()) {
+                            val added = changedFiles.sumOf { it.added }
+                            val removed = changedFiles.sumOf { it.removed }
+                            val fileLabel = if (changedFiles.size == 1) {
+                                changedFiles.first().fileName
+                            } else {
+                                pluralStringResource(R.plurals.chat_changed_files, changedFiles.size, changedFiles.size)
+                                    .replaceFirstChar { it.titlecase() }
+                            }
+                            TrailChip(
+                                label = fileLabel,
+                                added = "+$added",
+                                removed = "−$removed",
+                                active = filesOpen
+                            ) {
+                                hold()
+                                filesOpen = !filesOpen
+                            }
                         }
-                        TrailChip(
-                            label = fileLabel,
-                            added = "+$added",
-                            removed = "−$removed",
-                            active = filesOpen
-                        ) {
-                            hold()
-                            filesOpen = !filesOpen
+                        if (helpersCount > 0) {
+                            TrailChip(
+                                label = pluralStringResource(R.plurals.chat_helpers_count, helpersCount, helpersCount)
+                            ) {
+                                hold()
+                                attention =
+                                    items.firstOrNull {
+                                        (it.body as? ChatBody.Tool)?.tool?.kind == ChatToolKind.AGENT
+                                    }?.id
+                                railOpen = true
+                            }
                         }
-                    }
-                    if (helpersCount > 0) {
-                        TrailChip(
-                            label = pluralStringResource(R.plurals.chat_helpers_count, helpersCount, helpersCount)
-                        ) {
-                            hold()
-                            attention =
-                                items.firstOrNull { (it.body as? ChatBody.Tool)?.tool?.kind == ChatToolKind.AGENT }?.id
-                            railOpen = true
-                        }
-                    }
-                    if (railEntries.isNotEmpty()) {
-                        val railTurn by animateFloatAsState(if (railOpen) 90f else 0f, snappy(), label = "rail chevron")
-                        Row(
-                            Modifier.heightIn(min = 36.dp)
-                                .clip(RoundedCornerShape(50))
-                                .clickable(role = Role.Button) {
-                                    hold()
-                                    railOpen = !railOpen
-                                }
-                                .padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                if (railOpen) {
-                                    stringResource(R.string.chat_hide_steps_short)
-                                } else {
-                                    pluralStringResource(R.plurals.chat_all_steps, stepCount, stepCount)
-                                },
-                                style = KodosiType.caption,
-                                color = colors.inkFaint
+                        if (railEntries.isNotEmpty()) {
+                            val railTurn by animateFloatAsState(
+                                if (railOpen) 90f else 0f,
+                                snappy(),
+                                label = "rail chevron"
                             )
-                            AppIcon(
-                                AppSymbol.DISCLOSURE,
-                                Modifier.size(8.dp).graphicsLayer { rotationZ = railTurn },
-                                tint = colors.inkFaint
-                            )
+                            Row(
+                                Modifier.heightIn(min = 36.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable(role = Role.Button) {
+                                        hold()
+                                        railOpen = !railOpen
+                                    }
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    if (railOpen) {
+                                        stringResource(R.string.chat_hide_steps_short)
+                                    } else {
+                                        pluralStringResource(R.plurals.chat_all_steps, stepCount, stepCount)
+                                    },
+                                    style = KodosiType.caption,
+                                    color = colors.inkFaint
+                                )
+                                AppIcon(
+                                    AppSymbol.DISCLOSURE,
+                                    Modifier.size(8.dp).graphicsLayer { rotationZ = railTurn },
+                                    tint = colors.inkFaint
+                                )
+                            }
                         }
                     }
                 }
@@ -436,7 +449,7 @@ internal fun ChatWork(items: List<ChatItem>, ms: Long = 0, findTarget: String? =
                 }
 
                 // Stage 2: Borderless Noiplex STEP_LINE vertical hairline rail
-                if (railOpen && railEntries.isNotEmpty()) {
+                if (showRail && railEntries.isNotEmpty()) {
                     val hairline = colors.hairline
                     val shown = remember { railEntries.map { it.key }.toSet() }
                     val fading = fade<Float>()

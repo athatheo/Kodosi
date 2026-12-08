@@ -291,7 +291,6 @@ public struct DosiThread: View {
     @Binding var finding: Bool
     @State private var query = ""
     @State private var match = 0
-    @State private var anchored = false
     @State private var following = true
     @State private var viewport: CGFloat = 0
     @State private var position = ScrollPosition(edge: .bottom)
@@ -354,9 +353,18 @@ public struct DosiThread: View {
                         VStack(alignment: .leading, spacing: 0) {
                             if place.dosi.earlier, let first = items.first {
                                 Button {
+                                    let anchor = first.id
                                     Task {
                                         try? await place.dosi.loadEarlier()
-                                        proxy.scrollTo(first.id, anchor: .top)
+                                        let target = DosiRow.rows(place.dosi.items).first { row in
+                                            switch row.kind {
+                                            case .divider, .footer: false
+                                            case let .item(item): item.id == anchor
+                                            case let .work(run): run.contains { $0.id == anchor }
+                                            case let .file(first, _, steps): first.id == anchor || steps.contains { $0.id == anchor }
+                                            }
+                                        }?.id ?? anchor
+                                        proxy.scrollTo(target, anchor: .top)
                                     }
                                 } label: { Label { Text("Earlier", bundle: .module) } icon: { Image(icon: .arrowUp) } }
                                     .buttonStyle(.kodosi(.ghost, size: .small)).frame(maxWidth: .infinity)
@@ -390,7 +398,7 @@ public struct DosiThread: View {
                 }
                 .environment(\.chatFindTarget, hit?.target)
                 .environment(\.lastDosiReply, lastReply)
-                .followsEnd($following, position: $position, viewport: $viewport, holding: anchored || finding)
+                .followsEnd($following, position: $position, viewport: $viewport, holding: finding)
                 .onChange(of: query) { match = 0 }
                 .onChange(of: hit) { _, selected in
                     if let selected {
@@ -398,10 +406,8 @@ public struct DosiThread: View {
                     }
                 }
                 .onChange(of: person) { before, next in
-                    if let next, before != nil, following, !finding {
-                        anchored = true
-                        following = false
-                        proxy.scrollTo(next, anchor: .top)
+                    if next != nil, before != nil, following, !finding {
+                        proxy.scrollTo("latest", anchor: .bottom)
                     }
                 }
                 .scrollIndicators(.automatic)
@@ -418,18 +424,7 @@ public struct DosiThread: View {
                         withAnimation(theme.motion.spring) { thinking = true }
                     }
                 }
-                .onChange(of: place.dosi.busy) { _, busy in
-                    if !busy, anchored {
-                        anchored = false
-                    }
-                }
-                .onChange(of: following) { _, atEnd in
-                    if atEnd, anchored {
-                        anchored = false
-                    }
-                }
                 .onChange(of: place.dosi.snapshot?.conversation?.id) { _, _ in
-                    anchored = false
                     following = true
                 }
                 .overlay {
@@ -445,7 +440,6 @@ public struct DosiThread: View {
                     ZStack {
                         if !following {
                             LatestKey {
-                                anchored = false
                                 following = true
                                 withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }
                             }

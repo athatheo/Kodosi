@@ -243,11 +243,14 @@ impl Codex {
         if let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n)
             && let Some(handed) = self.handed.remove(index)
         {
-            if let Some(queued) = &handed.queued {
-                chat.unqueue(queued);
-            }
             let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
-            chat.push(at, person(&handed.text, handed.by));
+            let body = person(&handed.text, handed.by);
+            match handed.queued {
+                Some(queued) => chat.read_queued(queued, at, body),
+                None => {
+                    chat.push(at, body);
+                }
+            }
         }
     }
 
@@ -998,20 +1001,24 @@ impl Codex {
         if said.is_empty() && pictures.is_empty() {
             return None;
         }
-        let by = match self.handed.front() {
+        let (queued, by) = match self.handed.front() {
             Some(handed) if handed.text == said => {
                 let handed = self.handed.pop_front()?;
-                if let Some(queued) = &handed.queued {
-                    chat.unqueue(queued);
-                }
-                handed.by
+                (handed.queued, handed.by)
             }
             _ => {
                 self.held = false;
-                None
+                (None, None)
             }
         };
-        Some(chat.push(at, pictured(&said, by, pictures)))
+        let body = pictured(&said, by, pictures);
+        Some(match queued {
+            Some(id) => {
+                chat.read_queued(id.clone(), at, body);
+                id
+            }
+            None => chat.push(at, body),
+        })
     }
 
     fn request(&mut self, chat: &mut Chat, event: &Value) {
@@ -1268,6 +1275,7 @@ impl Agent for Codex {
         self.implement = false;
         self.plan = None;
         self.handed.clear();
+        chat.take_back_all();
         self.calls.clear();
         self.stopped.clear();
         stop_open(chat);
@@ -1425,6 +1433,9 @@ impl Agent for Codex {
         if let Some((queued, text, by, pictures, literal)) = next {
             self.sent += 1;
             if !literal && command_of(&text) == Some("compact") {
+                if let Some(id) = &queued {
+                    chat.give(id, ChatGiven::Turn);
+                }
                 commands.push(self.compact(&thread, queued, text, by));
                 return commands;
             }
@@ -1483,6 +1494,9 @@ impl Agent for Codex {
                 "m": "turn/start",
                 "p": start,
             }));
+            if let Some(id) = &queued {
+                chat.give(id, ChatGiven::Turn);
+            }
             self.handed.push_back(Handed {
                 n: self.sent,
                 queued,

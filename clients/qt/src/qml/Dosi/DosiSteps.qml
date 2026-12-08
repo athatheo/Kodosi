@@ -31,6 +31,8 @@ Column {
     readonly property int failedCount: row.failedCount || 0
     readonly property bool running: row.running === true
     readonly property string duration: row.duration || ""
+    readonly property bool hasChips: failedCount > 0 || thoughts.length > 0 || touched.length > 0 || memories.length > 0 || decisions.length > 0 || changedFiles.length > 0
+    readonly property bool showRail: !hasChips || railOpen
 
     signal held
 
@@ -256,6 +258,7 @@ Column {
         spacing: 8
 
         Flow {
+            visible: root.hasChips
             width: parent.width
             spacing: 5
 
@@ -572,7 +575,7 @@ Column {
 
         // Stage 2: Trimmed vertical hairline rail BEHIND solid icon/sigil badges
         Item {
-            visible: root.railOpen && root.steps.length > 0
+            visible: root.showRail && root.steps.length > 0
             width: parent.width
             height: railCol.implicitHeight + 4
 

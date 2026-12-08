@@ -110,7 +110,7 @@ public struct CautionNote<Actions: View>: View {
             IconButton(title: "Dismiss", bundle: .module, symbol: .close, identifier: "\(identifier).dismiss", size: 22, action: dismiss)
         }
         .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 6)
-        .background(theme.colors.cautionSoft, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+        .raised(Radius.md, fill: theme.colors.raised)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
     }

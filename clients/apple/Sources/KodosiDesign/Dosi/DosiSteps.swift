@@ -236,6 +236,8 @@ struct DosiWork: View {
         let touched = touchedTargets
         let rail = railItems
         let secs = seconds
+        let hasChips = failedCount > 0 || !reasoningTexts.isEmpty || !touched.isEmpty || !memorySteps.isEmpty || !decisions.isEmpty || !changed.isEmpty
+        let showRail = !hasChips || railOpen
 
         VStack(alignment: .leading, spacing: 6) {
             // Stage 0: Quiet 1-line-above header with Dosi's touched session/project sigils
@@ -298,84 +300,86 @@ struct DosiWork: View {
             // Stage 1: Borderless solid raised outcome chips (celebrating Dosi's sessions, projects, memory, decisions)
             if open {
                 VStack(alignment: .leading, spacing: 8) {
-                    FlowLayout(spacing: 5) {
-                        if failedCount > 0 {
-                            chip(active: false, caution: true) {
-                                hold()
-                                attention = tools.first { $0.1.status == .failed }?.0.id
-                                railOpen = true
-                            } label: {
-                                Circle().fill(theme.colors.caution).frame(width: 6, height: 6)
-                                Text("\(failedCount) failed", bundle: .module)
-                            }
-                        }
-                        if !reasoningTexts.isEmpty {
-                            chip(active: thoughtOpen) {
-                                hold()
-                                thoughtOpen.toggle()
-                            } label: {
-                                Text("Thought", bundle: .module)
-                            }
-                        }
-                        ForEach(touched.prefix(3), id: \.self) { target in
-                            chip(active: false) {
-                                place.open(target)
-                            } label: {
-                                if target.kind == .terminal, let session = place.terminal(target.value) {
-                                    AgentMark(session: session, size: 13)
-                                    Text(verbatim: session.name).lineLimit(1)
-                                } else if target.kind == .project {
-                                    let proj = place.project(target.value)
-                                    ProjectSigil(key: proj?.id ?? target.value, size: 13)
-                                    Text(verbatim: proj?.name ?? target.value).lineLimit(1)
-                                } else {
-                                    Text(verbatim: target.value).lineLimit(1)
+                    if hasChips {
+                        FlowLayout(spacing: 5) {
+                            if failedCount > 0 {
+                                chip(active: false, caution: true) {
+                                    hold()
+                                    attention = tools.first { $0.1.status == .failed }?.0.id
+                                    railOpen = true
+                                } label: {
+                                    Circle().fill(theme.colors.caution).frame(width: 6, height: 6)
+                                    Text("\(failedCount) failed", bundle: .module)
                                 }
-                                Image(icon: .open).font(mac: 8.5, ios: .caption2).foregroundStyle(theme.colors.inkFaint)
                             }
-                        }
-                        if !memorySteps.isEmpty {
-                            chip(active: memoryOpen) {
-                                hold()
-                                memoryOpen.toggle()
-                            } label: {
-                                Image(icon: .pin).font(mac: 9, ios: .caption2, weight: .semibold)
-                                Text("Memory", bundle: .module)
-                            }
-                        }
-                        if !decisions.isEmpty {
-                            chip(active: decisionsOpen) {
-                                hold()
-                                decisionsOpen.toggle()
-                            } label: {
-                                Image(icon: .check).font(mac: 8.5, ios: .caption2, weight: .bold).foregroundStyle(theme.colors.ready)
-                                Text("\(decisions.count) decisions", bundle: .module)
-                            }
-                        }
-                        if !changed.isEmpty {
-                            chip(active: filesOpen) {
-                                hold()
-                                filesOpen.toggle()
-                            } label: {
-                                Text("Changed \(changed.count) files", bundle: .module)
-                            }
-                        }
-                        if !rail.isEmpty {
-                            Button {
-                                hold()
-                                railOpen.toggle()
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Text(railOpen ? String(localized: "Hide steps", bundle: .module)
-                                        : String(localized: "All \(tools.isEmpty ? rail.count : tools.count) steps", bundle: .module))
-                                        .appTextStyle(.caption)
-                                    Image(icon: .disclosure).font(mac: 7.5, ios: .caption2, weight: .bold)
-                                        .rotationEffect(.degrees(railOpen ? 90 : 0))
+                            if !reasoningTexts.isEmpty {
+                                chip(active: thoughtOpen) {
+                                    hold()
+                                    thoughtOpen.toggle()
+                                } label: {
+                                    Text("Thought", bundle: .module)
                                 }
-                                .foregroundStyle(theme.colors.inkFaint)
-                                .padding(.horizontal, 8).controlHeight(26).touchTarget(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            ForEach(touched.prefix(3), id: \.self) { target in
+                                chip(active: false) {
+                                    place.open(target)
+                                } label: {
+                                    if target.kind == .terminal, let session = place.terminal(target.value) {
+                                        AgentMark(session: session, size: 13)
+                                        Text(verbatim: session.name).lineLimit(1)
+                                    } else if target.kind == .project {
+                                        let proj = place.project(target.value)
+                                        ProjectSigil(key: proj?.id ?? target.value, size: 13)
+                                        Text(verbatim: proj?.name ?? target.value).lineLimit(1)
+                                    } else {
+                                        Text(verbatim: target.value).lineLimit(1)
+                                    }
+                                    Image(icon: .open).font(mac: 8.5, ios: .caption2).foregroundStyle(theme.colors.inkFaint)
+                                }
+                            }
+                            if !memorySteps.isEmpty {
+                                chip(active: memoryOpen) {
+                                    hold()
+                                    memoryOpen.toggle()
+                                } label: {
+                                    Image(icon: .pin).font(mac: 9, ios: .caption2, weight: .semibold)
+                                    Text("Memory", bundle: .module)
+                                }
+                            }
+                            if !decisions.isEmpty {
+                                chip(active: decisionsOpen) {
+                                    hold()
+                                    decisionsOpen.toggle()
+                                } label: {
+                                    Image(icon: .check).font(mac: 8.5, ios: .caption2, weight: .bold).foregroundStyle(theme.colors.ready)
+                                    Text("\(decisions.count) decisions", bundle: .module)
+                                }
+                            }
+                            if !changed.isEmpty {
+                                chip(active: filesOpen) {
+                                    hold()
+                                    filesOpen.toggle()
+                                } label: {
+                                    Text("Changed \(changed.count) files", bundle: .module)
+                                }
+                            }
+                            if !rail.isEmpty {
+                                Button {
+                                    hold()
+                                    railOpen.toggle()
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(railOpen ? String(localized: "Hide steps", bundle: .module)
+                                            : String(localized: "All \(tools.isEmpty ? rail.count : tools.count) steps", bundle: .module))
+                                            .appTextStyle(.caption)
+                                        Image(icon: .disclosure).font(mac: 7.5, ios: .caption2, weight: .bold)
+                                            .rotationEffect(.degrees(railOpen ? 90 : 0))
+                                    }
+                                    .foregroundStyle(theme.colors.inkFaint)
+                                    .padding(.horizontal, 8).controlHeight(26).touchTarget(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
 
@@ -452,7 +456,7 @@ struct DosiWork: View {
                     }
 
                     // Stage 2: Borderless hairline vertical rail behind solid icon/sigil badges (trimmed to badge centers)
-                    if railOpen, !rail.isEmpty {
+                    if showRail, !rail.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
                             ForEach(rail) { item in
                                 DosiStepLine(item: item, hold: hold, showAttention: item.id == attention)

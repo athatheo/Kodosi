@@ -375,11 +375,18 @@ impl Chat {
     }
 
     pub(super) fn refuse(&mut self, id: &str, reason: Option<String>) {
-        self.change_queued(id, |queued| queued.refused = reason);
+        self.change_queued(id, |queued| {
+            queued.refused = reason;
+            queued.given = None;
+            queued.starting = false;
+        });
     }
 
     pub(super) fn in_terminal(&mut self, id: &str) {
-        self.change_queued(id, |queued| queued.terminal = true);
+        self.change_queued(id, |queued| {
+            queued.terminal = true;
+            queued.starting = false;
+        });
     }
 
     pub(super) fn give(&mut self, id: &str, given: ChatGiven) {
@@ -398,6 +405,20 @@ impl Chat {
             queued.given = None;
             queued.starting = false;
         });
+    }
+
+    pub(super) fn take_back_all(&mut self) {
+        let mut changed = false;
+        for queued in &mut self.queued {
+            if queued.given.is_some() || queued.starting {
+                queued.given = None;
+                queued.starting = false;
+                changed = true;
+            }
+        }
+        if changed {
+            self.tell_queued();
+        }
     }
 
     fn change_queued(&mut self, id: &str, change: impl FnOnce(&mut ChatQueued)) {
@@ -557,6 +578,7 @@ impl Chat {
             )
         });
         self.changes.insert(0, ChatChange::Reset);
+        self.take_back_all();
     }
 }
 

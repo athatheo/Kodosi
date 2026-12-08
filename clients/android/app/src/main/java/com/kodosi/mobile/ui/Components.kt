@@ -274,8 +274,7 @@ fun ErrorNote(message: String, modifier: Modifier = Modifier, action: (@Composab
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .clip(RoundedCornerShape(Radius.md))
-            .background(colors.danger.copy(alpha = 0.14f))
+            .raised(colors, RoundedCornerShape(Radius.md))
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         StatusSign(StatusForm.FAILED, size = 14.dp)

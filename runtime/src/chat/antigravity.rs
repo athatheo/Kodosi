@@ -181,12 +181,19 @@ impl Antigravity {
                     self.conversation = Some(conversation);
                 }
                 let first = text(&self.start, "prompt").trim();
-                if name == "new" && !first.is_empty() {
-                    chat.queue(first.to_owned(), None, Vec::new());
-                }
+                let first_id = if name == "new" && !first.is_empty() {
+                    chat.queue(first.to_owned(), None, Vec::new())
+                } else {
+                    None
+                };
                 self.finish_writing(chat);
                 self.took(chat, result);
                 self.starting = self.choose(result);
+                if self.starting
+                    && let Some(id) = first_id
+                {
+                    chat.give(&id, super::ChatGiven::Turn);
+                }
             }
             ("session", None) => self.not_started(chat, event, at),
             ("prompt", result) if self.is_latest(name) => self.end_turn(chat, result, event, at),
@@ -382,12 +389,15 @@ impl Antigravity {
         let Some(handed) = self.turn.as_mut().and_then(|turn| turn.handed.take()) else {
             return;
         };
-        if let Some(queued) = &handed.queued {
-            chat.unqueue(queued);
-        }
         self.told = None;
         self.finish_writing(chat);
-        chat.push(at, pictured(&handed.text, handed.by, handed.pictures));
+        let body = pictured(&handed.text, handed.by, handed.pictures);
+        match handed.queued {
+            Some(queued) => chat.read_queued(queued, at, body),
+            None => {
+                chat.push(at, body);
+            }
+        }
     }
 
     fn cancel(&mut self) -> Option<Value> {
@@ -715,6 +725,13 @@ impl Antigravity {
         let Some(turn) = self.turn.take() else {
             return;
         };
+        if let Some(Handed {
+            queued: Some(queued),
+            ..
+        }) = turn.handed
+        {
+            chat.take_back(&queued);
+        }
         self.now = None;
         self.finish_writing(chat);
         let end = match result.map(|result| text(result, "stopReason")) {
@@ -811,7 +828,11 @@ impl Agent for Antigravity {
         if !self.linked && !matches!(kind, "hello" | "end") {
             return Vec::new();
         }
-        if matches!(kind, "note" | "request" | "reply") {
+        if matches!(kind, "note" | "request")
+            || (kind == "reply"
+                && (event.get("r").is_some_and(|result| !result.is_null())
+                    || !text(event, "tag").starts_with("prompt:")))
+        {
             self.begin(chat, at);
         }
         let closed = match kind {
@@ -860,6 +881,7 @@ impl Agent for Antigravity {
         self.writing = None;
         self.told = None;
         self.calls.clear();
+        chat.take_back_all();
         stop_open(chat);
         self.asked.clear();
         let closed = chat.close_asks(|_| true);
@@ -1026,26 +1048,40 @@ impl Agent for Antigravity {
             "m": "session/prompt",
             "p": {"sessionId": conversation, "prompt": prompt},
         }));
-        let handed = Some(Handed {
-            queued,
-            text,
-            by,
-            pictures,
-        });
         match &mut self.turn {
             Some(turn) => {
+                if let Some(id) = &queued {
+                    chat.give(id, super::ChatGiven::Step);
+                }
                 turn.prompt = self.sent;
-                turn.handed = handed;
+                turn.handed = Some(Handed {
+                    queued,
+                    text,
+                    by,
+                    pictures,
+                });
             }
             None => {
+                let at = crate::identity::now_ms();
+                self.told = None;
+                self.finish_writing(chat);
+                let body = pictured(&text, by, pictures);
+                match queued {
+                    Some(id) => chat.read_queued(id, at, body),
+                    None => {
+                        chat.push(at, body);
+                    }
+                }
+                self.now = Some(ChatNow::Thinking);
                 self.turn = Some(Turn {
-                    at: crate::identity::now_ms(),
+                    at,
                     stopped: false,
                     prompt: self.sent,
-                    handed,
+                    handed: None,
                 });
             }
         }
+        self.show(chat);
         commands
     }
 
