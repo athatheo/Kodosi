@@ -50,6 +50,7 @@ Item {
     signal inspectSessionRequested(string sessionId)
     signal shareSessionRequested(string sessionId)
     signal closeRequested()
+    signal findRequested()
 
     function markSeen(): void {
         if (currentKey.length > 0)
@@ -392,6 +393,7 @@ Item {
                             SessionActionsMenu {
                                 id: panelActionsMenu
 
+                                chatting: root.chatting
                                 session: root.session
                                 sessionId: root.sessionId
                                 identifier: "stage.tile." + root.sessionId
@@ -400,6 +402,7 @@ Item {
                                 onCanvasRequested: section => Models.Canvas.show(root.sessionId, section)
                                 onShareRequested: root.shareSessionRequested(root.sessionId)
                                 onInspectRequested: root.inspectSessionRequested(root.sessionId)
+                                onFindRequested: root.findRequested()
                             }
                         }
                         KIconButton {

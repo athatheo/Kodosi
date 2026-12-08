@@ -33,20 +33,21 @@ public struct SendKey: View {
     }
 
     public var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
         Button(action: action) {
             Image(icon: .send).font(.system(size: (size * 0.43).rounded(), weight: .bold))
                 .foregroundStyle(enabled ? theme.colors.onAccent : theme.colors.inkFaint)
                 .frame(width: size, height: size)
                 .background {
                     if enabled {
-                        BezelBackground(shape: Circle(), fill: theme.colors.accent)
+                        BezelBackground(shape: shape, fill: theme.colors.accent)
                     } else {
-                        Circle().fill(theme.colors.lifted.mix(with: theme.colors.ink, by: 0.08))
+                        shape.fill(theme.colors.ink.opacity(0.06))
                     }
                 }
                 .overlay {
                     if working {
-                        LightRim(.working, lineWidth: 2).padding(-4)
+                        LightRim(.working, cornerRadius: Radius.md + 4, lineWidth: 2).padding(-4)
                     }
                 }
                 .touchTarget()
@@ -70,10 +71,11 @@ public struct StopKey: View {
     }
 
     public var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
         Button(action: action) {
             Image(icon: .stop.fill).font(.system(size: size * 0.37)).foregroundStyle(tint ?? theme.colors.ink)
                 .frame(width: size, height: size)
-                .background { BezelBackground(shape: Circle(), fill: theme.buttonFace(), bezel: .quiet) }
+                .background { BezelBackground(shape: shape, fill: theme.buttonFace(), bezel: .quiet) }
                 .touchTarget()
         }
         .buttonStyle(PressScaleStyle())

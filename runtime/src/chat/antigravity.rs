@@ -9,8 +9,8 @@ use super::{
     MOST_OPTIONS, MOST_OUTPUT, MOST_QUESTIONS, MOST_TARGET, MOST_TEXT, TaskState, ToolDetail,
     ToolKind, ToolState, TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, list, open_items, pictured, remember, show_state, stop_open,
-        text, words,
+        Agent, Places, Stop, answer, list, open_items, pictured, reasoning, remember, show_state,
+        stop_open, text, visible_content, words,
     },
     diff,
     mention::{picture, with_pictures},
@@ -129,6 +129,7 @@ impl Antigravity {
     fn hello(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
         let closed = chat.close_asks(|_| true);
         chat.reset();
+        chat.set_commands([]);
         let started = event.get("started").unwrap_or(&Value::Null);
         let capabilities = started.get("agentCapabilities").unwrap_or(&Value::Null);
         *self = Self {
@@ -441,12 +442,8 @@ impl Antigravity {
         let update = params.get("update").unwrap_or(&Value::Null);
         match text(update, "sessionUpdate") {
             "user_message_chunk" => self.told(chat, update, at),
-            "agent_message_chunk" => self.write(chat, update, at),
-            "agent_thought_chunk" => {
-                if self.turn.is_some() {
-                    self.now = Some(ChatNow::Thinking);
-                }
-            }
+            "agent_message_chunk" => self.write(chat, update, at, false),
+            "agent_thought_chunk" => self.write(chat, update, at, true),
             "tool_call" | "tool_call_update" => {
                 self.tool(chat, update, at);
             }
@@ -465,6 +462,10 @@ impl Antigravity {
                     Some(ChatCommand {
                         name: words(command, "name")?,
                         description: start_of(text(command, "description"), MOST_TARGET).to_owned(),
+                        origin: words(command, "origin")
+                            .or_else(|| words(command, "source"))
+                            .unwrap_or_default(),
+                        hint: words(&command["input"], "hint").unwrap_or_default(),
                         opens: None,
                         terminal: false,
                     })
@@ -507,32 +508,48 @@ impl Antigravity {
         }
     }
 
-    fn write(&mut self, chat: &mut Chat, update: &Value, at: u64) {
+    fn write(&mut self, chat: &mut Chat, update: &Value, at: u64, thought: bool) {
         let content = update.get("content").unwrap_or(&Value::Null);
-        if text(content, "type") == "image" {
+        if thought && !visible_content(content) {
+            return;
+        }
+        if !thought && text(content, "type") == "image" {
             self.told = None;
             self.finish_writing(chat);
             self.show_pictures(chat, at, vec![pictures::of(content).unwrap_or_default()]);
             return;
         }
-        let Some(more) = content_text(update) else {
+        let Some(more) = content_text(update).filter(|more| !more.is_empty()) else {
             return;
         };
         self.told = None;
         if self.turn.is_some() {
-            self.now = Some(ChatNow::Writing);
+            self.now = Some(if thought {
+                ChatNow::Thinking
+            } else {
+                ChatNow::Writing
+            });
         }
-        match &self.writing {
-            Some(item) => chat.write(item, more),
-            None => self.writing = Some(chat.push(at, answer(more, self.turn.is_some()))),
+        if let Some(item) = &self.writing
+            && chat
+                .body(item)
+                .is_some_and(|body| matches!(body, ChatBody::Reasoning { .. }) == thought)
+        {
+            chat.write(item, more);
+        } else {
+            self.finish_writing(chat);
+            let body = if thought {
+                reasoning(more, self.turn.is_some())
+            } else {
+                answer(more, self.turn.is_some())
+            };
+            self.writing = Some(chat.push(at, body));
         }
     }
 
     fn finish_writing(&mut self, chat: &mut Chat) {
-        if let Some(item) = self.writing.take()
-            && let Some(ChatBody::Text { text, .. }) = chat.body(&item).cloned()
-        {
-            chat.put(&item, answer(&text, false));
+        if let Some(item) = self.writing.take() {
+            chat.finish_text(&item);
         }
     }
 
@@ -1370,6 +1387,7 @@ fn described(update: &Value) -> ChatTool {
                 steps: 0,
                 doing: None,
                 said: String::new(),
+                children: Vec::new(),
             }),
             _ => None,
         },

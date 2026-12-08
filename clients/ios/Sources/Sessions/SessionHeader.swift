@@ -141,6 +141,7 @@ struct SessionMenu: View {
     @Binding var prompt: SessionPrompt?
     @Binding var showsSharing: Bool
     var capped = false
+    var find: (() -> Void)?
     let interrupt: () -> Void
     let openBrowser: () -> Void
     let openScreen: () -> Void
@@ -148,6 +149,10 @@ struct SessionMenu: View {
 
     var body: some View {
         Menu {
+            if let find {
+                Button("Find in chat", icon: .search, action: find)
+                    .accessibilityIdentifier("terminal.menu.find")
+            }
             if session.canControl {
                 Section {
                     Button("Open Browser", icon: .browserA, action: openBrowser)

@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 
 extension SessionChat {
     var unsent: Bool {
-        typed || (!attachments.isEmpty && question == nil)
+        typed || ((quote != nil || !attachments.isEmpty) && question == nil)
     }
 
     var sendable: Bool {
@@ -205,10 +205,10 @@ public struct ChatAttachKey: View {
                     Label { Text("Files", bundle: .module) } icon: { Image(icon: .folder) }
                 }
             } label: {
-                Image(icon: .add).font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(enabled && attachments.room > 0 ? theme.colors.ink : theme.colors.inkFaint)
+                Image(icon: .add).font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(enabled && attachments.room > 0 ? theme.colors.inkMuted : theme.colors.inkFaint)
                     .frame(width: 30, height: 30)
-                    .background { BezelBackground(shape: Circle(), fill: theme.buttonFace(), bezel: .quiet) }
+                    .contentShape(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
                     .touchTarget()
             }
             .menuStyle(.button)

@@ -13,6 +13,7 @@ import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.flag
 import com.kodosi.mobile.runtime.objects
 import com.kodosi.mobile.runtime.string
+import com.kodosi.mobile.runtime.strings
 import com.kodosi.mobile.runtime.value
 import com.kodosi.mobile.sessions.RuntimeSession
 import kotlinx.coroutines.CoroutineScope
@@ -26,28 +27,218 @@ import kotlinx.serialization.json.JsonObject
 data class DosiComputer(val device: String, val name: String)
 
 @Serializable
-data class DosiItem(val id: String, val turn: String, val body: JsonObject, val computer: String? = null)
+data class DosiItem(
+    val id: String,
+    val turn: String,
+    val body: JsonObject,
+    val computer: String? = null,
+    val at: Long = 0L
+)
 
-data class DosiRow(val items: List<DosiItem>) {
-    val key: String get() = items.first().id
-    val steps: Boolean get() = items.first().step
+data class DosiCanvasTarget(val session: String, val key: String, val fileName: String)
 
-    val line: String
-        get() = items.take(2).joinToString(", ") { it.stepName } + if (items.size > 2) " +${items.size - 2}" else ""
+data class DosiRow(
+    val key: String,
+    val items: List<DosiItem>,
+    val kind: Kind = Kind.ITEM,
+    val startsTurn: Boolean = false,
+    val shown: DosiCanvasTarget? = null,
+    val footerText: String? = null,
+    val footerItemId: String? = null
+) {
+    enum class Kind { ITEM, WORK, FILE, FOOTER }
+
+    fun matchTargets(query: String): List<String> {
+        if (kind == Kind.FOOTER) return emptyList()
+        val matched = items.mapNotNull { item ->
+            if (itemMatches(item, query)) item.id else null
+        }
+        if (matched.isNotEmpty()) return matched
+        if (shown?.fileName?.contains(query, ignoreCase = true) == true) return listOf(key)
+        return emptyList()
+    }
+
+    companion object {
+        private fun itemMatches(item: DosiItem, query: String): Boolean {
+            val body = item.body
+            val target = (body["target"] as? JsonObject)?.string("value")
+            return (
+                listOfNotNull(body.string("text"), body.string("output"), body.string("question"), target) +
+                    body.strings("options") + body.strings("answer") +
+                    body.objects("attachments").mapNotNull { it.string("name") }
+                ).any { it.contains(query, ignoreCase = true) }
+        }
+    }
 }
 
-private val DosiItem.step: Boolean get() = body.string("kind") == "tool"
+fun DosiState.rows(): List<DosiRow> = buildList {
+    val files = mutableMapOf<Pair<String, String>, Int>()
+    val liveTurn = if (busy) items.lastOrNull()?.turn else null
 
-val DosiItem.stepName: String
-    get() = body.string("text") ?: (body["target"] as? JsonObject)?.string("value") ?: body.string("action").orEmpty()
-
-fun dosiRows(items: List<DosiItem>): List<DosiRow> = buildList {
-    for (item in items) {
-        val last = lastOrNull()
-        if (item.step && last?.steps == true) {
-            this[lastIndex] = DosiRow(last.items + item)
+    fun appendFile(item: DosiItem, target: DosiCanvasTarget, starts: Boolean): Boolean {
+        val k = target.session to target.key
+        val previous = files[k]
+        return if (previous != null) {
+            val receipt = this[previous]
+            this[previous] = receipt.copy(items = receipt.items + item)
+            starts
         } else {
-            add(DosiRow(listOf(item)))
+            files[k] = size
+            add(DosiRow(item.id, listOf(item), DosiRow.Kind.FILE, startsTurn = starts, shown = target))
+            false
+        }
+    }
+
+    var index = 0
+    while (index < items.size) {
+        val first = items[index]
+        if (first.body.string("kind") == "person") {
+            add(DosiRow(first.id, listOf(first), DosiRow.Kind.ITEM, startsTurn = true))
+            index += 1
+            continue
+        }
+        val turnItems = mutableListOf(first)
+        while (index + 1 < items.size) {
+            val next = items[index + 1]
+            if (next.body.string("kind") == "person" || next.turn != first.turn || next.computer != first.computer) {
+                break
+            }
+            index += 1
+            turnItems += next
+        }
+        index += 1
+
+        var starts = true
+        val isLiveTurn = liveTurn == first.turn
+        if (!isLiveTurn) {
+            val finalTextIndex = turnItems.indexOfLast {
+                it.body.string("kind") == "text" && !it.body.string("text").isNullOrEmpty()
+            }.takeIf { it >= 0 }
+            val trail = mutableListOf<DosiItem>()
+            val turnFiles = mutableListOf<Pair<DosiItem, DosiCanvasTarget>>()
+            val openQuestions = mutableListOf<DosiItem>()
+            val notices = mutableListOf<DosiItem>()
+            var finalText: DosiItem? = null
+
+            turnItems.forEachIndexed { i, item ->
+                if (i == finalTextIndex) {
+                    finalText = item
+                    return@forEachIndexed
+                }
+                val target = canvasShowing(item)
+                if (target != null) {
+                    turnFiles += item to target
+                    return@forEachIndexed
+                }
+                when (item.body.string("kind")) {
+                    "reasoning" -> if (!item.body.string("text").isNullOrEmpty()) trail += item
+
+                    "tool" -> trail += item
+
+                    "text" -> if (!item.body.string("text").isNullOrEmpty()) trail += item
+
+                    "question" -> {
+                        val answered = item.body["answer"]?.toString()?.takeIf { it != "null" } != null
+                        if (answered) trail += item else openQuestions += item
+                    }
+
+                    "notice" -> notices += item
+                }
+            }
+
+            if (trail.isNotEmpty()) {
+                add(DosiRow("work.${trail.first().id}", trail.toList(), DosiRow.Kind.WORK, startsTurn = starts))
+                starts = false
+            }
+            val ans = finalText
+            if (ans != null) {
+                add(DosiRow(ans.id, listOf(ans), DosiRow.Kind.ITEM, startsTurn = starts))
+                starts = false
+            }
+            for ((item, target) in turnFiles) {
+                starts = appendFile(item, target, starts)
+            }
+            if (ans != null && turnFiles.isNotEmpty() && !ans.body.flag("live")) {
+                val words = ans.body.string("text").orEmpty()
+                if (words.isNotEmpty()) {
+                    add(
+                        DosiRow(
+                            "foot.${ans.id}",
+                            emptyList(),
+                            DosiRow.Kind.FOOTER,
+                            footerText = words,
+                            footerItemId = ans.id
+                        )
+                    )
+                }
+            }
+            for (q in openQuestions) {
+                add(DosiRow(q.id, listOf(q), DosiRow.Kind.ITEM, startsTurn = starts))
+                starts = false
+            }
+            for (n in notices) {
+                add(DosiRow(n.id, listOf(n), DosiRow.Kind.ITEM, startsTurn = starts))
+                starts = false
+            }
+        } else {
+            val work = mutableListOf<DosiItem>()
+            fun flushWork() {
+                val head = work.firstOrNull() ?: return
+                add(DosiRow("work.${head.id}", work.toList(), DosiRow.Kind.WORK, startsTurn = starts))
+                starts = false
+                work.clear()
+            }
+            turnItems.forEachIndexed { i, item ->
+                val target = canvasShowing(item)
+                if (target != null) {
+                    flushWork()
+                    starts = appendFile(item, target, starts)
+                    return@forEachIndexed
+                }
+                when (item.body.string("kind")) {
+                    "reasoning" -> {
+                        if (!item.body.string("text").isNullOrEmpty()) {
+                            if (item.body.flag("live")) {
+                                flushWork()
+                                add(DosiRow(item.id, listOf(item), DosiRow.Kind.ITEM, startsTurn = starts))
+                                starts = false
+                            } else {
+                                work += item
+                            }
+                        }
+                    }
+
+                    "tool" -> work += item
+
+                    "text" -> {
+                        if (item.body.flag("live") || i == turnItems.lastIndex) {
+                            flushWork()
+                            add(DosiRow(item.id, listOf(item), DosiRow.Kind.ITEM, startsTurn = starts))
+                            starts = false
+                        } else if (!item.body.string("text").isNullOrEmpty()) {
+                            work += item
+                        }
+                    }
+
+                    "question" -> {
+                        val answered = item.body["answer"]?.toString()?.takeIf { it != "null" } != null
+                        if (answered) {
+                            work += item
+                        } else {
+                            flushWork()
+                            add(DosiRow(item.id, listOf(item), DosiRow.Kind.ITEM, startsTurn = starts))
+                            starts = false
+                        }
+                    }
+
+                    "notice" -> {
+                        flushWork()
+                        add(DosiRow(item.id, listOf(item), DosiRow.Kind.ITEM, startsTurn = starts))
+                        starts = false
+                    }
+                }
+            }
+            flushWork()
         }
     }
 }
@@ -112,9 +303,24 @@ val DosiItem.showsOnCanvas: Boolean
     get() = body.string("action") == "show" &&
         (body["target"] as? JsonObject)?.string("kind") in setOf("file", "url", "tool")
 
-fun DosiState.canvasShowing(item: DosiItem, account: AccountState): RuntimeSession? {
-    val there = canvases.filter { it.hostName == item.computer }
-    return there.firstOrNull { it.canvas?.shownBy(item.body) != null } ?: there.firstOrNull() ?: canvas(account)
+fun DosiState.canvasShowing(item: DosiItem): DosiCanvasTarget? {
+    val target = item.body["target"] as? JsonObject ?: return null
+    if (item.body.string("kind") != "tool" || item.body.string("action") != "show" || target.string("kind") != "file" ||
+        item.body.string("status") != "done"
+    ) {
+        return null
+    }
+    val computer = item.computer?.takeIf(String::isNotBlank) ?: return null
+    val session = canvases.singleOrNull { it.dosi && it.isOwner && it.hostName == computer } ?: return null
+    val file = session.canvas?.shownFileTarget(target.string("value").orEmpty(), session.workingDir) ?: return null
+    return DosiCanvasTarget(session.id, file.key, file.name)
+}
+
+fun DosiState.sectionShowing(item: DosiItem, account: AccountState): RuntimeSession? {
+    val kind = (item.body["target"] as? JsonObject)?.string("kind")
+    if (!item.showsOnCanvas || (kind != "url" && kind != "tool")) return null
+    val owners = canvases.filter { it.dosi && it.isOwner && it.hostName == item.computer }
+    return owners.firstOrNull { it.canvas?.shownSection(item.body) != null } ?: owners.firstOrNull() ?: canvas(account)
 }
 
 class DosiStore(private val commands: CommandSink, private val scope: CoroutineScope) {

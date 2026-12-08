@@ -36,11 +36,13 @@ private struct MessageTextSelection: ViewModifier {
 
 private struct MessageCopy: ViewModifier {
     @Environment(\.theme) private var theme
+    @Environment(\.chatDraft) private var draft
     let text: String?
     let beside: Bool
     let preview: AnyShape
     #if os(macOS)
         @State private var hovered = false
+        @State private var quoting = false
         private static let room: CGFloat = 28
     #else
         @State private var selecting = false
@@ -48,23 +50,39 @@ private struct MessageCopy: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(macOS)
-            if beside, let text {
-                content
-                    .padding(.leading, Self.room)
-                    .contentShape(Rectangle())
-                    .overlay(alignment: .bottomLeading) {
-                        CopyKey(text: text, identifier: "chat.message.copy", size: 22)
-                            .padding(.bottom, 5)
-                            .opacity(hovered ? 1 : 0)
-                            .allowsHitTesting(hovered)
-                            .accessibilityHidden(true)
+            Group {
+                if beside, let text {
+                    content
+                        .padding(.leading, Self.room)
+                        .contentShape(Rectangle())
+                        .overlay(alignment: .bottomLeading) {
+                            CopyKey(text: text, identifier: "chat.message.copy", size: 22)
+                                .padding(.bottom, 5)
+                                .opacity(hovered ? 1 : 0)
+                                .allowsHitTesting(hovered)
+                                .accessibilityHidden(true)
+                        }
+                        .onHover { hovered = $0 }
+                        .padding(.leading, -Self.room)
+                        .animation(theme.motion.hover, value: hovered)
+                        .accessibilityActions { copyAction }
+                } else {
+                    content.accessibilityActions { copyAction }
+                }
+            }
+            .contextMenu {
+                if let text {
+                    Button { Pasteboard.copy(text) } label: { Text("Copy", bundle: .module) }
+                    if let draft, draft.canWrite {
+                        Button { quoting = true } label: { Text("Quote selection", bundle: .module) }
+                        Button { draft.write(text) } label: { Text("Add to draft", bundle: .module) }
                     }
-                    .onHover { hovered = $0 }
-                    .padding(.leading, -Self.room)
-                    .animation(theme.motion.hover, value: hovered)
-                    .accessibilityActions { copyAction }
-            } else {
-                content.accessibilityActions { copyAction }
+                }
+            }
+            .sheet(isPresented: $quoting) {
+                if let draft, let text {
+                    ChatQuote(text: text, chat: draft)
+                }
             }
         #else
             content
@@ -78,6 +96,9 @@ private struct MessageCopy: ViewModifier {
                         Button { selecting = true } label: {
                             Label { Text("Select text", bundle: .module) } icon: { Image(icon: .focus) }
                         }
+                        if let draft, draft.canWrite {
+                            Button { draft.write(text) } label: { Text("Add to draft", bundle: .module) }
+                        }
                         if MessageReader.shared.reading == text {
                             Button { MessageReader.shared.stop() } label: {
                                 Label { Text("Stop reading", bundle: .module) } icon: { Image(icon: .stop.fill) }
@@ -89,7 +110,13 @@ private struct MessageCopy: ViewModifier {
                         }
                     }
                 }
-                .sheet(isPresented: $selecting) { SelectableTextSheet(text: text ?? "") }
+                .sheet(isPresented: $selecting) {
+                    if let draft, draft.canWrite {
+                        ChatQuote(text: text ?? "", chat: draft)
+                    } else {
+                        SelectableTextSheet(text: text ?? "")
+                    }
+                }
                 .accessibilityActions { copyAction }
         #endif
     }
@@ -125,8 +152,12 @@ struct CopyKey: View {
 }
 
 struct MessageKeys: View {
+    @Environment(\.chatDraft) private var draft
     let text: String
     let row: String
+    var scope = "chat"
+    var insertQuote: ((String) -> Void)?
+    @State private var quoting = false
     #if os(iOS)
         private static let size: CGFloat = 30
     #else
@@ -135,12 +166,18 @@ struct MessageKeys: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            CopyKey(text: text, identifier: "chat.message.copy.\(row)", size: Self.size)
+            CopyKey(text: text, identifier: "\(scope).message.copy.\(row)", size: Self.size)
+            if let quote {
+                IconButton(title: "Quote selection", bundle: .module, symbol: .quote, identifier: "\(scope).message.quote.\(row)", size: Self.size) {
+                    quoting = true
+                }
+                .sheet(isPresented: $quoting) { ChatQuote(text: text, insert: quote) }
+            }
             #if os(iOS)
                 let reading = MessageReader.shared.reading == text
                 IconButton(
                     title: reading ? "Stop reading" : "Read aloud", bundle: .module, symbol: reading ? .stop.fill : .speaker,
-                    identifier: "chat.message.read.\(row)", size: Self.size, active: reading,
+                    identifier: "\(scope).message.read.\(row)", size: Self.size, active: reading,
                 ) {
                     if reading {
                         MessageReader.shared.stop()
@@ -151,6 +188,14 @@ struct MessageKeys: View {
             #endif
         }
         .padding(.leading, -Self.size * 0.28)
+    }
+
+    private var quote: ((String) -> Void)? {
+        if let insertQuote {
+            return insertQuote
+        }
+        guard let draft, draft.canWrite else { return nil }
+        return { words in draft.quote = words; draft.drafted += 1 }
     }
 }
 
@@ -191,6 +236,7 @@ struct FollowsEnd: ViewModifier {
     @Binding var following: Bool
     @Binding var position: ScrollPosition
     var viewport: Binding<CGFloat>?
+    var holding = false
     @State private var phase = ScrollPhase.idle
     @State private var aim: CGFloat?
 
@@ -208,7 +254,7 @@ struct FollowsEnd: ViewModifier {
                     }
                 } else if following, let aim, abs(offset - aim) < 0.5, abs(offset - end) > 0.5 {
                     scroll(to: end)
-                } else if offset >= end - 40 {
+                } else if offset >= end - 40, !holding || phase == .interacting || phase == .decelerating {
                     following = true
                 } else if old.contentOffset.y - new.contentOffset.y > Self.leaves(phase) {
                     following = false
@@ -240,8 +286,8 @@ struct FollowsEnd: ViewModifier {
 }
 
 extension View {
-    func followsEnd(_ following: Binding<Bool>, position: Binding<ScrollPosition>, viewport: Binding<CGFloat>? = nil) -> some View {
-        modifier(FollowsEnd(following: following, position: position, viewport: viewport))
+    func followsEnd(_ following: Binding<Bool>, position: Binding<ScrollPosition>, viewport: Binding<CGFloat>? = nil, holding: Bool = false) -> some View {
+        modifier(FollowsEnd(following: following, position: position, viewport: viewport, holding: holding))
     }
 }
 

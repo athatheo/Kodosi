@@ -99,34 +99,17 @@ struct DosiComposer: View {
         return HStack(alignment: .bottom, spacing: 4) {
             DosiFace(mood: dosi.mood(listening: focused.wrappedValue), size: 24)
                 .frame(width: 34, height: 34)
-            TextField("Ask Dosi", text: $dosi.draft, axis: .vertical)
-                .textFieldStyle(.plain)
-                .tint(theme.colors.accent)
-                .lineLimit(1 ... 6)
-                .appTextStyle(.body)
-                .foregroundStyle(theme.colors.ink)
-                .focused(focused)
-                .padding(.vertical, 7)
-                .disabled(!connected)
-                .accessibilityIdentifier("dosi.input")
-                .onKeyPress(.return, phases: .down) { press in
-                    guard press.modifiers.isDisjoint(with: [.shift, .option]) else { return .ignored }
-                    if canSend {
-                        send()
-                    }
-                    return .handled
-                }
+            DosiInput(String(localized: "Ask Dosi"), text: $dosi.draft, focused: focused, enabled: connected, submit: send)
             ChatAttachKey(dosi.attachments, enabled: connected && !dosi.sending, identifier: "dosi.attach")
                 .id(ObjectIdentifier(dosi.attachments))
-            if model.dosiTalk.available, let computer {
-                TalkKey(enabled: connected, identifier: "dosi.talk") { model.talkWithDosi(computer) }
-                    .padding(.bottom, 2)
-                    .transition(AnyTransition.pop)
-            }
             if stops {
                 StopKey(size: 34) { model.dosi.stop() }
                     .accessibilityIdentifier("dosi.stop")
                     .disabled(dosi.state == .stopping)
+                    .transition(AnyTransition.pop)
+            } else if !typed, model.dosiTalk.available, let computer {
+                TalkKey(enabled: connected, identifier: "dosi.talk") { model.talkWithDosi(computer) }
+                    .frame(width: 34, height: 34)
                     .transition(AnyTransition.pop)
             } else {
                 SendKey(enabled: canSend, size: 34, action: send)

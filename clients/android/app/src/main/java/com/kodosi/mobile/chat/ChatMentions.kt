@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,10 +69,10 @@ internal object ChatMentionMatch {
     private const val MOST_WORDS = 3
     private const val MOST_SHOWN = 6
 
-    fun query(draft: String): String? {
-        val at = draft.lastIndexOf('@')
+    fun query(draft: CharSequence, caret: Int): String? {
+        val at = draft.lastIndexOf('@', startIndex = caret - 1)
         if (at < 0 || (at > 0 && draft[at - 1].inWord)) return null
-        val typed = draft.substring(at + 1)
+        val typed = draft.substring(at + 1, caret)
         val fits = typed.codePointCount(0, typed.length) <= MOST_TYPED &&
             typed.none { it == '\n' || it == '\r' } &&
             typed.count { it == ' ' } < MOST_WORDS
@@ -83,11 +85,17 @@ internal object ChatMentionMatch {
         return (starting + others.filter { typed in it.name.lowercase() }).take(MOST_SHOWN)
     }
 
-    fun naming(draft: String, peer: ChatPeer): String = if ('@' in draft) unnamed(draft) + "@${peer.name} " else draft
-
-    fun unnamed(draft: String): String {
-        val at = draft.lastIndexOf('@')
-        return if (at < 0) draft else draft.substring(0, at)
+    fun complete(draft: TextFieldState, peer: ChatPeer?) {
+        draft.edit {
+            if (!selection.collapsed) return@edit
+            val caret = selection.end
+            val typed = query(asCharSequence(), caret) ?: return@edit
+            val start = caret - typed.length - 1
+            val space = peer != null && (caret == length || !asCharSequence()[caret].isWhitespace())
+            val insertion = peer?.let { "@${it.name}" + if (space) " " else "" }.orEmpty()
+            replace(start, caret, insertion)
+            selection = TextRange(start + insertion.length + if (peer != null && !space) 1 else 0)
+        }
     }
 
     private val Char.inWord: Boolean get() = isLetterOrDigit() || this == '_'
@@ -101,8 +109,8 @@ private val PeerRow = 48.dp
 internal fun ChatPeerList(
     peers: List<ChatPeer>,
     pick: (ChatPeer) -> Unit,
-    handOff: (ChatPeer) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    handOff: ((ChatPeer) -> Unit)? = null
 ) {
     val colors = KodosiTheme.colors
     LazyColumn(
@@ -110,12 +118,14 @@ internal fun ChatPeerList(
             .raised(colors, RoundedCornerShape(Radius.lg), fill = colors.raised),
         contentPadding = PaddingValues(4.dp)
     ) {
-        items(peers, key = { it.terminal }) { peer -> PeerLine(peer, { pick(peer) }, { handOff(peer) }) }
+        items(peers, key = { it.terminal }) { peer ->
+            PeerLine(peer, { pick(peer) }, handOff?.let { hand -> { hand(peer) } })
+        }
     }
 }
 
 @Composable
-private fun PeerLine(peer: ChatPeer, pick: () -> Unit, handOff: () -> Unit) {
+private fun PeerLine(peer: ChatPeer, pick: () -> Unit, handOff: (() -> Unit)?) {
     val colors = KodosiTheme.colors
     val mention = stringResource(R.string.chat_mention)
     val handOffWords = stringResource(R.string.chat_hand_off)
@@ -126,16 +136,18 @@ private fun PeerLine(peer: ChatPeer, pick: () -> Unit, handOff: () -> Unit) {
                 .combinedClickable(
                     onClickLabel = mention,
                     role = Role.Button,
-                    onLongClick = { menu = true },
+                    onLongClick = if (handOff != null) ({ menu = true }) else null,
                     onClick = pick
                 )
                 .semantics {
-                    customActions = listOf(
-                        CustomAccessibilityAction(handOffWords) {
-                            handOff()
-                            true
-                        }
-                    )
+                    if (handOff != null) {
+                        customActions = listOf(
+                            CustomAccessibilityAction(handOffWords) {
+                                handOff()
+                                true
+                            }
+                        )
+                    }
                 }
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -161,15 +173,17 @@ private fun PeerLine(peer: ChatPeer, pick: () -> Unit, handOff: () -> Unit) {
                 )
             }
         }
-        KodosiMenu(menu, { menu = false }) {
-            KodosiMenuItem(text = { Text(mention) }, onClick = {
-                menu = false
-                pick()
-            })
-            KodosiMenuItem(text = { Text(handOffWords) }, onClick = {
-                menu = false
-                handOff()
-            })
+        if (handOff != null) {
+            KodosiMenu(menu, { menu = false }) {
+                KodosiMenuItem(text = { Text(mention) }, onClick = {
+                    menu = false
+                    pick()
+                })
+                KodosiMenuItem(text = { Text(handOffWords) }, onClick = {
+                    menu = false
+                    handOff()
+                })
+            }
         }
     }
 }

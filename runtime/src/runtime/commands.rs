@@ -866,6 +866,7 @@ impl Runtime {
             .ok_or_else(|| {
                 Error::Invalid("Use the canvas of a session on this computer.".to_owned())
             })?;
+        let chat = self.local.get(&id).map(|local| local.terminal.chat.clone());
         self.job_capacity()?;
         let command = command.clone();
         self.spawn(async move {
@@ -878,7 +879,11 @@ impl Runtime {
                     folder,
                     ..
                 } => {
-                    canvas
+                    let link = match &chat {
+                        Some(chat) if !paths.is_empty() => chat.canvas_link().await,
+                        _ => None,
+                    };
+                    let shown = canvas
                         .show(crate::canvas::Show {
                             paths: paths.iter().map(PathBuf::from).collect(),
                             address: address.clone(),
@@ -888,7 +893,16 @@ impl Runtime {
                             session,
                             agent,
                         })
-                        .await
+                        .await;
+                    match shown {
+                        Ok(shown) => {
+                            if let (Some(chat), Some(link)) = (chat, link) {
+                                chat.canvas_files(link, shown.files).await;
+                            }
+                            Ok(shown.answer)
+                        }
+                        Err(error) => Err(error),
+                    }
                 }
                 Command::CanvasBrowse {
                     folder, arguments, ..

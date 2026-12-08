@@ -22,13 +22,15 @@ const READ = {
   'assistant.message_start': ['messageId'],
   'assistant.message_delta': ['messageId', 'deltaContent'],
   'assistant.message': ['messageId', 'content'],
+  'assistant.reasoning_delta': ['reasoningId', 'deltaContent'],
+  'assistant.reasoning': ['reasoningId', 'content'],
   'assistant.turn_start': [],
   'session.idle': [],
   'session.error': ['errorType', 'message'],
   abort: [],
-  'tool.execution_start': ['toolCallId', 'toolName', 'arguments', 'toolTitle'],
+  'tool.execution_start': ['toolCallId', 'toolName', 'arguments', 'toolTitle', 'mcpServerName', 'mcpToolName', 'mcpServerDisplayName'],
   'tool.shell_output': ['toolCallId', 'text'],
-  'tool.execution_complete': ['toolCallId', 'success', 'result'],
+  'tool.execution_complete': ['toolCallId', 'success'],
   'permission.completed': ['toolCallId', 'result'],
   'elicitation.requested': ['requestId', 'toolCallId'],
   'elicitation.completed': ['requestId', 'action', 'content'],
@@ -139,14 +141,39 @@ function brief(value, depth) {
   return out
 }
 
+function display(value, limit) {
+  if (typeof value !== 'string') return undefined
+  if (value.length <= limit) return value
+  const last = value.charCodeAt(limit - 1)
+  return value.slice(0, last >= 0xd800 && last <= 0xdbff ? limit - 1 : limit)
+}
+
 function shaped(event, assets) {
   const fields = event && READ[event.type]
   if (!fields) return null
+  const raw = event.data || {}
+  const thinking = event.type === 'assistant.reasoning' || event.type === 'assistant.reasoning_delta'
+  if (thinking && (event.agentId || typeof raw.reasoningId !== 'string' || raw.reasoningId.length > 400 || (raw.fusion && !raw.fusion.commitId))) return null
   const data = {}
   for (const field of fields) {
-    if (event.data && event.data[field] !== undefined) {
-      data[field] = brief(field === 'result' ? withoutPictures(event.data[field]) : event.data[field], 0)
+    if (raw[field] === undefined) continue
+    if (thinking) {
+      data[field] = display(raw[field], 48 * 1024)
+    } else if (field === 'result' && event.type === 'permission.completed') {
+      data.result = { kind: typeof raw.result?.kind === 'string' ? raw.result.kind : undefined }
+    } else if (field === 'arguments' && (raw.mcpServerName || raw.mcpToolName || raw.mcpServerDisplayName)) {
+      data.arguments = {}
+      for (const key of ['query', 'pattern', 'path', 'filename', 'owner', 'repo', 'name', 'title', 'url']) {
+        const value = raw.arguments?.[key]
+        if (typeof value === 'string' && (key !== 'url' || value.length <= 2048)) data.arguments[key] = display(value, key === 'url' ? 2048 : 400)
+      }
+    } else {
+      data[field] = brief(raw[field], 0)
     }
+  }
+  if (event.type === 'assistant.message' && !event.agentId && Array.isArray(raw.citations?.sources)) {
+    data.sources = raw.citations.sources.slice(0, 64).filter(source => typeof source?.url === 'string' && source.url.length <= 2048)
+      .slice(0, 16).map(({ url, title }) => ({ url, title: display(title, 400) }))
   }
   if (event.type === 'user.message' && Array.isArray(event.data && event.data.attachments)) {
     data.attachments = event.data.attachments.slice(0, 16).map(attached => {
@@ -161,16 +188,18 @@ function shaped(event, assets) {
     within(data.attachments, MOST_EVENT_PICTURES)
   }
   if (event.type === 'tool.execution_complete') {
-    data.pictures = picturesOf(event.data && event.data.result, assets)
+    const result = raw.result?.sensitivityLabel?.isEncrypted === true ? undefined : raw.result
+    if (result) {
+      data.result = {}
+      for (const key of ['content', 'detailedContent']) {
+        if (typeof result[key] === 'string') data.result[key] = brief(result[key], 0)
+      }
+    }
+    if (typeof raw.error?.message === 'string') data.error = { message: brief(raw.error.message, 0) }
+    data.pictures = picturesOf(result, assets)
     within(data.pictures, MOST_EVENT_PICTURES)
   }
   return { type: event.type, data, id: event.id, agent: event.agentId, at: Date.parse(event.timestamp) || undefined }
-}
-
-function withoutPictures(result) {
-  if (!result || typeof result !== 'object') return result
-  const { contents, binaryResultsForLlm, ...rest } = result
-  return rest
 }
 
 function pictureFile(path) {
@@ -284,9 +313,10 @@ async function hello(early) {
     if (event.type === 'session.binary_asset' && event.data) assets.set(event.data.assetId, event.data.data)
   }
   const earlier = events
-    .filter(event => READ[event.type] && event.type !== 'assistant.message_delta')
+    .filter(event => READ[event.type] && event.type !== 'assistant.message_delta' && event.type !== 'assistant.reasoning_delta')
     .slice(-HISTORY)
     .map(event => shaped(event, assets))
+    .filter(Boolean)
   let left = MOST_HISTORY_PICTURES
   for (let at = earlier.length - 1; at >= 0; at -= 1) {
     const { attachments, pictures } = earlier[at].data

@@ -277,6 +277,7 @@ Item {
                                         onInspectSessionRequested: sessionId => root.inspectSessionRequested(sessionId)
                                         onShareSessionRequested: sessionId => root.shareSessionRequested(sessionId)
                                         onCloseRequested: terminalTile.requestClose()
+                                        onFindRequested: terminalTile.findInChat()
 
                                         SessionTile {
                                             id: terminalTile

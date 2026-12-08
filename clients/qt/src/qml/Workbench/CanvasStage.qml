@@ -38,6 +38,7 @@ Item {
     signal inspectSessionRequested(string sessionId)
     signal shareSessionRequested(string sessionId)
     signal closeRequested()
+    signal findRequested()
 
     Behavior on part { NumberAnimation { duration: KodosiTheme.motionSoft; easing.type: Easing.OutCubic } }
 
@@ -76,6 +77,7 @@ Item {
             onInspectSessionRequested: id => root.inspectSessionRequested(id)
             onShareSessionRequested: id => root.shareSessionRequested(id)
             onCloseRequested: root.closeRequested()
+            onFindRequested: root.findRequested()
         }
     }
     Item {

@@ -108,6 +108,9 @@ struct SidebarView: View {
             }
             KodosiWordmark(size: 16)
             Spacer(minLength: 8)
+            if deps.workbench.dosiOpen, deps.canAskDosi || deps.listener.busy {
+                DosiListenKey().transition(Self.back(theme))
+            }
             if deps.workbench.dosiOpen, deps.dosiCanvas != nil {
                 DosiCanvasKey().transition(Self.back(theme))
             }
@@ -237,8 +240,8 @@ struct SidebarView: View {
                     }
                 }
                 if !collapsed {
-                    ForEach(computer.folders) { group in
-                        folder(group, underCaption: titled && group.id == computer.folders.first?.id)
+                    ArrangedFolders(computerId: computer.id, folders: computer.folders, arrange: deps.workbench.arrangeFolders) { group, isFirst in
+                        folder(group, computerId: computer.id, reorderable: computer.folders.count { $0.directory != nil } > 1, underCaption: titled && isFirst)
                     }
                 }
             }
@@ -246,7 +249,7 @@ struct SidebarView: View {
     }
 
     @ContentBuilder
-    private func folder(_ group: SessionFolderGroup, underCaption: Bool) -> some View {
+    private func folder(_ group: SessionFolderGroup, computerId: String, reorderable: Bool, underCaption: Bool) -> some View {
         let collapsed = group.directory != nil && collapsedFolders.contains(group.id)
         if group.directory != nil {
             SidebarFolderHeader(group: group, collapsed: collapsed, underCaption: underCaption) {
@@ -258,6 +261,7 @@ struct SidebarView: View {
                     }
                 }
             }
+            .folderDrag(group, computerId: computerId, when: reorderable)
             .background(alignment: .leading) {
                 if collapsed {
                     foldMarks(group.sessions)

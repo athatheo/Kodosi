@@ -656,6 +656,11 @@ Item {
                                     if (tile)
                                         tile.requestClose();
                                 }
+                                onFindRequested: {
+                                    const tile = terminal.item as SessionTile;
+                                    if (tile)
+                                        tile.findInChat();
+                                }
                                 onYChanged: Qt.callLater(root.placeTab)
                                 onWidthChanged: Qt.callLater(root.placeTab)
 

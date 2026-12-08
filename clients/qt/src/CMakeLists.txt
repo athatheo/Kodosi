@@ -352,8 +352,12 @@ qt_add_qml_module(kodosi-ui
         qml/Chat/ChatPictures.qml
         qml/Chat/ChatSettings.qml
         qml/Chat/ChatStep.qml
+        qml/Chat/ChatFindBar.qml
+        qml/Chat/ChatMessageMenu.qml
+        qml/Chat/ChatTrace.qml
         qml/Chat/ChatThread.qml
         qml/Chat/ChatWork.qml
+        qml/Chat/ChatWorkSign.qml
         qml/Chat/SessionChatView.qml
         qml/Controls/AccountMark.qml
         qml/Controls/AgentProse.qml
@@ -508,6 +512,7 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/VideoCover.qml
         qml/Workbench/ViewQuestion.qml
     RESOURCES
+        qml/assets/kodosi-mark.png
         qml/assets/kodosi-wordmark.png
         qml/assets/providers/antigravity-dark.svg
         qml/assets/providers/claude-mark.svg

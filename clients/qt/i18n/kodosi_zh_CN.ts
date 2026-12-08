@@ -1127,6 +1127,34 @@
             <numerusform>%n 个步骤</numerusform>
         </translation>
     </message>
+    <message>
+        <source>%1 ms</source>
+        <translation>%1 毫秒</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>输入</translation>
+    </message>
+    <message>
+        <source>Output</source>
+        <translation>输出</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>错误</translation>
+    </message>
+    <message>
+        <source>Preparing</source>
+        <translation>准备中</translation>
+    </message>
+    <message>
+        <source>Needs your answer</source>
+        <translation>需要你回答</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>运行中</translation>
+    </message>
 </context>
 <context>
     <name>ChatThread</name>
@@ -1166,93 +1194,82 @@
         <source>Sign in with its own steps in the terminal.</source>
         <translation>请在终端中按照它自己的步骤登录。</translation>
     </message>
+    <message>
+        <source>Find in chat</source>
+        <translation>在聊天中查找</translation>
+    </message>
+    <message>
+        <source>Previous match</source>
+        <translation>上一个匹配项</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>下一个匹配项</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <source>Quote in reply</source>
+        <translation>在回复中引用</translation>
+    </message>
+    <message>
+        <source>Use as new draft</source>
+        <translation>用作新草稿</translation>
+    </message>
+    <message>
+        <source>Sent by</source>
+        <translation>发送者</translation>
+    </message>
+    <message>
+        <source>Sent by your</source>
+        <translation>来自你的</translation>
+    </message>
+    <message>
+        <source>Sent by %1’s</source>
+        <translation>来自 %1 的</translation>
+    </message>
+    <message>
+        <source>%1 messages in %2</source>
+        <translation>%2 中有 %1 条消息</translation>
+    </message>
+</context>
+<context>
+    <name>ChatTrace</name>
+    <message>
+        <source>Thinking</source>
+        <translation>思考中</translation>
+    </message>
+    <message>
+        <source>Thought</source>
+        <translation>思考</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>详情</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>隐藏</translation>
+    </message>
+    <message>
+        <source>Open %1 on canvas</source>
+        <translation>在画布上打开 %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n references</source>
+        <translation>
+            <numerusform>%n 条参考</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>ChatWords</name>
-    <message numerus="yes">
-        <source>ran %n commands</source>
-        <translation>
-            <numerusform>运行了 %n 条命令</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>read %n files</source>
-        <translation>
-            <numerusform>读取了 %n 个文件</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>changed %n files</source>
-        <translation>
-            <numerusform>修改了 %n 个文件</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>wrote %n files</source>
-        <translation>
-            <numerusform>写入了 %n 个文件</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>made %n searches</source>
-        <translation>
-            <numerusform>搜索了 %n 次</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>fetched %n pages</source>
-        <translation>
-            <numerusform>获取了 %n 个页面</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>asked %n helpers</source>
-        <translation>
-            <numerusform>询问了 %n 个助手</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>used %n skills</source>
-        <translation>
-            <numerusform>使用了 %n 个技能</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>asked %n questions</source>
-        <translation>
-            <numerusform>提了 %n 个问题</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>made %n plans</source>
-        <translation>
-            <numerusform>制定了 %n 个计划</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>used %n tools</source>
-        <translation>
-            <numerusform>使用了 %n 个工具</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n failed</source>
-        <translation>
-            <numerusform>%n 个失败</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n denied</source>
-        <translation>
-            <numerusform>%n 个被拒绝</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n stopped</source>
-        <translation>
-            <numerusform>%n 个已停止</numerusform>
-        </translation>
-    </message>
     <message>
         <source>Ask</source>
         <translation>询问</translation>
@@ -1311,8 +1328,46 @@
         <translation>显示步骤</translation>
     </message>
     <message>
-        <source>Done</source>
-        <translation>完成</translation>
+        <source>Thought</source>
+        <translation>思考</translation>
+    </message>
+    <message>
+        <source>Hide steps</source>
+        <translation>隐藏步骤</translation>
+    </message>
+    <message>
+        <source>All %1</source>
+        <translation>全部 %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n failed</source>
+        <translation>
+            <numerusform>%n 项失败</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Filter %n files</source>
+        <translation>
+            <numerusform>筛选 %n 个文件</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Changed %n files</source>
+        <translation>
+            <numerusform>更改了 %n 个文件</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n helpers</source>
+        <translation>
+            <numerusform>%n 个助手</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>All %n steps</source>
+        <translation>
+            <numerusform>全部 %n 步</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -2070,14 +2125,6 @@
         <translation>不发送</translation>
     </message>
     <message>
-        <source>thought for %1s</source>
-        <translation>思考了 %1 秒</translation>
-    </message>
-    <message>
-        <source>thought</source>
-        <translation>已思考</translation>
-    </message>
-    <message>
         <source>Stopped</source>
         <translation>已停止</translation>
     </message>
@@ -2112,6 +2159,10 @@
     <message>
         <source>Tell me when my agents finish</source>
         <translation>我的 Agent 完成时告诉我</translation>
+    </message>
+    <message>
+        <source>Thought for %1s</source>
+        <translation>思考了 %1 秒</translation>
     </message>
 </context>
 <context>
@@ -5967,6 +6018,20 @@
     <message>
         <source>A message takes up to %1 files, %2 MB in all.</source>
         <translation>一条消息最多可包含 %1 个文件，合计不超过 %2 MB。</translation>
+    </message>
+    <message>
+        <source>Thought</source>
+        <translation>思考</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n decisions</source>
+        <translation>
+            <numerusform>%n 项决定</numerusform>
+        </translation>
     </message>
 </context>
 <context>

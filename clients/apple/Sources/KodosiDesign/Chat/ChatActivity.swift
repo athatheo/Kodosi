@@ -1,0 +1,215 @@
+import KodosiBridge
+import SwiftUI
+
+struct ChatCanvas {
+    let canvas: KodosiBridge.Canvas?
+    let open: ((CanvasShown) -> Void)?
+}
+
+struct ChatSessionOpener {
+    let open: (String) -> Void
+}
+
+extension EnvironmentValues {
+    @Entry var chatCanvas: ChatCanvas?
+    @Entry var chatDraft: SessionChat?
+    @Entry var chatFindTarget: String?
+    @Entry var chatSessionOpener: ChatSessionOpener?
+}
+
+struct CanvasFileTitle: View {
+    @Environment(\.theme) private var theme
+    let name: String
+    let available: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image("KodosiMark", bundle: .module).renderingMode(.original).resizable().interpolation(.high).scaledToFit()
+                .frame(width: 16, height: 16)
+                .frame(width: 19, height: 19).raised(Radius.xs, fill: theme.colors.raised).accessibilityHidden(true)
+            Text(verbatim: name).appTextStyle(.monoCaption).lineLimit(1).truncationMode(.middle)
+            if available {
+                Image(icon: .open).font(scaled: 10).accessibilityHidden(true)
+            }
+        }
+        .controlHeight(26).touchTarget(Rectangle())
+    }
+}
+
+struct ChatCanvasResult: View {
+    @Environment(\.chatCanvas) private var canvas
+    @Environment(\.theme) private var theme
+    let key: String
+    let name: String
+
+    var body: some View {
+        let item = canvas?.canvas?.items.first { $0.key == key && !$0.missing }
+        Group {
+            if let item, let open = canvas?.open {
+                Button { open(.item(item)) } label: { CanvasFileTitle(name: name, available: true) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Open \(name) on canvas", bundle: .module))
+                    .accessibilityIdentifier("chat.canvas.file")
+            } else {
+                CanvasFileTitle(name: name, available: false)
+            }
+        }
+        .foregroundStyle(theme.colors.inkMuted)
+    }
+}
+
+struct ChatSources: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.chatFindTarget) private var findTarget
+    let rowId: String
+    let sources: [ChatSource]
+    let hold: () -> Void
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                hold()
+                open.toggle()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(icon: .link).font(mac: 10, ios: .caption, weight: .medium)
+                    Text("\(sources.count) references", bundle: .module).appTextStyle(.footnote)
+                    Image(icon: .disclosure).font(mac: 8, ios: .caption2, weight: .bold)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                }
+                .foregroundStyle(theme.colors.inkFaint)
+                .controlHeight(24).touchTarget(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(open ? Text("Expanded", bundle: .module) : Text("Collapsed", bundle: .module))
+            if open {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(sources.enumerated()), id: \.offset) { _, source in
+                        sourceRow(source)
+                    }
+                }
+                .padding(.leading, 11)
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(theme.colors.hairline).frame(width: 1).padding(.leading, 4)
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(theme.motion.snappy, value: open)
+        .onChange(of: findTarget, initial: true) { _, target in
+            if target == rowId {
+                open = true
+            }
+        }
+    }
+
+    @ContentBuilder
+    private func sourceRow(_ source: ChatSource) -> some View {
+        let parsed = URL(string: source.url)
+        let validWeb = parsed.map { ["https", "http"].contains($0.scheme?.lowercased()) && $0.host() != nil } ?? false
+        let host = parsed?.host()?.replacing(/^www\./, with: "") ?? ""
+        let label = source.label.isEmpty ? source.url : source.label
+        let row = HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: label).appTextStyle(.footnote).foregroundStyle(validWeb ? theme.colors.ink : theme.colors.inkMuted)
+                .lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 4)
+            if !host.isEmpty {
+                Text(verbatim: host).appTextStyle(.monoCaption).foregroundStyle(theme.colors.inkFaint).lineLimit(1)
+            }
+        }
+        .padding(.vertical, 3)
+        .touchTarget(Rectangle())
+        if validWeb, let url = parsed {
+            Link(destination: url) { row }
+        } else {
+            row
+        }
+    }
+}
+
+struct ChatFindHit: Equatable {
+    let row: String
+    let target: String
+}
+
+extension ChatRow {
+    func matches(_ query: String) -> [ChatFindHit] {
+        let one = [ChatFindHit(row: id, target: id)]
+        func contains(_ text: String) -> Bool {
+            text.localizedCaseInsensitiveContains(query)
+        }
+        func trailHits(_ items: [ChatItem]) -> [ChatFindHit] {
+            items.compactMap { item in
+                switch item.body {
+                case let .tool(tool):
+                    tool.searchWords.contains(where: contains) ? ChatFindHit(row: id, target: item.id) : nil
+                case let .reasoning(text, _), let .text(text, _):
+                    contains(text) ? ChatFindHit(row: id, target: item.id) : nil
+                default:
+                    nil
+                }
+            }
+        }
+        switch kind {
+        case let .person(said, _):
+            let relayWords = said.relay.map { [$0.person, $0.agentLabel, $0.session, $0.project] } ?? []
+            return contains(said.text) || said.files.contains { contains($0.name) } || relayWords.contains(where: contains) ? one : []
+        case let .answer(text, _, _), let .plan(text, _, _), let .reasoning(text, _), let .pictures(_, text): return contains(text) ? one : []
+        case let .work(items, _): return trailHits(items)
+        case let .canvasFile(_, name): return contains(name) ? one : []
+        case let .sources(values): return values.contains { contains($0.label) || contains($0.url) } ? one : []
+        case let .note(.recap(text)): return contains(text) ? one : []
+        case let .note(.failed(error, text)): return contains(error) || contains(text) ? one : []
+        default: return []
+        }
+    }
+}
+
+private extension ChatTool {
+    var searchWords: [String] {
+        let fields: [String] = switch detail {
+        case let .command(command, output, _): [command, output]
+        case let .change(path, _, _, lines, files):
+            files.isEmpty
+                ? [path] + lines.map(\.text)
+                : files.flatMap { [$0.path] + $0.lines.map(\.text) }
+        case let .output(text), let .plan(text): [text]
+        case let .question(questions, answers): questions.map(\.question) + answers
+        case let .agent(name, _, doing, said, children): [name, doing?.target ?? "", said] + children.flatMap { [$0.name, $0.model, $0.text] }
+        case let .mcp(call): [call.server, call.tool, call.input, call.output, call.error]
+        case nil: []
+        }
+        return [name, target] + fields
+    }
+}
+
+struct ChatFindBar: View {
+    @Environment(\.theme) private var theme
+    @Binding var query: String
+    let index: Int
+    let count: Int
+    let move: (Int) -> Void
+    let close: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(icon: .search).foregroundStyle(theme.colors.inkMuted)
+            TextField(text: $query) { Text("Find in chat", bundle: .module) }
+                .textFieldStyle(.plain).focused($focused)
+                .onSubmit { move(1) }.accessibilityIdentifier("chat.find.query")
+            if !query.isEmpty {
+                Text(verbatim: "\(count == 0 ? 0 : index + 1)/\(count)").appTextStyle(.monoCaption)
+            }
+            IconButton(title: "Previous", bundle: .module, symbol: .arrowUp, identifier: "chat.find.previous", size: 24) { move(-1) }
+                .disabled(count < 2)
+            IconButton(title: "Next", bundle: .module, symbol: .arrowDown, identifier: "chat.find.next", size: 24) { move(1) }
+                .disabled(count < 2)
+            IconButton(title: "Close", bundle: .module, symbol: .close, identifier: "chat.find.close", size: 24, action: close)
+        }
+        .appTextStyle(.footnote).padding(6).well(Radius.md).padding(.horizontal, 10)
+        .onKeyPress(.escape) { close(); return .handled }
+        .task { focused = true }
+    }
+}

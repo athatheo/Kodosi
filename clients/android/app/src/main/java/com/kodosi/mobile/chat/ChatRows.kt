@@ -5,6 +5,7 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
         data class Person(
             val text: String,
             val by: ChatPerson?,
+            val relay: ChatRelay?,
             val mentions: List<ChatMention>,
             val handoff: ChatMention?,
             val pictures: List<ChatPicture>,
@@ -15,11 +16,17 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
 
         data class Plan(val text: String, val live: Boolean, val end: End? = null) : Kind
 
-        data class Work(val items: List<ChatItem>) : Kind
+        data class Work(val items: List<ChatItem>, val ms: Long = 0) : Kind
+
+        data class Reasoning(val text: String, val live: Boolean) : Kind
+
+        data class CanvasFile(val key: String, val name: String) : Kind
+
+        data class Sources(val sources: List<ChatSource>) : Kind
 
         data class Pictures(val pictures: List<ChatPicture>, val text: String) : Kind
 
-        data class Ended(val end: End) : Kind
+        data class Ended(val end: End, val words: String? = null) : Kind
 
         data class Note(val note: ChatNote) : Kind
     }
@@ -35,16 +42,112 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
             val turn = mutableListOf<ChatItem>()
 
             fun fold(ended: Boolean, close: ChatItem? = null, end: End = End()) {
+                if (turn.isEmpty() && !(close != null && end.says)) {
+                    turn.clear()
+                    return
+                }
                 val answer = when {
                     ended -> turn.indexOfLast { it.answers }.takeIf { it >= 0 }
                     turn.lastOrNull()?.answers == true -> turn.lastIndex
                     else -> null
                 }
-                var closed = false
+
+                if (ended) {
+                    val trail = mutableListOf<ChatItem>()
+                    val outputs = mutableListOf<ChatRow>()
+                    val citations = mutableListOf<ChatSource>()
+                    var citationsId: String? = null
+                    var citationsAt = 0L
+                    var finalAnswer: ChatRow? = null
+
+                    turn.forEachIndexed { index, item ->
+                        if (index == answer) {
+                            finalAnswer = answerRow(item, End(how = end.how, ms = 0))
+                            return@forEachIndexed
+                        }
+                        when (val body = item.body) {
+                            is ChatBody.Reasoning -> if (body.text.isNotEmpty()) trail += item
+
+                            is ChatBody.Tool -> trail += item
+
+                            is ChatBody.Text -> if (body.text.isNotEmpty()) trail += item
+
+                            is ChatBody.CanvasFile ->
+                                outputs +=
+                                    ChatRow(item.id, item.at, Kind.CanvasFile(body.key, body.name))
+
+                            is ChatBody.Pictures ->
+                                outputs +=
+                                    ChatRow(item.id, item.at, Kind.Pictures(body.pictures, body.text))
+
+                            is ChatBody.Sources -> {
+                                if (citationsId == null) {
+                                    citationsId = item.id
+                                    citationsAt = item.at
+                                }
+                                citations += body.sources
+                            }
+
+                            else -> Unit
+                        }
+                    }
+
+                    val hasTrailing = outputs.isNotEmpty() || (citationsId != null && citations.isNotEmpty())
+                    val footerEnd = End(how = end.how, ms = if (trail.isEmpty()) end.ms else 0L)
+                    var footerWords: String? = null
+                    var footerId: String? = null
+                    var footerAt = 0L
+                    finalAnswer?.let { ans ->
+                        if (hasTrailing) {
+                            when (val k = ans.kind) {
+                                is Kind.Answer -> {
+                                    finalAnswer = ans.copy(kind = k.copy(end = null))
+                                    footerWords = k.text
+                                    footerId = "foot.${ans.id}"
+                                    footerAt = ans.at
+                                }
+
+                                is Kind.Plan -> {
+                                    finalAnswer = ans.copy(kind = k.copy(end = null))
+                                    footerWords = k.text
+                                    footerId = "foot.${ans.id}"
+                                    footerAt = ans.at
+                                }
+
+                                else -> Unit
+                            }
+                        } else if (trail.isEmpty()) {
+                            finalAnswer = when (val k = ans.kind) {
+                                is Kind.Answer -> ans.copy(kind = k.copy(end = footerEnd))
+                                is Kind.Plan -> ans.copy(kind = k.copy(end = footerEnd))
+                                else -> ans
+                            }
+                        }
+                    }
+                    val firstTrail = trail.firstOrNull()
+                    if (firstTrail != null) {
+                        add(ChatRow("work.${firstTrail.id}", firstTrail.at, Kind.Work(trail.toList(), ms = end.ms)))
+                    }
+                    finalAnswer?.let { add(it) }
+                    addAll(outputs)
+                    val srcId = citationsId
+                    if (srcId != null && citations.isNotEmpty()) {
+                        add(ChatRow(srcId, citationsAt, Kind.Sources(citations.toList())))
+                    }
+                    val fId = footerId
+                    if (fId != null && footerWords != null) {
+                        add(ChatRow(fId, footerAt, Kind.Ended(footerEnd, words = footerWords)))
+                    } else if (close != null && finalAnswer == null && end.says) {
+                        add(ChatRow(close.id, close.at, Kind.Ended(end)))
+                    }
+                    turn.clear()
+                    return
+                }
+
                 val work = mutableListOf<ChatItem>()
                 fun endWork() {
                     val first = work.firstOrNull() ?: return
-                    add(ChatRow("work.${first.id}", first.at, Kind.Work(work.toList())))
+                    add(ChatRow("work.${first.id}", first.at, Kind.Work(work.toList(), ms = 0)))
                     work.clear()
                 }
                 turn.forEachIndexed { index, item ->
@@ -52,28 +155,45 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
                     when {
                         index == answer -> {
                             endWork()
-                            answerRow(item, end.takeIf { ended })?.let { row ->
-                                add(row)
-                                closed = ended
-                            }
+                            answerRow(item, null)?.let { add(it) }
                         }
 
                         body is ChatBody.Text -> {
-                            endWork()
-                            add(ChatRow(item.id, item.at, Kind.Answer(body.text, false)))
+                            if (body.live || index == turn.lastIndex) {
+                                endWork()
+                                add(ChatRow(item.id, item.at, Kind.Answer(body.text, body.live)))
+                            } else if (body.text.isNotEmpty()) {
+                                work += item
+                            }
                         }
 
-                        body is ChatBody.Pictures -> {
-                            endWork()
-                            add(ChatRow(item.id, item.at, Kind.Pictures(body.pictures, body.text)))
+                        body is ChatBody.Reasoning -> {
+                            if (body.text.isNotEmpty()) {
+                                if (body.live) {
+                                    endWork()
+                                    add(ChatRow(item.id, item.at, Kind.Reasoning(body.text, true)))
+                                } else {
+                                    work += item
+                                }
+                            }
                         }
 
-                        else -> work += item
+                        body is ChatBody.Tool -> work += item
+
+                        else -> {
+                            endWork()
+                            val kind = when (body) {
+                                is ChatBody.CanvasFile -> Kind.CanvasFile(body.key, body.name)
+                                is ChatBody.Sources -> Kind.Sources(body.sources)
+                                is ChatBody.Pictures -> Kind.Pictures(body.pictures, body.text)
+                                else -> return@forEachIndexed
+                            }
+                            add(ChatRow(item.id, item.at, kind))
+                        }
                     }
                 }
                 endWork()
                 turn.clear()
-                if (close != null && !closed && end.says) add(ChatRow(close.id, close.at, Kind.Ended(end)))
             }
             for (item in items) {
                 when (val body = item.body) {
@@ -83,12 +203,21 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
                             ChatRow(
                                 item.id,
                                 item.at,
-                                Kind.Person(body.text, body.by, body.mentions, body.handoff, body.pictures, body.files)
+                                Kind.Person(
+                                    body.text,
+                                    body.by,
+                                    body.relay,
+                                    body.mentions,
+                                    body.handoff,
+                                    body.pictures,
+                                    body.files
+                                )
                             )
                         )
                     }
 
-                    is ChatBody.Text, is ChatBody.Tool, is ChatBody.Pictures -> turn += item
+                    is ChatBody.Text, is ChatBody.Tool, is ChatBody.Pictures, is ChatBody.Reasoning,
+                    is ChatBody.CanvasFile, is ChatBody.Sources -> turn += item
 
                     is ChatBody.Turn -> fold(ended = true, close = item, end = End(body.end, body.ms))
 
@@ -107,6 +236,7 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
                         Kind.Person(
                             waiting.text,
                             waiting.by,
+                            null,
                             waiting.mentions,
                             waiting.handoff,
                             waiting.pictures,

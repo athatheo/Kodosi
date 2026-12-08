@@ -1132,6 +1132,34 @@
             <numerusform>%n βήματα</numerusform>
         </translation>
     </message>
+    <message>
+        <source>%1 ms</source>
+        <translation>%1 ms</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>Είσοδος</translation>
+    </message>
+    <message>
+        <source>Output</source>
+        <translation>Έξοδος</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>Σφάλμα</translation>
+    </message>
+    <message>
+        <source>Preparing</source>
+        <translation>Προετοιμασία</translation>
+    </message>
+    <message>
+        <source>Needs your answer</source>
+        <translation>Χρειάζεται την απάντησή σας</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Σε λειτουργία</translation>
+    </message>
 </context>
 <context>
     <name>ChatThread</name>
@@ -1171,107 +1199,83 @@
         <source>Sign in with its own steps in the terminal.</source>
         <translation>Συνδεθείτε με τα δικά του βήματα στο τερματικό.</translation>
     </message>
+    <message>
+        <source>Find in chat</source>
+        <translation>Αναζήτηση στη συνομιλία</translation>
+    </message>
+    <message>
+        <source>Previous match</source>
+        <translation>Προηγούμενο αποτέλεσμα</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Επόμενο αποτέλεσμα</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Κλείσιμο</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Αντιγραφή</translation>
+    </message>
+    <message>
+        <source>Quote in reply</source>
+        <translation>Παράθεση στην απάντηση</translation>
+    </message>
+    <message>
+        <source>Use as new draft</source>
+        <translation>Χρήση ως νέο πρόχειρο</translation>
+    </message>
+    <message>
+        <source>Sent by</source>
+        <translation>Εστάλη από</translation>
+    </message>
+    <message>
+        <source>Sent by your</source>
+        <translation>Εστάλη από τον δικό σου</translation>
+    </message>
+    <message>
+        <source>Sent by %1’s</source>
+        <translation>Εστάλη από του/της %1</translation>
+    </message>
+    <message>
+        <source>%1 messages in %2</source>
+        <translation>%1 μηνύματα στο %2</translation>
+    </message>
+</context>
+<context>
+    <name>ChatTrace</name>
+    <message>
+        <source>Thinking</source>
+        <translation>Σκέφτεται</translation>
+    </message>
+    <message>
+        <source>Thought</source>
+        <translation>Σκέψη</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Λεπτομέρειες</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>Απόκρυψη</translation>
+    </message>
+    <message>
+        <source>Open %1 on canvas</source>
+        <translation>Άνοιγμα του %1 στον καμβά</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n references</source>
+        <translation>
+            <numerusform>%n αναφορά</numerusform>
+            <numerusform>%n αναφορές</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>ChatWords</name>
-    <message numerus="yes">
-        <source>ran %n commands</source>
-        <translation>
-            <numerusform>εκτέλεσε %n εντολή</numerusform>
-            <numerusform>εκτέλεσε %n εντολές</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>read %n files</source>
-        <translation>
-            <numerusform>διάβασε %n αρχείο</numerusform>
-            <numerusform>διάβασε %n αρχεία</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>changed %n files</source>
-        <translation>
-            <numerusform>άλλαξε %n αρχείο</numerusform>
-            <numerusform>άλλαξε %n αρχεία</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>wrote %n files</source>
-        <translation>
-            <numerusform>έγραψε %n αρχείο</numerusform>
-            <numerusform>έγραψε %n αρχεία</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>made %n searches</source>
-        <translation>
-            <numerusform>έκανε %n αναζήτηση</numerusform>
-            <numerusform>έκανε %n αναζητήσεις</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>fetched %n pages</source>
-        <translation>
-            <numerusform>ανέκτησε %n σελίδα</numerusform>
-            <numerusform>ανέκτησε %n σελίδες</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>asked %n helpers</source>
-        <translation>
-            <numerusform>ρώτησε %n βοηθό</numerusform>
-            <numerusform>ρώτησε %n βοηθούς</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>used %n skills</source>
-        <translation>
-            <numerusform>χρησιμοποίησε %n δεξιότητα</numerusform>
-            <numerusform>χρησιμοποίησε %n δεξιότητες</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>asked %n questions</source>
-        <translation>
-            <numerusform>έκανε %n ερώτηση</numerusform>
-            <numerusform>έκανε %n ερωτήσεις</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>made %n plans</source>
-        <translation>
-            <numerusform>έφτιαξε %n σχέδιο</numerusform>
-            <numerusform>έφτιαξε %n σχέδια</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>used %n tools</source>
-        <translation>
-            <numerusform>χρησιμοποίησε %n εργαλείο</numerusform>
-            <numerusform>χρησιμοποίησε %n εργαλεία</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n failed</source>
-        <translation>
-            <numerusform>%n απέτυχε</numerusform>
-            <numerusform>%n απέτυχαν</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n denied</source>
-        <translation>
-            <numerusform>%n απορρίφθηκε</numerusform>
-            <numerusform>%n απορρίφθηκαν</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n stopped</source>
-        <translation>
-            <numerusform>%n σταμάτησε</numerusform>
-            <numerusform>%n σταμάτησαν</numerusform>
-        </translation>
-    </message>
     <message>
         <source>Ask</source>
         <translation>Ερώτηση</translation>
@@ -1330,8 +1334,51 @@
         <translation>Εμφάνιση βημάτων</translation>
     </message>
     <message>
-        <source>Done</source>
-        <translation>Τέλος</translation>
+        <source>Thought</source>
+        <translation>Σκέψη</translation>
+    </message>
+    <message>
+        <source>Hide steps</source>
+        <translation>Απόκρυψη βημάτων</translation>
+    </message>
+    <message>
+        <source>All %1</source>
+        <translation>Όλα %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n failed</source>
+        <translation>
+            <numerusform>%n απέτυχε</numerusform>
+            <numerusform>%n απέτυχαν</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Filter %n files</source>
+        <translation>
+            <numerusform>Φιλτράρισμα %n αρχείου</numerusform>
+            <numerusform>Φιλτράρισμα %n αρχείων</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Changed %n files</source>
+        <translation>
+            <numerusform>Άλλαξε %n αρχείο</numerusform>
+            <numerusform>Άλλαξαν %n αρχεία</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n helpers</source>
+        <translation>
+            <numerusform>%n βοηθός</numerusform>
+            <numerusform>%n βοηθοί</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>All %n steps</source>
+        <translation>
+            <numerusform>Όλα τα %n βήμα</numerusform>
+            <numerusform>Όλα τα %n βήματα</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -2089,14 +2136,6 @@
         <translation>Να μην σταλεί</translation>
     </message>
     <message>
-        <source>thought for %1s</source>
-        <translation>σκέφτηκε για %1 δ.</translation>
-    </message>
-    <message>
-        <source>thought</source>
-        <translation>σκέφτηκε</translation>
-    </message>
-    <message>
         <source>Stopped</source>
         <translation>Σταμάτησε</translation>
     </message>
@@ -2131,6 +2170,10 @@
     <message>
         <source>Tell me when my agents finish</source>
         <translation>Πες μου όταν τελειώσουν οι agents μου</translation>
+    </message>
+    <message>
+        <source>Thought for %1s</source>
+        <translation>Σκέφτηκε για %1s</translation>
     </message>
 </context>
 <context>
@@ -6005,6 +6048,21 @@
     <message>
         <source>A message takes up to %1 files, %2 MB in all.</source>
         <translation>Ένα μήνυμα παίρνει έως %1 αρχεία, συνολικά έως %2 MB.</translation>
+    </message>
+    <message>
+        <source>Thought</source>
+        <translation>Σκέψη</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n decisions</source>
+        <translation>
+            <numerusform>%n απόφαση</numerusform>
+            <numerusform>%n αποφάσεις</numerusform>
+        </translation>
     </message>
 </context>
 <context>

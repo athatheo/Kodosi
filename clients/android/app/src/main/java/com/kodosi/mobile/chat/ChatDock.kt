@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
@@ -155,18 +156,21 @@ internal fun ChatDock(
     val shownSuggestions = remember { mutableStateOf(suggestions) }
     SideEffect { if (suggestions.isNotEmpty()) shownSuggestions.value = suggestions }
     var handedOff by remember { mutableStateOf<String?>(null) }
-    val query = ChatMentionMatch.query(typed)?.takeIf { suggestions.isEmpty() && typed != handedOff }
+    val query = if (draft.selection.collapsed && suggestions.isEmpty() && typed != handedOff) {
+        ChatMentionMatch.query(typed, draft.selection.end)
+    } else {
+        null
+    }
     val namedPeers = query?.let { ChatMentionMatch.peers(view.peers, it) }.orEmpty()
     val shownPeers = remember { mutableStateOf(namedPeers) }
     SideEffect { if (namedPeers.isNotEmpty()) shownPeers.value = namedPeers }
     val mentionPeer: (ChatPeer) -> Unit = { peer ->
-        draft.setTextAndPlaceCursorAtEnd(ChatMentionMatch.naming(draft.text.toString(), peer))
+        ChatMentionMatch.complete(draft, peer)
     }
     val handOffPeer: (ChatPeer) -> Unit = { peer ->
-        if (handOff(peer)) {
-            val rest = ChatMentionMatch.unnamed(draft.text.toString())
-            draft.setTextAndPlaceCursorAtEnd(rest)
-            handedOff = rest
+        if (query != null && handOff(peer)) {
+            ChatMentionMatch.complete(draft, null)
+            handedOff = draft.text.toString()
         }
     }
     val composer = remember { FocusRequester() }
@@ -273,8 +277,8 @@ internal fun ChatDock(
                     ChatPeerList(
                         namedPeers.ifEmpty { shownPeers.value },
                         mentionPeer,
-                        handOffPeer,
-                        Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp)
+                        Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp),
+                        handOff = handOffPeer
                     )
                 }
                 TalkNoteLine(talk.note, startTalk) { talk.note = null }
@@ -379,27 +383,33 @@ private fun Queued(chat: SessionChat, queued: ChatQueued, agent: AgentKind, show
             if (queued.given == null) {
                 ActionIcon(AppSymbol.CLOSE, R.string.remove, { chat.unqueue(queued) }, face = 24.dp)
             }
-            Bubble(queued.text, colors.accentSoft, MineShape, hold = {}, Modifier.weight(1f, fill = false)) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        QueuedSign(queued, agent)
-                        val handoff = queued.handoff
-                        if (handoff != null || queued.text.isNotEmpty()) {
-                            Text(
-                                handoff?.let { handOffWords(it.name) } ?: AnnotatedString(queued.text),
-                                style = KodosiType.footnote,
-                                color = colors.ink,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
+            MessageActions(
+                queued.text,
+                hold = {},
+                Modifier.weight(1f, fill = false).widthIn(max = 640.dp).raised(colors, MineShape, fill = colors.lifted)
+            ) {
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            QueuedSign(queued, agent)
+                            val handoff = queued.handoff
+                            if (handoff != null || queued.text.isNotEmpty()) {
+                                Text(
+                                    handoff?.let { handOffWords(it.name) } ?: AnnotatedString(queued.text),
+                                    style = KodosiType.footnote,
+                                    color = colors.ink,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                            }
+                            if (queued.pictures.isNotEmpty()) QueuedPictures(queued.pictures, colors.lifted)
                         }
-                        if (queued.pictures.isNotEmpty()) QueuedPictures(queued.pictures, colors.accentSoft)
+                        if (queued.files.isNotEmpty()) FileTiles(queued.files, colors.lifted)
                     }
-                    if (queued.files.isNotEmpty()) FileTiles(queued.files, colors.accentSoft)
                 }
             }
         }
@@ -592,7 +602,7 @@ private fun HelperLine(helper: ChatHelper, agent: AgentKind, says: Boolean, pres
         when {
             helper.task.isEmpty() -> Unit
             helper.kind.isEmpty() -> append(helper.task)
-            else -> withStyle(SpanStyle(color = colors.inkMuted)) { append(" · ${helper.task}") }
+            else -> withStyle(SpanStyle(color = colors.inkMuted)) { append(" ${helper.task}") }
         }
     }
     Row(
@@ -687,6 +697,8 @@ private fun FactsLine(
 ) {
     val model = facts.model
     val mode = facts.mode
+    val hasUsage =
+        facts.context != null || facts.limits.isNotEmpty() || (facts.cost ?: 0.0) > 0 || facts.credits != null
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (model != null) {
             ChatModelKey(
@@ -706,15 +718,13 @@ private fun FactsLine(
                 FactKey(null, open = false) { ChatModeLabel(mode, form == FactsForm.WHOLE, FactWords) }
             }
         }
-        if (facts.context != null || facts.limits.isNotEmpty() || (facts.cost ?: 0.0) > 0 || facts.credits != null) {
+        if (hasUsage) {
             ChatUsageKey(facts, form, menus?.usage == true, menus?.setUsage ?: {}, menus != null)
         }
         if (openSettings != null) {
             val words = stringResource(R.string.settings)
             FactKey({
-                if (menus !=
-                    null
-                ) {
+                if (menus != null) {
                     openSettings()
                 }
             }, open = false, Modifier.semantics { contentDescription = words }) {

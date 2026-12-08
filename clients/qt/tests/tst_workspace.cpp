@@ -209,6 +209,57 @@ private slots:
         f.workspace.apply(sharingQuestion(2, QStringLiteral("The kodosi command asked for this.")), 0);
         QVERIFY(window.isVisible());
     }
+    void dosiFileReceiptsOnlyMatchDistinctFilesOnTheirOwnCanvas()
+    {
+        Fixture f;
+        auto session = test::session(7);
+        const auto files = QJsonDocument::fromJson(R"({"sequence":2,"items":[
+            {"key":"/one/report.md","name":"Report","kind":"document","revision":1,"bytes":3,"changed":1},
+            {"key":"/two/report.md","name":"Report","kind":"document","revision":1,"bytes":3,"changed":2}
+        ]})").object();
+        session.insert(QStringLiteral("dosi"), true);
+        session.insert(QStringLiteral("canvas"), files);
+        const auto publish = [&] { f.sessions.applyDosiCanvases({ { QStringLiteral("canvases"), QJsonArray { session } } }); };
+        publish();
+        const auto report = [&](const char* id, const char* file, const char* computer = "") {
+            const auto body = QJsonObject { { QStringLiteral("kind"), QStringLiteral("tool") },
+                { QStringLiteral("action"), QStringLiteral("show") }, { QStringLiteral("status"), QStringLiteral("done") },
+                { QStringLiteral("target"), QJsonObject { { QStringLiteral("kind"), QStringLiteral("file") }, { QStringLiteral("value"), QString::fromUtf8(file) } } } };
+            const auto entry = QJsonObject { { QStringLiteral("id"), QString::fromUtf8(id) }, { QStringLiteral("at"), 1000 },
+                { QStringLiteral("turn"), QStringLiteral("turn") }, { QStringLiteral("computer"), QString::fromUtf8(computer) }, { QStringLiteral("body"), body } };
+            f.workspace.apply({ { QStringLiteral("type"), QStringLiteral("dosi.item") }, { QStringLiteral("item"), entry } }, 0);
+        };
+        report("right", "/one/report.md");
+        report("repeat", "/one/report.md");
+        report("ambiguous", "Report");
+        report("another", "/one/report.md", "Laptop");
+        const auto receipts = [&] {
+            QVariantList result;
+            for (const auto& entry : f.workspace.dosi().rows()) {
+                if (entry.toMap().value(QStringLiteral("kind")) == QStringLiteral("canvasFile"))
+                    result.append(entry);
+            }
+            return result;
+        };
+        auto rows = receipts();
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(rows.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("Report"));
+        QCOMPARE(rows.at(0).toMap().value(QStringLiteral("key")).toString(), QStringLiteral("/one/report.md"));
+        session.insert(QStringLiteral("workingDir"), QStringLiteral("/work/dosi"));
+        session.insert(QStringLiteral("canvas"), QJsonDocument::fromJson(R"({"sequence":3,"items":[
+            {"key":"/work/dosi/notes/overnight.html","name":"overnight.html","kind":"page","revision":1,"bytes":3,"changed":3}
+        ]})").object());
+        publish();
+        report("rel", "notes/overnight.html");
+        report("escape", "../overnight.html");
+        rows = receipts();
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(rows.at(0).toMap().value(QStringLiteral("key")).toString(), QStringLiteral("/work/dosi/notes/overnight.html"));
+        session.insert(QStringLiteral("isOwner"), false);
+        publish();
+        QVERIFY(receipts().isEmpty());
+    }
+
     void aPathInTheAnswerOfAnotherComputersDosiIsOnThatComputer()
     {
         Fixture f;
@@ -232,6 +283,47 @@ private slots:
         QCOMPARE(decision.action, kodosi::LinkDecision::Action::Refuse);
         QCOMPARE(decision.reason, QStringLiteral("The file is on studio."));
     }
+    void dosiSettledTurnFoldsReasoningToolsAndAnsweredQuestionsIntoOneWorkRowAboveAnswer()
+    {
+        Fixture f;
+        auto session = test::session(9);
+        const auto files = QJsonDocument::fromJson(R"({"sequence":1,"items":[
+            {"key":"/tmp/summary.md","name":"summary.md","kind":"document","revision":1,"bytes":12,"changed":1}
+        ]})").object();
+        session.insert(QStringLiteral("dosi"), true);
+        session.insert(QStringLiteral("canvas"), files);
+        f.sessions.applyDosiCanvases({ { QStringLiteral("canvases"), QJsonArray { session } } });
+        const auto add = [&](const char* id, qint64 at, const QJsonObject& body) {
+            f.workspace.apply({ { QStringLiteral("type"), QStringLiteral("dosi.item") },
+                { QStringLiteral("item"), QJsonObject { { QStringLiteral("id"), QString::fromUtf8(id) },
+                    { QStringLiteral("turn"), QStringLiteral("t1") }, { QStringLiteral("at"), at },
+                    { QStringLiteral("body"), body } } } }, 0);
+        };
+        add("r1", 1000, { { QStringLiteral("kind"), QStringLiteral("reasoning") }, { QStringLiteral("text"), QStringLiteral("Checking cluster") }, { QStringLiteral("live"), false }, { QStringLiteral("seconds"), 3 } });
+        add("s1", 1500, { { QStringLiteral("kind"), QStringLiteral("tool") }, { QStringLiteral("action"), QStringLiteral("remember") }, { QStringLiteral("text"), QStringLiteral("Prefer monotonic clocks") }, { QStringLiteral("status"), QStringLiteral("done") } });
+        add("q1", 2000, { { QStringLiteral("kind"), QStringLiteral("question") }, { QStringLiteral("question"), QStringLiteral("Deploy?") }, { QStringLiteral("options"), QJsonArray { QStringLiteral("Yes") } }, { QStringLiteral("answer"), QJsonArray { QStringLiteral("Yes") } } });
+        add("f1", 2500, { { QStringLiteral("kind"), QStringLiteral("tool") }, { QStringLiteral("action"), QStringLiteral("show") }, { QStringLiteral("status"), QStringLiteral("done") }, { QStringLiteral("target"), QJsonObject { { QStringLiteral("kind"), QStringLiteral("file") }, { QStringLiteral("value"), QStringLiteral("/tmp/summary.md") } } } });
+        add("a1", 3000, { { QStringLiteral("kind"), QStringLiteral("text") }, { QStringLiteral("text"), QStringLiteral("Everything is green.") }, { QStringLiteral("live"), false } });
+        add("q2", 3500, { { QStringLiteral("kind"), QStringLiteral("question") }, { QStringLiteral("question"), QStringLiteral("Restart worker?") }, { QStringLiteral("options"), QJsonArray { QStringLiteral("Now") } }, { QStringLiteral("answer"), QJsonValue::Null } });
+        QStringList kinds;
+        QVariantMap work;
+        for (const auto& r : f.workspace.dosi().rows()) {
+            const auto m = r.toMap();
+            const auto k = m.value(QStringLiteral("kind")).toString();
+            if (k == QStringLiteral("divider"))
+                continue;
+            kinds.append(k);
+            if (k == QStringLiteral("work"))
+                work = m;
+        }
+        QCOMPARE(kinds, (QStringList { QStringLiteral("work"), QStringLiteral("text"), QStringLiteral("canvasFile"), QStringLiteral("question") }));
+        QCOMPARE(work.value(QStringLiteral("stepCount")).toInt(), 1);
+        QCOMPARE(work.value(QStringLiteral("decisionCount")).toInt(), 1);
+        QCOMPARE(work.value(QStringLiteral("thoughts")).toStringList(), QStringList { QStringLiteral("Checking cluster") });
+        QCOMPARE(work.value(QStringLiteral("memories")).toList().size(), 1);
+        QCOMPARE(work.value(QStringLiteral("duration")).toString(), QStringLiteral("3s"));
+    }
+
     void dosiWorkingHereTracksLocalWorkAndIgnoresRemoteState()
     {
         Fixture f;

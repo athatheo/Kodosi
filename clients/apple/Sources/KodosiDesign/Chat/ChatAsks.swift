@@ -106,7 +106,7 @@ private struct ChatPermission: View {
             }
             if let whole, command > 0 {
                 CodeTile(text: whole, most: command)
-            } else if whole == nil, case let .change(_, _, _, lines)? = tool.detail, !lines.isEmpty, most > 0 {
+            } else if whole == nil, case let .change(_, _, _, lines, _)? = tool.detail, !lines.isEmpty, most > 0 {
                 ChangeLines(lines: lines, most: most)
             }
             ViewThatFits(in: .horizontal) {

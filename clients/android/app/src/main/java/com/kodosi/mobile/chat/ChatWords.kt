@@ -1,18 +1,15 @@
 package com.kodosi.mobile.chat
 
-import android.icu.text.ListFormatter
 import android.icu.text.MeasureFormat
 import android.icu.text.NumberFormat
 import android.icu.util.Currency
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
 import android.text.format.DateUtils
-import androidx.annotation.PluralsRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.kodosi.mobile.R
 import com.kodosi.mobile.sessions.AgentModel
@@ -72,64 +69,17 @@ internal object ChatWords {
         ChatToolKind.SEARCH
     )
 
-    fun counts(tools: List<ChatTool>): List<Pair<ChatToolKind, Int>> {
-        val counts = LinkedHashMap<ChatToolKind, Int>()
-        val files = mutableMapOf<ChatToolKind, MutableSet<String>>()
-        for (tool in tools) {
-            val file = tool.kind == ChatToolKind.READ || tool.kind == ChatToolKind.EDIT ||
-                tool.kind == ChatToolKind.WRITE
-            if (file && tool.target.isNotEmpty()) {
-                val seen = files.getOrPut(tool.kind) { mutableSetOf() }.apply { add(tool.target) }
-                counts[tool.kind] = seen.size
-            } else {
-                counts[tool.kind] = (counts[tool.kind] ?: 0) + 1
-            }
-        }
-        return counts.toList()
-    }
-
-    fun main(tools: List<ChatTool>): ChatToolKind? {
-        val kinds = tools.groupingBy { it.kind }.eachCount()
-        return tools.map { it.kind }.distinct().maxByOrNull { kinds.getValue(it) }
-    }
-
-    @PluralsRes
-    private fun clause(kind: ChatToolKind): Int = when (kind) {
-        ChatToolKind.COMMAND -> R.plurals.chat_ran_commands
-        ChatToolKind.READ -> R.plurals.chat_read_files
-        ChatToolKind.EDIT -> R.plurals.chat_changed_files
-        ChatToolKind.WRITE -> R.plurals.chat_wrote_files
-        ChatToolKind.SEARCH -> R.plurals.chat_made_searches
-        ChatToolKind.WEB -> R.plurals.chat_fetched_pages
-        ChatToolKind.AGENT -> R.plurals.chat_asked_helpers
-        ChatToolKind.SKILL -> R.plurals.chat_used_skills
-        ChatToolKind.QUESTION -> R.plurals.chat_asked_questions
-        ChatToolKind.PLAN -> R.plurals.chat_made_plans
-        ChatToolKind.OTHER -> R.plurals.chat_used_tools
-    }
-
-    @Composable
-    fun summary(tools: List<ChatTool>): String {
-        val locale = locale()
-        val clauses = counts(tools).map { (kind, count) -> pluralStringResource(clause(kind), count, count) }
-        return remember(clauses, locale) { sentence(ListFormatter.getInstance(locale).format(clauses), locale) }
-    }
-
-    @Composable
-    fun setbacks(tools: List<ChatTool>): List<Pair<ChatToolState, String>> = listOf(
-        ChatToolState.FAILED to R.plurals.chat_count_failed,
-        ChatToolState.DENIED to R.plurals.chat_count_denied,
-        ChatToolState.STOPPED to R.plurals.chat_count_stopped
-    ).mapNotNull { (state, words) ->
-        tools.count { it.state == state }.takeIf { it > 0 }?.let { state to pluralStringResource(words, it, it) }
-    }
-
     @Composable
     fun step(tool: ChatTool): String {
+        val mcp = tool.detail as? ChatToolDetail.Mcp
+        if (mcp != null) {
+            val parts = listOf(mcp.server, mcp.tool).filter(String::isNotBlank)
+            if (parts.isNotEmpty()) return parts.joinToString(" / ")
+        }
         val question = tool.detail as? ChatToolDetail.Question
         val first = question?.questions?.firstOrNull()
         if (tool.kind == ChatToolKind.QUESTION && question != null && first != null) {
-            return question.answers.firstOrNull()?.let { "${first.question} · $it" } ?: first.question
+            return question.answers.firstOrNull()?.let { "${first.question}: $it" } ?: first.question
         }
         val subject = subject(tool)
         val (alone, about) = if (tool.state.isOpen) doing(tool.kind) else done(tool.kind)
@@ -273,6 +223,4 @@ internal object ChatWords {
 
     @Composable
     private fun locale(): Locale = LocalConfiguration.current.locales[0]
-
-    private fun sentence(text: String, locale: Locale): String = text.replaceFirstChar { it.titlecase(locale) }
 }

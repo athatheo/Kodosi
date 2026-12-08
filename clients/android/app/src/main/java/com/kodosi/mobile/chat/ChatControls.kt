@@ -67,13 +67,14 @@ internal object ChatCommandMatch {
     fun commands(commands: List<ChatCommand>, draft: String): List<ChatCommand> {
         if (!draft.startsWith("/") || draft.any { it.isWhitespace() }) return emptyList()
         val typed = draft.drop(1).lowercase()
-        val starting = commands.filter { it.name.lowercase().startsWith(typed) }
+        val (starting, rest) = commands.partition { it.name.startsWith(typed, ignoreCase = true) }
         if (typed.isEmpty()) return starting
-        return starting + commands.filter { !it.name.lowercase().startsWith(typed) && typed in it.name.lowercase() }
+        val (named, described) = rest.partition { it.name.contains(typed, ignoreCase = true) }
+        return starting + named + described.filter { it.description.contains(typed, ignoreCase = true) }
     }
 }
 
-private val CommandRow = 40.dp
+private val CommandRow = 48.dp
 
 @Composable
 internal fun ChatCommandList(
@@ -90,19 +91,31 @@ internal fun ChatCommandList(
         contentPadding = PaddingValues(4.dp)
     ) {
         itemsIndexed(commands, key = { _, command -> command.name }) { _, command ->
-            Row(
+            Column(
                 Modifier.fillMaxWidth().heightIn(min = CommandRow).clip(RoundedCornerShape(Radius.sm))
                     .clickable(role = Role.Button) { choose(command) }.padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.Center
             ) {
-                Text("/${command.name}", style = ChatType.mono, color = colors.ink, maxLines = 1, softWrap = false)
-                if (command.terminal) {
-                    NeedsTerminalView()
-                } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
-                        command.description,
-                        style = KodosiType.footnote,
+                        "/${command.name}" + command.hint?.let { " $it" }.orEmpty(),
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = ChatType.mono,
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (command.terminal) NeedsTerminalView()
+                }
+                val detail = listOfNotNull(command.origin, command.description)
+                    .filter(String::isNotBlank).joinToString("  ")
+                if (detail.isNotEmpty()) {
+                    Text(
+                        detail,
+                        style = KodosiType.caption,
                         color = colors.inkMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -232,12 +245,6 @@ private fun RowScope.ModelFace(name: String, effort: String?, levels: List<Strin
         }
     }
     mode?.let {
-        Text(
-            "·",
-            style = FactWords,
-            color = KodosiTheme.colors.inkFaint,
-            modifier = Modifier.clearAndSetSemantics {}
-        )
         ChatModeLabel(it, form == FactsForm.WHOLE, FactWords)
     }
 }
@@ -258,38 +265,66 @@ internal fun ChatModeLabel(mode: ChatMode, named: Boolean, style: TextStyle, mod
 @Composable
 internal fun ChatUsageKey(facts: ChatFacts, form: FactsForm, open: Boolean, setOpen: (Boolean) -> Unit, menu: Boolean) {
     val words = stringResource(R.string.chat_usage)
+    val nearest = UsageLimit.nearest(facts.limits)
+    val single = (form == FactsForm.TIGHT || form == FactsForm.LEAST) && (facts.context != null || nearest != null)
     Box {
         FactKey({ setOpen(true) }, open, Modifier.semantics { contentDescription = words }) {
-            facts.context?.let { context ->
-                val percent = context.used
-                UsageMark(
-                    percent / 100f,
-                    context.level,
-                    when (form) {
-                        FactsForm.WHOLE -> stringResource(R.string.chat_context_percent, percent)
-                        FactsForm.SHORT, FactsForm.TIGHT -> "$percent%"
-                        FactsForm.LEAST -> null
-                    },
-                    stringResource(R.string.chat_context_used, percent)
-                )
-            }
-            UsageLimit.nearest(facts.limits)?.let { limit ->
-                UsageMark(
-                    limit.used / 100f,
-                    limit.level,
-                    when (form) {
-                        FactsForm.WHOLE -> stringResource(
-                            R.string.chat_limit_percent,
-                            shortUsageWindow(limit.hours, limit.scope),
-                            limit.used
-                        )
+            if (single) {
+                val rank: (UsageLevel) -> Int = {
+                    when (it) {
+                        UsageLevel.REACHED -> 2
+                        UsageLevel.NEAR -> 1
+                        UsageLevel.NORMAL -> 0
+                    }
+                }
+                val ctx = facts.context
+                val chosen = when {
+                    ctx != null && nearest != null ->
+                        if (rank(nearest.level) > rank(ctx.level) ||
+                            (rank(nearest.level) == rank(ctx.level) && nearest.used > ctx.used)
+                        ) {
+                            nearest.used to nearest.level
+                        } else {
+                            ctx.used to ctx.level
+                        }
 
-                        FactsForm.SHORT, FactsForm.TIGHT -> "${limit.used}%"
+                    ctx != null -> ctx.used to ctx.level
 
-                        FactsForm.LEAST -> null
-                    },
-                    stringResource(R.string.chat_usage_used, usageWindow(limit.hours, limit.scope), limit.used)
-                )
+                    else -> nearest!!.used to nearest.level
+                }
+                UsageMark(chosen.first / 100f, chosen.second, null, words)
+            } else {
+                facts.context?.let { context ->
+                    val percent = context.used
+                    UsageMark(
+                        percent / 100f,
+                        context.level,
+                        when (form) {
+                            FactsForm.WHOLE -> stringResource(R.string.chat_context_percent, percent)
+                            FactsForm.SHORT, FactsForm.TIGHT -> "$percent%"
+                            FactsForm.LEAST -> null
+                        },
+                        stringResource(R.string.chat_context_used, percent)
+                    )
+                }
+                nearest?.let { limit ->
+                    UsageMark(
+                        limit.used / 100f,
+                        limit.level,
+                        when (form) {
+                            FactsForm.WHOLE -> stringResource(
+                                R.string.chat_limit_percent,
+                                shortUsageWindow(limit.hours, limit.scope),
+                                limit.used
+                            )
+
+                            FactsForm.SHORT, FactsForm.TIGHT -> "${limit.used}%"
+
+                            FactsForm.LEAST -> null
+                        },
+                        stringResource(R.string.chat_usage_used, usageWindow(limit.hours, limit.scope), limit.used)
+                    )
+                }
             }
             if (facts.context == null && facts.limits.isEmpty()) {
                 val shown = facts.cost?.takeIf { it > 0 }?.let { ChatWords.cost(it) }
@@ -332,7 +367,7 @@ private fun KeyChevron(open: Boolean) {
 }
 
 @Composable
-private fun ChatUsage(facts: ChatFacts) {
+internal fun ChatUsage(facts: ChatFacts) {
     val colors = KodosiTheme.colors
     Column(
         Modifier.widthIn(min = 240.dp).padding(horizontal = 14.dp, vertical = 8.dp),

@@ -1,7 +1,11 @@
-use super::{ChangeLine, ChangeSign, MOST_LINES, ToolDetail};
+use super::{
+    ChangeLine, ChangeSign, FileChange, MOST_LINES, MOST_TARGET, ToolDetail, state::start_of,
+};
 
 const MOST_PAIRS: usize = 250_000;
 const MOST_LINE: usize = 400;
+const MOST_FILES: usize = 64;
+const MOST_MULTI_LINES: usize = 640;
 
 pub(super) struct Change {
     pub(super) added: u32,
@@ -100,6 +104,16 @@ impl Change {
             added: self.added,
             removed: self.removed,
             lines: self.lines,
+            files: Vec::new(),
+        }
+    }
+
+    pub(super) fn file(self, path: String) -> FileChange {
+        FileChange {
+            path: start_of(&path, MOST_TARGET).to_owned(),
+            added: self.added,
+            removed: self.removed,
+            lines: self.lines,
         }
     }
 
@@ -110,4 +124,43 @@ impl Change {
         self.lines.extend(next.lines.into_iter().take(room));
         self
     }
+}
+
+pub(super) fn detail_many(files: Vec<FileChange>) -> Option<ToolDetail> {
+    let mut iter = files.into_iter().take(MOST_FILES);
+    let first = iter.next()?;
+    let rest: Vec<FileChange> = iter.collect();
+    if rest.is_empty() {
+        return Some(ToolDetail::Change {
+            path: first.path,
+            added: first.added,
+            removed: first.removed,
+            lines: first.lines,
+            files: Vec::new(),
+        });
+    }
+    let mut all = Vec::with_capacity(1 + rest.len());
+    all.push(first);
+    all.extend(rest);
+    let per_file_cap = (MOST_MULTI_LINES / all.len()).clamp(16, MOST_LINES);
+    let mut budget = MOST_MULTI_LINES;
+    let mut added = 0_u32;
+    let mut removed = 0_u32;
+    let mut lines = Vec::new();
+    for file in &mut all {
+        added = added.saturating_add(file.added);
+        removed = removed.saturating_add(file.removed);
+        let keep = file.lines.len().min(per_file_cap).min(budget);
+        file.lines.truncate(keep);
+        budget = budget.saturating_sub(keep);
+        let room = MOST_LINES.saturating_sub(lines.len());
+        lines.extend(file.lines.iter().take(room).cloned());
+    }
+    Some(ToolDetail::Change {
+        path: all[0].path.clone(),
+        added,
+        removed,
+        lines,
+        files: all,
+    })
 }

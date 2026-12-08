@@ -20,10 +20,14 @@ FocusScope {
     readonly property Models.SessionChat chat: Models.Chats.chat(sessionId)
     readonly property string agent: Models.DesktopSettings.agentLabel(session.program || "")
     readonly property string writer: chat.facts.agent || session.program || ""
-    readonly property var shownFiles: ((session.canvas || {}).items || []).map(item => item.key)
+    readonly property var shownFiles: ((session.canvas || {}).items || []).filter(file => !file.missing
+        && !!file.key && file.key !== "browser" && file.key !== "screen").map(file => file.key)
 
     function focusComposer(): void {
         dock.focusComposer()
+    }
+    function find(): void {
+        thread.find()
     }
     function follow(): void {
         if (watched === chat)
@@ -95,10 +99,23 @@ FocusScope {
             look: root.look
             agent: Models.DesktopSettings.agentLabel(root.writer)
             program: root.writer
+            canvasFiles: root.shownFiles
+            acceptsFindShortcut: root.activeFocus
 
             onTapped: root.focused()
             onLinkActivated: link => root.open(link)
+            onFileRequested: key => {
+                if (root.shownFiles.includes(key))
+                    root.canvasItemRequested(key)
+            }
             onPictureOpened: name => viewer.show(name)
+            onFinishedFinding: dock.focusComposer()
+            onDraftRequested: words => {
+                if (!root.chat.canWrite || root.chat.asking)
+                    return
+                root.chat.draft = words
+                dock.focusComposer()
+            }
         }
         ChatDock {
             id: dock

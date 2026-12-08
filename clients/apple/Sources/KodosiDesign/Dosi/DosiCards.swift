@@ -39,37 +39,11 @@ struct DosiWaiting: View {
 }
 
 struct DosiQuestionView: View {
-    @Environment(DosiPlace.self) private var place
-    @Environment(\.theme) private var theme
     let item: DosiItem
     let question: DosiQuestion
 
     var body: some View {
-        Group {
-            if let answer = question.answer {
-                HStack(spacing: 7) {
-                    if answer.isEmpty {
-                        Image(icon: .empty).font(mac: 9, ios: .caption2, weight: .bold).foregroundStyle(theme.colors.inkFaint)
-                    } else {
-                        Image(icon: .check).font(mac: 9, ios: .caption2, weight: .bold).foregroundStyle(theme.colors.ready)
-                    }
-                    Text(answered(answer)).font(mac: 11, ios: .caption, design: .monospaced).foregroundStyle(theme.colors.inkMuted).lineLimit(1)
-                }
-                .padding(.leading, 8).padding(.trailing, 10).controlHeight(22)
-                .background(theme.colors.surface, in: Capsule())
-                .help(question.question)
-                .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
-            } else {
-                DosiQuestionCard(item: item, question: question).transition(AnyTransition.grow)
-            }
-        }
-        .animation(theme.motion.spring, value: question.answer)
-    }
-
-    private func answered(_ answer: [String]) -> String {
-        let choice = answer.isEmpty ? String(localized: "not answered", bundle: .module) : answer.joined(separator: ", ")
-        guard let reference = question.terminal else { return choice }
-        return "\(choice) · \(place.terminal(reference)?.name ?? reference)"
+        DosiQuestionCard(item: item, question: question).transition(AnyTransition.grow)
     }
 }
 
@@ -150,7 +124,8 @@ struct DosiNoticeView: View {
 
     private func mark(_ words: LocalizedStringKey) -> some View {
         Text(words, bundle: .module).font(mac: 10, ios: .caption2, design: .monospaced).foregroundStyle(theme.colors.inkFaint)
-            .padding(.horizontal, 8).controlHeight(18).background(theme.colors.surface, in: Capsule())
+            .padding(.horizontal, 9).controlHeight(22)
+            .raisedCapsule(fill: theme.colors.raised)
     }
 
     var body: some View {

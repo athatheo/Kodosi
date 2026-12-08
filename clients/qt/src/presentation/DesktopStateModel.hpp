@@ -30,6 +30,7 @@ class DesktopStateModel final : public QObject {
     Q_PROPERTY(QString selectedSessionId READ selectedSessionId NOTIFY selectedSessionIdChanged FINAL)
     Q_PROPERTY(QStringList stagedSessionIds READ stagedSessionIds NOTIFY stagedSessionIdsChanged FINAL)
     Q_PROPERTY(QStringList pinnedSessionIds READ pinnedSessionIds NOTIFY pinnedSessionIdsChanged FINAL)
+    Q_PROPERTY(QStringList folderOrder READ folderOrder NOTIFY folderOrderChanged FINAL)
     Q_PROPERTY(QString canvasSessionId READ canvasSessionId NOTIFY canvasChanged FINAL)
     Q_PROPERTY(bool canvasWide READ canvasWide WRITE setCanvasWide NOTIFY canvasChanged FINAL)
     Q_PROPERTY(qreal canvasWidth READ canvasWidth WRITE setCanvasWidth NOTIFY canvasChanged FINAL)
@@ -61,8 +62,10 @@ public:
     QString selectedSessionId() const { return m_selected; }
     QStringList stagedSessionIds() const { return m_staged; }
     QStringList pinnedSessionIds() const { return m_pins; }
+    QStringList folderOrder() const { return m_folderOrder; }
     Q_INVOKABLE void togglePin(const QString& id);
     Q_INVOKABLE void arrangePins(const QStringList& ids);
+    Q_INVOKABLE void arrangeFolders(const QStringList& keys);
     Q_INVOKABLE bool moveStaged(const QString& id, const QString& target);
     QString canvasSessionId() const { return m_canvas; }
     bool canvasWide() const { return m_canvasWide; }
@@ -137,6 +140,7 @@ signals:
     void selectedSessionIdChanged();
     void stagedSessionIdsChanged();
     void pinnedSessionIdsChanged();
+    void folderOrderChanged();
     void canvasChanged();
     void stageLayoutModeChanged();
     void lastErrorChanged();
@@ -169,6 +173,7 @@ private:
     QString m_selected;
     QStringList m_staged;
     QStringList m_pins;
+    QStringList m_folderOrder;
     QString m_canvas;
     bool m_canvasWide = false;
     qreal m_canvasWidth = 0;

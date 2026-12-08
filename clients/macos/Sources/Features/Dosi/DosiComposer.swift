@@ -59,29 +59,17 @@ struct DosiComposer: View {
                 LookingDosiFace(mood: dosi.mood(listening: focused.wrappedValue), follows: !dosi.busy && !focused.wrappedValue)
                     .fold(FoldPart.face)
                     .frame(width: 30, height: 30)
-                TextField("Ask Dosi", text: draft, axis: .vertical)
-                    .lineLimit(1 ... 8).textFieldStyle(.plain).appTextStyle(.callout).focused(focused)
-                    .padding(.vertical, 7)
-                    .accessibilityIdentifier("dosi.input")
-                    .disabled(!deps.canAskDosi)
-                    .pastesFiles(dosi.attachments, focused: focused.wrappedValue && deps.canAskDosi && !dosi.sending)
-                    .onKeyPress(.return, phases: .down) { press in
-                        guard press.modifiers.isDisjoint(with: [.option, .shift]) else { return .ignored }
-                        send()
-                        return .handled
+                DosiInput(String(localized: "Ask Dosi"), text: draft, focused: focused, enabled: deps.canAskDosi, submit: send) {
+                    if talk.phase == .off {
+                        deps.workbench.closeDosi()
+                    } else {
+                        talk.end(keepingWords: false)
                     }
-                    .onKeyPress(.escape) {
-                        if talk.phase == .off {
-                            deps.workbench.closeDosi()
-                        } else {
-                            talk.end(keepingWords: false)
-                        }
-                        return .handled
-                    }
-                    .arrive(delay: talk.phase == .off ? 0.12 : 0, rise: 0)
+                }
+                .pastesFiles(dosi.attachments, focused: focused.wrappedValue && deps.canAskDosi && !dosi.sending)
+                .arrive(delay: talk.phase == .off ? 0.12 : 0, rise: 0)
                 ChatAttachKey(dosi.attachments, enabled: deps.canAskDosi && !dosi.sending, identifier: "dosi.attach")
                     .id(ObjectIdentifier(dosi.attachments))
-                DosiVoiceKeys()
                 action.frame(width: 30, height: 30)
             }
             .takesFiles(dosi.attachments, enabled: deps.canAskDosi && !dosi.sending)
@@ -98,6 +86,7 @@ struct DosiComposer: View {
             .onTapGesture { focused.wrappedValue = true }
         }
         .padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 6)
+        .task { await talk.findAvailable() }
         .animation(theme.motion.snappy, value: typed)
         .animation(theme.motion.snappy, value: stops)
         .animation(theme.motion.spring, value: dosi.queued.map(\.id))
@@ -112,10 +101,21 @@ struct DosiComposer: View {
 
     @ContentBuilder
     private var action: some View {
-        if stops {
+        let talk = deps.dosiDictation
+        if talk.phase != .off {
+            StopKey(tint: theme.colors.accent, label: Text("Stop dictation")) { talk.end() }
+                .tip("Stop dictation")
+                .accessibilityIdentifier("dosi.dictate.stop")
+                .transition(AnyTransition.pop)
+        } else if stops {
             StopKey { deps.dosi.stop() }
                 .tip(deps.settings.shortcuts.keys(for: .stopDosi).first.map { Text("Stop (\($0.label))") } ?? Text("Stop"))
                 .accessibilityIdentifier("dosi.stop")
+                .transition(AnyTransition.pop)
+        } else if !typed, talk.available, deps.canAskDosi {
+            IconButton(title: "Dictate message", symbol: .mic, identifier: "dosi.dictate", size: 30, action: deps.dictateToDosi)
+                .accessibilityAddTraits(.startsMediaSession)
+                .disabled(deps.listener.busy)
                 .transition(AnyTransition.pop)
         } else {
             SendKey(enabled: canSend, action: send)

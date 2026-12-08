@@ -95,7 +95,6 @@ import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.SectionDock
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.fade
-import com.kodosi.mobile.ui.paperEdge
 import com.kodosi.mobile.ui.personTint
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
@@ -472,13 +471,13 @@ private fun MessageRow(
                 bottomStart = if (own) 14.dp else 4.dp,
                 bottomEnd = if (own) 4.dp else 14.dp
             )
-            val fill = if (own) colors.accentSoft else colors.raised
+            val fill = if (own) colors.lifted else colors.raised
             SelectionContainer {
                 PersonWords(
                     message.text,
                     targets,
                     fill,
-                    Modifier.widthIn(max = 640.dp).background(fill, shape).paperEdge(colors, shape)
+                    Modifier.widthIn(max = 640.dp).raised(colors, shape, fill = fill)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     terminal
                 )

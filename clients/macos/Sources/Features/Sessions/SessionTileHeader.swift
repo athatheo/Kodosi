@@ -17,6 +17,7 @@ struct SessionTileHeader: View {
     let fill: Color
     let isClosing: Bool
     @Binding var renaming: Bool
+    var find: (() -> Void)?
     let select: () -> Void
     let close: () -> Void
 
@@ -109,7 +110,7 @@ struct SessionTileHeader: View {
             if !canvasOpen {
                 SessionTileTrailingControls(
                     session: session, isFocused: isFocused, projectEmbedded: projectEmbedded,
-                    showsActions: showsActions, isClosing: isClosing, close: close,
+                    showsActions: showsActions, isClosing: isClosing, find: find, close: close,
                 )
             }
         }
@@ -165,6 +166,7 @@ struct SessionTileTrailingControls: View {
     let projectEmbedded: Bool
     let showsActions: Bool
     let isClosing: Bool
+    var find: (() -> Void)?
     let close: () -> Void
 
     private var stageId: String {
@@ -207,7 +209,7 @@ struct SessionTileTrailingControls: View {
                 .fill(theme.colors.hairline.opacity(0.8))
                 .frame(width: 1, height: 14)
             HStack(spacing: 0) {
-                SessionActions(session: session, stageId: stageId, isFocused: isFocused, projectEmbedded: projectEmbedded)
+                SessionActions(session: session, stageId: stageId, isFocused: isFocused, projectEmbedded: projectEmbedded, find: find)
                 IconButton(title: "Close session", symbol: .close, identifier: "\(stageId).close", size: 26, destructive: true, action: close)
                     .disabled(!session.canClose || isClosing)
             }
@@ -304,6 +306,7 @@ private struct SessionActions: View {
     let stageId: String
     let isFocused: Bool
     let projectEmbedded: Bool
+    var find: (() -> Void)?
     @State private var open = false
     @State private var hovered = false
 
@@ -332,6 +335,13 @@ private struct SessionActions: View {
 
     private var menu: some View {
         VStack(alignment: .leading, spacing: 2) {
+            if let find {
+                PanelMenuRow(Text("Find in chat"), icon: .symbol(.search), identifier: "\(stageId).find") {
+                    open = false
+                    find()
+                }
+                PanelMenuDivider()
+            }
             if session.canControl {
                 PanelMenuHeader(title: "Canvas")
                 PanelMenuRow(Text("Open Browser"), icon: .symbol(.browserA), identifier: "\(stageId).browser") {

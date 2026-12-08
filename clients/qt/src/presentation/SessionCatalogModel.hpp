@@ -121,6 +121,7 @@ public:
     [[nodiscard]] std::optional<QString> incarnationForSession(const QString& id) const;
     void apply(const QJsonObject& event);
     void applyDosiCanvases(const QJsonObject& event);
+    void setFolderOrder(const QStringList& order);
     void arrange(const QStringList& ids, const QString& request);
     void answered(const QString& request, bool refused);
     void forgetArrangement();
@@ -142,6 +143,7 @@ signals:
 private:
     QVector<Session> m_sessions;
     QVector<Session> m_dosiCanvases;
+    QStringList m_folderOrder;
     QStringList m_arrangement;
     QStringList m_arrangedFrom;
     QString m_arrangementRequest;

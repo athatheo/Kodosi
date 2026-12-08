@@ -193,9 +193,11 @@ void DesktopStateModel::attachSessionCatalog(SessionCatalogModel* sessions)
     if (m_sessions)
         disconnect(m_sessions, nullptr, this, nullptr);
     m_sessions = sessions;
-    if (sessions)
+    if (sessions) {
+        sessions->setFolderOrder(m_folderOrder);
         connect(sessions, &SessionCatalogModel::authoritativeSnapshotApplied, this,
             &DesktopStateModel::reconcile);
+    }
 }
 void DesktopStateModel::attachCanvas(CanvasModel* canvas)
 {
@@ -316,6 +318,7 @@ void DesktopStateModel::show(const QJsonObject& next)
     const auto selected = next[QStringLiteral("selected")].toString();
     const auto canvas = next[QStringLiteral("canvas")].toString();
     const auto pins = next[QStringLiteral("pins")].toVariant().toStringList();
+    const auto folders = next[QStringLiteral("folderOrder")].toVariant().toStringList();
     const auto mode = layout == QStringLiteral("grid") && next[QStringLiteral("focused")].isNull() ? Grid : Focus;
     const bool stagedChanged = std::exchange(m_staged, staged) != staged;
     const bool selectedChanged = std::exchange(m_selected, selected) != selected;
@@ -323,6 +326,9 @@ void DesktopStateModel::show(const QJsonObject& next)
     const bool wideEnded = canvas.isEmpty() && std::exchange(m_canvasWide, false);
     const bool modeChanged = std::exchange(m_mode, mode) != mode;
     const bool pinsChanged = std::exchange(m_pins, pins) != pins;
+    const bool foldersChanged = std::exchange(m_folderOrder, folders) != folders;
+    if (foldersChanged && m_sessions)
+        m_sessions->setFolderOrder(m_folderOrder);
     if (canvasMoved || wideEnded)
         emit canvasChanged();
     if (stagedChanged)
@@ -333,6 +339,8 @@ void DesktopStateModel::show(const QJsonObject& next)
         emit stageLayoutModeChanged();
     if (pinsChanged)
         emit pinnedSessionIdsChanged();
+    if (foldersChanged)
+        emit folderOrderChanged();
 }
 void DesktopStateModel::save(const QJsonObject& saved)
 {
@@ -344,6 +352,8 @@ void DesktopStateModel::save(const QJsonObject& saved)
         m_settings->setValue(QStringLiteral("stage/") + m_account, saved[QStringLiteral("terminals")].toVariant().toStringList());
     if (changed(QLatin1StringView("pins")))
         m_settings->setValue(QStringLiteral("pins/") + m_account, saved[QStringLiteral("pins")].toVariant().toStringList());
+    if (changed(QLatin1StringView("folderOrder")))
+        m_settings->setValue(QStringLiteral("folders/") + m_account, saved[QStringLiteral("folderOrder")].toVariant().toStringList());
     if (!changed(QLatin1StringView("selected")))
         return;
     if (const auto selected = saved[QStringLiteral("selected")].toString(); selected.isEmpty())
@@ -433,7 +443,9 @@ void DesktopStateModel::switchAccount(const QString& userId)
             QJsonArray::fromStringList(m_settings->value(QStringLiteral("stage/") + account).toStringList()) },
         { QStringLiteral("selected"), selected.isEmpty() ? QJsonValue() : QJsonValue(selected) },
         { QStringLiteral("pins"),
-            QJsonArray::fromStringList(m_settings->value(QStringLiteral("pins/") + account).toStringList()) } });
+            QJsonArray::fromStringList(m_settings->value(QStringLiteral("pins/") + account).toStringList()) },
+        { QStringLiteral("folderOrder"),
+            QJsonArray::fromStringList(m_settings->value(QStringLiteral("folders/") + account).toStringList()) } });
     m_account = account;
     m_notedOutside.clear();
     emit notedOutsideChanged();
@@ -457,6 +469,10 @@ void DesktopStateModel::togglePin(const QString& id)
 void DesktopStateModel::arrangePins(const QStringList& ids)
 {
     step({ { QStringLiteral("type"), QStringLiteral("arrangePins") }, { QStringLiteral("ids"), QJsonArray::fromStringList(ids) } });
+}
+void DesktopStateModel::arrangeFolders(const QStringList& keys)
+{
+    step({ { QStringLiteral("type"), QStringLiteral("arrangeFolders") }, { QStringLiteral("keys"), QJsonArray::fromStringList(keys) } });
 }
 bool DesktopStateModel::moveStaged(const QString& id, const QString& target)
 {

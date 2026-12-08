@@ -141,6 +141,61 @@
                                                 "format": "u32",
                                                 "type": "integer"
                                               },
+                                              "files": {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "added": {
+                                                      "format": "u32",
+                                                      "type": "integer"
+                                                    },
+                                                    "lines": {
+                                                      "items": {
+                                                        "additionalProperties": false,
+                                                        "properties": {
+                                                          "sign": {
+                                                            "oneOf": [
+                                                              {
+                                                                "const": "same"
+                                                              },
+                                                              {
+                                                                "const": "added"
+                                                              },
+                                                              {
+                                                                "const": "removed"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "text": {
+                                                            "type": "string"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "sign",
+                                                          "text"
+                                                        ],
+                                                        "type": "object"
+                                                      },
+                                                      "type": "array"
+                                                    },
+                                                    "path": {
+                                                      "type": "string"
+                                                    },
+                                                    "removed": {
+                                                      "format": "u32",
+                                                      "type": "integer"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "path",
+                                                    "added",
+                                                    "removed",
+                                                    "lines"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
+                                              },
                                               "kind": {
                                                 "const": "change"
                                               },
@@ -203,6 +258,49 @@
                                             "required": [
                                               "kind",
                                               "text"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "error": {
+                                                "type": "string"
+                                              },
+                                              "input": {
+                                                "type": "string"
+                                              },
+                                              "kind": {
+                                                "const": "mcp"
+                                              },
+                                              "ms": {
+                                                "anyOf": [
+                                                  {
+                                                    "format": "u64",
+                                                    "type": "integer"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "output": {
+                                                "type": "string"
+                                              },
+                                              "server": {
+                                                "type": "string"
+                                              },
+                                              "tool": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "kind",
+                                              "server",
+                                              "tool",
+                                              "input",
+                                              "output",
+                                              "error"
                                             ],
                                             "type": "object"
                                           },
@@ -284,6 +382,59 @@
                                           {
                                             "additionalProperties": false,
                                             "properties": {
+                                              "children": {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "id": {
+                                                      "type": "string"
+                                                    },
+                                                    "model": {
+                                                      "type": "string"
+                                                    },
+                                                    "name": {
+                                                      "type": "string"
+                                                    },
+                                                    "state": {
+                                                      "oneOf": [
+                                                        {
+                                                          "const": "preparing"
+                                                        },
+                                                        {
+                                                          "const": "asking"
+                                                        },
+                                                        {
+                                                          "const": "running"
+                                                        },
+                                                        {
+                                                          "const": "done"
+                                                        },
+                                                        {
+                                                          "const": "failed"
+                                                        },
+                                                        {
+                                                          "const": "denied"
+                                                        },
+                                                        {
+                                                          "const": "stopped"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "text": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "id",
+                                                    "name",
+                                                    "model",
+                                                    "state",
+                                                    "text"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
+                                              },
                                               "doing": {
                                                 "anyOf": [
                                                   {
@@ -600,6 +751,9 @@
                       "description": {
                         "type": "string"
                       },
+                      "hint": {
+                        "type": "string"
+                      },
                       "name": {
                         "type": "string"
                       },
@@ -622,6 +776,9 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "origin": {
+                        "type": "string"
                       },
                       "terminal": {
                         "type": "boolean"
@@ -1013,6 +1170,41 @@
                                 },
                                 "type": "array"
                               },
+                              "relay": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "agent": {
+                                        "type": "string"
+                                      },
+                                      "agentLabel": {
+                                        "type": "string"
+                                      },
+                                      "count": {
+                                        "format": "u32",
+                                        "type": "integer"
+                                      },
+                                      "person": {
+                                        "type": "string"
+                                      },
+                                      "project": {
+                                        "type": "string"
+                                      },
+                                      "session": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "person"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "text": {
                                 "type": "string"
                               }
@@ -1039,6 +1231,77 @@
                             "required": [
                               "kind",
                               "text"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "const": "reasoning"
+                              },
+                              "live": {
+                                "type": "boolean"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "text"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "const": "canvasFile"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "key",
+                              "name"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "const": "sources"
+                              },
+                              "sources": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "url"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "sources"
                             ],
                             "type": "object"
                           },
@@ -1083,6 +1346,61 @@
                                               "added": {
                                                 "format": "u32",
                                                 "type": "integer"
+                                              },
+                                              "files": {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "added": {
+                                                      "format": "u32",
+                                                      "type": "integer"
+                                                    },
+                                                    "lines": {
+                                                      "items": {
+                                                        "additionalProperties": false,
+                                                        "properties": {
+                                                          "sign": {
+                                                            "oneOf": [
+                                                              {
+                                                                "const": "same"
+                                                              },
+                                                              {
+                                                                "const": "added"
+                                                              },
+                                                              {
+                                                                "const": "removed"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "text": {
+                                                            "type": "string"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "sign",
+                                                          "text"
+                                                        ],
+                                                        "type": "object"
+                                                      },
+                                                      "type": "array"
+                                                    },
+                                                    "path": {
+                                                      "type": "string"
+                                                    },
+                                                    "removed": {
+                                                      "format": "u32",
+                                                      "type": "integer"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "path",
+                                                    "added",
+                                                    "removed",
+                                                    "lines"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
                                               },
                                               "kind": {
                                                 "const": "change"
@@ -1146,6 +1464,49 @@
                                             "required": [
                                               "kind",
                                               "text"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "error": {
+                                                "type": "string"
+                                              },
+                                              "input": {
+                                                "type": "string"
+                                              },
+                                              "kind": {
+                                                "const": "mcp"
+                                              },
+                                              "ms": {
+                                                "anyOf": [
+                                                  {
+                                                    "format": "u64",
+                                                    "type": "integer"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "output": {
+                                                "type": "string"
+                                              },
+                                              "server": {
+                                                "type": "string"
+                                              },
+                                              "tool": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "kind",
+                                              "server",
+                                              "tool",
+                                              "input",
+                                              "output",
+                                              "error"
                                             ],
                                             "type": "object"
                                           },
@@ -1227,6 +1588,59 @@
                                           {
                                             "additionalProperties": false,
                                             "properties": {
+                                              "children": {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "id": {
+                                                      "type": "string"
+                                                    },
+                                                    "model": {
+                                                      "type": "string"
+                                                    },
+                                                    "name": {
+                                                      "type": "string"
+                                                    },
+                                                    "state": {
+                                                      "oneOf": [
+                                                        {
+                                                          "const": "preparing"
+                                                        },
+                                                        {
+                                                          "const": "asking"
+                                                        },
+                                                        {
+                                                          "const": "running"
+                                                        },
+                                                        {
+                                                          "const": "done"
+                                                        },
+                                                        {
+                                                          "const": "failed"
+                                                        },
+                                                        {
+                                                          "const": "denied"
+                                                        },
+                                                        {
+                                                          "const": "stopped"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "text": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "id",
+                                                    "name",
+                                                    "model",
+                                                    "state",
+                                                    "text"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
+                                              },
                                               "doing": {
                                                 "anyOf": [
                                                   {
@@ -2071,6 +2485,41 @@
                                         },
                                         "type": "array"
                                       },
+                                      "relay": {
+                                        "anyOf": [
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "agent": {
+                                                "type": "string"
+                                              },
+                                              "agentLabel": {
+                                                "type": "string"
+                                              },
+                                              "count": {
+                                                "format": "u32",
+                                                "type": "integer"
+                                              },
+                                              "person": {
+                                                "type": "string"
+                                              },
+                                              "project": {
+                                                "type": "string"
+                                              },
+                                              "session": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "person"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
                                       "text": {
                                         "type": "string"
                                       }
@@ -2097,6 +2546,77 @@
                                     "required": [
                                       "kind",
                                       "text"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "kind": {
+                                        "const": "reasoning"
+                                      },
+                                      "live": {
+                                        "type": "boolean"
+                                      },
+                                      "text": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "text"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "key": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "const": "canvasFile"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "key",
+                                      "name"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "kind": {
+                                        "const": "sources"
+                                      },
+                                      "sources": {
+                                        "items": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "label": {
+                                              "type": "string"
+                                            },
+                                            "url": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "label",
+                                            "url"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        "type": "array"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "sources"
                                     ],
                                     "type": "object"
                                   },
@@ -2141,6 +2661,61 @@
                                                       "added": {
                                                         "format": "u32",
                                                         "type": "integer"
+                                                      },
+                                                      "files": {
+                                                        "items": {
+                                                          "additionalProperties": false,
+                                                          "properties": {
+                                                            "added": {
+                                                              "format": "u32",
+                                                              "type": "integer"
+                                                            },
+                                                            "lines": {
+                                                              "items": {
+                                                                "additionalProperties": false,
+                                                                "properties": {
+                                                                  "sign": {
+                                                                    "oneOf": [
+                                                                      {
+                                                                        "const": "same"
+                                                                      },
+                                                                      {
+                                                                        "const": "added"
+                                                                      },
+                                                                      {
+                                                                        "const": "removed"
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  "text": {
+                                                                    "type": "string"
+                                                                  }
+                                                                },
+                                                                "required": [
+                                                                  "sign",
+                                                                  "text"
+                                                                ],
+                                                                "type": "object"
+                                                              },
+                                                              "type": "array"
+                                                            },
+                                                            "path": {
+                                                              "type": "string"
+                                                            },
+                                                            "removed": {
+                                                              "format": "u32",
+                                                              "type": "integer"
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "path",
+                                                            "added",
+                                                            "removed",
+                                                            "lines"
+                                                          ],
+                                                          "type": "object"
+                                                        },
+                                                        "type": "array"
                                                       },
                                                       "kind": {
                                                         "const": "change"
@@ -2204,6 +2779,49 @@
                                                     "required": [
                                                       "kind",
                                                       "text"
+                                                    ],
+                                                    "type": "object"
+                                                  },
+                                                  {
+                                                    "additionalProperties": false,
+                                                    "properties": {
+                                                      "error": {
+                                                        "type": "string"
+                                                      },
+                                                      "input": {
+                                                        "type": "string"
+                                                      },
+                                                      "kind": {
+                                                        "const": "mcp"
+                                                      },
+                                                      "ms": {
+                                                        "anyOf": [
+                                                          {
+                                                            "format": "u64",
+                                                            "type": "integer"
+                                                          },
+                                                          {
+                                                            "type": "null"
+                                                          }
+                                                        ]
+                                                      },
+                                                      "output": {
+                                                        "type": "string"
+                                                      },
+                                                      "server": {
+                                                        "type": "string"
+                                                      },
+                                                      "tool": {
+                                                        "type": "string"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "kind",
+                                                      "server",
+                                                      "tool",
+                                                      "input",
+                                                      "output",
+                                                      "error"
                                                     ],
                                                     "type": "object"
                                                   },
@@ -2285,6 +2903,59 @@
                                                   {
                                                     "additionalProperties": false,
                                                     "properties": {
+                                                      "children": {
+                                                        "items": {
+                                                          "additionalProperties": false,
+                                                          "properties": {
+                                                            "id": {
+                                                              "type": "string"
+                                                            },
+                                                            "model": {
+                                                              "type": "string"
+                                                            },
+                                                            "name": {
+                                                              "type": "string"
+                                                            },
+                                                            "state": {
+                                                              "oneOf": [
+                                                                {
+                                                                  "const": "preparing"
+                                                                },
+                                                                {
+                                                                  "const": "asking"
+                                                                },
+                                                                {
+                                                                  "const": "running"
+                                                                },
+                                                                {
+                                                                  "const": "done"
+                                                                },
+                                                                {
+                                                                  "const": "failed"
+                                                                },
+                                                                {
+                                                                  "const": "denied"
+                                                                },
+                                                                {
+                                                                  "const": "stopped"
+                                                                }
+                                                              ]
+                                                            },
+                                                            "text": {
+                                                              "type": "string"
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "id",
+                                                            "name",
+                                                            "model",
+                                                            "state",
+                                                            "text"
+                                                          ],
+                                                          "type": "object"
+                                                        },
+                                                        "type": "array"
+                                                      },
                                                       "doing": {
                                                         "anyOf": [
                                                           {
@@ -2811,6 +3482,61 @@
                                                           "format": "u32",
                                                           "type": "integer"
                                                         },
+                                                        "files": {
+                                                          "items": {
+                                                            "additionalProperties": false,
+                                                            "properties": {
+                                                              "added": {
+                                                                "format": "u32",
+                                                                "type": "integer"
+                                                              },
+                                                              "lines": {
+                                                                "items": {
+                                                                  "additionalProperties": false,
+                                                                  "properties": {
+                                                                    "sign": {
+                                                                      "oneOf": [
+                                                                        {
+                                                                          "const": "same"
+                                                                        },
+                                                                        {
+                                                                          "const": "added"
+                                                                        },
+                                                                        {
+                                                                          "const": "removed"
+                                                                        }
+                                                                      ]
+                                                                    },
+                                                                    "text": {
+                                                                      "type": "string"
+                                                                    }
+                                                                  },
+                                                                  "required": [
+                                                                    "sign",
+                                                                    "text"
+                                                                  ],
+                                                                  "type": "object"
+                                                                },
+                                                                "type": "array"
+                                                              },
+                                                              "path": {
+                                                                "type": "string"
+                                                              },
+                                                              "removed": {
+                                                                "format": "u32",
+                                                                "type": "integer"
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "path",
+                                                              "added",
+                                                              "removed",
+                                                              "lines"
+                                                            ],
+                                                            "type": "object"
+                                                          },
+                                                          "type": "array"
+                                                        },
                                                         "kind": {
                                                           "const": "change"
                                                         },
@@ -2873,6 +3599,49 @@
                                                       "required": [
                                                         "kind",
                                                         "text"
+                                                      ],
+                                                      "type": "object"
+                                                    },
+                                                    {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "error": {
+                                                          "type": "string"
+                                                        },
+                                                        "input": {
+                                                          "type": "string"
+                                                        },
+                                                        "kind": {
+                                                          "const": "mcp"
+                                                        },
+                                                        "ms": {
+                                                          "anyOf": [
+                                                            {
+                                                              "format": "u64",
+                                                              "type": "integer"
+                                                            },
+                                                            {
+                                                              "type": "null"
+                                                            }
+                                                          ]
+                                                        },
+                                                        "output": {
+                                                          "type": "string"
+                                                        },
+                                                        "server": {
+                                                          "type": "string"
+                                                        },
+                                                        "tool": {
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "kind",
+                                                        "server",
+                                                        "tool",
+                                                        "input",
+                                                        "output",
+                                                        "error"
                                                       ],
                                                       "type": "object"
                                                     },
@@ -2954,6 +3723,59 @@
                                                     {
                                                       "additionalProperties": false,
                                                       "properties": {
+                                                        "children": {
+                                                          "items": {
+                                                            "additionalProperties": false,
+                                                            "properties": {
+                                                              "id": {
+                                                                "type": "string"
+                                                              },
+                                                              "model": {
+                                                                "type": "string"
+                                                              },
+                                                              "name": {
+                                                                "type": "string"
+                                                              },
+                                                              "state": {
+                                                                "oneOf": [
+                                                                  {
+                                                                    "const": "preparing"
+                                                                  },
+                                                                  {
+                                                                    "const": "asking"
+                                                                  },
+                                                                  {
+                                                                    "const": "running"
+                                                                  },
+                                                                  {
+                                                                    "const": "done"
+                                                                  },
+                                                                  {
+                                                                    "const": "failed"
+                                                                  },
+                                                                  {
+                                                                    "const": "denied"
+                                                                  },
+                                                                  {
+                                                                    "const": "stopped"
+                                                                  }
+                                                                ]
+                                                              },
+                                                              "text": {
+                                                                "type": "string"
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "id",
+                                                              "name",
+                                                              "model",
+                                                              "state",
+                                                              "text"
+                                                            ],
+                                                            "type": "object"
+                                                          },
+                                                          "type": "array"
+                                                        },
                                                         "doing": {
                                                           "anyOf": [
                                                             {
@@ -3492,6 +4314,9 @@
                                 "description": {
                                   "type": "string"
                                 },
+                                "hint": {
+                                  "type": "string"
+                                },
                                 "name": {
                                   "type": "string"
                                 },
@@ -3514,6 +4339,9 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "origin": {
+                                  "type": "string"
                                 },
                                 "terminal": {
                                   "type": "boolean"

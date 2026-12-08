@@ -167,7 +167,7 @@ public struct DosiTool: Decodable, Equatable, Sendable {
     public let output: String?
 }
 
-public struct DosiTarget: Decodable, Equatable, Sendable {
+public struct DosiTarget: Decodable, Equatable, Hashable, Sendable {
     public enum Kind: String, Decodable, Sendable {
         case terminal, terminals, project, projects, agent, file, url, query, command, tool
     }

@@ -3,13 +3,10 @@ package com.kodosi.mobile.ui
 import android.content.ContentResolver
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.content.consume
@@ -61,10 +58,10 @@ fun MessageComposer(
     stop: (() -> Unit)? = null,
     talk: (() -> Unit)? = null,
     attachments: ComposerAttachments? = null,
+    interaction: MutableInteractionSource = remember { MutableInteractionSource() },
     facts: (@Composable () -> Unit)? = null
 ) {
     val colors = KodosiTheme.colors
-    val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(20.dp)
     val field: @Composable (Modifier, PaddingValues) -> Unit = { modifier, padding ->
@@ -91,28 +88,27 @@ fun MessageComposer(
         val fading = fade<Float>()
         val popping = snappy<Float>()
         val empty = draft.text.isBlank() && attachments?.sendable != true
-        Row {
-            AnimatedVisibility(
-                talk != null,
-                enter = fadeIn(fading) + scaleIn(popping, initialScale = 0.9f) + expandHorizontally(fade()),
-                exit = fadeOut(fading) + scaleOut(popping, targetScale = 0.9f) + shrinkHorizontally(fade()),
-                label = "talk key"
-            ) {
-                KodosiQuietKey(AppSymbol.MIC, stringResource(R.string.talk), { talk?.invoke() }, enabled = enabled)
-            }
-            AnimatedContent(
-                if (stop != null && empty) TrailingKey.STOP else TrailingKey.SEND,
-                transitionSpec = {
-                    (fadeIn(fading) + scaleIn(popping, initialScale = 0.9f)) togetherWith
-                        (fadeOut(fading) + scaleOut(popping, targetScale = 0.9f))
-                },
-                label = "composer key"
-            ) { key ->
-                if (key == TrailingKey.STOP && stop != null) {
-                    KodosiStopKey(stop)
-                } else {
-                    KodosiSendKey(enabled && !busy && !empty && attachments?.ready != false, busy, send)
-                }
+        val mode = when {
+            stop != null && empty -> TrailingKey.STOP
+            empty && talk != null -> TrailingKey.TALK
+            else -> TrailingKey.SEND
+        }
+        AnimatedContent(
+            mode,
+            transitionSpec = {
+                (fadeIn(fading) + scaleIn(popping, initialScale = 0.9f)) togetherWith
+                    (fadeOut(fading) + scaleOut(popping, targetScale = 0.9f))
+            },
+            label = "composer key"
+        ) { key ->
+            when (key) {
+                TrailingKey.STOP -> if (stop != null) KodosiStopKey(stop)
+
+                TrailingKey.TALK -> KodosiQuietKey(AppSymbol.MIC, stringResource(R.string.talk), {
+                    talk?.invoke()
+                }, enabled = enabled)
+
+                TrailingKey.SEND -> KodosiSendKey(enabled && !busy && !empty && attachments?.ready != false, busy, send)
             }
         }
     }
@@ -128,23 +124,23 @@ fun MessageComposer(
     ) {
         attachments?.attached?.invoke()
         if (facts == null) {
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 attachments?.key?.invoke()
-                field(Modifier.weight(1f), PaddingValues(horizontal = 12.dp, vertical = 11.dp))
+                field(Modifier.weight(1f), PaddingValues(horizontal = 8.dp, vertical = 11.dp))
                 keys()
             }
         } else {
             field(Modifier.fillMaxWidth(), PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { facts() }
                 attachments?.key?.invoke()
+                Box(Modifier.weight(1f)) { facts() }
                 keys()
             }
         }
     }
 }
 
-private enum class TrailingKey { SEND, STOP }
+private enum class TrailingKey { SEND, STOP, TALK }
 
 @OptIn(ExperimentalFoundationApi::class)
 private fun Modifier.pastedFiles(paste: (List<Uri>) -> Unit): Modifier = contentReceiver { content ->

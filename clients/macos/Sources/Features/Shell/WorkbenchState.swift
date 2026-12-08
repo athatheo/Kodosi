@@ -38,6 +38,7 @@ final class WorkbenchState {
     private(set) var stagedSessionIds: [String] = []
     @ObservationIgnored var tileRoom: CGSize?
     var closeRequest: String?
+    var findRequest: String?
     var stageTakesKeys = true
     private(set) var canvasSessionId: String?
     var canvasWide = false
@@ -56,6 +57,7 @@ final class WorkbenchState {
     var reporting: ReportTarget?
     var friendDraft = ""
     private(set) var pinnedSessionIds: [String] = []
+    private(set) var folderOrder: [String] = []
     var launcher: LauncherRequest?
     var launcherDraft = LauncherDraft()
     var launcherFocus = 0
@@ -247,6 +249,7 @@ final class WorkbenchState {
             "type": "account", "terminals": defaults.stringArray(forKey: key) ?? [],
             "selected": defaults.string(forKey: key + ".selected") as Any? ?? NSNull(),
             "pins": defaults.stringArray(forKey: key + ".pins") ?? [],
+            "folderOrder": defaults.stringArray(forKey: key + ".folders") ?? [],
         ])
         accountKey = key
         detailsSessionId = nil
@@ -302,6 +305,10 @@ final class WorkbenchState {
 
     func arrangePins(_ ids: [String]) {
         step(["type": "arrangePins", "ids": ids])
+    }
+
+    func arrangeFolders(_ keys: [String]) {
+        step(["type": "arrangeFolders", "keys": keys])
     }
 
     @ObservationIgnored var stageStep: @MainActor (Data, Data) -> Data? = WorkbenchState.runtimeStageStep
@@ -376,6 +383,10 @@ final class WorkbenchState {
         if pinnedSessionIds != pins {
             pinnedSessionIds = pins
         }
+        let folders = next["folderOrder"] as? [String] ?? []
+        if folderOrder != folders {
+            folderOrder = folders
+        }
         if let id = detailsSessionId, left.contains(id) {
             detailsSessionId = nil
         }
@@ -395,6 +406,7 @@ final class WorkbenchState {
             defaults.removeObject(forKey: accountKey + ".selected")
         }
         defaults.set(saved["pins"] as? [String] ?? [], forKey: accountKey + ".pins")
+        defaults.set(saved["folderOrder"] as? [String] ?? [], forKey: accountKey + ".folders")
     }
 }
 

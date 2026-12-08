@@ -6,6 +6,7 @@ pub const MOST: usize = 6;
 const MOST_DEPARTURES: usize = 64;
 const MOST_SAVED_SESSIONS: usize = 64;
 const MOST_SAVED_PINS: usize = 32;
+const MOST_SAVED_FOLDERS: usize = 128;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +25,7 @@ pub struct Stage {
     pub layout: Layout,
     pub canvas: Option<String>,
     pub pins: Vec<String>,
+    pub folder_order: Vec<String>,
     looks: Vec<String>,
     waiting: Vec<String>,
     waiting_selected: Option<String>,
@@ -85,6 +87,8 @@ pub enum Action {
         selected: Option<String>,
         #[serde(default)]
         pins: Vec<String>,
+        #[serde(default)]
+        folder_order: Vec<String>,
     },
     Sessions {
         sessions: Vec<Listed>,
@@ -127,6 +131,9 @@ pub enum Action {
     ArrangePins {
         ids: Vec<String>,
     },
+    ArrangeFolders {
+        keys: Vec<String>,
+    },
     Move {
         id: String,
         target: String,
@@ -155,6 +162,7 @@ pub struct Saved {
     pub terminals: Vec<String>,
     pub selected: Option<String>,
     pub pins: Vec<String>,
+    pub folder_order: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -172,6 +180,7 @@ pub fn step(mut stage: Stage, action: Action) -> Step {
             terminals: sessions,
             selected,
             pins,
+            folder_order,
         } => {
             stage = Stage {
                 layout: stage.layout,
@@ -179,6 +188,7 @@ pub fn step(mut stage: Stage, action: Action) -> Step {
                 waiting_selected: selected,
                 saved_order: sessions,
                 pins,
+                folder_order,
                 ..Stage::default()
             };
         }
@@ -218,6 +228,7 @@ pub fn step(mut stage: Stage, action: Action) -> Step {
             }
         }
         Action::ArrangePins { ids } => stage.arrange_pins(&ids),
+        Action::ArrangeFolders { keys } => stage.arrange_folders(&keys),
         Action::Move { id, target } => stage.move_tile(&id, &target),
         Action::Closing { id } => {
             stage.closing.insert(id);
@@ -424,6 +435,40 @@ impl Stage {
         self.pins.extend(arranged);
     }
 
+    fn arrange_folders(&mut self, keys: &[String]) {
+        let mut arranged = Vec::new();
+        for key in keys {
+            if !key.is_empty() && !arranged.contains(key) {
+                arranged.push(key.clone());
+            }
+        }
+        if arranged.is_empty() {
+            return;
+        }
+        let place = self
+            .folder_order
+            .iter()
+            .position(|existing| arranged.contains(existing))
+            .unwrap_or(self.folder_order.len());
+        let mut next = Vec::with_capacity(self.folder_order.len() + arranged.len());
+        for existing in self.folder_order.iter().take(place) {
+            if !arranged.contains(existing) {
+                next.push(existing.clone());
+            }
+        }
+        next.extend(arranged.iter().cloned());
+        for existing in self.folder_order.iter().skip(place) {
+            if !arranged.contains(existing) {
+                next.push(existing.clone());
+            }
+        }
+        if next.len() > MOST_SAVED_FOLDERS {
+            let extra = next.len() - MOST_SAVED_FOLDERS;
+            next.drain(..extra);
+        }
+        self.folder_order = next;
+    }
+
     fn move_tile(&mut self, id: &str, target: &str) {
         let place = |wanted: &str| self.staged.iter().position(|staged| staged == wanted);
         let (Some(from), Some(to)) = (place(id), place(target)) else {
@@ -620,6 +665,9 @@ impl Stage {
                 .clone()
                 .or_else(|| self.selected.clone()),
             pins: self.pins[self.pins.len().saturating_sub(MOST_SAVED_PINS)..].to_vec(),
+            folder_order: self.folder_order
+                [self.folder_order.len().saturating_sub(MOST_SAVED_FOLDERS)..]
+                .to_vec(),
         }
     }
 }

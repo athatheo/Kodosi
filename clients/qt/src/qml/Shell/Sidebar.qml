@@ -86,6 +86,20 @@ Item {
         return root.groups.filter(group => !group.pinned && group.computer === computer)
             .reduce((all, group) => all.concat(group.sessions || []), [])
     }
+    function computerFolderKeys(computer: string): var {
+        return root.groups.filter(group => !group.pinned && group.folder === true && group.computer === computer)
+            .map(group => group.key)
+    }
+    function moveFolder(computer: string, draggedKey: string, targetKey: string, after: bool): void {
+        const keys = root.computerFolderKeys(computer)
+        if (keys.length < 2 || draggedKey === targetKey || keys.indexOf(draggedKey) < 0 || keys.indexOf(targetKey) < 0)
+            return
+        const next = keys.filter(key => key !== draggedKey)
+        const targetIndex = next.indexOf(targetKey)
+        next.splice(after ? targetIndex + 1 : targetIndex, 0, draggedKey)
+        if (next.join("\n") !== keys.join("\n"))
+            Models.DesktopState.arrangeFolders(next)
+    }
     function toggled(folds: var, key: string): var {
         const next = Object.assign({}, folds)
         next[key] = next[key] !== true
@@ -1005,7 +1019,7 @@ Item {
                 Repeater {
                     model: root.groups.length
 
-                    Column {
+                    Item {
                         id: folder
 
                         required property int index
@@ -1015,8 +1029,13 @@ Item {
                         readonly property bool firstComputer: index === 0
 
                         width: content.width
-                        spacing: 2
+                        height: folderColumn.implicitHeight
                         onYChanged: Qt.callLater(root.syncPill)
+
+                        Column {
+                            id: folderColumn
+                            width: parent.width
+                            spacing: 2
 
                         AbstractButton {
                             id: computerHeader
@@ -1177,6 +1196,24 @@ Item {
                                 }
                             }
                             HoverHandler { id: folderHover }
+                            Item {
+                                anchors.fill: parent
+                                z: -1
+                                Drag.dragType: Drag.Automatic
+                                Drag.supportedActions: Qt.MoveAction
+                                Drag.mimeData: ({
+                                    "application/x-kodosi-sidebar-folder": folder.group.key || "",
+                                    "application/x-kodosi-sidebar-folder-computer": folder.group.computer || ""
+                                })
+                                Drag.active: folderDrag.active
+
+                                DragHandler {
+                                    id: folderDrag
+                                    enabled: folder.group.folder === true && !folder.group.pinned
+                                        && root.computerFolderKeys(folder.group.computer || "").length > 1
+                                    target: null
+                                }
+                            }
                             KFocusIndicator { active: folderHeader.visualFocus }
                             onClicked: root.collapsedFolders = root.toggled(root.collapsedFolders, folder.group.key)
                         }
@@ -1499,6 +1536,64 @@ Item {
                                         }
                                     }
                                 }
+                            }
+                        }
+                        }
+                        DropArea {
+                            id: folderDrop
+
+                            property bool dropAfter: false
+                            readonly property bool reorderable: folder.group.folder === true && !folder.group.pinned && !folder.computerFolded
+
+                            function accepts(drag: var): bool {
+                                if (!reorderable)
+                                    return false
+                                const draggedKey = drag.getDataAsString("application/x-kodosi-sidebar-folder")
+                                const draggedComputer = drag.getDataAsString("application/x-kodosi-sidebar-folder-computer")
+                                return draggedKey.length > 0 && draggedKey !== folder.group.key && draggedComputer === (folder.group.computer || "")
+                            }
+
+                            anchors.fill: parent
+                            keys: ["application/x-kodosi-sidebar-folder"]
+                            onEntered: drag => {
+                                drag.accepted = accepts(drag)
+                                if (drag.accepted)
+                                    dropAfter = drag.y >= height / 2
+                            }
+                            onPositionChanged: drag => {
+                                if (containsDrag)
+                                    dropAfter = drag.y >= height / 2
+                            }
+                            onDropped: drop => {
+                                if (!accepts(drop))
+                                    return
+                                drop.accept(Qt.MoveAction)
+                                root.moveFolder(folder.group.computer || "",
+                                    drop.getDataAsString("application/x-kodosi-sidebar-folder"),
+                                    folder.group.key || "", drop.y >= height / 2)
+                            }
+
+                            Rectangle {
+                                visible: folderDrop.containsDrag && !folderDrop.dropAfter
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.leftMargin: 6
+                                anchors.rightMargin: 6
+                                height: 2
+                                radius: 1
+                                color: KodosiTheme.accent
+                            }
+                            Rectangle {
+                                visible: folderDrop.containsDrag && folderDrop.dropAfter
+                                anchors.bottom: parent.bottom
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.leftMargin: 6
+                                anchors.rightMargin: 6
+                                height: 2
+                                radius: 1
+                                color: KodosiTheme.accent
                             }
                         }
                     }

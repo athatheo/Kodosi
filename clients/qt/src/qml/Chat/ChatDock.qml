@@ -32,11 +32,13 @@ Item {
         const starting = chat.commands.filter(command => command.name.toLowerCase().startsWith(letters))
         if (letters.length === 0)
             return starting
-        return starting.concat(chat.commands.filter(command => !command.name.toLowerCase().startsWith(letters)
-            && command.name.toLowerCase().includes(letters)))
+        const rest = chat.commands.filter(command => !command.name.toLowerCase().startsWith(letters))
+        return starting.concat(rest.filter(command => command.name.toLowerCase().includes(letters)),
+            rest.filter(command => !command.name.toLowerCase().includes(letters)
+                && command.description.toLowerCase().includes(letters)))
     }
-    readonly property string mentionQuery: (field.activeFocus || peerMenu.visible) && root.dismissed !== Mentions.query(root.chat.draft)
-        ? Mentions.query(root.chat.draft) : ""
+    readonly property string fragment: Mentions.queryAt(field)
+    readonly property string mentionQuery: (field.activeFocus || peerMenu.visible) && root.dismissed !== fragment ? fragment : ""
     readonly property var mentions: root.suggestions.length > 0 ? []
         : Mentions.suggestions(root.mentionQuery, Mentions.peerTargets(root.chat.peers), "")
     property int picked: 0
@@ -101,12 +103,14 @@ Item {
         }
     }
     function mention(target: var): void {
-        root.chat.draft = Mentions.complete(Mentions.start(root.chat.draft), target)
-        field.forceActiveFocus()
+        Mentions.insertAt(field, target)
     }
     function handOff(target: var): void {
-        if (Mentions.query(root.chat.draft).length > 0)
-            root.chat.draft = root.chat.draft.substring(0, root.chat.draft.lastIndexOf("@"))
+        if (!root.fragment)
+            return
+        const at = field.cursorPosition - root.fragment.length
+        root.chat.draft = field.text.slice(0, at) + field.text.slice(field.cursorPosition)
+        field.cursorPosition = at
         root.chat.handOff(target.id)
         root.sent()
     }
@@ -462,7 +466,7 @@ Item {
                                         PlainLabel {
                                             width: Math.max(0, parent.width - (kindWords.visible ? kindWords.width : 0))
                                             visible: helper.task.length > 0
-                                            text: helper.kind.length > 0 ? " · " + helper.task : helper.task
+                                            text: helper.kind.length > 0 ? " " + helper.task : helper.task
                                             color: helper.kind.length > 0 ? root.look.inkMuted : root.look.ink
                                             font.pixelSize: KodosiTheme.fontFootnote
                                             elide: Text.ElideRight
@@ -565,7 +569,7 @@ Item {
                         showTerminal.visible ? showTerminal.implicitWidth : 0))
                     spacing: 4
 
-                    Rectangle {
+                    Item {
                         id: bubble
 
                         readonly property real lineHeight: queuedText.contentHeight / Math.max(1, queuedText.lineCount)
@@ -575,12 +579,16 @@ Item {
                         width: Math.min(waiting.wordsWidth + 40, parent.width)
                         height: (handed.active ? handed.height : Math.max(queuedWords.visible ? queuedWords.y - 8 + queuedWords.height : 0,
                             tiles.visible ? tiles.height : 0)) + 16
-                        radius: 16
-                        bottomRightRadius: 6
-                        color: root.look.accentSoft
                         ToolTip.visible: bubbleHover.hovered
                         ToolTip.text: waitingSign.Accessible.name
                         ToolTip.delay: Tip.delay
+
+                        Raised {
+                            anchors.fill: parent
+                            radius: 14
+                            look: root.look
+                            fill: root.look.lifted
+                        }
 
                         HoverHandler { id: bubbleHover }
 
@@ -774,7 +782,7 @@ Item {
         Item {
             id: commandList
 
-            readonly property real rowHeight: 30
+            readonly property real rowHeight: KodosiTheme.scaled(44)
 
             Layout.fillWidth: true
             implicitHeight: Math.min(commandView.contentHeight, rowHeight * 6.5) + 8
@@ -812,7 +820,8 @@ Item {
                     objectName: "chat.command." + modelData.name
                     Accessible.role: Accessible.Button
                     Accessible.name: "/" + modelData.name
-                    Accessible.description: modelData.terminal ? qsTr("Command needs terminal view") : modelData.description || ""
+                    Accessible.description: [modelData.hint, modelData.origin, modelData.description,
+                        modelData.terminal ? qsTr("Command needs terminal view") : ""].filter(Boolean).join(" · ")
                     onHoveredChanged: {
                         if (hovered)
                             root.picked = index
@@ -824,33 +833,37 @@ Item {
                         look: root.look
                     }
                     contentItem: Item {
+                        PlainLabel {
+                            x: 10
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 2
+                            width: parent.width - 20
+                            text: [commandRow.modelData.origin, commandRow.modelData.description].filter(Boolean).join("  ")
+                            color: root.look.inkMuted
+                            font.pixelSize: KodosiTheme.fontCaption
+                            elide: Text.ElideRight
+                        }
                         Row {
                             x: 10
                             width: parent.width - 20
-                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.top: parent.top
+                            anchors.topMargin: 2
                             spacing: 10
 
                             PlainLabel {
                                 id: commandName
 
-                                text: "/" + commandRow.modelData.name
+                                width: Math.min(implicitWidth, parent.width * (commandRow.modelData.terminal ? 0.6 : 1))
+                                text: "/" + commandRow.modelData.name + (commandRow.modelData.hint ? " " + commandRow.modelData.hint : "")
                                 color: root.look.ink
                                 font.family: "monospace"
-                                font.pixelSize: KodosiTheme.fontFootnote
-                            }
-                            PlainLabel {
-                                anchors.baseline: commandName.baseline
-                                width: Math.max(0, parent.width - commandName.implicitWidth - 10)
-                                visible: !commandRow.modelData.terminal
-                                text: commandRow.modelData.description || ""
-                                color: root.look.inkMuted
                                 font.pixelSize: KodosiTheme.fontFootnote
                                 elide: Text.ElideRight
                             }
                             Rectangle {
                                 anchors.verticalCenter: commandName.verticalCenter
                                 visible: commandRow.modelData.terminal === true
-                                width: Math.min(viewRow.implicitWidth + 16, Math.max(0, parent.width - commandName.implicitWidth - 10))
+                                width: Math.min(viewRow.implicitWidth + 16, Math.max(0, parent.width - commandName.width - 10))
                                 height: KodosiTheme.scaled(20)
                                 radius: height / 2
                                 color: root.look.accentSoft

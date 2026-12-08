@@ -7,7 +7,8 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,6 +35,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,7 +53,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -59,15 +60,29 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.canvas.CanvasNotice
+import com.kodosi.mobile.chat.CanvasResult
 import com.kodosi.mobile.chat.ChatFile
+import com.kodosi.mobile.chat.ChatFind
+import com.kodosi.mobile.chat.ChatFindHit
+import com.kodosi.mobile.chat.ChatMentionMatch
+import com.kodosi.mobile.chat.ChatPeer
+import com.kodosi.mobile.chat.ChatPeerList
 import com.kodosi.mobile.chat.ChatProse
+import com.kodosi.mobile.chat.ChatWords
+import com.kodosi.mobile.chat.DraftActions
 import com.kodosi.mobile.chat.FileTiles
+import com.kodosi.mobile.chat.LocalDraftActions
+import com.kodosi.mobile.chat.MessageActions
+import com.kodosi.mobile.chat.MessageKeys
 import com.kodosi.mobile.chat.PersonWords
+import com.kodosi.mobile.chat.Reasoning
 import com.kodosi.mobile.chat.TalkNote
 import com.kodosi.mobile.chat.TalkNoteLine
+import com.kodosi.mobile.chat.matchMark
 import com.kodosi.mobile.chat.rememberDockAttachments
 import com.kodosi.mobile.chat.rememberTalkStart
 import com.kodosi.mobile.runtime.flag
+import com.kodosi.mobile.runtime.number
 import com.kodosi.mobile.runtime.objects
 import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.strings
@@ -95,11 +110,9 @@ import com.kodosi.mobile.ui.MessageComposer
 import com.kodosi.mobile.ui.PageHeader
 import com.kodosi.mobile.ui.ProgressCaption
 import com.kodosi.mobile.ui.Radius
-import com.kodosi.mobile.ui.SelectableWords
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.notificationSettingsIntent
-import com.kodosi.mobile.ui.paperEdge
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.rememberEndFollowing
 import com.kodosi.mobile.ui.rememberRuntimePermission
@@ -125,6 +138,8 @@ fun DosiScreen(
     val draft = model.dosi.draft
     val attachments = rememberDockAttachments(draft.attachments, draft.scope)
     val composer = remember { FocusRequester() }
+    val typing = remember { MutableInteractionSource() }
+    val composing by typing.collectIsFocusedAsState()
     LaunchedEffect(state.asked) {
         val asked = state.asked ?: return@LaunchedEffect
         draft.words.edit {
@@ -192,19 +207,88 @@ fun DosiScreen(
     SideEffect { if (talking && !canTalk) talk.end() }
     val fading = fade<Float>()
     val sizing = snappy<IntSize>()
-    val rows = remember(state.items) { dosiRows(state.items) }
+    val sessionsState by model.sessions.state.collectAsStateWithLifecycle()
+    val projectsState by model.projects.state.collectAsStateWithLifecycle()
+    val rows = remember(state.items, state.canvases, state.busy) { state.rows() }
+    val lastReplyId = remember(state.items) {
+        state.items.lastOrNull { it.body.string("kind") == "text" && !it.body.flag("live") }?.id
+    }
+    val deferredFooterIds = remember(rows) {
+        rows.mapNotNull { if (it.kind == DosiRow.Kind.FOOTER) it.footerItemId else null }.toSet()
+    }
     val queued = state.snapshot?.queued.orEmpty()
-    val end = rows.size + queued.size + 1
+    val pending = state.snapshot?.state == "working" && state.questions.isEmpty() &&
+        state.items.asReversed().takeWhile { it.turn == state.items.last().turn }
+            .none { it.body.flag("live") || it.body.string("status") == "running" }
+    val end = rows.size + queued.size + if (pending) 2 else 1
     val following = rememberEndFollowing(scroll, end)
+    var finding by rememberSaveable { mutableStateOf(false) }
+    val query = rememberTextFieldState()
+    val needle = if (finding) query.text.trim().toString() else ""
+    val matches = remember(needle, rows) {
+        if (needle.isEmpty()) {
+            emptyList()
+        } else {
+            rows.flatMapIndexed { index, row ->
+                row.matchTargets(needle).map { ChatFindHit(index, it) }
+            }
+        }
+    }
+    var match by rememberSaveable(needle) { mutableIntStateOf(0) }
+    val current = match.coerceAtMost(matches.lastIndex)
+    val matchHit = matches.getOrNull(current)
+    val matchRow = matchHit?.entryIndex
+    LaunchedEffect(matchHit, needle) {
+        if (matchRow != null) {
+            following.on = false
+            scroll.scrollToItem(matchRow + 1)
+        }
+    }
+    val drafts = remember(draft) {
+        DraftActions(draft.words) { words ->
+            draft.words.edit {
+                append(words)
+                selection = androidx.compose.ui.text.TextRange(length)
+            }
+            composer.requestFocus()
+        }
+    }.takeIf { !talking && !draft.sending && computer != null && state.connected }
+    fun openConfirmed(item: DosiItem, displayed: DosiCanvasTarget?) {
+        val latest = model.dosi.state.value
+        val receipt = latest.items.singleOrNull { it.id == item.id } ?: return
+        if (displayed == null || latest.canvasShowing(receipt) != displayed) return
+        latest.canvases.singleOrNull { it.id == displayed.session }?.let { canvas(it, displayed.key) }
+    }
     LaunchedEffect(state.items.lastOrNull()?.id, state.busy, visible) {
         if (visible) model.dosi.see()
     }
+    var dosiMenu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().imePadding()) {
         PageHeader(stringResource(R.string.dosi), back, actions = {
             if (state.busy) ActionIcon(AppSymbol.STOP, R.string.stop, model.dosi::stop, solid = true)
             if (shown?.canvas != null) ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(shown, null) })
             ActionIcon(AppSymbol.COMPOSE, R.string.new_chat, { renewing = true }, enabled = state.connected)
+            if (rows.isNotEmpty()) {
+                Box {
+                    ActionIcon(AppSymbol.MENU, R.string.more, { dosiMenu = true }, open = dosiMenu)
+                    KodosiMenu(dosiMenu, { dosiMenu = false }) {
+                        KodosiMenuItem(text = { Text(stringResource(R.string.chat_find)) }, onClick = {
+                            dosiMenu = false
+                            finding = true
+                        })
+                    }
+                }
+            }
         })
+        if (finding) {
+            ChatFind(query, matches.size, current + 1, move = { step ->
+                if (matches.isNotEmpty()) match = (current + step).mod(matches.size)
+            }, close = {
+                finding = false
+                focus.clearFocus()
+                keyboard?.hide()
+            })
+        }
         shown?.let { session ->
             news[session.id]?.let { key ->
                 CanvasNotice(session, key, open = { canvas(session, key) }, dismiss = { model.canvas.saw(session) })
@@ -244,13 +328,55 @@ fun DosiScreen(
                     }
                 }
                 items(rows, key = { it.key }) { row ->
-                    LinksOf(row.items.first().computer) {
-                        Column(Modifier.animateItem(fade(), snappy(), fade())) {
+                    val isPerson =
+                        row.kind == DosiRow.Kind.ITEM && row.items.firstOrNull()?.body?.string("kind") == "person"
+                    val isMatchRow = matchHit != null && rows.getOrNull(matchHit.entryIndex)?.key == row.key
+                    val rowTarget = if (isMatchRow) matchHit.targetId else null
+                    LinksOf(row.items.firstOrNull()?.computer) {
+                        Column(
+                            Modifier.animateItem(
+                                fade(),
+                                snappy(),
+                                fade()
+                            ).matchMark(isMatchRow)
+                        ) {
+                            if (row.startsTurn && !isPerson) {
+                                Row(
+                                    Modifier.padding(bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        Modifier.size(22.dp)
+                                            .raised(KodosiTheme.colors, RoundedCornerShape(7.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        AppIcon(AppSymbol.DOSI, Modifier.size(14.dp), tint = KodosiTheme.colors.accent)
+                                    }
+                                    Text(
+                                        stringResource(R.string.dosi),
+                                        style = KodosiType.caption,
+                                        color = KodosiTheme.colors.inkMuted
+                                    )
+                                    val at = row.items.firstOrNull()?.at ?: 0L
+                                    if (at > 0L) {
+                                        Text(
+                                            ChatWords.time(at),
+                                            style = KodosiType.caption,
+                                            color = KodosiTheme.colors.inkFaint
+                                        )
+                                    }
+                                }
+                            }
                             val open: (DosiItem) -> Unit = { item ->
                                 val place = (item.body["target"] as? JsonObject)
                                 if (item.showsOnCanvas) {
-                                    state.canvasShowing(item, account)?.let {
-                                        canvas(it, it.canvas?.shownBy(item.body))
+                                    if (place?.string("kind") == "file") {
+                                        openConfirmed(item, state.canvasShowing(item))
+                                    } else {
+                                        state.sectionShowing(item, account)?.let {
+                                            canvas(it, it.canvas?.shownSection(item.body))
+                                        }
                                     }
                                 } else {
                                     place?.string("kind")?.let { kind ->
@@ -258,7 +384,61 @@ fun DosiScreen(
                                     }
                                 }
                             }
-                            if (row.steps) DosiSteps(row, open) else DosiItemView(model, row.items.first())
+                            Box(if (isPerson) Modifier else Modifier.padding(start = 30.dp)) {
+                                when (row.kind) {
+                                    DosiRow.Kind.FILE -> {
+                                        val displayed = row.shown
+                                        if (displayed != null) {
+                                            val outputs = remember(row.items) {
+                                                row.items.mapNotNull {
+                                                    it.body.string("output")?.takeIf(String::isNotBlank)
+                                                }
+                                            }
+                                            CanvasResult(
+                                                displayed.fileName,
+                                                true,
+                                                outputs,
+                                                hold = { following.on = false },
+                                                reveal = isMatchRow
+                                            ) {
+                                                openConfirmed(row.items.first(), displayed)
+                                            }
+                                        }
+                                    }
+
+                                    DosiRow.Kind.WORK -> DosiWork(
+                                        rowKey = row.key,
+                                        items = row.items,
+                                        sessions = sessionsState.sessions,
+                                        projects = projectsState.projects,
+                                        findTarget = rowTarget,
+                                        hold = { following.on = false },
+                                        open = open,
+                                        openTarget = target
+                                    )
+
+                                    DosiRow.Kind.FOOTER -> {
+                                        val words = row.footerText
+                                        if (words != null && row.footerItemId == lastReplyId) {
+                                            MessageKeys(words)
+                                        }
+                                    }
+
+                                    DosiRow.Kind.ITEM -> {
+                                        CompositionLocalProvider(LocalDraftActions provides drafts) {
+                                            DosiItemView(
+                                                model = model,
+                                                item = row.items.first(),
+                                                showKeys = row.items.first().id == lastReplyId &&
+                                                    row.items.first().id !in deferredFooterIds,
+                                                reveal = isMatchRow
+                                            ) {
+                                                following.on = false
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             row.items.forEach { item ->
                                 state.snapshot?.asks?.firstOrNull { it.string("item") == item.id }?.let {
                                     Row {
@@ -276,9 +456,7 @@ fun DosiScreen(
                         }
                     }
                 }
-                if (state.busy &&
-                    state.items.lastOrNull()?.body?.flag("live") != true
-                ) {
+                if (pending) {
                     item(key = "thinking") {
                         ProgressCaption(
                             stringResource(R.string.thinking),
@@ -352,6 +530,11 @@ fun DosiScreen(
                 )
             }
         }
+        if (composing && !talking && !finding && !draft.sending && computer != null && state.connected &&
+            state.questions.isEmpty()
+        ) {
+            DosiMentions(model, draft.words)
+        }
         AnimatedContent(
             talking,
             transitionSpec = {
@@ -366,6 +549,7 @@ fun DosiScreen(
                     draft.words,
                     draft.sending,
                     focusRequester = composer,
+                    interaction = typing,
                     send = {
                         if (!model.lock.locked.value && model.dosi.draft === draft) {
                             model.dosi.submit(model.account.state.value)
@@ -404,54 +588,33 @@ fun DosiScreen(
 }
 
 @Composable
+private fun DosiMentions(model: AppModel, draft: TextFieldState) {
+    if (!draft.selection.collapsed) return
+    val query = ChatMentionMatch.query(draft.text, draft.selection.end) ?: return
+    val catalog by model.sessions.state.collectAsStateWithLifecycle()
+    val peers = remember(catalog.sessions) { catalog.sessions.mapNotNull(RuntimeSession::dosiMention) }
+    val matches = remember(peers, query) { ChatMentionMatch.peers(peers, query) }
+    if (matches.isNotEmpty()) {
+        ChatPeerList(
+            matches,
+            pick = { peer ->
+                if (model.sessions.session(peer.terminal)?.dosiMention() == peer) ChatMentionMatch.complete(draft, peer)
+            },
+            modifier = Modifier.padding(horizontal = 10.dp)
+        )
+    }
+}
+
+internal fun RuntimeSession.dosiMention(): ChatPeer? {
+    if (hidden || dosi || stopped || status != RuntimeSession.Status.RUNNING || !canOpen || !agent.isAgent) return null
+    return ChatPeer(id, name, program.orEmpty(), hostName.orEmpty())
+}
+
+@Composable
 private fun LinksOf(computer: String?, content: @Composable () -> Unit) {
     val links = LocalLinkOpener.current
     val opener = remember(links, computer) { LinkOpener { address, _ -> links.open(address, computer) } }
     CompositionLocalProvider(LocalLinkOpener provides opener, content = content)
-}
-
-@Composable
-private fun DosiSteps(row: DosiRow, open: (DosiItem) -> Unit) {
-    if (row.items.size == 1) {
-        DosiStep(row.items.first(), open)
-        return
-    }
-    var shown by remember(row.key) { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        KodosiTextButton(
-            onClick = { shown = !shown },
-            modifier = Modifier.background(KodosiTheme.colors.sheet, RoundedCornerShape(50))
-        ) {
-            AppIcon(
-                if (row.items.any { it.body.string("status") == "running" }) AppSymbol.DOSI else AppSymbol.CHECK,
-                Modifier.size(12.dp)
-            )
-            Text(row.line, modifier = Modifier.padding(start = 7.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (shown) row.items.forEach { DosiStep(it, open) }
-    }
-}
-
-@Composable
-private fun DosiStep(item: DosiItem, open: (DosiItem) -> Unit) {
-    val body = item.body
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        KodosiTextButton(
-            onClick = { open(item) },
-            modifier = Modifier.background(KodosiTheme.colors.sheet, RoundedCornerShape(50))
-        ) {
-            AppIcon(
-                if (body.string("status") == "running") AppSymbol.DOSI else AppSymbol.CHECK,
-                Modifier.size(12.dp)
-            )
-            Text(item.stepName, modifier = Modifier.padding(start = 7.dp))
-        }
-        body.string("output")?.takeIf { it.isNotBlank() }?.let { output ->
-            var expanded by remember { mutableStateOf(false) }
-            KodosiTextButton(onClick = { expanded = !expanded }) { Text(stringResource(R.string.result)) }
-            if (expanded) SelectableWords(output)
-        }
-    }
 }
 
 @Composable
@@ -464,7 +627,13 @@ private fun DosiMessage(body: JsonObject, fill: Color, modifier: Modifier) {
 }
 
 @Composable
-private fun DosiItemView(model: AppModel, item: DosiItem) {
+private fun DosiItemView(
+    model: AppModel,
+    item: DosiItem,
+    showKeys: Boolean = false,
+    reveal: Boolean = false,
+    hold: () -> Unit
+) {
     val colors = KodosiTheme.colors
     val body = item.body
     val kind = body.string("kind")
@@ -473,47 +642,42 @@ private fun DosiItemView(model: AppModel, item: DosiItem) {
             Spacer(Modifier.width(48.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 val shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 14.dp, bottomEnd = 4.dp)
-                SelectionContainer {
+                MessageActions(body.string("text").orEmpty(), hold) {
                     DosiMessage(
                         body,
-                        colors.accentSoft,
-                        Modifier.background(colors.accentSoft, shape).paperEdge(colors, shape)
+                        colors.lifted,
+                        Modifier.raised(colors, shape, fill = colors.lifted)
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
             }
         }
 
-        "text" -> body.string("text")?.let { SelectionContainer { ChatProse(it, live = body.flag("live")) } }
-
-        "notice" ->
-            if (body.string("tone") == "fresh") {
-                Text(stringResource(R.string.dosi_fresh_start), style = KodosiType.caption, color = colors.inkFaint)
-            } else {
-                body.string("text")?.let { SelectableWords(it) }
-            }
-
-        "reasoning" -> {
-            var expanded by remember { mutableStateOf(false) }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                KodosiTextButton(onClick = { expanded = !expanded }) { Text(stringResource(R.string.thinking)) }
-                if (expanded) SelectableWords(body.string("text").orEmpty())
+        "text" -> body.string("text")?.let {
+            val live = body.flag("live")
+            Column {
+                MessageActions(it, hold, live = live) { ChatProse(it, live = live) }
+                if (showKeys && !live && it.isNotEmpty()) MessageKeys(it)
             }
         }
 
-        "question" -> {
-            val answered = body["answer"]?.toString()?.takeIf { it != "null" } != null
-            Column(
-                if (answered) {
-                    Modifier
-                } else {
-                    Modifier.fillMaxWidth()
-                        .raised(colors, RoundedCornerShape(Radius.lg), elevation = Elevation.LIFTED)
-                        .padding(horizontal = 12.dp, vertical = 11.dp)
-                },
-                verticalArrangement = Arrangement.spacedBy(9.dp)
-            ) { DosiQuestion(model, item) }
-        }
+        "notice" -> DosiNoticeView(body.string("tone").orEmpty(), body.string("text"))
+
+        "reasoning" -> Reasoning(
+            item.id,
+            body.string("text").orEmpty(),
+            body.flag("live"),
+            hold,
+            body.number("seconds"),
+            reveal = reveal
+        )
+
+        "question" -> Column(
+            Modifier.fillMaxWidth()
+                .raised(colors, RoundedCornerShape(Radius.lg), elevation = Elevation.LIFTED)
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) { DosiQuestion(model, item) }
     }
 }
 
@@ -523,73 +687,54 @@ private fun DosiQuestion(model: AppModel, item: DosiItem) {
     var choices by rememberSaveable(item.id) { mutableStateOf<Set<String>>(emptySet()) }
     val own = rememberSaveable(item.id, saver = TextFieldState.Saver) { TextFieldState() }
     var sending by remember { mutableStateOf(false) }
-    val answered = body["answer"]?.toString()?.takeIf { it != "null" } != null
     val scope = rememberCoroutineScope()
-    if (answered) {
-        Row(
-            Modifier.background(
-                KodosiTheme.colors.sheet,
-                RoundedCornerShape(50)
-            ).padding(horizontal = 10.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AppIcon(AppSymbol.CHECK, Modifier.size(10.dp), tint = KodosiTheme.colors.ready)
-            Text(
-                body.strings("answer").joinToString(", "),
-                style = KodosiType.caption,
-                color = KodosiTheme.colors.inkMuted
+    val answer: (List<String>) -> Unit = { values ->
+        sending = true
+        scope.launch {
+            try {
+                model.runAction { model.dosi.answer(item, values) }
+            } finally {
+                sending = false
+            }
+        }
+    }
+    Text(body.string("question").orEmpty(), style = KodosiType.subhead, color = KodosiTheme.colors.ink)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        body.strings("options").forEach { option ->
+            KodosiButton(
+                option,
+                onClick = {
+                    if (body.flag("multiple")) {
+                        choices = if (option in choices) choices - option else choices + option
+                    } else {
+                        answer(listOf(option))
+                    }
+                },
+                kind = if (option in choices) ButtonKind.TINTED else ButtonKind.SECONDARY,
+                size = ButtonSize.SMALL,
+                enabled = !sending
             )
         }
-    } else {
-        val answer: (List<String>) -> Unit = { values ->
-            sending = true
-            scope.launch {
-                try {
-                    model.runAction { model.dosi.answer(item, values) }
-                } finally {
-                    sending = false
-                }
-            }
-        }
-        Text(body.string("question").orEmpty(), style = KodosiType.subhead, color = KodosiTheme.colors.ink)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            body.strings("options").forEach { option ->
-                KodosiButton(
-                    option,
-                    onClick = {
-                        if (body.flag("multiple")) {
-                            choices = if (option in choices) choices - option else choices + option
-                        } else {
-                            answer(listOf(option))
-                        }
-                    },
-                    kind = if (option in choices) ButtonKind.TINTED else ButtonKind.SECONDARY,
-                    size = ButtonSize.SMALL,
-                    enabled = !sending
-                )
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            KodosiField(
-                own,
-                modifier = Modifier.weight(1f),
-                placeholder = stringResource(R.string.your_answer),
-                lineLimits = TextFieldLineLimits.SingleLine,
-                enabled = !sending,
-                compact = true,
-                textStyle = KodosiType.footnote
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        KodosiField(
+            own,
+            modifier = Modifier.weight(1f),
+            placeholder = stringResource(R.string.your_answer),
+            lineLimits = TextFieldLineLimits.SingleLine,
+            enabled = !sending,
+            compact = true,
+            textStyle = KodosiType.footnote
+        )
+        if (body.flag("multiple") || own.text.isNotBlank()) {
+            val values = body.strings("options").filter(choices::contains) +
+                listOfNotNull(own.text.toString().trim().takeIf(String::isNotEmpty))
+            KodosiButton(
+                stringResource(R.string.send),
+                { answer(values) },
+                size = ButtonSize.SMALL,
+                enabled = !sending && values.isNotEmpty()
             )
-            if (body.flag("multiple") || own.text.isNotBlank()) {
-                val values = body.strings("options").filter(choices::contains) +
-                    listOfNotNull(own.text.toString().trim().takeIf(String::isNotEmpty))
-                KodosiButton(
-                    stringResource(R.string.send),
-                    { answer(values) },
-                    size = ButtonSize.SMALL,
-                    enabled = !sending && values.isNotEmpty()
-                )
-            }
         }
     }
 }

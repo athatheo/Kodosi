@@ -548,6 +548,43 @@
     <string name="chat_no_agent">Δεν τρέχει κανένας agent σε αυτή τη συνεδρία</string>
     <string name="chat_show_steps">Εμφάνιση βημάτων</string>
     <string name="chat_hide_steps">Απόκρυψη βημάτων</string>
+    <string name="chat_hide_steps_short">Απόκρυψη βημάτων</string>
+    <string name="chat_thought">Σκέψη</string>
+    <string name="chat_details">Λεπτομέρειες</string>
+    <string name="chat_hide">Απόκρυψη</string>
+    <string name="chat_all_files">Όλα %1$d</string>
+    <plurals name="chat_all_steps">
+        <item quantity="one">Όλα τα %d βήμα</item>
+        <item quantity="other">Όλα τα %d βήματα</item>
+    </plurals>
+    <plurals name="chat_decisions">
+        <item quantity="one">%d απόφαση</item>
+        <item quantity="other">%d αποφάσεις</item>
+    </plurals>
+    <plurals name="chat_helpers_count">
+        <item quantity="one">%d βοηθός</item>
+        <item quantity="other">%d βοηθοί</item>
+    </plurals>
+    <plurals name="chat_references">
+        <item quantity="one">%d αναφορά</item>
+        <item quantity="other">%d αναφορές</item>
+    </plurals>
+    <plurals name="chat_filter_files">
+        <item quantity="one">Φιλτράρισμα %d αρχείου</item>
+        <item quantity="other">Φιλτράρισμα %d αρχείων</item>
+    </plurals>
+    <string name="chat_find">Αναζήτηση στη συνομιλία</string>
+    <string name="chat_previous_match">Προηγούμενο αποτέλεσμα</string>
+    <string name="chat_next_match">Επόμενο αποτέλεσμα</string>
+    <string name="chat_quote">Παράθεση στην απάντηση</string>
+    <string name="chat_use_draft">Χρήση ως νέο πρόχειρο</string>
+    <string name="chat_preparing">Προετοιμασία</string>
+    <string name="chat_input">Είσοδος</string>
+    <string name="chat_output">Έξοδος</string>
+    <string name="chat_show_output">Εμφάνιση εξόδου</string>
+    <string name="chat_hide_output">Απόκρυψη εξόδου</string>
+    <string name="chat_error">Σφάλμα</string>
+    <string name="chat_milliseconds">%1$d ms</string>
     <string name="chat_thinking">σκέφτεται</string>
     <string name="chat_writing">γράφει</string>
     <string name="chat_compacting">συμπτύσσει τη συνομιλία</string>
@@ -613,61 +650,13 @@
     <string name="chat_usage_used">%1$s: %2$d%% σε χρήση</string>
     <string name="chat_context_percent">%1$d%% συμφραζομένων</string>
     <string name="chat_limit_percent">%1$s %2$d%%</string>
-    <plurals name="chat_ran_commands">
-        <item quantity="one">εκτέλεσε %d εντολή</item>
-        <item quantity="other">εκτέλεσε %d εντολές</item>
-    </plurals>
-    <plurals name="chat_read_files">
-        <item quantity="one">διάβασε %d αρχείο</item>
-        <item quantity="other">διάβασε %d αρχεία</item>
-    </plurals>
     <plurals name="chat_changed_files">
         <item quantity="one">άλλαξε %d αρχείο</item>
         <item quantity="other">άλλαξε %d αρχεία</item>
     </plurals>
-    <plurals name="chat_wrote_files">
-        <item quantity="one">έγραψε %d αρχείο</item>
-        <item quantity="other">έγραψε %d αρχεία</item>
-    </plurals>
-    <plurals name="chat_made_searches">
-        <item quantity="one">έκανε %d αναζήτηση</item>
-        <item quantity="other">έκανε %d αναζητήσεις</item>
-    </plurals>
-    <plurals name="chat_fetched_pages">
-        <item quantity="one">ανέκτησε %d σελίδα</item>
-        <item quantity="other">ανέκτησε %d σελίδες</item>
-    </plurals>
-    <plurals name="chat_asked_helpers">
-        <item quantity="one">ρώτησε %d βοηθό</item>
-        <item quantity="other">ρώτησε %d βοηθούς</item>
-    </plurals>
-    <plurals name="chat_used_skills">
-        <item quantity="one">χρησιμοποίησε %d δεξιότητα</item>
-        <item quantity="other">χρησιμοποίησε %d δεξιότητες</item>
-    </plurals>
-    <plurals name="chat_asked_questions">
-        <item quantity="one">έκανε %d ερώτηση</item>
-        <item quantity="other">έκανε %d ερωτήσεις</item>
-    </plurals>
-    <plurals name="chat_made_plans">
-        <item quantity="one">έφτιαξε %d σχέδιο</item>
-        <item quantity="other">έφτιαξε %d σχέδια</item>
-    </plurals>
-    <plurals name="chat_used_tools">
-        <item quantity="one">χρησιμοποίησε %d εργαλείο</item>
-        <item quantity="other">χρησιμοποίησε %d εργαλεία</item>
-    </plurals>
     <plurals name="chat_steps">
         <item quantity="one">%d βήμα</item>
         <item quantity="other">%d βήματα</item>
-    </plurals>
-    <plurals name="chat_count_denied">
-        <item quantity="one">%d απορρίφθηκε</item>
-        <item quantity="other">%d απορρίφθηκαν</item>
-    </plurals>
-    <plurals name="chat_count_stopped">
-        <item quantity="one">%d σταμάτησε</item>
-        <item quantity="other">%d σταμάτησαν</item>
     </plurals>
     <string name="chat_recap">Ανακεφαλαίωση</string>
     <string name="chat_reads_before_next_step">Το %1$s το διαβάζει πριν από το επόμενο βήμα του.</string>
@@ -728,6 +717,108 @@
     <string name="continue_task">Συνέχεια</string>
     <string name="show_changes">Εμφάνιση των αλλαγών</string>
     <string name="branch_changes">Γραμμές που προστέθηκαν: %1$d. Γραμμές που αφαιρέθηκαν: %2$d.</string>
+    <string name="dosi_memory">Μνήμη</string>
+    <string name="dosi_stopped">Το Dosi σταμάτησε</string>
+    <string name="dosi_sign_in">Το Dosi χρειάζεται να συνδεθείς</string>
+    <string name="dosi_not_answered">χωρίς απάντηση</string>
+    <string name="chat_sent_by">Εστάλη από</string>
+    <string name="chat_sent_by_your">Εστάλη από τον δικό σου</string>
+    <string name="chat_sent_by_possessive">Εστάλη από του/της %1$s</string>
+    <string name="chat_relay_batch">%1$d μηνύματα στο %2$s</string>
+    <string name="dosi_target_sessions">συνεδρίες</string>
+    <string name="dosi_target_projects">έργα</string>
+    <string name="dosi_act_look_done">κοίταξε</string>
+    <string name="dosi_act_look_doing">κοιτάζει</string>
+    <string name="dosi_act_look_done_about">κοίταξε %1$s</string>
+    <string name="dosi_act_look_doing_about">κοιτάζει %1$s</string>
+    <string name="dosi_act_read_done">διάβασε</string>
+    <string name="dosi_act_read_doing">διαβάζει</string>
+    <string name="dosi_act_read_done_about">διάβασε %1$s</string>
+    <string name="dosi_act_read_doing_about">διαβάζει %1$s</string>
+    <string name="dosi_act_type_done">πληκτρολόγησε</string>
+    <string name="dosi_act_type_doing">πληκτρολογεί</string>
+    <string name="dosi_act_type_done_about">πληκτρολόγησε στη συνεδρία %1$s</string>
+    <string name="dosi_act_type_doing_about">πληκτρολογεί στη συνεδρία %1$s</string>
+    <string name="dosi_act_type_said">πληκτρολόγησε</string>
+    <string name="dosi_act_type_saying">πληκτρολογεί</string>
+    <string name="dosi_act_type_said_about">πληκτρολόγησε %1$s</string>
+    <string name="dosi_act_type_saying_about">πληκτρολογεί %1$s</string>
+    <string name="dosi_act_press_done">πάτησε πλήκτρα</string>
+    <string name="dosi_act_press_doing">πατά πλήκτρα</string>
+    <string name="dosi_act_press_done_about">πάτησε πλήκτρα στη συνεδρία %1$s</string>
+    <string name="dosi_act_press_doing_about">πατά πλήκτρα στη συνεδρία %1$s</string>
+    <string name="dosi_act_press_said">πάτησε</string>
+    <string name="dosi_act_press_saying">πατά</string>
+    <string name="dosi_act_press_said_about">πάτησε %1$s</string>
+    <string name="dosi_act_press_saying_about">πατά %1$s</string>
+    <string name="dosi_act_start_done">ξεκίνησε</string>
+    <string name="dosi_act_start_doing">ξεκινά</string>
+    <string name="dosi_act_start_done_about">ξεκίνησε %1$s</string>
+    <string name="dosi_act_start_doing_about">ξεκινά %1$s</string>
+    <string name="dosi_act_interrupt_done">διέκοψε</string>
+    <string name="dosi_act_interrupt_doing">διακόπτει</string>
+    <string name="dosi_act_interrupt_done_about">διέκοψε %1$s</string>
+    <string name="dosi_act_interrupt_doing_about">διακόπτει %1$s</string>
+    <string name="dosi_act_close_done">έκλεισε</string>
+    <string name="dosi_act_close_doing">κλείνει</string>
+    <string name="dosi_act_close_done_about">έκλεισε %1$s</string>
+    <string name="dosi_act_close_doing_about">κλείνει %1$s</string>
+    <string name="dosi_act_show_done">έδειξε</string>
+    <string name="dosi_act_show_doing">δείχνει</string>
+    <string name="dosi_act_show_done_about">έδειξε %1$s</string>
+    <string name="dosi_act_show_doing_about">δείχνει %1$s</string>
+    <string name="dosi_act_wait_done">περίμενε</string>
+    <string name="dosi_act_wait_doing">περιμένει</string>
+    <string name="dosi_act_wait_done_about">περίμενε %1$s</string>
+    <string name="dosi_act_wait_doing_about">περιμένει %1$s</string>
+    <string name="dosi_act_post_done">δημοσίευσε</string>
+    <string name="dosi_act_post_doing">δημοσιεύει</string>
+    <string name="dosi_act_post_done_about">δημοσίευσε στο %1$s</string>
+    <string name="dosi_act_post_doing_about">δημοσιεύει στο %1$s</string>
+    <string name="dosi_act_post_said">δημοσίευσε</string>
+    <string name="dosi_act_post_saying">δημοσιεύει</string>
+    <string name="dosi_act_post_said_about">δημοσίευσε %1$s</string>
+    <string name="dosi_act_post_saying_about">δημοσιεύει %1$s</string>
+    <string name="dosi_act_run_done">εκτέλεσε</string>
+    <string name="dosi_act_run_doing">εκτελεί</string>
+    <string name="dosi_act_run_done_about">εκτέλεσε %1$s</string>
+    <string name="dosi_act_run_doing_about">εκτελεί %1$s</string>
+    <string name="dosi_act_write_done">έγραψε</string>
+    <string name="dosi_act_write_doing">γράφει</string>
+    <string name="dosi_act_write_done_about">έγραψε %1$s</string>
+    <string name="dosi_act_write_doing_about">γράφει %1$s</string>
+    <string name="dosi_act_edit_done">άλλαξε</string>
+    <string name="dosi_act_edit_doing">αλλάζει</string>
+    <string name="dosi_act_edit_done_about">άλλαξε %1$s</string>
+    <string name="dosi_act_edit_doing_about">αλλάζει %1$s</string>
+    <string name="dosi_act_search_done">αναζήτησε</string>
+    <string name="dosi_act_search_doing">αναζητά</string>
+    <string name="dosi_act_search_done_about">αναζήτησε %1$s</string>
+    <string name="dosi_act_search_doing_about">αναζητά %1$s</string>
+    <string name="dosi_act_fetch_done">ανέκτησε</string>
+    <string name="dosi_act_fetch_doing">ανακτά</string>
+    <string name="dosi_act_fetch_done_about">ανέκτησε %1$s</string>
+    <string name="dosi_act_fetch_doing_about">ανακτά %1$s</string>
+    <string name="dosi_act_plan_done">σχεδίασε</string>
+    <string name="dosi_act_plan_doing">σχεδιάζει</string>
+    <string name="dosi_act_plan_done_about">σχεδίασε %1$s</string>
+    <string name="dosi_act_plan_doing_about">σχεδιάζει %1$s</string>
+    <string name="dosi_act_delegate_done">ρώτησε έναν βοηθό</string>
+    <string name="dosi_act_delegate_doing">ρωτά έναν βοηθό</string>
+    <string name="dosi_act_delegate_done_about">ρώτησε έναν βοηθό για %1$s</string>
+    <string name="dosi_act_delegate_doing_about">ρωτά έναν βοηθό για %1$s</string>
+    <string name="dosi_act_remember_done">απομνημόνευσε</string>
+    <string name="dosi_act_remember_doing">απομνημονεύει</string>
+    <string name="dosi_act_remember_done_about">απομνημόνευσε: %1$s</string>
+    <string name="dosi_act_remember_doing_about">απομνημονεύει: %1$s</string>
+    <string name="dosi_act_forget_done">ξέχασε</string>
+    <string name="dosi_act_forget_doing">ξεχνά</string>
+    <string name="dosi_act_forget_done_about">ξέχασε: %1$s</string>
+    <string name="dosi_act_forget_doing_about">ξεχνά: %1$s</string>
+    <string name="dosi_act_other_done">χρησιμοποίησε</string>
+    <string name="dosi_act_other_doing">χρησιμοποιεί</string>
+    <string name="dosi_act_other_done_about">χρησιμοποίησε %1$s</string>
+    <string name="dosi_act_other_doing_about">χρησιμοποιεί %1$s</string>
     <string name="share_sign_in">Συνδέσου στο Kodosi και δοκίμασε ξανά να μοιραστείς.</string>
     <string name="share_pending">Ολοκλήρωσε την κοινοποίηση που είναι ήδη ανοιχτή στο Kodosi και δοκίμασε ξανά.</string>
     <string name="share_unreadable">Το Kodosi δεν μπορεί να ανοίξει αυτά τα στοιχεία. Δοκίμασε λιγότερα στοιχεία ή επίλεξέ τα μέσα από το Kodosi.</string>

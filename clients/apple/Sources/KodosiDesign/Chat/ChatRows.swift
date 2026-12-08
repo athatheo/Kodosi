@@ -13,10 +13,13 @@ struct ChatRow: Identifiable, Equatable {
     enum Kind: Equatable {
         case person(ChatSaid, by: ChatPerson?)
         case answer(text: String, live: Bool, end: End?)
+        case reasoning(text: String, live: Bool)
+        case canvasFile(key: String, name: String)
+        case sources([ChatSource])
         case plan(text: String, live: Bool, end: End?)
-        case work([ChatItem])
+        case work([ChatItem], ms: UInt64 = 0)
         case pictures([ChatPicture], text: String)
-        case end(End)
+        case end(End, words: String? = nil)
         case note(ChatNote)
     }
 
@@ -31,6 +34,7 @@ struct ChatRow: Identifiable, Equatable {
         var turn: [ChatItem] = []
         func fold(ended: Bool, close: ChatItem? = nil, end: End = End()) {
             defer { turn = [] }
+            guard !turn.isEmpty || (close != nil && end.says) else { return }
             let answer: Int? = if ended {
                 turn.lastIndex(where: \.answers)
             } else if turn.last?.answers == true {
@@ -38,42 +42,141 @@ struct ChatRow: Identifiable, Equatable {
             } else {
                 nil
             }
-            var closed = false
+
+            if ended {
+                var trail: [ChatItem] = []
+                var outputs: [ChatRow] = []
+                var citations: [ChatSource] = []
+                var citationsId: String?
+                var citationsAt: UInt64 = 0
+                var finalAnswer: ChatRow?
+
+                for (index, item) in turn.enumerated() {
+                    if index == answer {
+                        finalAnswer = answerRow(item, end: End(how: end.how, ms: 0))
+                        continue
+                    }
+                    switch item.body {
+                    case let .reasoning(text, _):
+                        if !text.isEmpty {
+                            trail.append(item)
+                        }
+                    case .tool:
+                        trail.append(item)
+                    case let .text(text, _):
+                        if !text.isEmpty {
+                            trail.append(item)
+                        }
+                    case let .canvasFile(key, name):
+                        outputs.append(ChatRow(id: item.id, kind: .canvasFile(key: key, name: name), at: item.at))
+                    case let .pictures(pictures, text):
+                        outputs.append(ChatRow(id: item.id, kind: .pictures(pictures, text: text), at: item.at))
+                    case let .sources(sources):
+                        if citationsId == nil {
+                            citationsId = item.id
+                            citationsAt = item.at
+                        }
+                        citations.append(contentsOf: sources)
+                    default:
+                        break
+                    }
+                }
+
+                let footerEnd = End(how: end.how, ms: trail.isEmpty ? end.ms : 0)
+                let hasTrailing = !outputs.isEmpty || (citationsId != nil && !citations.isEmpty)
+                var footerWords: String?
+                if let ans = finalAnswer {
+                    if hasTrailing {
+                        switch ans.kind {
+                        case let .answer(text, live, _):
+                            finalAnswer = ChatRow(id: ans.id, kind: .answer(text: text, live: live, end: nil), at: ans.at)
+                            footerWords = text
+                        case let .plan(text, live, _):
+                            finalAnswer = ChatRow(id: ans.id, kind: .plan(text: text, live: live, end: nil), at: ans.at)
+                            footerWords = text
+                        default:
+                            break
+                        }
+                    } else if trail.isEmpty {
+                        switch ans.kind {
+                        case let .answer(text, live, _):
+                            finalAnswer = ChatRow(id: ans.id, kind: .answer(text: text, live: live, end: footerEnd), at: ans.at)
+                        case let .plan(text, live, _):
+                            finalAnswer = ChatRow(id: ans.id, kind: .plan(text: text, live: live, end: footerEnd), at: ans.at)
+                        default:
+                            break
+                        }
+                    }
+                }
+                if let first = trail.first {
+                    rows.append(ChatRow(id: "work.\(first.id)", kind: .work(trail, ms: end.ms), at: first.at))
+                }
+                if let finalAnswer {
+                    rows.append(finalAnswer)
+                }
+                rows.append(contentsOf: outputs)
+                if let citationsId, !citations.isEmpty {
+                    rows.append(ChatRow(id: citationsId, kind: .sources(citations), at: citationsAt))
+                }
+                if let footerWords, let ans = finalAnswer {
+                    rows.append(ChatRow(id: "foot.\(ans.id)", kind: .end(footerEnd, words: footerWords), at: ans.at))
+                } else if let close, finalAnswer == nil, end.says {
+                    rows.append(ChatRow(id: close.id, kind: .end(end, words: nil), at: close.at))
+                }
+                return
+            }
+
+            // Live (in-progress) turn: fold finished steps/reasoning cleanly while keeping active streams and outputs visible.
             var work: [ChatItem] = []
             func endWork() {
                 if let first = work.first {
-                    rows.append(ChatRow(id: "work.\(first.id)", kind: .work(work), at: first.at))
+                    rows.append(ChatRow(id: "work.\(first.id)", kind: .work(work, ms: 0), at: first.at))
                 }
                 work = []
             }
             for (index, item) in turn.enumerated() {
                 if index == answer {
                     endWork()
-                    if let row = answerRow(item, end: ended ? end : nil) {
+                    if let row = answerRow(item, end: nil) {
                         rows.append(row)
-                        closed = ended
                     }
-                } else if case let .text(text, _) = item.body {
-                    endWork()
-                    rows.append(ChatRow(id: item.id, kind: .answer(text: text, live: false, end: nil), at: item.at))
+                } else if case let .text(text, writing) = item.body {
+                    if writing || index == turn.count - 1 {
+                        endWork()
+                        rows.append(ChatRow(id: item.id, kind: .answer(text: text, live: writing, end: nil), at: item.at))
+                    } else if !text.isEmpty {
+                        work.append(item)
+                    }
                 } else if case let .pictures(pictures, text) = item.body {
                     endWork()
                     rows.append(ChatRow(id: item.id, kind: .pictures(pictures, text: text), at: item.at))
+                } else if case let .reasoning(text, writing) = item.body {
+                    if !text.isEmpty {
+                        if writing {
+                            endWork()
+                            rows.append(ChatRow(id: item.id, kind: .reasoning(text: text, live: true), at: item.at))
+                        } else {
+                            work.append(item)
+                        }
+                    }
+                } else if case let .canvasFile(key, name) = item.body {
+                    endWork()
+                    rows.append(ChatRow(id: item.id, kind: .canvasFile(key: key, name: name), at: item.at))
+                } else if case let .sources(sources) = item.body {
+                    endWork()
+                    rows.append(ChatRow(id: item.id, kind: .sources(sources), at: item.at))
                 } else {
                     work.append(item)
                 }
             }
             endWork()
-            if let close, !closed, end.says {
-                rows.append(ChatRow(id: close.id, kind: .end(end), at: close.at))
-            }
         }
         for item in items {
             switch item.body {
             case let .person(said, by):
                 fold(ended: true)
                 rows.append(ChatRow(id: item.id, kind: .person(said, by: by), at: item.at))
-            case .text, .tool, .pictures:
+            case .text, .reasoning, .canvasFile, .sources, .tool, .pictures:
                 turn.append(item)
             case let .turn(how, ms):
                 fold(ended: true, close: item, end: End(how: how, ms: ms))

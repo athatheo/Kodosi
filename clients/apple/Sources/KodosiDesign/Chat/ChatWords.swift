@@ -33,9 +33,12 @@ enum ChatWords {
     }
 
     static func step(_ tool: ChatTool) -> String {
+        if case let .mcp(call)? = tool.detail {
+            return [call.server, call.tool].filter { !$0.isEmpty }.joined(separator: " / ")
+        }
         let subject = subject(of: tool)
         if tool.kind == .question, case let .question(questions, answers)? = tool.detail, let first = questions.first {
-            return answers.first.map { "\(first.question) · \($0)" } ?? first.question
+            return answers.first.map { "\(first.question): \($0)" } ?? first.question
         }
         let deed = deed(tool.kind)
         return tool.state.isOpen ? deed.doing(subject) : deed.done(subject)
@@ -47,55 +50,6 @@ enum ChatWords {
             return target
         }
         return [.skill, .other].contains(tool.kind) ? tool.name : nil
-    }
-
-    static func summary(_ tools: [ChatTool]) -> String {
-        var order: [ChatToolKind] = []
-        var counts: [ChatToolKind: Int] = [:]
-        var files: [ChatToolKind: Set<String>] = [:]
-        for tool in tools {
-            if counts[tool.kind] == nil {
-                order.append(tool.kind)
-            }
-            if [.read, .edit, .write].contains(tool.kind), !tool.target.isEmpty {
-                files[tool.kind, default: []].insert(tool.target)
-                counts[tool.kind] = files[tool.kind]?.count
-            } else {
-                counts[tool.kind, default: 0] += 1
-            }
-        }
-        let clauses = order.map { clause($0, counts[$0] ?? 1) }
-        return sentence(clauses.formatted(.list(type: .and).locale(locale)))
-    }
-
-    private static func clause(_ kind: ChatToolKind, _ count: Int) -> String {
-        (clauses[kind] ?? clauses[.other])?(count) ?? ""
-    }
-
-    private static let clauses: [ChatToolKind: @Sendable (Int) -> String] = [
-        .command: { String(localized: "ran \($0) commands", bundle: .module) },
-        .read: { String(localized: "read \($0) files", bundle: .module) },
-        .edit: { String(localized: "changed \($0) files", bundle: .module) },
-        .write: { String(localized: "wrote \($0) files", bundle: .module) },
-        .search: { String(localized: "made \($0) searches", bundle: .module) },
-        .web: { String(localized: "fetched \($0) pages", bundle: .module) },
-        .agent: { String(localized: "asked \($0) helpers", bundle: .module) },
-        .skill: { String(localized: "used \($0) skills", bundle: .module) },
-        .question: { String(localized: "asked \($0) questions", bundle: .module) },
-        .plan: { String(localized: "made \($0) plans", bundle: .module) },
-        .other: { String(localized: "used \($0) tools", bundle: .module) },
-    ]
-
-    static func setbacks(_ tools: [ChatTool]) -> [(state: ChatToolState, words: String)] {
-        [ChatToolState.failed, .denied, .stopped].compactMap { state in
-            let count = tools.count { $0.state == state }
-            guard count > 0 else { return nil }
-            return switch state {
-            case .failed: (state, String(localized: "\(count) failed", bundle: .module))
-            case .denied: (state, String(localized: "\(count) denied", bundle: .module))
-            default: (state, String(localized: "\(count) stopped", bundle: .module))
-            }
-        }
     }
 
     @MainActor
@@ -134,10 +88,5 @@ enum ChatWords {
 
     static func credits(_ credits: Double) -> String {
         credits.formatted(.number.precision(.fractionLength(0 ... 2)).locale(locale))
-    }
-
-    private static func sentence(_ text: String) -> String {
-        guard let space = text.firstIndex(of: " ") else { return text.capitalized(with: locale) }
-        return text[..<space].capitalized(with: locale) + text[space...]
     }
 }

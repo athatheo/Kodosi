@@ -119,6 +119,16 @@ sealed interface ChatNow {
 data class ChatItem(val id: String, val at: Long, val body: ChatBody)
 
 @Serializable
+data class ChatRelay(
+    val person: String = "",
+    val agent: String = "",
+    val agentLabel: String = "",
+    val session: String = "",
+    val project: String = "",
+    val count: Int = 0
+)
+
+@Serializable
 @JsonClassDiscriminator("kind")
 sealed interface ChatBody {
     @Serializable
@@ -126,6 +136,7 @@ sealed interface ChatBody {
     data class Person(
         val text: String,
         val by: ChatPerson? = null,
+        val relay: ChatRelay? = null,
         val mentions: List<ChatMention> = emptyList(),
         val handoff: ChatMention? = null,
         val pictures: List<ChatPicture> = emptyList(),
@@ -135,6 +146,18 @@ sealed interface ChatBody {
     @Serializable
     @SerialName("text")
     data class Text(val text: String, val live: Boolean = false) : ChatBody
+
+    @Serializable
+    @SerialName("reasoning")
+    data class Reasoning(val text: String, val live: Boolean = false) : ChatBody
+
+    @Serializable
+    @SerialName("canvasFile")
+    data class CanvasFile(val key: String, val name: String) : ChatBody
+
+    @Serializable
+    @SerialName("sources")
+    data class Sources(val sources: List<ChatSource>) : ChatBody
 
     @Serializable
     @SerialName("tool")
@@ -261,6 +284,9 @@ enum class ChatToolState {
 }
 
 @Serializable
+data class ChatFileChange(val path: String, val added: Int, val removed: Int, val lines: List<ChangeLine>)
+
+@Serializable
 @JsonClassDiscriminator("kind")
 sealed interface ChatToolDetail {
     @Serializable
@@ -270,12 +296,28 @@ sealed interface ChatToolDetail {
 
     @Serializable
     @SerialName("change")
-    data class Change(val path: String, val added: Int, val removed: Int, val lines: List<ChangeLine>) :
-        ChatToolDetail
+    data class Change(
+        val path: String,
+        val added: Int,
+        val removed: Int,
+        val lines: List<ChangeLine>,
+        val files: List<ChatFileChange> = emptyList()
+    ) : ChatToolDetail
 
     @Serializable
     @SerialName("output")
     data class Output(val text: String) : ChatToolDetail
+
+    @Serializable
+    @SerialName("mcp")
+    data class Mcp(
+        val server: String,
+        val tool: String,
+        val input: String,
+        val output: String,
+        val error: String,
+        val ms: Long? = null
+    ) : ChatToolDetail
 
     @Serializable
     @SerialName("question")
@@ -288,9 +330,20 @@ sealed interface ChatToolDetail {
 
     @Serializable
     @SerialName("agent")
-    data class Agent(val name: String = "", val steps: Int = 0, val doing: ChatStep? = null, val said: String = "") :
-        ChatToolDetail
+    data class Agent(
+        val name: String = "",
+        val steps: Int = 0,
+        val doing: ChatStep? = null,
+        val said: String = "",
+        val children: List<ChatChild> = emptyList()
+    ) : ChatToolDetail
 }
+
+@Serializable
+data class ChatChild(val id: String, val name: String, val model: String, val state: ChatToolState, val text: String)
+
+@Serializable
+data class ChatSource(val label: String, val url: String)
 
 @Serializable
 data class ChatStep(val kind: ChatToolKind, val target: String = "")
@@ -345,7 +398,9 @@ data class ChatCommand(
     val name: String,
     val description: String = "",
     val opens: ChatControl? = null,
-    val terminal: Boolean = false
+    val terminal: Boolean = false,
+    val origin: String? = null,
+    val hint: String? = null
 )
 
 @Serializable

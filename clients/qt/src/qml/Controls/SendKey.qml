@@ -25,12 +25,12 @@ AbstractButton {
     background: Item {
         Rectangle {
             anchors.fill: parent
-            radius: width / 2
-            color: KodosiTheme.mix(root.look.lifted, root.look.ink, 0.08)
+            radius: KodosiTheme.radiusMd
+            color: KodosiTheme.alpha(root.look.ink, 0.06)
         }
         Bezel {
             anchors.fill: parent
-            radius: width / 2
+            radius: KodosiTheme.radiusMd
             look: root.look
             pressed: root.pressed
             fill: root.hovered ? root.look.accentHover : root.look.accent
@@ -46,12 +46,12 @@ AbstractButton {
 
             Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }
 
-            sourceComponent: LightRim {}
+            sourceComponent: LightRim { radius: KodosiTheme.radiusMd + 4 }
         }
         Rectangle {
             anchors.fill: parent
             anchors.margins: -2
-            radius: width / 2
+            radius: KodosiTheme.radiusMd
             color: "transparent"
             border.width: root.visualFocus ? 1.5 : 0
             border.color: root.look.accentStrong

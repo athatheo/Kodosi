@@ -255,15 +255,18 @@ private final class TalkListener: TalkInput {
         try Task.checkCancellation()
         let recognizer = try await TalkRecognizer.prepare(languages: Locale.preferredLanguages, names: names)
         let microphone = Microphone(
-            format: recognizer.format, feed: { recognizer.hear($0) },
-            loudness: { decibels in Task { @MainActor in loudness(decibels) } },
+            format: recognizer.format,
+            feed: { @Sendable buffer in recognizer.hear(buffer) },
+            loudness: { @Sendable decibels in Task { @MainActor in loudness(decibels) } },
         )
         let listener = TalkListener(recognizer: recognizer, microphone: microphone)
         let engine: AVAudioEngine
         do {
+            try await microphone.prepareAudio(audio: listener.audio)
+            try Task.checkCancellation()
             try await recognizer.start(heard: heard, ended: ended)
             try Task.checkCancellation()
-            engine = try await microphone.start(audio: listener.audio)
+            engine = try await microphone.start()
         } catch {
             await listener.stop()
             throw error
@@ -316,8 +319,9 @@ private final class Microphone: @unchecked Sendable {
     private let format: AVAudioFormat
     private let feed: @Sendable (AVAudioPCMBuffer) -> Void
     private let loudness: @Sendable (Double) -> Void
-    private var converter: TalkConverter?
     private var tapped = false
+    private var audioTaken = false
+    private var closed = false
 
     init(format: AVAudioFormat, feed: @escaping @Sendable (AVAudioPCMBuffer) -> Void, loudness: @escaping @Sendable (Double) -> Void) {
         self.format = format
@@ -325,11 +329,32 @@ private final class Microphone: @unchecked Sendable {
         self.loudness = loudness
     }
 
-    func start(audio: TalkAudio) async throws -> AVAudioEngine {
-        try await withCheckedThrowingContinuation { continuation in
+    func prepareAudio(audio: TalkAudio) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             Self.queue.async {
+                guard !self.closed else {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
                 do {
                     try audio.take()
+                    self.audioTaken = true
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    func start() async throws -> AVAudioEngine {
+        try await withCheckedThrowingContinuation { continuation in
+            Self.queue.async {
+                guard !self.closed else {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                do {
                     let engine = try self.startOnQueue()
                     continuation.resume(returning: engine)
                 } catch {
@@ -342,6 +367,10 @@ private final class Microphone: @unchecked Sendable {
     func restart() async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             Self.queue.async {
+                guard !self.closed else {
+                    continuation.resume()
+                    return
+                }
                 do {
                     self.stopOnQueue()
                     _ = try self.startOnQueue()
@@ -356,8 +385,12 @@ private final class Microphone: @unchecked Sendable {
     func stop(audio: TalkAudio) async {
         await withCheckedContinuation { continuation in
             Self.queue.async {
+                self.closed = true
                 self.stopOnQueue()
-                audio.restore()
+                if self.audioTaken {
+                    self.audioTaken = false
+                    audio.restore()
+                }
                 continuation.resume()
             }
         }
@@ -369,9 +402,13 @@ private final class Microphone: @unchecked Sendable {
         let node = engine.inputNode
         let hardware = node.outputFormat(forBus: 0)
         guard hardware.sampleRate > 0, hardware.channelCount > 0 else { throw TalkInputFailure.noMicrophone }
-        converter = TalkConverter(from: hardware, to: format)
-        node.installTap(onBus: 0, bufferSize: 4096, format: hardware) { [weak self] buffer, _ in
-            self?.take(buffer)
+        let converter = TalkConverter(from: hardware, to: format)
+        let feed = feed
+        let loudness = loudness
+        node.installTap(onBus: 0, bufferSize: 4096, format: hardware) { buffer, _ in
+            loudness(buffer.decibelsBelowFullScale)
+            guard let converted = converter?.convert(buffer) else { return }
+            feed(converted)
         }
         tapped = true
         engine.prepare()
@@ -386,11 +423,5 @@ private final class Microphone: @unchecked Sendable {
             engine.inputNode.removeTap(onBus: 0)
             tapped = false
         }
-    }
-
-    private func take(_ buffer: AVAudioPCMBuffer) {
-        loudness(buffer.decibelsBelowFullScale)
-        guard let converted = converter?.convert(buffer) else { return }
-        feed(converted)
     }
 }

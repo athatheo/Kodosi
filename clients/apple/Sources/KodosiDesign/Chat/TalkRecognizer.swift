@@ -32,7 +32,8 @@ public final class TalkRecognizer {
         (input, feed) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingNewest(Self.mostUnheard))
     }
 
-    public nonisolated static func prepare(languages: [String], names: [String]) async throws -> TalkRecognizer {
+    @concurrent
+    public static func prepare(languages: [String], names: [String]) async throws -> TalkRecognizer {
         let transcription = try await transcription(languages: languages, names: names)
         guard await AssetInventory.status(forModules: [transcription.module]) != .unsupported else {
             throw Failure.unsupported
@@ -92,6 +93,7 @@ public final class TalkRecognizer {
         await analyzer.cancelAndFinishNow()
     }
 
+    @concurrent
     public static func available(languages: [String]) async -> Bool {
         guard let chosen = await Transcriber.chosen(among: languages) else { return false }
         let module = chosen.module
@@ -100,7 +102,8 @@ public final class TalkRecognizer {
         return await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) != nil
     }
 
-    private nonisolated static func transcription(languages: [String], names: [String]) async throws -> Transcription {
+    @concurrent
+    private static func transcription(languages: [String], names: [String]) async throws -> Transcription {
         switch await Transcriber.chosen(among: languages) {
         case let .speech(locale)?:
             let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)

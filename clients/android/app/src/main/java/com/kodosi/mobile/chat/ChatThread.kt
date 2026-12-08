@@ -2,13 +2,15 @@ package com.kodosi.mobile.chat
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.material3.Text
@@ -35,17 +38,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -58,9 +66,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
@@ -79,12 +89,14 @@ import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.LatestKey
 import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.PersonAvatar
+import com.kodosi.mobile.ui.ProjectMark
 import com.kodosi.mobile.ui.SelectableWords
 import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.fade
-import com.kodosi.mobile.ui.paperEdge
+import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.rememberEndFollowing
 import com.kodosi.mobile.ui.snappy
+import com.kodosi.mobile.ui.tint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -144,9 +156,12 @@ private fun entries(rows: List<ChatRow>, me: String?, working: Boolean, now: Boo
             is ChatRow.Kind.Person -> {
                 grouped = false
                 anchor = row.id
-                val mine = me == null || kind.by == null || kind.by.id == me
+                val mine = kind.relay == null && (me == null || kind.by == null || kind.by.id == me)
                 val previous = (lastOrNull() as? ThreadEntry.Person)
-                    ?.takeIf { it.mine == mine && it.words.by?.id == kind.by?.id }
+                    ?.takeIf {
+                        it.words.relay == null && kind.relay == null && it.mine == mine &&
+                            it.words.by?.id == kind.by?.id
+                    }
                 if (previous != null) this[lastIndex] = previous.copy(closes = false)
                 add(ThreadEntry.Person(row, kind, mine, opens = previous == null, closes = true))
             }
@@ -176,12 +191,15 @@ private fun entries(rows: List<ChatRow>, me: String?, working: Boolean, now: Boo
 }
 
 private fun showsNow(view: ChatView, rows: List<ChatRow>): Boolean {
-    val writes = when (val last = rows.lastOrNull()?.kind) {
-        is ChatRow.Kind.Answer -> last.live
-        is ChatRow.Kind.Plan -> last.live
-        else -> false
+    if (view.state != ChatState.WORKING || view.asks.isNotEmpty()) return false
+    return rows.none { row ->
+        when (val kind = row.kind) {
+            is ChatRow.Kind.Answer -> kind.live && (view.now == null || view.now == ChatNow.Writing)
+            is ChatRow.Kind.Plan -> kind.live
+            is ChatRow.Kind.Reasoning -> kind.live && (view.now == null || view.now == ChatNow.Thinking)
+            else -> false
+        }
     }
-    return view.state == ChatState.WORKING && view.asks.isEmpty() && !writes
 }
 
 @Composable
@@ -192,6 +210,9 @@ internal fun ChatThread(
     sent: Int,
     terminals: MentionSessions,
     hideKeyboard: () -> Unit,
+    openFile: (String) -> Unit,
+    finding: Boolean,
+    closeFind: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val starting = remember(view.queued) { view.queued.firstOrNull { it.starting } }
@@ -201,6 +222,42 @@ internal fun ChatThread(
     val entries = remember(rows, me, working, now) { entries(rows, me, working, now) }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = entries.size)
     val following = rememberEndFollowing(list, entries.size)
+    val query = rememberTextFieldState()
+    val needle = if (finding) query.text.trim().toString() else ""
+    val matches = remember(entries, needle) {
+        if (needle.isEmpty()) {
+            emptyList()
+        } else {
+            entries.flatMapIndexed { index, entry ->
+                val row = when (entry) {
+                    is ThreadEntry.Agent -> entry.row
+                    is ThreadEntry.Person -> entry.row
+                    else -> null
+                }
+                row?.matchTargets(needle)?.map { ChatFindHit(index, it) }.orEmpty()
+            }
+        }
+    }
+    var match by rememberSaveable(needle) { mutableIntStateOf(0) }
+    val current = match.coerceAtMost(matches.lastIndex)
+    val matchHit = matches.getOrNull(current)
+    val matchRow = matchHit?.entryIndex
+    val latestAnswerId = remember(rows) {
+        rows.lastOrNull { row ->
+            when (val k = row.kind) {
+                is ChatRow.Kind.Ended -> k.words != null
+                is ChatRow.Kind.Answer -> k.end != null
+                is ChatRow.Kind.Plan -> k.end != null
+                else -> false
+            }
+        }?.id
+    }
+    LaunchedEffect(matchHit, needle) {
+        if (matchRow != null) {
+            following.on = false
+            list.scrollToItem(matchRow)
+        }
+    }
     val end by rememberUpdatedState(entries.size)
     val arrived = remember { Arrived() }
     val loaded = view.chat != null
@@ -214,70 +271,93 @@ internal fun ChatThread(
     val density = LocalDensity.current
     val keyboard = WindowInsets.ime
     var top by remember { mutableFloatStateOf(0f) }
-    Box(
-        modifier.onGloballyPositioned { top = it.positionInRoot().y }.pointerInput(Unit) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                do {
-                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
-                        ?: break
-                    val raised = keyboard.getBottom(density)
-                    val below = top + change.position.y >= window.height - raised
-                    if (raised > 0 && below && change.position.y > change.previousPosition.y) {
-                        hideKeyboard()
-                        break
-                    }
-                } while (change.pressed)
-            }
+    Column(modifier) {
+        if (finding) {
+            ChatFind(query, matches.size, current + 1, move = { step ->
+                if (matches.isNotEmpty()) match = (current + step).mod(matches.size)
+            }, close = closeFind)
         }
-    ) {
-        LazyColumn(Modifier.fillMaxSize().nestedScroll(following), state = list) {
-            items(entries, key = { it.key }) { entry ->
-                val fresh = remember { arrived.fresh(entry.key) }
-                SideEffect { arrived.keys += entry.key }
-                Rising(
-                    fresh,
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp).animateItem(
-                        fadeInSpec = null,
-                        placementSpec = snappy(),
-                        fadeOutSpec = fade()
-                    )
-                ) {
-                    Entry(entry, view, agent, terminals) { following.on = false }
+        Box(
+            Modifier.fillMaxSize().onGloballyPositioned { top = it.positionInRoot().y }.pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    do {
+                        val change =
+                            awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                                ?: break
+                        val raised = keyboard.getBottom(density)
+                        val below = top + change.position.y >= window.height - raised
+                        if (raised > 0 && below && change.position.y > change.previousPosition.y) {
+                            hideKeyboard()
+                            break
+                        }
+                    } while (change.pressed)
                 }
             }
-            item(key = "tail") {
-                Spacer(Modifier.height(16.dp))
+        ) {
+            LazyColumn(Modifier.fillMaxSize().nestedScroll(following), state = list) {
+                items(entries, key = { it.key }) { entry ->
+                    val fresh = remember { arrived.fresh(entry.key) }
+                    SideEffect { arrived.keys += entry.key }
+                    val selected = matchHit != null && entries[matchHit.entryIndex].key == entry.key
+                    val target = if (selected) matchHit.targetId else null
+                    Rising(
+                        fresh,
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp).matchMark(selected).animateItem(
+                            fadeInSpec = null,
+                            placementSpec = snappy(),
+                            fadeOutSpec = fade()
+                        )
+                    ) {
+                        Entry(entry, view, agent, terminals, latestAnswerId, target, openFile) { following.on = false }
+                    }
+                }
+                item(key = "tail") {
+                    Spacer(Modifier.height(16.dp))
+                }
             }
+            if (loaded && rows.isEmpty() && view.state != ChatState.WORKING) {
+                AgentMark(agent, 40.dp, Modifier.align(Alignment.Center))
+            }
+            LatestKey(following, list, end, Modifier.align(Alignment.BottomCenter))
         }
-        if (loaded && rows.isEmpty() && view.state != ChatState.WORKING) {
-            AgentMark(agent, 40.dp, Modifier.align(Alignment.Center))
-        }
-        LatestKey(following, list, end, Modifier.align(Alignment.BottomCenter))
     }
 }
 
 @Composable
-private fun Entry(entry: ThreadEntry, view: ChatView, agent: AgentKind, terminals: MentionSessions, hold: () -> Unit) {
+private fun Entry(
+    entry: ThreadEntry,
+    view: ChatView,
+    agent: AgentKind,
+    terminals: MentionSessions,
+    latestAnswerId: String?,
+    findTarget: String?,
+    openFile: (String) -> Unit,
+    hold: () -> Unit
+) {
     val colors = KodosiTheme.colors
     when (entry) {
         is ThreadEntry.Day ->
             DayCapsule(ChatWords.day(entry.at), Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp))
 
-        is ThreadEntry.Person -> if (entry.mine) Mine(entry, terminals, hold) else Theirs(entry, terminals, hold)
+        is ThreadEntry.Person -> when {
+            entry.words.relay != null -> Relayed(entry, entry.words.relay, terminals, hold)
+            entry.mine -> Mine(entry, terminals, hold)
+            else -> Theirs(entry, terminals, hold)
+        }
 
         is ThreadEntry.Head -> Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            AgentMark(agent, 24.dp, activity = if (entry.working) MarkActivity.WORKING else MarkActivity.AWAKE)
-            Spacer(Modifier.width(8.dp))
-            Text(agentLabel(agent), style = KodosiType.caption, color = colors.inkMuted, maxLines = 1)
+            AgentMark(agent, 18.dp, activity = if (entry.working) MarkActivity.WORKING else MarkActivity.AWAKE)
+            Spacer(Modifier.width(6.dp))
+            Text(agentLabel(agent), style = KodosiType.subhead, color = colors.ink, maxLines = 1)
             Spacer(Modifier.width(6.dp))
             if (entry.at > 0) {
                 Text(ChatWords.time(entry.at), style = KodosiType.caption, color = colors.inkFaint, maxLines = 1)
             }
         }
 
-        is ThreadEntry.Agent -> Box(Modifier.padding(start = AgentColumn, end = 12.dp, top = 6.dp)) {
-            AgentRow(entry.row, hold)
+        is ThreadEntry.Agent -> Box(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            AgentRow(entry.row, entry.row.id == latestAnswerId, findTarget, openFile, hold)
         }
 
         is ThreadEntry.Compacted ->
@@ -287,22 +367,28 @@ private fun Entry(entry: ThreadEntry, view: ChatView, agent: AgentKind, terminal
             ChatWords.now(view),
             KodosiType.caption,
             colors.inkMuted,
-            Modifier.padding(start = AgentColumn, top = 8.dp, bottom = 4.dp)
+            Modifier.padding(top = 8.dp, bottom = 4.dp)
         )
     }
 }
 
-private val AgentColumn = 32.dp
-
 @Composable
-private fun AgentRow(row: ChatRow, hold: () -> Unit) {
+private fun AgentRow(row: ChatRow, latest: Boolean, findTarget: String?, openFile: (String) -> Unit, hold: () -> Unit) {
     val colors = KodosiTheme.colors
     when (val kind = row.kind) {
-        is ChatRow.Kind.Work -> ChatWork(kind.items, hold)
+        is ChatRow.Kind.Work -> ChatWork(kind.items, kind.ms, findTarget, hold)
+
+        is ChatRow.Kind.Reasoning -> Reasoning(row.id, kind.text, kind.live, hold, reveal = findTarget == row.id)
+
+        is ChatRow.Kind.CanvasFile -> CanvasResult(kind.name, kind.key in LocalProseShown.current) {
+            openFile(kind.key)
+        }
+
+        is ChatRow.Kind.Sources -> Sources(row.id, kind.sources, hold, reveal = findTarget == row.id)
 
         is ChatRow.Kind.Answer -> Column {
             Answer(kind.text, kind.live, hold)
-            kind.end?.let { TurnFoot(it, kind.text) }
+            kind.end?.let { TurnFoot(it, if (latest) kind.text else null) }
         }
 
         is ChatRow.Kind.Plan -> Column {
@@ -313,10 +399,10 @@ private fun AgentRow(row: ChatRow, hold: () -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             Answer(kind.text, kind.live, hold)
-            kind.end?.let { TurnFoot(it, kind.text) }
+            kind.end?.let { TurnFoot(it, if (latest) kind.text else null) }
         }
 
-        is ChatRow.Kind.Ended -> TurnFoot(kind.end, null)
+        is ChatRow.Kind.Ended -> TurnFoot(kind.end, if (latest) kind.words else null)
 
         is ChatRow.Kind.Pictures -> ShownPictures(kind.pictures, kind.text)
 
@@ -402,18 +488,18 @@ private fun TurnFoot(end: ChatRow.End, words: String?) {
     }
 }
 
-private val FootHeight = 40.dp
+private val FootHeight = 48.dp
 
-private val FootKeyInset = (-5).dp
+private val FootKeyInset = (-4).dp
 
 @Composable
-private fun MessageKeys(text: String) {
+internal fun MessageKeys(text: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val reads = MessageReader.reading == text
     Row(
         Modifier.height(FootHeight).offset(x = FootKeyInset),
-        horizontalArrangement = Arrangement.spacedBy((-10).dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         CopyKey(text, 30.dp)
@@ -429,7 +515,7 @@ private fun MessageKeys(text: String) {
 
 @Composable
 private fun Answer(text: String, live: Boolean, hold: () -> Unit) {
-    Bubble(text, KodosiTheme.colors.raised, TheirsShape, hold, live = live) { ChatProse(text, live) }
+    MessageActions(text, hold, Modifier.fillMaxWidth(), live = live) { ChatProse(text, live) }
 }
 
 @Composable
@@ -440,11 +526,188 @@ private fun Mine(entry: ThreadEntry.Person, terminals: MentionSessions, hold: ()
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Bubble(entry.words.text, colors.accentSoft, MineShape, hold) {
-            PersonSaid(entry.words, colors.accentSoft, terminals)
+        MessageActions(
+            entry.words.text,
+            hold,
+            Modifier.widthIn(max = 640.dp).raised(colors, MineShape, fill = colors.lifted)
+        ) {
+            Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                PersonSaid(entry.words, colors.lifted, terminals)
+            }
         }
         if (entry.closes && entry.row.at > 0) {
             Text(ChatWords.time(entry.row.at), style = KodosiType.caption, color = colors.inkFaint)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Relayed(entry: ThreadEntry.Person, relay: ChatRelay, terminals: MentionSessions, hold: () -> Unit) {
+    val colors = KodosiTheme.colors
+    val isAgent = relay.agentLabel.isNotEmpty() || relay.agent.isNotEmpty()
+    val kind = remember(relay.agent, relay.agentLabel) {
+        AgentKind.of(relay.agent.ifEmpty { relay.agentLabel })
+    }
+    val peerId = remember(relay.session, terminals.ids) {
+        if (relay.session.isEmpty()) {
+            null
+        } else {
+            terminals.ids[relay.session]
+                ?: terminals.ids.entries.firstOrNull { it.key.equals(relay.session, ignoreCase = true) }?.value
+        }
+    }
+    val stripeColor = when {
+        isAgent -> kind.tint(null)
+        relay.project.isNotEmpty() -> colors.accent
+        else -> colors.hairline
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(start = 32.dp, top = 16.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (isAgent) {
+                Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        if (relay.person.isEmpty()) {
+                            stringResource(R.string.chat_sent_by_your)
+                        } else {
+                            stringResource(R.string.chat_sent_by_possessive, relay.person)
+                        },
+                        style = KodosiType.caption,
+                        color = colors.inkFaint
+                    )
+                }
+                val chipShape = RoundedCornerShape(50)
+                if (relay.session.isNotEmpty()) {
+                    Row(
+                        Modifier.heightIn(min = 24.dp)
+                            .raised(colors, chipShape, fill = colors.raised)
+                            .clip(chipShape)
+                            .then(
+                                if (peerId != null) {
+                                    Modifier.clickable(role = Role.Button) { terminals.open(peerId) }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        AgentMark(kind, 13.dp)
+                        Text(
+                            relay.session,
+                            style = KodosiType.caption,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (peerId != null) {
+                            AppIcon(AppSymbol.OPEN, Modifier.size(10.dp), tint = colors.inkFaint)
+                        }
+                    }
+                } else {
+                    Row(
+                        Modifier.heightIn(min = 24.dp)
+                            .raised(colors, chipShape, fill = colors.raised)
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        AgentMark(kind, 13.dp)
+                        Text(
+                            relay.agentLabel.ifEmpty { agentLabel(kind) },
+                            style = KodosiType.caption,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.ink,
+                            maxLines = 1
+                        )
+                    }
+                }
+            } else if (relay.count <= 1) {
+                Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.chat_sent_by), style = KodosiType.caption, color = colors.inkFaint)
+                }
+                Row(
+                    Modifier.heightIn(min = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    PersonAvatar(relay.person, relay.person, 15.dp)
+                    Text(
+                        relay.person,
+                        style = KodosiType.caption,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.ink,
+                        maxLines = 1
+                    )
+                }
+            } else {
+                Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.chat_sent_by), style = KodosiType.caption, color = colors.inkFaint)
+                }
+            }
+            if (relay.project.isNotEmpty()) {
+                val projShape = RoundedCornerShape(50)
+                Row(
+                    Modifier.heightIn(min = 24.dp)
+                        .raised(colors, projShape, fill = colors.raised)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    ProjectMark(relay.project, 13.dp)
+                    Text(relay.project, style = KodosiType.caption, color = colors.inkMuted, maxLines = 1)
+                }
+            }
+            if (entry.row.at > 0) {
+                Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(ChatWords.time(entry.row.at), style = KodosiType.caption, color = colors.inkFaint)
+                }
+            }
+        }
+        MessageActions(
+            entry.words.text,
+            hold,
+            Modifier.widthIn(max = 640.dp)
+                .raised(colors, MineShape, fill = colors.raised)
+                .drawBehind {
+                    val barW = 3.dp.toPx()
+                    val insetX = 4.dp.toPx()
+                    val insetY = 8.dp.toPx()
+                    drawRoundRect(
+                        color = stripeColor,
+                        topLeft = Offset(size.width - insetX - barW, insetY),
+                        size = Size(barW, (size.height - insetY * 2).coerceAtLeast(0f)),
+                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                    )
+                }
+        ) {
+            Column(
+                Modifier.padding(start = 12.dp, end = 15.dp, top = 8.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (relay.count > 1) {
+                    Text(
+                        stringResource(R.string.chat_relay_batch, relay.count, relay.project),
+                        style = KodosiType.body,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.ink
+                    )
+                    if (relay.person.isNotEmpty()) {
+                        Text(relay.person, style = KodosiType.footnote, color = colors.inkMuted)
+                    }
+                } else {
+                    PersonSaid(entry.words, colors.raised, terminals)
+                }
+            }
         }
     }
 }
@@ -453,32 +716,45 @@ private fun Mine(entry: ThreadEntry.Person, terminals: MentionSessions, hold: ()
 private fun Theirs(entry: ThreadEntry.Person, terminals: MentionSessions, hold: () -> Unit) {
     val colors = KodosiTheme.colors
     val person = entry.words.by
-    Row(Modifier.fillMaxWidth().padding(end = 12.dp, top = if (entry.opens) 16.dp else 4.dp)) {
+    Column(
+        Modifier.fillMaxWidth().padding(start = 48.dp, top = if (entry.opens) 16.dp else 4.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         if (entry.opens && person != null) {
-            PersonAvatar(person.name, person.id, 24.dp)
-        } else {
-            Spacer(Modifier.width(24.dp))
-        }
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (entry.opens && person != null) {
-                Text(person.name, style = KodosiType.caption, color = colors.inkMuted, maxLines = 1)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(stringResource(R.string.chat_sent_by), style = KodosiType.caption, color = colors.inkFaint)
+                PersonAvatar(person.name, person.id, 15.dp)
+                Text(
+                    person.name,
+                    style = KodosiType.caption,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.inkMuted,
+                    maxLines = 1
+                )
             }
-            Bubble(entry.words.text, colors.raised, TheirsShape, hold) {
+        }
+        MessageActions(
+            entry.words.text,
+            hold,
+            Modifier.widthIn(max = 640.dp).raised(colors, MineShape, fill = colors.raised)
+        ) {
+            Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 PersonSaid(entry.words, colors.raised, terminals)
             }
-            if (entry.closes && entry.row.at > 0) {
-                Text(ChatWords.time(entry.row.at), style = KodosiType.caption, color = colors.inkFaint)
-            }
+        }
+        if (entry.closes && entry.row.at > 0) {
+            Text(ChatWords.time(entry.row.at), style = KodosiType.caption, color = colors.inkFaint)
         }
     }
 }
 
 @Composable
-internal fun Bubble(
+internal fun MessageActions(
     text: String,
-    fill: Color,
-    shape: Shape,
     hold: () -> Unit,
     modifier: Modifier = Modifier,
     live: Boolean = false,
@@ -489,6 +765,9 @@ internal fun Bubble(
     val scope = rememberCoroutineScope()
     val holding by rememberUpdatedState(hold)
     val copyLabel = stringResource(R.string.copy)
+    val drafts = LocalDraftActions.current
+    val quoteLabel = stringResource(R.string.chat_quote)
+    val draftLabel = stringResource(R.string.chat_use_draft)
     val reads = MessageReader.reading == text
     val copies = !live && text.isNotEmpty()
     var menu by remember { mutableStateOf(false) }
@@ -506,17 +785,34 @@ internal fun Bubble(
         selecting = false
     }
     Box(
-        modifier.widthIn(max = 640.dp).background(fill, shape).paperEdge(KodosiTheme.colors, shape)
-            .semantics(mergeDescendants = true) {
-                if (copies) {
-                    customActions = listOf(
+        modifier.semantics(mergeDescendants = true) {
+            if (copies) {
+                customActions = buildList {
+                    add(
                         CustomAccessibilityAction(copyLabel) {
                             copy()
                             true
                         }
                     )
+                    if (drafts != null) {
+                        add(
+                            CustomAccessibilityAction(quoteLabel) {
+                                drafts.quote(text)
+                                true
+                            }
+                        )
+                        if (drafts.empty) {
+                            add(
+                                CustomAccessibilityAction(draftLabel) {
+                                    drafts.reuse(text)
+                                    true
+                                }
+                            )
+                        }
+                    }
                 }
             }
+        }
             .then(
                 if (!copies || selecting) {
                     Modifier
@@ -532,9 +828,7 @@ internal fun Bubble(
                 }
             )
     ) {
-        Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            if (selecting) SelectionContainer(selection) { content() } else content()
-        }
+        if (selecting) SelectionContainer(selection) { content() } else content()
         Box(Modifier.absoluteOffset { pressed }) {
             KodosiMenu(menu, { menu = false }) {
                 KodosiMenuItem(text = { Text(copyLabel) }, onClick = {
@@ -545,6 +839,16 @@ internal fun Bubble(
                     menu = false
                     selecting = true
                 })
+                if (drafts != null) {
+                    KodosiMenuItem(text = { Text(quoteLabel) }, onClick = {
+                        menu = false
+                        drafts.quote(text)
+                    })
+                    KodosiMenuItem(text = { Text(draftLabel) }, enabled = drafts.empty, onClick = {
+                        menu = false
+                        drafts.reuse(text)
+                    })
+                }
                 KodosiMenuItem(text = {
                     Text(stringResource(if (reads) R.string.stop_reading else R.string.read_aloud))
                 }, onClick = {
@@ -557,4 +861,3 @@ internal fun Bubble(
 }
 
 internal val MineShape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 14.dp, bottomEnd = 4.dp)
-private val TheirsShape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 4.dp, bottomEnd = 14.dp)

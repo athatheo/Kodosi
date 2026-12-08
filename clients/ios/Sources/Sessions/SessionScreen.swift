@@ -38,6 +38,7 @@ private struct SessionScreenContent: View {
     @State private var canvasOpen = false
     @State private var arrival: CanvasNews?
     @State private var addingFile = false
+    @State private var finding = false
     @State private var keyboard = TerminalKeyboard(hardware: GCKeyboard.coalesced != nil)
     @FocusState private var composing: Bool
 
@@ -160,7 +161,10 @@ private struct SessionScreenContent: View {
                             canvasOpen = true
                         }
                     }
-                    SessionMenu(session: session, prompt: $prompt, showsSharing: $showsSharing, interrupt: controller.interrupt) {
+                    SessionMenu(session: session, prompt: $prompt, showsSharing: $showsSharing,
+                                find: chatting ? { finding = true } : nil,
+                                interrupt: controller.interrupt)
+                    {
                         openBrowser(of: session)
                     } openScreen: {
                         openScreen(of: session)
@@ -352,7 +356,8 @@ private struct SessionScreenContent: View {
                                     otherComputer: session.otherComputer, canvas: session.canvas, openCanvas: showOnCanvas,
                                     names: [session.name, session.projectName, session.folderName].compactMap(\.self),
                                     keys: chatKeys, openSession: open,
-                                    goOn: session.offersContinue ? { model.sessions.continueTask(session) } : nil)
+                                    goOn: session.offersContinue ? { model.sessions.continueTask(session) } : nil,
+                                    finding: $finding)
                     {
                         model.sessions.pick(.terminal, of: session.id)
                     } modelKey: { name, effort, open in

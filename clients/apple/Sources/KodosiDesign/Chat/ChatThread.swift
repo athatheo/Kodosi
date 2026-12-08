@@ -66,7 +66,7 @@ extension ChatRow {
         switch kind {
         case .person: false
         case let .note(note): note != .compacted
-        case .answer, .plan, .work, .pictures, .end: true
+        case .answer, .plan, .work, .pictures, .end, .reasoning, .canvasFile, .sources: true
         }
     }
 }
@@ -77,6 +77,9 @@ struct ChatThread: View {
     let agent: AgentKind
     let me: String?
     @Binding var wantsNextTurn: Bool
+    @Binding var finding: Bool
+    @State private var query = ""
+    @State private var match = 0
     @State private var following = true
     @State private var endShown = true
     @State private var position = ScrollPosition(id: "latest", anchor: .bottom)
@@ -87,63 +90,92 @@ struct ChatThread: View {
         let turns = ChatTurn.turns(rows, now: showsNow(rows))
         let newest = turns.last?.lines.first?.person
         let working = chat.state == .working ? turns.last?.lines.last(where: \.lead)?.id : nil
-        return SteadyScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(turns) { turn in
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(turn.lines) { line in
-                            lineView(line, working: line.id == working, waiting: line.id == starting?.id)
+        let hits = finding && !query.isEmpty ? rows.flatMap { $0.matches(query) } : []
+        let index = min(match, max(0, hits.count - 1))
+        let hit = hits.indices.contains(index) ? hits[index] : nil
+        return VStack(spacing: 0) {
+            if finding {
+                ChatFindBar(query: $query, index: index, count: hits.count, move: { step in
+                    if !hits.isEmpty {
+                        match = (index + step + hits.count) % hits.count
+                    }
+                }, close: { finding = false })
+            }
+            ScrollViewReader { reader in
+                SteadyScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(turns) { turn in
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(turn.lines) { line in
+                                    lineView(line, working: line.id == working, waiting: line.id == starting?.id, latest: turn.id == turns.last?.id)
+                                        .overlay {
+                                            if hit?.row == line.id {
+                                                RoundedRectangle(cornerRadius: Radius.sm).strokeBorder(theme.colors.accent, lineWidth: 1)
+                                                    .allowsHitTesting(false)
+                                            }
+                                        }
+                                        .id("line.\(line.id)")
+                                }
+                                if turn.id == turns.last?.id {
+                                    Color.clear.frame(height: 1).onScrollVisibilityChange(threshold: 0.5) { endShown = $0 }
+                                }
+                            }
                         }
-                        if turn.id == turns.last?.id {
-                            Color.clear.frame(height: 1).onScrollVisibilityChange(threshold: 0.5) { endShown = $0 }
+                        Color.clear.frame(height: 16).id("latest")
+                    }
+                    .scrollTargetLayout()
+                    .environment(\.measuresProseBlocks, true)
+                    .padding(.horizontal, 14).padding(.top, 6)
+                    .chatColumn()
+                }
+                .defaultScrollAnchor(following ? .bottom : nil, for: .sizeChanges)
+                .followsEnd($following, position: $position, holding: finding)
+                .environment(\.chatFindTarget, hit?.target)
+                .scrollIndicators(.automatic)
+                .scrollDismissesKeyboard(.interactively)
+                .overlay {
+                    let empty = chat.chat != nil && rows.isEmpty && !chat.working
+                    ZStack {
+                        if empty {
+                            AgentMark(kind: agent, size: 40).accessibilityHidden(true).transition(.opacity)
                         }
                     }
+                    .animation(theme.motion.fade, value: empty)
                 }
-                Color.clear.frame(height: 16).id("latest")
-            }
-            .scrollTargetLayout()
-            .environment(\.measuresProseBlocks, true)
-            .padding(.horizontal, 14).padding(.top, 6)
-            .chatColumn()
-        }
-        .defaultScrollAnchor(following ? .bottom : nil, for: .sizeChanges)
-        .followsEnd($following, position: $position)
-        .scrollIndicators(.automatic)
-        .scrollDismissesKeyboard(.interactively)
-        .overlay {
-            let empty = chat.chat != nil && rows.isEmpty && !chat.working
-            ZStack {
-                if empty {
-                    AgentMark(kind: agent, size: 40).accessibilityHidden(true).transition(.opacity)
+                .overlay(alignment: .bottom) {
+                    ZStack {
+                        if !following, !endShown {
+                            LatestKey(action: toEnd)
+                        }
+                    }
+                    .animation(theme.motion.spring, value: !following && !endShown)
                 }
-            }
-            .animation(theme.motion.fade, value: empty)
-        }
-        .overlay(alignment: .bottom) {
-            ZStack {
-                if !following, !endShown {
-                    LatestKey(action: toEnd)
+                .onChange(of: starting == nil && !chat.queued.isEmpty) { _, waiting in
+                    if waiting {
+                        wantsNextTurn = false
+                    }
                 }
-            }
-            .animation(theme.motion.spring, value: !following && !endShown)
-        }
-        .onChange(of: starting == nil && !chat.queued.isEmpty) { _, waiting in
-            if waiting {
-                wantsNextTurn = false
-            }
-        }
-        .onChange(of: chat.attachments.refusal) {
-            if chat.attachments.refusal != nil {
-                wantsNextTurn = false
-            }
-        }
-        .onChange(of: newest?.id) {
-            let own = newest?.by == nil || me == nil || newest?.by?.id == me
-            if newest != nil, following || (wantsNextTurn && own) || endShown {
-                toEnd()
-            }
-            if own || newest == nil {
-                wantsNextTurn = false
+                .onChange(of: chat.attachments.refusal) {
+                    if chat.attachments.refusal != nil {
+                        wantsNextTurn = false
+                    }
+                }
+                .onChange(of: hit) { _, selected in
+                    if let selected {
+                        following = false
+                        reader.scrollTo("line.\(selected.row)", anchor: .center)
+                    }
+                }
+                .onChange(of: query) { match = 0 }
+                .onChange(of: newest?.id) { _, id in
+                    let own = newest?.by == nil || me == nil || newest?.by?.id == me
+                    if id != nil, !finding, following || (wantsNextTurn && own) || endShown {
+                        toEnd()
+                    }
+                    if own || newest == nil {
+                        wantsNextTurn = false
+                    }
+                }
             }
         }
     }
@@ -151,24 +183,24 @@ struct ChatThread: View {
     private func showsNow(_ rows: [ChatRow]) -> Bool {
         guard chat.working, chat.asks.isEmpty else { return false }
         switch rows.last?.kind {
-        case let .answer(_, live, _), let .plan(_, live, _): return !live
+        case let .answer(_, live, _), let .plan(_, live, _), let .reasoning(_, live): return !live
         default: return true
         }
     }
 
     @ContentBuilder
-    private func lineView(_ line: ChatLine, working: Bool, waiting: Bool) -> some View {
+    private func lineView(_ line: ChatLine, working: Bool, waiting: Bool, latest: Bool) -> some View {
         switch line.kind {
         case let .day(date):
             ProjectDayDivider(date: date)
         case let .row(row, lead):
             if row.isAgents {
                 AgentTurnPart(agent: agent, lead: lead, time: row.date, working: working) {
-                    ChatRowView(row: row, me: me, peers: chat.peers, hold: hold)
+                    ChatRowView(row: row, me: me, peers: chat.peers, latest: latest, hold: hold)
                 }
             } else {
                 let other = line.person?.by.map { me != nil && $0.id != me } ?? false
-                ChatRowView(row: row, me: me, peers: chat.peers, hold: hold)
+                ChatRowView(row: row, me: me, peers: chat.peers, latest: latest, hold: hold)
                     .overlay(alignment: other ? .bottomLeading : .bottomTrailing) {
                         if waiting {
                             let status = Text("Waiting for \(agent.label)", bundle: .module)
@@ -196,19 +228,6 @@ struct ChatThread: View {
 }
 
 private struct AgentTurnPart<Content: View>: View {
-    #if os(iOS)
-        private static var face: CGFloat {
-            28
-        }
-    #else
-        private static var face: CGFloat {
-            26
-        }
-    #endif
-    private static var gap: CGFloat {
-        10
-    }
-
     @Environment(\.theme) private var theme
     let agent: AgentKind
     let lead: Bool
@@ -219,43 +238,55 @@ private struct AgentTurnPart<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if lead {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .center, spacing: 6) {
+                    AgentMark(kind: agent, size: 17, activity: working ? .working : .awake)
+                        .accessibilityHidden(true)
                     Text(verbatim: agent.label).appTextStyle(.subhead).foregroundStyle(theme.colors.ink).lineLimit(1)
                     if let time {
                         ProjectMessageTime(date: time)
                     }
                 }
-                .padding(.top, 4)
+                .padding(.top, 2)
+                .padding(.bottom, 2)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
             }
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, Self.face + Self.gap)
-        .overlay(alignment: .topLeading) {
-            if lead {
-                AgentMark(kind: agent, size: Self.face, activity: working ? .working : .awake)
-                    .padding(.top, 2)
-                    .accessibilityHidden(true)
-            }
-        }
         .padding(.top, lead ? 16 : 0)
     }
 }
 
 struct ChatRowView: View {
     @Environment(\.theme) private var theme
+    @Environment(\.chatFindTarget) private var findTarget
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     let row: ChatRow
     let me: String?
     let peers: [ChatPeer]
+    let latest: Bool
     let hold: () -> Void
+    @State private var hovered = false
+    @FocusState private var actionsFocused: Bool
+
+    private var showKeys: Bool {
+        #if os(macOS)
+            latest || hovered || actionsFocused || voiceOver
+        #else
+            latest || voiceOver
+        #endif
+    }
 
     var body: some View {
         switch row.kind {
         case let .person(said, by):
             let targets = said.targets(in: peers)
-            if let by, let me, by.id != me {
+            if let relay = said.relay {
+                ChatRelayMessage(said: said, relay: relay, targets: targets, peers: peers, time: row.date)
+                    .copiesMessage(said.text.isEmpty ? nil : said.text)
+                    .padding(.top, 16)
+            } else if let by, let me, by.id != me {
                 ChatOtherPerson(said: said, targets: targets, person: by, time: row.date)
                     .copiesMessage(said.handoff == nil ? said.text : nil).padding(.top, 16)
             } else if let handoff = said.handoff {
@@ -274,11 +305,13 @@ struct ChatRowView: View {
                 AgentProse(text: text, live: live).frame(maxWidth: .infinity, alignment: .leading)
                     .copiesMessage(live ? nil : text)
                 if let end {
-                    ChatTurnFoot(end: end, row: row.id, words: text)
+                    ChatTurnFoot(end: end, row: row.id, words: text, showKeys: showKeys)
+                        .focused($actionsFocused)
                 }
             }
             .animation(theme.motion.fade, value: end)
             .padding(.top, 6)
+            .onHover { hovered = $0 }
         case let .plan(text, live, end):
             VStack(alignment: .leading, spacing: 6) {
                 Label { Text(verbatim: ChatWords.mode(.plan)) } icon: { Image(icon: ChatWords.symbol(.plan)) }
@@ -287,19 +320,175 @@ struct ChatRowView: View {
                     .raised(Radius.lg, fill: theme.colors.raised)
                     .copiesMessage(live ? nil : text)
                 if let end {
-                    ChatTurnFoot(end: end, row: row.id, words: text)
+                    ChatTurnFoot(end: end, row: row.id, words: text, showKeys: showKeys)
+                        .focused($actionsFocused)
                 }
             }
             .animation(theme.motion.fade, value: end)
             .padding(.top, 8)
-        case let .work(items):
-            ChatWork(items: items, hold: hold).padding(.top, 4)
+            .onHover { hovered = $0 }
+        case let .reasoning(text, live):
+            ThinkingDisclosure(text: text, live: live, reveal: findTarget == row.id, hold: hold)
+                .padding(.top, 5).accessibilityIdentifier("chat.reasoning")
+        case let .canvasFile(key, name):
+            ChatCanvasResult(key: key, name: name).padding(.top, 5)
+        case let .sources(values):
+            ChatSources(rowId: row.id, sources: values, hold: hold).padding(.top, 4)
+        case let .work(items, ms):
+            ChatWork(items: items, ms: ms, hold: hold).padding(.top, 4)
         case let .pictures(pictures, text):
             ChatShownPictures(pictures: pictures, text: text).padding(.top, 8).padding(.bottom, 4)
-        case let .end(end):
-            ChatTurnFoot(end: end, row: row.id).padding(.top, 8)
+        case let .end(end, words):
+            ChatTurnFoot(end: end, row: row.id, words: words, showKeys: showKeys)
+                .focused($actionsFocused)
+                .padding(.top, words == nil ? 8 : 4)
+                .onHover { hovered = $0 }
         case let .note(note):
             ChatNoteView(note: note).padding(.top, 10)
+        }
+    }
+}
+
+private struct ChatRelayMessage: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.chatSessionOpener) private var opener
+    let said: ChatSaid
+    let relay: ChatRelay
+    let targets: [ProjectMention]
+    let peers: [ChatPeer]
+    let time: Date?
+
+    private var isAgent: Bool {
+        !relay.agentLabel.isEmpty || !relay.agent.isEmpty
+    }
+
+    private var agentKind: AgentKind {
+        AgentKind(program: relay.agent.isEmpty ? relay.agentLabel : relay.agent)
+    }
+
+    private var matchedPeer: ChatPeer? {
+        guard !relay.session.isEmpty else { return nil }
+        return peers.first { $0.name == relay.session }
+            ?? peers.first { $0.name.caseInsensitiveCompare(relay.session) == .orderedSame }
+    }
+
+    private var stripeColor: Color {
+        if isAgent {
+            return agentKind.tint(account: nil)
+        }
+        if !relay.project.isEmpty {
+            return theme.colors.accent
+        }
+        return theme.colors.hairline
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 36)
+            VStack(alignment: .trailing, spacing: 5) {
+                eyebrow
+                card
+                if !said.pictures.isEmpty {
+                    MessagePictures(pictures: said.pictures)
+                }
+                if !said.files.isEmpty {
+                    MessageFiles(files: said.files.map(\.name))
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("chat.relay")
+    }
+
+    private var eyebrow: some View {
+        FlowLayout(spacing: 6, trailing: true) {
+            if isAgent {
+                Text(
+                    relay.person.isEmpty
+                        ? String(localized: "Sent by your", bundle: .module)
+                        : String(localized: "Sent by \(relay.person)’s", bundle: .module),
+                )
+                .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
+                if !relay.session.isEmpty {
+                    sessionChip
+                } else {
+                    HStack(spacing: 5) {
+                        AgentMark(kind: agentKind, size: 13)
+                        Text(verbatim: relay.agentLabel.isEmpty ? agentKind.label : relay.agentLabel)
+                            .appTextStyle(.caption).fontWeight(.semibold).foregroundStyle(theme.colors.ink).lineLimit(1)
+                    }
+                    .padding(.horizontal, 8).controlHeight(22)
+                    .raisedCapsule(fill: theme.colors.raised)
+                }
+            } else if relay.count <= 1 {
+                Text("Sent by", bundle: .module)
+                    .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
+                HStack(spacing: 5) {
+                    PersonAvatar(name: relay.person, key: relay.person, size: 15).accessibilityHidden(true)
+                    Text(verbatim: relay.person).appTextStyle(.caption).fontWeight(.semibold)
+                        .foregroundStyle(theme.colors.ink).lineLimit(1)
+                }
+            } else {
+                Text("Sent by", bundle: .module)
+                    .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
+            }
+            if !relay.project.isEmpty {
+                HStack(spacing: 5) {
+                    ProjectSigil(key: relay.project, size: 13)
+                    Text(verbatim: relay.project).appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 8).controlHeight(22)
+                .raisedCapsule(fill: theme.colors.raised)
+            }
+            if let time {
+                ProjectMessageTime(date: time)
+            }
+        }
+    }
+
+    @ContentBuilder
+    private var sessionChip: some View {
+        let content = HStack(spacing: 5) {
+            AgentMark(kind: agentKind, size: 13)
+            Text(verbatim: relay.session).appTextStyle(.caption).fontWeight(.semibold)
+                .foregroundStyle(theme.colors.ink).lineLimit(1)
+            if matchedPeer != nil, opener != nil {
+                Image(icon: .open).font(mac: 8.5, ios: .caption2).foregroundStyle(theme.colors.inkFaint)
+            }
+        }
+        .padding(.horizontal, 8).controlHeight(22)
+        .raisedCapsule(fill: theme.colors.raised)
+        if let peer = matchedPeer, let opener {
+            Button { opener.open(peer.terminal) } label: { content.touchTarget(Capsule()) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("chat.relay.session")
+        } else {
+            content
+        }
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if relay.count > 1 {
+                Text("\(relay.count) messages in \(relay.project)", bundle: .module)
+                    .appTextStyle(.body).fontWeight(.medium).foregroundStyle(theme.colors.ink)
+                if !relay.person.isEmpty {
+                    Text(verbatim: relay.person).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                }
+            } else if !said.text.isEmpty {
+                ProjectMessageText(text: said.text, targets: targets)
+                    .appTextStyle(.body).lineSpacing(2).foregroundStyle(theme.colors.ink).messageTextSelection()
+            }
+        }
+        .padding(.leading, 12).padding(.trailing, 15).padding(.vertical, 8)
+        .background { RaisedBackground(shape: ProjectBubble(), fill: theme.colors.raised, elevation: .resting) }
+        .overlay(alignment: .trailing) {
+            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                .fill(stripeColor)
+                .frame(width: 3)
+                .padding(.vertical, 8)
+                .padding(.trailing, 4)
         }
     }
 }
@@ -312,11 +501,14 @@ private struct ChatOtherPerson: View {
     let time: Date?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            PersonAvatar(name: person.name, key: person.id, size: 28).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(verbatim: person.name).appTextStyle(.subhead).foregroundStyle(theme.colors.ink).lineLimit(1)
+        HStack(spacing: 0) {
+            Spacer(minLength: 48)
+            VStack(alignment: .trailing, spacing: 5) {
+                HStack(spacing: 5) {
+                    Text("Sent by", bundle: .module).appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
+                    PersonAvatar(name: person.name, key: person.id, size: 15).accessibilityHidden(true)
+                    Text(verbatim: person.name).appTextStyle(.caption).fontWeight(.semibold)
+                        .foregroundStyle(theme.colors.inkMuted).lineLimit(1)
                     if let time {
                         ProjectMessageTime(date: time)
                     }
@@ -324,15 +516,16 @@ private struct ChatOtherPerson: View {
                 if !said.pictures.isEmpty {
                     MessagePictures(pictures: said.pictures)
                 }
-                Group {
-                    if let handoff = said.handoff {
-                        ChatHandOffLine(handoff: handoff)
-                    } else if !said.text.isEmpty {
-                        ProjectMessageText(text: said.text, targets: targets)
-                            .appTextStyle(.body).lineSpacing(2).foregroundStyle(theme.colors.ink).messageTextSelection()
-                    }
+                if let handoff = said.handoff {
+                    ChatHandOffLine(handoff: handoff)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background { RaisedBackground(shape: ProjectBubble(), fill: theme.colors.raised, elevation: .resting) }
+                } else if !said.text.isEmpty {
+                    ProjectMessageText(text: said.text, targets: targets)
+                        .appTextStyle(.body).lineSpacing(2).foregroundStyle(theme.colors.ink).messageTextSelection()
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background { RaisedBackground(shape: ProjectBubble(), fill: theme.colors.raised, elevation: .resting) }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 if !said.files.isEmpty {
                     MessageFiles(files: said.files.map(\.name))
                 }
@@ -359,11 +552,14 @@ struct ChatTurnFoot: View {
     let end: ChatRow.End
     let row: String
     var words: String?
+    var showKeys = true
 
     var body: some View {
         HStack(spacing: 8) {
             if let words {
                 MessageKeys(text: words, row: row)
+                    .opacity(showKeys ? 1 : 0)
+                    .allowsHitTesting(showKeys)
             }
             switch end.how {
             case .stopped: tag(Text("Stopped", bundle: .module))

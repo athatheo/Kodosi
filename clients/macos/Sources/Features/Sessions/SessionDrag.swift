@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 
 extension UTType {
     nonisolated static let kodosiSession = UTType(exportedAs: "com.kodosi.session")
+    nonisolated static let kodosiFolder = UTType(exportedAs: "com.kodosi.folder")
 }
 
 struct SessionDrag: Codable, Transferable {
@@ -22,6 +23,37 @@ struct SessionDrag: Codable, Transferable {
         current = sessionId
         self.fromSidebar = fromSidebar
         return SessionDrag(sessionId: sessionId)
+    }
+}
+
+struct FolderDrag: Codable, Transferable {
+    let folderId: String
+
+    @MainActor static var current: String?
+    @MainActor static var computerId: String?
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .kodosiFolder)
+    }
+
+    @MainActor static func starting(_ folderId: String, computerId: String) -> FolderDrag {
+        current = folderId
+        self.computerId = computerId
+        return FolderDrag(folderId: folderId)
+    }
+}
+
+struct FolderDragPreview: View {
+    @Environment(\.theme) private var theme
+    let group: SessionFolderGroup
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(icon: .folder.fill).font(scaled: 11, weight: .medium).foregroundStyle(theme.colors.inkMuted)
+            Text(group.name).appTextStyle(.subhead).foregroundStyle(theme.colors.ink).lineLimit(1)
+        }
+        .padding(.leading, 10).padding(.trailing, 13).frame(height: 30)
+        .raised(Radius.lg, fill: theme.colors.lifted, elevation: .floating)
     }
 }
 
@@ -44,6 +76,15 @@ extension View {
     func sessionDrag(_ session: RuntimeSession, when enabled: Bool = true, fromSidebar: Bool = false) -> some View {
         if enabled {
             draggable(SessionDrag.starting(session.id, fromSidebar: fromSidebar)) { SessionDragPreview(session: session) }
+        } else {
+            self
+        }
+    }
+
+    @ContentBuilder
+    func folderDrag(_ group: SessionFolderGroup, computerId: String, when enabled: Bool = true) -> some View {
+        if enabled {
+            draggable(FolderDrag.starting(group.id, computerId: computerId)) { FolderDragPreview(group: group) }
         } else {
             self
         }

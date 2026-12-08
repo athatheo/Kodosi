@@ -16,15 +16,22 @@ public struct SessionChatView<ModelKey: View>: View {
     let goOn: (() -> Void)?
     let showTerminal: () -> Void
     let modelKey: (_ model: String, _ effort: String?, _ open: Binding<Bool>) -> ModelKey
+    let findingBinding: Binding<Bool>?
     @FocusState private var focused: Bool
     @State private var wantsNextTurn = false
     @State private var opened: ChatPictureOpening?
     @State private var refocus = false
+    @State private var localFinding = false
+
+    private var finding: Binding<Bool> {
+        findingBinding ?? $localFinding
+    }
 
     public init(
         chat: SessionChat, agent: AgentKind, me: String?, otherComputer: String?, canvas: KodosiBridge.Canvas? = nil,
         openCanvas: ((CanvasShown) -> Void)? = nil, names: [String] = [], keys: Int? = nil,
         openSession: ((String) -> Void)? = nil, goOn: (() -> Void)? = nil,
+        finding: Binding<Bool>? = nil,
         showTerminal: @escaping () -> Void,
         @ContentBuilder modelKey: @escaping (_ model: String, _ effort: String?, _ open: Binding<Bool>) -> ModelKey,
     ) {
@@ -38,15 +45,17 @@ public struct SessionChatView<ModelKey: View>: View {
         self.keys = keys
         self.openSession = openSession
         self.goOn = goOn
+        findingBinding = finding
         self.showTerminal = showTerminal
         self.modelKey = modelKey
     }
 
     public var body: some View {
         VStack(spacing: 0) {
-            ChatThread(chat: chat, agent: chat.facts.agent.flatMap(AgentKind.init(rawValue:)) ?? agent, me: me, wantsNextTurn: $wantsNextTurn)
+            ChatThread(chat: chat, agent: chat.facts.agent.flatMap(AgentKind.init(rawValue:)) ?? agent, me: me,
+                       wantsNextTurn: $wantsNextTurn, finding: finding)
             ChatDock(chat: chat, agent: agent, names: names, focused: $focused, modelKey: modelKey, goOn: goOn,
-                     showTerminal: showTerminal)
+                     showTerminal: showTerminal, find: { finding.wrappedValue.toggle() })
             {
                 if !chat.working, chat.queued.isEmpty {
                     wantsNextTurn = true
@@ -57,6 +66,9 @@ public struct SessionChatView<ModelKey: View>: View {
         .background(theme.colors.chat)
         .takesFiles(chat.attachments, enabled: chat.canWrite)
         .environment(\.chatPictures, ChatPictureShow(chat: chat, open: openPicture))
+        .environment(\.chatCanvas, ChatCanvas(canvas: canvas, open: openCanvas))
+        .environment(\.chatDraft, chat)
+        .environment(\.chatSessionOpener, openSession.map(ChatSessionOpener.init(open:)))
         .showsPictures(of: chat, opened: $opened, close: closePicture)
         .environment(\.proseFolder, chat.facts.folder)
         .environment(\.proseShown, openCanvas == nil ? [] : canvas?.items.map(\.key) ?? [])

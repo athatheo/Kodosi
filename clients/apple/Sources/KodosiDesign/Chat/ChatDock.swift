@@ -16,6 +16,7 @@ struct ChatDock<ModelKey: View>: View {
     let modelKey: (_ model: String, _ effort: String?, _ open: Binding<Bool>) -> ModelKey
     let goOn: (() -> Void)?
     let showTerminal: () -> Void
+    let find: () -> Void
     let sent: () -> Void
     @State private var sends = 0
     @State private var selection: TextSelection?
@@ -38,7 +39,15 @@ struct ChatDock<ModelKey: View>: View {
 
     private var mentions: [ProjectMention] {
         guard suggestions.isEmpty else { return [] }
-        return mentioning.suggestions(in: chat.draft, focused: focused.wrappedValue, targets: chat.peers.map(ProjectMention.init(peer:)))
+        return mentioning.suggestions(in: mentionPrefix, focused: focused.wrappedValue, targets: chat.peers.map(ProjectMention.init(peer:)))
+    }
+
+    private var mentionCaret: String.Index? {
+        ProjectMentionCompletion.caret(in: chat.draft, selection: selection)
+    }
+
+    private var mentionPrefix: String {
+        mentionCaret.map { String(chat.draft[..<$0]) } ?? ""
     }
 
     private var placeholder: String {
@@ -115,7 +124,7 @@ struct ChatDock<ModelKey: View>: View {
         .animation(theme.motion.snappy, value: suggestions.isEmpty)
         .animation(theme.motion.snappy, value: mentions.map(\.id))
         .onChange(of: chat.draft) { _, _ in picked = 0 }
-        .onChange(of: mentioning.query(in: chat.draft, focused: focused.wrappedValue)) { mentioning.queryChanged() }
+        .onChange(of: mentioning.query(in: mentionPrefix, focused: focused.wrappedValue)) { mentioning.queryChanged() }
         .onChange(of: chat.drafted) {
             if focused.wrappedValue {
                 selection = TextSelection(insertionPoint: chat.draft.endIndex)
@@ -149,6 +158,24 @@ struct ChatDock<ModelKey: View>: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let quote = chat.quote {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(icon: .quote).font(mac: 10, ios: .caption).foregroundStyle(theme.colors.accent)
+                        .padding(.top, 2).accessibilityHidden(true)
+                    Text(verbatim: quote).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).lineLimit(2)
+                    Spacer(minLength: 4)
+                    IconButton(title: "Remove", bundle: .module, symbol: .close, identifier: "chat.quote.remove", size: 22) {
+                        chat.quote = nil
+                    }
+                }
+                .padding(.horizontal, 9).padding(.vertical, 6)
+                .well(Radius.sm)
+                .overlay(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 1).fill(theme.colors.accent).frame(width: 2)
+                        .padding(.vertical, 4)
+                }
+                .padding(.horizontal, 8).padding(.top, 7)
+            }
             if !chat.attachments.isEmpty {
                 ChatDraftFiles(chat.attachments, identifier: "chat").transition(AnyTransition.rise)
             }
@@ -192,8 +219,7 @@ struct ChatDock<ModelKey: View>: View {
             .onKeyPress(.upArrow) { move(-1) }
             .onKeyPress(.downArrow) { move(1) }
             .onKeyPress(.escape) {
-                _ = mentioning.dismiss(in: chat.draft, focused: focused.wrappedValue)
-                return .handled
+                mentioning.dismiss(in: mentionPrefix, focused: focused.wrappedValue) ? .handled : .ignored
             }
             .accessibilityIdentifier("chat.input")
         #if os(macOS)
@@ -202,21 +228,19 @@ struct ChatDock<ModelKey: View>: View {
     }
 
     private var keys: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
+            ChatAttachKey(chat.attachments, enabled: chat.canWrite, identifier: "chat.attach")
+                .id(ObjectIdentifier(chat.attachments))
             ChatFactKeys(facts: chat.facts, modelKey: modelKey, modelOpen: $modelOpen, usageOpen: $usageOpen,
                          settings: chat.commands.contains { $0.opens == .settings } ? chat : nil,
                          settingsOpen: $settingsOpen)
-            #if os(iOS)
-                ChatAttachKey(chat.attachments, enabled: chat.canWrite, identifier: "chat.attach")
-            #endif
-            if talk.available {
-                TalkKey(enabled: chat.canWrite && !meetingUsesMicrophone, action: startTalking)
-                    .transition(AnyTransition.pop)
-            }
             if stops {
                 StopKey { chat.stop() }
                     .tip(Text("Stop", bundle: .module))
                     .accessibilityIdentifier("chat.stop")
+                    .transition(AnyTransition.pop)
+            } else if !chat.unsent, talk.available {
+                TalkKey(enabled: chat.canWrite && !meetingUsesMicrophone, action: startTalking)
                     .transition(AnyTransition.pop)
             } else {
                 SendKey(enabled: chat.sendable, action: send)
@@ -224,6 +248,13 @@ struct ChatDock<ModelKey: View>: View {
                     .accessibilityLabel(Text("Send", bundle: .module))
                     .accessibilityIdentifier("chat.send")
                     .transition(AnyTransition.pop)
+            }
+        }
+        .background {
+            if !chat.items.isEmpty, takesKeys {
+                Button(action: find) { EmptyView() }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .hidden()
             }
         }
     }
@@ -262,7 +293,7 @@ struct ChatDock<ModelKey: View>: View {
 
     private func send() {
         guard chat.sendable else { return }
-        if let control = chat.control(of: chat.draft) {
+        if chat.quote == nil, let control = chat.control(of: chat.draft) {
             chat.draft = ""
             open(control)
             return
@@ -274,15 +305,18 @@ struct ChatDock<ModelKey: View>: View {
     }
 
     private func mention(_ target: ProjectMention) {
-        mentioning.pick(target, in: &chat.draft)
-        selection = TextSelection(insertionPoint: chat.draft.endIndex)
+        guard let caret = mentionCaret else { return }
+        let pick = ProjectMentions.completion(in: chat.draft, at: caret, with: target)
+        chat.draft = pick.text
+        selection = TextSelection(insertionPoint: chat.draft.index(chat.draft.startIndex, offsetBy: pick.offset))
+        _ = mentioning.dismiss(in: String(chat.draft.prefix(pick.offset)), focused: focused.wrappedValue)
         focused.wrappedValue = true
     }
 
     private func handOff(_ target: ProjectMention) {
-        guard let peer = chat.peers.first(where: { $0.terminal == target.id }) else { return }
-        if let at = chat.draft.lastIndex(of: "@") {
-            chat.draft = String(chat.draft[..<at])
+        guard let peer = chat.peers.first(where: { $0.terminal == target.id }), let caret = mentionCaret else { return }
+        if let at = chat.draft[..<caret].lastIndex(of: "@") {
+            chat.draft.removeSubrange(at ..< caret)
         }
         mentioning.sent()
         chat.handOff(peer)
@@ -380,7 +414,7 @@ extension [ChatItem] {
     var workingHelpers: [ChatHelper] {
         compactMap { item in
             guard case let .tool(tool) = item.body, tool.kind == .agent, tool.state == .running else { return nil }
-            guard case let .agent(kind, steps, doing, said)? = tool.detail else {
+            guard case let .agent(kind, steps, doing, said, _)? = tool.detail else {
                 return ChatHelper(id: item.id, kind: "", task: tool.target, steps: 0, doing: nil, said: "")
             }
             return ChatHelper(id: item.id, kind: kind, task: tool.target, steps: steps, doing: doing, said: said)
@@ -478,7 +512,7 @@ private struct ChatHelperLine: View {
                 Text(verbatim: helper.kind).fontWeight(.semibold).foregroundStyle(theme.colors.ink).fixedSize()
             }
             if !helper.task.isEmpty {
-                Text(verbatim: helper.kind.isEmpty ? helper.task : " · \(helper.task)")
+                Text(verbatim: helper.kind.isEmpty ? helper.task : " \(helper.task)")
                     .foregroundStyle(helper.kind.isEmpty ? theme.colors.ink : theme.colors.inkMuted)
                     .truncationMode(.tail)
             }
@@ -514,12 +548,26 @@ private struct ChatFactKeys<ModelKey: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .lineLimit(1)
         .monospacedDigit()
+        #if os(iOS)
+            .factSheet(Text("Usage", bundle: .module), isPresented: $usageOpen, detents: [.medium], identifier: "chat.usage") {
+                ChatUsage(facts: facts).padding(20)
+            }
+            .factSheet(Text("Settings", bundle: .module), isPresented: $settingsOpen, detents: [.medium, .large], identifier: "chat.settings") {
+                if let settings {
+                    ChatSettings(chat: settings)
+                }
+            }
+        #endif
+    }
+
+    private var hasUsage: Bool {
+        facts.context != nil || !facts.limits.isEmpty || (facts.cost ?? 0) > 0 || facts.credits != nil
     }
 
     private func keys(_ form: ChatFactsForm) -> some View {
         HStack(spacing: 0) {
             model(form)
-            if facts.context != nil || !facts.limits.isEmpty || (facts.cost ?? 0) > 0 || facts.credits != nil {
+            if hasUsage {
                 ChatUsageKey(facts: facts, open: $usageOpen, form: form).fixedSize().layoutPriority(1)
             }
             if let settings {
@@ -614,25 +662,37 @@ private struct ChatUsageKey: View {
         return String(localized: "AI credits: \(ChatWords.credits(used))", bundle: .module)
     }
 
+    private var singleRing: (used: Int, level: UsageLevel)? {
+        let limit = UsageLimit.nearest(of: facts.limits)
+        switch (facts.context, limit) {
+        case let (ctx?, lim?):
+            let rank: (UsageLevel) -> Int = { $0 == .reached ? 2 : $0 == .near ? 1 : 0 }
+            if rank(lim.level) > rank(ctx.level) || (rank(lim.level) == rank(ctx.level) && lim.used > ctx.used) {
+                return (lim.used, lim.level)
+            }
+            return (ctx.used, ctx.level)
+        case let (ctx?, nil):
+            return (ctx.used, ctx.level)
+        case let (nil, lim?):
+            return (lim.used, lim.level)
+        case (nil, nil):
+            return nil
+        }
+    }
+
     var body: some View {
         Button { open.toggle() } label: {
             HStack(spacing: form == .least ? 5 : 8) {
-                if let context = facts.context {
-                    let percent = context.used
-                    meter(used: percent, level: context.level) {
-                        form == .whole ? Text("\(percent)% context", bundle: .module) : Text(verbatim: "\(percent)%")
+                #if os(iOS)
+                    if form == .tight || form == .least, let ring = singleRing {
+                        UsageRing(used: ring.used, level: ring.level, lineWidth: 2)
+                            .frame(width: Self.ring, height: Self.ring)
+                    } else {
+                        fullMeters
                     }
-                    .animation(theme.motion.snappy, value: percent)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text("Context: \(percent)% used", bundle: .module))
-                }
-                if let limit = UsageLimit.nearest(of: facts.limits) {
-                    meter(used: limit.used, level: limit.level) {
-                        form == .whole ? Text("\(limit.window) \(limit.used)%", bundle: .module) : Text(verbatim: "\(limit.used)%")
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: limit.spoken))
-                }
+                #else
+                    fullMeters
+                #endif
                 if facts.context == nil, facts.limits.isEmpty, let cost = facts.cost, cost > 0 {
                     Text(verbatim: ChatWords.cost(cost))
                 } else if let credits {
@@ -643,11 +703,7 @@ private struct ChatUsageKey: View {
             .fontWeight(.medium)
         }
         .buttonStyle(.factKey(open: open))
-        #if os(iOS)
-            .factSheet(Text("Usage", bundle: .module), isPresented: $open, detents: [.medium], identifier: "chat.usage") {
-                ChatUsage(facts: facts).padding(20)
-            }
-        #else
+        #if !os(iOS)
             .kodosiPopover(isPresented: $open, arrowEdge: .top, alignment: .leading) {
                 ChatUsage(facts: facts)
             }
@@ -656,6 +712,25 @@ private struct ChatUsageKey: View {
             .accessibilityLabel(Text("Usage", bundle: .module))
             .accessibilityValue(Text(verbatim: credits ?? ""))
             .accessibilityIdentifier("chat.usage.key")
+    }
+
+    @ContentBuilder private var fullMeters: some View {
+        if let context = facts.context {
+            let percent = context.used
+            meter(used: percent, level: context.level) {
+                form == .whole ? Text("\(percent)% context", bundle: .module) : Text(verbatim: "\(percent)%")
+            }
+            .animation(theme.motion.snappy, value: percent)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Context: \(percent)% used", bundle: .module))
+        }
+        if let limit = UsageLimit.nearest(of: facts.limits) {
+            meter(used: limit.used, level: limit.level) {
+                form == .whole ? Text("\(limit.window) \(limit.used)%", bundle: .module) : Text(verbatim: "\(limit.used)%")
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: limit.spoken))
+        }
     }
 
     private func meter(used: Int, level: UsageLevel, words: () -> Text) -> some View {
@@ -702,7 +777,6 @@ public struct ChatModelFace: View {
                 }
             }
             if let mode {
-                Text(verbatim: "·").foregroundStyle(theme.colors.inkFaint).accessibilityHidden(true)
                 ChatModeLabel(mode: mode, named: form == .whole)
             }
             if opens {

@@ -7,10 +7,12 @@ public struct FillsRow: LayoutValueKey {
 public struct FlowLayout: Layout {
     let spacing: CGFloat
     let alignsTops: Bool
+    let trailing: Bool
 
-    public init(spacing: CGFloat = 6, alignsTops: Bool = false) {
+    public init(spacing: CGFloat = 6, alignsTops: Bool = false, trailing: Bool = false) {
         self.spacing = spacing
         self.alignsTops = alignsTops
+        self.trailing = trailing
     }
 
     public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
@@ -23,7 +25,7 @@ public struct FlowLayout: Layout {
     public func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
         var y = bounds.minY
         for row in rows(width: bounds.width, subviews: subviews) {
-            var x = bounds.minX
+            var x = trailing ? bounds.maxX - row.width : bounds.minX
             for (index, size) in row.items {
                 let down = subviews[index][FillsRow.self] == nil && !alignsTops ? (row.line - size.height) / 2 : 0
                 subviews[index].place(at: CGPoint(x: x, y: y + down), anchor: .topLeading, proposal: ProposedViewSize(size))

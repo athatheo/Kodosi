@@ -13,9 +13,42 @@ Item {
     readonly property bool stops: Models.Dosi.busy && !typed
     readonly property bool focused: field.activeFocus
     readonly property var queued: Models.Dosi.details.queued || []
+    readonly property string fragment: focused && !Models.Dosi.asking ? Mentions.queryAt(field) : ""
+    readonly property var mentions: {
+        if (!fragment || fragment === dismissed)
+            return []
+        const agents = Models.Sessions.listedSessions.filter(session => !session.dosi && !session.stopped
+            && session.status === "running" && session.connectionState !== "blocked"
+            && Models.DesktopSettings.agentOf(session.program || "") !== "shell")
+        return Mentions.suggestions(fragment, agents.map(session => ({ id: session.id, name: session.name,
+            detail: session.hostLabel, program: session.program, kind: "terminal" })), "")
+    }
+    property int highlighted: 0
+    property string dismissed: ""
+
+    onFragmentChanged: {
+        highlighted = 0
+        dismissed = ""
+    }
+    function move(step: int): bool {
+        if (!mentions.length)
+            return false
+        highlighted = (Math.min(highlighted, mentions.length - 1) + step + mentions.length) % mentions.length
+        return true
+    }
+    function complete(): bool {
+        if (!mentions.length)
+            return false
+        Mentions.insertAt(field, mentions[Math.min(highlighted, mentions.length - 1)])
+        dismissed = root.fragment
+        return true
+    }
 
     function focusField(): void {
         field.forceActiveFocus()
+    }
+    function toEnd(): void {
+        field.cursorPosition = field.length
     }
 
     implicitHeight: column.implicitHeight + 16
@@ -135,6 +168,19 @@ Item {
                 }
             }
         }
+        MentionList {
+            width: column.width
+            visible: root.mentions.length > 0
+            suggestions: root.mentions
+            highlighted: root.highlighted
+            identifier: "dosi.mention"
+            onPicked: target => {
+                if (root.mentions.some(agent => agent.id === target.id && agent.name === target.name)) {
+                    Mentions.insertAt(field, target)
+                    root.dismissed = root.fragment
+                }
+            }
+        }
         Item {
             id: well
 
@@ -233,16 +279,26 @@ Item {
                                 event.accepted = false
                                 return
                             }
-                            Models.Dosi.send()
+                            if (!root.complete())
+                                Models.Dosi.send()
                         }
                         Keys.onEnterPressed: event => {
                             if (event.modifiers & (Qt.ShiftModifier | Qt.AltModifier)) {
                                 event.accepted = false
                                 return
                             }
-                            Models.Dosi.send()
+                            if (!root.complete())
+                                Models.Dosi.send()
                         }
-                        Keys.onEscapePressed: Models.DesktopState.dosiOpen = false
+                        Keys.onTabPressed: event => event.accepted = root.complete()
+                        Keys.onUpPressed: event => event.accepted = root.move(-1)
+                        Keys.onDownPressed: event => event.accepted = root.move(1)
+                        Keys.onEscapePressed: {
+                            if (root.mentions.length)
+                                root.dismissed = root.fragment
+                            else
+                                Models.DesktopState.dosiOpen = false
+                        }
                     }
                 }
                 KIconButton {

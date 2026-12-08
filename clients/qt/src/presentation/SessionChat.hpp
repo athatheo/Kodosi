@@ -103,6 +103,7 @@ public:
     Q_INVOKABLE void askSettings();
     Q_INVOKABLE void set(const QString& key, const QString& value);
     Q_INVOKABLE void toggle(const QString& id);
+    Q_INVOKABLE void ensureOpen(const QString& id);
     Q_INVOKABLE [[nodiscard]] QString control(const QString& draft) const;
     Q_INVOKABLE void follow(const QString& link, const QString& otherComputer);
     Q_INVOKABLE void showFiles(const QStringList& paths);

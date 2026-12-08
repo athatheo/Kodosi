@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::{ChatFile, ChatMention, ChatPeer, ChatPicture};
+use super::{ChatFile, ChatMention, ChatPeer, ChatPicture, ChatRelay};
 use crate::agents::Agent;
 
 const NAMED: &str = "[Kodosi] @";
@@ -10,6 +10,19 @@ const READ_IT: &str = " in a Kodosi session. Read its conversation: kodosi sessi
 const READ_END: &str = "\" --conversation";
 const PICTURE: &str = "[Kodosi] The person sent a picture. Read this file to see it: ";
 const FILE: &str = "[Kodosi] The person sent a file: ";
+const RELAY_PREFIX: &str = "[Kodosi] Message from ";
+const RELAY_BATCH_PREFIX: &str = "[Kodosi] ";
+const RELAY_BATCH_MID: &str = " messages in the project \"";
+const RELAY_BATCH_FROM: &str = "\" name your session, from ";
+const RELAY_BATCH_READ: &str = ". Read them with kodosi project read --since ";
+const RELAY_PROJECT_IN: &str = " in the project \"";
+const RELAY_PROJECT_REPLY: &str = " If you answer: kodosi project post \"text\".";
+const RELAY_SESSION_REPLY_START: &str = " If you answer: kodosi session message \"";
+const RELAY_SESSION_REPLY_END: &str = "\" \"text\".";
+const RELAY_JUDGMENT_ONE: &str =
+    " Use your own judgment and your current work to decide if and how to act on it.";
+const RELAY_JUDGMENT_MANY: &str =
+    " Use your own judgment and your current work to decide if and how to act on them.";
 
 pub(crate) type Peers = Arc<Vec<Peer>>;
 
@@ -32,6 +45,7 @@ impl Peer {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Message {
     pub(super) words: String,
+    pub(super) relay: Option<ChatRelay>,
     pub(super) mentions: Vec<ChatMention>,
     pub(super) handoff: Option<ChatMention>,
     pub(super) pictures: Vec<ChatPicture>,
@@ -44,6 +58,7 @@ impl From<String> for Message {
         Self {
             said: words.clone(),
             words,
+            relay: None,
             mentions: Vec::new(),
             handoff: None,
             pictures: Vec::new(),
@@ -71,6 +86,7 @@ impl Message {
             .join("\n");
         Self {
             said: format!("{words}\n\n{lines}"),
+            relay: None,
             mentions: named.iter().map(|peer| peer.mention()).collect(),
             words,
             handoff: None,
@@ -93,6 +109,7 @@ impl Message {
     pub(super) fn handing(peer: &Peer) -> Self {
         Self {
             words: String::new(),
+            relay: None,
             mentions: Vec::new(),
             handoff: Some(peer.mention()),
             pictures: Vec::new(),
@@ -105,7 +122,7 @@ impl Message {
         }
     }
 
-    pub(super) fn heard(said: &str) -> Self {
+    pub(super) fn heard(said: &str, parse_relay: bool) -> Self {
         let mut words = said.trim_end();
         let mut mentions = Vec::new();
         let mut handoff = None;
@@ -129,8 +146,17 @@ impl Message {
         mentions.reverse();
         pictures.reverse();
         files.reverse();
+        let (words, relay) = if parse_relay {
+            match relay_in(words) {
+                Some((body, relay)) => (body, Some(relay)),
+                None => (words.to_owned(), None),
+            }
+        } else {
+            (words.to_owned(), None)
+        };
         Self {
-            words: words.to_owned(),
+            words,
+            relay,
             mentions,
             handoff,
             pictures,
@@ -219,4 +245,160 @@ fn labeled(label: &str) -> String {
         .into_iter()
         .find(|agent| agent.label() == label)
         .map_or_else(String::new, |agent| agent.name().to_owned())
+}
+
+fn relay_in(text: &str) -> Option<(String, ChatRelay)> {
+    let trimmed = text.trim();
+    if let Some(rest) = trimmed.strip_prefix(RELAY_PREFIX) {
+        return single_relay(rest);
+    }
+    if let Some(rest) = trimmed.strip_prefix(RELAY_BATCH_PREFIX) {
+        return batch_relay(rest);
+    }
+    None
+}
+
+fn single_relay(rest: &str) -> Option<(String, ChatRelay)> {
+    let without_judgment = rest.strip_suffix(RELAY_JUDGMENT_ONE)?;
+    let (core, is_project, reply_session) =
+        if let Some(before) = without_judgment.strip_suffix(RELAY_PROJECT_REPLY) {
+            (before, true, None)
+        } else if let Some(before_end) = without_judgment.strip_suffix(RELAY_SESSION_REPLY_END) {
+            let (before_reply, sess) = before_end.rsplit_once(RELAY_SESSION_REPLY_START)?;
+            (before_reply, false, Some(sess))
+        } else {
+            (without_judgment, false, None)
+        };
+    let core = core.strip_suffix('"')?;
+    let (from_desc, project, body) = if is_project {
+        // Header shape: `<from_desc> in the project "<project>": "<body>`
+        let (sender_part, after_proj_in) = split_project_header(core)?;
+        let (proj, body) = after_proj_in.split_once("\": \"")?;
+        (sender_part, proj.to_owned(), body)
+    } else if let Some(sess) = reply_session {
+        // Header shape: `<agent> (agent of <person>, session "<sess>"[, folder <f>]): "<body>`
+        let (header, body) = split_agent_header(core, Some(sess))?;
+        (header, String::new(), body)
+    } else if let Some((header, body)) = split_agent_header(core, None) {
+        (header, String::new(), body)
+    } else {
+        let (header, body) = core.split_once(": \"")?;
+        (header, String::new(), body)
+    };
+    let (person, agent, agent_label, session) = parse_sender(from_desc, reply_session);
+    if person.is_empty() && agent_label.is_empty() {
+        return None;
+    }
+    Some((
+        body.to_owned(),
+        ChatRelay {
+            person: super::state::start_of(&person, super::MOST_TARGET).to_owned(),
+            agent: super::state::start_of(&agent, super::MOST_TARGET).to_owned(),
+            agent_label: super::state::start_of(&agent_label, super::MOST_TARGET).to_owned(),
+            session: super::state::start_of(&session, super::MOST_TARGET).to_owned(),
+            project: super::state::start_of(&project, super::MOST_TARGET).to_owned(),
+            count: 0,
+        },
+    ))
+}
+
+fn split_project_header(core: &str) -> Option<(&str, &str)> {
+    // Only treat sender as an agent if " (agent of " precedes the first project separator and has no body boundary before it.
+    let first_proj = core.find(RELAY_PROJECT_IN)?;
+    let before_proj = &core[..first_proj];
+    if let Some(agent_idx) = before_proj.find(" (agent of ")
+        && !before_proj[..agent_idx].contains(": \"")
+        && before_proj.ends_with(')')
+    {
+        return Some((before_proj, &core[first_proj + RELAY_PROJECT_IN.len()..]));
+    }
+    if let Some(agent_idx) = core.find(" (agent of ")
+        && agent_idx < first_proj
+        && !core[..agent_idx].contains(": \"")
+    {
+        let after = &core[agent_idx..];
+        if let Some(pos) = after.find(&format!("){RELAY_PROJECT_IN}")) {
+            let split = agent_idx + pos + 1;
+            return Some((&core[..split], &core[split + RELAY_PROJECT_IN.len()..]));
+        }
+    }
+    Some((before_proj, &core[first_proj + RELAY_PROJECT_IN.len()..]))
+}
+
+fn split_agent_header<'a>(
+    core: &'a str,
+    reply_session: Option<&str>,
+) -> Option<(&'a str, &'a str)> {
+    let agent_idx = core.find(" (agent of ")?;
+    if core[..agent_idx].contains(": \"") {
+        return None;
+    }
+    let after_start = agent_idx + " (agent of ".len();
+    let search_from = if let Some(sess) = reply_session {
+        let marker = format!(", session \"{sess}\"");
+        let rel = core[after_start..].find(&marker)?;
+        after_start + rel + marker.len()
+    } else {
+        after_start
+    };
+    let rel_end = core[search_from..].find("): \"")?;
+    let header_end = search_from + rel_end + 1;
+    Some((&core[..header_end], &core[header_end + ": \"".len()..]))
+}
+
+fn batch_relay(rest: &str) -> Option<(String, ChatRelay)> {
+    let before_judgment = rest.strip_suffix(RELAY_JUDGMENT_MANY)?;
+    let before_reply = before_judgment.strip_suffix(RELAY_PROJECT_REPLY)?;
+    let (count_str, after_count) = before_reply.split_once(RELAY_BATCH_MID)?;
+    let count: u32 = count_str.parse().ok()?;
+    if count < 2 {
+        return None;
+    }
+    let (project, after_project) = after_count.split_once(RELAY_BATCH_FROM)?;
+    let (authors, since) = after_project.rsplit_once(RELAY_BATCH_READ)?;
+    let since = since.strip_suffix('.')?;
+    if since.is_empty() || !since.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some((
+        String::new(),
+        ChatRelay {
+            person: super::state::start_of(authors, super::MOST_TARGET).to_owned(),
+            agent: String::new(),
+            agent_label: String::new(),
+            session: String::new(),
+            project: super::state::start_of(project, super::MOST_TARGET).to_owned(),
+            count,
+        },
+    ))
+}
+
+fn parse_sender(desc: &str, reply_session: Option<&str>) -> (String, String, String, String) {
+    if let Some((agent_label, details)) = desc
+        .strip_suffix(')')
+        .and_then(|s| s.split_once(" (agent of "))
+    {
+        let (person, session) = if let Some(sess) = reply_session
+            && let Some((who, _)) = details.split_once(&format!(", session \"{sess}\""))
+        {
+            (who.to_owned(), sess.to_owned())
+        } else if let Some((who, after_session)) = details.split_once(", session \"") {
+            let sess = if let Some((name, _)) = after_session.split_once("\", folder ") {
+                name
+            } else {
+                after_session.strip_suffix('"').unwrap_or(after_session)
+            };
+            (who.to_owned(), sess.to_owned())
+        } else {
+            (details.to_owned(), String::new())
+        };
+        let person = if person == "the person" {
+            String::new()
+        } else {
+            person
+        };
+        let agent = labeled(agent_label);
+        return (person, agent, agent_label.to_owned(), session);
+    }
+    (desc.to_owned(), String::new(), String::new(), String::new())
 }

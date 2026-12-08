@@ -120,8 +120,19 @@ public enum ProjectMentions {
     }
 
     public static func complete(_ draft: String, with target: ProjectMention) -> String {
-        guard let at = draft.lastIndex(of: "@") else { return draft }
-        return String(draft[..<at]) + "@\(target.name) "
+        completion(in: draft, at: draft.endIndex, with: target).text
+    }
+
+    static func completion(in draft: String, at caret: String.Index, with target: ProjectMention) -> (text: String, offset: Int) {
+        guard let at = draft[..<caret].lastIndex(of: "@") else {
+            return (draft, draft.distance(from: draft.startIndex, to: caret))
+        }
+        let suffix = draft[caret...]
+        var prefix = String(draft[..<at]) + "@\(target.name)"
+        if suffix.first.map(isWord) ?? true {
+            prefix += " "
+        }
+        return (prefix + suffix, prefix.count)
     }
 
     public static func start(_ draft: String) -> String {

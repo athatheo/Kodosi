@@ -324,14 +324,18 @@ Item {
                                     PlainLabel { text: Qt.formatTime(entry.sent, "hh:mm"); color: KodosiTheme.inkFaint; font.pixelSize: KodosiTheme.fontCaption2 }
                                     Item { Layout.fillWidth: true }
                                 }
-                                Rectangle {
+                                Item {
                                     Layout.fillWidth: !entry.own
                                     Layout.alignment: entry.own ? Qt.AlignRight : Qt.AlignLeft
                                     implicitWidth: Math.min(body.implicitWidth + (entry.own ? 24 : 0), entry.width - 44)
                                     implicitHeight: body.implicitHeight + (entry.own ? 14 : 0)
-                                    radius: 16
-                                    bottomRightRadius: entry.own ? 6 : 16
-                                    color: entry.own ? KodosiTheme.accentSoft : "transparent"
+
+                                    Raised {
+                                        anchors.fill: parent
+                                        visible: entry.own
+                                        radius: 14
+                                        fill: KodosiTheme.lifted
+                                    }
 
                                     MentionText {
                                         id: body

@@ -166,8 +166,10 @@ impl Play {
                 }
                 ChatChange::Text { id, text: more } => {
                     let item = self.view.items.iter_mut().find(|item| &item.id == id);
-                    let Some(ChatBody::Text { text, .. }) = item.map(|item| &mut item.body) else {
-                        panic!("more text for an item that is no answer");
+                    let Some(ChatBody::Text { text, .. } | ChatBody::Reasoning { text, .. }) =
+                        item.map(|item| &mut item.body)
+                    else {
+                        panic!("more text for a non-text item");
                     };
                     text.push_str(more);
                 }
@@ -314,6 +316,233 @@ fn events(record: &str) -> Vec<Value> {
 }
 
 #[test]
+fn streamed_claude_blocks_finish_in_place_without_entering_the_handoff() {
+    let mut play = Play::default();
+    for event in [
+        json!({"k":"step"}),
+        json!({"k":"think","block":0,"text":"Checking "}),
+        json!({"k":"think","block":0,"text":"the totals."}),
+        json!({"k":"text","block":1,"text":"There are two."}),
+        json!({"k":"stepEnd"}),
+        json!({"k":"row","door":"response","uuid":"one","content":[
+            {"type":"thinking","text":"Checking the totals."},
+            {"type":"redacted_thinking","data":"private"},
+            {"type":"text","text":"There are two."}
+        ]}),
+        json!({"k":"row","door":"response","agent":"helper","uuid":"two","content":[
+            {"type":"thinking","text":"private helper"}
+        ]}),
+    ] {
+        play.take(&event);
+    }
+    let [thought, reply] = play.view.items.as_slice() else {
+        panic!("no duplicate final blocks")
+    };
+    assert!(
+        matches!(&thought.body, ChatBody::Reasoning { text, live: false } if text == "Checking the totals.")
+    );
+    assert!(play.changes.iter().any(|change| matches!(change, ChatChange::Text { id, text } if *id == thought.id && text == "the totals.")));
+    assert!(matches!(&reply.body, ChatBody::Text { live: false, .. }));
+    assert_eq!(
+        transcript(&play.view, &[]).as_deref(),
+        Some("Agent: There are two.")
+    );
+}
+
+fn codex_note(play: &mut Play, method: &str, mut params: Value) {
+    params["threadId"] = json!(play.agent.conversation().expect("the root thread"));
+    play.take(&json!({"k":"note","m":method,"p":params}));
+}
+
+#[test]
+fn codex_only_projects_summary_parts_in_both_live_updates_and_history() {
+    let mut play = Play::codex(&[], &[]);
+    let mut item =
+        json!({"id":"r","type":"reasoning","summary":[],"content":["private reasoning"]});
+    codex_note(&mut play, "item/started", json!({"item": item}));
+    codex_note(
+        &mut play,
+        "item/reasoning/textDelta",
+        json!({"itemId":"r","delta":"private reasoning"}),
+    );
+    assert!(play.view.items.is_empty());
+    for (index, delta) in [(0, "One "), (0, "part."), (1, "Another.")] {
+        codex_note(
+            &mut play,
+            "item/reasoning/summaryTextDelta",
+            json!({"itemId":"r","summaryIndex":index,"delta":delta}),
+        );
+    }
+    assert!(
+        matches!(&play.view.items[0].body, ChatBody::Reasoning { text, live: true } if text == "One part.\n\nAnother.")
+    );
+    item["summary"] = json!(["One part.", format!("Another.{}", "é".repeat(MOST_TEXT))]);
+    codex_note(&mut play, "item/completed", json!({"item":item}));
+    let turn = json!({"status":"completed","items":[item,{"type":"reasoning","id":"opaque","content":["private reasoning"]}]});
+    codex_note(&mut play, "turn/completed", json!({"turn":turn}));
+    let [thought, _] = play.view.items.as_slice() else {
+        panic!("one summary and the turn end")
+    };
+    assert!(
+        matches!(&thought.body, ChatBody::Reasoning { text, live: false } if text.len() <= MOST_TEXT && text.starts_with("One part.\n\nAnother.é"))
+    );
+    assert_eq!(transcript(&play.view, &[]), None);
+
+    let mut replay = Play::codex(&[], &[]);
+    let tag = format!("history:{}", replay.agent.conversation().unwrap());
+    replay.take(&json!({"k":"reply","tag":tag,"r":{"data":[turn]}}));
+    assert_eq!(replay.view.items, play.view.items);
+}
+
+#[test]
+fn codex_projects_only_readable_mcp_fields_and_explicit_web_results() {
+    let mut play = Play::codex(&[], &[]);
+    let item = json!({"type":"mcpToolCall","id":"m","server":"docs","tool":"find","status":"completed",
+        "arguments":{"query":"fonts","headers":{"Authorization":"private"},"_meta":{"token":"private"}},
+        "durationMs":243,"error":null,
+        "result":{"content":[{"type":"text","text":"One public result."},{"type":"text","text":"private","annotations":{"audience":["assistant"]}},
+            {"type":"text","text":"{\"access_token\":\"private\"}"},{"type":"resource","resource":{"blob":"private"}}],
+            "structuredContent":{"name":"private"},"_meta":{"token":"private"}}});
+    codex_note(&mut play, "item/completed", json!({"item":item}));
+    let web = json!({"type":"webSearch","id":"web","query":"https://not-a-source.test","results":[
+        {"title":"Fonts","url":"https://docs.example/fonts"},{"title":"duplicate","url":"https://docs.example/fonts"},
+        {"url":"javascript:private"},{"url":"file:///private"},{"url":"http://127.0.0.1/private"},{"url":"https://person:private@docs.example"},
+        {"url":"https://docs.example/?access_token=private"},{"url":"https://docs.example/#token=private"}]});
+    for _ in 0..2 {
+        codex_note(&mut play, "item/completed", json!({"item":web}));
+    }
+    assert!(
+        matches!(&play.tools()[0].detail, Some(ToolDetail::Mcp { server, tool, input, output, error, ms:Some(243) })
+        if server == "docs" && tool == "find" && input == "query: fonts" && output == "One public result." && error.is_empty())
+    );
+    let [_, _, source] = play.view.items.as_slice() else {
+        panic!("one source item")
+    };
+    assert!(
+        matches!(&source.body, ChatBody::Sources { sources } if sources == &[ChatSource { label:"Fonts".into(), url:"https://docs.example/fonts".into() }])
+    );
+    assert!(
+        !serde_json::to_string(&play.view)
+            .unwrap()
+            .contains("private")
+    );
+}
+
+#[test]
+fn copilot_mcp_metadata_takes_precedence_over_a_matching_builtin_name() {
+    let mut play = Play::copilot("", &[]);
+    play.take(
+        &json!({"k":"event","type":"tool.execution_start","at":100,"data":{
+            "toolCallId":"c","toolName":"bash","mcpToolName":"find","mcpServerName":"docs",
+            "arguments":{"query":"fonts","command":"private","headers":{"Authorization":"private"}}
+        }}),
+    );
+    play.take(
+        &json!({"k":"event","type":"tool.execution_complete","at":132,"data":{
+            "toolCallId":"c","success":false,"error":{"message":"Page not found","data":"private"},
+            "result":{"structuredContent":{"query":"private"},"_meta":{"token":"private"}}
+        }}),
+    );
+    let tool = play.tools()[0];
+    assert_eq!(tool.state, ToolState::Failed);
+    assert!(
+        matches!(&tool.detail, Some(ToolDetail::Mcp { server, tool, input, output, error, ms:Some(32) })
+        if server == "docs" && tool == "find" && input == "query: fonts" && output.is_empty() && error == "Page not found")
+    );
+    assert!(
+        !serde_json::to_string(&play.view)
+            .unwrap()
+            .contains("private")
+    );
+}
+
+#[test]
+fn codex_collaboration_updates_only_the_reported_receivers_with_their_own_states() {
+    let mut play = Play::codex(&[], &[]);
+    let parent = play.agent.conversation().unwrap().to_owned();
+    codex_note(
+        &mut play,
+        "thread/started",
+        json!({"thread":{"id":"a","parentThreadId":parent,"agentNickname":"Ada","model":"small"}}),
+    );
+    let spawn = json!({"type":"collabAgentToolCall","id":"spawn","status":"completed","tool":"spawnAgent",
+        "receiverThreadIds":["a"],"agentsStates":{"a":{"status":"running"}}});
+    codex_note(&mut play, "item/completed", json!({"item":spawn}));
+    let wait = json!({"type":"collabAgentToolCall","id":"wait","status":"completed","tool":"wait","receiverThreadIds":["a","b","unknown"],
+        "agentsStates":{"b":{"status":"interrupted"},"a":{"status":"completed","message":"Found two."}}});
+    codex_note(&mut play, "item/completed", json!({"item":wait}));
+    for (index, call) in play.tools().iter().enumerate() {
+        let Some(ToolDetail::Agent { children, .. }) = &call.detail else {
+            panic!("the collaboration call")
+        };
+        assert_eq!(children.len(), index + 1);
+        assert_eq!(
+            children[0],
+            ChatChild {
+                id: "a".into(),
+                name: "Ada".into(),
+                model: "small".into(),
+                state: ToolState::Done,
+                text: "Found two.".into()
+            }
+        );
+        if index == 1 {
+            assert_eq!(children[1].state, ToolState::Stopped);
+        }
+    }
+    assert!(!transcript(&play.view, &[]).unwrap().contains("Found two."));
+}
+
+#[test]
+fn copilot_keeps_completed_reasoning_separate_from_the_reply_and_the_helpers() {
+    let mut play = Play::copilot("", &[]);
+    for (kind, data) in [
+        ("assistant.message_start", json!({"messageId":"same"})),
+        (
+            "assistant.reasoning_delta",
+            json!({"reasoningId":"same","deltaContent":"Count "}),
+        ),
+        (
+            "assistant.reasoning_delta",
+            json!({"reasoningId":"same","deltaContent":"first."}),
+        ),
+        (
+            "assistant.reasoning",
+            json!({"reasoningId":"same","content":"Count first."}),
+        ),
+        (
+            "assistant.reasoning",
+            json!({"reasoningId":"same","content":"Count first."}),
+        ),
+        (
+            "assistant.message",
+            json!({"messageId":"same","content":"Two.","reasoningOpaque":"private",
+            "sources":[{"title":"Index","url":"https://example.org/index"}]}),
+        ),
+    ] {
+        play.take(&json!({"k":"event","type":kind,"data":data}));
+    }
+    play.take(&json!({"k":"event","type":"assistant.reasoning","agent":"helper","data":{"reasoningId":"helper","content":"private"}}));
+    let [thought, reply, source] = play.view.items.as_slice() else {
+        panic!("the summary precedes its reply")
+    };
+    assert!(
+        matches!(&thought.body, ChatBody::Reasoning { text,live:false } if text == "Count first.")
+    );
+    assert!(matches!(&reply.body, ChatBody::Text { text,.. } if text == "Two."));
+    assert!(matches!(&source.body, ChatBody::Sources { sources } if sources.len() == 1));
+    assert_eq!(
+        transcript(&play.view, &[]).as_deref(),
+        Some("Copilot CLI: Two.")
+    );
+    play.take(&json!({"k":"event","type":"assistant.reasoning_delta","data":{"reasoningId":"partial","deltaContent":"Visible before the stop."}}));
+    play.take(&json!({"k":"event","type":"session.idle"}));
+    assert!(
+        matches!(&play.view.items.last().unwrap().body, ChatBody::Reasoning { text, live:false } if text == "Visible before the stop.")
+    );
+}
+
+#[test]
 fn codex_items_keep_their_pictures_on_the_computer_and_leave_the_files_of_codex_as_they_are() {
     use base64::Engine as _;
     let folder = tempfile::tempdir().expect("a folder");
@@ -333,6 +562,16 @@ fn codex_items_keep_their_pictures_on_the_computer_and_leave_the_files_of_codex_
             {"type": "imageGeneration", "result": data},
         ],
     }}});
+    let mut private = json!({"type":"mcpToolCall","arguments":{"type":"localImage","path":shot},
+        "result":{"content":[],"_meta":{"type":"image","data":data},"structuredContent":{"type":"localImage","path":shot}}});
+    let original = private.clone();
+    assert!(!codex::has_pictures(&private));
+    codex::take_pictures(&mut private, &store);
+    assert_eq!(
+        private, original,
+        "private MCP payloads are not picture sources"
+    );
+    assert!(!store.exists());
     assert!(codex::has_pictures(&event));
 
     codex::take_pictures(&mut event, &store);
@@ -389,6 +628,35 @@ async fn frame(ends: &mut crate::canvas::PipeEnds) -> ChatFrame {
         .expect("a frame in time")
         .expect("the pipe is open");
     serde_json::from_slice(&frame).expect("a frame of the chat")
+}
+
+#[tokio::test]
+async fn canvas_results_preserve_exact_file_and_conversation_identity() {
+    let chat = ChatHandle::spawn("canvas".into(), None, None, None);
+    let hello = || vec![json!({"k":"hello","agent":"copilot"})];
+    assert!(report(&chat, "one", 1, hello()).await);
+    let previous = chat.canvas_link().await.unwrap();
+    assert!(report(&chat, "one", 2, hello()).await);
+    let current = chat.canvas_link().await.unwrap();
+    chat.canvas_files(previous, vec![("/old/file.md".into(), "file.md".into())])
+        .await;
+    for key in ["/a/file.md", "/a/file.md", "/b/file.md"] {
+        chat.canvas_files(current, vec![(key.into(), "file.md".into())])
+            .await;
+    }
+    let mut viewer = chat.attach("me".into(), "Me".into()).await.unwrap();
+    let ChatFrame::Snapshot(snapshot) = frame(&mut viewer).await else {
+        panic!("expected snapshot")
+    };
+    let keys: Vec<_> = snapshot
+        .items
+        .iter()
+        .filter_map(|item| match &item.body {
+            ChatBody::CanvasFile { key, .. } => Some(key.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(keys, ["/a/file.md", "/b/file.md"]);
 }
 
 #[cfg(unix)]
@@ -456,6 +724,7 @@ fn a_change_of_a_file_by_codex_shows_its_lines_and_is_allowed_once_or_for_the_se
                 line(ChangeSign::Removed, "- The totl must show two decimals."),
                 line(ChangeSign::Added, "- The total must show two decimals."),
             ],
+            files: Vec::new(),
         })
     );
 
@@ -731,6 +1000,14 @@ fn a_person_allows_a_command_and_a_file_of_antigravity_in_the_chat() {
         Some(ToolDetail::Change { path, added: 1, removed: 0, .. }) if path == "/home/ana/work/notes.txt"
     ));
     assert_eq!(play.answers(), ["I listed the files and wrote notes.txt."]);
+    assert!(
+        matches!(&play.view.items[1].body, ChatBody::Reasoning { text, live: false } if text == "I will list the files first.")
+    );
+    assert!(
+        !transcript(&play.view, &[])
+            .unwrap()
+            .contains("I will list the files first.")
+    );
     assert_eq!(play.ends(), [TurnEnd::Done]);
     assert_eq!(play.view.state, ChatState::Idle);
     let facts = &play.view.facts;
@@ -1120,6 +1397,213 @@ async fn a_message_with_too_long_an_id_is_refused() {
     let (heard, queued) = answered_and_waiting(&mut viewer, 1, 1).await;
     assert_eq!(heard, [("m".to_owned(), None)]);
     assert_eq!(queued, ["Fix the login test"]);
+}
+
+#[test]
+fn parses_kodosi_agent_project_and_person_relayed_messages_strictly() {
+    use super::agent::person;
+    use super::mention::Message;
+    let judgment = "Use your own judgment and your current work to decide if and how to act on";
+
+    // 1. Direct message from another agent with session (even containing `: "`), folder, and quotes inside body
+    let direct_agent = format!(
+        "[Kodosi] Message from Codex (agent of Ben, session \"Fix: \"auth\"\", folder /home/ben/api): \"Check \"evict_expired\" in lru.rs?\" If you answer: kodosi session message \"Fix: \"auth\"\" \"text\". {judgment} it."
+    );
+    let parsed = Message::heard(&direct_agent, true);
+    assert_eq!(parsed.words, "Check \"evict_expired\" in lru.rs?");
+    assert_eq!(
+        parsed.relay,
+        Some(ChatRelay {
+            person: "Ben".to_owned(),
+            agent: "codex".to_owned(),
+            agent_label: "Codex".to_owned(),
+            session: "Fix: \"auth\"".to_owned(),
+            project: String::new(),
+            count: 0,
+        })
+    );
+
+    // 2. Agent message via a project chat whose name contains `: "`
+    let proj_agent = format!(
+        "[Kodosi] Message from Claude Code (agent of Maya, session \"Builder\") in the project \"API: v2\": \"@Reviewer ready to rebase\" If you answer: kodosi project post \"text\". {judgment} it."
+    );
+    let parsed = Message::heard(&proj_agent, true);
+    assert_eq!(parsed.words, "@Reviewer ready to rebase");
+    assert_eq!(
+        parsed.relay,
+        Some(ChatRelay {
+            person: "Maya".to_owned(),
+            agent: "claude".to_owned(),
+            agent_label: "Claude Code".to_owned(),
+            session: "Builder".to_owned(),
+            project: "API: v2".to_owned(),
+            count: 0,
+        })
+    );
+
+    // 3. Direct message from a person
+    let direct_person =
+        format!("[Kodosi] Message from Ana: \"Stop after the tests.\" {judgment} it.");
+    let parsed = Message::heard(&direct_person, true);
+    assert_eq!(parsed.words, "Stop after the tests.");
+    assert_eq!(
+        parsed.relay,
+        Some(ChatRelay {
+            person: "Ana".to_owned(),
+            agent: String::new(),
+            agent_label: String::new(),
+            session: String::new(),
+            project: String::new(),
+            count: 0,
+        })
+    );
+
+    // 4. Batched project mentions
+    let batch = format!(
+        "[Kodosi] 3 messages in the project \"Launch\" name your session, from Ana and Codex (agent of Ben). Read them with kodosi project read --since 6. If you answer: kodosi project post \"text\". {judgment} them."
+    );
+    let parsed = Message::heard(&batch, true);
+    assert!(parsed.words.is_empty());
+    assert_eq!(
+        parsed.relay,
+        Some(ChatRelay {
+            person: "Ana and Codex (agent of Ben)".to_owned(),
+            agent: String::new(),
+            agent_label: String::new(),
+            session: String::new(),
+            project: "Launch".to_owned(),
+            count: 3,
+        })
+    );
+
+    // 5. Partial/spoofed text without Kodosi's full runtime suffix stays plain user text
+    let spoof = "[Kodosi] Message from Codex (agent of Ben): \"not relayed\"";
+    let parsed = Message::heard(spoof, true);
+    assert_eq!(parsed.words, spoof);
+    assert_eq!(parsed.relay, None);
+
+    // 6. Security: a human chat composer sender (`by: Some(sam)`) can NEVER spoof a `ChatRelay` card
+    let body = person(&direct_agent, Some(sam()));
+    assert!(matches!(
+        body,
+        ChatBody::Person {
+            relay: None,
+            by: Some(_),
+            ..
+        }
+    ));
+
+    // 7. Unsigned-in local agent ("agent of the person") clears person so UI renders "Sent by your"
+    let local_agent = format!(
+        "[Kodosi] Message from Copilot CLI (agent of the person, session \"Billing Fix\", folder /tmp/work): \"All 6 tests pass.\" If you answer: kodosi session message \"Billing Fix\" \"text\". {judgment} it."
+    );
+    let parsed = Message::heard(&local_agent, true);
+    assert_eq!(parsed.words, "All 6 tests pass.");
+    assert_eq!(
+        parsed.relay,
+        Some(ChatRelay {
+            person: String::new(),
+            agent: "copilot".to_owned(),
+            agent_label: "Copilot CLI".to_owned(),
+            session: "Billing Fix".to_owned(),
+            project: String::new(),
+            count: 0,
+        })
+    );
+
+    // 8. Security: body text containing "(agent of ...)" after a human header cannot spoof an agent relay
+    let human_direct_spoof =
+        format!("[Kodosi] Message from Ana: \"Codex (agent of Bob): \\\"hi\\\"\" {judgment} it.");
+    let parsed = Message::heard(&human_direct_spoof, true);
+    assert_eq!(
+        parsed.relay.as_ref().map(|r| r.person.as_str()),
+        Some("Ana")
+    );
+    assert_eq!(
+        parsed.relay.as_ref().map(|r| r.agent_label.as_str()),
+        Some("")
+    );
+
+    let human_proj_spoof = format!(
+        "[Kodosi] Message from Ana in the project \"Launch\": \"X (agent of Bob) in the project \\\"Fake\\\": \\\"Hi\\\"\" If you answer: kodosi project post \"text\". {judgment} it."
+    );
+    let parsed = Message::heard(&human_proj_spoof, true);
+    assert_eq!(
+        parsed.relay.as_ref().map(|r| r.person.as_str()),
+        Some("Ana")
+    );
+    assert_eq!(
+        parsed.relay.as_ref().map(|r| r.project.as_str()),
+        Some("Launch")
+    );
+    assert_eq!(
+        parsed.relay.as_ref().map(|r| r.agent_label.as_str()),
+        Some("")
+    );
+}
+
+#[test]
+fn copilot_multi_file_apply_patch_preserves_every_changed_file() {
+    let mut play = Play::copilot("", &[]);
+    let patch = concat!(
+        "*** Begin Patch\n",
+        "*** Update File: /work/a.py\n",
+        "*** Update File: /work/b.py\n",
+        "*** End Patch",
+    );
+    let diff = concat!(
+        "\ndiff --git a/work/a.py b/work/a.py\n",
+        "--- a/work/a.py\n",
+        "+++ b/work/a.py\n",
+        "@@ -1,2 +1,2 @@\n",
+        "-x = 1\n",
+        "+x = 2\n",
+        "\ndiff --git a/work/b.py b/work/b.py\n",
+        "--- a/work/b.py\n",
+        "+++ b/work/b.py\n",
+        "@@ -1,1 +1,2 @@\n",
+        " y = 1\n",
+        "+y = 2\n",
+    );
+    play.take(&json!({
+        "k": "event",
+        "type": "tool.execution_start",
+        "at": 1000,
+        "data": {
+            "toolCallId": "p1",
+            "toolName": "apply_patch",
+            "arguments": patch
+        }
+    }));
+    play.take(&json!({
+        "k": "event",
+        "type": "tool.execution_complete",
+        "at": 1100,
+        "data": {
+            "toolCallId": "p1",
+            "success": true,
+            "result": { "content": "Modified 2 file(s)", "detailedContent": diff }
+        }
+    }));
+    let tools = play.tools();
+    let tool = tools.last().expect("patch tool");
+    let Some(ToolDetail::Change {
+        path,
+        added,
+        removed,
+        files,
+        ..
+    }) = &tool.detail
+    else {
+        panic!("expected ToolDetail::Change, got {:?}", tool.detail);
+    };
+    assert_eq!(path, "/work/a.py");
+    assert_eq!((*added, *removed), (2, 1));
+    assert_eq!(files.len(), 2);
+    assert_eq!(files[0].path, "/work/a.py");
+    assert_eq!((files[0].added, files[0].removed), (1, 1));
+    assert_eq!(files[1].path, "/work/b.py");
+    assert_eq!((files[1].added, files[1].removed), (1, 0));
 }
 
 #[test]

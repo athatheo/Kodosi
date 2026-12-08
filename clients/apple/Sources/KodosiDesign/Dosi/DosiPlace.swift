@@ -61,4 +61,5 @@ extension DosiTool {
 
 extension EnvironmentValues {
     @Entry var dosiComputer: String?
+    @Entry var lastDosiReply: String?
 }

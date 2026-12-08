@@ -220,6 +220,8 @@ pub enum ChatBody {
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<ChatPerson>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        relay: Option<ChatRelay>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         mentions: Vec<ChatMention>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -233,6 +235,18 @@ pub enum ChatBody {
         text: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         live: bool,
+    },
+    Reasoning {
+        text: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        live: bool,
+    },
+    CanvasFile {
+        key: String,
+        name: String,
+    },
+    Sources {
+        sources: Vec<ChatSource>,
     },
     Tool {
         tool: Box<ChatTool>,
@@ -338,9 +352,20 @@ pub enum ToolDetail {
         added: u32,
         removed: u32,
         lines: Vec<ChangeLine>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<FileChange>,
     },
     Output {
         text: String,
+    },
+    Mcp {
+        server: String,
+        tool: String,
+        input: String,
+        output: String,
+        error: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ms: Option<u64>,
     },
     Question {
         questions: Vec<ChatQuestion>,
@@ -358,7 +383,33 @@ pub enum ToolDetail {
         doing: Option<ChatStep>,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         said: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        children: Vec<ChatChild>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FileChange {
+    pub path: String,
+    pub added: u32,
+    pub removed: u32,
+    pub lines: Vec<ChangeLine>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct ChatChild {
+    pub id: String,
+    pub name: String,
+    pub model: String,
+    pub state: ToolState,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct ChatSource {
+    pub label: String,
+    pub url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -519,6 +570,22 @@ pub struct ChatPicture {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
+pub struct ChatRelay {
+    pub person: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub agent: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub agent_label: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub session: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub project: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub struct ChatFile {
     pub name: String,
 }
@@ -536,6 +603,10 @@ pub struct ChatCommand {
     pub name: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub origin: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub hint: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opens: Option<ChatControl>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

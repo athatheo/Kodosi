@@ -77,6 +77,14 @@ bool openQuestion(const QVariantMap& content)
         && content.value(QStringLiteral("answer")).isNull();
 }
 
+bool fileReceipt(const QVariant& item)
+{
+    const auto body = bodyOf(item);
+    return kindOf(item) == QStringLiteral("tool") && body.value(QStringLiteral("action")) == QStringLiteral("show")
+        && body.value(QStringLiteral("status")) == QStringLiteral("done")
+        && body.value(QStringLiteral("target")).toMap().value(QStringLiteral("kind")) == QStringLiteral("file");
+}
+
 QJsonValue optional(const QString& value)
 {
     return value.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(value);
@@ -92,6 +100,7 @@ DosiModel::DosiModel(Workspace& workspace, SessionCatalogModel& sessions)
     connect(&workspace.m_desktop, &DesktopStateModel::dosiOpenChanged, this, &DosiModel::refreshSeen);
     connect(&workspace.m_desktop, &DesktopStateModel::sidebarOpenChanged, this, &DosiModel::refreshSeen);
     connect(&sessions, &SessionCatalogModel::dosiCanvasesChanged, this, &DosiModel::canvasChanged);
+    connect(&sessions, &SessionCatalogModel::dosiCanvasesChanged, this, &DosiModel::rebuild);
     connect(&workspace.m_desktop, &DesktopStateModel::dosiCanvasChanged, this, &DosiModel::canvasChanged);
 }
 
@@ -210,13 +219,14 @@ bool DosiModel::pending() const
         return false;
     if (m_items.isEmpty())
         return true;
-    const auto content = bodyOf(m_items.last());
-    const auto kind = content.value(QStringLiteral("kind")).toString();
-    if (kind == QStringLiteral("question"))
-        return !openQuestion(content);
-    if (kind == QStringLiteral("tool"))
-        return content.value(QStringLiteral("status")).toString() != QStringLiteral("running");
-    return !content.value(QStringLiteral("live")).toBool();
+    const auto turn = turnOf(m_items.last());
+    for (auto item = m_items.crbegin(); item != m_items.crend() && turnOf(*item) == turn; ++item) {
+        const auto content = bodyOf(*item);
+        if (content.value(QStringLiteral("live")).toBool() || openQuestion(content)
+            || content.value(QStringLiteral("status")).toString() == QStringLiteral("running"))
+            return false;
+    }
+    return true;
 }
 
 QVariantMap DosiModel::details() const
@@ -533,48 +543,110 @@ void DosiModel::open(const QString& place, const QString& value)
     }
 }
 
-void DosiModel::show(const QString& place, const QString& value, const QString& computer)
+QVariantMap DosiModel::confirmedCanvas(const QVariantMap& item) const
 {
-    const auto shownBy = [&](const QVariantMap& canvas) -> QString {
-        if (place == QStringLiteral("file")) {
-            QString newest;
-            qulonglong changed = 0;
-            for (const auto& item : canvas.value(QStringLiteral("items")).toList()) {
-                const auto fields = item.toMap();
-                if (fields.value(QStringLiteral("name")).toString() != value)
-                    continue;
-                if (const auto at = fields.value(QStringLiteral("changed")).toULongLong(); newest.isEmpty() || at > changed) {
-                    newest = fields.value(QStringLiteral("key")).toString();
-                    changed = at;
-                }
-            }
-            return newest;
-        }
-        const auto section = place == QStringLiteral("url") || value == QStringLiteral("browser")
-            ? QStringLiteral("browser") : QStringLiteral("screen");
-        return canvas.contains(section) ? section : QString {};
-    };
+    if (!fileReceipt(item))
+        return {};
+    const auto computer = item.value(QStringLiteral("computer")).toString();
     QVariantMap chosen;
-    QString key;
     for (const auto& entry : m_sessions.dosiCanvases()) {
         const auto canvas = entry.toMap();
         const bool here = canvas.value(QStringLiteral("kind")).toString() == QStringLiteral("local");
+        if (!canvas.value(QStringLiteral("isOwner")).toBool() || !canvas.value(QStringLiteral("dosi")).toBool()
+            || (computer.isEmpty() ? !here : here || canvas.value(QStringLiteral("hostLabel")).toString() != computer))
+            continue;
+        if (!chosen.isEmpty())
+            return {};
+        chosen = canvas;
+    }
+    if (chosen.isEmpty())
+        return {};
+    const auto canvas = chosen.value(QStringLiteral("canvas")).toMap();
+    const auto workingDir = chosen.value(QStringLiteral("displayDirectory")).toString();
+    const auto target = bodyOf(item).value(QStringLiteral("target")).toMap();
+    const auto value = target.value(QStringLiteral("value")).toString();
+    if (value.isEmpty())
+        return {};
+    QVariantMap match;
+    int names = 0;
+    const bool hasSlash = value.contains(u'/') || value.contains(u'\\');
+    QString relativeFull;
+    if (hasSlash && !workingDir.isEmpty()) {
+        auto cleaned = value;
+        if (cleaned.startsWith(QStringLiteral("./")) || cleaned.startsWith(QStringLiteral(".\\")))
+            cleaned = cleaned.mid(2);
+        const auto parts = cleaned.split(u'/') + cleaned.split(u'\\');
+        if (!cleaned.startsWith(u'/') && !cleaned.startsWith(u'\\') && !parts.contains(QStringLiteral(".."))) {
+            auto dir = workingDir;
+            while (dir.endsWith(u'/') || dir.endsWith(u'\\'))
+                dir.chop(1);
+            const QChar sep = dir.contains(u'\\') && !dir.contains(u'/') ? u'\\' : u'/';
+            cleaned.replace(sep == u'/' ? u'\\' : u'/', sep);
+            relativeFull = dir + sep + cleaned;
+        }
+    }
+    for (const auto& entry : canvas.value(QStringLiteral("items")).toList()) {
+        const auto file = entry.toMap();
+        const auto key = file.value(QStringLiteral("key")).toString();
+        if (key == value || (!relativeFull.isEmpty() && key == relativeFull)) {
+            match = file;
+            names = 1;
+            break;
+        }
+        if (!hasSlash && (file.value(QStringLiteral("name")).toString() == value || SessionCatalogModel::folderName(key) == value)) {
+            ++names;
+            match = file;
+        }
+    }
+    const auto key = match.value(QStringLiteral("key")).toString();
+    if (names != 1 || match.value(QStringLiteral("missing")).toBool() || key.isEmpty()
+        || key == QStringLiteral("screen") || key == QStringLiteral("browser"))
+        return {};
+    return { { QStringLiteral("canvasId"), chosen.value(QStringLiteral("id")) },
+        { QStringLiteral("computerId"), chosen.value(QStringLiteral("computerId")) }, { QStringLiteral("key"), key },
+        { QStringLiteral("name"), match.value(QStringLiteral("name")) } };
+}
+
+void DosiModel::show(const QString& itemId, const QString& sessionId, const QString& key)
+{
+    const auto found = std::ranges::find(m_items, itemId, idOf);
+    if (found == m_items.end() || sessionId.isEmpty() || key.isEmpty() || !m_workspace.m_canvas)
+        return;
+    const auto chosen = confirmedCanvas(found->toMap());
+    if (chosen.value(QStringLiteral("canvasId")).toString() != sessionId || chosen.value(QStringLiteral("key")).toString() != key)
+        return;
+    auto& desktop = m_workspace.m_desktop;
+    desktop.setDosiCanvasComputer(chosen.value(QStringLiteral("computerId")).toString());
+    m_workspace.m_canvas->reveal(sessionId, key);
+    desktop.openDosi();
+    desktop.setDosiCanvasShown(true);
+}
+
+void DosiModel::showSection(const QString& place, const QString& value, const QString& computer)
+{
+    if (place != QStringLiteral("url") && place != QStringLiteral("tool"))
+        return;
+    const auto section = place == QStringLiteral("url") || value == QStringLiteral("browser")
+        ? QStringLiteral("browser") : QStringLiteral("screen");
+    QVariantMap chosen;
+    bool found = false;
+    for (const auto& entry : m_sessions.dosiCanvases()) {
+        const auto canvas = entry.toMap();
+        const auto here = canvas.value(QStringLiteral("kind")).toString() == QStringLiteral("local");
         if (computer.isEmpty() ? !here : here || canvas.value(QStringLiteral("hostLabel")).toString() != computer)
             continue;
-        const auto found = shownBy(canvas.value(QStringLiteral("canvas")).toMap());
-        if (chosen.isEmpty() || !found.isEmpty()) {
+        found = canvas.value(QStringLiteral("canvas")).toMap().contains(section);
+        if (chosen.isEmpty() || found)
             chosen = canvas;
-            key = found;
-        }
-        if (!found.isEmpty())
+        if (found)
             break;
     }
     if (chosen.isEmpty())
         return;
     auto& desktop = m_workspace.m_desktop;
     desktop.setDosiCanvasComputer(chosen.value(QStringLiteral("computerId")).toString());
-    if (!key.isEmpty() && m_workspace.m_canvas)
-        m_workspace.m_canvas->reveal(chosen.value(QStringLiteral("id")).toString(), key);
+    if (found && m_workspace.m_canvas)
+        m_workspace.m_canvas->reveal(chosen.value(QStringLiteral("id")).toString(), section);
     desktop.openDosi();
     desktop.setDosiCanvasShown(true);
 }
@@ -782,8 +854,9 @@ void DosiModel::request(const QString& type, QJsonObject values, std::optional<Q
         m_pending.insert(id, { type, *tracked });
 }
 
-QVariantMap DosiModel::present(const QVariantMap& tool, const QString& itemId) const
+QVariantMap DosiModel::present(const QVariantMap& item) const
 {
+    const auto tool = bodyOf(item);
     const auto target = tool.value(QStringLiteral("target")).toMap();
     const auto targetKind = target.value(QStringLiteral("kind")).toString();
     const auto targetValue = target.value(QStringLiteral("value")).toString();
@@ -793,14 +866,14 @@ QVariantMap DosiModel::present(const QVariantMap& tool, const QString& itemId) c
         QStringLiteral("terminals"), QStringLiteral("url") };
     static const QStringList onCanvas { QStringLiteral("file"), QStringLiteral("url"), QStringLiteral("tool") };
     const bool shows = action == QStringLiteral("show") && onCanvas.contains(targetKind);
-    QVariantMap shown { { QStringLiteral("item"), itemId }, { QStringLiteral("action"), action },
+    QVariantMap shown { { QStringLiteral("item"), idOf(item) }, { QStringLiteral("action"), action },
         { QStringLiteral("status"), progress }, { QStringLiteral("running"), progress == QStringLiteral("running") },
         { QStringLiteral("text"), tool.value(QStringLiteral("text")).toString() },
         { QStringLiteral("output"), tool.value(QStringLiteral("output")).toString() },
         { QStringLiteral("hasOutput"), !tool.value(QStringLiteral("output")).isNull() },
         { QStringLiteral("targetKind"), targetKind }, { QStringLiteral("targetValue"), targetValue },
         { QStringLiteral("receipt"), DosiWords::receipt(tool) }, { QStringLiteral("icon"), DosiWords::deed(action).icon },
-        { QStringLiteral("openable"), shows || openable.contains(targetKind) }, { QStringLiteral("onCanvas"), shows } };
+        { QStringLiteral("openable"), shows ? targetKind != QStringLiteral("file") : openable.contains(targetKind) }, { QStringLiteral("onCanvas"), shows } };
     if (targetKind == QStringLiteral("terminal"))
         shown.insert(QStringLiteral("sessionId"), terminalId(targetValue));
     if (targetKind == QStringLiteral("project"))
@@ -808,7 +881,7 @@ QVariantMap DosiModel::present(const QVariantMap& tool, const QString& itemId) c
     return shown;
 }
 
-QVariantMap DosiModel::row(const QVariantMap& item, const QVariantList& run, bool starts) const
+QVariantMap DosiModel::row(const QVariantMap& item, bool starts) const
 {
     const auto id = idOf(item);
     const auto content = bodyOf(item);
@@ -816,60 +889,23 @@ QVariantMap DosiModel::row(const QVariantMap& item, const QVariantList& run, boo
     QVariantMap shown { { QStringLiteral("id"), id }, { QStringLiteral("turn"), turnOf(item) },
         { QStringLiteral("starts"), starts }, { QStringLiteral("kind"), type },
         { QStringLiteral("computer"), item.value(QStringLiteral("computer")).toString() } };
-    if (run.size() > 1) {
-        QVariantList tools;
-        QVariantList bodies;
-        QVariantList marks;
-        QStringList targets;
-        bool active = false;
-        bool failed = false;
-        for (const auto& entry : run) {
-            const auto tool = bodyOf(entry);
-            const auto presented = present(tool, idOf(entry));
-            bodies.append(tool);
-            tools.append(presented);
-            active = active || presented.value(QStringLiteral("running")).toBool();
-            failed = failed || presented.value(QStringLiteral("status")).toString() == QStringLiteral("failed");
-            const auto key = presented.value(QStringLiteral("targetKind")).toString() + QLatin1Char('\n')
-                + presented.value(QStringLiteral("targetValue")).toString();
-            if (!targets.contains(key) && marks.size() < 5) {
-                targets.append(key);
-                marks.append(presented);
-            }
+    if (fileReceipt(item)) {
+        const auto matched = confirmedCanvas(item);
+        if (!matched.isEmpty()) {
+            shown.insert(matched);
+            shown.insert(QStringLiteral("kind"), QStringLiteral("canvasFile"));
+            const auto output = content.value(QStringLiteral("output")).toString();
+            if (!output.isEmpty())
+                shown.insert(QStringLiteral("outputs"), QStringList { output });
+            return shown;
         }
-        shown.insert(QStringLiteral("kind"), QStringLiteral("tools"));
-        shown.insert(QStringLiteral("tools"), tools);
-        shown.insert(QStringLiteral("marks"), marks);
-        shown.insert(QStringLiteral("summary"), DosiWords::summary(bodies));
-        shown.insert(QStringLiteral("running"), active);
-        shown.insert(QStringLiteral("failed"), failed);
-        return shown;
-    }
-    if (type == QStringLiteral("tool")) {
-        shown.insert(QStringLiteral("tool"), present(content, id));
-        return shown;
     }
     if (type == QStringLiteral("question")) {
-        const auto reply = content.value(QStringLiteral("answer"));
         const auto reference = content.value(QStringLiteral("terminal")).toString();
-        const auto session = terminalId(reference);
-        const auto options = content.value(QStringLiteral("options")).toStringList();
-        const bool multiple = content.value(QStringLiteral("multiple")).toBool();
         shown.insert(QStringLiteral("question"), content.value(QStringLiteral("question")).toString());
-        shown.insert(QStringLiteral("options"), options);
-        shown.insert(QStringLiteral("multiple"), multiple);
-        shown.insert(QStringLiteral("sessionId"), session);
-        shown.insert(QStringLiteral("open"), reply.isNull());
-        if (!reply.isNull()) {
-            const auto chosen = reply.toStringList();
-            auto line = chosen.isEmpty() ? tr("not answered") : chosen.join(QStringLiteral(", "));
-            if (!reference.isEmpty()) {
-                const auto name = m_sessions.presentationForSession(session).value(QStringLiteral("name")).toString();
-                line += QStringLiteral(" · ") + (name.isEmpty() ? reference : name);
-            }
-            shown.insert(QStringLiteral("answered"), line);
-            shown.insert(QStringLiteral("skipped"), chosen.isEmpty());
-        }
+        shown.insert(QStringLiteral("options"), content.value(QStringLiteral("options")).toStringList());
+        shown.insert(QStringLiteral("multiple"), content.value(QStringLiteral("multiple")).toBool());
+        shown.insert(QStringLiteral("sessionId"), terminalId(reference));
         return shown;
     }
     shown.insert(QStringLiteral("text"), content.value(QStringLiteral("text")).toString());
@@ -894,33 +930,349 @@ QVariantMap DosiModel::row(const QVariantMap& item, const QVariantList& run, boo
     return shown;
 }
 
+QVariantMap DosiModel::workRow(const QVariantList& trail, bool starts) const
+{
+    const auto first = trail.first().toMap();
+    QVariantList steps;
+    QVariantList bodies;
+    QVariantList marks;
+    QVariantList touched;
+    QStringList thoughts;
+    QVariantList memories;
+    QVariantList decisions;
+    QVariantList changedFiles;
+    QStringList seenMarks;
+    QStringList seenTouched;
+    bool active = false;
+    int failedCount = 0;
+    int stepCount = 0;
+    int reportedSeconds = 0;
+
+    for (const auto& entry : trail) {
+        const auto item = entry.toMap();
+        const auto id = idOf(item);
+        const auto content = bodyOf(item);
+        const auto kind = content.value(QStringLiteral("kind")).toString();
+        if (kind == QStringLiteral("reasoning")) {
+            const auto words = content.value(QStringLiteral("text")).toString();
+            if (!words.isEmpty())
+                thoughts.append(words);
+            if (!content.value(QStringLiteral("seconds")).isNull())
+                reportedSeconds += content.value(QStringLiteral("seconds")).toInt();
+        } else if (kind == QStringLiteral("tool")) {
+            auto presented = present(item);
+            presented.insert(QStringLiteral("itemKind"), QStringLiteral("tool"));
+            presented.insert(QStringLiteral("id"), id);
+            bodies.append(content);
+            steps.append(presented);
+            ++stepCount;
+            active = active || presented.value(QStringLiteral("running")).toBool();
+            if (presented.value(QStringLiteral("status")).toString() == QStringLiteral("failed"))
+                ++failedCount;
+            const auto action = presented.value(QStringLiteral("action")).toString();
+            const auto targetKind = presented.value(QStringLiteral("targetKind")).toString();
+            const auto targetValue = presented.value(QStringLiteral("targetValue")).toString();
+            if (action == QStringLiteral("remember") || action == QStringLiteral("forget"))
+                memories.append(presented);
+            if ((action == QStringLiteral("edit") || action == QStringLiteral("write"))
+                && targetKind == QStringLiteral("file")) {
+                changedFiles.append(QVariantMap { { QStringLiteral("id"), id }, { QStringLiteral("path"), targetValue },
+                    { QStringLiteral("action"), action } });
+            }
+            const auto markKey = targetKind + QLatin1Char('\n') + targetValue;
+            static const QStringList sigilKinds { QStringLiteral("terminal"), QStringLiteral("terminals"),
+                QStringLiteral("project"), QStringLiteral("projects"), QStringLiteral("agent") };
+            if (sigilKinds.contains(targetKind) && !seenMarks.contains(markKey)) {
+                seenMarks.append(markKey);
+                marks.append(presented);
+            }
+            if ((targetKind == QStringLiteral("terminal") || targetKind == QStringLiteral("project"))
+                && !targetValue.isEmpty() && !seenTouched.contains(markKey) && touched.size() < 3) {
+                seenTouched.append(markKey);
+                QString label = targetValue;
+                const auto sId = presented.value(QStringLiteral("sessionId")).toString();
+                const auto pId = presented.value(QStringLiteral("projectId")).toString();
+                if (targetKind == QStringLiteral("terminal") && !sId.isEmpty()) {
+                    const auto n = m_sessions.presentationForSession(sId).value(QStringLiteral("name")).toString();
+                    if (!n.isEmpty())
+                        label = n;
+                } else if (targetKind == QStringLiteral("project") && !pId.isEmpty()) {
+                    for (const auto& proj : m_workspace.m_projects.projects()) {
+                        const auto pm = proj.toMap();
+                        if (pm.value(QStringLiteral("id")).toString() == pId) {
+                            const auto n = pm.value(QStringLiteral("name")).toString();
+                            if (!n.isEmpty())
+                                label = n;
+                            break;
+                        }
+                    }
+                }
+                touched.append(QVariantMap { { QStringLiteral("kind"), targetKind }, { QStringLiteral("value"), targetValue },
+                    { QStringLiteral("label"), label }, { QStringLiteral("sessionId"), sId },
+                    { QStringLiteral("projectId"), pId }, { QStringLiteral("tool"), presented } });
+            }
+        } else if (kind == QStringLiteral("text")) {
+            const auto words = content.value(QStringLiteral("text")).toString();
+            if (!words.isEmpty()) {
+                steps.append(QVariantMap { { QStringLiteral("itemKind"), QStringLiteral("text") },
+                    { QStringLiteral("id"), id }, { QStringLiteral("text"), words } });
+            }
+        } else if (kind == QStringLiteral("question")) {
+            const auto chosen = content.value(QStringLiteral("answer")).toStringList();
+            const bool skipped = chosen.isEmpty();
+            const auto answerLine = skipped ? tr("not answered") : chosen.join(QStringLiteral(", "));
+            const auto qText = content.value(QStringLiteral("question")).toString();
+            QVariantMap d { { QStringLiteral("itemKind"), QStringLiteral("question") }, { QStringLiteral("id"), id },
+                { QStringLiteral("question"), qText }, { QStringLiteral("answered"), answerLine },
+                { QStringLiteral("skipped"), skipped } };
+            decisions.append(d);
+            steps.append(d);
+        }
+    }
+
+    bool hasTerminalMark = false;
+    bool hasProjectMark = false;
+    for (const auto& entry : marks) {
+        const auto k = entry.toMap().value(QStringLiteral("targetKind")).toString();
+        hasTerminalMark = hasTerminalMark || k == QStringLiteral("terminal");
+        hasProjectMark = hasProjectMark || k == QStringLiteral("project");
+    }
+    QVariantList filteredMarks;
+    for (const auto& entry : marks) {
+        const auto k = entry.toMap().value(QStringLiteral("targetKind")).toString();
+        if ((k == QStringLiteral("terminals") && hasTerminalMark) || (k == QStringLiteral("projects") && hasProjectMark))
+            continue;
+        filteredMarks.append(entry);
+        if (filteredMarks.size() >= 4)
+            break;
+    }
+    marks = filteredMarks;
+
+    int seconds = reportedSeconds;
+    if (seconds <= 0 && trail.size() >= 2) {
+        const auto startAt = first.value(QStringLiteral("at")).toLongLong();
+        const auto endAt = trail.last().toMap().value(QStringLiteral("at")).toLongLong();
+        if (endAt > startAt) {
+            const auto span = static_cast<int>((endAt - startAt) / 1000);
+            if (span >= 1)
+                seconds = span;
+        }
+    }
+
+    QVariantMap shown {
+        { QStringLiteral("id"), QStringLiteral("work.") + idOf(first) },
+        { QStringLiteral("turn"), turnOf(first) },
+        { QStringLiteral("starts"), starts },
+        { QStringLiteral("kind"), QStringLiteral("work") },
+        { QStringLiteral("computer"), first.value(QStringLiteral("computer")).toString() },
+        { QStringLiteral("steps"), steps },
+        { QStringLiteral("marks"), marks },
+        { QStringLiteral("touched"), touched },
+        { QStringLiteral("thoughts"), thoughts },
+        { QStringLiteral("memories"), memories },
+        { QStringLiteral("decisions"), decisions },
+        { QStringLiteral("changedFiles"), changedFiles },
+        { QStringLiteral("stepCount"), stepCount },
+        { QStringLiteral("decisionCount"), static_cast<int>(decisions.size()) },
+        { QStringLiteral("failedCount"), failedCount },
+        { QStringLiteral("running"), active },
+        { QStringLiteral("summary"), bodies.isEmpty() ? QString {} : DosiWords::summary(bodies) },
+        { QStringLiteral("duration"), seconds > 0 ? QString::number(seconds) + QLatin1Char('s') : QString {} },
+    };
+    return shown;
+}
+
 QVariantList DosiModel::buildRows(const QDateTime& now) const
 {
     QVariantList result;
+    QHash<std::pair<QString, QString>, qsizetype> files;
     QVariant previous;
-    QString shown;
-    for (qsizetype index = 0; index < m_items.size(); ++index) {
-        const auto item = m_items.at(index).toMap();
+    QString shownDivider;
+    const auto live = liveTurn();
+
+    const auto emitDivider = [&](const QVariantMap& item) {
         const auto at = QDateTime::fromMSecsSinceEpoch(item.value(QStringLiteral("at")).toLongLong());
         const auto before = previous.isValid()
             ? QDateTime::fromMSecsSinceEpoch(previous.toMap().value(QStringLiteral("at")).toLongLong())
             : QDateTime {};
         if (!previous.isValid() || before.date() != at.date() || before.msecsTo(at) >= 3600 * 1000) {
             const auto label = DosiWords::day(at, now);
-            if (label != shown)
+            if (label != shownDivider) {
                 result.append(QVariantMap { { QStringLiteral("id"), QStringLiteral("divider.") + idOf(item) },
                     { QStringLiteral("kind"), QStringLiteral("divider") }, { QStringLiteral("label"), label } });
-            shown = label;
+                shownDivider = label;
+            }
         }
-        const bool starts = !previous.isValid() || kindOf(previous) == QStringLiteral("person") || turnOf(previous) != turnOf(item);
-        QVariantList run { item };
-        if (kindOf(item) == QStringLiteral("tool")) {
-            while (index + 1 < m_items.size() && kindOf(m_items.at(index + 1)) == QStringLiteral("tool")
-                && turnOf(m_items.at(index + 1)) == turnOf(item))
-                run.append(m_items.at(++index));
+    };
+
+    const auto appendFile = [&](const QVariantMap& item, const QVariantMap& matched, bool& starts) {
+        const auto key = std::pair { matched.value(QStringLiteral("canvasId")).toString(),
+            matched.value(QStringLiteral("key")).toString() };
+        const auto output = bodyOf(item).value(QStringLiteral("output")).toString();
+        if (const auto existing = files.constFind(key); existing != files.cend()) {
+            if (!output.isEmpty()) {
+                auto first = result.at(*existing).toMap();
+                first.insert(QStringLiteral("outputs"), first.value(QStringLiteral("outputs")).toStringList() + QStringList { output });
+                result[*existing] = first;
+            }
+            return;
         }
-        result.append(row(item, run, starts));
-        previous = run.last();
+        auto entry = row(item, starts);
+        starts = false;
+        files.insert(key, result.size());
+        result.append(entry);
+    };
+
+    qsizetype index = 0;
+    while (index < m_items.size()) {
+        const auto first = m_items.at(index).toMap();
+        if (kindOf(first) == QStringLiteral("person")) {
+            emitDivider(first);
+            result.append(row(first, true));
+            previous = first;
+            ++index;
+            continue;
+        }
+
+        QVariantList turnItems { first };
+        const auto firstComp = first.value(QStringLiteral("computer")).toString();
+        while (index + 1 < m_items.size()) {
+            const auto next = m_items.at(index + 1).toMap();
+            if (kindOf(next) == QStringLiteral("person") || turnOf(next) != turnOf(first)
+                || next.value(QStringLiteral("computer")).toString() != firstComp)
+                break;
+            ++index;
+            turnItems.append(next);
+        }
+        ++index;
+
+        emitDivider(first);
+        bool starts = !previous.isValid() || kindOf(previous) == QStringLiteral("person") || turnOf(previous) != turnOf(first);
+        const bool isLiveTurn = !live.isEmpty() && live == turnOf(first);
+
+        if (!isLiveTurn) {
+            qsizetype finalTextIndex = -1;
+            for (qsizetype i = turnItems.size() - 1; i >= 0; --i) {
+                const auto content = bodyOf(turnItems.at(i));
+                if (content.value(QStringLiteral("kind")).toString() == QStringLiteral("text")
+                    && !content.value(QStringLiteral("text")).toString().isEmpty()) {
+                    finalTextIndex = i;
+                    break;
+                }
+            }
+            QVariantList trail;
+            QList<std::pair<QVariantMap, QVariantMap>> turnFiles;
+            QVariantList openQuestions;
+            QVariantList notices;
+            QVariantMap finalText;
+
+            for (qsizetype i = 0; i < turnItems.size(); ++i) {
+                const auto item = turnItems.at(i).toMap();
+                if (i == finalTextIndex) {
+                    finalText = item;
+                    continue;
+                }
+                if (fileReceipt(item)) {
+                    if (const auto matched = confirmedCanvas(item); !matched.isEmpty()) {
+                        turnFiles.append({ item, matched });
+                        continue;
+                    }
+                }
+                const auto content = bodyOf(item);
+                const auto kind = content.value(QStringLiteral("kind")).toString();
+                if (kind == QStringLiteral("reasoning")) {
+                    if (!content.value(QStringLiteral("text")).toString().isEmpty())
+                        trail.append(item);
+                } else if (kind == QStringLiteral("tool")) {
+                    trail.append(item);
+                } else if (kind == QStringLiteral("text")) {
+                    if (!content.value(QStringLiteral("text")).toString().isEmpty())
+                        trail.append(item);
+                } else if (kind == QStringLiteral("question")) {
+                    if (openQuestion(content))
+                        openQuestions.append(item);
+                    else
+                        trail.append(item);
+                } else if (kind == QStringLiteral("notice")) {
+                    notices.append(item);
+                }
+            }
+
+            if (!trail.isEmpty()) {
+                result.append(workRow(trail, starts));
+                starts = false;
+            }
+            if (!finalText.isEmpty()) {
+                result.append(row(finalText, starts));
+                starts = false;
+            }
+            for (const auto& [item, matched] : turnFiles)
+                appendFile(item, matched, starts);
+            for (const auto& q : openQuestions) {
+                result.append(row(q.toMap(), starts));
+                starts = false;
+            }
+            for (const auto& n : notices) {
+                result.append(row(n.toMap(), starts));
+                starts = false;
+            }
+        } else {
+            QVariantList work;
+            const auto flushWork = [&] {
+                if (work.isEmpty())
+                    return;
+                result.append(workRow(work, starts));
+                starts = false;
+                work.clear();
+            };
+            for (qsizetype i = 0; i < turnItems.size(); ++i) {
+                const auto item = turnItems.at(i).toMap();
+                if (fileReceipt(item)) {
+                    if (const auto matched = confirmedCanvas(item); !matched.isEmpty()) {
+                        flushWork();
+                        appendFile(item, matched, starts);
+                        continue;
+                    }
+                }
+                const auto content = bodyOf(item);
+                const auto kind = content.value(QStringLiteral("kind")).toString();
+                if (kind == QStringLiteral("reasoning")) {
+                    if (!content.value(QStringLiteral("text")).toString().isEmpty()) {
+                        if (content.value(QStringLiteral("live")).toBool()) {
+                            flushWork();
+                            result.append(row(item, starts));
+                            starts = false;
+                        } else {
+                            work.append(item);
+                        }
+                    }
+                } else if (kind == QStringLiteral("tool")) {
+                    work.append(item);
+                } else if (kind == QStringLiteral("text")) {
+                    if (content.value(QStringLiteral("live")).toBool() || i == turnItems.size() - 1) {
+                        flushWork();
+                        result.append(row(item, starts));
+                        starts = false;
+                    } else if (!content.value(QStringLiteral("text")).toString().isEmpty()) {
+                        work.append(item);
+                    }
+                } else if (kind == QStringLiteral("question")) {
+                    if (openQuestion(content)) {
+                        flushWork();
+                        result.append(row(item, starts));
+                        starts = false;
+                    } else {
+                        work.append(item);
+                    }
+                } else if (kind == QStringLiteral("notice")) {
+                    flushWork();
+                    result.append(row(item, starts));
+                    starts = false;
+                }
+            }
+            flushWork();
+        }
+        previous = turnItems.last();
     }
     return result;
 }

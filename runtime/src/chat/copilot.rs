@@ -8,8 +8,9 @@ use super::{
     ChatTask, ChatTool, MOST_OUTPUT, MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail,
     ToolKind, ToolState, TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, is_command, list, person, pictured, plan_command, remember,
-        show_state, stop_open, text, words,
+        Agent, Places, Stop, answer, is_command, list, mcp, mcp_text, native_command, open_items,
+        person, pictured, plan_command, reasoning, remember, show_state, sources, stop_open, text,
+        words,
     },
     diff, pictures,
     state::{Chat, ends_of, start_of},
@@ -28,6 +29,7 @@ pub(super) struct Copilot {
     linked: bool,
     turn: Option<Turn>,
     items: HashMap<String, String>,
+    thoughts: HashMap<String, String>,
     helpers: HashMap<String, Helper>,
     helper_calls: HashMap<String, HelperCall>,
     asked: HashMap<String, Asked>,
@@ -123,6 +125,7 @@ impl Copilot {
                 ..ChatFacts::default()
             };
         });
+        chat.set_commands([native_command("plan")]);
         closed
     }
 
@@ -157,7 +160,7 @@ impl Copilot {
             }
             self.event(chat, earlier, at);
         }
-        if self.turn.is_some() && event.get("more").and_then(Value::as_bool) != Some(true) {
+        if event.get("more").and_then(Value::as_bool) != Some(true) {
             let at = chat.items().last().map_or(0, |item| item.at);
             self.end_turn(chat, at);
         }
@@ -189,19 +192,21 @@ impl Copilot {
                 });
             }
             "assistant.message_start" => {
-                let id = text(data, "messageId");
-                if !id.is_empty() && !self.items.contains_key(id) {
-                    let item = chat.push(at, answer("", true));
-                    remember(&mut self.items, chat, id, item);
-                }
                 self.now = Some(ChatNow::Writing);
             }
+            "assistant.reasoning_delta" => self.thought(chat, data, at, false),
+            "assistant.reasoning" => self.thought(chat, data, at, true),
             "assistant.message_delta" => {
                 let id = text(data, "messageId");
                 let more = text(data, "deltaContent");
                 match self.items.get(id) {
-                    Some(item) => chat.write(item, more),
-                    None if !id.is_empty() => {
+                    Some(item)
+                        if matches!(chat.body(item), Some(ChatBody::Text { live: true, .. })) =>
+                    {
+                        chat.write(item, more)
+                    }
+                    Some(_) => return Vec::new(),
+                    None if !id.is_empty() && !more.is_empty() => {
                         let item = chat.push(at, answer(more, true));
                         remember(&mut self.items, chat, id, item);
                     }
@@ -267,7 +272,7 @@ impl Copilot {
                     },
                 );
             }
-            "session.idle" if self.turn.is_some() => return self.end_turn(chat, at),
+            "session.idle" => return self.end_turn(chat, at),
             _ => {}
         }
         Vec::new()
@@ -408,7 +413,42 @@ impl Copilot {
             }
             (None, true) => {}
         }
+        if !id.is_empty()
+            && let Some(item) = self.items.get(id)
+        {
+            chat.set_sources(item, at, sources(list(data, "sources")));
+        }
         if self.now == Some(ChatNow::Writing) {
+            self.now = None;
+        }
+    }
+
+    fn thought(&mut self, chat: &mut Chat, data: &Value, at: u64, done: bool) {
+        let id = text(data, "reasoningId");
+        if id.is_empty() || id.len() > MOST_TARGET {
+            return;
+        }
+        let shown = text(data, if done { "content" } else { "deltaContent" });
+        match self.thoughts.get(id) {
+            Some(item) if done && shown.is_empty() => chat.finish_text(item),
+            Some(item) if done => chat.put(item, reasoning(shown, false)),
+            Some(item)
+                if matches!(
+                    chat.body(item),
+                    Some(ChatBody::Reasoning { live: true, .. })
+                ) =>
+            {
+                chat.write(item, shown)
+            }
+            None if !shown.is_empty() => {
+                let item = chat.push(at, reasoning(shown, !done));
+                remember(&mut self.thoughts, chat, id, item);
+            }
+            _ => return,
+        }
+        if !done {
+            self.now = Some(ChatNow::Thinking);
+        } else if self.now == Some(ChatNow::Thinking) {
             self.now = None;
         }
     }
@@ -440,7 +480,9 @@ impl Copilot {
         let shown = Some(text(result, "detailedContent"))
             .filter(|shown| !shown.is_empty())
             .unwrap_or_else(|| text(result, "content"));
-        let drew = chat.tool(&item).is_some_and(|tool| tool.name == DRAWS);
+        let drew = chat.tool(&item).is_some_and(|tool| {
+            tool.name == DRAWS && !matches!(tool.detail, Some(ToolDetail::Mcp { .. }))
+        });
         let (for_person, looked_at): (Vec<_>, Vec<_>) = list(data, "pictures")
             .map(|got| {
                 let picture = pictures::of(got).unwrap_or_default();
@@ -454,6 +496,13 @@ impl Copilot {
             .tool(&item)
             .filter(|_| drew)
             .map_or_else(String::new, |tool| tool.target.clone());
+        let elapsed = chat
+            .items()
+            .iter()
+            .rev()
+            .find(|shown| shown.id == item)
+            .filter(|shown| shown.at != 0)
+            .and_then(|shown| at.checked_sub(shown.at));
         chat.change_tool(&item, |tool| {
             if tool.state != ToolState::Denied {
                 tool.state = if data.get("success").and_then(Value::as_bool) == Some(true) {
@@ -463,6 +512,13 @@ impl Copilot {
                 };
             }
             match &mut tool.detail {
+                Some(ToolDetail::Mcp {
+                    output, error, ms, ..
+                }) => {
+                    *output = mcp_text(shown).to_owned();
+                    *error = mcp_text(text(&data["error"], "message")).to_owned();
+                    *ms = elapsed;
+                }
                 Some(ToolDetail::Command { output, .. }) if output.is_empty() => {
                     *output = ends_of(shown, MOST_OUTPUT);
                 }
@@ -501,7 +557,11 @@ impl Copilot {
             .iter()
             .rev()
             .find_map(|item| match &item.body {
-                ChatBody::Tool { tool } if tool.name == name && tool.state.is_open() => {
+                ChatBody::Tool { tool }
+                    if tool.name == name
+                        && tool.state.is_open()
+                        && !matches!(tool.detail, Some(ToolDetail::Mcp { .. })) =>
+                {
                     Some(&item.id)
                 }
                 _ => None,
@@ -764,10 +824,13 @@ impl Copilot {
     }
 
     fn end_turn(&mut self, chat: &mut Chat, at: u64) -> Vec<String> {
+        self.now = None;
         let Some(turn) = self.turn.take() else {
+            for item in open_items(chat) {
+                chat.finish_text(&item);
+            }
             return Vec::new();
         };
-        self.now = None;
         stop_open(chat);
         for handed in std::mem::take(&mut self.handed) {
             chat.unqueue(&handed.queued);
@@ -1180,8 +1243,15 @@ fn context(usage: &Value) -> Option<ChatContext> {
 fn described(data: &Value, places: &Places) -> ChatTool {
     let name = text(data, "toolName");
     let arguments = &data["arguments"];
+    let server = words(data, "mcpServerDisplayName").or_else(|| words(data, "mcpServerName"));
     let file = || places.file(text(arguments, "path"));
     let (kind, target, detail) = match name {
+        _ if server.is_some() || !text(data, "mcpToolName").is_empty() => {
+            let tool = words(data, "mcpToolName")
+                .unwrap_or_else(|| start_of(name, MOST_TARGET).to_owned());
+            let detail = mcp(server.as_deref().unwrap_or_default(), &tool, arguments);
+            (ToolKind::Other, tool, Some(detail))
+        }
         "bash" | "powershell" => {
             let command = text(arguments, "command");
             (
@@ -1238,6 +1308,7 @@ fn described(data: &Value, places: &Places) -> ChatTool {
                 steps: 0,
                 doing: None,
                 said: String::new(),
+                children: Vec::new(),
             }),
         ),
         "ask_user" => (
@@ -1260,6 +1331,13 @@ fn described(data: &Value, places: &Places) -> ChatTool {
         "sql" => (
             ToolKind::Other,
             text(arguments, "description").to_owned(),
+            None,
+        ),
+        "skill" => (
+            ToolKind::Skill,
+            words(arguments, "skill")
+                .or_else(|| words(arguments, "uri"))
+                .unwrap_or_else(|| text(data, "toolTitle").to_owned()),
             None,
         ),
         DRAWS => (
@@ -1475,30 +1553,60 @@ fn is_picture(attached: &Value) -> bool {
 }
 
 fn change(given: &str, path: &str) -> Option<ToolDetail> {
-    let mut named = None;
-    let mut hunks = String::new();
+    let mut files = Vec::new();
+    let mut current_path: Option<String> = None;
+    let mut current_hunks = String::new();
     let mut in_hunk = false;
+    let flush = |files: &mut Vec<super::FileChange>,
+                 named: &mut Option<String>,
+                 hunks: &mut String,
+                 fallback: &str| {
+        if !hunks.is_empty() {
+            let file_path = named
+                .take()
+                .filter(|p| !p.is_empty())
+                .or_else(|| (!fallback.is_empty()).then(|| fallback.to_owned()))
+                .unwrap_or_default();
+            files.push(diff::hunks(hunks).file(file_path));
+            hunks.clear();
+        } else {
+            named.take();
+        }
+    };
     for line in given.lines() {
-        if line.starts_with("diff --git ") {
+        if let Some(rest) = line.strip_prefix("diff --git ") {
+            flush(&mut files, &mut current_path, &mut current_hunks, path);
             in_hunk = false;
+            if let Some((_, b)) = rest.split_once(" b")
+                && b.starts_with('/')
+            {
+                current_path = Some(b.to_owned());
+            }
         } else if line.starts_with("@@") {
             in_hunk = true;
         } else if in_hunk {
-            hunks.push_str(line);
-            hunks.push('\n');
-        } else if let Some(file) = line.strip_prefix("+++ b") {
-            named.get_or_insert_with(|| file.to_owned());
+            current_hunks.push_str(line);
+            current_hunks.push('\n');
+        } else if let Some(file) = line.strip_prefix("+++ b")
+            && file.starts_with('/')
+        {
+            current_path = Some(file.to_owned());
+        } else if let Some(file) = line.strip_prefix("+++ ")
+            && file != "/dev/null"
+        {
+            current_path = Some(file.to_owned());
+        } else if let Some(file) = line.strip_prefix("--- a")
+            && file.starts_with('/')
+            && current_path.is_none()
+        {
+            current_path = Some(file.to_owned());
         }
     }
-    if hunks.is_empty() {
-        return None;
+    flush(&mut files, &mut current_path, &mut current_hunks, path);
+    if files.len() == 1 && !path.is_empty() {
+        files[0].path = path.to_owned();
     }
-    let path = Some(path)
-        .filter(|path| !path.is_empty())
-        .map(str::to_owned)
-        .or(named)
-        .unwrap_or_default();
-    Some(diff::hunks(&hunks).detail(path))
+    diff::detail_many(files)
 }
 
 fn change_of(old: &str, new: &str, path: &str) -> Option<ToolDetail> {

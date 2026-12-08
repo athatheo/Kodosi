@@ -24,7 +24,13 @@ impl App {
     }
 
     fn account(&mut self, saved: &Saved) {
-        self.act(json!({"type": "account", "terminals": saved.terminals, "selected": saved.selected, "pins": saved.pins}));
+        self.act(json!({
+            "type": "account",
+            "terminals": saved.terminals,
+            "selected": saved.selected,
+            "pins": saved.pins,
+            "folderOrder": saved.folder_order,
+        }));
     }
 
     fn list(&mut self, sessions: &[Value]) -> Vec<String> {
@@ -121,4 +127,22 @@ fn empty_canvas_opens_on_demand_and_stays_open_until_hidden_or_switched() {
     assert_eq!(app.stage["canvas"].as_str(), Some("b"));
     app.act(json!({"type": "hideCanvas"}));
     assert_eq!(app.stage["canvas"].as_str(), None);
+}
+
+#[test]
+fn folder_arrangement_preserves_other_computers_and_persists_across_reload() {
+    let mut app = App::new();
+    app.account(&Saved::default());
+    app.act(json!({"type": "arrangeFolders", "keys": ["local:/b", "local:/a"]}));
+    app.act(json!({"type": "arrangeFolders", "keys": ["mini:/z", "mini:/y"]}));
+    app.act(json!({"type": "arrangeFolders", "keys": ["local:/a", "local:/b"]}));
+    assert_eq!(
+        app.saved.folder_order,
+        vec!["local:/a", "local:/b", "mini:/z", "mini:/y"]
+    );
+
+    let saved = app.saved.clone();
+    let mut reloaded = App::new();
+    reloaded.account(&saved);
+    assert_eq!(reloaded.saved.folder_order, saved.folder_order);
 }

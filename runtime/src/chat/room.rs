@@ -74,6 +74,13 @@ pub(super) enum Job {
     Conversation {
         reply: oneshot::Sender<Option<String>>,
     },
+    CanvasLink {
+        reply: oneshot::Sender<Option<u64>>,
+    },
+    CanvasFiles {
+        generation: u64,
+        files: Vec<(String, String)>,
+    },
     AppShows {
         conversation: Option<String>,
         process_session: Option<u32>,
@@ -129,6 +136,7 @@ impl ChatHandle {
             ),
             agent: None,
             link: None,
+            generation: 0,
             process_session: None,
             opens: None,
             shown: None,
@@ -175,6 +183,18 @@ impl ChatHandle {
         let (reply, conversation) = oneshot::channel();
         self.jobs.send(Job::Conversation { reply }).await.ok()?;
         conversation.await.ok().flatten()
+    }
+
+    pub(crate) async fn canvas_link(&self) -> Option<u64> {
+        let (reply, link) = oneshot::channel();
+        self.jobs.send(Job::CanvasLink { reply }).await.ok()?;
+        link.await.ok().flatten()
+    }
+
+    pub(crate) async fn canvas_files(&self, generation: u64, files: Vec<(String, String)>) {
+        if !files.is_empty() {
+            drop(self.jobs.send(Job::CanvasFiles { generation, files }).await);
+        }
     }
 
     pub(crate) async fn app_conversation(&self) -> Option<String> {
@@ -236,6 +256,7 @@ struct Room {
     chat: Chat,
     agent: Option<Box<dyn Agent>>,
     link: Option<String>,
+    generation: u64,
     process_session: Option<u32>,
     opens: Option<&'static str>,
     shown: Option<String>,
@@ -390,6 +411,21 @@ impl Room {
                     .map(str::to_owned);
                 drop(reply.send(conversation));
             }
+            Job::CanvasLink { reply } => {
+                let _ = reply.send(self.is_linked().then_some(self.generation));
+            }
+            Job::CanvasFiles { generation, files } => {
+                // A slow show must not cross a conversation reset or provider replacement.
+                if self.generation == generation && self.is_linked() {
+                    for (key, name) in files {
+                        if !self.chat.items().iter().any(|item| matches!(
+                            &item.body, super::ChatBody::CanvasFile { key: shown, .. } if shown == &key
+                        )) {
+                            self.chat.push(crate::identity::now_ms(), super::ChatBody::CanvasFile { key, name });
+                        }
+                    }
+                }
+            }
             Job::AppConversation { reply } => drop(reply.send(self.shown.clone())),
             Job::AppShows {
                 conversation,
@@ -440,6 +476,7 @@ impl Room {
             agent.relinked(&mut self.chat);
         }
         self.link = Some(link);
+        self.generation += 1;
         self.heard = 0;
         self.poll = None;
     }
@@ -754,6 +791,13 @@ impl Room {
         let Some(update) = self.chat.take() else {
             return;
         };
+        if update
+            .changes
+            .iter()
+            .any(|change| matches!(change, super::ChatChange::Reset))
+        {
+            self.generation += 1;
+        }
         if self.viewers.is_empty() {
             return;
         }
