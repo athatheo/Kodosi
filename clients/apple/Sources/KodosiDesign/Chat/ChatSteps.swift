@@ -26,7 +26,6 @@ private enum WorkMark: Int {
         rawValue >= other.rawValue ? self : other
     }
 
-    /// Reserve status glyphs strictly for exceptions; routine successes use quiet semantic tool icons.
     var sign: StatusSign.Form? {
         switch self {
         case .failed: .failed
@@ -66,13 +65,15 @@ struct ChangedFileEntry: Identifiable, Equatable {
         return String(path.dropFirst(prefix.count))
     }
 
-    static func merged(_ entries: [ChangedFileEntry], maxLines: Int = 40) -> [ChangedFileEntry] {
+    static let maxShownLines = 40
+
+    static func merged(_ entries: [ChangedFileEntry]) -> [ChangedFileEntry] {
         var order: [String] = []
         var byPath: [String: ChangedFileEntry] = [:]
         for entry in entries {
             if let existing = byPath[entry.path] {
-                let combined = existing.lines.count < maxLines
-                    ? existing.lines + entry.lines.prefix(maxLines - existing.lines.count)
+                let combined = existing.lines.count < maxShownLines
+                    ? existing.lines + entry.lines.prefix(maxShownLines - existing.lines.count)
                     : existing.lines
                 byPath[entry.path] = ChangedFileEntry(
                     id: existing.id,
@@ -90,7 +91,7 @@ struct ChangedFileEntry: Identifiable, Equatable {
                     displayPath: entry.displayPath,
                     added: entry.added,
                     removed: entry.removed,
-                    lines: Array(entry.lines.prefix(maxLines)),
+                    lines: Array(entry.lines.prefix(maxShownLines)),
                 )
             }
         }
@@ -119,13 +120,15 @@ enum TrailRailEntry: Identifiable, Equatable {
         return files.reduce(0) { $0 + $1.removed }
     }
 
-    static func coalesce(_ items: [ChatItem], folder: String? = nil, threshold: Int = 4) -> [TrailRailEntry] {
+    private static let batchThreshold = 4
+
+    static func coalesce(_ items: [ChatItem], folder: String? = nil) -> [TrailRailEntry] {
         var result: [TrailRailEntry] = []
         var pendingItems: [ChatItem] = []
         var pendingFiles: [ChangedFileEntry] = []
         func flush() {
             guard !pendingItems.isEmpty else { return }
-            if pendingFiles.count >= threshold {
+            if pendingFiles.count >= batchThreshold {
                 let firstId = pendingItems[0].id
                 let merged = ChangedFileEntry.merged(pendingFiles)
                 result.append(.fileBatch(id: "files.\(firstId)", items: pendingItems, files: merged))
@@ -139,6 +142,7 @@ enum TrailRailEntry: Identifiable, Equatable {
         }
         for item in items {
             if case let .tool(tool) = item.body,
+               tool.state == .done,
                [.edit, .write].contains(tool.kind),
                case let .change(path, added, removed, lines, files)? = tool.detail
             {
@@ -242,13 +246,12 @@ struct ChatWork: View {
             .help(open ? Text("Hide the steps", bundle: .module) : Text("Show the steps", bundle: .module))
             .accessibilityHint(open ? Text("Hide the steps", bundle: .module) : Text("Show the steps", bundle: .module))
 
-            // Stage 1: Borderless aggregated outcome chips (never > 5 items even for 400 edited files)
             if open {
                 VStack(alignment: .leading, spacing: 8) {
                     if hasChips {
                         FlowLayout(spacing: 5) {
                             if failedCount > 0 {
-                                chip(active: false, caution: true) {
+                                TrailChip(active: false, caution: true) {
                                     hold()
                                     attention = items.first {
                                         if case let .tool(tool) = $0.body {
@@ -263,7 +266,7 @@ struct ChatWork: View {
                                 }
                             }
                             if !reasoningTexts.isEmpty {
-                                chip(active: thoughtOpen) {
+                                TrailChip(active: thoughtOpen) {
                                     hold()
                                     thoughtOpen.toggle()
                                 } label: {
@@ -273,7 +276,7 @@ struct ChatWork: View {
                             if !changedFiles.isEmpty {
                                 let added = changedFiles.reduce(0) { $0 + $1.added }
                                 let removed = changedFiles.reduce(0) { $0 + $1.removed }
-                                chip(active: filesOpen) {
+                                TrailChip(active: filesOpen) {
                                     hold()
                                     filesOpen.toggle()
                                 } label: {
@@ -287,7 +290,7 @@ struct ChatWork: View {
                                 }
                             }
                             if helpersCount > 0 {
-                                chip(active: false) {
+                                TrailChip(active: false) {
                                     hold()
                                     attention = items.first {
                                         if case let .tool(tool) = $0.body {
@@ -339,7 +342,6 @@ struct ChatWork: View {
                             .transition(.opacity)
                     }
 
-                    // Stage 2: Borderless hairline vertical rail BEHIND solid icon badges (starts/ends at badge centers)
                     if showRail, !railEntries.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
                             ForEach(railEntries) { entry in
@@ -381,27 +383,13 @@ struct ChatWork: View {
         }
     }
 
-    private func chip(
-        active: Bool,
-        caution: Bool = false,
-        action: @escaping () -> Void,
-        @ContentBuilder label: () -> some View,
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                label()
-            }
-            .appTextStyle(.caption)
-            .foregroundStyle(caution ? theme.colors.caution : active ? theme.colors.ink : theme.colors.inkMuted)
-            .padding(.horizontal, 10)
-            .controlHeight(26)
-            .raisedCapsule(fill: active ? theme.colors.lifted : theme.colors.raised)
-            .touchTarget(Capsule())
+    static func headerSummary(steps: Int, decisions: Int, hasThought: Bool = false) -> String {
+        if steps == 0, decisions == 0, hasThought {
+            return String(localized: "Thought", bundle: .module)
         }
-        .buttonStyle(.plain)
-    }
-
-    private static func headerSummary(steps: Int, decisions: Int) -> String {
+        if steps == 0, decisions > 0 {
+            return String(localized: "\(decisions) decisions", bundle: .module)
+        }
         let stepsWords = String(localized: "\(steps) steps", bundle: .module)
         guard decisions > 0 else { return stepsWords }
         let decWords = String(localized: "\(decisions) decisions", bundle: .module)
@@ -411,6 +399,7 @@ struct ChatWork: View {
     private static func changedFiles(in items: [ChatItem], folder: String?) -> [ChangedFileEntry] {
         let entries = items.flatMap { item -> [ChangedFileEntry] in
             guard case let .tool(tool) = item.body,
+                  tool.state == .done,
                   case let .change(path, added, removed, lines, files)? = tool.detail
             else { return [] }
             if files.isEmpty {
@@ -423,6 +412,29 @@ struct ChatWork: View {
             }
         }
         return ChangedFileEntry.merged(entries)
+    }
+}
+
+struct TrailChip<Label: View>: View {
+    @Environment(\.theme) private var theme
+    let active: Bool
+    var caution = false
+    let action: () -> Void
+    @ContentBuilder let label: () -> Label
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                label()
+            }
+            .appTextStyle(.caption)
+            .foregroundStyle(caution ? theme.colors.caution : active ? theme.colors.ink : theme.colors.inkMuted)
+            .padding(.horizontal, 10)
+            .controlHeight(26)
+            .raisedCapsule(fill: active ? theme.colors.lifted : theme.colors.raised)
+            .touchTarget(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -625,6 +637,20 @@ private struct ChangedFilesExplorer: View {
     }
 }
 
+struct RailBadge<Content: View>: View {
+    @Environment(\.theme) private var theme
+    var halo: Color?
+    @ContentBuilder let content: () -> Content
+
+    var body: some View {
+        content()
+            .frame(width: 20, height: 20)
+            .padding(2)
+            .background(halo ?? theme.colors.chat, in: RoundedRectangle(cornerRadius: Radius.xs + 2, style: .continuous))
+            .padding(.leading, -17)
+    }
+}
+
 struct RailIconBadge: View {
     @Environment(\.theme) private var theme
     let symbol: KodosiIcon
@@ -632,19 +658,18 @@ struct RailIconBadge: View {
     var halo: Color?
 
     var body: some View {
-        Group {
-            if let sign {
-                StatusSign(form: sign, size: 10)
-            } else {
-                Image(icon: symbol).font(mac: 9.5, ios: .caption2, weight: .semibold)
-                    .foregroundStyle(theme.colors.inkMuted).accessibilityHidden(true)
+        RailBadge(halo: halo) {
+            Group {
+                if let sign {
+                    StatusSign(form: sign, size: 10)
+                } else {
+                    Image(icon: symbol).font(mac: 9.5, ios: .caption2, weight: .semibold)
+                        .foregroundStyle(theme.colors.inkMuted).accessibilityHidden(true)
+                }
             }
+            .frame(width: 20, height: 20)
+            .raised(Radius.xs, fill: theme.colors.raised)
         }
-        .frame(width: 20, height: 20)
-        .raised(Radius.xs, fill: theme.colors.raised)
-        .padding(2)
-        .background(halo ?? theme.colors.chat, in: RoundedRectangle(cornerRadius: Radius.xs + 2, style: .continuous))
-        .padding(.leading, -17)
     }
 }
 

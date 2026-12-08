@@ -71,6 +71,7 @@ import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
 
 private const val SHOWN_CHANGE_LINES = 40
+private const val FILE_BATCH_THRESHOLD = 4
 
 private enum class WorkMark(val sign: StatusForm?) {
     DONE(null),
@@ -119,15 +120,15 @@ internal sealed interface TrailRailEntry {
     }
 }
 
-internal fun mergeChangedFiles(entries: List<ChangedFileEntry>, maxLines: Int = 40): List<ChangedFileEntry> {
+internal fun mergeChangedFiles(entries: List<ChangedFileEntry>): List<ChangedFileEntry> {
     val byPath = LinkedHashMap<String, ChangedFileEntry>()
     for (entry in entries) {
         val prev = byPath[entry.path]
         byPath[entry.path] = if (prev == null) {
-            entry.copy(lines = entry.lines.take(maxLines))
+            entry.copy(lines = entry.lines.take(SHOWN_CHANGE_LINES))
         } else {
-            val combined = if (prev.lines.size < maxLines) {
-                prev.lines + entry.lines.take(maxLines - prev.lines.size)
+            val combined = if (prev.lines.size < SHOWN_CHANGE_LINES) {
+                prev.lines + entry.lines.take(SHOWN_CHANGE_LINES - prev.lines.size)
             } else {
                 prev.lines
             }
@@ -141,63 +142,65 @@ internal fun mergeChangedFiles(entries: List<ChangedFileEntry>, maxLines: Int = 
     return byPath.values.toList()
 }
 
-internal fun coalesceRail(items: List<ChatItem>, folder: String? = null, threshold: Int = 4): List<TrailRailEntry> =
-    buildList {
-        val pendingItems = mutableListOf<ChatItem>()
-        val pendingFiles = mutableListOf<ChangedFileEntry>()
-        fun flush() {
-            if (pendingItems.isEmpty()) return
-            if (pendingFiles.size >= threshold) {
-                add(
-                    TrailRailEntry.FileBatch(
-                        key = "files.${pendingItems.first().id}",
-                        items = pendingItems.toList(),
-                        files = mergeChangedFiles(pendingFiles)
-                    )
+internal fun coalesceRail(items: List<ChatItem>, folder: String? = null): List<TrailRailEntry> = buildList {
+    val pendingItems = mutableListOf<ChatItem>()
+    val pendingFiles = mutableListOf<ChangedFileEntry>()
+    fun flush() {
+        if (pendingItems.isEmpty()) return
+        if (pendingFiles.size >= FILE_BATCH_THRESHOLD) {
+            add(
+                TrailRailEntry.FileBatch(
+                    key = "files.${pendingItems.first().id}",
+                    items = pendingItems.toList(),
+                    files = mergeChangedFiles(pendingFiles)
                 )
-            } else {
-                pendingItems.forEach { add(TrailRailEntry.Item(it)) }
-            }
-            pendingItems.clear()
-            pendingFiles.clear()
+            )
+        } else {
+            pendingItems.forEach { add(TrailRailEntry.Item(it)) }
         }
-        for (item in items) {
-            val body = item.body
-            val tool = (body as? ChatBody.Tool)?.tool
-            val change = tool?.detail as? ChatToolDetail.Change
-            if (tool != null && change != null && (tool.kind == ChatToolKind.EDIT || tool.kind == ChatToolKind.WRITE)) {
-                pendingItems += item
-                if (change.files.isEmpty()) {
-                    val display = ChangedFileEntry.relative(change.path, folder)
-                    pendingFiles +=
-                        ChangedFileEntry(item.id, change.path, display, change.added, change.removed, change.lines)
-                } else {
-                    change.files.forEachIndexed { index, file ->
-                        val display = ChangedFileEntry.relative(file.path, folder)
-                        pendingFiles +=
-                            ChangedFileEntry(
-                                "${item.id}.$index",
-                                file.path,
-                                display,
-                                file.added,
-                                file.removed,
-                                file.lines
-                            )
-                    }
-                }
-            } else {
-                flush()
-                if (body is ChatBody.Reasoning) continue
-                add(TrailRailEntry.Item(item))
-            }
-        }
-        flush()
+        pendingItems.clear()
+        pendingFiles.clear()
     }
+    for (item in items) {
+        val body = item.body
+        val tool = (body as? ChatBody.Tool)?.tool
+        val change = tool?.detail as? ChatToolDetail.Change
+        if (tool != null && tool.state == ChatToolState.DONE && change != null &&
+            (tool.kind == ChatToolKind.EDIT || tool.kind == ChatToolKind.WRITE)
+        ) {
+            pendingItems += item
+            if (change.files.isEmpty()) {
+                val display = ChangedFileEntry.relative(change.path, folder)
+                pendingFiles +=
+                    ChangedFileEntry(item.id, change.path, display, change.added, change.removed, change.lines)
+            } else {
+                change.files.forEachIndexed { index, file ->
+                    val display = ChangedFileEntry.relative(file.path, folder)
+                    pendingFiles +=
+                        ChangedFileEntry(
+                            "${item.id}.$index",
+                            file.path,
+                            display,
+                            file.added,
+                            file.removed,
+                            file.lines
+                        )
+                }
+            }
+        } else {
+            flush()
+            if (body is ChatBody.Reasoning) continue
+            add(TrailRailEntry.Item(item))
+        }
+    }
+    flush()
+}
 
 private fun changedFilesIn(items: List<ChatItem>, folder: String?): List<ChangedFileEntry> = mergeChangedFiles(
     items.flatMap { item ->
-        val change =
-            ((item.body as? ChatBody.Tool)?.tool?.detail as? ChatToolDetail.Change) ?: return@flatMap emptyList()
+        val tool = (item.body as? ChatBody.Tool)?.tool
+        val change = (tool?.detail as? ChatToolDetail.Change)?.takeIf { tool.state == ChatToolState.DONE }
+            ?: return@flatMap emptyList()
         if (change.files.isEmpty()) {
             val display = ChangedFileEntry.relative(change.path, folder)
             listOf(ChangedFileEntry(item.id, change.path, display, change.added, change.removed, change.lines))
@@ -275,7 +278,6 @@ internal fun ChatWork(items: List<ChatItem>, ms: Long = 0, findTarget: String? =
     val action = stringResource(if (open) R.string.chat_hide_steps else R.string.chat_show_steps)
 
     Column {
-        // Stage 0: 1-line-above borderless quiet header (>= 48.dp touch target)
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(
                 remember { MutableInteractionSource() },
@@ -328,7 +330,6 @@ internal fun ChatWork(items: List<ChatItem>, ms: Long = 0, findTarget: String? =
             }
         }
 
-        // Stage 1: Borderless Noiplex outcome chips (always <= 5 items even at 400 files!)
         val hasChips = failedCount > 0 || reasoning.isNotEmpty() || changedFiles.isNotEmpty() || helpersCount > 0
         val showRail = !hasChips || railOpen
         Unfolding(open) {
@@ -427,7 +428,6 @@ internal fun ChatWork(items: List<ChatItem>, ms: Long = 0, findTarget: String? =
                     }
                 }
 
-                // Bounded scrollable Thought panel (160.dp cap)
                 if (thoughtOpen && reasoning.isNotEmpty()) {
                     Box(
                         Modifier.fillMaxWidth()
@@ -443,12 +443,10 @@ internal fun ChatWork(items: List<ChatItem>, ms: Long = 0, findTarget: String? =
                     }
                 }
 
-                // Scalable Changed-Files explorer
                 if (filesOpen && changedFiles.isNotEmpty()) {
                     ChangedFilesExplorer(changedFiles, findTarget, hold)
                 }
 
-                // Stage 2: Borderless Noiplex STEP_LINE vertical hairline rail
                 if (showRail && railEntries.isNotEmpty()) {
                     val hairline = colors.hairline
                     val shown = remember { railEntries.map { it.key }.toSet() }
@@ -502,11 +500,13 @@ internal fun ChatWork(items: List<ChatItem>, ms: Long = 0, findTarget: String? =
 }
 
 @Composable
-private fun TrailChip(
+internal fun TrailChip(
     label: String,
     active: Boolean = false,
     caution: Boolean = false,
     dot: Boolean = false,
+    leading: AppSymbol? = null,
+    readyIcon: Boolean = false,
     added: String = "",
     removed: String = "",
     onClick: () -> Unit
@@ -523,6 +523,13 @@ private fun TrailChip(
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         if (dot) Box(Modifier.size(6.dp).clip(CircleShape).background(colors.caution))
+        if (leading != null) {
+            AppIcon(
+                leading,
+                Modifier.size(11.dp),
+                tint = if (readyIcon) colors.ready else colors.inkMuted
+            )
+        }
         Text(
             label,
             style = KodosiType.caption,

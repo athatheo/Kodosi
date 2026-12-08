@@ -77,7 +77,15 @@ Item {
             onInspectSessionRequested: id => root.inspectSessionRequested(id)
             onShareSessionRequested: id => root.shareSessionRequested(id)
             onCloseRequested: root.closeRequested()
-            onFindRequested: root.findRequested()
+            onFindRequested: {
+                if (root.zoomed) {
+                    if (root.narrow)
+                        root.hideRequested()
+                    else
+                        root.wideChosen(false)
+                }
+                root.findRequested()
+            }
         }
     }
     Item {

@@ -86,8 +86,6 @@ FocusScope {
     }
 
     Well {
-        id: filterWell
-
         visible: root.filters
         x: 8
         y: 8

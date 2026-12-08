@@ -723,7 +723,6 @@ Item {
                             }
                         }
                         ChatFiles {
-                            id: otherFiles
                             anchors.right: parent.right
                             files: entry.line.files || []
                             widest: otherCol.width
@@ -897,7 +896,7 @@ Item {
                     line: entry.line
                     chat: root.chat
                     look: root.look
-                    findTarget: entry.index === findBar.matchRow && findBar.currentHit ? (findBar.currentHit.target || "") : ""
+                    findTarget: entry.index === findBar.matchRow ? findBar.matchTarget : ""
                     onHeld: root.hold()
                     onLinkActivated: link => root.linkActivated(link)
                     onPictureOpened: name => root.pictureOpened(name)

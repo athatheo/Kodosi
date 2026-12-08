@@ -215,7 +215,6 @@ Column {
             look: root.look
         }
     }
-    // Quiet borderless collapsible references (only shown when external web sources exist!)
     TraceKey {
         visible: root.sourcesKind && root.sourcesList.length > 0
         glyph: "link"

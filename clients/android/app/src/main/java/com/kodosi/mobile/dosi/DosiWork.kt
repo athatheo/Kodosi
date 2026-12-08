@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.kodosi.mobile.R
 import com.kodosi.mobile.chat.ChatType
 import com.kodosi.mobile.chat.ChatWords
+import com.kodosi.mobile.chat.TrailChip
 import com.kodosi.mobile.projects.Project
 import com.kodosi.mobile.runtime.number
 import com.kodosi.mobile.runtime.string
@@ -381,7 +382,6 @@ internal fun DosiWork(
     val expandedDesc = stringResource(if (openStage) R.string.chat_hide_steps else R.string.chat_show_steps)
 
     Column(Modifier.fillMaxWidth()) {
-        // Stage 0: Quiet 1-line-above header with stacked touched session/project sigils
         Row(
             Modifier.fillMaxWidth()
                 .heightIn(min = 44.dp)
@@ -461,7 +461,6 @@ internal fun DosiWork(
             }
         }
 
-        // Stage 1: Borderless solid top-left-lit raised chips
         val hasChips = failedCount > 0 || reasoning.isNotEmpty() || touched.isNotEmpty() || memories.isNotEmpty() ||
             decisions.isNotEmpty() || fileEdits.isNotEmpty()
         val showRail = !hasChips || railOpen
@@ -480,7 +479,7 @@ internal fun DosiWork(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (failedCount > 0) {
-                            DosiChip(
+                            TrailChip(
                                 label = pluralStringResource(R.plurals.chat_count_failed, failedCount, failedCount),
                                 caution = true,
                                 dot = true
@@ -491,7 +490,7 @@ internal fun DosiWork(
                             }
                         }
                         if (reasoning.isNotEmpty()) {
-                            DosiChip(
+                            TrailChip(
                                 label = stringResource(R.string.chat_thought),
                                 active = thoughtOpen
                             ) {
@@ -513,7 +512,7 @@ internal fun DosiWork(
                             ) { openTarget(ref.kind, ref.value) }
                         }
                         if (memories.isNotEmpty()) {
-                            DosiChip(
+                            TrailChip(
                                 label = stringResource(R.string.dosi_memory),
                                 active = memoryOpen,
                                 leading = AppSymbol.SPARKLE
@@ -523,7 +522,7 @@ internal fun DosiWork(
                             }
                         }
                         if (decisions.isNotEmpty()) {
-                            DosiChip(
+                            TrailChip(
                                 label = pluralStringResource(R.plurals.chat_decisions, decisions.size, decisions.size),
                                 active = decisionsOpen,
                                 leading = AppSymbol.CHECK,
@@ -534,7 +533,7 @@ internal fun DosiWork(
                             }
                         }
                         if (fileEdits.isNotEmpty()) {
-                            DosiChip(
+                            TrailChip(
                                 label = pluralStringResource(
                                     R.plurals.chat_changed_files,
                                     fileEdits.size,
@@ -587,7 +586,6 @@ internal fun DosiWork(
                     }
                 }
 
-                // Thought well (160.dp cap)
                 if (thoughtOpen && reasoning.isNotEmpty()) {
                     Box(
                         Modifier.fillMaxWidth()
@@ -603,7 +601,6 @@ internal fun DosiWork(
                     }
                 }
 
-                // Memory well
                 if (memoryOpen && memories.isNotEmpty()) {
                     Column(
                         Modifier.fillMaxWidth()
@@ -665,7 +662,6 @@ internal fun DosiWork(
                     }
                 }
 
-                // Changed files list
                 if (filesOpen && fileEdits.isNotEmpty()) {
                     Column(
                         Modifier.fillMaxWidth()
@@ -696,7 +692,6 @@ internal fun DosiWork(
                     }
                 }
 
-                // Stage 2: Trimmed hairline vertical rail behind solid icon/sigil badges
                 if (showRail && railItems.isNotEmpty()) {
                     val hairline = colors.hairline
                     Column(
@@ -767,48 +762,6 @@ private fun DosiMiniMark(ref: DosiTargetRef, sessions: List<RuntimeSession>, pro
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DosiChip(
-    label: String,
-    active: Boolean = false,
-    caution: Boolean = false,
-    dot: Boolean = false,
-    leading: AppSymbol? = null,
-    readyIcon: Boolean = false,
-    onClick: () -> Unit
-) {
-    val colors = KodosiTheme.colors
-    val shape = RoundedCornerShape(50)
-    Row(
-        Modifier.heightIn(min = 36.dp)
-            .raised(colors, shape, fill = if (active) colors.lifted else colors.raised)
-            .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        if (dot) Box(Modifier.size(6.dp).clip(CircleShape).background(colors.caution))
-        if (leading != null) {
-            AppIcon(
-                leading,
-                Modifier.size(11.dp),
-                tint = if (readyIcon) colors.ready else colors.inkMuted
-            )
-        }
-        Text(
-            label,
-            style = KodosiType.caption,
-            color = when {
-                caution -> colors.caution
-                active -> colors.ink
-                else -> colors.inkMuted
-            },
-            maxLines = 1
-        )
     }
 }
 

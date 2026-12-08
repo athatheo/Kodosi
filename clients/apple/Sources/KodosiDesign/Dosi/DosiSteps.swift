@@ -240,7 +240,6 @@ struct DosiWork: View {
         let showRail = !hasChips || railOpen
 
         VStack(alignment: .leading, spacing: 6) {
-            // Stage 0: Quiet 1-line-above header with Dosi's touched session/project sigils
             Button {
                 hold()
                 open.toggle()
@@ -268,7 +267,7 @@ struct DosiWork: View {
                             .foregroundStyle(theme.colors.ink)
                             .lineLimit(1)
                     } else {
-                        Text(Self.headerSummary(steps: tools.count, decisions: decisions.count, hasThought: !reasoningTexts.isEmpty))
+                        Text(ChatWork.headerSummary(steps: tools.count, decisions: decisions.count, hasThought: !reasoningTexts.isEmpty))
                             .appTextStyle(.footnote)
                             .foregroundStyle(theme.colors.inkMuted)
                             .lineLimit(1)
@@ -297,13 +296,12 @@ struct DosiWork: View {
             .help(open ? Text("Hide the steps", bundle: .module) : Text("Show the steps", bundle: .module))
             .accessibilityHint(open ? Text("Hide the steps", bundle: .module) : Text("Show the steps", bundle: .module))
 
-            // Stage 1: Borderless solid raised outcome chips (celebrating Dosi's sessions, projects, memory, decisions)
             if open {
                 VStack(alignment: .leading, spacing: 8) {
                     if hasChips {
                         FlowLayout(spacing: 5) {
                             if failedCount > 0 {
-                                chip(active: false, caution: true) {
+                                TrailChip(active: false, caution: true) {
                                     hold()
                                     attention = tools.first { $0.1.status == .failed }?.0.id
                                     railOpen = true
@@ -313,7 +311,7 @@ struct DosiWork: View {
                                 }
                             }
                             if !reasoningTexts.isEmpty {
-                                chip(active: thoughtOpen) {
+                                TrailChip(active: thoughtOpen) {
                                     hold()
                                     thoughtOpen.toggle()
                                 } label: {
@@ -321,7 +319,7 @@ struct DosiWork: View {
                                 }
                             }
                             ForEach(touched.prefix(3), id: \.self) { target in
-                                chip(active: false) {
+                                TrailChip(active: false) {
                                     place.open(target)
                                 } label: {
                                     if target.kind == .terminal, let session = place.terminal(target.value) {
@@ -338,7 +336,7 @@ struct DosiWork: View {
                                 }
                             }
                             if !memorySteps.isEmpty {
-                                chip(active: memoryOpen) {
+                                TrailChip(active: memoryOpen) {
                                     hold()
                                     memoryOpen.toggle()
                                 } label: {
@@ -347,7 +345,7 @@ struct DosiWork: View {
                                 }
                             }
                             if !decisions.isEmpty {
-                                chip(active: decisionsOpen) {
+                                TrailChip(active: decisionsOpen) {
                                     hold()
                                     decisionsOpen.toggle()
                                 } label: {
@@ -356,7 +354,7 @@ struct DosiWork: View {
                                 }
                             }
                             if !changed.isEmpty {
-                                chip(active: filesOpen) {
+                                TrailChip(active: filesOpen) {
                                     hold()
                                     filesOpen.toggle()
                                 } label: {
@@ -455,7 +453,6 @@ struct DosiWork: View {
                         .transition(.opacity)
                     }
 
-                    // Stage 2: Borderless hairline vertical rail behind solid icon/sigil badges (trimmed to badge centers)
                     if showRail, !rail.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
                             ForEach(rail) { item in
@@ -494,39 +491,6 @@ struct DosiWork: View {
                 railOpen = true
             }
         }
-    }
-
-    private func chip(
-        active: Bool,
-        caution: Bool = false,
-        action: @escaping () -> Void,
-        @ContentBuilder label: () -> some View,
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                label()
-            }
-            .appTextStyle(.caption)
-            .foregroundStyle(caution ? theme.colors.caution : active ? theme.colors.ink : theme.colors.inkMuted)
-            .padding(.horizontal, 10)
-            .controlHeight(26)
-            .raisedCapsule(fill: active ? theme.colors.lifted : theme.colors.raised)
-            .touchTarget(Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private static func headerSummary(steps: Int, decisions: Int, hasThought: Bool) -> String {
-        if steps == 0, decisions == 0, hasThought {
-            return String(localized: "Thought", bundle: .module)
-        }
-        if steps == 0, decisions > 0 {
-            return String(localized: "\(decisions) decisions", bundle: .module)
-        }
-        let stepsWords = String(localized: "\(steps) steps", bundle: .module)
-        guard decisions > 0 else { return stepsWords }
-        let decWords = String(localized: "\(decisions) decisions", bundle: .module)
-        return "\(stepsWords), \(decWords)"
     }
 }
 
@@ -669,23 +633,11 @@ private struct DosiRailBadge: View {
         if failed {
             RailIconBadge(symbol: DosiWords.deed(action).symbol, sign: .failed, halo: theme.colors.ground)
         } else if target?.kind == .terminal, let target, let session = place.terminal(target.value) {
-            AgentMark(session: session, size: 18)
-                .frame(width: 20, height: 20)
-                .padding(2)
-                .background(theme.colors.ground, in: RoundedRectangle(cornerRadius: Radius.xs + 2, style: .continuous))
-                .padding(.leading, -17)
+            RailBadge(halo: theme.colors.ground) { AgentMark(session: session, size: 18) }
         } else if target?.kind == .project, let target {
-            ProjectSigil(key: place.project(target.value)?.id ?? target.value, size: 18)
-                .frame(width: 20, height: 20)
-                .padding(2)
-                .background(theme.colors.ground, in: RoundedRectangle(cornerRadius: Radius.xs + 2, style: .continuous))
-                .padding(.leading, -17)
+            RailBadge(halo: theme.colors.ground) { ProjectSigil(key: place.project(target.value)?.id ?? target.value, size: 18) }
         } else if target?.kind == .agent, let target {
-            AgentMark(kind: AgentKind(program: target.value), size: 18)
-                .frame(width: 20, height: 20)
-                .padding(2)
-                .background(theme.colors.ground, in: RoundedRectangle(cornerRadius: Radius.xs + 2, style: .continuous))
-                .padding(.leading, -17)
+            RailBadge(halo: theme.colors.ground) { AgentMark(kind: AgentKind(program: target.value), size: 18) }
         } else {
             let symbol: KodosiIcon = switch target?.kind {
             case .url: .web

@@ -8,7 +8,7 @@ struct SidebarListing {
     let pinned: [RuntimeSession]
     let computers: [SessionComputerGroup]
 
-    init(_ sessions: [RuntimeSession], pins: [String], folderOrder: [String] = [], labels: DeviceLabels) {
+    init(_ sessions: [RuntimeSession], pins: [String], folderOrder: [String], labels: DeviceLabels) {
         pinned = pins.compactMap { id in sessions.first { $0.id == id } }
         computers = SessionComputerGroup.groups(sessions, pinned: Set(pins), folderOrder: folderOrder, hostLabel: labels.host)
     }
@@ -205,14 +205,15 @@ private struct ArrangeFolderDrop: DropDelegate {
     }
 
     func performDrop(info: DropInfo) -> Bool {
+        let target = move ?? landing(info)
         move = nil
-        guard let landing = landing(info) else { return false }
-        let arranged = landing.applied(to: folders).map(\.id)
+        FolderDrag.current = nil
+        FolderDrag.computerId = nil
+        guard let target else { return false }
+        let arranged = target.applied(to: folders).map(\.id)
         if arranged != folders.map(\.id) {
             arrange(arranged)
         }
-        FolderDrag.current = nil
-        FolderDrag.computerId = nil
         return true
     }
 
@@ -223,15 +224,15 @@ private struct ArrangeFolderDrop: DropDelegate {
 
     private func landing(_ info: DropInfo) -> FolderMove? {
         guard let dragged else { return nil }
-        let ordered = move?.applied(to: folders) ?? folders
+        let others = folders.filter { $0.id != dragged }
         var y: CGFloat = 0
-        for (index, folder) in ordered.enumerated() {
+        for (index, folder) in others.enumerated() {
             let h = max(heights[folder.id] ?? 32, 24)
             if info.location.y < y + h / 2 {
                 return FolderMove(folderId: dragged, place: index)
             }
             y += h + rowSpacing
         }
-        return FolderMove(folderId: dragged, place: max(0, folders.count - 1))
+        return FolderMove(folderId: dragged, place: others.count)
     }
 }

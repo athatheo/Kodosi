@@ -29,70 +29,6 @@ Column {
 
     spacing: 6
 
-    component OutcomeChip: AbstractButton {
-        id: chip
-
-        property bool active: false
-        property bool caution: false
-        property bool dot: false
-        property string added: ""
-        property string removed: ""
-
-        implicitWidth: chipRow.implicitWidth + 20
-        implicitHeight: KodosiTheme.scaled(26)
-        hoverEnabled: true
-        activeFocusOnTab: true
-        background: Raised {
-            radius: height / 2
-            look: root.look
-            fill: chip.active || chip.hovered ? root.look.lifted : root.look.raised
-
-            Rectangle {
-                anchors.fill: parent
-                radius: parent.radius
-                color: "transparent"
-                border.width: chip.visualFocus ? 1.5 : 0
-                border.color: root.look.accentStrong
-            }
-        }
-        contentItem: Row {
-            id: chipRow
-            anchors.centerIn: parent
-            spacing: 5
-
-            Rectangle {
-                visible: chip.dot
-                anchors.verticalCenter: parent.verticalCenter
-                width: 6
-                height: 6
-                radius: 3
-                color: root.look.caution
-            }
-            PlainLabel {
-                anchors.verticalCenter: parent.verticalCenter
-                text: chip.text
-                color: chip.caution ? root.look.caution : chip.active ? root.look.ink : root.look.inkMuted
-                font.pixelSize: KodosiTheme.fontCaption
-            }
-            PlainLabel {
-                visible: chip.added.length > 0
-                anchors.verticalCenter: parent.verticalCenter
-                text: chip.added
-                color: root.look.ready
-                font.family: "monospace"
-                font.pixelSize: KodosiTheme.fontCaption
-            }
-            PlainLabel {
-                visible: chip.removed.length > 0
-                anchors.verticalCenter: parent.verticalCenter
-                text: chip.removed
-                color: root.look.danger
-                font.family: "monospace"
-                font.pixelSize: KodosiTheme.fontCaption
-            }
-        }
-    }
-
     component ChangedFilesPanel: Column {
         id: panel
 
@@ -131,7 +67,6 @@ Column {
         width: parent.width
         spacing: 6
 
-        // Single file: show inline diff directly
         Loader {
             active: (panel.files || []).length === 1
             visible: active
@@ -163,7 +98,6 @@ Column {
             }
         }
 
-        // Multi-file (2..400+): filter input + directory scope + bounded ListView
         Loader {
             active: (panel.files || []).length > 1
             visible: active
@@ -212,7 +146,6 @@ Column {
                                 spacing: 2
 
                             AbstractButton {
-                                id: allScopeBtn
                                 implicitWidth: allScopeLbl.implicitWidth + 16
                                 implicitHeight: KodosiTheme.scaled(22)
                                 hoverEnabled: true
@@ -330,7 +263,6 @@ Column {
         }
     }
 
-    // Stage 0: 1-line-above borderless trail header
     AbstractButton {
         id: header
 
@@ -416,7 +348,6 @@ Column {
         }
     }
 
-    // Stage 1: Borderless outcome chips + on-demand Thought & Changed-Files explorer
     Column {
         visible: root.open
         width: root.width
@@ -427,8 +358,9 @@ Column {
             width: parent.width
             spacing: 5
 
-            OutcomeChip {
+            TrailChip {
                 visible: (root.line.failedCount || 0) > 0
+                look: root.look
                 caution: true
                 dot: true
                 text: qsTr("%n failed", "", root.line.failedCount || 0)
@@ -439,8 +371,9 @@ Column {
                         root.chat.ensureOpen(root.line.firstFailed)
                 }
             }
-            OutcomeChip {
+            TrailChip {
                 visible: root.reasoning.length > 0
+                look: root.look
                 active: root.thoughtOpen
                 text: qsTr("Thought")
                 onClicked: {
@@ -448,8 +381,9 @@ Column {
                     root.chat.toggle(root.line.id + ".thought")
                 }
             }
-            OutcomeChip {
+            TrailChip {
                 visible: root.changedFiles.length > 0
+                look: root.look
                 active: root.filesOpen
                 text: root.changedFiles.length === 1
                     ? (root.changedFiles[0].name || "")
@@ -461,8 +395,9 @@ Column {
                     root.chat.toggle(root.line.id + ".files")
                 }
             }
-            OutcomeChip {
+            TrailChip {
                 visible: (root.line.helpersCount || 0) > 0
+                look: root.look
                 text: qsTr("%n helpers", "", root.line.helpersCount || 0)
                 onClicked: {
                     root.held()
@@ -511,7 +446,6 @@ Column {
             }
         }
 
-        // Bounded scrollable Thought panel (160px cap)
         Loader {
             active: root.thoughtOpen && root.reasoning.length > 0
             visible: active
@@ -543,7 +477,6 @@ Column {
             }
         }
 
-        // Scalable Changed-Files explorer
         Loader {
             active: root.filesOpen && root.changedFiles.length > 0
             visible: active
@@ -554,7 +487,6 @@ Column {
             }
         }
 
-        // Stage 2: Borderless Noiplex STEP_LINE vertical hairline rail
         Item {
             visible: root.showRail && root.railEntries.length > 0
             width: parent.width

@@ -126,7 +126,6 @@ struct ChatRow: Identifiable, Equatable {
                 return
             }
 
-            // Live (in-progress) turn: fold finished steps/reasoning cleanly while keeping active streams and outputs visible.
             var work: [ChatItem] = []
             func endWork() {
                 if let first = work.first {

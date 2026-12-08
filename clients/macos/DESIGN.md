@@ -211,7 +211,7 @@ count of where it is, only while the chat has more than one.
 
 Talking in a chat replaces the composer with a talk bar: bars that rise with your voice beside what
 talking does, a stop key with a copper square in the place of the mic, and Send in its own place,
-whose ring fills during the pause that sends. Words that did not go out yet wait above it as your
+whose outline fills during the pause that sends. Words that did not go out yet wait above it as your
 own message, faint where the recognizer may still change them.
 
 A file result in either chat uses the [copper K artwork](../../docs/brand/kodosi-mark.png) beside

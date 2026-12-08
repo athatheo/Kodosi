@@ -1547,7 +1547,8 @@ void SessionChat::shape()
                 steps.append(shown);
 
                 const auto toolKind = text(tool, "kind");
-                if ((toolKind == QStringLiteral("edit") || toolKind == QStringLiteral("write"))
+                if (text(tool, "state") == QStringLiteral("done")
+                    && (toolKind == QStringLiteral("edit") || toolKind == QStringLiteral("write"))
                     && detailKind(tool) == QStringLiteral("change")) {
                     const auto detail = shown.value(QStringLiteral("detail")).toMap();
                     const auto folder = text(m_chat->facts, "folder");

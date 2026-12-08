@@ -103,7 +103,7 @@ Row {
 
                     required property string modelData
                     readonly property bool selected: modelData === root.chosen
-                    readonly property bool closing: root.inPanel && !root.compact && (selected || hovered)
+                    readonly property bool closing: root.inPanel && (selected || hovered)
                     readonly property bool news: !selected && Models.Canvas.revision >= 0 && root.canvas
                         && ((modelData === "browser" && Models.Canvas.isNew(root.sessionId, "browser"))
                             || (modelData === "files" && (root.canvas.items || []).some(item => Models.Canvas.isNew(root.sessionId, item.key))))
@@ -230,7 +230,7 @@ Row {
         id: adder
 
         anchors.verticalCenter: parent.verticalCenter
-        visible: root.inPanel && !root.compact
+        visible: root.inPanel
         glyph: "add"
         size: 26
         terminalLook: root.look

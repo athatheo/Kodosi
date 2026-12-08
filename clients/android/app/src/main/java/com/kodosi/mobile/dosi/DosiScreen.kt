@@ -241,7 +241,7 @@ fun DosiScreen(
     LaunchedEffect(matchHit, needle) {
         if (matchRow != null) {
             following.on = false
-            scroll.scrollToItem(matchRow + 1)
+            scroll.scrollToItem(matchRow + if (state.earlier) 1 else 0)
         }
     }
     val drafts = remember(draft) {

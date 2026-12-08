@@ -77,65 +77,6 @@ Column {
     onRevealTargetChanged: applyReveal()
     Component.onCompleted: applyReveal()
 
-    component TrailChip: AbstractButton {
-        id: chip
-
-        property bool active: false
-        property bool caution: false
-        property bool dot: false
-        property string iconName: ""
-        property bool readyIcon: false
-        property string label: ""
-
-        implicitWidth: chipRow.implicitWidth + 20
-        implicitHeight: KodosiTheme.scaled(26)
-        hoverEnabled: true
-        activeFocusOnTab: true
-
-        background: Raised {
-            radius: height / 2
-            fill: chip.active ? KodosiTheme.lifted : KodosiTheme.raised
-
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: -1.5
-                radius: height / 2
-                color: "transparent"
-                border.width: chip.visualFocus ? 1.5 : 0
-                border.color: KodosiTheme.accentStrong
-            }
-        }
-        contentItem: Row {
-            id: chipRow
-            anchors.centerIn: parent
-            spacing: 5
-
-            Rectangle {
-                visible: chip.dot
-                anchors.verticalCenter: parent.verticalCenter
-                width: 6
-                height: 6
-                radius: 3
-                color: KodosiTheme.caution
-            }
-            KIcon {
-                visible: chip.iconName.length > 0
-                anchors.verticalCenter: parent.verticalCenter
-                width: KodosiTheme.scaled(10)
-                height: KodosiTheme.scaled(10)
-                name: chip.iconName
-                color: chip.readyIcon ? KodosiTheme.ready : KodosiTheme.inkMuted
-            }
-            PlainLabel {
-                anchors.verticalCenter: parent.verticalCenter
-                text: chip.label
-                color: chip.caution ? KodosiTheme.caution : chip.active ? KodosiTheme.ink : KodosiTheme.inkMuted
-                font.pixelSize: KodosiTheme.fontCaption
-            }
-        }
-    }
-
-    // Stage 0: Quiet 1-line-above header with stacked touched session/project sigils
     AbstractButton {
         id: header
 
@@ -251,7 +192,6 @@ Column {
         }
     }
 
-    // Stage 1: Borderless solid raised outcome chips (sessions, projects, memory, decisions, files, thought)
     Column {
         visible: root.open
         width: root.width
@@ -266,7 +206,7 @@ Column {
                 visible: root.failedCount > 0
                 caution: true
                 dot: true
-                label: qsTranslate("ChatWork", "%n failed", "", root.failedCount)
+                text: qsTranslate("ChatWork", "%n failed", "", root.failedCount)
                 onClicked: {
                     root.held()
                     const first = root.steps.find(step => step.status === "failed")
@@ -277,7 +217,7 @@ Column {
             TrailChip {
                 visible: root.thoughts.length > 0
                 active: root.thoughtOpen
-                label: qsTranslate("ChatWork", "Thought")
+                text: qsTranslate("ChatWork", "Thought")
                 onClicked: {
                     root.held()
                     root.thoughtOpen = !root.thoughtOpen
@@ -330,7 +270,7 @@ Column {
                 visible: root.memories.length > 0
                 active: root.memoryOpen
                 iconName: "pin"
-                label: qsTranslate("DosiSettings", "Memory")
+                text: qsTranslate("DosiSettings", "Memory")
                 onClicked: {
                     root.held()
                     root.memoryOpen = !root.memoryOpen
@@ -341,7 +281,7 @@ Column {
                 active: root.decisionsOpen
                 iconName: "check"
                 readyIcon: true
-                label: qsTranslate("kodosi::SessionChat", "%n decisions", "", root.decisions.length)
+                text: qsTranslate("kodosi::SessionChat", "%n decisions", "", root.decisions.length)
                 onClicked: {
                     root.held()
                     root.decisionsOpen = !root.decisionsOpen
@@ -350,7 +290,7 @@ Column {
             TrailChip {
                 visible: root.changedFiles.length > 0
                 active: root.filesOpen
-                label: qsTranslate("ChatWork", "Changed %n files", "", root.changedFiles.length)
+                text: qsTranslate("ChatWork", "Changed %n files", "", root.changedFiles.length)
                 onClicked: {
                     root.held()
                     root.filesOpen = !root.filesOpen
@@ -396,7 +336,6 @@ Column {
             }
         }
 
-        // Bounded 160px Thought well
         Item {
             visible: root.thoughtOpen && root.thoughts.length > 0
             width: parent.width
@@ -426,7 +365,6 @@ Column {
             }
         }
 
-        // Memory well
         Item {
             visible: root.memoryOpen && root.memories.length > 0
             width: parent.width
@@ -526,7 +464,6 @@ Column {
             }
         }
 
-        // Changed files well
         Item {
             visible: root.filesOpen && root.changedFiles.length > 0
             width: parent.width
@@ -573,7 +510,6 @@ Column {
             }
         }
 
-        // Stage 2: Trimmed vertical hairline rail BEHIND solid icon/sigil badges
         Item {
             visible: root.showRail && root.steps.length > 0
             width: parent.width
@@ -593,7 +529,7 @@ Column {
                 spacing: 2
 
                 Repeater {
-                    model: root.railOpen ? root.steps : []
+                    model: root.open && root.showRail ? root.steps : []
 
                     StepLine {
                         required property var modelData
@@ -632,7 +568,6 @@ Column {
             width: line.width
             height: KodosiTheme.scaled(28)
 
-            // Solid badge sitting cleanly over the hairline rail
             Item {
                 x: -24
                 anchors.verticalCenter: parent.verticalCenter
@@ -684,7 +619,6 @@ Column {
                 spacing: 6
 
                 AbstractButton {
-                    id: stepBtn
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     enabled: line.step.hasOutput === true || line.step.openable === true
