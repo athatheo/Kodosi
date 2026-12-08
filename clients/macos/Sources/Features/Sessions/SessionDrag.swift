@@ -82,7 +82,7 @@ extension View {
     }
 
     @ContentBuilder
-    func folderDrag(_ group: SessionFolderGroup, computerId: String, when enabled: Bool = true) -> some View {
+    func folderDrag(_ group: SessionFolderGroup, computerId: String, when enabled: Bool) -> some View {
         if enabled {
             draggable(FolderDrag.starting(group.id, computerId: computerId)) { FolderDragPreview(group: group) }
         } else {

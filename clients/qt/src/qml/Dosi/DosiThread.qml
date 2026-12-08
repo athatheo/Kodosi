@@ -418,7 +418,7 @@ Item {
                 id: stepsView
                 DosiSteps {
                     row: entry.row
-                    revealTarget: entry.index === findBar.matchRow && findBar.currentHit ? (findBar.currentHit.target || "") : ""
+                    revealTarget: entry.index === findBar.matchRow ? findBar.matchTarget : ""
                     onHeld: root.following = false
                 }
             }

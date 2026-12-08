@@ -4,7 +4,6 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QLocale>
-#include <QSet>
 #include <cmath>
 
 namespace kodosi {

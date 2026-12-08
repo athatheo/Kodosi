@@ -104,7 +104,6 @@ public struct DosiRow: Identifiable, Equatable {
                 continue
             }
 
-            // Collect contiguous non-person items belonging to the same Dosi turn.
             var turnItems = [first]
             while index + 1 < items.endIndex {
                 let next = items[index + 1]
@@ -356,7 +355,8 @@ public struct DosiThread: View {
                                     let anchor = first.id
                                     Task {
                                         try? await place.dosi.loadEarlier()
-                                        let target = DosiRow.rows(place.dosi.items).first { row in
+                                        let currentLive = place.dosi.busy ? place.dosi.items.last?.turn : nil
+                                        let target = DosiRow.visible(place.dosi.items, in: place.dosi, live: currentLive).first { row in
                                             switch row.kind {
                                             case .divider, .footer: false
                                             case let .item(item): item.id == anchor

@@ -2,7 +2,6 @@
 
 #include <QCoreApplication>
 #include <QJsonObject>
-#include <QList>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>

@@ -145,4 +145,10 @@ fn folder_arrangement_preserves_other_computers_and_persists_across_reload() {
     let mut reloaded = App::new();
     reloaded.account(&saved);
     assert_eq!(reloaded.saved.folder_order, saved.folder_order);
+
+    let overflow: Vec<String> = (0..126).map(|i| format!("other:/{i}")).collect();
+    app.act(json!({"type": "arrangeFolders", "keys": overflow}));
+    app.act(json!({"type": "arrangeFolders", "keys": ["local:/fresh", "local:/a"]}));
+    assert_eq!(app.saved.folder_order.len(), MOST_SAVED_FOLDERS);
+    assert_eq!(&app.saved.folder_order[..2], &["local:/fresh", "local:/a"]);
 }

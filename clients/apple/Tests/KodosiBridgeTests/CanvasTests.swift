@@ -151,12 +151,10 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     guard case let .end(_, footerWords) = rows[4].kind else { Issue.record("Expected Copy/Quote footer at bottom below canvas file and references"); return }
     #expect(footerWords == "Switched to monotonic_now().")
 
-    // Deep Find locates folded failure, folded reasoning, and folded source by exact target ID.
     #expect(rows.flatMap { $0.matches("evicted_bytes") } == [ChatFindHit(row: rows[0].id, target: "t1")])
     #expect(rows.flatMap { $0.matches("CLOCK_MONOTONIC") } == [ChatFindHit(row: rows[0].id, target: "r1")])
     #expect(rows.flatMap { $0.matches("clock_gettime") } == [ChatFindHit(row: rows[3].id, target: rows[3].id)])
 
-    // 400 consecutive file edits coalesce into one rail batch instead of 400 rows.
     let editsJSON: [JSONValue] = (0 ..< 400).map { i in
         chatItem("e\(i)", UInt64(i), ["kind": .string("tool"), "tool": .object([
             "name": .string("edit"), "kind": .string("edit"), "state": .string("done"),
@@ -169,6 +167,17 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     #expect(rail.count == 1)
     guard case let .fileBatch(_, batchItems, batchFiles) = rail[0] else { Issue.record("Expected coalesced batch"); return }
     #expect(batchItems.count == 400 && batchFiles.count == 400 && rail[0].added == 800 && rail[0].removed == 400)
+
+    let failedEditJSON: [JSONValue] = (0 ..< 4).map { i in
+        chatItem("f\(i)", UInt64(i), ["kind": .string("tool"), "tool": .object([
+            "name": .string("edit"), "kind": .string("edit"), "state": .string(i == 2 ? "failed" : "done"),
+            "target": .string("runtime/src/file_\(i).rs"),
+            "detail": .object(["kind": .string("change"), "path": .string("runtime/src/file_\(i).rs"), "added": .int(2), "removed": .int(1), "lines": .array([])]),
+        ])])
+    }
+    let failedEdits = try JSONDecoder().decode([ChatItem].self, from: JSONEncoder().encode(failedEditJSON))
+    let failedRail = TrailRailEntry.coalesce(failedEdits)
+    #expect(failedRail.count == 4)
 }
 
 @Test func `Dosi settled turn folds reasoning, tools, and answered questions into one trail above the answer while keeping canvas files above the footer`() throws {
@@ -191,7 +200,6 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
         }
         return nil
     })
-    // [0] divider, [1] work([r1, s1, s2, q1]), [2] item(a1), [3] file(summary.md), [4] footer(a1), [5] open question(q2)
     #expect(rows.count == 6)
     guard case let .work(trail) = rows[1].kind else { Issue.record("Expected folded Dosi work trail first"); return }
     #expect(trail.map(\.id) == ["r1", "s1", "s2", "q1"] && rows[1].startsTurn)
@@ -204,7 +212,6 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     guard case let .item(openQ) = rows[5].kind else { Issue.record("Expected open question to stay interactive"); return }
     #expect(openQ.id == "q2")
 
-    // Deep Find resolves exact item IDs inside folded Dosi trail & canvas file output.
     #expect(rows.flatMap { $0.matches("monotonic clocks") } == [ChatFindHit(row: rows[1].id, target: "s2")])
     #expect(rows.flatMap { $0.matches("Deploy to staging") } == [ChatFindHit(row: rows[1].id, target: "q1")])
     #expect(rows.flatMap { $0.matches("shown on canvas") } == [ChatFindHit(row: rows[3].id, target: "f1")])

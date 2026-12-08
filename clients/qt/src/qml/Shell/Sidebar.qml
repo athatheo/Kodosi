@@ -1731,8 +1731,6 @@ Item {
         onPointChanged: Fold.pointer = point.position
     }
     MouseArea {
-        id: resizer
-
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.right: parent.right

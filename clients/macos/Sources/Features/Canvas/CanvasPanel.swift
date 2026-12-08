@@ -266,7 +266,16 @@ struct CanvasPanel: View {
                 SessionTileTrailingControls(
                     session: session, isFocused: isFocused, projectEmbedded: projectEmbedded,
                     showsActions: true, isClosing: false,
-                    find: deps.workbench.showsChat(session) ? { deps.workbench.findRequest = session.id } : nil,
+                    find: deps.workbench.showsChat(session) ? {
+                        if wide {
+                            if let widen {
+                                widen(false)
+                            } else {
+                                hide()
+                            }
+                        }
+                        deps.workbench.findRequest = session.id
+                    } : nil,
                 ) {
                     deps.workbench.closeRequest = session.id
                 }

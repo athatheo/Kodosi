@@ -28,7 +28,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
@@ -165,14 +169,19 @@ private fun PauseRing(talk: ChatTalk?) {
         if (filled <= 0f) return@Canvas
         val line = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
         val inset = line.width / 2
-        val radius = (10.dp.toPx() + 3.dp.toPx())
-        drawRoundRect(
-            color = colors.accent.copy(alpha = filled.coerceIn(0.25f, 1f)),
-            topLeft = Offset(inset, inset),
-            size = Size(size.width - line.width, size.height - line.width),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
-            style = line
-        )
+        val radius = 13.dp.toPx()
+        val track = Path().apply {
+            addRoundRect(
+                RoundRect(
+                    rect = Rect(Offset(inset, inset), Size(size.width - line.width, size.height - line.width)),
+                    cornerRadius = CornerRadius(radius, radius)
+                )
+            )
+        }
+        val segment = Path()
+        val measure = PathMeasure().apply { setPath(track, false) }
+        measure.getSegment(0f, measure.length * filled.coerceIn(0f, 1f), segment, true)
+        drawPath(segment, color = colors.accent, style = line)
     }
 }
 

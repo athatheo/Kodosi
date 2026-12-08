@@ -450,6 +450,7 @@ qt_add_qml_module(kodosi-ui
         qml/Controls/Squircle.qml
         qml/Controls/StatusSign.qml
         qml/Controls/Tag.qml
+        qml/Controls/TrailChip.qml
         qml/Controls/SessionDragSource.qml
         qml/Controls/SessionDropArea.qml
         qml/Controls/UsageDial.qml

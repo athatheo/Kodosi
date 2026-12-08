@@ -462,9 +462,13 @@ impl Stage {
                 next.push(existing.clone());
             }
         }
-        if next.len() > MOST_SAVED_FOLDERS {
-            let extra = next.len() - MOST_SAVED_FOLDERS;
-            next.drain(..extra);
+        while next.len() > MOST_SAVED_FOLDERS {
+            if let Some(victim) = next.iter().rposition(|key| !arranged.contains(key)) {
+                next.remove(victim);
+            } else {
+                next.truncate(MOST_SAVED_FOLDERS);
+                break;
+            }
         }
         self.folder_order = next;
     }
@@ -665,8 +669,7 @@ impl Stage {
                 .clone()
                 .or_else(|| self.selected.clone()),
             pins: self.pins[self.pins.len().saturating_sub(MOST_SAVED_PINS)..].to_vec(),
-            folder_order: self.folder_order
-                [self.folder_order.len().saturating_sub(MOST_SAVED_FOLDERS)..]
+            folder_order: self.folder_order[..self.folder_order.len().min(MOST_SAVED_FOLDERS)]
                 .to_vec(),
         }
     }

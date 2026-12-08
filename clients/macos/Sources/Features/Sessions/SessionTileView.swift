@@ -182,7 +182,7 @@ struct SessionTileView: View {
                         ChatModelKey(session: session, name: name, effort: effort, open: open)
                     }
                     .chatDrop(chat)
-                    .environment(\.chatTakesKeys, isFocused && interactionEnabled && stageVisible && tileVisible && !deps.workbench.dosiComposing)
+                    .environment(\.chatTakesKeys, (projectEmbedded || isSelected) && interactionEnabled && stageVisible && tileVisible && !deps.workbench.dosiComposing)
                 }
             }
         }
