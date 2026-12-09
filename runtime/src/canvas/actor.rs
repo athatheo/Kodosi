@@ -664,6 +664,16 @@ impl Actor {
                         if earlier.is_dir() && !profile.exists() {
                             drop(std::fs::rename(&earlier, &profile));
                         }
+                        if let (Some(earlier_cache), Some(profile_cache)) = (
+                            shared_browser::profile_cache(&earlier),
+                            shared_browser::profile_cache(&profile),
+                        ) && earlier_cache
+                            .symlink_metadata()
+                            .is_ok_and(|metadata| metadata.is_dir())
+                            && !profile_cache.exists()
+                        {
+                            drop(std::fs::rename(&earlier_cache, &profile_cache));
+                        }
                     })
                     .await,
                 );
@@ -984,7 +994,7 @@ impl Actor {
             }
         } else if remove {
             let profile = browser::own_profile(&self.data_root, self.id);
-            drop(tokio::task::spawn_blocking(move || std::fs::remove_dir_all(profile)).await);
+            drop(shared_browser::remove_profile_dir(&profile).await);
         }
     }
 }

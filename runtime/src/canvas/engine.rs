@@ -206,12 +206,9 @@ impl BrowserHost {
                 .await
                 .map_err(|problem| Text::plain(problem.to_string()));
         }
-        match tokio::fs::remove_dir_all(self.profiles().join(profile)).await {
-            Err(problem) if problem.kind() != std::io::ErrorKind::NotFound => {
-                Err(Text::plain(problem.to_string()))
-            }
-            _ => Ok(()),
-        }
+        shared_browser::remove_profile_dir(&self.profiles().join(profile))
+            .await
+            .map_err(|problem| Text::plain(problem.to_string()))
     }
 
     pub(super) async fn remove_window(&self, profile: &str, window: &str) {

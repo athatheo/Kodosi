@@ -27,7 +27,9 @@ mod window;
 #[cfg(feature = "host")]
 pub use driver::Driver;
 #[cfg(feature = "host")]
-pub use host::{Browsers, Error, Place, Privacy, SavePrivacy, Settings};
+pub use host::{
+    Browsers, Error, Place, Privacy, SavePrivacy, Settings, profile_cache, remove_profile_dir,
+};
 #[cfg(feature = "host")]
 pub use page::HostPage;
 #[cfg(feature = "host")]
@@ -40,7 +42,7 @@ mod host {
     use std::{
         collections::HashMap,
         io,
-        path::PathBuf,
+        path::{Component, Path, PathBuf},
         sync::{Arc, PoisonError, RwLock},
     };
 
@@ -423,10 +425,8 @@ mod host {
                 engine.stop().await;
             }
             self.shared_adblocks.lock().await.remove(profile);
-            match tokio::fs::remove_dir_all(self.profiles.join(profile)).await {
-                Err(problem) if problem.kind() != io::ErrorKind::NotFound => Err(problem.into()),
-                _ => Ok(()),
-            }
+            remove_profile_dir(&self.profiles.join(profile)).await?;
+            Ok(())
         }
 
         pub async fn close(&self) {
@@ -439,6 +439,142 @@ mod host {
                 engine.stop().await;
             }
             self.shared_adblocks.lock().await.clear();
+        }
+    }
+
+    /// Chromium mirrors caches for profiles under the OS config folder into the OS cache folder
+    /// (`~/Library/Caches` on macOS, `$XDG_CACHE_HOME` / `~/.cache` on Linux).
+    pub fn profile_cache(path: &Path) -> Option<PathBuf> {
+        let (config, cache) = os_cache_roots()?;
+        profile_cache_in(path, &config, &cache)
+    }
+
+    pub async fn remove_profile_dir(path: &Path) -> io::Result<()> {
+        remove_profile_dir_with(path, profile_cache(path).as_deref()).await
+    }
+
+    async fn remove_profile_dir_with(path: &Path, cache: Option<&Path>) -> io::Result<()> {
+        remove_dir_if_present(path).await?;
+        if let Some(cache) = cache {
+            remove_dir_if_present(cache).await?;
+        }
+        Ok(())
+    }
+
+    async fn remove_dir_if_present(path: &Path) -> io::Result<()> {
+        match tokio::fs::remove_dir_all(path).await {
+            Err(problem) if problem.kind() != io::ErrorKind::NotFound => Err(problem),
+            _ => Ok(()),
+        }
+    }
+
+    fn profile_cache_in(path: &Path, config: &Path, cache: &Path) -> Option<PathBuf> {
+        if config == cache {
+            return None;
+        }
+        let relative = path.strip_prefix(config).ok().or_else(|| {
+            let real = std::fs::canonicalize(config).ok()?;
+            path.strip_prefix(&real).ok()
+        })?;
+        let mut components = relative.components();
+        let first = components.next()?;
+        if !matches!(first, Component::Normal(_))
+            || components.any(|component| !matches!(component, Component::Normal(_)))
+        {
+            return None;
+        }
+        let candidate = cache.join(relative);
+        (candidate != path).then_some(candidate)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn os_cache_roots() -> Option<(PathBuf, PathBuf)> {
+        let home = std::env::home_dir().filter(|home| !home.as_os_str().is_empty())?;
+        Some((
+            home.join("Library/Application Support"),
+            home.join("Library/Caches"),
+        ))
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn os_cache_roots() -> Option<(PathBuf, PathBuf)> {
+        let home = std::env::home_dir().filter(|home| !home.as_os_str().is_empty())?;
+        let xdg = |key: &str, fallback: &str| {
+            std::env::var_os(key)
+                .map(PathBuf::from)
+                .filter(|dir| dir.is_absolute())
+                .unwrap_or_else(|| home.join(fallback))
+        };
+        Some((
+            xdg("XDG_CONFIG_HOME", ".config"),
+            xdg("XDG_CACHE_HOME", ".cache"),
+        ))
+    }
+
+    #[cfg(not(unix))]
+    fn os_cache_roots() -> Option<(PathBuf, PathBuf)> {
+        None
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn profile_cache_maps_nested_profiles_and_refuses_unsafe_paths() {
+            let config = Path::new("/home/ana/Library/Application Support");
+            let cache = Path::new("/home/ana/Library/Caches");
+            assert_eq!(
+                profile_cache_in(
+                    &config.join("kodosi/browser/profiles/person"),
+                    config,
+                    cache
+                ),
+                Some(cache.join("kodosi/browser/profiles/person"))
+            );
+            assert_eq!(profile_cache_in(config, config, cache), None);
+            assert_eq!(
+                profile_cache_in(&config.join("kodosi/../other"), config, cache),
+                None
+            );
+            assert_eq!(
+                profile_cache_in(Path::new("/tmp/isolated/profiles/person"), config, cache),
+                None
+            );
+            assert_eq!(
+                profile_cache_in(
+                    &config.join("kodosi/browser/profiles/person"),
+                    config,
+                    config
+                ),
+                None
+            );
+        }
+
+        #[tokio::test]
+        async fn removing_a_profile_also_clears_its_mirrored_cache() {
+            let root = tempfile::tempdir().unwrap();
+            let config = root.path().join("Application Support");
+            let caches = root.path().join("Caches");
+            let profile = config.join("kodosi/browser/profiles/person");
+            let mirror = profile_cache_in(&profile, &config, &caches).unwrap();
+            std::fs::create_dir_all(profile.join("Default")).unwrap();
+            std::fs::write(profile.join("Default/Cookies"), b"secret").unwrap();
+            std::fs::create_dir_all(mirror.join("Default/Cache")).unwrap();
+            std::fs::write(mirror.join("Default/Cache/entry"), b"cached").unwrap();
+
+            remove_profile_dir_with(&profile, Some(&mirror))
+                .await
+                .unwrap();
+            assert!(!profile.exists());
+            assert!(!mirror.exists());
+
+            std::fs::create_dir_all(mirror.join("Default/Cache")).unwrap();
+            std::fs::write(mirror.join("Default/Cache/entry"), b"leftover").unwrap();
+            remove_profile_dir_with(&profile, Some(&mirror))
+                .await
+                .unwrap();
+            assert!(!mirror.exists());
         }
     }
 }
