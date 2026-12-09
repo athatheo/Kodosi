@@ -199,6 +199,20 @@ async fn an_unchanged_branch_goes_away_and_a_branch_with_work_stays() {
     assert!(switched.path.exists());
 }
 
+#[test]
+fn main_repository_ignores_untrusted_or_missing_commondir_targets() {
+    let root = tempfile::tempdir().expect("temp folder");
+    let fake_wt = root.path().join("untrusted");
+    let fake_gitdir = root.path().join("meta");
+    std::fs::create_dir_all(&fake_wt).expect("wt");
+    std::fs::create_dir_all(&fake_gitdir).expect("meta");
+    std::fs::write(fake_wt.join(".git"), "gitdir: ../meta\n").expect("git pointer");
+    std::fs::write(fake_gitdir.join("commondir"), "/nonexistent/evil/.git\n").expect("commondir");
+
+    let canonical_wt = kodosi_os::fs::canonicalize(&fake_wt).expect("canonical wt");
+    assert_eq!(main_repository(&fake_wt), Some(canonical_wt));
+}
+
 #[tokio::test]
 async fn a_branch_counts_its_commits_edits_and_new_files_but_not_links() {
     let (_root, folder) = repository().await;

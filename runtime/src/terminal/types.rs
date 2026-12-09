@@ -257,6 +257,7 @@ impl TerminalMetadata {
                 .iter()
                 .all(|id| uuid::Uuid::parse_str(id).is_ok())
             && self.directory.as_deref().is_none_or(is_valid_folder)
+            && self.repository_dir.as_deref().is_none_or(is_valid_folder)
             && self.title.as_ref().is_none_or(|value| value.len() <= 4096)
             && self
                 .program
