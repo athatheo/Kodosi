@@ -1046,6 +1046,7 @@ mod tests {
         helper: DuplexStream,
         events: mpsc::Sender<Event>,
         owner: watch::Sender<Option<String>>,
+        viewers: Vec<mpsc::Receiver<Bytes>>,
     }
 
     impl Computer {
@@ -1108,6 +1109,7 @@ mod tests {
                 helper,
                 events,
                 owner: owners,
+                viewers: Vec::new(),
             }
         }
 
@@ -1118,14 +1120,14 @@ mod tests {
         }
 
         async fn watch(
-            &self,
+            &mut self,
             id: &str,
             size: Size,
             decoders: Vec<Decoder>,
             opened: bool,
         ) -> Arc<Mailbox> {
             let (outgoing, incoming) = mpsc::channel(64);
-            std::mem::forget(incoming);
+            self.viewers.push(incoming);
             self.watch_with(id, size, decoders, opened, outgoing).await
         }
 
@@ -1295,6 +1297,36 @@ mod tests {
             })
             .await;
         assert_eq!(input, click);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn text_copied_on_the_computer_goes_only_to_the_viewer_in_control() {
+        let mut computer = Computer::start().await;
+        let phone = computer
+            .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
+            .await;
+        let laptop = computer
+            .watch("laptop", view(1440, 900, 2.0), Vec::new(), false)
+            .await;
+        assert!(!computer.renews().await);
+        computer
+            .tell(FromHelper::Copied {
+                text: "secret".to_owned(),
+            })
+            .await;
+        let copied = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if let Some(text) = phone.take().and_then(|state| state.copied) {
+                    break text;
+                }
+                phone.ready.notified().await;
+            }
+        })
+        .await
+        .expect("the controlling viewer received the clipboard");
+        assert_eq!(copied, "secret");
+        let watching = laptop.take().expect("the other viewer was watching");
+        assert!(!watching.control && watching.copied.is_none());
     }
 
     #[tokio::test]

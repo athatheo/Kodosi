@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Kodosi.TerminalConnections;
 using Microsoft.AspNetCore.Http;
@@ -9,7 +11,7 @@ using Xunit;
 
 namespace Kodosi.HostTests;
 
-public sealed class ServerFailureTests
+public sealed class ServerFailureTests(PostgresFixture postgres)
 {
     private static ServerMetrics Metrics()
     {
@@ -55,5 +57,29 @@ public sealed class ServerFailureTests
         var (cancelled, nothing) = await AnswerAsync(new OperationCanceledException(), metrics, aborted: true);
         Assert.Equal(200, cancelled);
         Assert.Null(nothing);
+    }
+
+    [Fact]
+    public async Task ARateLimitAnswers429WithRetryAfter()
+    {
+        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken));
+        using var owner = await app.EnrollAsync("owner");
+        HttpResponseMessage? refused = null;
+        for (var attempt = 0; attempt < 40 && refused is null; attempt++)
+        {
+            var response = await owner.Client.GetAsync("/api/me/recovery-key", TestContext.Current.CancellationToken);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests) refused = response;
+            else response.Dispose();
+        }
+        Assert.NotNull(refused);
+        using (refused)
+        {
+            Assert.True(refused.Headers.RetryAfter?.Delta >= TimeSpan.FromSeconds(1));
+            var body = await refused.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+            Assert.Equal("Too many requests. Wait a moment and try again.", body.GetProperty("error").GetString());
+        }
+        Assert.True(app.Services.GetRequiredService<ServerMetrics>().Read().Limited >= 1);
+        using var other = await owner.Client.GetAsync("/api/me", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, other.StatusCode);
     }
 }

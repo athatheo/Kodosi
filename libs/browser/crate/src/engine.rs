@@ -830,4 +830,20 @@ mod tests {
             assert_eq!(debug_address(other, 34387), None, "{other}");
         }
     }
+
+    #[test]
+    fn a_profile_that_is_thrown_away_keeps_its_key_out_of_the_system_keychain() {
+        for system_keychain in [true, false] {
+            let options = arguments(
+                Path::new("/p"),
+                Path::new("/p/link.json"),
+                9000,
+                system_keychain,
+                Privacy::default(),
+            );
+            for flag in ["--use-mock-keychain", "--password-store=basic"] {
+                assert_eq!(options.iter().any(|arg| arg == flag), !system_keychain);
+            }
+        }
+    }
 }

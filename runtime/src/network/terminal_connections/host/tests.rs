@@ -475,6 +475,35 @@ fn publication(published: &Value, chosen: &[&str]) -> (Publication, mpsc::Receiv
     )
 }
 
+#[tokio::test]
+async fn a_viewer_whose_device_the_host_cannot_check_is_asked_to_try_again() {
+    let storage = tempfile::tempdir().unwrap();
+    let network = client("http://127.0.0.1:9", storage.path());
+    network.assume_identity(crate::network::Identity {
+        user_id: "owner".into(),
+        device_id: "laptop".into(),
+        display_name: "Owner".into(),
+        enrolled: true,
+    });
+    let (publication, _host) = publication(
+        &published("owner", "laptop", None, &["friend"]),
+        &["friend"],
+    );
+    let credentials = network.credentials().unwrap();
+    credentials.cancel.cancel();
+    let refused = admit(
+        &network,
+        &publication,
+        &credentials,
+        ("friend", "phone"),
+        &[1; 32],
+        &Viewers::default(),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(refused.code, "busy");
+}
+
 fn owner_on_a_laptop(
     address: &str,
     storage: &std::path::Path,

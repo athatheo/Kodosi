@@ -72,6 +72,30 @@ public sealed class PlanTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task TheDeviceLimitStopsALinkAndAnApprovalAndARemovedDeviceDoesNotCount()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        store.Plans = Catalog();
+        var owner = await store.UserAsync("owner");
+        DeviceService.LinkInit Init(DeviceFixture device) =>
+            new(device.DeviceId, "New", Convert.ToBase64String(device.SigningKey), DeviceFixture.LinkNonce, DeviceFixture.LinkProof);
+        var second = new DeviceFixture(owner.User.Id, "second-device");
+        const string full = "This account has 1 device, the most that it can have. Remove a device in Settings on one of your devices, then try again.";
+        await store.RefusedAsync(403, full, () => store.Devices.StartLinkAsync(owner.User.Id, Init(second), ct));
+
+        (await store.Db.Users.FindAsync([owner.User.Id], ct))!.Plan = "unlimited"; await store.Db.SaveChangesAsync(ct);
+        var link = JsonSerializer.SerializeToElement(await store.Devices.StartLinkAsync(owner.User.Id, Init(second), ct), TestJson.Options);
+        (await store.Db.Users.FindAsync([owner.User.Id], ct))!.Plan = null; await store.Db.SaveChangesAsync(ct);
+        var some = Convert.ToBase64String(new byte[32]);
+        await store.RefusedAsync(403, full, () => store.Devices.ApproveLinkAsync(owner.User.Id, owner.Approved,
+            new(link.GetProperty("requestId").GetGuid(), some, some, some, some, some), ct));
+
+        (await store.Db.Devices.FindAsync([owner.Device.Id], ct))!.Revoked = true; await store.Db.SaveChangesAsync(ct);
+        await store.Devices.StartLinkAsync(owner.User.Id, Init(new DeviceFixture(owner.User.Id, "third-device")), ct);
+    }
+
+    [Fact]
     public async Task TheNotesProjectHoldsOnlyTasksAndRefusesTheOneThatFillsItsOwnSpace()
     {
         var ct = TestContext.Current.CancellationToken;

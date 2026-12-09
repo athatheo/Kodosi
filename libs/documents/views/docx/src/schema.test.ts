@@ -1,10 +1,24 @@
 import { expect, test } from "bun:test";
 import { getSchema } from "@tiptap/core";
+import type { Attrs, ParseRule, TagParseRule } from "@tiptap/pm/model";
 import spec from "../../../crates/docx/schema.json";
 import { extensions } from "./schema";
 import { styleSheet } from "./styles";
 
 const schema = getSchema(extensions);
+
+function parsed(
+  rules: readonly ParseRule[] | undefined,
+  attrs: Record<string, string>,
+): Attrs | null {
+  const rule = rules?.find((r): r is TagParseRule => "tag" in r);
+  if (!rule?.getAttrs) throw new Error("Missing HTML attribute parser");
+  const parsed = rule.getAttrs({
+    getAttribute: (name: string) => attrs[name] ?? null,
+  } as HTMLElement);
+  if (parsed === false) throw new Error("The parser discarded the whole element");
+  return parsed ?? null;
+}
 
 function runStyle(attrs: Record<string, unknown>): string {
   const look = schema.marks.textStyle;
@@ -66,4 +80,27 @@ test("the colour and font of a style cannot add CSS rules", () => {
     '.docx-page .tiptap{font-family:"x\\"}body{display:none}",sans-serif}',
     '.docx-page p{font-family:"x\\"}body{display:none}",sans-serif}',
   ]);
+});
+
+test("pasted HTML gives the file only values in the forms that it allows", () => {
+  const paragraph = schema.nodes.paragraph;
+  const look = schema.marks.textStyle;
+  if (!paragraph || !look) throw new Error("no paragraph");
+  const fromPage = {
+    id: "b1",
+    props: "p1",
+    style: "text-align:center",
+    "data-align": "middle",
+    "data-list": "1;2",
+    "data-line": "1.5",
+    "data-indent": "wide",
+  };
+  expect(paragraph.create(parsed(paragraph.spec.parseDOM, fromPage)).attrs).toEqual(
+    paragraph.create().attrs,
+  );
+  expect(
+    paragraph.create(parsed(paragraph.spec.parseDOM, { "data-align": "center" })).attrs.align,
+  ).toBe("center");
+  const styled = { "data-look": "", color: "red", size: "big", font: "x", highlight: "y" };
+  expect(look.create(parsed(look.spec.parseDOM, styled)).attrs).toEqual(look.create().attrs);
 });

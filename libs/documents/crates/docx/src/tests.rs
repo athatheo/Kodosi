@@ -506,6 +506,27 @@ fn a_change_that_the_file_could_not_save_is_refused_and_changes_nothing() {
 }
 
 #[test]
+fn a_link_keeps_its_relation_only_while_the_relation_goes_to_its_address() {
+    let file = with_picture(THREE, b"picture");
+    let mut model = read(&file);
+    let start = starts(&model)[2] + 1;
+    let link =
+        json!({ "type": "link", "attrs": { "href": "https://example.com/", "relation": "rId9" } });
+    stepped(
+        &mut model,
+        vec![json!({ "stepType": "addMark", "from": start, "to": start + 4, "mark": link })],
+    );
+    let saved = saved(&model, &file);
+    let reopened = read(&saved).doc.to_json(schema());
+    let marks = reopened["content"][2]["content"][0]["marks"]
+        .as_array()
+        .unwrap();
+    let link = marks.iter().find(|mark| mark["type"] == "link").unwrap();
+    assert_eq!(link["attrs"]["href"], "https://example.com/");
+    assert_ne!(link["attrs"]["relation"], "rId9");
+}
+
+#[test]
 fn a_person_or_an_agent_cannot_send_the_pieces_that_only_a_merge_brings() {
     let pieces = BTreeMap::from([("0123456789abcdef".to_owned(), "<w:p/>".to_owned())]);
     let steps = |keep, sources| Change::Steps {

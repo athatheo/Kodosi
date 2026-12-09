@@ -500,6 +500,35 @@ async fn an_offer_approves_the_device_that_scanned_its_code_after_it_showed_its_
     );
 }
 
+#[tokio::test]
+async fn a_new_recovery_key_reaches_the_person_also_when_reading_the_devices_after_it_fails() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let (_root, network, bundle) = approved_at(&address).await;
+    let mut replies = vec![
+        compatible_server(),
+        (200, serde_json::to_value(&bundle).unwrap()),
+    ];
+    replies.extend(device_session_replies());
+    replies.extend([(200, json!({})), (503, json!({"error": "Busy."}))]);
+    let server = scripted_backend(listener, replies);
+
+    let reply = network
+        .execute("devices.recovery.create", request())
+        .await
+        .unwrap();
+
+    assert!(
+        reply
+            .events
+            .iter()
+            .any(|event| event["type"] == "devices.result"
+                && event["operation"] == "devices.recovery.create"
+                && event["key"].as_str().is_some_and(|key| !key.is_empty()))
+    );
+    server.await.unwrap();
+}
+
 pub(super) fn scripted_backend(
     listener: tokio::net::TcpListener,
     replies: Vec<(u16, Value)>,
@@ -507,7 +536,12 @@ pub(super) fn scripted_backend(
     tokio::spawn(async move {
         let mut requests = Vec::new();
         for reply in replies {
-            let request = crate::network::fake_backend::answer_next(&listener, |_| reply).await;
+            let request = tokio::time::timeout(
+                Duration::from_secs(5),
+                crate::network::fake_backend::answer_next(&listener, |_| reply),
+            )
+            .await
+            .expect("the client sent the expected request");
             requests.push(if request.body.is_empty() {
                 request.line
             } else {
@@ -622,6 +656,41 @@ async fn friends_kept_at(
         cancel: CancellationToken::new(),
     };
     (root, network, credentials, bundle, [first, second])
+}
+
+#[tokio::test]
+async fn a_phone_gives_its_push_token_and_takes_it_back_before_it_signs_out() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let mut replies = vec![compatible_server()];
+    replies.extend(device_session_replies());
+    replies.extend([
+        (204, Value::Null),
+        (
+            404,
+            json!({"error": "The requested resource is unavailable."}),
+        ),
+        (204, Value::Null),
+    ]);
+    let server = scripted_backend(listener, replies);
+    let (_root, network, _user) = signed_in_at(&address).await;
+    let token = "0f".repeat(32);
+    network
+        .execute(
+            "push.register",
+            json!({"requestId": REQUEST, "platform": "apns", "token": token, "environment": "production"}),
+        )
+        .await
+        .unwrap();
+    network.execute("push.unregister", request()).await.unwrap();
+    network.execute("auth.logout", request()).await.unwrap();
+    let requests = server.await.unwrap();
+    let registered = requests[3].strip_prefix("PUT /api/me/push-token ").unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(registered).unwrap(),
+        json!({"platform": "apns", "token": token, "environment": "production"})
+    );
+    assert_eq!(requests[4..], ["DELETE /api/me/push-token"; 2]);
 }
 
 #[tokio::test]

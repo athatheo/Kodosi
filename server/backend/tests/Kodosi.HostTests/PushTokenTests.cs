@@ -71,4 +71,37 @@ public sealed class PushTokenTests(PostgresFixture postgres)
         Assert.Empty(await store.Db.PushTokens.AsNoTracking().ToListAsync(ct));
     }
 
+    [Fact]
+    public async Task ADeliveryRemovesTheTokensThatAppleAndGoogleNoLongerTake()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var kept = new string('c', 64);
+        var apple = new PushHandler(request => request.Uri.AbsolutePath.EndsWith(kept, StringComparison.Ordinal)
+            ? (HttpStatusCode.OK, "")
+            : (HttpStatusCode.Gone, """{"reason":"Unregistered","timestamp":1}"""));
+        var google = new PushHandler(request => request.Uri.Host == "oauth2.googleapis.com"
+            ? (HttpStatusCode.OK, """{"access_token":"google-access","expires_in":3599}""")
+            : (HttpStatusCode.NotFound, """{"error":{"code":404,"status":"NOT_FOUND","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}"""));
+        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(ct), services =>
+        {
+            services.AddHttpClient(nameof(Apns)).ConfigurePrimaryHttpMessageHandler(() => apple);
+            services.AddHttpClient(nameof(Fcm)).ConfigurePrimaryHttpMessageHandler(() => google);
+        }, PushKeys.Values());
+        using var alice = await app.EnrollAsync("alice");
+        using var bob = await app.EnrollAsync("bob");
+        using var carol = await app.EnrollAsync("carol");
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(alice, HttpMethod.Put, new { platform = "apns", token = AppleToken, environment = "production" }));
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(bob, HttpMethod.Put, new { platform = "fcm", token = "fcm:token-1" }));
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(carol, HttpMethod.Put, new { platform = "apns", token = kept, environment = "development" }));
+
+        var delivery = app.Services.GetRequiredService<PushDelivery>();
+        var status = new SessionStatus("claude", "done", Attention: true);
+        foreach (var actor in new[] { alice, bob, carol })
+            await delivery.DeliverAsync(new PushNotice(actor.Fixture.UserId, [], new PushAlert(Guid.CreateVersion7(), status, false, 0)), ct);
+
+        Assert.Equal(carol.Fixture.DeviceId, Assert.Single(await TokensAsync(app)).DeviceId);
+        Assert.Equal(2, apple.Sent.Count);
+        Assert.Single(google.Sent, sent => sent.Uri.Host == "fcm.googleapis.com");
+    }
+
 }
