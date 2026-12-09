@@ -161,8 +161,9 @@ cannot read them. The memory is one item: a computer puts its changes on top of 
 backend has, so lines that two computers add at the same time both stay, and it takes no lines that
 a device wrote which has left the account. A host writes the lines into the instructions of Dosi's
 agent each time it starts the agent. The person has one conversation, and the host decides when the
-agent's own conversation under it starts again: after a long silence the agent starts fresh with
-the memory and the last messages.
+agent's own conversation under it starts again. After eight hours without provider work on that host or 4 a.m. local time,
+including while it slept, the next turn starts fresh with the memory and the last messages.
+An answer already in progress finishes first; missed nights never start extra agent turns.
 
 ### Live documents
 

@@ -21,7 +21,7 @@ use super::{
     context, conversation, folder, live,
     memory::Memory,
     process::{self, Child, Spawn},
-    store::{ProviderConversation, Saved, Store},
+    store::{ProviderConversation, Saved, Store, TurnTime},
 };
 use crate::{
     Error, Result,
@@ -29,10 +29,6 @@ use crate::{
 };
 
 const IDLE_LIFE: Duration = Duration::from_mins(10);
-/// After this silence the person's next message starts a new conversation of the agent, so the
-/// agent does not summarize an old one again and again. Dosi's memory and the last messages go
-/// into the new one.
-const FRESH_AFTER: i64 = 8 * 60 * 60 * 1000;
 const STOP_GRACE: Duration = Duration::from_secs(6);
 const FLUSH_DELAY: Duration = Duration::from_millis(80);
 const BEAT: Duration = Duration::from_mins(3);
@@ -737,15 +733,37 @@ impl Engine {
             return;
         };
         self.sync_local_files(out);
+        let at = conversation::now();
+        let retire = self.retire_at(at);
         let computer = self.chat.computer();
         let conversation = self.chat.current(out);
         let turn = turn.unwrap_or_else(|| Uuid::now_v7().to_string());
-        let fresh = person.is_some()
-            && conversation
-                .quiet_for()
-                .is_some_and(|quiet| quiet >= FRESH_AFTER);
         let closed = conversation.close_questions(false);
-        let fresh = fresh.then(|| {
+        let earlier = conversation
+            .items()
+            .filter(|item| {
+                item.turn != turn
+                    && (!matches!(item.body, DosiBody::Person { .. } | DosiBody::Notice { .. })
+                        || matches!(
+                            item.body,
+                            DosiBody::Notice {
+                                tone: DosiTone::Fresh,
+                                ..
+                            }
+                        ))
+            })
+            .next_back();
+        let announce = retire
+            && earlier.is_some_and(|item| {
+                !matches!(
+                    item.body,
+                    DosiBody::Notice {
+                        tone: DosiTone::Fresh,
+                        ..
+                    }
+                ) && TurnTime::began(item.at).expired(at)
+            });
+        let fresh = announce.then(|| {
             conversation.push(DosiBody::Notice {
                 tone: DosiTone::Fresh,
                 text: None,
@@ -753,10 +771,11 @@ impl Engine {
         });
         let person = conversation.begin(turn.clone(), person);
         let id = conversation.id.clone();
-        if fresh.is_some() {
+        if retire {
             self.saved
                 .conversations
                 .retain(|saved| saved.conversation != id);
+            self.save();
             self.end_process();
         }
         self.turns += 1;
@@ -766,7 +785,7 @@ impl Engine {
                 turn,
                 open: true,
                 computer,
-                at: conversation::now(),
+                at,
             },
             out,
         );
@@ -783,7 +802,7 @@ impl Engine {
             account: self.account(agent),
             spoken,
         };
-        let message = self.message(&key, &text);
+        let message = self.message(&key, &text, Some(TurnTime::began(at)));
         let reused = self.process.as_ref().is_some_and(|running| {
             running.key == key
                 && !running.adapter.per_turn()
@@ -803,7 +822,7 @@ impl Engine {
     }
 
     pub(crate) fn warm(&mut self, conversation: &str, out: &mut Output) {
-        if !self.free() || self.preparing.is_some() {
+        if !self.free() || self.check_fresh() || self.preparing.is_some() {
             return;
         }
         let Some(agent) = self.agent().filter(|_| self.saved.on) else {
@@ -816,20 +835,17 @@ impl Engine {
             spoken: true,
         };
         let keeps = Adapter::new(agent).is_some_and(|adapter| !adapter.per_turn());
-        let open = self
-            .chat
-            .conversation()
-            .is_some_and(|open| open.id == conversation);
-        let known = self
-            .saved
-            .conversations
-            .iter()
-            .any(|saved| key.matches(saved) && saved.native_conversation_id.is_some());
+        let known = self.chat.conversation().is_some_and(|open| {
+            open.id == conversation
+                && self.saved.conversations.iter().any(|saved| {
+                    key.matches(saved) && saved.native_conversation_id.is_some() && !saved.retired
+                })
+        });
         let waits = self
             .process
             .as_ref()
             .is_some_and(|running| running.key == key);
-        if keeps && open && known && !waits {
+        if keeps && known && !waits {
             self.end_process();
             self.launch(key, None, String::new(), out);
         }
@@ -847,22 +863,7 @@ impl Engine {
         }
     }
 
-    fn message(&mut self, key: &Key, text: &str) -> String {
-        let stale = self.chat.conversation().is_some_and(|conversation| {
-            self.saved.conversations.iter().any(|saved| {
-                key.matches(saved)
-                    && saved.native_conversation_id.is_some()
-                    && conversation.fresh_after(saved.seen)
-            })
-        });
-        if stale {
-            for saved in &mut self.saved.conversations {
-                if key.matches(saved) {
-                    saved.native_conversation_id = None;
-                }
-            }
-            self.end_process();
-        }
+    fn message(&mut self, key: &Key, text: &str, started: Option<TurnTime>) -> String {
         let Some(conversation) = self.chat.conversation() else {
             return text.to_owned();
         };
@@ -893,6 +894,10 @@ impl Engine {
             .find(|saved| key.matches(saved))
         {
             saved.seen = latest;
+            saved.retired = false;
+            if started.is_some() {
+                saved.last_turn = started;
+            }
         } else {
             self.saved.conversations.push(ProviderConversation {
                 conversation: key.conversation.clone(),
@@ -900,6 +905,8 @@ impl Engine {
                 account: key.account.clone(),
                 native_conversation_id: None,
                 seen: latest,
+                last_turn: started,
+                retired: false,
             });
             if self.saved.conversations.len() > MAX_CONVERSATIONS {
                 self.saved.conversations.remove(0);
@@ -1342,6 +1349,10 @@ impl Engine {
         let Some(conversation) = self.chat.conversation_mut() else {
             return;
         };
+        if let Some(work) = self.saved.last_turn(&conversation.id) {
+            work.active = conversation::now();
+            self.store.save(&self.saved);
+        }
         let mut settled = conversation.settle(interrupted);
         self.dirty
             .retain(|id| !settled.iter().any(|item| item.id == *id));
@@ -1423,7 +1434,7 @@ impl Engine {
             {
                 saved.native_conversation_id = None;
             }
-            let message = self.message(&running.key, &running.text);
+            let message = self.message(&running.key, &running.text, None);
             self.launch(running.key, Some(message), running.text, out);
             return;
         }
@@ -1910,7 +1921,47 @@ impl Engine {
     }
 
     pub(crate) fn retry_now(&mut self, out: &mut Output) {
+        self.check_fresh();
         self.chat.retry_now(out);
+    }
+
+    pub(crate) fn check_fresh(&mut self) -> bool {
+        self.retire_at(conversation::now())
+    }
+
+    fn retire_at(&mut self, now: i64) -> bool {
+        if self.phase != Phase::Idle || !self.saved.on || self.chat.remote().is_some() {
+            return false;
+        }
+        let Some(chat) = self.chat.conversation() else {
+            return false;
+        };
+        let already_retired = self
+            .saved
+            .conversations
+            .iter()
+            .any(|s| s.conversation == chat.id && s.retired);
+        if !already_retired {
+            let Some(work) = self.saved.last_turn(&chat.id) else {
+                return false;
+            };
+            if !work.expired(now) {
+                return false;
+            }
+            for saved in self
+                .saved
+                .conversations
+                .iter_mut()
+                .filter(|s| s.conversation == chat.id)
+            {
+                saved.last_turn = None;
+                saved.retired = true;
+            }
+            self.save();
+        }
+        self.preparing = None;
+        self.end_process();
+        true
     }
 
     fn end_process(&mut self) {
