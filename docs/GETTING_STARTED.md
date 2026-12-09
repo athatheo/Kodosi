@@ -360,13 +360,12 @@ of the canvas. On iPhone, iPad and Android, the canvas button is at the top of D
 banner tells you what Dosi just showed. **Ask Dosi about this** puts what you look at into your
 next message to Dosi. Only you see Dosi's canvas.
 
-Dosi remembers what matters about you: who you are, how you like things done, and where things
-are. Tell it a limit in your own words, such as "never close my sessions without asking", and Dosi
-keeps it in every conversation. **Settings › Dosi** on your computer shows each line under
-**Memory**. Remove any line there, or add a limit yourself. Only you remove a limit. The lines
-reach all your computers, encrypted so that only your devices read them. After some hours of
-silence, Dosi starts fresh: it keeps its memory and the last messages, and it searches the earlier
-conversation when you ask about it. A small **Fresh start** mark shows the place.
+Dosi keeps a memory file of what matters about you: who you are, how you like things done, where
+things are, and rules to follow. Edit it under **Memory** in **Settings › Dosi** on your computer,
+or directly in `~/.kodosi/dosi/MEMORY.md` (up to 200 lines and 12 KB). It syncs to all your
+computers, encrypted so that only your devices read it. After some hours of silence, Dosi starts
+fresh: it keeps its memory and the last messages, and it searches the earlier conversation when you
+ask about it. A small **Fresh start** mark shows the place.
 
 Dosi comes with skills for common jobs. Ask it for a morning brief, a recap of the day, or a review
 of what a session did, or tell it to hand work to an agent or to tidy up your sessions.

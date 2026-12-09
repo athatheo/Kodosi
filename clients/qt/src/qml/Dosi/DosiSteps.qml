@@ -14,7 +14,6 @@ Column {
     property bool open: false
     property bool railOpen: false
     property bool thoughtOpen: false
-    property bool memoryOpen: false
     property bool decisionsOpen: false
     property bool filesOpen: false
     property string attention: ""
@@ -23,7 +22,6 @@ Column {
     readonly property var marks: row.marks || []
     readonly property var touched: row.touched || []
     readonly property var thoughts: row.thoughts || []
-    readonly property var memories: row.memories || []
     readonly property var decisions: row.decisions || []
     readonly property var changedFiles: row.changedFiles || []
     readonly property int stepCount: row.stepCount || 0
@@ -31,7 +29,7 @@ Column {
     readonly property int failedCount: row.failedCount || 0
     readonly property bool running: row.running === true
     readonly property string duration: row.duration || ""
-    readonly property bool hasChips: failedCount > 0 || thoughts.length > 0 || touched.length > 0 || memories.length > 0 || decisions.length > 0 || changedFiles.length > 0
+    readonly property bool hasChips: failedCount > 0 || thoughts.length > 0 || touched.length > 0 || decisions.length > 0 || changedFiles.length > 0
     readonly property bool showRail: !hasChips || railOpen
 
     signal held
@@ -267,16 +265,6 @@ Column {
                 }
             }
             TrailChip {
-                visible: root.memories.length > 0
-                active: root.memoryOpen
-                iconName: "pin"
-                text: qsTranslate("DosiSettings", "Memory")
-                onClicked: {
-                    root.held()
-                    root.memoryOpen = !root.memoryOpen
-                }
-            }
-            TrailChip {
                 visible: root.decisions.length > 0
                 active: root.decisionsOpen
                 iconName: "check"
@@ -361,50 +349,6 @@ Column {
                     color: KodosiTheme.inkMuted
                     font.pixelSize: KodosiTheme.fontFootnote
                     wrapMode: Text.Wrap
-                }
-            }
-        }
-
-        Item {
-            visible: root.memoryOpen && root.memories.length > 0
-            width: parent.width
-            height: memoryCol.implicitHeight + 20
-
-            Well {
-                anchors.fill: parent
-                radius: KodosiTheme.radiusSm
-            }
-            Column {
-                id: memoryCol
-                x: 10
-                y: 10
-                width: parent.width - 20
-                spacing: 6
-
-                Repeater {
-                    model: root.memories
-
-                    Row {
-                        id: memRow
-                        required property var modelData
-                        width: memoryCol.width
-                        spacing: 6
-
-                        KIcon {
-                            y: 3
-                            width: 10
-                            height: 10
-                            name: "pin"
-                            color: KodosiTheme.inkFaint
-                        }
-                        KReadOnlyText {
-                            width: parent.width - 16
-                            text: memRow.modelData.receipt || ""
-                            color: KodosiTheme.inkMuted
-                            font.pixelSize: KodosiTheme.fontFootnote
-                            wrapMode: Text.Wrap
-                        }
-                    }
                 }
             }
         }

@@ -717,7 +717,6 @@
     <string name="continue_task">Συνέχεια</string>
     <string name="show_changes">Εμφάνιση των αλλαγών</string>
     <string name="branch_changes">Γραμμές που προστέθηκαν: %1$d. Γραμμές που αφαιρέθηκαν: %2$d.</string>
-    <string name="dosi_memory">Μνήμη</string>
     <string name="dosi_stopped">Το Dosi σταμάτησε</string>
     <string name="dosi_sign_in">Το Dosi χρειάζεται να συνδεθείς</string>
     <string name="dosi_not_answered">χωρίς απάντηση</string>
@@ -807,14 +806,6 @@
     <string name="dosi_act_delegate_doing">ρωτά έναν βοηθό</string>
     <string name="dosi_act_delegate_done_about">ρώτησε έναν βοηθό για %1$s</string>
     <string name="dosi_act_delegate_doing_about">ρωτά έναν βοηθό για %1$s</string>
-    <string name="dosi_act_remember_done">απομνημόνευσε</string>
-    <string name="dosi_act_remember_doing">απομνημονεύει</string>
-    <string name="dosi_act_remember_done_about">απομνημόνευσε: %1$s</string>
-    <string name="dosi_act_remember_doing_about">απομνημονεύει: %1$s</string>
-    <string name="dosi_act_forget_done">ξέχασε</string>
-    <string name="dosi_act_forget_doing">ξεχνά</string>
-    <string name="dosi_act_forget_done_about">ξέχασε: %1$s</string>
-    <string name="dosi_act_forget_doing_about">ξεχνά: %1$s</string>
     <string name="dosi_act_other_done">χρησιμοποίησε</string>
     <string name="dosi_act_other_doing">χρησιμοποιεί</string>
     <string name="dosi_act_other_done_about">χρησιμοποίησε %1$s</string>

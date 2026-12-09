@@ -697,7 +697,6 @@
     <string name="continue_task">続ける</string>
     <string name="show_changes">変更を表示</string>
     <string name="branch_changes">追加した行: %1$d。削除した行: %2$d。</string>
-    <string name="dosi_memory">記憶</string>
     <string name="dosi_stopped">Dosiが停止しました</string>
     <string name="dosi_sign_in">Dosiはサインインが必要です</string>
     <string name="dosi_not_answered">未回答</string>
@@ -787,14 +786,6 @@
     <string name="dosi_act_delegate_doing">サブエージェントに依頼中</string>
     <string name="dosi_act_delegate_done_about">%1$s についてサブエージェントに依頼</string>
     <string name="dosi_act_delegate_doing_about">%1$s についてサブエージェントに依頼中</string>
-    <string name="dosi_act_remember_done">記憶済み</string>
-    <string name="dosi_act_remember_doing">記憶中</string>
-    <string name="dosi_act_remember_done_about">記憶済み：%1$s</string>
-    <string name="dosi_act_remember_doing_about">記憶中：%1$s</string>
-    <string name="dosi_act_forget_done">記憶から削除済み</string>
-    <string name="dosi_act_forget_doing">記憶から削除中</string>
-    <string name="dosi_act_forget_done_about">記憶から削除済み：%1$s</string>
-    <string name="dosi_act_forget_doing_about">記憶から削除中：%1$s</string>
     <string name="dosi_act_other_done">使用済み</string>
     <string name="dosi_act_other_doing">使用中</string>
     <string name="dosi_act_other_done_about">%1$s を使用</string>

@@ -91,8 +91,9 @@ Dosi lives at the bottom of the sidebar, which widens to hold the conversation, 
 returns to your sessions and projects. Dosi's canvas takes the place of the stage beside the
 conversation: a key at the top of the conversation shows and hides it, a step that showed something
 opens it there, and it opens by itself only while you write to Dosi. If Dosi asks a question about a
-specific session, that prompt also appears directly on the session. Settings list the lines that
-Dosi remembers about you: you remove a line there and add a limit in your own words.
+specific session, that prompt also appears directly on the session. Settings let you edit Dosi's
+instructions (`SOUL.md`) and memory (`MEMORY.md`, up to 200 lines and 12 KB), synced across your
+computers.
 
 Pick, paste or drop pictures and files in Dosi’s composer to send them with a message or on their own.
 The mic beside **Ask Dosi**, in the sidebar and in the conversation, dictates into your message.

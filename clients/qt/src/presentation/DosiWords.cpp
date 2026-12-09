@@ -71,12 +71,6 @@ DosiWords::Deed DosiWords::deed(const QString& action)
     if (action == QStringLiteral("delegate"))
         return { phrase(tr("asked a helper"), tr("asked a helper about %1")),
             phrase(tr("asking a helper"), tr("asking a helper about %1")), QStringLiteral("agents") };
-    if (action == QStringLiteral("remember"))
-        return { phrase(tr("remembered"), tr("remembered: %1")), phrase(tr("remembering"), tr("remembering: %1")),
-            QStringLiteral("pin") };
-    if (action == QStringLiteral("forget"))
-        return { phrase(tr("forgot"), tr("forgot: %1")), phrase(tr("forgetting"), tr("forgetting: %1")),
-            QStringLiteral("pin") };
     return { phrase(tr("used"), tr("used %1")), phrase(tr("using"), tr("using %1")), QStringLiteral("tools") };
 }
 

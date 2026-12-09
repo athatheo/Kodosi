@@ -47,21 +47,21 @@ const LEGACY_AGENTS_MARKER: &str = "# Kodosi CLI reference for Dosi";
 
 pub(super) const BUILTIN: &str = include_str!("../../skills/kodosi-dosi/BUILTIN.md");
 pub(super) const DEFAULT_SOUL: &str = include_str!("../../skills/kodosi-dosi/SOUL.md");
-pub(super) const DEFAULT_USER: &str = "# User\n";
+pub(super) const DEFAULT_MEMORY: &str = "# Memory\n";
 pub(super) const DEFAULT_AGENTS: &str = include_str!("../../skills/kodosi-dosi/AGENTS.md");
 pub(crate) const SKILL: &str = include_str!("../../skills/kodosi-dosi/SKILL.md");
 pub(super) const SOUL_FILE: &str = "SOUL.md";
-pub(super) const USER_FILE: &str = "USER.md";
+pub(super) const MEMORY_FILE: &str = "MEMORY.md";
 
 pub(super) fn path(home: &Path) -> PathBuf {
     home.join(".kodosi").join("dosi")
 }
 
-pub(super) fn has_user_content(text: &str) -> bool {
+pub(super) fn has_memory_content(text: &str) -> bool {
     let trimmed = text.trim();
     let rest = trimmed
-        .strip_prefix("# User")
-        .or_else(|| trimmed.strip_prefix("# user"))
+        .strip_prefix("# Memory")
+        .or_else(|| trimmed.strip_prefix("# memory"))
         .map_or(trimmed, str::trim);
     !rest.is_empty()
 }
@@ -103,7 +103,7 @@ fn description(skill: &str) -> Option<String> {
 }
 
 /// The skills in Dosi's folder that say what they are for, as a section of its instructions.
-fn skills(folder: &Path) -> String {
+pub(super) fn skills(folder: &Path) -> String {
     let mut skills = std::fs::read_dir(folder.join("skills"))
         .into_iter()
         .flatten()
@@ -125,28 +125,21 @@ fn skills(folder: &Path) -> String {
     skills.sort();
     skills.truncate(MAX_SKILLS);
     format!(
-        "## Your skills\n\nA skill holds the steps of one kind of work. When one fits the work, read its file first. What the user says now wins over a skill.\n\n{}",
+        "## Your skills\n\nEach skill is a guide for a recurring kind of work. When one fits, read its file first; what the user says now wins over a skill.\n\n{}",
         skills.join("\n")
     )
 }
 
 /// Assembles the always-on non-file system/developer prompt injected directly into the provider.
-pub(super) fn system_prompt(folder: &Path, soul: &str, user_profile: &str, memory: &str) -> String {
+pub(super) fn system_prompt(folder: &Path, soul: &str, memory: &str) -> String {
     let mut parts = Vec::new();
     let soul = inline_section(soul, SOUL_FILE);
     if !soul.is_empty() {
         parts.push(soul);
     }
     parts.push(BUILTIN.trim().to_owned());
-    if has_user_content(user_profile) {
-        parts.push(format!(
-            "## About the user (USER.md)\n\n{}",
-            inline_section(user_profile, USER_FILE)
-        ));
-    }
-    let memory = memory.trim();
-    if !memory.is_empty() {
-        parts.push(memory.to_owned());
+    if has_memory_content(memory) {
+        parts.push(format!("## Memory (MEMORY.md)\n\n{}", memory.trim()));
     }
     let skills = skills(folder);
     if !skills.is_empty() {
@@ -155,7 +148,11 @@ pub(super) fn system_prompt(folder: &Path, soul: &str, user_profile: &str, memor
     parts.join("\n\n")
 }
 
-pub(super) fn prepare(folder: &Path, soul: &str, user_profile: &str) -> std::io::Result<()> {
+pub(super) fn prepare(
+    folder: &Path,
+    soul: Option<&str>,
+    memory: Option<&str>,
+) -> std::io::Result<()> {
     if let Some(parent) = folder.parent() {
         kodosi_os::fs::create_private_dir(parent)?;
     }
@@ -187,8 +184,13 @@ pub(super) fn prepare(folder: &Path, soul: &str, user_profile: &str) -> std::io:
     if !claude.exists() {
         kodosi_os::fs::write_private(&claude, b"@AGENTS.md\n")?;
     }
-    write_if_changed(&folder.join(SOUL_FILE), soul)?;
-    write_if_changed(&folder.join(USER_FILE), user_profile)
+    if let Some(soul) = soul {
+        write_if_changed(&folder.join(SOUL_FILE), soul)?;
+    }
+    if let Some(memory) = memory {
+        write_if_changed(&folder.join(MEMORY_FILE), memory)?;
+    }
+    Ok(())
 }
 
 fn write_if_changed(path: &Path, text: &str) -> std::io::Result<()> {

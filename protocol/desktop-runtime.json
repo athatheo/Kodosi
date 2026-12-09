@@ -12988,121 +12988,6 @@
               }
             ]
           },
-          "limit": {
-            "type": "boolean"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "type": {
-            "const": "dosi.remember"
-          }
-        },
-        "required": [
-          "accountUserId",
-          "accountEpoch",
-          "type",
-          "requestId",
-          "text"
-        ],
-        "type": "object"
-      },
-      {
-        "additionalProperties": false,
-        "properties": {
-          "accountEpoch": {
-            "format": "u64",
-            "type": "integer"
-          },
-          "accountUserId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "computer": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "line": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "type": {
-            "const": "dosi.forget"
-          }
-        },
-        "required": [
-          "accountUserId",
-          "accountEpoch",
-          "type",
-          "requestId",
-          "line"
-        ],
-        "type": "object"
-      },
-      {
-        "additionalProperties": false,
-        "properties": {
-          "accountEpoch": {
-            "format": "u64",
-            "type": "integer"
-          },
-          "accountUserId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "computer": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "requestId": {
             "type": "string"
           },
@@ -13810,7 +13695,7 @@
             "type": "string"
           },
           "type": {
-            "const": "dosi.user.read"
+            "const": "dosi.memory.read"
           }
         },
         "required": [
@@ -13862,7 +13747,7 @@
             ]
           },
           "type": {
-            "const": "dosi.user.write"
+            "const": "dosi.memory.write"
           }
         },
         "required": [
@@ -22527,12 +22412,6 @@
                                   "const": "delegate"
                                 },
                                 {
-                                  "const": "remember"
-                                },
-                                {
-                                  "const": "forget"
-                                },
-                                {
                                   "const": "other"
                                 }
                               ]
@@ -22821,33 +22700,8 @@
                   }
                 ]
               },
-              "memory": {
-                "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "at": {
-                      "format": "i64",
-                      "type": "integer"
-                    },
-                    "id": {
-                      "type": "string"
-                    },
-                    "limit": {
-                      "type": "boolean"
-                    },
-                    "text": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "text",
-                    "limit",
-                    "at"
-                  ],
-                  "type": "object"
-                },
-                "type": "array"
+              "memoryEdited": {
+                "type": "boolean"
               },
               "queued": {
                 "items": {
@@ -23105,9 +22959,6 @@
                   }
                 ]
               },
-              "userEdited": {
-                "type": "boolean"
-              },
               "workingHere": {
                 "type": "boolean"
               }
@@ -23118,7 +22969,7 @@
               "setup",
               "agents",
               "instructionsEdited",
-              "userEdited",
+              "memoryEdited",
               "folder",
               "shared",
               "remote",
@@ -23128,7 +22979,6 @@
               "queued",
               "asks",
               "last",
-              "memory",
               "listen"
             ],
             "type": "object"
@@ -23313,12 +23163,6 @@
                           },
                           {
                             "const": "delegate"
-                          },
-                          {
-                            "const": "remember"
-                          },
-                          {
-                            "const": "forget"
                           },
                           {
                             "const": "other"
@@ -24824,38 +24668,6 @@
               }
             ]
           },
-          "line": {
-            "anyOf": [
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "at": {
-                    "format": "i64",
-                    "type": "integer"
-                  },
-                  "id": {
-                    "type": "string"
-                  },
-                  "limit": {
-                    "type": "boolean"
-                  },
-                  "text": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "text",
-                  "limit",
-                  "at"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "listen": {
             "anyOf": [
               {
@@ -25059,12 +24871,6 @@
                                         },
                                         {
                                           "const": "delegate"
-                                        },
-                                        {
-                                          "const": "remember"
-                                        },
-                                        {
-                                          "const": "forget"
                                         },
                                         {
                                           "const": "other"
@@ -25332,6 +25138,29 @@
               }
             ]
           },
+          "memory": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "edited": {
+                    "type": "boolean"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text",
+                  "edited"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "operation": {
             "type": "string"
           },
@@ -25495,12 +25324,6 @@
                                     },
                                     {
                                       "const": "delegate"
-                                    },
-                                    {
-                                      "const": "remember"
-                                    },
-                                    {
-                                      "const": "forget"
                                     },
                                     {
                                       "const": "other"
@@ -25753,29 +25576,6 @@
           },
           "type": {
             "const": "dosi.result"
-          },
-          "user": {
-            "anyOf": [
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "edited": {
-                    "type": "boolean"
-                  },
-                  "text": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "text",
-                  "edited"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "required": [

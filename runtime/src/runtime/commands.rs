@@ -33,7 +33,7 @@ use crate::{
 use std::sync::Arc;
 
 const CONVERSATION_WAIT: Duration = Duration::from_secs(10);
-pub(super) const GO_ON: &str = "Continue";
+pub(super) const GO_ON: &str = "[Kodosi] Kodosi restarted and resumed this session (any background processes from before the restart have stopped). Continue your work.";
 
 fn run_on_host() -> crate::text::Text {
     text!("Start a program on the computer that hosts this session.")

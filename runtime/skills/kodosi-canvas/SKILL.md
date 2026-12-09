@@ -26,8 +26,8 @@ under your name, and can click, type, and edit alongside you.
   and control local apps, simulators, or system dialogs from another device (falls back to the
   whole screen if none matches). Works once screen sharing is enabled in Kodosi settings here;
   friends who share the session never see the screen.
-- After showing something, summarize it in one line. Don't ask the user to open a file or URL
-  manually unless it can't be avoided.
+- After showing something, summarize it briefly in chat instead of repeating it. Don't ask the user
+  to open a file or URL manually unless it can't be avoided.
 
 ## Formats and pages
 
@@ -47,7 +47,8 @@ under your name, and can click, type, and edit alongside you.
 
 ## Keeping the canvas tidy
 
-- Revise a plan, report, or page by overwriting its file in place rather than adding copies.
+- Revise a plan, report, or page by overwriting its file in place rather than adding copies. Write
+  throwaway pages to a temporary folder rather than littering a repository working tree.
 - `kodosi show <file>` reports other files still on the canvas (and `kodosi canvas` lists
   everything on demand). When moving on, remove items you showed that are no longer useful with
   `kodosi canvas remove <name>` (`--all` removes every file, including ones others showed).

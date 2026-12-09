@@ -4,27 +4,19 @@ use super::{
     BackendClient, Credentials, Error, Hidden, Item, PAGE_LIMIT, Payload, ProjectCache, Result,
     Uuid,
 };
-use crate::dosi::{DosiEntry, DosiLog, DosiRecord, SharedInstructions, SharedUser};
-#[cfg(feature = "host")]
-use crate::dosi::{DosiMemoryLine, MemoryChange};
+use crate::dosi::{DosiEntry, DosiLog, DosiRecord, SharedInstructions, SharedMemory};
 
 pub(super) const RECORDS: &str = "network/dosi-records.json";
 
-/// The memory is one item beside the instructions, whose item has the project's own id.
+/// `MEMORY.md` sits beside `SOUL.md` (whose item has the project's own id) in the same hidden project.
 const fn memory_item(project: Uuid) -> Uuid {
     Uuid::from_u128(project.as_u128() ^ 1)
 }
 
-/// The user profile (`USER.md`) sits beside the instructions and memory in the same hidden project.
-const fn user_item(project: Uuid) -> Uuid {
-    Uuid::from_u128(project.as_u128() ^ 2)
-}
-
-/// What the item of the instructions, user profile, or memory holds, and the device that wrote it.
+/// Which device wrote the synced instructions or memory item.
 #[derive(Default)]
 struct Kept {
     instructions: Option<String>,
-    user: Option<String>,
     memory: Option<String>,
 }
 
@@ -76,16 +68,10 @@ impl ProjectCache {
                     log.instructions = Some(SharedInstructions { text });
                     kept.instructions = Some(item.device_id.clone());
                 }
-                Ok(Payload::DosiUser { text })
-                    if item.kind == "task" && item.id == user_item(project) =>
-                {
-                    log.user = Some(SharedUser { text });
-                    kept.user = Some(item.device_id.clone());
-                }
-                Ok(Payload::DosiMemory { lines })
+                Ok(Payload::DosiMemory { text })
                     if item.kind == "task" && item.id == memory_item(project) =>
                 {
-                    log.memory = Some(lines);
+                    log.memory = Some(SharedMemory { text });
                     kept.memory = Some(item.device_id.clone());
                 }
                 Ok(_) => {}
@@ -126,9 +112,9 @@ impl BackendClient {
     }
 
     #[cfg(feature = "host")]
-    pub(crate) async fn dosi_save_user(&self, user: SharedUser) -> Result<()> {
-        let payload = Payload::DosiUser { text: user.text };
-        self.dosi_save_item(user_item, &payload).await
+    pub(crate) async fn dosi_save_memory(&self, memory: SharedMemory) -> Result<()> {
+        let payload = Payload::DosiMemory { text: memory.text };
+        self.dosi_save_item(memory_item, &payload).await
     }
 
     #[cfg(feature = "host")]
@@ -162,81 +148,6 @@ impl BackendClient {
         }
         .await;
         self.hidden_kept(&credentials, Hidden::Dosi, project, saved)
-            .await
-    }
-
-    /// Puts `changes` on top of the lines that the person's devices keep on the server. `lines` is
-    /// this computer's memory with the changes, and takes their place when no device of the person
-    /// wrote them.
-    #[cfg(feature = "host")]
-    pub(crate) async fn dosi_keep(
-        &self,
-        lines: Vec<DosiMemoryLine>,
-        changes: &[MemoryChange],
-    ) -> Result<Vec<DosiMemoryLine>> {
-        let credentials = self.enrolled_credentials()?;
-        let project = self.own_hidden(&credentials, Hidden::Dosi).await?;
-        let item = memory_item(project);
-        let kept = async {
-            for _ in 0..3 {
-                let page = self
-                    .read_page(
-                        &credentials,
-                        project,
-                        &format!("kind=task&limit={PAGE_LIMIT}&after=0"),
-                    )
-                    .await?;
-                let (mut log, mut writers) = (DosiLog::default(), Kept::default());
-                let devices = {
-                    let cache = self.inner.projects.lock().await;
-                    cache.dosi_records(
-                        &credentials,
-                        project,
-                        &page.items,
-                        &mut log,
-                        &mut writers,
-                    )?;
-                    cache.dosi_devices(&credentials, project)
-                };
-                let known = log.memory.filter(|_| {
-                    writers
-                        .memory
-                        .is_some_and(|device| devices.contains(&device))
-                });
-                if changes.is_empty()
-                    && let Some(known) = known
-                {
-                    return Ok(known);
-                }
-                let lines = known.map_or_else(
-                    || lines.clone(),
-                    |mut known| {
-                        for change in changes {
-                            crate::dosi::apply_memory(&mut known, change);
-                        }
-                        known
-                    },
-                );
-                let version = page
-                    .items
-                    .iter()
-                    .find(|known| known.id == item)
-                    .map_or(0, |known| known.version);
-                let payload = Payload::DosiMemory {
-                    lines: lines.clone(),
-                };
-                match self
-                    .project_write(&credentials, project, item, "task", version, &payload)
-                    .await
-                {
-                    Err(Error::Backend { status: 409, .. }) => {}
-                    written => return written.map(|_| lines),
-                }
-            }
-            Err(Error::Busy)
-        }
-        .await;
-        self.hidden_kept(&credentials, Hidden::Dosi, project, kept)
             .await
     }
 
@@ -296,12 +207,6 @@ impl BackendClient {
                     .is_some_and(|device| !log.devices.contains(&device))
                 {
                     log.instructions = None;
-                }
-                if kept
-                    .user
-                    .is_some_and(|device| !log.devices.contains(&device))
-                {
-                    log.user = None;
                 }
                 if kept
                     .memory

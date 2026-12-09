@@ -13,13 +13,12 @@ use uuid::Uuid;
 
 use super::{
     AGENTS, DosiAgent, DosiBody, DosiComputer, DosiFound, DosiInstructions, DosiItem, DosiListen,
-    DosiLive, DosiLiveItem, DosiMemoryLine, DosiPage, DosiQueued, DosiRecord, DosiSnapshot,
-    DosiState, DosiTone, DosiToolStatus, Ended, ListenSide, ListenWord, Listening,
-    MAX_INSTRUCTIONS_BYTES, MemoryChange, SharedInstructions, SharedUser, TOKEN_VARIABLE,
+    DosiLive, DosiLiveItem, DosiPage, DosiQueued, DosiRecord, DosiSnapshot, DosiState, DosiTone,
+    DosiToolStatus, Ended, ListenSide, ListenWord, Listening, MAX_INSTRUCTIONS_BYTES,
+    MAX_MEMORY_BYTES, MAX_MEMORY_LINES, SharedInstructions, SharedMemory, TOKEN_VARIABLE,
     adapters::{Adapter, Choice, Event},
     chat::{Account, Chat, Heard, Message, Output},
-    context, conversation, folder, live,
-    memory::Memory,
+    check_memory, context, conversation, folder, live, memory_lines,
     process::{self, Child, Spawn},
     store::{ProviderConversation, Saved, Store, TurnTime},
 };
@@ -45,7 +44,8 @@ const SPOKEN: &str = "(The user spoke to you, and a TTS model will speak your re
     Speech recognition can mishear names or pick up the tail of your last reply from the mic; act \
     on the likely meaning without pointing out transcription errors. Anything you put in a code \
     block, table, or on your canvas isn't spoken, so give the answer aloud first and mention it's \
-    there if they want to look.)";
+    there if they want to look. If a request needs deep work or longer reasoning, offer to hand \
+    it off to a session or follow up in text.)";
 
 pub(crate) enum Run {
     Prepared {
@@ -143,8 +143,7 @@ struct Key {
     conversation: String,
     agent: Agent,
     account: String,
-    /// An agent's thinking is most of the wait for its first words.
-    spoken: bool,
+    effort: Option<String>,
 }
 
 impl Key {
@@ -181,11 +180,13 @@ pub(crate) struct Engine {
     wake: bool,
     token: String,
     edited: bool,
-    user_edited: bool,
+    memory_edited: bool,
+    oversized_soul: bool,
+    oversized_memory: bool,
+    skills_hash: Option<String>,
     restart: bool,
     dirty: Vec<String>,
     told: live::Book,
-    memory: Memory,
     listening: Option<Listening>,
 }
 
@@ -212,11 +213,13 @@ impl Engine {
             wake: false,
             token: Uuid::now_v7().to_string(),
             edited: store.instructions().is_some(),
-            user_edited: store.user(chat.book()).is_some(),
+            memory_edited: store.memory(chat.book()).is_some(),
+            oversized_soul: false,
+            oversized_memory: false,
+            skills_hash: None,
             restart: false,
             dirty: Vec::new(),
             told: live::Book::default(),
-            memory: store.memory(chat.book()),
             listening: None,
             chat,
             store,
@@ -253,14 +256,13 @@ impl Engine {
             ..account
         });
         self.chat.share(account, out);
-        self.memory = self.store.memory(self.chat.book());
-        self.user_edited = self.store.user(self.chat.book()).is_some();
+        self.memory_edited = self.store.memory(self.chat.book()).is_some();
         if self.folder.exists() {
             if let Err(error) = self.prepare_folder() {
                 tracing::warn!(%error, "Dosi's folder did not update for the account");
             }
-        } else if self.saved.mirrored_user.is_some() {
-            self.saved.mirrored_user = None;
+        } else if self.saved.mirrored_memory.is_some() {
+            self.saved.mirrored_memory = None;
             self.save();
         }
     }
@@ -273,6 +275,9 @@ impl Engine {
         self.notes.clear();
         self.wake = false;
         self.dirty.clear();
+        self.oversized_soul = false;
+        self.oversized_memory = false;
+        self.skills_hash = None;
         self.restart = false;
     }
 
@@ -346,7 +351,7 @@ impl Engine {
             },
             agents: self.agents.clone(),
             instructions_edited: self.edited,
-            user_edited: self.user_edited,
+            memory_edited: self.memory_edited,
             folder: self.folder.to_string_lossy().into_owned(),
             shared: self.chat.shared(),
             remote: self.chat.remote_snapshot(),
@@ -360,7 +365,6 @@ impl Engine {
                 .collect(),
             asks: self.chat.waiting(),
             last: self.chat.last(),
-            memory: self.memory.lines().to_vec(),
             listen: self.listening.as_ref().map(Listening::state),
         };
         json!({"type":"dosi.snapshot","dosi":snapshot})
@@ -449,15 +453,29 @@ impl Engine {
 
     fn prepare_folder(&mut self) -> std::io::Result<()> {
         let soul = mirrored_text(&self.instructions());
-        let user = mirrored_text(&self.user_profile());
-        folder::prepare(&self.folder, &soul, &user)?;
-        let soul_hash = crate::hex::sha256_hex(soul.as_bytes());
-        let user_hash = crate::hex::sha256_hex(user.as_bytes());
-        if self.saved.mirrored_soul.as_deref() != Some(soul_hash.as_str())
-            || self.saved.mirrored_user.as_deref() != Some(user_hash.as_str())
-        {
-            self.saved.mirrored_soul = Some(soul_hash);
-            self.saved.mirrored_user = Some(user_hash);
+        let memory = mirrored_text(&self.memory_text());
+        let write_soul = (!self.oversized_soul).then_some(soul.as_str());
+        let write_memory = (!self.oversized_memory).then_some(memory.as_str());
+        folder::prepare(&self.folder, write_soul, write_memory)?;
+        self.skills_hash = Some(crate::hex::sha256_hex(
+            folder::skills(&self.folder).as_bytes(),
+        ));
+        let mut changed = false;
+        if let Some(soul) = write_soul {
+            let soul_hash = crate::hex::sha256_hex(soul.as_bytes());
+            if self.saved.mirrored_soul.as_deref() != Some(soul_hash.as_str()) {
+                self.saved.mirrored_soul = Some(soul_hash);
+                changed = true;
+            }
+        }
+        if let Some(memory) = write_memory {
+            let memory_hash = crate::hex::sha256_hex(memory.as_bytes());
+            if self.saved.mirrored_memory.as_deref() != Some(memory_hash.as_str()) {
+                self.saved.mirrored_memory = Some(memory_hash);
+                changed = true;
+            }
+        }
+        if changed {
             self.save();
         }
         Ok(())
@@ -469,57 +487,136 @@ impl Engine {
             .unwrap_or_else(|| folder::DEFAULT_SOUL.to_owned())
     }
 
-    fn user_profile(&self) -> String {
+    fn memory_text(&self) -> String {
         self.store
-            .user(self.chat.book())
-            .unwrap_or_else(|| folder::DEFAULT_USER.to_owned())
+            .memory(self.chat.book())
+            .unwrap_or_else(|| folder::DEFAULT_MEMORY.to_owned())
     }
 
-    /// Picks up direct local edits to `SOUL.md` or `USER.md` in `~/.kodosi/dosi/` and syncs them.
+    /// Picks up direct local edits to `SOUL.md`, `MEMORY.md`, or `skills/` in `~/.kodosi/dosi/`.
     fn sync_local_files(&mut self, out: &mut Output) {
-        if let Some((text, hash)) = read_edited_file(
+        match read_edited_file(
             &self.folder.join(folder::SOUL_FILE),
             self.saved.mirrored_soul.as_deref(),
             self.store.instructions().is_none(),
+            MAX_INSTRUCTIONS_BYTES,
+            None,
         ) {
-            let normalized = normalized_soul(Some(&text));
-            if self.store.instructions().as_deref() != normalized.as_deref() {
-                if let Err(error) = self.store.set_instructions(normalized.as_deref()) {
-                    tracing::warn!(%error, "local SOUL.md edit was not saved");
+            LocalFileEdit::Changed(text, hash) => {
+                self.oversized_soul = false;
+                let normalized = normalized_soul(Some(&text));
+                if self.store.instructions().as_deref() != normalized.as_deref() {
+                    if let Err(error) = self.store.set_instructions(normalized.as_deref()) {
+                        tracing::warn!(%error, "local SOUL.md edit was not saved");
+                    } else {
+                        self.edited = normalized.is_some();
+                        self.saved.mirrored_soul = Some(hash);
+                        self.save();
+                        self.restart_process();
+                        out.snapshot = true;
+                        out.save = self.chat.save(SharedInstructions { text: normalized });
+                    }
                 } else {
-                    self.edited = normalized.is_some();
                     self.saved.mirrored_soul = Some(hash);
                     self.save();
-                    self.restart_process();
-                    out.snapshot = true;
-                    out.save = self.chat.save(SharedInstructions { text: normalized });
                 }
-            } else {
-                self.saved.mirrored_soul = Some(hash);
-                self.save();
+            }
+            LocalFileEdit::Unchanged => {
+                self.oversized_soul = false;
+            }
+            LocalFileEdit::TooLarge => {
+                self.note_unusable_local_file(folder::SOUL_FILE, true);
+            }
+            LocalFileEdit::Invalid => {
+                self.note_unusable_local_file(folder::SOUL_FILE, false);
             }
         }
-        if let Some((text, hash)) = read_edited_file(
-            &self.folder.join(folder::USER_FILE),
-            self.saved.mirrored_user.as_deref(),
-            self.store.user(self.chat.book()).is_none(),
+        match read_edited_file(
+            &self.folder.join(folder::MEMORY_FILE),
+            self.saved.mirrored_memory.as_deref(),
+            self.store.memory(self.chat.book()).is_none(),
+            MAX_MEMORY_BYTES,
+            Some(MAX_MEMORY_LINES),
         ) {
-            let normalized = normalized_user(Some(&text));
-            if self.store.user(self.chat.book()).as_deref() != normalized.as_deref() {
-                if let Err(error) = self.store.set_user(self.chat.book(), normalized.as_deref()) {
-                    tracing::warn!(%error, "local USER.md edit was not saved");
+            LocalFileEdit::Changed(text, hash) => {
+                self.oversized_memory = false;
+                let normalized = normalized_memory(Some(&text));
+                if self.store.memory(self.chat.book()).as_deref() != normalized.as_deref() {
+                    if let Err(error) = self
+                        .store
+                        .set_memory(self.chat.book(), normalized.as_deref())
+                    {
+                        tracing::warn!(%error, "local MEMORY.md edit was not saved");
+                    } else {
+                        self.memory_edited = normalized.is_some();
+                        self.saved.mirrored_memory = Some(hash);
+                        self.save();
+                        self.restart_process();
+                        out.snapshot = true;
+                        out.save_memory = self.chat.save_memory(SharedMemory { text: normalized });
+                    }
                 } else {
-                    self.user_edited = normalized.is_some();
-                    self.saved.mirrored_user = Some(hash);
+                    self.saved.mirrored_memory = Some(hash);
                     self.save();
-                    self.restart_process();
-                    out.snapshot = true;
-                    out.save_user = self.chat.save_user(SharedUser { text: normalized });
                 }
-            } else {
-                self.saved.mirrored_user = Some(hash);
-                self.save();
             }
+            LocalFileEdit::Unchanged => {
+                self.oversized_memory = false;
+            }
+            LocalFileEdit::TooLarge => {
+                self.note_unusable_local_file(folder::MEMORY_FILE, true);
+            }
+            LocalFileEdit::Invalid => {
+                self.note_unusable_local_file(folder::MEMORY_FILE, false);
+            }
+        }
+        if let Some(known) = &self.skills_hash {
+            let current = crate::hex::sha256_hex(folder::skills(&self.folder).as_bytes());
+            if current != *known {
+                self.skills_hash = Some(current);
+                self.restart_process();
+            }
+        }
+    }
+
+    fn note_unusable_local_file(&mut self, file: &str, too_large: bool) {
+        let is_memory = file == folder::MEMORY_FILE;
+        let flag = if is_memory {
+            &mut self.oversized_memory
+        } else {
+            &mut self.oversized_soul
+        };
+        let kib = if is_memory {
+            MAX_MEMORY_BYTES / 1024
+        } else {
+            MAX_INSTRUCTIONS_BYTES / 1024
+        };
+        if too_large {
+            tracing::warn!(
+                file,
+                kib,
+                "local profile file exceeds sync limit and was not synced"
+            );
+        } else {
+            tracing::warn!(
+                file,
+                "local profile file is not valid UTF-8 text and was not synced"
+            );
+        }
+        if !*flag {
+            *flag = true;
+            let notice = match (too_large, is_memory) {
+                (true, true) => format!(
+                    "(Kodosi note: `{file}` exceeds the {MAX_MEMORY_LINES}-line / {kib} KiB limit, so your local edit was kept on disk but not synced or loaded into your instructions. Trim `{file}`—move longer notes into `notes/` with one-line pointers—to sync it.)"
+                ),
+                (true, false) => format!(
+                    "(Kodosi note: `{file}` exceeds the {kib} KiB sync limit, so your local edit was kept on disk but not synced or loaded into your instructions. Trim `{file}` below {kib} KiB to sync it.)"
+                ),
+                (false, _) => format!(
+                    "(Kodosi note: `{file}` is not valid UTF-8 text, so your local edit was kept on disk but not synced or loaded into your instructions.)"
+                ),
+            };
+            self.notes.push(notice);
         }
     }
 
@@ -598,6 +695,7 @@ impl Engine {
                 &attachments,
             )?)
         };
+        self.sync_local_files(out);
         let mut message = self.compose(text, context, spoken);
         if let Some(files) = files {
             if !message.is_empty() {
@@ -796,11 +894,12 @@ impl Engine {
         self.phase = Phase::Working;
         self.beat_later();
         out.snapshot = true;
+        let effort = effective_effort(self.saved.setup.pick(agent).effort.as_deref(), spoken);
         let key = Key {
             conversation: id,
             agent,
             account: self.account(agent),
-            spoken,
+            effort,
         };
         let message = self.message(&key, &text, Some(TurnTime::began(at)));
         let reused = self.process.as_ref().is_some_and(|running| {
@@ -828,11 +927,12 @@ impl Engine {
         let Some(agent) = self.agent().filter(|_| self.saved.on) else {
             return;
         };
+        let effort = effective_effort(self.saved.setup.pick(agent).effort.as_deref(), true);
         let key = Key {
             conversation: conversation.to_owned(),
             agent,
             account: self.account(agent),
-            spoken: true,
+            effort,
         };
         let keeps = Adapter::new(agent).is_some_and(|adapter| !adapter.per_turn());
         let known = self.chat.conversation().is_some_and(|open| {
@@ -886,7 +986,7 @@ impl Engine {
                     .collect()
             },
         );
-        let catch_up = context::catch_up(&items, known.is_none());
+        let catch_up = context::catch_up(&items, known.is_none(), conversation::now());
         if let Some(saved) = self
             .saved
             .conversations
@@ -977,22 +1077,14 @@ impl Engine {
         });
         self.save();
         let pick = self.saved.setup.pick(key.agent);
-        let system_prompt = folder::system_prompt(
-            &self.folder,
-            &self.instructions(),
-            &self.user_profile(),
-            &self.memory.section(),
-        );
+        let system_prompt =
+            folder::system_prompt(&self.folder, &self.instructions(), &self.memory_text());
         let launch = adapter.launch(
             &Choice {
                 conversation: conversation_id.as_deref(),
                 resume: resuming,
                 model: pick.model.as_deref(),
-                effort: if key.spoken {
-                    Some(SPOKEN_EFFORT)
-                } else {
-                    pick.effort.as_deref()
-                },
+                effort: key.effort.as_deref(),
                 system_prompt: &system_prompt,
             },
             message.unwrap_or_default(),
@@ -1069,47 +1161,23 @@ impl Engine {
                 {
                     tracing::warn!(%error, "Dosi's instructions from another computer were not kept");
                 }
-                if let Some(user) = synced.user
-                    && let Err(error) = self.adopt_user(user.text.as_deref(), out)
+                if let Some(memory) = synced.memory
+                    && let Err(error) = self.adopt_memory(memory.text.as_deref(), out)
                 {
-                    tracing::warn!(%error, "Dosi's user profile from another computer was not kept");
-                }
-                if let Some(lines) = synced.memory {
-                    self.adopt_memory(lines, 0, out);
-                }
-                if self.memory.waits() {
-                    out.keep |= self.chat.keep();
+                    tracing::warn!(%error, "Dosi's memory from another computer was not kept");
                 }
                 self.advance(out);
-            }
-            Message::Kept {
-                generation,
-                sent,
-                result,
-            } => {
-                let waits = result.as_ref().is_err_and(|failure| failure.retry);
-                let Some(next) = self.chat.kept(generation, waits) else {
-                    return;
-                };
-                match result {
-                    Ok(lines) => self.adopt_memory(lines, sent, out),
-                    Err(failure) if !failure.retry => {
-                        tracing::warn!(message = failure.message, "Dosi's memory was not shared");
-                    }
-                    Err(_) => {}
-                }
-                out.keep |= next;
             }
             Message::Saved {
                 generation,
                 instructions,
                 result,
             } => self.chat.saved(generation, instructions, result, out),
-            Message::SavedUser {
+            Message::SavedMemory {
                 generation,
-                user,
+                memory,
                 result,
-            } => self.chat.saved_user(generation, user, result, out),
+            } => self.chat.saved_memory(generation, memory, result, out),
             Message::Retry { generation } => self.chat.retry(generation, out),
             Message::Gone { generation, turn } => {
                 if self.chat.gone(generation, &turn, out) {
@@ -1129,14 +1197,9 @@ impl Engine {
                         out.save = self.chat.save(SharedInstructions { text: Some(text) });
                     }
                 }
-                Heard::NoUser => {
-                    if let Some(text) = self.store.user(self.chat.book()) {
-                        out.save_user = self.chat.save_user(SharedUser { text: Some(text) });
-                    }
-                }
                 Heard::Unremembered => {
-                    if !self.memory.lines().is_empty() {
-                        out.keep |= self.chat.keep();
+                    if let Some(text) = self.store.memory(self.chat.book()) {
+                        out.save_memory = self.chat.save_memory(SharedMemory { text: Some(text) });
                     }
                 }
                 Heard::ConversationReplaced => {
@@ -1683,40 +1746,45 @@ impl Engine {
         }
         self.store.set_instructions(text)?;
         self.edited = text.is_some();
+        self.oversized_soul = false;
         self.prepare_folder()?;
         self.restart_process();
         out.snapshot = true;
         Ok(())
     }
 
-    pub(crate) fn read_user(&mut self, out: &mut Output) -> DosiInstructions {
+    pub(crate) fn read_memory(&mut self, out: &mut Output) -> DosiInstructions {
         self.sync_local_files(out);
         DosiInstructions {
-            text: self.user_profile(),
-            edited: self.user_edited,
+            text: self.memory_text(),
+            edited: self.memory_edited,
         }
     }
 
-    pub(crate) fn write_user(
+    pub(crate) fn write_memory(
         &mut self,
         text: Option<&str>,
         out: &mut Output,
     ) -> Result<DosiInstructions> {
-        let text = normalized_user(text);
-        self.adopt_user(text.as_deref(), out)?;
-        out.save_user = self.chat.save_user(SharedUser { text });
+        if let Some(text) = text.filter(|text| !text.trim().is_empty()) {
+            check_memory(text)?;
+        }
+        let text = normalized_memory(text);
+        self.adopt_memory(text.as_deref(), out)?;
+        out.save_memory = self.chat.save_memory(SharedMemory { text });
         Ok(DosiInstructions {
-            text: self.user_profile(),
-            edited: self.user_edited,
+            text: self.memory_text(),
+            edited: self.memory_edited,
         })
     }
 
-    fn adopt_user(&mut self, text: Option<&str>, out: &mut Output) -> Result<()> {
-        if self.store.user(self.chat.book()).as_deref() == text {
+    fn adopt_memory(&mut self, text: Option<&str>, out: &mut Output) -> Result<()> {
+        if self.store.memory(self.chat.book()).as_deref() == text {
             return Ok(());
         }
-        self.store.set_user(self.chat.book(), text)?;
-        self.user_edited = text.is_some();
+        self.store.set_memory(self.chat.book(), text)?;
+        self.memory_edited = text.is_some();
+        self.oversized_memory = false;
         self.prepare_folder()?;
         self.restart_process();
         out.snapshot = true;
@@ -1844,74 +1912,6 @@ impl Engine {
             })
     }
 
-    /// Dosi adds a line with its token. The person adds one from the app, with no token.
-    pub(crate) fn remember(
-        &mut self,
-        token: Option<&str>,
-        text: &str,
-        limit: bool,
-        out: &mut Output,
-    ) -> Result<DosiMemoryLine> {
-        self.own(token)?;
-        let line = self
-            .memory
-            .add(text, limit, conversation::now(), self.chat.shared())?;
-        self.memory_changed(out);
-        Ok(line)
-    }
-
-    /// Only the person lifts a limit.
-    pub(crate) fn forget(
-        &mut self,
-        token: Option<&str>,
-        line: &str,
-        out: &mut Output,
-    ) -> Result<DosiMemoryLine> {
-        self.own(token)?;
-        let line = self
-            .memory
-            .remove(line, token.is_none(), self.chat.shared())?;
-        self.memory_changed(out);
-        Ok(line)
-    }
-
-    fn own(&self, token: Option<&str>) -> Result<()> {
-        if token.is_some_and(|token| token != self.token) {
-            return Err(Error::Invalid(
-                "Only Dosi in the Kodosi app has a memory.".to_owned(),
-            ));
-        }
-        Ok(())
-    }
-
-    /// The memory's changes that the server does not have, with the lines that they made.
-    pub(crate) fn unshared_memory(&self) -> (Vec<DosiMemoryLine>, Vec<MemoryChange>) {
-        (self.memory.lines().to_vec(), self.memory.unshared())
-    }
-
-    fn memory_changed(&mut self, out: &mut Output) {
-        self.keep_memory(out);
-        out.keep |= self.chat.keep();
-    }
-
-    fn adopt_memory(&mut self, lines: Vec<DosiMemoryLine>, sent: usize, out: &mut Output) {
-        if self.memory.adopt(lines, sent) {
-            self.keep_memory(out);
-        }
-    }
-
-    fn keep_memory(&mut self, out: &mut Output) {
-        if let Err(error) = self
-            .store
-            .set_memory(self.chat.book(), &self.memory)
-            .and_then(|()| self.prepare_folder())
-        {
-            tracing::warn!(%error, "Dosi's memory was not saved");
-        }
-        self.restart_process();
-        out.snapshot = true;
-    }
-
     pub(crate) fn page(&self, before: &str) -> DosiPage {
         self.chat.page(before)
     }
@@ -1997,35 +1997,66 @@ fn normalized_soul(text: Option<&str>) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn normalized_user(text: Option<&str>) -> Option<String> {
+fn normalized_memory(text: Option<&str>) -> Option<String> {
     text.map(str::trim)
-        .filter(|text| folder::has_user_content(text))
+        .filter(|text| folder::has_memory_content(text))
         .map(str::to_owned)
+}
+
+enum LocalFileEdit {
+    Unchanged,
+    Changed(String, String),
+    TooLarge,
+    Invalid,
+}
+
+fn effective_effort(configured: Option<&str>, spoken: bool) -> Option<String> {
+    if !spoken {
+        return configured.map(str::to_owned);
+    }
+    match configured {
+        Some("none" | "minimal") => configured.map(str::to_owned),
+        _ => Some(SPOKEN_EFFORT.to_owned()),
+    }
 }
 
 fn read_edited_file(
     path: &Path,
     mirrored_hash: Option<&str>,
     adopt_without_mirror: bool,
-) -> Option<(String, String)> {
+    max_bytes: usize,
+    max_lines: Option<usize>,
+) -> LocalFileEdit {
     use std::io::Read as _;
 
-    let file = std::fs::File::open(path).ok()?;
+    let Ok(file) = std::fs::File::open(path) else {
+        return LocalFileEdit::Unchanged;
+    };
     let mut text = String::new();
-    file.take(u64::try_from(MAX_INSTRUCTIONS_BYTES + 1).unwrap_or(u64::MAX))
+    match file
+        .take(u64::try_from(max_bytes + 1).unwrap_or(u64::MAX))
         .read_to_string(&mut text)
-        .ok()?;
-    if text.len() > MAX_INSTRUCTIONS_BYTES || text.contains('\0') {
-        return None;
+    {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+            return LocalFileEdit::Invalid;
+        }
+        Err(_) => return LocalFileEdit::Unchanged,
+    }
+    if text.len() > max_bytes || max_lines.is_some_and(|max| memory_lines(&text) > max) {
+        return LocalFileEdit::TooLarge;
+    }
+    if text.contains('\0') {
+        return LocalFileEdit::Invalid;
     }
     let hash = crate::hex::sha256_hex(text.as_bytes());
     if mirrored_hash == Some(hash.as_str()) {
-        return None;
+        return LocalFileEdit::Unchanged;
     }
     if mirrored_hash.is_none() && !adopt_without_mirror {
-        return None;
+        return LocalFileEdit::Unchanged;
     }
-    Some((text, hash))
+    LocalFileEdit::Changed(text, hash)
 }
 
 async fn prepare(

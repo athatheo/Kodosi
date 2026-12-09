@@ -17,14 +17,20 @@ ColumnLayout {
     readonly property var modelSet: agent.length > 0 ? Models.Launcher.models[agent] : undefined
     readonly property var efforts: effortsFor(setup.model)
     readonly property var instructions: Models.Dosi.instructions
-    readonly property var userProfile: Models.Dosi.user
+    readonly property var memoryDoc: Models.Dosi.memory
     property string draft: ""
     property bool editing: false
-    property string userDraft: ""
-    property bool editingUser: false
+    property string memoryDraft: ""
+    property bool editingMemory: false
     property bool saved: false
     readonly property bool changed: instructions.loaded === true && draft !== instructions.text
-    readonly property bool userChanged: userProfile.loaded === true && userDraft !== userProfile.text
+    readonly property bool memoryChanged: memoryDoc.loaded === true && memoryDraft !== memoryDoc.text
+    readonly property int maxMemoryLines: 200
+    readonly property int maxMemoryBytes: 12 * 1024
+    readonly property int maxMemoryKB: 12
+    readonly property int memoryLines: Models.Dosi.memoryLineCount(memoryDraft)
+    readonly property int memoryBytes: Models.Dosi.memoryByteCount(memoryDraft)
+    readonly property bool memoryOverLimit: memoryLines > maxMemoryLines || memoryBytes > maxMemoryBytes
 
     function effortsFor(id: var): var {
         return modelSet ? Models.Launcher.efforts(modelSet, id || "") : []
@@ -44,7 +50,7 @@ ColumnLayout {
             return
         Models.Launcher.refresh()
         Models.Dosi.loadInstructions()
-        Models.Dosi.loadUser()
+        Models.Dosi.loadMemory()
         if (agent.length > 0)
             Models.Launcher.loadModels(agent)
     }
@@ -58,9 +64,9 @@ ColumnLayout {
             if (!root.changed || Models.Dosi.instructions.saving === false)
                 root.draft = Models.Dosi.instructions.text || ""
         }
-        function onUserChanged() {
-            if (!root.userChanged || Models.Dosi.user.saving === false)
-                root.userDraft = Models.Dosi.user.text || ""
+        function onMemoryChanged() {
+            if (!root.memoryChanged || Models.Dosi.memory.saving === false)
+                root.memoryDraft = Models.Dosi.memory.text || ""
         }
         function onSaved() {
             root.saved = true
@@ -334,215 +340,106 @@ ColumnLayout {
     ListGroup {
         Layout.fillWidth: true
         visible: Models.DesktopState.dosiOn
-        footer: root.editingUser ? qsTr("Saved in USER.md and synced across your computers.") : ""
+        footer: root.editingMemory ? qsTr("Saved in MEMORY.md and synced across your computers.") : ""
 
         ListRow {
-            title: qsTr("About you")
-            subtitle: root.userProfile.edited === true ? qsTr("Yours") : qsTr("Empty")
-            iconName: "doc"
-            tint: KodosiTheme.tileBlue
+            title: qsTr("Memory")
+            subtitle: root.memoryDoc.edited === true ? qsTr("Yours") : qsTr("Empty")
+            iconName: "pin"
+            tint: KodosiTheme.tilePurple
 
             RowLayout {
                 spacing: 6
 
                 KButton {
-                    visible: root.editingUser && root.userProfile.edited === true
+                    visible: root.editingMemory && root.memoryDoc.edited === true
                     compact: true
                     variant: KButton.Ghost
                     text: qsTr("Clear")
-                    enabled: root.userProfile.saving !== true
-                    objectName: "settings.dosi.user.reset"
+                    enabled: root.memoryDoc.saving !== true
+                    objectName: "settings.dosi.memory.reset"
                     Accessible.id: objectName
-                    onClicked: Models.Dosi.resetUser()
+                    onClicked: Models.Dosi.resetMemory()
                 }
                 KButton {
-                    visible: root.editingUser && root.userChanged
+                    visible: root.editingMemory && root.memoryChanged
                     compact: true
                     variant: KButton.Primary
                     text: qsTr("Save")
-                    enabled: root.userProfile.saving !== true
-                    objectName: "settings.dosi.user.save"
+                    enabled: root.memoryDoc.saving !== true && !root.memoryOverLimit
+                    objectName: "settings.dosi.memory.save"
                     Accessible.id: objectName
-                    onClicked: Models.Dosi.saveUser(root.userDraft)
+                    onClicked: Models.Dosi.saveMemory(root.memoryDraft)
                 }
                 KButton {
-                    visible: !(root.editingUser && root.userChanged)
+                    visible: !(root.editingMemory && root.memoryChanged)
                     compact: true
-                    text: root.editingUser ? qsTr("Done") : qsTr("Edit")
-                    enabled: root.userProfile.loaded === true
-                    objectName: "settings.dosi.user.edit"
+                    text: root.editingMemory ? qsTr("Done") : qsTr("Edit")
+                    enabled: root.memoryDoc.loaded === true
+                    objectName: "settings.dosi.memory.edit"
                     Accessible.id: objectName
                     onClicked: {
-                        root.editingUser = !root.editingUser
-                        if (root.editingUser)
-                            Models.Dosi.loadUser()
+                        root.editingMemory = !root.editingMemory
+                        if (root.editingMemory)
+                            Models.Dosi.loadMemory()
                     }
                 }
             }
         }
     }
-    Item {
+    ColumnLayout {
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.min(360, Math.max(180, userEditor.contentHeight + 22))
-        visible: Models.DesktopState.dosiOn && root.editingUser
-        opacity: userUnfold.progress
-        transform: Arrive { id: userUnfold; rise: 6 }
-        onVisibleChanged: {
-            if (visible)
-                userUnfold.play()
-        }
+        visible: Models.DesktopState.dosiOn && root.editingMemory
+        spacing: 6
 
-        Well {
-            anchors.fill: parent
-            radius: KodosiTheme.radiusLg
-        }
-        ScrollView {
-            id: userEditor
-            anchors.fill: parent
-            anchors.margins: 10
-
-            TextArea {
-                text: root.userDraft
-                enabled: root.userProfile.loaded === true
-                color: KodosiTheme.ink
-                selectionColor: KodosiTheme.accent
-                selectedTextColor: KodosiTheme.accentInk
-                font.family: "monospace"
-                font.pixelSize: KodosiTheme.fontFootnote
-                wrapMode: TextEdit.Wrap
-                background: null
-                objectName: "settings.dosi.user"
-                Accessible.id: objectName
-                Accessible.name: qsTr("About you")
-                onTextChanged: root.userDraft = text
-            }
-        }
-    }
-    ListGroup {
-        Layout.fillWidth: true
-        visible: Models.DesktopState.dosiOn
-        footer: qsTr("Dosi reads these lines in every conversation, on all your computers.")
-
-        ListRow {
-            title: qsTr("Memory")
-            subtitle: (root.details.memory || []).length === 0 ? qsTr("Dosi keeps nothing about you yet.") : ""
-            iconName: "pin"
-            tint: KodosiTheme.tilePurple
-        }
-        Repeater {
-            model: root.details.memory || []
-
-            delegate: Item {
-                id: line
-
-                required property var modelData
-
-                width: parent ? parent.width : implicitWidth
-                implicitHeight: Math.max(44, words.implicitHeight + 18)
-                objectName: "settings.dosi.memory." + line.modelData.id
-                Accessible.id: objectName
-
-                Rectangle {
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.leftMargin: 14
-                    anchors.rightMargin: 14
-                    height: 1
-                    color: KodosiTheme.alpha(KodosiTheme.hairline, 0.6)
-                }
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
-                    spacing: 12
-
-                    Item {
-                        Layout.preferredWidth: 26
-                        Layout.preferredHeight: 26
-
-                        KIcon {
-                            anchors.centerIn: parent
-                            width: KodosiTheme.scaled(14)
-                            height: KodosiTheme.scaled(14)
-                            name: line.modelData.limit === true ? "shield-check" : "pin"
-                            color: line.modelData.limit === true ? KodosiTheme.ready : KodosiTheme.inkFaint
-                            Accessible.name: line.modelData.limit === true ? qsTr("Limit") : ""
-                        }
-                    }
-                    PlainLabel {
-                        id: words
-
-                        Layout.fillWidth: true
-                        text: line.modelData.text
-                        wrapMode: Text.WordWrap
-                    }
-                    KIconButton {
-                        glyph: "minus-circle"
-                        objectName: "settings.dosi.memory.remove." + line.modelData.id
-                        Accessible.id: objectName
-                        Accessible.name: qsTr("Remove")
-                        onClicked: Models.Dosi.forget(line.modelData.id)
-                    }
-                }
-            }
-        }
         Item {
-            width: parent ? parent.width : implicitWidth
-            implicitHeight: 48
-
-            Rectangle {
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.leftMargin: 14
-                anchors.rightMargin: 14
-                height: 1
-                color: KodosiTheme.alpha(KodosiTheme.hairline, 0.6)
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(360, Math.max(180, memoryEditor.contentHeight + 22))
+            opacity: memoryUnfold.progress
+            transform: Arrive { id: memoryUnfold; rise: 6 }
+            onVisibleChanged: {
+                if (visible)
+                    memoryUnfold.play()
             }
-            RowLayout {
+
+            Well {
                 anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                spacing: 12
+                radius: KodosiTheme.radiusLg
+            }
+            ScrollView {
+                id: memoryEditor
+                anchors.fill: parent
+                anchors.margins: 10
 
-                Item {
-                    Layout.preferredWidth: 26
-                    Layout.preferredHeight: 26
-
-                    KIcon {
-                        anchors.centerIn: parent
-                        width: KodosiTheme.scaled(14)
-                        height: KodosiTheme.scaled(14)
-                        name: "shield-check"
-                        color: KodosiTheme.inkFaint
-                    }
-                }
-                KTextField {
-                    id: limit
-
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 30
-                    placeholderText: qsTr("A limit for Dosi, in your own words")
-                    objectName: "settings.dosi.memory.limit"
+                TextArea {
+                    text: root.memoryDraft
+                    enabled: root.memoryDoc.loaded === true
+                    color: KodosiTheme.ink
+                    selectionColor: KodosiTheme.accent
+                    selectedTextColor: KodosiTheme.accentInk
+                    font.family: "monospace"
+                    font.pixelSize: KodosiTheme.fontFootnote
+                    wrapMode: TextEdit.Wrap
+                    background: null
+                    objectName: "settings.dosi.memory"
                     Accessible.id: objectName
-                    Accessible.name: placeholderText
-                    onAccepted: add.clicked()
-                }
-                KButton {
-                    id: add
-
-                    compact: true
-                    text: qsTr("Add")
-                    enabled: limit.text.trim().length > 0
-                    objectName: "settings.dosi.memory.add"
-                    Accessible.id: objectName
-                    onClicked: {
-                        Models.Dosi.rememberLimit(limit.text.trim())
-                        limit.clear()
-                    }
+                    Accessible.name: qsTr("Memory")
+                    onTextChanged: root.memoryDraft = text
                 }
             }
+        }
+        PlainLabel {
+            Layout.fillWidth: true
+            Layout.leftMargin: 4
+            Layout.rightMargin: 4
+            text: qsTr("%1/%2 lines · %3/%4 KB")
+                .arg(root.memoryLines)
+                .arg(root.maxMemoryLines)
+                .arg((root.memoryBytes / 1024).toFixed(1))
+                .arg(root.maxMemoryKB)
+            color: root.memoryOverLimit ? KodosiTheme.danger : KodosiTheme.inkFaint
+            font.pixelSize: KodosiTheme.fontCaption
+            objectName: "settings.dosi.memory.usage"
         }
     }
     ListGroup {
@@ -632,7 +529,7 @@ ColumnLayout {
     PlainLabel {
         Layout.fillWidth: true
         visible: Models.DesktopState.dosiOn && text.length > 0
-        text: root.instructions.message || root.userProfile.message || ""
+        text: root.instructions.message || root.memoryDoc.message || ""
         color: KodosiTheme.danger
         wrapMode: Text.WordWrap
     }

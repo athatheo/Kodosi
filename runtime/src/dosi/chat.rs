@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::{
     DosiAsk, DosiBody, DosiComputer, DosiConversation, DosiEntry, DosiItem, DosiLive, DosiLog,
-    DosiPage, DosiRecord, DosiRemote, SharedInstructions, SharedUser,
+    DosiPage, DosiRecord, DosiRemote, SharedInstructions, SharedMemory,
     conversation::{self, Conversation},
     live,
     shared::Shared,
@@ -52,16 +52,10 @@ pub(crate) enum Message {
         result: std::result::Result<(), Failure>,
     },
     #[cfg(feature = "host")]
-    SavedUser {
+    SavedMemory {
         generation: u64,
-        user: SharedUser,
+        memory: SharedMemory,
         result: std::result::Result<(), Failure>,
-    },
-    #[cfg(feature = "host")]
-    Kept {
-        generation: u64,
-        sent: usize,
-        result: std::result::Result<Vec<super::DosiMemoryLine>, Failure>,
     },
     #[cfg(feature = "host")]
     Run(super::engine::Run),
@@ -80,9 +74,7 @@ pub(crate) struct Output {
     #[cfg(feature = "host")]
     pub save: Option<SharedInstructions>,
     #[cfg(feature = "host")]
-    pub save_user: Option<SharedUser>,
-    #[cfg(feature = "host")]
-    pub keep: bool,
+    pub save_memory: Option<SharedMemory>,
     /// A file that left Dosi's folder, so that it leaves Dosi's canvas too.
     #[cfg(feature = "host")]
     pub gone: Option<std::path::PathBuf>,
@@ -110,16 +102,13 @@ pub(crate) struct Account {
 pub(super) struct Synced {
     pub heard: Vec<Heard>,
     pub instructions: Option<SharedInstructions>,
-    pub user: Option<SharedUser>,
-    pub memory: Option<Vec<super::DosiMemoryLine>>,
+    pub memory: Option<SharedMemory>,
 }
 
 pub(super) enum Heard {
     RecordsLost,
     #[cfg(feature = "host")]
     Uninstructed,
-    #[cfg(feature = "host")]
-    NoUser,
     #[cfg(feature = "host")]
     Unremembered,
     ConversationReplaced,
@@ -827,12 +816,8 @@ impl Chat {
             out.save = again.save;
         }
         #[cfg(feature = "host")]
-        if again.save_user.is_some() {
-            out.save_user = again.save_user;
-        }
-        #[cfg(feature = "host")]
-        if again.keep {
-            out.keep = true;
+        if again.save_memory.is_some() {
+            out.save_memory = again.save_memory;
         }
     }
 
@@ -920,7 +905,6 @@ impl Chat {
             return Some(Synced {
                 heard: vec![Heard::RecordsLost],
                 instructions: None,
-                user: None,
                 memory: None,
             });
         }
@@ -932,18 +916,15 @@ impl Chat {
         #[cfg(feature = "host")]
         let uninstructed = offers && log.instructions.is_none() && !shared.saving();
         #[cfg(feature = "host")]
-        let no_user = offers && log.user.is_none() && !shared.saving_user();
-        #[cfg(feature = "host")]
-        let unremembered = offers && log.memory.is_none();
+        let unremembered = offers && log.memory.is_none() && !shared.saving_memory();
         #[cfg(feature = "host")]
         let instructions = log.instructions.filter(|_| !shared.saving());
         #[cfg(not(feature = "host"))]
         let instructions = None;
         #[cfg(feature = "host")]
-        let user = log.user.filter(|_| !shared.saving_user());
+        let memory = log.memory.filter(|_| !shared.saving_memory());
         #[cfg(not(feature = "host"))]
-        let user = None;
-        let memory = log.memory;
+        let memory = None;
         self.devices = Some(log.devices).filter(|devices| devices.contains(&self.device));
         if self
             .last
@@ -973,10 +954,6 @@ impl Chat {
                 heard.push(Heard::Uninstructed);
             }
             #[cfg(feature = "host")]
-            if no_user {
-                heard.push(Heard::NoUser);
-            }
-            #[cfg(feature = "host")]
             if unremembered {
                 heard.push(Heard::Unremembered);
             }
@@ -993,33 +970,8 @@ impl Chat {
         Some(Synced {
             heard,
             instructions,
-            user,
             memory,
         })
-    }
-
-    #[cfg(feature = "host")]
-    pub(super) const fn keep(&mut self) -> bool {
-        match &mut self.log {
-            Log::Shared(shared) => shared.keep(),
-            Log::Local { .. } => false,
-        }
-    }
-
-    /// The answer to a write of the memory: `Some(true)` when the next write starts at once.
-    #[cfg(feature = "host")]
-    pub(super) fn kept(&mut self, generation: u64, waits: bool) -> Option<bool> {
-        if generation != self.generation {
-            return None;
-        }
-        let Log::Shared(shared) = &mut self.log else {
-            return None;
-        };
-        let next = shared.kept(waits);
-        if waits {
-            self.retry_later();
-        }
-        Some(next)
     }
 
     #[cfg(feature = "host")]
@@ -1061,18 +1013,18 @@ impl Chat {
     }
 
     #[cfg(feature = "host")]
-    pub(super) fn save_user(&mut self, user: SharedUser) -> Option<SharedUser> {
+    pub(super) fn save_memory(&mut self, memory: SharedMemory) -> Option<SharedMemory> {
         match &mut self.log {
-            Log::Shared(shared) => shared.save_user(user),
+            Log::Shared(shared) => shared.save_memory(memory),
             Log::Local { .. } => None,
         }
     }
 
     #[cfg(feature = "host")]
-    pub(super) fn saved_user(
+    pub(super) fn saved_memory(
         &mut self,
         generation: u64,
-        user: SharedUser,
+        memory: SharedMemory,
         result: std::result::Result<(), Failure>,
         out: &mut Output,
     ) {
@@ -1083,17 +1035,14 @@ impl Chat {
             return;
         };
         match result {
-            Ok(()) => out.save_user = shared.saved_user(None),
+            Ok(()) => out.save_memory = shared.saved_memory(None),
             Err(failure) if failure.retry => {
-                shared.saved_user(Some(user));
+                shared.saved_memory(Some(memory));
                 self.retry_later();
             }
             Err(failure) => {
-                tracing::warn!(
-                    message = failure.message,
-                    "Dosi's user profile was not shared"
-                );
-                out.save_user = shared.saved_user(None);
+                tracing::warn!(message = failure.message, "Dosi's memory was not shared");
+                out.save_memory = shared.saved_memory(None);
             }
         }
     }

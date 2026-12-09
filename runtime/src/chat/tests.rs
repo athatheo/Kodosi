@@ -1831,3 +1831,48 @@ fn refused_starting_prompt_clears_given_so_it_remains_removable() {
     assert!(!lost_play.view.queued[0].starting);
     assert_eq!(lost_play.view.queued[0].given, None);
 }
+
+#[test]
+fn transcript_truncation_preserves_opening_prompt_and_latest_tail() {
+    let mut items = vec![ChatItem {
+        id: "open".to_owned(),
+        at: 0,
+        body: ChatBody::Person {
+            text: "Original task: fix login refresh token race.".to_owned(),
+            by: None,
+            handoff: None,
+            relay: None,
+            pictures: Vec::new(),
+            files: Vec::new(),
+            mentions: Vec::new(),
+        },
+    }];
+    let filler = "x".repeat(4096);
+    for i in 0..24 {
+        items.push(ChatItem {
+            id: format!("mid-{i}"),
+            at: u64::try_from(i + 1).unwrap(),
+            body: ChatBody::Text {
+                text: format!("Middle update {i}: {filler}"),
+                live: false,
+            },
+        });
+    }
+    items.push(ChatItem {
+        id: "end".to_owned(),
+        at: 25,
+        body: ChatBody::Text {
+            text: "Final result: all 14 auth tests pass.".to_owned(),
+            live: false,
+        },
+    });
+    let snapshot = ChatSnapshot {
+        items,
+        ..ChatSnapshot::default()
+    };
+    let rendered = transcript(&snapshot, &[]).expect("non-empty transcript");
+    assert!(rendered.contains("Original task: fix login refresh token race."));
+    assert!(rendered.contains("middle of conversation omitted"));
+    assert!(rendered.contains("Final result: all 14 auth tests pass."));
+    assert!(rendered.len() < 70 * 1024);
+}

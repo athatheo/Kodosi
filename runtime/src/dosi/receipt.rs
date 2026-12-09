@@ -170,24 +170,8 @@ fn kodosi(words: &[String]) -> Option<Shown> {
 
 fn dosi(words: &[&str]) -> Option<Shown> {
     let (verb, rest) = words.split_first()?;
-    let line = || {
-        let line = Parsed::new(rest, &[]).at(0).map(short);
-        Receipt {
-            action: DosiAction::Other,
-            target: None,
-            text: line,
-        }
-    };
     match *verb {
-        "ask" | "memory" => Some(Shown::Hidden),
-        "remember" => Some(Shown::Receipt(Receipt {
-            action: DosiAction::Remember,
-            ..line()
-        })),
-        "forget" => Some(Shown::Receipt(Receipt {
-            action: DosiAction::Forget,
-            ..line()
-        })),
+        "ask" => Some(Shown::Hidden),
         "search" => Some(simple(
             DosiAction::Search,
             DosiTargetKind::Query,

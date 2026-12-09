@@ -12,9 +12,9 @@ use uuid::Uuid;
 
 use crate::agents::{Agent, AgentChoiceChange, AgentPick, Runner};
 use crate::dosi::{
-    DosiAgent, DosiBody, DosiComputer, DosiEntry, DosiItem, DosiLog, DosiMemoryLine, DosiRecord,
-    DosiTone, DosiToolStatus, Failure, ListenSide, ListenWord, Message, Output, SharedInstructions,
-    SharedUser, Viewer, apply_memory,
+    DosiAgent, DosiBody, DosiComputer, DosiEntry, DosiItem, DosiLog, DosiRecord, DosiTone,
+    DosiToolStatus, Failure, ListenSide, ListenWord, Message, Output, SharedInstructions,
+    SharedMemory, Viewer,
     engine::{Answer, Engine, Runners},
 };
 
@@ -96,8 +96,7 @@ impl Runners for Stub {
 struct Server {
     records: Vec<(Uuid, DosiRecord)>,
     instructions: Option<SharedInstructions>,
-    user: Option<SharedUser>,
-    memory: Option<Vec<DosiMemoryLine>>,
+    memory: Option<SharedMemory>,
     devices: BTreeSet<String>,
 }
 
@@ -129,7 +128,6 @@ impl Server {
             sequence: entries.last().map_or(after, |entry| entry.sequence),
             entries,
             instructions: self.instructions.clone(),
-            user: self.user.clone(),
             memory: self.memory.clone(),
             reset: false,
             devices: self.devices.clone(),
@@ -262,38 +260,22 @@ impl Rig {
                     &mut next,
                 );
             }
-            if let Some(user) = out.save_user.take() {
-                shared.server.lock().unwrap().user = Some(user.clone());
+            if let Some(memory) = out.save_memory.take() {
+                shared.server.lock().unwrap().memory = Some(memory.clone());
                 self.engine.handle(
-                    Message::SavedUser {
+                    Message::SavedMemory {
                         generation,
-                        user,
+                        memory,
                         result: Ok(()),
                     },
                     &mut next,
                 );
             }
-            if std::mem::take(&mut out.keep) {
-                let (lines, changes) = self.engine.unshared_memory();
-                let mut server = shared.server.lock().unwrap();
-                let kept = server.memory.take().map_or(lines, |mut known| {
-                    for change in &changes {
-                        apply_memory(&mut known, change);
-                    }
-                    known
-                });
-                server.memory = Some(kept.clone());
-                drop(server);
-                self.engine.handle(
-                    Message::Kept {
-                        generation,
-                        sent: changes.len(),
-                        result: Ok(kept),
-                    },
-                    &mut next,
-                );
-            }
-            if next.write.is_none() && next.sync.is_none() && next.save.is_none() && !next.keep {
+            if next.write.is_none()
+                && next.sync.is_none()
+                && next.save.is_none()
+                && next.save_memory.is_none()
+            {
                 return;
             }
             out = next;
@@ -302,34 +284,6 @@ impl Rig {
 
     fn file(&self, name: &str) -> String {
         std::fs::read_to_string(self.base.join(name)).unwrap_or_default()
-    }
-
-    fn remember(
-        &mut self,
-        token: Option<&str>,
-        text: &str,
-        limit: bool,
-    ) -> crate::Result<DosiMemoryLine> {
-        let mut out = Output::default();
-        let line = self.engine.remember(token, text, limit, &mut out);
-        self.apply(out);
-        line
-    }
-
-    fn forget(&mut self, token: Option<&str>, line: &str) -> crate::Result<DosiMemoryLine> {
-        let mut out = Output::default();
-        let line = self.engine.forget(token, line, &mut out);
-        self.apply(out);
-        line
-    }
-
-    fn memory(&self) -> Vec<String> {
-        self.snapshot()["memory"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|line| line["text"].as_str().unwrap().to_owned())
-            .collect()
     }
 
     fn snapshot(&self) -> Value {
@@ -769,20 +723,20 @@ async fn two_computers_share_one_conversation_and_tell_each_other_what_they_miss
         "Be brief."
     );
 
-    let mut user_out = Output::default();
+    let mut memory_out = Output::default();
     studio
         .engine
-        .write_user(Some("Prefers Rust and short replies."), &mut user_out)
+        .write_memory(Some("Prefers Rust and short replies."), &mut memory_out)
         .unwrap();
-    studio.apply(user_out);
+    studio.apply(memory_out);
     laptop.nudge();
-    let mut read_user_out = Output::default();
+    let mut read_memory_out = Output::default();
     assert_eq!(
-        laptop.engine.read_user(&mut read_user_out).text,
+        laptop.engine.read_memory(&mut read_memory_out).text,
         "Prefers Rust and short replies."
     );
     assert_eq!(
-        laptop.file("home/.kodosi/dosi/USER.md"),
+        laptop.file("home/.kodosi/dosi/MEMORY.md"),
         "Prefers Rust and short replies.\n"
     );
 
@@ -1360,49 +1314,7 @@ async fn a_message_from_the_phone_reaches_a_resumed_agent_once() {
 }
 
 #[tokio::test]
-async fn dosi_keeps_lines_about_the_person_for_its_next_conversations() {
-    let mut rig = Rig::new();
-    rig.send("What needs me?");
-    rig.idle().await;
-    let token = rig.file("token");
-    let launched_args = |rig: &Rig| rig.file("arguments");
-
-    assert!(
-        rig.remember(Some("another agent"), "Planted.", false)
-            .is_err()
-    );
-    rig.remember(Some(&token), "Their Linux computer is named tower.", false)
-        .unwrap();
-    let limit = rig
-        .remember(
-            Some(&token),
-            "Never close my sessions without asking.",
-            true,
-        )
-        .unwrap();
-    rig.send("Check memory");
-    rig.idle().await;
-    let with_memory = launched_args(&rig);
-    assert!(with_memory.contains("- Their Linux computer is named tower."));
-    assert!(with_memory.contains("- Never close my sessions without asking."));
-    assert!(!rig.file("home/.kodosi/dosi/AGENTS.md").contains("tower"));
-
-    assert!(rig.forget(Some(&token), &limit.id).is_err());
-    rig.forget(Some(&token), "their linux computer is named tower.")
-        .unwrap();
-    assert_eq!(rig.memory(), ["Never close my sessions without asking."]);
-
-    rig.restart("mac");
-    assert_eq!(rig.memory(), ["Never close my sessions without asking."]);
-    rig.forget(None, &limit.id).unwrap();
-    std::fs::remove_file(rig._root.path().join("arguments")).unwrap();
-    rig.send("Check removed");
-    rig.idle().await;
-    assert!(!launched_args(&rig).contains("- Never close my sessions without asking."));
-}
-
-#[tokio::test]
-async fn local_soul_and_user_file_edits_sync_across_computers_and_restart_idle_claude() {
+async fn local_soul_memory_and_skill_edits_sync_and_restart_idle_claude() {
     let server = Arc::new(Mutex::new(Server::default()));
     let user = Uuid::now_v7();
     let mut studio = Rig::shared(&server, user, "Studio");
@@ -1415,15 +1327,15 @@ async fn local_soul_and_user_file_edits_sync_across_computers_and_restart_idle_c
         crate::dosi::folder::DEFAULT_SOUL.trim()
     );
 
-    // Edit SOUL.md and USER.md directly on disk while Claude is idle, then send a second turn.
+    // Edit SOUL.md and MEMORY.md directly on disk while Claude is idle, then send a second turn.
     std::fs::write(
         studio._root.path().join("home/.kodosi/dosi/SOUL.md"),
         "Speak plainly and skip adjectives.",
     )
     .unwrap();
     std::fs::write(
-        studio._root.path().join("home/.kodosi/dosi/USER.md"),
-        "# User\n\nLives in Athens.",
+        studio._root.path().join("home/.kodosi/dosi/MEMORY.md"),
+        "# Memory\n\nLives in Athens.",
     )
     .unwrap();
     std::fs::remove_file(studio._root.path().join("arguments")).unwrap();
@@ -1441,12 +1353,32 @@ async fn local_soul_and_user_file_edits_sync_across_computers_and_restart_idle_c
         "Speak plainly and skip adjectives."
     );
     assert_eq!(
-        laptop.engine.read_user(&mut out).text,
-        "# User\n\nLives in Athens."
+        laptop.engine.read_memory(&mut out).text,
+        "# Memory\n\nLives in Athens."
     );
     assert_eq!(
-        laptop.file("home/.kodosi/dosi/USER.md"),
-        "# User\n\nLives in Athens.\n"
+        laptop.file("home/.kodosi/dosi/MEMORY.md"),
+        "# Memory\n\nLives in Athens.\n"
+    );
+
+    // Adding a custom skill restarts the idle persistent process so the skill index updates.
+    let custom = studio
+        ._root
+        .path()
+        .join("home/.kodosi/dosi/skills/weekly-brief");
+    std::fs::create_dir_all(&custom).unwrap();
+    std::fs::write(
+        custom.join("SKILL.md"),
+        "---\nname: weekly-brief\ndescription: Use for Friday summaries.\n---\nBody.\n",
+    )
+    .unwrap();
+    std::fs::remove_file(studio._root.path().join("arguments")).unwrap();
+    studio.send("Third");
+    studio.idle().await;
+    assert!(
+        studio
+            .file("arguments")
+            .contains("`skills/weekly-brief/SKILL.md`: Use for Friday summaries.")
     );
 
     // Spoken turns receive the TTS voice instruction while typed turns do not.
@@ -1468,7 +1400,7 @@ async fn local_soul_and_user_file_edits_sync_across_computers_and_restart_idle_c
     );
     assert!(lines.last().unwrap().contains("That voice is your voice."));
 
-    // Switching to another account replaces USER.md on disk so the previous user's profile never leaks.
+    // Switching to another account replaces MEMORY.md on disk so the previous user's memory never leaks.
     let other_user = Uuid::now_v7();
     let mut switch_out = Output::default();
     laptop.engine.share(
@@ -1477,47 +1409,13 @@ async fn local_soul_and_user_file_edits_sync_across_computers_and_restart_idle_c
         &mut switch_out,
     );
     assert_eq!(
-        laptop.file("home/.kodosi/dosi/USER.md"),
-        crate::dosi::folder::DEFAULT_USER
+        laptop.file("home/.kodosi/dosi/MEMORY.md"),
+        crate::dosi::folder::DEFAULT_MEMORY
     );
     assert_eq!(
-        laptop.engine.read_user(&mut switch_out).text,
-        crate::dosi::folder::DEFAULT_USER
+        laptop.engine.read_memory(&mut switch_out).text,
+        crate::dosi::folder::DEFAULT_MEMORY
     );
-}
-
-#[tokio::test]
-async fn a_line_that_one_computer_keeps_reaches_the_persons_other_computers() {
-    let server = Arc::new(Mutex::new(Server::default()));
-    let user = Uuid::now_v7();
-    let mut mac = Rig::shared(&server, user, "mac");
-    let mut tower = Rig::shared(&server, user, "tower");
-
-    mac.remember(None, "They want answers in short lines.", false)
-        .unwrap();
-    tower
-        .remember(None, "Their Linux computer is named tower.", false)
-        .unwrap();
-    assert_eq!(
-        tower.memory(),
-        [
-            "They want answers in short lines.",
-            "Their Linux computer is named tower."
-        ]
-    );
-    mac.nudge();
-    assert_eq!(mac.memory(), tower.memory());
-    mac.send("Check synced memory");
-    mac.idle().await;
-    assert!(
-        mac.file("arguments")
-            .contains("- Their Linux computer is named tower.")
-    );
-
-    let own = Rig::new();
-    assert_eq!(own.memory(), Vec::<String>::new());
-    mac.restart("mac");
-    assert_eq!(mac.memory(), tower.memory());
 }
 
 #[tokio::test]
@@ -1565,4 +1463,60 @@ async fn a_call_is_work_until_another_account_takes_dosi_which_ends_it_with_no_n
             .contains("We ship on Friday.")
     );
     assert_eq!(rig.file("input"), asked);
+}
+
+#[tokio::test]
+async fn oversized_local_memory_file_is_preserved_notifies_dosi_and_clears_on_account_switch() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut rig = Rig::shared(&server, user, "Studio");
+    rig.send("Hello.");
+    rig.idle().await;
+
+    let too_many_lines = (0..=crate::dosi::MAX_MEMORY_LINES)
+        .map(|i| format!("- line {i}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        rig.engine
+            .write_memory(Some(&too_many_lines), &mut Output::default())
+            .is_err()
+    );
+
+    let memory_path = rig.base.join("home/.kodosi/dosi/MEMORY.md");
+    let oversized = format!(
+        "# Memory\n\n{}\n",
+        "a".repeat(crate::dosi::MAX_MEMORY_BYTES + 128)
+    );
+    std::fs::write(&memory_path, &oversized).unwrap();
+
+    rig.send("Second turn");
+    rig.idle().await;
+    assert_eq!(std::fs::read_to_string(&memory_path).unwrap(), oversized);
+    let input = rig.file("input");
+    assert!(input.contains("MEMORY.md") && input.contains("200-line / 12 KiB limit"));
+
+    // Trimming MEMORY.md back under the limit resumes normal syncing.
+    std::fs::write(&memory_path, "# Memory\n\nPrefers concise replies.\n").unwrap();
+    let mut out = Output::default();
+    assert_eq!(
+        rig.engine.read_memory(&mut out).text,
+        "# Memory\n\nPrefers concise replies."
+    );
+    rig.apply(out);
+
+    // Switching accounts still replaces even an oversized MEMORY.md so nothing leaks across accounts.
+    std::fs::write(&memory_path, &oversized).unwrap();
+    let mut read_out = Output::default();
+    drop(rig.engine.read_memory(&mut read_out));
+    let mut switch_out = Output::default();
+    rig.engine.share(
+        Some((Uuid::now_v7(), Uuid::now_v7().to_string())),
+        || "Studio".to_owned(),
+        &mut switch_out,
+    );
+    assert_eq!(
+        std::fs::read_to_string(&memory_path).unwrap(),
+        crate::dosi::folder::DEFAULT_MEMORY
+    );
 }

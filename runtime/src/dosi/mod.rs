@@ -14,8 +14,6 @@ mod folder;
 mod listen;
 mod live;
 #[cfg(feature = "host")]
-mod memory;
-#[cfg(feature = "host")]
 mod process;
 #[cfg(feature = "host")]
 mod receipt;
@@ -28,15 +26,13 @@ mod viewer;
 
 pub(crate) use chat::{Failure, Message, Output};
 #[cfg(feature = "host")]
+pub(crate) use conversation::SEARCH_LIMIT;
+#[cfg(feature = "host")]
 pub(crate) use engine::{Engine, Installed};
 #[cfg(feature = "host")]
 pub(crate) use folder::SKILL;
 #[cfg(feature = "host")]
 pub(crate) use listen::{Ended, Listening};
-#[cfg(feature = "host")]
-pub use memory::MemoryChange;
-#[cfg(feature = "host")]
-pub(crate) use memory::apply as apply_memory;
 #[cfg(any(all(test, unix), not(feature = "host")))]
 pub(crate) use viewer::Viewer;
 
@@ -46,11 +42,12 @@ use crate::agents::{Agent, AgentChoice};
 
 pub const MAX_MESSAGE_BYTES: usize = 24 * 1024;
 pub const MAX_INSTRUCTIONS_BYTES: usize = 32 * 1024;
+pub const MAX_MEMORY_BYTES: usize = 12 * 1024;
+pub const MAX_MEMORY_LINES: usize = 200;
 pub const MAX_QUESTION_BYTES: usize = 1024;
 pub const MAX_OPTION_BYTES: usize = 200;
 pub const MAX_OPTIONS: usize = 8;
 pub const MAX_ANSWER_BYTES: usize = 1024;
-pub const MAX_MEMORY_LINE_BYTES: usize = 2048;
 pub const MAX_LISTEN_SOURCE_BYTES: usize = 200;
 pub const MAX_LISTEN_WORDS: usize = 400;
 pub const MAX_LISTEN_WORD_BYTES: usize = 400;
@@ -88,7 +85,7 @@ pub struct DosiSnapshot {
     pub setup: AgentChoice,
     pub agents: Vec<DosiAgent>,
     pub instructions_edited: bool,
-    pub user_edited: bool,
+    pub memory_edited: bool,
     pub folder: String,
     pub shared: bool,
     pub remote: Option<DosiRemote>,
@@ -98,17 +95,7 @@ pub struct DosiSnapshot {
     pub queued: Vec<DosiQueued>,
     pub asks: Vec<DosiAsk>,
     pub last: Option<DosiComputer>,
-    pub memory: Vec<DosiMemoryLine>,
     pub listen: Option<DosiListen>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DosiMemoryLine {
-    pub id: String,
-    pub text: String,
-    pub limit: bool,
-    pub at: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -271,8 +258,6 @@ pub enum DosiAction {
     Fetch,
     Plan,
     Delegate,
-    Remember,
-    Forget,
     Other,
 }
 
@@ -389,8 +374,6 @@ impl DosiAction {
             | Self::Fetch
             | Self::Plan
             | Self::Delegate
-            | Self::Remember
-            | Self::Forget
             | Self::Other => "",
         }
     }
@@ -418,8 +401,6 @@ impl DosiAction {
             Self::Fetch => "Reading a web page",
             Self::Plan => "Making a plan",
             Self::Delegate => "Asking a helper agent",
-            Self::Remember => "Keeping that in mind",
-            Self::Forget => "Removing a line from my memory",
             Self::Other => "Working on it",
         }
     }
@@ -445,8 +426,6 @@ impl DosiAction {
             Self::Fetch => "fetched",
             Self::Plan => "made a plan",
             Self::Delegate => "asked a helper agent:",
-            Self::Remember => "remembered",
-            Self::Forget => "forgot",
             Self::Other => "used",
         }
     }
@@ -565,7 +544,7 @@ pub struct SharedInstructions {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SharedUser {
+pub struct SharedMemory {
     pub text: Option<String>,
 }
 
@@ -574,10 +553,29 @@ pub struct DosiLog {
     pub entries: Vec<DosiEntry>,
     pub sequence: u64,
     pub instructions: Option<SharedInstructions>,
-    pub user: Option<SharedUser>,
-    pub memory: Option<Vec<DosiMemoryLine>>,
+    pub memory: Option<SharedMemory>,
     pub reset: bool,
     pub devices: std::collections::BTreeSet<String>,
+}
+
+pub(crate) fn memory_lines(text: &str) -> usize {
+    text.trim_end_matches(['\r', '\n']).lines().count()
+}
+
+pub(crate) fn check_memory(text: &str) -> crate::Result<()> {
+    if text.contains('\0') {
+        return Err(crate::Error::Invalid(
+            "memory must not contain NUL bytes".to_owned(),
+        ));
+    }
+    if text.len() > MAX_MEMORY_BYTES || memory_lines(text) > MAX_MEMORY_LINES {
+        return Err(crate::Error::Refused(text!(
+            "Dosi's memory has at most {lines} lines and {kib} KB.",
+            lines = MAX_MEMORY_LINES,
+            kib = MAX_MEMORY_BYTES / 1024,
+        )));
+    }
+    Ok(())
 }
 
 #[cfg(feature = "host")]

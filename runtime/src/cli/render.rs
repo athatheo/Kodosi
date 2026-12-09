@@ -155,17 +155,8 @@ pub(super) fn result(event: &Value, context: &Context) -> String {
         ("provider.result", "provider.agentModels") => agent_models(&event["result"]),
         ("provider.result", "provider.usage") => usage(&event["result"], crate::identity::now_ms()),
         ("dosi.result", "dosi.stop") => "Dosi stops.".to_owned(),
-        ("dosi.result", "dosi.remember") if event["line"]["limit"] == true => format!(
-            "Kept as a limit of the person: {}",
-            text(&event["line"], "text")
-        ),
-        ("dosi.result", "dosi.remember") => {
-            format!("Kept: {}", text(&event["line"], "text"))
-        }
-        ("dosi.result", "dosi.forget") => {
-            format!("Removed: {}", text(&event["line"], "text"))
-        }
-        ("dosi.result", "dosi.search" | "dosi.read") => found(&event["found"]),
+        ("dosi.result", "dosi.search") => found(&event["found"], true),
+        ("dosi.result", "dosi.read") => found(&event["found"], false),
         ("dosi.result", "dosi.ask") => {
             "The person sees the question. End your turn; the answer comes as the next message."
                 .to_owned()
@@ -475,9 +466,9 @@ fn usage(result: &Value, now_ms: u64) -> String {
     }
 }
 
-fn found(found: &Value) -> String {
+fn found(found: &Value, search: bool) -> String {
     let now = i64::try_from(crate::identity::now_ms()).unwrap_or(i64::MAX);
-    let lines = found
+    let mut lines = found
         .as_array()
         .into_iter()
         .flatten()
@@ -498,6 +489,12 @@ fn found(found: &Value) -> String {
         .collect::<Vec<_>>();
     if lines.is_empty() {
         return "This conversation has no such words. Use fewer words, or other ones.".to_owned();
+    }
+    if search && lines.len() >= crate::dosi::SEARCH_LIMIT {
+        lines.push(format!(
+            "(Showing the {} newest matches in retained history; narrow your words to search further.)",
+            crate::dosi::SEARCH_LIMIT
+        ));
     }
     lines.join("\n")
 }
@@ -731,7 +728,7 @@ fn place(session: &Value) -> String {
     }
 }
 
-fn state(session: &Value) -> String {
+pub(super) fn state(session: &Value) -> String {
     let state = if session["kind"] == "local" {
         text(session, "status")
     } else {

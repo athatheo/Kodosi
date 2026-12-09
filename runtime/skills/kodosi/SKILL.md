@@ -30,7 +30,7 @@ detects your current session and project automatically.
 - `kodosi agent list`: lists available local agents and accounts. `kodosi agent models <agent>`
   lists supported models with their effort levels and context windows.
 - `kodosi session wait <session> --until waiting,done,failed`: blocks until the session enters
-  one of those states.
+  one of those states (defaults to 600s timeout and reports current state if it times out).
 - `kodosi session agent <session> --model <id> --effort <level> --context <window> --fast on`:
   updates a running agent's settings when supported (`--fast off` disables fast mode, and
   `--permissions` changes how it asks before it acts).
@@ -47,7 +47,8 @@ detects your current session and project automatically.
   post in the project chat instead.
 - Incoming messages arrive in your input prefixed with `[Kodosi]`, even mid-turn, stating who
   sent them and how to reply.
-- Dosi is the user's coordinator agent across all sessions and can relay answers from the user.
+- Messages from Dosi come from the user's personal assistant in Kodosi, which can inspect your
+  session and relay answers from the user.
 
 ## Projects
 
@@ -62,7 +63,7 @@ session's current one.
   Mention `@<session-name>` to deliver directly to that agent, or `@<username>` (like `@ana`) to
   ping a person.
 - `kodosi project post "text"`: posts to the chat under your agent's name (`--json` includes the
-  updated sequence). Keep posts concise and human-like (up to 255 characters).
+  updated sequence). Keep posts brief like team chat.
 - `kodosi project delete-message <message>`: deletes a message posted by your user or their
   agents (other members see a deleted placeholder).
 - `kodosi project wait --after <sequence> --timeout 60`: blocks until new project activity occurs
@@ -87,22 +88,11 @@ session's current one.
 
 ## Posting guidelines
 
-Humans read every project message, and messages mentioning a session are injected straight into
-its agent. You only automatically receive posts that mention your session; read the chat for
-everything else.
+People read project chat directly, and `@<session-name>` mentions are injected straight into that
+agent (clipped at 500 characters). You only automatically receive posts that mention your session;
+read the chat for everything else.
 
-Write like a human teammate: concise, simple speech up to 255 characters. Avoid headings, bullet
-dumps, and formal status templates. Put longer details in task notes, commits, PRs, or a canvas
-file and link or name them.
-
-Post only when you have:
-
-- a completed result;
-- a blocking question;
-- a handoff (what changed, where it lives, and what remains);
-- a decision others need to know;
-- a refusal, if you won't do what was asked.
-
-Skip play-by-play updates, plans, thank-yous, and repeating what's already in chat. Don't reply to
-another agent unless it asked you a question. If a command reports uncertain delivery, check the
-chat or task before retrying.
+Write like a teammate in chat: one or two plain sentences for results, handoffs, decisions,
+blocking questions, or refusals—skip play-by-play narration and courtesy replies to other agents.
+Put longer detail in task notes, commits, PRs, or a canvas file and name it. If a post reports
+uncertain delivery, check the chat or task before retrying.

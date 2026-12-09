@@ -110,9 +110,9 @@ recognizer hears in it, and plays the sound that the runtime gives back, with th
 cancelling between the two.
 
 No audio leaves the device. The person's words go to Dosi as messages, like the ones that they type,
-with a mark that makes the host start Dosi's agent with low effort and point it to the part of its
-instructions on answers for the ear. A talk needs no look at the screen: sounds and spoken lines say
-what the screen shows, and the app keeps the talk going with the screen off.
+with a mark that makes the host start Dosi's agent with low effort (unless already lower) and point
+it to the part of its instructions on answers for the ear. A talk needs no look at the screen: sounds
+and spoken lines say what the screen shows, and the app keeps the talk going with the screen off.
 
 ### Listening to a call
 
@@ -155,15 +155,14 @@ devices, and keeps it out of sharing, projects, and the limit of sessions. It is
 sessions: the apps show it with Dosi's conversation. Its channel is the channel of any session, and
 carries what the canvas shows and no terminal picture.
 
-Dosi's conversation, its instructions, and its memory are encrypted items of a hidden project that
-only its owner belongs to, so they reach each of the owner's computers through the backend, which
-cannot read them. The memory is one item: a computer puts its changes on top of the lines that the
-backend has, so lines that two computers add at the same time both stay, and it takes no lines that
-a device wrote which has left the account. A host writes the lines into the instructions of Dosi's
-agent each time it starts the agent. The person has one conversation, and the host decides when the
-agent's own conversation under it starts again. After eight hours without provider work on that host or 4 a.m. local time,
-including while it slept, the next turn starts fresh with the memory and the last messages.
-An answer already in progress finishes first; missed nights never start extra agent turns.
+Dosi's conversation, `SOUL.md`, and `MEMORY.md` are encrypted items of a hidden project that only
+its owner belongs to, so they reach each of the owner's computers through the backend, which cannot
+read them. `MEMORY.md` is capped at 200 lines and 12 KB, ignored from devices that have left the
+account, and passed directly into Dosi's agent instructions on startup alongside `SOUL.md` and the
+skill index. The person has one conversation, and the host decides when the agent's own conversation
+under it starts again. After eight hours without provider work on that host or 4 a.m. local time,
+including while it slept, the next turn starts fresh with the memory and the last messages. An
+answer already in progress finishes first; missed nights never start extra agent turns.
 
 ### Live documents
 

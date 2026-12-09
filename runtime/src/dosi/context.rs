@@ -4,12 +4,12 @@ const MAX_ITEMS: usize = 60;
 const MAX_BYTES: usize = 12 * 1024;
 const MAX_LINE: usize = 1200;
 
-pub(super) fn catch_up(items: &[&DosiItem], whole: bool) -> Option<String> {
+pub(super) fn catch_up(items: &[&DosiItem], whole: bool, now: i64) -> Option<String> {
     let mut lines = Vec::new();
     let mut bytes = 0;
     let mut left_out = false;
     for item in items.iter().rev() {
-        let Some(line) = line(item) else {
+        let Some(line) = line(item, now) else {
             continue;
         };
         if lines.len() == MAX_ITEMS || bytes + line.len() > MAX_BYTES {
@@ -30,15 +30,17 @@ pub(super) fn catch_up(items: &[&DosiItem], whole: bool) -> Option<String> {
     };
     let mut text = format!("({heading}\n");
     if left_out {
-        text.push_str("[Kodosi left out older messages.]\n");
+        text.push_str(
+            "[Kodosi left out older messages; use `kodosi dosi search` to look further back.]\n",
+        );
     }
     text.push_str(&lines.join("\n"));
     text.push(')');
     Some(text)
 }
 
-fn line(item: &DosiItem) -> Option<String> {
-    let line = match &item.body {
+fn line(item: &DosiItem, now: i64) -> Option<String> {
+    let body = match &item.body {
         DosiBody::Person { text, attachments } => format!(
             "The person: {}",
             super::DosiAttachment::words(text, attachments)
@@ -70,5 +72,34 @@ fn line(item: &DosiItem) -> Option<String> {
             DosiTone::Fresh => return None,
         },
     };
-    Some(clip(&line, MAX_LINE))
+    Some(clip(&format!("[{}] {body}", age(now, item.at)), MAX_LINE))
+}
+
+fn age(now: i64, at: i64) -> String {
+    const MINUTE_MS: u64 = 60_000;
+    const HOUR_MS: u64 = 60 * MINUTE_MS;
+    const DAY_MS: u64 = 24 * HOUR_MS;
+    let elapsed = u64::try_from(now.saturating_sub(at)).unwrap_or_default();
+    if elapsed < MINUTE_MS {
+        return "just now".to_owned();
+    }
+    if elapsed < HOUR_MS {
+        return format!("{}m ago", elapsed / MINUTE_MS);
+    }
+    if elapsed < DAY_MS {
+        let hours = elapsed / HOUR_MS;
+        let minutes = (elapsed % HOUR_MS) / MINUTE_MS;
+        return if minutes == 0 {
+            format!("{hours}h ago")
+        } else {
+            format!("{hours}h {minutes}m ago")
+        };
+    }
+    let days = elapsed / DAY_MS;
+    let hours = (elapsed % DAY_MS) / HOUR_MS;
+    if hours == 0 {
+        format!("{days}d ago")
+    } else {
+        format!("{days}d {hours}h ago")
+    }
 }

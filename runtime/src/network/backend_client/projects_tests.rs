@@ -564,7 +564,6 @@ impl FakeProject {
             }
             Payload::Task { .. }
             | Payload::DosiInstructions { .. }
-            | Payload::DosiUser { .. }
             | Payload::DosiMemory { .. }
             | Payload::Note { .. } => "task",
             Payload::Repository { .. } => "repository",
@@ -1129,7 +1128,7 @@ fn a_snapshot_has_the_newest_hundred_messages_and_every_message_not_shown_yet() 
 #[cfg(feature = "host")]
 #[tokio::test]
 async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
-    use crate::dosi::{DosiRecord, SharedInstructions, SharedUser};
+    use crate::dosi::{DosiRecord, SharedInstructions, SharedMemory};
     let (_root, network, credentials, fake) = fake_project().await;
     let project = fake.project;
     {
@@ -1170,12 +1169,15 @@ async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
     assert_eq!(later.entries, Vec::new());
     assert_eq!((later.instructions, later.sequence), (Some(standard), 4));
 
-    let profile = SharedUser {
-        text: Some("# User\n\nPrefers terse answers.".into()),
+    let memory = SharedMemory {
+        text: Some("# Memory\n\nPrefers terse answers.".into()),
     };
-    network.dosi_save_user(profile.clone()).await.unwrap();
-    let with_user = network.dosi_read(4).await.unwrap();
-    assert_eq!((with_user.user, with_user.sequence), (Some(profile), 5));
+    network.dosi_save_memory(memory.clone()).await.unwrap();
+    let with_memory = network.dosi_read(4).await.unwrap();
+    assert_eq!(
+        (with_memory.memory, with_memory.sequence),
+        (Some(memory), 5)
+    );
 
     let earlier = Some(Uuid::now_v7());
     network
@@ -1193,50 +1195,6 @@ async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
     assert_eq!(
         network.inner.projects.lock().await.hidden[&Hidden::Dosi],
         project
-    );
-}
-
-#[cfg(feature = "host")]
-#[tokio::test]
-async fn dosi_puts_the_changes_of_its_memory_on_top_of_the_lines_that_the_server_has() {
-    use crate::dosi::{DosiMemoryLine, MemoryChange};
-    let (_root, network, credentials, fake) = fake_project().await;
-    let project = fake.project;
-    {
-        let mut cache = network.inner.projects.lock().await;
-        cache.hidden.insert(Hidden::Dosi, project);
-        if let Some(cached) = cache.projects.get_mut(&project) {
-            cached.members_checked = Some(tokio::time::Instant::now());
-        }
-    }
-    *network.inner.credentials.write().unwrap() = Some(credentials.clone());
-    let line = |id: &str, text: &str| DosiMemoryLine {
-        id: id.to_owned(),
-        text: text.to_owned(),
-        limit: false,
-        at: 1,
-    };
-    let add = |line: &DosiMemoryLine| MemoryChange::Add { line: line.clone() };
-    let (tower, short) = (
-        line("a", "Their Linux computer is named tower."),
-        line("b", "They want answers in short lines."),
-    );
-
-    let kept = network.dosi_keep(vec![tower.clone()], &[add(&tower)]).await;
-    assert_eq!(kept.unwrap(), std::slice::from_ref(&tower));
-    let kept = network.dosi_keep(vec![short.clone()], &[add(&short)]).await;
-    assert_eq!(kept.unwrap(), [tower.clone(), short.clone()]);
-    let removed = MemoryChange::Remove { id: tower.id };
-    let kept = network.dosi_keep(vec![short.clone()], &[removed]).await;
-    assert_eq!(kept.unwrap(), std::slice::from_ref(&short));
-
-    let written = fake.items.lock().unwrap().len();
-    let kept = network.dosi_keep(Vec::new(), &[]).await;
-    assert_eq!(kept.unwrap(), std::slice::from_ref(&short));
-    assert_eq!(fake.items.lock().unwrap().len(), written);
-    assert_eq!(
-        network.dosi_read(0).await.unwrap().memory,
-        Some(vec![short])
     );
 }
 

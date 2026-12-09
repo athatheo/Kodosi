@@ -1773,6 +1773,58 @@
         }
       }
     },
+    "%lld/%lld lines · %@/%lld KB" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld/%2$lld Zeilen · %3$@/%4$lld KB"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld/%2$lld γραμμές · %3$@/%4$lld KB"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld/%2$lld líneas · %3$@/%4$lld KB"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld/%2$lld lignes · %3$@/%4$lld Ko"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld/%2$lld righe · %3$@/%4$lld KB"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld/%2$lld 行 · %3$@/%4$lld KB"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld/%2$lld줄 · %3$@/%4$lldKB"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld/%2$lld 行 · %3$@/%4$lld KB"
+          }
+        }
+      }
+    },
     ".docx" : {
       "localizations" : {
         "de" : {
@@ -2033,58 +2085,6 @@
         }
       }
     },
-    "A limit for Dosi, in your own words" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eine Grenze für Dosi, in deinen eigenen Worten"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ένα όριο για το Dosi, με δικά σας λόγια"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un límite para Dosi, con tus propias palabras"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Une limite pour Dosi, avec vos propres mots"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un limite per Dosi, con parole tue"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi への制限を自分の言葉で入力"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi에 대한 제한을 내 말로 입력"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用你自己的话为 Dosi 设定限制"
-          }
-        }
-      }
-    },
     "A new phone scans a code" : {
       "localizations" : {
         "de" : {
@@ -2341,58 +2341,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关于 Kodosi"
-          }
-        }
-      }
-    },
-    "About you" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Über dich"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Σχετικά με εσένα"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sobre ti"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "À propos de vous"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Su di te"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "あなたについて"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "사용자 정보"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关于你"
           }
         }
       }
@@ -10535,58 +10483,6 @@
         }
       }
     },
-    "Dosi keeps nothing about you yet." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi hat sich noch nichts über dich gemerkt."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Dosi δεν κρατά ακόμη τίποτα για εσάς."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi aún no guarda nada sobre ti."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi ne retient encore rien sur vous."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi non ricorda ancora nulla di te."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi はまだあなたについて何も記憶していません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi가 아직 나에 대해 기억하는 게 없어요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi 还没有记住关于你的任何内容。"
-          }
-        }
-      }
-    },
     "Dosi listens to a call" : {
       "localizations" : {
         "de" : {
@@ -10635,58 +10531,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dosi 正在收听通话"
-          }
-        }
-      }
-    },
-    "Dosi reads these lines in every conversation, on all your computers." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi liest diese Zeilen in jeder Unterhaltung, auf all deinen Computern."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Dosi διαβάζει αυτές τις γραμμές σε κάθε συζήτηση, σε όλους τους υπολογιστές σας."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi lee estas líneas en cada conversación, en todos tus ordenadores."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi lit ces lignes dans chaque conversation, sur tous vos ordinateurs."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi legge queste righe in ogni conversazione, su tutti i tuoi computer."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi は毎回の会話でこれらの行を読みます。すべてのコンピュータで共通です。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi는 대화할 때마다 이 줄들을 읽어요. 모든 컴퓨터에 적용돼요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在你的所有电脑上，Dosi 都会在每次对话中读取这些条目。"
           }
         }
       }
@@ -16953,58 +16797,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "浅色"
-          }
-        }
-      }
-    },
-    "Limit" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grenze"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Όριο"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Límite"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limite"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limite"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "制限"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "제한"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "限制"
           }
         }
       }
@@ -26577,6 +26369,58 @@
         }
       }
     },
+    "Saved in MEMORY.md and synced across your computers." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In MEMORY.md gespeichert und auf allen deinen Computern synchronisiert."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αποθηκεύεται στο MEMORY.md και συγχρονίζεται σε όλους τους υπολογιστές σου."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se guarda en MEMORY.md y se sincroniza en todos tus ordenadores."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistré dans MEMORY.md et synchronisé sur tous vos ordinateurs."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvato in MEMORY.md e sincronizzato su tutti i tuoi computer."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MEMORY.md に保存され、すべてのコンピュータ間で同期されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MEMORY.md에 저장되어 모든 컴퓨터에 동기화됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存在 MEMORY.md 中，并在你的所有电脑间同步。"
+          }
+        }
+      }
+    },
     "Saved in SOUL.md and synced across your computers." : {
       "localizations" : {
         "de" : {
@@ -26625,58 +26469,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保存在 SOUL.md 中，并在你的所有电脑间同步。"
-          }
-        }
-      }
-    },
-    "Saved in USER.md and synced across your computers." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In USER.md gespeichert und auf allen deinen Computern synchronisiert."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Αποθηκεύεται στο USER.md και συγχρονίζεται σε όλους τους υπολογιστές σου."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se guarda en USER.md y se sincroniza en todos tus ordenadores."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistré dans USER.md et synchronisé sur tous vos ordinateurs."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salvato in USER.md e sincronizzato su tutti i tuoi computer."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "USER.md に保存され、すべてのコンピュータ間で同期されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "USER.md에 저장되어 모든 컴퓨터에 동기화됩니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "保存在 USER.md 中，并在你的所有电脑间同步。"
           }
         }
       }

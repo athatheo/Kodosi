@@ -256,14 +256,6 @@ public final class DosiStore {
         _ = try await commands.request("dosi.listen.stop", ["call": .string(call)])
     }
 
-    public func remember(limit text: String) async throws {
-        _ = try await commands.request("dosi.remember", ["text": .string(text), "limit": .bool(true)])
-    }
-
-    public func forget(_ line: DosiMemoryLine) async throws {
-        _ = try await commands.request("dosi.forget", ["line": .string(line.id)])
-    }
-
     public func instructions() async throws -> DosiInstructions {
         try await commands.request("dosi.instructions.read").value("instructions")
     }
@@ -272,12 +264,12 @@ public final class DosiStore {
         try await commands.request("dosi.instructions.write", ["text": text.map(JSONValue.string) ?? .null]).value("instructions")
     }
 
-    public func user() async throws -> DosiInstructions {
-        try await commands.request("dosi.user.read").value("user")
+    public func memory() async throws -> DosiInstructions {
+        try await commands.request("dosi.memory.read").value("memory")
     }
 
-    public func writeUser(_ text: String?) async throws -> DosiInstructions {
-        try await commands.request("dosi.user.write", ["text": text.map(JSONValue.string) ?? .null]).value("user")
+    public func writeMemory(_ text: String?) async throws -> DosiInstructions {
+        try await commands.request("dosi.memory.write", ["text": text.map(JSONValue.string) ?? .null]).value("memory")
     }
 
     public func loadEarlier() async throws {

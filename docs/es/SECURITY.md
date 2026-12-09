@@ -166,10 +166,10 @@ copia. En el dispositivo donde eliminas la cuenta, esa copia pasa a ser notas si
 unen a la cuenta que inicie sesión allí después. Si inicias una identidad nueva, el servidor también
 las elimina, y cada dispositivo que vuelvas a aprobar trae de vuelta las notas que conservó.
 
-Tu conversación con Dosi, las instrucciones de Dosi y las líneas que Dosi recuerda sobre ti se
-guardan de la misma forma: el servidor solo conserva el texto cifrado, y solo tus dispositivos
-aprobados pueden leerlos. El agente con el que funciona Dosi, Claude Code o Codex, recibe las líneas
-con cada conversación, igual que recibe tus mensajes.
+Tu conversación con Dosi, las instrucciones de Dosi y el archivo de memoria de Dosi se guardan de
+la misma forma: el servidor solo conserva el texto cifrado, y solo tus dispositivos aprobados pueden
+leerlos. El agente con el que funciona Dosi, Claude Code o Codex, recibe las instrucciones y la
+memoria de Dosi con cada conversación, igual que recibe tus mensajes.
 
 Las notificaciones push móviles viajan a través de APNs de Apple o FCM de Google. Esos proveedores
 ven los ID de las sesiones que están esperando, han terminado o han fallado junto con su tipo de

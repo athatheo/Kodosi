@@ -724,7 +724,6 @@
     <string name="continue_task">Continue</string>
     <string name="show_changes">Show the changes</string>
     <string name="branch_changes">Lines added: %1$d. Lines removed: %2$d.</string>
-    <string name="dosi_memory">Memory</string>
     <string name="dosi_stopped">Dosi stopped</string>
     <string name="dosi_sign_in">Dosi needs you to sign in</string>
     <string name="dosi_not_answered">not answered</string>
@@ -814,14 +813,6 @@
     <string name="dosi_act_delegate_doing">asking a helper</string>
     <string name="dosi_act_delegate_done_about">asked a helper about %1$s</string>
     <string name="dosi_act_delegate_doing_about">asking a helper about %1$s</string>
-    <string name="dosi_act_remember_done">remembered</string>
-    <string name="dosi_act_remember_doing">remembering</string>
-    <string name="dosi_act_remember_done_about">remembered: %1$s</string>
-    <string name="dosi_act_remember_doing_about">remembering: %1$s</string>
-    <string name="dosi_act_forget_done">forgot</string>
-    <string name="dosi_act_forget_doing">forgetting</string>
-    <string name="dosi_act_forget_done_about">forgot: %1$s</string>
-    <string name="dosi_act_forget_doing_about">forgetting: %1$s</string>
     <string name="dosi_act_other_done">used</string>
     <string name="dosi_act_other_doing">using</string>
     <string name="dosi_act_other_done_about">used %1$s</string>

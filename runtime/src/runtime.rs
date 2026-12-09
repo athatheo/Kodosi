@@ -1899,10 +1899,6 @@ impl Runtime {
                     | Command::NotesSend { .. }
             ) {
             Err(Error::Stale)
-        } else if origin != Origin::App && command.changes_dosis_memory_as_the_person() {
-            Err(Error::Invalid(
-                "Only Dosi in the Kodosi app has a memory.".to_owned(),
-            ))
         } else if origin != Origin::App && command.listens_to_a_call() {
             Err(Error::Invalid(
                 "Only the user lets Dosi listen to a call, in the Kodosi app.".to_owned(),

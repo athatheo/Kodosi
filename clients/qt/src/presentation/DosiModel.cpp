@@ -249,7 +249,6 @@ QVariantMap DosiModel::details() const
         { QStringLiteral("loadingEarlier"), m_loadingEarlier },
         { QStringLiteral("queued"), m_snapshot.value(QStringLiteral("queued")).toArray().toVariantList() },
         { QStringLiteral("folder"), m_snapshot.value(QStringLiteral("folder")).toString() },
-        { QStringLiteral("memory"), m_snapshot.value(QStringLiteral("memory")).toArray().toVariantList() },
         { QStringLiteral("conversation"), conversation },
         { QStringLiteral("setup"), m_snapshot.value(QStringLiteral("setup")).toObject().toVariantMap() },
         { QStringLiteral("agents"), agents },
@@ -488,33 +487,46 @@ void DosiModel::resetInstructions()
     request(QStringLiteral("dosi.instructions.write"), { { QStringLiteral("text"), QJsonValue(QJsonValue::Null) } }, QString {});
 }
 
-void DosiModel::loadUser()
+void DosiModel::loadMemory()
 {
-    request(QStringLiteral("dosi.user.read"), {}, QString {});
+    request(QStringLiteral("dosi.memory.read"), {}, QString {});
 }
 
-void DosiModel::saveUser(const QString& text)
+void DosiModel::saveMemory(const QString& text)
 {
-    m_user.insert(QStringLiteral("saving"), true);
-    emit userChanged();
-    request(QStringLiteral("dosi.user.write"), { { QStringLiteral("text"), text } }, QString {});
+    m_memory.insert(QStringLiteral("saving"), true);
+    emit memoryChanged();
+    request(QStringLiteral("dosi.memory.write"), { { QStringLiteral("text"), text } }, QString {});
 }
 
-void DosiModel::resetUser()
+void DosiModel::resetMemory()
 {
-    m_user.insert(QStringLiteral("saving"), true);
-    emit userChanged();
-    request(QStringLiteral("dosi.user.write"), { { QStringLiteral("text"), QJsonValue(QJsonValue::Null) } }, QString {});
+    m_memory.insert(QStringLiteral("saving"), true);
+    emit memoryChanged();
+    request(QStringLiteral("dosi.memory.write"), { { QStringLiteral("text"), QJsonValue(QJsonValue::Null) } }, QString {});
 }
 
-void DosiModel::rememberLimit(const QString& text)
+int DosiModel::memoryLineCount(const QString& text)
 {
-    request(QStringLiteral("dosi.remember"), { { QStringLiteral("text"), text }, { QStringLiteral("limit"), true } });
+    auto end = text.size();
+    while (end > 0 && (text[end - 1] == u'\n' || text[end - 1] == u'\r'))
+        --end;
+    if (end == 0)
+        return 0;
+    const auto trimmed = QStringView(text).left(end);
+    int lines = 1;
+    for (qsizetype i = 0; i < trimmed.size(); ++i) {
+        if (trimmed[i] == u'\n')
+            ++lines;
+        else if (trimmed[i] == u'\r' && (i + 1 >= trimmed.size() || trimmed[i + 1] != u'\n'))
+            ++lines;
+    }
+    return lines;
 }
 
-void DosiModel::forget(const QString& line)
+int DosiModel::memoryByteCount(const QString& text)
 {
-    request(QStringLiteral("dosi.forget"), { { QStringLiteral("line"), line } });
+    return static_cast<int>(text.toUtf8().size());
 }
 
 void DosiModel::loadEarlier()
@@ -780,12 +792,12 @@ void DosiModel::receiveResult(const QJsonObject& event)
         emit instructionsChanged();
         return;
     }
-    if (pending.operation.startsWith(QStringLiteral("dosi.user"))) {
-        const auto saved = event.value(QStringLiteral("user")).toObject();
-        m_user = { { QStringLiteral("text"), saved.value(QStringLiteral("text")).toString() },
+    if (pending.operation.startsWith(QStringLiteral("dosi.memory"))) {
+        const auto saved = event.value(QStringLiteral("memory")).toObject();
+        m_memory = { { QStringLiteral("text"), saved.value(QStringLiteral("text")).toString() },
             { QStringLiteral("edited"), saved.value(QStringLiteral("edited")).toBool() },
             { QStringLiteral("loaded"), true }, { QStringLiteral("saving"), false }, { QStringLiteral("message"), QString {} } };
-        emit userChanged();
+        emit memoryChanged();
         return;
     }
     if (pending.operation == QStringLiteral("dosi.setup")) {
@@ -827,10 +839,10 @@ void DosiModel::receiveError(const QJsonObject& event)
         emit instructionsChanged();
         return;
     }
-    if (pending.operation.startsWith(QStringLiteral("dosi.user"))) {
-        m_user.insert(QStringLiteral("saving"), false);
-        m_user.insert(QStringLiteral("message"), message);
-        emit userChanged();
+    if (pending.operation.startsWith(QStringLiteral("dosi.memory"))) {
+        m_memory.insert(QStringLiteral("saving"), false);
+        m_memory.insert(QStringLiteral("message"), message);
+        emit memoryChanged();
         return;
     }
     if (pending.operation == QStringLiteral("dosi.history")) {
@@ -938,7 +950,6 @@ QVariantMap DosiModel::workRow(const QVariantList& trail, bool starts) const
     QVariantList marks;
     QVariantList touched;
     QStringList thoughts;
-    QVariantList memories;
     QVariantList decisions;
     QVariantList changedFiles;
     QStringList seenMarks;
@@ -972,8 +983,6 @@ QVariantMap DosiModel::workRow(const QVariantList& trail, bool starts) const
             const auto action = presented.value(QStringLiteral("action")).toString();
             const auto targetKind = presented.value(QStringLiteral("targetKind")).toString();
             const auto targetValue = presented.value(QStringLiteral("targetValue")).toString();
-            if (action == QStringLiteral("remember") || action == QStringLiteral("forget"))
-                memories.append(presented);
             if ((action == QStringLiteral("edit") || action == QStringLiteral("write"))
                 && targetKind == QStringLiteral("file")) {
                 changedFiles.append(QVariantMap { { QStringLiteral("id"), id }, { QStringLiteral("path"), targetValue },
@@ -1069,7 +1078,6 @@ QVariantMap DosiModel::workRow(const QVariantList& trail, bool starts) const
         { QStringLiteral("marks"), marks },
         { QStringLiteral("touched"), touched },
         { QStringLiteral("thoughts"), thoughts },
-        { QStringLiteral("memories"), memories },
         { QStringLiteral("decisions"), decisions },
         { QStringLiteral("changedFiles"), changedFiles },
         { QStringLiteral("stepCount"), stepCount },
@@ -1320,7 +1328,7 @@ void DosiModel::reset()
     m_touches.clear();
     m_touched.clear();
     m_instructions.clear();
-    m_user.clear();
+    m_memory.clear();
     m_pending.clear();
     m_seenTurn.clear();
     m_primed = false;
@@ -1330,7 +1338,7 @@ void DosiModel::reset()
     emit changed();
     emit touchesChanged();
     emit instructionsChanged();
-    emit userChanged();
+    emit memoryChanged();
 }
 
 }

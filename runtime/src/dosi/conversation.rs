@@ -20,7 +20,7 @@ const WINDOW_ITEMS: usize = 60;
 const WINDOW_BYTES: usize = 256 * 1024;
 const PAGE_ITEMS: usize = 40;
 #[cfg(feature = "host")]
-const FOUND: usize = 8;
+pub(crate) const SEARCH_LIMIT: usize = 8;
 #[cfg(feature = "host")]
 const FOUND_BYTES: usize = 600;
 #[cfg(feature = "host")]
@@ -182,7 +182,7 @@ impl Conversation {
                     text: around(&text, original_byte(&text, first)),
                 })
             })
-            .take(FOUND)
+            .take(SEARCH_LIMIT)
             .collect()
     }
 
