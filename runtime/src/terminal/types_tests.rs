@@ -17,6 +17,29 @@ fn folders_from_every_host_platform_are_valid() {
         r"\\server\share\project",
     ] {
         assert!(in_folder(folder).is_valid(), "{folder}");
+        assert!(
+            TerminalMetadata {
+                repository_dir: Some(folder.to_owned()),
+                ..in_folder(folder)
+            }
+            .is_valid(),
+            "{folder}"
+        );
+    }
+    for invalid in [
+        "".to_owned(),
+        "relative/path".to_owned(),
+        "/tmp/bad\nline".to_owned(),
+        format!("/{}", "a".repeat(4097)),
+    ] {
+        assert!(
+            !TerminalMetadata {
+                repository_dir: Some(invalid.clone()),
+                ..in_folder("/home/ada/project")
+            }
+            .is_valid(),
+            "expected invalid repository_dir: {invalid:?}"
+        );
     }
 }
 

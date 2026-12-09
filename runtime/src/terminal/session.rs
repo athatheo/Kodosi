@@ -837,7 +837,8 @@ impl LocalActor {
             repository_dir: self
                 .repository_directory
                 .as_ref()
-                .map(|path| path.to_string_lossy().into_owned()),
+                .map(|path| path.to_string_lossy().into_owned())
+                .filter(|folder| super::is_valid_folder(folder)),
             title: self
                 .title
                 .as_ref()

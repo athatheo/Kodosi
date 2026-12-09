@@ -2902,10 +2902,7 @@ async fn create_session(
         }
         terminal.start(start.line)?;
     }
-    let repository_dir = worktree
-        .as_ref()
-        .map(|worktree| worktree.repository_root().to_path_buf())
-        .or_else(|| crate::worktree::main_repository(&directory));
+    let repository_dir = crate::worktree::main_repository(&directory);
     Ok(StartedSession {
         terminal: Some(terminal),
         repository_dir,

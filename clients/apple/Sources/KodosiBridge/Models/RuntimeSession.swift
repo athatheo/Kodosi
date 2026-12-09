@@ -120,7 +120,11 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     }
 
     public var groupDir: String? {
-        repositoryDir ?? workingDir
+        repositoryDir.flatMap { $0.isEmpty ? nil : $0 } ?? workingDir
+    }
+
+    public var repositoryName: String? {
+        repositoryDir.flatMap { $0.isEmpty ? nil : HostPath.folderName($0) }
     }
 
     public var terminalLook: TerminalLook {

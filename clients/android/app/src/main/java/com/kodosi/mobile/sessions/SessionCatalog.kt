@@ -54,8 +54,9 @@ object SessionCatalog {
             }
     }
 
-    fun folders(sessions: List<RuntimeSession>): List<Pair<String?, List<RuntimeSession>>> =
-        sessions.groupBy { it.repositoryDir ?: it.workingDir }.toList().sortedWith(compareBy(nullsLast()) { it.first })
+    fun folders(sessions: List<RuntimeSession>): List<Pair<String?, List<RuntimeSession>>> = sessions.groupBy {
+        it.repositoryDir?.takeIf(String::isNotEmpty) ?: it.workingDir
+    }.toList().sortedWith(compareBy(nullsLast()) { it.first })
 
     fun matching(sessions: List<RuntimeSession>, query: String): List<RuntimeSession> {
         val words = query.trim()
@@ -67,7 +68,8 @@ object SessionCatalog {
                 session.hostName,
                 session.ownerName,
                 session.projectName,
-                session.folderName
+                session.folderName,
+                session.repositoryDir?.takeIf(String::isNotEmpty)?.let(::lastName)
             )
                 .any { it.contains(words, ignoreCase = true) }
         }
