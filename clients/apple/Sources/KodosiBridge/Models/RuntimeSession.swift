@@ -91,6 +91,7 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     private let look: TerminalLook?
     public let name: String
     public let workingDir: String?
+    public let repositoryDir: String?
     public let ownerUserId: String?
     public let ownerName: String?
     public let hostDeviceId: String?
@@ -116,6 +117,10 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
 
     public var isDosi: Bool {
         dosi == true
+    }
+
+    public var groupDir: String? {
+        repositoryDir ?? workingDir
     }
 
     public var terminalLook: TerminalLook {

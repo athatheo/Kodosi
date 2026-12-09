@@ -14,10 +14,17 @@ const MOST_PLACES: usize = 128;
 
 type List<'a> = [Option<&'a str>; 3];
 
+fn group_dir(entry: &SessionEntry) -> Option<&str> {
+    entry
+        .repository_dir
+        .as_deref()
+        .or(entry.working_dir.as_deref())
+}
+
 fn list_of(entry: &SessionEntry) -> List<'_> {
     let remote = entry.kind != SessionKind::Local;
     [
-        entry.working_dir.as_deref(),
+        group_dir(entry),
         entry.owner_user_id.as_deref().filter(|_| remote),
         entry.host_device_id.as_deref().filter(|_| remote),
     ]
@@ -165,7 +172,7 @@ impl Order {
         let rank = |entry: &SessionEntry| {
             ranks
                 .get(entry.id.as_str())
-                .filter(|(_, folder)| *folder == entry.working_dir.as_deref())
+                .filter(|(_, folder)| *folder == group_dir(entry))
                 .map_or(usize::MAX, |(rank, _)| *rank)
         };
         let mut lists = HashMap::<List<'_>, Vec<usize>>::new();

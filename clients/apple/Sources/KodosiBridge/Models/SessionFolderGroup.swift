@@ -79,7 +79,7 @@ public struct SessionComputerGroup: Identifiable, Sendable {
             } else {
                 computer ?? String(localized: "This Mac", bundle: .module)
             }
-            let folders = Dictionary(grouping: sessions) { $0.workingDir ?? "" }.compactMap { directory, sessions in
+            let folders = Dictionary(grouping: sessions) { $0.groupDir ?? "" }.compactMap { directory, sessions in
                 let shown = sessions.filter { !pinned.contains($0.id) }
                 return shown.isEmpty ? nil : SessionFolderGroup(
                     id: "\(key):\(directory)", directory: directory.isEmpty ? nil : directory, computer: computer,

@@ -1314,6 +1314,8 @@ pub struct SessionEntry {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub working_dir: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository_dir: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner_user_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1389,6 +1391,7 @@ impl SessionEntry {
             kind: SessionKind::Local,
             name,
             working_dir: Some(folder.to_string_lossy().into_owned()),
+            repository_dir: None,
             owner_user_id: owner,
             owner_name: None,
             host_device_id: None,
@@ -2197,6 +2200,8 @@ pub struct SessionDetail {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub working_dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository_dir: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
@@ -2209,6 +2214,10 @@ impl SessionDetail {
         parse_id(&self.session_id).is_ok()
             && self
                 .working_dir
+                .as_deref()
+                .is_none_or(crate::terminal::is_valid_folder)
+            && self
+                .repository_dir
                 .as_deref()
                 .is_none_or(crate::terminal::is_valid_folder)
             && self

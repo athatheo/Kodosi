@@ -50,6 +50,7 @@ public:
         QStringList connectedUsers;
         QString kind;
         QString workingDirectory;
+        QString repositoryDirectory;
         QString ownerUserId;
         QString ownerName;
         QString hostDeviceId;

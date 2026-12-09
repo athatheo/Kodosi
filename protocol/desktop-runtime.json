@@ -16926,6 +16926,16 @@
                 "repository": {
                   "type": "boolean"
                 },
+                "repositoryDir": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "restoredFrom": {
                   "anyOf": [
                     {
@@ -17093,6 +17103,16 @@
                   "additionalProperties": false,
                   "properties": {
                     "program": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "repositoryDir": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -24585,6 +24605,16 @@
                 },
                 "repository": {
                   "type": "boolean"
+                },
+                "repositoryDir": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "restoredFrom": {
                   "anyOf": [

@@ -2265,7 +2265,11 @@ impl Runtime {
                     return;
                 }
                 let entry = SessionEntry {
-                    repository: started.repository,
+                    repository: started.repository_dir.is_some(),
+                    repository_dir: started
+                        .repository_dir
+                        .as_ref()
+                        .map(|folder| folder.to_string_lossy().into_owned()),
                     project_id: project_id.clone(),
                     restored_from: restored.as_ref().map(|saved| saved.id.to_string()),
                     ..SessionEntry::started(
@@ -2898,9 +2902,13 @@ async fn create_session(
         }
         terminal.start(start.line)?;
     }
+    let repository_dir = worktree
+        .as_ref()
+        .map(|worktree| worktree.repository_root().to_path_buf())
+        .or_else(|| crate::worktree::main_repository(&directory));
     Ok(StartedSession {
         terminal: Some(terminal),
-        repository: worktree.is_some() || crate::worktree::is_repository(&directory),
+        repository_dir,
         directory,
         worktree,
     })

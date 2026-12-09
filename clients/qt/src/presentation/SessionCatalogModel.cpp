@@ -74,18 +74,19 @@ QVariantList SessionCatalogModel::folderGroups() const
             : !session.hostDeviceId.isEmpty() ? session.hostDeviceId : session.ownerUserId;
         if (friends)
             friendComputers[session.ownerUserId].insert(computer);
-        auto& entry = folders[computer + QLatin1Char('\n') + session.workingDirectory];
+        const auto groupDir = !session.repositoryDirectory.isEmpty() ? session.repositoryDirectory : session.workingDirectory;
+        auto& entry = folders[computer + QLatin1Char('\n') + groupDir];
         auto& group = entry.group;
         const bool away = presentation(session).away && !local;
-        const auto folder = session.workingDirectory.isEmpty() ? QString {} : folderName(session.workingDirectory);
+        const auto folder = groupDir.isEmpty() ? QString {} : folderName(groupDir);
         entry.place = local ? Place::Here : friends ? Place::Friend : Place::Mine;
         entry.computer = computer;
         group.insert(QStringLiteral("offline"), away && group.value(QStringLiteral("offline"), true).toBool());
-        group.insert(QStringLiteral("key"), computer + QLatin1Char(':') + session.workingDirectory);
+        group.insert(QStringLiteral("key"), computer + QLatin1Char(':') + groupDir);
         group.insert(QStringLiteral("computer"), computer);
         group.insert(QStringLiteral("name"), folder);
         group.insert(QStringLiteral("folder"), !folder.isEmpty());
-        group.insert(QStringLiteral("directory"), local ? withSlashes(session.workingDirectory) : session.workingDirectory);
+        group.insert(QStringLiteral("directory"), local ? withSlashes(groupDir) : groupDir);
         group.insert(QStringLiteral("host"), local ? QString {} : session.hostName);
         group.insert(QStringLiteral("computerId"), local || friends ? QString {} : session.hostDeviceId);
         group.insert(QStringLiteral("owner"),
@@ -442,7 +443,7 @@ std::optional<SessionCatalogModel::Session> SessionCatalogModel::decode(const QJ
             .contains(s.connectionState)
         || !o.value(QStringLiteral("sharedWith")).isArray())
         return std::nullopt;
-    for (const auto* key : {"ownerUserId", "ownerName", "hostDeviceId", "hostName", "projectName", "message", "workingDir", "activity", "program", "programNote", "restoredFrom"}) {
+    for (const auto* key : {"ownerUserId", "ownerName", "hostDeviceId", "hostName", "projectName", "message", "workingDir", "repositoryDir", "activity", "program", "programNote", "restoredFrom"}) {
         const auto value = o.value(QLatin1String(key));
         if (!value.isNull() && !value.isUndefined() && (!value.isString() || value.toString().size()>4096)) return std::nullopt;
     }
@@ -456,6 +457,7 @@ std::optional<SessionCatalogModel::Session> SessionCatalogModel::decode(const QJ
         return std::nullopt;
     s.hidden = hidden.toBool();
     s.workingDirectory = text("workingDir");
+    s.repositoryDirectory = text("repositoryDir");
     s.program = text("program");
     const auto working = o.value(QStringLiteral("working"));
     const auto waiting = o.value(QStringLiteral("waiting"));

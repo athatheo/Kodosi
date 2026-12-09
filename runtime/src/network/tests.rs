@@ -11,6 +11,7 @@ fn the_server_hears_the_agent_and_its_state_but_not_its_text() {
     let status = TerminalStatus::of(&TerminalMetadata {
         connected_users: vec![],
         directory: Some("/Users/someone/private".into()),
+        repository_dir: Some("/Users/someone/secret-repo".into()),
         title: Some("A private title".into()),
         program: Some("claude".into()),
         account: Some(2),

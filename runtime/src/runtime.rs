@@ -672,7 +672,7 @@ impl Local {
 struct StartedSession {
     terminal: Option<TerminalSession>,
     directory: PathBuf,
-    repository: bool,
+    repository_dir: Option<PathBuf>,
     worktree: Option<crate::worktree::Worktree>,
 }
 
@@ -4452,6 +4452,7 @@ impl Runtime {
             kind: SessionKind::Remote,
             name: remote.name,
             working_dir: previous.and_then(|entry| entry.working_dir.clone()),
+            repository_dir: previous.and_then(|entry| entry.repository_dir.clone()),
             owner_user_id: Some(remote.owner_user_id),
             owner_name: Some(remote.owner_name),
             host_device_id: Some(remote.host_device_id),
@@ -4556,10 +4557,12 @@ impl Runtime {
             SessionChange::Cwd {
                 id,
                 path,
-                repository,
+                repository_dir,
             } => {
                 if let Some(local) = self.local.get_mut(&id) {
-                    local.entry.repository = repository;
+                    local.entry.repository = repository_dir.is_some();
+                    local.entry.repository_dir =
+                        repository_dir.map(|folder| folder.to_string_lossy().into_owned());
                     local.entry.working_dir = Some(path.to_string_lossy().into_owned());
                     self.publish_catalog();
                 }
@@ -4775,6 +4778,7 @@ impl Runtime {
                 {
                     entry.connected_users = metadata.connected_users;
                     entry.working_dir = metadata.directory;
+                    entry.repository_dir = metadata.repository_dir;
                     entry.title = metadata.title;
                     entry.title_program.clone_from(&metadata.program);
                     entry.program_live = crate::agents::live_of(
