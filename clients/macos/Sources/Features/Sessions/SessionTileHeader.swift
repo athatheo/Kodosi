@@ -20,6 +20,8 @@ struct SessionTileHeader: View {
     var find: (() -> Void)?
     let select: () -> Void
     let close: () -> Void
+    /// The name view starts again when renaming turns the drag off, so its draft lives here.
+    @State private var draft = ""
 
     private var stageId: String {
         AccessibilityIdentifier.stageSession(session.id)
@@ -52,7 +54,7 @@ struct SessionTileHeader: View {
             } else {
                 HStack(spacing: 9) {
                     AgentMark(session: session, size: 20, activity: session.mark(rested: .awake))
-                    SessionName(session: session, renaming: $renaming, select: select, identifier: "\(stageId).name")
+                    SessionName(session: session, renaming: $renaming, draft: $draft, select: select, identifier: "\(stageId).name")
                 }
                 .sessionHeaderHandle(session, draggable: draggable, select: select)
                 .layoutPriority(3)
@@ -251,9 +253,9 @@ private struct SessionName: View {
     @Environment(\.theme) private var theme
     let session: RuntimeSession
     @Binding var renaming: Bool
+    @Binding var draft: String
     let select: () -> Void
     let identifier: String
-    @State private var draft = ""
     @State private var hovered = false
     @FocusState private var focused: Bool
 
