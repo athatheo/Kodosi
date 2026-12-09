@@ -351,6 +351,41 @@ async fn active_claude_native_identity_is_not_resumed() {
     );
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn the_claude_conversation_of_a_process_group_comes_from_its_activity_record() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".claude");
+    let shown = |group| shown_conversation(Agent::Claude, root.clone(), group, None);
+    assert_eq!(shown(1).await, None);
+    let sessions = root.join("sessions");
+    fs::create_dir_all(&sessions).unwrap();
+    let group = kodosi_pty::process_group(std::process::id()).unwrap();
+    for (name, record) in [
+        (
+            "other.json",
+            serde_json::json!({"sessionId":id(1),"pid":u32::MAX - 1}),
+        ),
+        (
+            "broken.json",
+            serde_json::json!({"sessionId":"not an id","pid":std::process::id()}),
+        ),
+        (
+            "notes.txt",
+            serde_json::json!({"sessionId":id(3),"pid":std::process::id()}),
+        ),
+    ] {
+        fs::write(sessions.join(name), record.to_string()).unwrap();
+    }
+    assert_eq!(shown(group).await, None);
+    fs::write(
+        sessions.join("shown.json"),
+        serde_json::json!({"sessionId":id(2),"pid":std::process::id()}).to_string(),
+    )
+    .unwrap();
+    assert_eq!(shown(group).await, Some(id(2)));
+}
+
 #[tokio::test]
 async fn copilot_resume_rejects_records_after_an_old_shutdown() {
     let home = tempfile::tempdir().unwrap();
@@ -478,3 +513,24 @@ fn decoders_preserve_native_content_and_bound_tool_summaries() {
 }
 
 use std::fs::File;
+
+#[test]
+fn a_conversation_that_a_job_of_the_background_runs_is_held_there_and_not_by_a_terminal() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".claude");
+    let sessions = root.join("sessions");
+    fs::create_dir_all(&sessions).unwrap();
+    let record = |name: &str, conversation: u128, kind: &str, pid: u32| {
+        fs::write(
+            sessions.join(name),
+            serde_json::json!({"sessionId":id(conversation),"kind":kind,"pid":pid}).to_string(),
+        )
+        .unwrap();
+    };
+    record("job.json", 1, "bg", std::process::id());
+    record("terminal.json", 2, "interactive", std::process::id());
+    record("ended.json", 3, "bg", u32::MAX - 1);
+    assert!(resume::claude_job(&root, &id(1)));
+    assert!(!resume::claude_job(&root, &id(2)));
+    assert!(!resume::claude_job(&root, &id(3)));
+}

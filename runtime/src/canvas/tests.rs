@@ -41,6 +41,45 @@ fn requests_from_other_computers_have_bounds() {
 }
 
 #[tokio::test]
+async fn a_person_adds_a_file_and_a_taken_name_gets_a_number() {
+    let folder = tempfile::tempdir().unwrap();
+    let canvas = CanvasHandle::spawn(
+        uuid::Uuid::now_v7(),
+        folder.path(),
+        crate::canvas::CanvasServices::new(
+            folder.path(),
+            true,
+            tokio::sync::watch::channel(None).1,
+        ),
+    );
+    canvas.moved_to(folder.path().to_owned());
+    for (number, words) in [
+        ("notes.md", b"first".as_slice()),
+        ("notes 2.md", b"second".as_slice()),
+    ] {
+        let file =
+            crate::terminal::SentFile::new(bytes::Bytes::from_static(words), "notes.md".to_owned())
+                .unwrap();
+        let key = canvas.attach(file, false).await.unwrap();
+        assert!(key.ends_with(number), "{key}");
+        assert_eq!(std::fs::read(folder.path().join(number)).unwrap(), words);
+    }
+    assert_eq!(
+        std::fs::read(folder.path().join("notes.md")).unwrap(),
+        b"first"
+    );
+    let mut names: Vec<_> = canvas
+        .current()
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|item| item.name)
+        .collect();
+    names.sort();
+    assert_eq!(names, ["notes 2.md", "notes.md"]);
+}
+
+#[tokio::test]
 async fn the_browser_of_a_session_that_becomes_shared_says_it_keeps_its_own_sign_ins() {
     let folder = tempfile::tempdir().unwrap();
     let canvas = CanvasHandle::spawn(

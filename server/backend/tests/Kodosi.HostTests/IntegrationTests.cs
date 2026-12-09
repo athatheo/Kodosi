@@ -7,6 +7,7 @@ using Kodosi.Admission;
 using Kodosi.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
 using static Kodosi.HostTests.BackendApplication;
@@ -15,6 +16,43 @@ namespace Kodosi.HostTests;
 
 public sealed class IntegrationTests(PostgresFixture postgres)
 {
+    [Fact]
+    public async Task AReportReachesTheLogAsOneLineAndAnswersTheSameForEveryUserName()
+    {
+        var reports = new ReportLog();
+        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken),
+            services => services.AddSingleton<ILoggerProvider>(reports));
+        using var reporter = await app.EnrollAsync("reporter");
+        var me = await CallAsync(reporter, HttpMethod.Get, "/api/me");
+        foreach (var username in new[] { me.GetProperty("handle").GetString()!, "No-Such-Person" })
+        {
+            using var request = await SignedAsync(reporter, HttpMethod.Post, "/api/friends/reports", new { username, note = "first line\nsecond line" });
+            using var response = await reporter.Client.SendAsync(request, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+            Assert.Empty(await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
+            Assert.True(reports.Lines.TryDequeue(out var line));
+            Assert.Contains(username.ToLowerInvariant(), line, StringComparison.Ordinal);
+            Assert.Contains("first line second line", line, StringComparison.Ordinal);
+            Assert.DoesNotContain('\n', line);
+        }
+        Assert.Empty(reports.Lines);
+    }
+
+    private sealed class ReportLog : ILoggerProvider
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Lines { get; } = new();
+        public ILogger CreateLogger(string categoryName) => new Writer(categoryName == "Kodosi.Reports" ? Lines : null);
+        public void Dispose() { }
+
+        private sealed class Writer(System.Collections.Concurrent.ConcurrentQueue<string>? lines) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => lines is not null;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                lines?.Enqueue(formatter(state, exception));
+        }
+    }
+
     [Fact]
     public async Task FriendsInAProjectHearTheStatusOfASessionAndWhenItsHostGoesOffline()
     {

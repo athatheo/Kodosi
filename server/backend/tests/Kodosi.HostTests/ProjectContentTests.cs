@@ -76,6 +76,35 @@ public sealed class ProjectContentTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task AClearHidesTheMessagesUpToItsPositionOnlyFromThePersonWhoClears()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var (project, alice, bob) = await TwoPersonProjectAsync(store, ct);
+        Guid first = Guid.CreateVersion7(), second = Guid.CreateVersion7(), third = Guid.CreateVersion7();
+        await store.Projects.PutContentAsync(project, first, alice.User.Id, Item(project, first, "message", 0, alice), ct);
+        await store.Projects.PutContentAsync(project, second, bob.User.Id, Item(project, second, "message", 0, bob), ct);
+        var beyond = await Assert.ThrowsAsync<ApiException>(() => store.Projects.ClearConversationAsync(project, alice.User.Id, 3, ct));
+        Assert.Equal(400, beyond.Status);
+        await store.Projects.ClearConversationAsync(project, alice.User.Id, 2, ct);
+        await store.Projects.PutContentAsync(project, third, bob.User.Id, Item(project, third, "message", 0, bob), ct);
+        await store.Projects.ClearConversationAsync(project, alice.User.Id, 1, ct);
+
+        foreach (var (after, before) in new (long, long?)[] { (0, long.MaxValue), (0, null) })
+        {
+            var cleared = await PageAsync(store, project, alice, after, before, ct);
+            Assert.Equal(2, cleared.GetProperty("clearedPosition").GetInt64());
+            Assert.Equal([third], Ids(cleared));
+            var kept = await PageAsync(store, project, bob, after, before, ct);
+            Assert.Equal(0, kept.GetProperty("clearedPosition").GetInt64());
+            Assert.Equal([first, second, third], Ids(kept));
+        }
+        var newest = JsonSerializer.SerializeToElement(await store.Projects.ContentAsync(project, alice.User.Id, "message", 0, long.MaxValue, 1, ct),
+            TestJson.Options);
+        Assert.False(newest.GetProperty("hasMore").GetBoolean());
+    }
+
+    [Fact]
     public async Task ASignedBodyThatNamesAFieldTwiceIsRefusedAsDevicesRefuseIt()
     {
         var ct = TestContext.Current.CancellationToken;

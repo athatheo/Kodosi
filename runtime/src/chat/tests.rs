@@ -308,6 +308,56 @@ fn a_plan_waits_for_approval_and_a_refusal_without_words_stops_the_turn() {
     assert_eq!(play.view.state, ChatState::Idle);
 }
 
+#[test]
+fn a_message_that_a_stop_in_the_terminal_dropped_waits_for_the_next_turn_of_claude_code() {
+    let mut play = Play::of(record!("text"), &[]);
+    play.chat.queue(
+        "Use the staging database.".to_owned(),
+        Some(sam()),
+        Vec::new(),
+    );
+    let sent = json!({"do": "prompt", "n": 1, "text": "Use the staging database."});
+    assert_eq!(play.agent.commands(&mut play.chat), [sent]);
+
+    let stopped = "the prompt was removed from the queue before it ran";
+    play.take(&json!({"k": "did", "n": 1, "drop": stopped}));
+    assert_eq!(play.view.queued[0].refused, None, "a stop refuses nothing");
+    assert!(
+        play.agent.commands(&mut play.chat).is_empty(),
+        "Claude Code takes nothing until a person writes to it"
+    );
+
+    play.take(&json!({"k": "turn"}));
+    play.take(&json!({"k": "turnEnd", "reason": "answer"}));
+    assert_eq!(
+        play.agent.commands(&mut play.chat),
+        [json!({"do": "prompt", "n": 2, "text": "Use the staging database."})]
+    );
+    let blocked = "a hook answered without passing the prompt on";
+    play.take(&json!({"k": "did", "n": 2, "drop": blocked}));
+    assert_eq!(play.view.queued[0].refused.as_deref(), Some(blocked));
+}
+
+#[test]
+fn a_message_that_claude_code_held_waits_in_the_chat_again_when_it_ends() {
+    let mut play = Play::of(record!("text"), &[]);
+    play.take(&json!({"k": "turn"}));
+    play.chat
+        .queue("Also count the pens.".to_owned(), Some(sam()), Vec::new());
+    assert_eq!(play.agent.commands(&mut play.chat).len(), 1);
+
+    play.take(&json!({"k": "end", "reason": "prompt_input_exit"}));
+    assert_eq!(
+        play.view.queued[0].given, None,
+        "the person can take it back"
+    );
+    play.take(&json!({"k": "hello", "agent": "claude", "session": "s2"}));
+    assert_eq!(
+        play.agent.commands(&mut play.chat),
+        [json!({"do": "prompt", "n": 2, "text": "Also count the pens."})]
+    );
+}
+
 fn events(record: &str) -> Vec<Value> {
     record
         .lines()
@@ -776,6 +826,55 @@ fn a_stop_of_the_chat_ends_the_turn_of_codex_and_the_command_that_codex_lets_run
     assert_eq!(play.ends().last(), Some(&TurnEnd::Stopped));
 }
 
+#[test]
+fn a_message_goes_into_the_turn_of_codex_and_starts_the_next_turn_when_the_turn_ended_first() {
+    let (before, after) = stopped_turn();
+    let ended = after
+        .lines()
+        .position(|line| line.contains("turn/completed"))
+        .expect("the end of the turn");
+    let until = after.lines().take(ended + 1).collect::<Vec<_>>().join("\n");
+    let mut play = Play::codex(&[codex!("first"), &before], &[]);
+    play.chat.queue(
+        "Print only the even numbers.".to_owned(),
+        Some(sam()),
+        Vec::new(),
+    );
+
+    let steer = play.agent.commands(&mut play.chat);
+    assert_eq!(steer.len(), 1, "{steer:?}");
+    assert_eq!(steer[0]["m"], "turn/steer");
+    assert_eq!(
+        steer[0]["p"]["threadId"],
+        "00000001-0000-7000-8000-000000000000"
+    );
+    assert_eq!(steer[0]["p"]["expectedTurnId"], "turn10");
+    assert_eq!(
+        steer[0]["p"]["input"][0]["text"],
+        "Print only the even numbers."
+    );
+
+    play.more(&until, &[]);
+    assert_eq!(
+        play.chat.queued().len(),
+        1,
+        "the message waits for Codex's answer"
+    );
+    play.take(&json!({
+        "k": "reply",
+        "tag": steer[0]["tag"],
+        "e": {"code": -32600, "message": "no active turn to steer"},
+    }));
+
+    let start = play.agent.commands(&mut play.chat);
+    assert_eq!(start.len(), 1, "{start:?}");
+    assert_eq!(start[0]["m"], "turn/start");
+    assert_eq!(
+        start[0]["p"]["input"][0]["text"],
+        "Print only the even numbers."
+    );
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn the_next_host_ends_a_server_of_codex_that_the_host_before_left() {
@@ -926,6 +1025,45 @@ fn always_allows_the_commands_of_copilot_for_the_session_and_the_next_one_asks_n
             .map(|tool| tool.state)
             .collect::<Vec<_>>(),
         [ToolState::Done, ToolState::Done]
+    );
+}
+
+#[test]
+fn a_stop_takes_back_the_message_that_copilot_has_not_read_and_sends_it_after_the_turn() {
+    let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
+    let mut play = Play::copilot(&running, &[ChatAnswer::Always]);
+    play.chat
+        .queue("Also count the pens.".to_owned(), Some(sam()), Vec::new());
+    assert_eq!(
+        play.agent.commands(&mut play.chat),
+        [json!({"do": "prompt", "n": 1, "text": "Also count the pens.", "steer": true})]
+    );
+    play.take(&json!({"k": "did", "n": 1}));
+    assert_eq!(
+        play.view.queued[0].given,
+        Some(ChatGiven::Step),
+        "Copilot has the message"
+    );
+
+    play.stop();
+    assert_eq!(play.calls.last(), Some(&json!({"do": "stop", "back": [1]})));
+    play.take(&json!({"k": "did", "n": 1, "back": true}));
+    assert_eq!(
+        play.view.queued[0].given, None,
+        "Copilot gave the message back"
+    );
+    assert!(
+        play.agent.commands(&mut play.chat).is_empty(),
+        "the message waits for the end of the stopped turn"
+    );
+
+    for kind in ["abort", "session.idle"] {
+        play.take(&json!({"k": "event", "type": kind, "data": {}, "at": 1_795_270_669_615_u64}));
+    }
+    assert_eq!(play.ends().last(), Some(&TurnEnd::Stopped));
+    assert_eq!(
+        play.agent.commands(&mut play.chat),
+        [json!({"do": "prompt", "n": 2, "text": "Also count the pens."})]
     );
 }
 

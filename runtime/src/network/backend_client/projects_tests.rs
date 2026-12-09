@@ -104,6 +104,36 @@ fn received_content_requires_the_signed_identity_metadata_and_matching_project_k
     assert!(BackendClient::project_payload(&cached, project, &changed).is_err());
 }
 
+#[test]
+fn friends_who_part_end_only_the_projects_that_one_of_them_owns() {
+    let (mine, theirs, others, invited) = (
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+    );
+    let invitation = |id: Uuid, inviter: &str| {
+        json!({"id": id, "projectId": Uuid::now_v7(), "projectName": "Next", "inviterUserId": inviter,
+            "inviterName": inviter, "createdAt": "now"})
+    };
+    let list = json!({
+        "projects": [
+            {"id": mine, "name": "Mine", "ownerUserId": "me"},
+            {"id": theirs, "name": "Theirs", "ownerUserId": "ex"},
+            {"id": others, "name": "Others", "ownerUserId": "someone"},
+        ],
+        "invitations": [invitation(invited, "ex"), invitation(Uuid::now_v7(), "someone")],
+    });
+    assert_eq!(
+        parting(&list, "me", "ex").unwrap(),
+        Parting {
+            own: vec![mine],
+            leave: vec![theirs],
+            reject: vec![invited],
+        }
+    );
+}
+
 #[tokio::test]
 async fn a_device_with_new_keys_registers_its_own_project_key() {
     let (_root, network) = super::super::tests::fixture();

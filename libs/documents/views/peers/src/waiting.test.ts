@@ -78,6 +78,16 @@ test("typing comes onto a snapshot in which others changed the blocks around it"
   }
 });
 
+test("typing in a block that others changed too comes back as text and never twice", () => {
+  const snapshot = docOf(["i2", "Intro!"], ["p2", "Plan A and C"], ["e", "End"]);
+  const unknown = anaTyped();
+  const carried = unknown.waiting.loaded(snapshot, unknown.state, "unknown");
+  expect(carried.steps).toEqual([]);
+  expect(carried.lost).toBe(" A B");
+  const taken = anaTyped();
+  expect(taken.waiting.loaded(snapshot, taken.state, "taken")).toEqual({ steps: [], lost: " B" });
+});
+
 test("a batch that the document took before the snapshot does not come twice", () => {
   const doc = docOf(["a", "ab"]);
   const withX = docOf(["a", "axb"]);

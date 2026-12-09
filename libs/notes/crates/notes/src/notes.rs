@@ -2668,6 +2668,21 @@ mod tests {
     }
 
     #[test]
+    fn what_was_written_during_a_refused_push_goes_out_next() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-28");
+        edit(&mut notes, "v", "page:ideas", 1, "one");
+        let refused = notes.push().unwrap().unwrap();
+        edit(&mut notes, "v", "page:ideas", 2, "one two");
+        notes.dropped(false).unwrap();
+        let next = notes.push().unwrap().unwrap();
+        assert_ne!(next.bytes, refused.bytes);
+        notes.dropped(false).unwrap();
+        assert!(notes.push().unwrap().is_none());
+    }
+
+    #[test]
     fn writing_that_the_others_refused_stays_when_their_copy_arrives() {
         let folder = tempfile::tempdir().unwrap();
         let mut notes = Notes::open(folder.path()).unwrap();

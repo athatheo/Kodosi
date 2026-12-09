@@ -154,3 +154,7 @@ impl Runtime {
         self.emit(event);
     }
 }
+
+#[cfg(test)]
+#[path = "restart_tests.rs"]
+mod tests;

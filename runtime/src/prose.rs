@@ -1164,6 +1164,31 @@ mod tests {
         read(text)[0]["runs"].take()
     }
 
+    #[test]
+    fn words_that_only_look_like_a_link_stay_words() {
+        for text in [
+            "and/or 3/4 v1.2/v1.3 km/h",
+            "Type /help or /compact.",
+            "name@host/path.txt",
+            "`curl https://kodosi.com`",
+        ] {
+            let plain = runs(text);
+            let linked = plain.as_array().is_some_and(|runs| {
+                runs.iter()
+                    .any(|run| run.get("link").is_some() || run.get("file").is_some())
+            });
+            assert!(!linked, "{text}: {plain}");
+        }
+        assert_eq!(
+            runs("[run](javascript:alert(1))"),
+            json!([{ "text": "run" }])
+        );
+        assert_eq!(
+            serde_json::to_value(blocks("see src/main.rs", None, &[])).unwrap()[0]["runs"],
+            json!([{ "text": "see src/main.rs" }])
+        );
+    }
+
     fn wide_tables() -> [String; 3] {
         let wide = format!(
             "{}|\n{}|\n{}",

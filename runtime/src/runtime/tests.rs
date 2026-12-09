@@ -126,6 +126,90 @@ async fn receive_text(subscription: &mut Subscription, wanted: &[u8]) -> Vec<u8>
     .expect("terminal output timeout")
 }
 
+#[cfg(feature = "host")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_terminal_on_a_new_branch_keeps_its_folder_until_it_closes_unchanged() {
+    async fn start(runtime: &TestRuntime, folder: &Path, branch: &str) -> Value {
+        let (_, mut events) = runtime.handle.observe().await.unwrap();
+        let request = Uuid::now_v7().to_string();
+        runtime
+            .send(Command::CreateSession {
+                request_id: request.clone(),
+                name: branch.to_owned(),
+                working_dir: Some(folder.to_string_lossy().into_owned()),
+                project_id: None,
+                resume: None,
+                branch: Some(branch.to_owned()),
+                worktrees: None,
+                command: None,
+                agent: None,
+                prompt: None,
+                like: None,
+                size: None,
+            })
+            .await;
+        created(&mut events, &request).await
+    }
+    let root = tempfile::tempdir().unwrap();
+    let folder = kodosi_os::fs::canonicalize(root.path())
+        .unwrap()
+        .join("Project");
+    std::fs::create_dir(&folder).unwrap();
+    for arguments in [
+        vec!["init", "--quiet"],
+        vec![
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "-m",
+            "First",
+        ],
+    ] {
+        let status = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&folder)
+            .args(arguments)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+    let runtime = TestRuntime::new().await;
+    let entry = start(&runtime, &folder, "trial").await;
+    let branch_folder = folder.with_file_name("Project-trial");
+    assert_eq!(
+        entry["workingDir"],
+        branch_folder.to_string_lossy().as_ref()
+    );
+    assert_eq!(entry["repository"], true);
+    assert!(branch_folder.join(".git").exists());
+
+    runtime
+        .send(Command::CloseSession {
+            request_id: Uuid::now_v7().to_string(),
+            session_id: entry["id"].as_str().unwrap().to_owned(),
+            expected_runtime_incarnation_id: entry["incarnationId"].as_str().unwrap().to_owned(),
+        })
+        .await;
+    timeout(Duration::from_secs(12), async {
+        while branch_folder.exists() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    start(&runtime, &folder, "open").await;
+    let open_folder = folder.with_file_name("Project-open");
+    assert!(open_folder.exists());
+    runtime.shutdown().await;
+    assert!(open_folder.exists());
+    drop(runtime);
+}
+
 #[cfg(all(unix, feature = "host"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn slow_login_does_not_block_local_terminal_or_runtime_observation() {
@@ -4344,6 +4428,67 @@ async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless
     );
     terminal.close().await.unwrap();
     drop(terminal);
+}
+
+#[cfg(feature = "host")]
+#[tokio::test]
+async fn a_mention_whose_check_gets_no_answer_waits_a_while_for_a_later_check() {
+    let (mut runtime, _root) = registry_fixture();
+    let unanswered = tempfile::tempdir().unwrap();
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = closed.local_addr().unwrap();
+    drop(closed);
+    runtime.network = BackendClient::new(BackendConfig {
+        api_url: format!("http://{address}/").parse().unwrap(),
+        issuer: format!("http://{address}"),
+        client_id: "test".into(),
+        scopes: vec![],
+        data_root: unanswered.path().to_owned(),
+        secret_service: "test".into(),
+        isolated: true,
+    })
+    .unwrap();
+    runtime.scope.network_generation = runtime.network.generation();
+    runtime.network.assume_identity(crate::network::Identity {
+        user_id: "owner".to_owned(),
+        device_id: "this-device".to_owned(),
+        display_name: "You".to_owned(),
+        enrolled: true,
+    });
+    let unchecked = messages::Unchecked {
+        project: Uuid::now_v7(),
+        author: "ana".to_owned(),
+        terminal: Uuid::now_v7(),
+        mention: messages::Mention {
+            project: "Launch".to_owned(),
+            project_id: Uuid::now_v7(),
+            from: messages::Sender::Person("Ana".to_owned()),
+            text: "@Build hello".to_owned(),
+            position: 2,
+        },
+        since: Instant::now(),
+    };
+    runtime.mentions.wait_for_check(unchecked.clone());
+    runtime.check_mentions();
+    assert_eq!(runtime.mentions.unchecked, Vec::new());
+    let checked = timeout(Duration::from_secs(30), runtime.jobs.join_next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(&checked.completion, Completion::Mentioned { mentions, later }
+            if mentions.is_empty() && later.as_slice() == [unchecked.clone()]),
+        "a mention whose check gets no answer comes back for a later check"
+    );
+    runtime.mentions.wait_for_check(unchecked.clone());
+    assert!(
+        runtime
+            .mentions
+            .take_unchecked(unchecked.since + messages::CHECK_PATIENCE)
+            .is_empty(),
+        "a mention waits only a while"
+    );
 }
 
 fn show(runtime: &mut Runtime, consumer: Uuid, lifetime: &CancellationToken, ids: &[Uuid]) {

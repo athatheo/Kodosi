@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::agents::{Agent, AgentChoiceChange, AgentPick, Runner};
 use crate::dosi::{
     DosiAgent, DosiBody, DosiComputer, DosiEntry, DosiItem, DosiLog, DosiMemoryLine, DosiRecord,
-    DosiTone, DosiToolStatus, ListenSide, ListenWord, Message, Output, SharedInstructions,
+    DosiTone, DosiToolStatus, Failure, ListenSide, ListenWord, Message, Output, SharedInstructions,
     SharedUser, Viewer, apply_memory,
     engine::{Answer, Engine, Runners},
 };
@@ -183,6 +183,14 @@ impl Rig {
             .map(|shared| (shared.user, shared.device.to_string()));
         let mut out = Output::default();
         self.engine.share(account, || computer.to_owned(), &mut out);
+        self.apply(out);
+    }
+
+    fn instruct(&mut self, text: &str) {
+        let mut out = Output::default();
+        self.engine
+            .write_instructions(Some(text), &mut out)
+            .unwrap();
         self.apply(out);
     }
 
@@ -587,6 +595,129 @@ async fn a_lost_provider_conversation_starts_over_with_the_whole_history() {
 }
 
 #[tokio::test]
+async fn only_dosi_asks_and_the_answer_continues_without_a_new_bubble() {
+    let mut rig = Rig::new();
+    rig.send("slow please");
+    rig.until(|rig| !rig.file("token").is_empty()).await;
+    let token = rig.file("token");
+    let other = Uuid::now_v7().to_string();
+    assert!(
+        rig.engine
+            .ask(
+                &other,
+                "Which?".to_owned(),
+                vec!["a".to_owned()],
+                Vec::new(),
+                false,
+                None,
+                &mut Output::default()
+            )
+            .is_err()
+    );
+    rig.engine
+        .ask(
+            &token,
+            "Which folder?".to_owned(),
+            vec!["api".to_owned(), "web".to_owned()],
+            Vec::new(),
+            false,
+            None,
+            &mut Output::default(),
+        )
+        .unwrap();
+    rig.stop();
+    rig.idle().await;
+    let question = rig
+        .items()
+        .into_iter()
+        .find(|item| matches!(item.body, DosiBody::Question { .. }))
+        .unwrap();
+    assert!(
+        rig.engine
+            .answer(
+                &question.id,
+                vec!["api".to_owned(), "web".to_owned()],
+                &mut Output::default()
+            )
+            .is_err()
+    );
+    rig.engine
+        .answer(&question.id, vec!["web".to_owned()], &mut Output::default())
+        .unwrap();
+    rig.until(|rig| texts(&rig.items()).len() == 1 && rig.snapshot()["state"] == "idle")
+        .await;
+    let items = rig.items();
+    let people = items
+        .iter()
+        .filter(|item| matches!(item.body, DosiBody::Person { .. }))
+        .count();
+    assert_eq!(people, 1);
+    assert!(items.iter().any(|item| matches!(
+        &item.body,
+        DosiBody::Question { answer: Some(answer), .. } if answer == &["web".to_owned()]
+    )));
+}
+
+#[tokio::test]
+async fn a_terminal_answer_types_its_keys_and_own_words_go_to_dosi() {
+    let mut rig = Rig::new();
+    rig.send("slow please");
+    rig.until(|rig| !rig.file("token").is_empty()).await;
+    let token = rig.file("token");
+    for question in ["Overwrite the notes?", "Push it?"] {
+        rig.engine
+            .ask(
+                &token,
+                question.to_owned(),
+                vec!["Yes".to_owned(), "No".to_owned()],
+                vec!["y".to_owned(), "n".to_owned()],
+                false,
+                Some("notes".to_owned()),
+                &mut Output::default(),
+            )
+            .unwrap();
+    }
+    rig.stop();
+    rig.idle().await;
+    let questions = rig
+        .items()
+        .into_iter()
+        .filter(|item| matches!(item.body, DosiBody::Question { .. }))
+        .collect::<Vec<_>>();
+    let mut out = Output::default();
+    rig.engine
+        .answer(&questions[0].id, vec!["Yes".to_owned()], &mut out)
+        .unwrap();
+    let typed = out
+        .typing
+        .iter()
+        .map(|typing| (typing.session.as_str(), typing.text.as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(typed, [("notes", "y\r")]);
+    assert_eq!(rig.snapshot()["state"], "idle");
+    let mut out = Output::default();
+    rig.engine
+        .answer(
+            &questions[1].id,
+            vec!["Wait for the review".to_owned()],
+            &mut out,
+        )
+        .unwrap();
+    assert!(out.typing.is_empty());
+    assert_eq!(rig.snapshot()["state"], "working");
+    rig.idle().await;
+    let input = rig.file("input");
+    assert!(input.contains(r#"with Yes. Kodosi typed \"y\" and Enter in the session notes."#));
+    assert!(input.contains(r#"in their own words: \"Wait for the review\". Kodosi typed nothing"#));
+    let items = rig.items();
+    rig.engine.shutdown();
+    let (engine, _) = Rig::engine(&rig.base);
+    let restored: Vec<DosiItem> =
+        serde_json::from_value(engine.snapshot()["dosi"]["items"].clone()).unwrap();
+    assert_eq!(restored, items);
+}
+
+#[tokio::test]
 async fn two_computers_share_one_conversation_and_tell_each_other_what_they_missed() {
     let server = Arc::new(Mutex::new(Server::default()));
     let user = Uuid::now_v7();
@@ -750,6 +881,124 @@ async fn a_phone_asks_a_computer_that_answers_in_the_turn_of_the_message() {
     studio.nudge();
     assert_eq!(studio.snapshot()["state"], "idle");
     assert_eq!(studio.file("input").matches("What needs me?").count(), 1);
+}
+
+#[tokio::test]
+async fn words_that_did_not_reach_the_server_go_at_once_when_the_network_is_back() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut studio = Rig::shared(&server, user, "Studio");
+    let mut phone = Phone::new(&server, user);
+
+    let mut out = Output::default();
+    let computer = studio.computer("Studio");
+    phone
+        .viewer
+        .send(
+            "What needs me?",
+            Vec::new(),
+            None,
+            Some(computer),
+            false,
+            &mut out,
+        )
+        .unwrap();
+    assert!(out.write.take().is_some());
+    let written = Message::Written {
+        generation: phone.viewer.generation(),
+        result: Err(Failure {
+            retry: true,
+            message: "The network is not there.".to_owned(),
+        }),
+    };
+    let mut out = Output::default();
+    phone.viewer.handle(written, &mut out);
+    assert!(out.write.is_none(), "the next try waits");
+
+    phone.act(|viewer, out| {
+        let generation = viewer.generation();
+        viewer.handle(Message::Retry { generation }, out);
+    });
+    assert_eq!(phone.waiting(), ["Studio"]);
+    studio.nudge();
+    studio.idle().await;
+    assert!(studio.file("input").contains("What needs me?"));
+}
+
+#[tokio::test]
+async fn an_answer_from_another_device_changes_only_the_answer() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut studio = Rig::shared(&server, user, "Studio");
+    studio.send("slow please");
+    studio.until(|rig| !rig.file("token").is_empty()).await;
+    let token = studio.file("token");
+    let mut out = Output::default();
+    studio
+        .engine
+        .ask(
+            &token,
+            "Allow it?".to_owned(),
+            vec!["Yes".to_owned(), "No".to_owned()],
+            vec!["1".to_owned(), "2".to_owned()],
+            false,
+            Some("api".to_owned()),
+            &mut out,
+        )
+        .unwrap();
+    studio.apply(out);
+    studio.stop();
+    studio.idle().await;
+    let mut question = studio
+        .items()
+        .into_iter()
+        .find(|item| matches!(item.body, DosiBody::Question { .. }))
+        .unwrap();
+    question.body = DosiBody::Question {
+        question: "Allow it?".to_owned(),
+        options: vec!["Yes".to_owned(), "No".to_owned()],
+        keys: vec!["wrong key".to_owned(), "2".to_owned()],
+        multiple: false,
+        terminal: Some("web".to_owned()),
+        answer: Some(vec!["Yes".to_owned()]),
+    };
+    let conversation = studio.snapshot()["conversation"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let phone = Server::device(&server);
+    server.lock().unwrap().records.push((
+        phone,
+        DosiRecord::Item {
+            conversation,
+            item: question,
+        },
+    ));
+    let mut out = Output::default();
+    studio.engine.nudge(None, &mut out);
+    let after = out.sync.take().unwrap();
+    let log = server
+        .lock()
+        .unwrap()
+        .read(studio.shared.as_ref().unwrap().device, after);
+    let mut typed = Output::default();
+    studio.engine.handle(
+        Message::Synced {
+            generation: studio.engine.generation(),
+            result: Ok(log),
+        },
+        &mut typed,
+    );
+    let typing = typed
+        .typing
+        .iter()
+        .map(|typing| (typing.session.as_str(), typing.text.as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(typing, [("api", "1\r")]);
+}
+
+fn conversation(snapshot: &Value) -> String {
+    snapshot["conversation"]["id"].as_str().unwrap().to_owned()
 }
 
 fn closed(items: &[DosiItem], id: &str) -> bool {
@@ -998,6 +1247,76 @@ async fn records_that_the_server_loses_or_sends_again_do_not_run_again() {
             .count(),
         1
     );
+}
+
+#[tokio::test]
+async fn after_a_fresh_start_the_others_take_the_instructions_of_the_first_computer_back() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut laptop = Rig::shared(&server, user, "Laptop");
+    laptop.instruct("Be thorough.");
+    let mut studio = Rig::shared(&server, user, "Studio");
+    studio.send("What needs me?");
+    studio.idle().await;
+    laptop.nudge();
+
+    studio.instruct("Be brief.");
+    let mut lost = server.lock().unwrap();
+    *lost = Server {
+        devices: std::mem::take(&mut lost.devices),
+        ..Server::default()
+    };
+    drop(lost);
+    studio.nudge();
+    laptop.nudge();
+    let brief = SharedInstructions {
+        text: Some("Be brief.".into()),
+    };
+    assert_eq!(server.lock().unwrap().instructions, Some(brief));
+    let mut out = Output::default();
+    assert_eq!(laptop.engine.read_instructions(&mut out).text, "Be brief.");
+}
+
+#[tokio::test]
+async fn a_message_that_waits_here_outlasts_many_turns_elsewhere_and_a_restart() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut studio = Rig::shared(&server, user, "Studio");
+    let mut phone = Phone::new(&server, user);
+    studio.send("slow please");
+    studio.until(running).await;
+    phone.nudge();
+    phone.ask("What needs me?", studio.computer("Studio"));
+    let conversation = conversation(&studio.snapshot());
+    let laptop = Server::device(&server);
+    let long_ago = i64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis(),
+    )
+    .unwrap()
+        - 3_600_000;
+    for _ in 0..1100 {
+        server.lock().unwrap().records.push((
+            laptop,
+            DosiRecord::Turn {
+                conversation: conversation.clone(),
+                turn: Uuid::now_v7().to_string(),
+                open: true,
+                computer: "Laptop".to_owned(),
+                at: long_ago,
+            },
+        ));
+    }
+    studio.nudge();
+    studio.restart("Studio");
+    studio.nudge();
+    studio
+        .until(|rig| {
+            rig.file("input").contains("What needs me?") && rig.snapshot()["state"] == "idle"
+        })
+        .await;
 }
 
 #[tokio::test]

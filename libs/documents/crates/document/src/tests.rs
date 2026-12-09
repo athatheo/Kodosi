@@ -191,6 +191,16 @@ fn messages_for(pipe: PipeId, effects: &[Effect]) -> Vec<ToClient> {
 }
 
 #[test]
+fn a_batch_sent_twice_applies_once() {
+    let mut document = opened();
+    connect(&mut document, 1, "ana");
+    let change = change_frame(1, 0, &set("a1", "x"));
+    message_to(&mut document, 1, change.clone());
+    assert_eq!(message_to(&mut document, 1, change), Vec::new());
+    assert_eq!(document.rev(), 1);
+}
+
+#[test]
 fn a_change_on_old_positions_is_refused_and_a_key_is_not() {
     let mut document = opened();
     connect(&mut document, 1, "ana");

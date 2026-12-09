@@ -53,6 +53,40 @@ async fn a_host_names_itself_to_another_version_and_stops_for_it() {
         .unwrap();
 }
 
+#[tokio::test]
+async fn a_client_names_an_older_host() {
+    let storage = tempfile::tempdir().unwrap();
+    let root = kodosi_os::fs::canonicalize(storage.path()).unwrap();
+    let mut listener = kodosi_os::ipc::Listener::bind(&endpoint(&root).unwrap())
+        .await
+        .unwrap();
+    let host = tokio::spawn(async move {
+        let mut stream = listener.accept().await.unwrap();
+        let hello: Hello = read_json(&mut FrameReader::new(&mut stream)).await.unwrap();
+        assert_eq!(hello.version, VERSION);
+        let welcome = Welcome {
+            version: VERSION - 1,
+            error: Some("local runtime protocol mismatch".into()),
+            host: Some(HostDescription {
+                pid: 42,
+                kind: HostKind::Foreground,
+            }),
+            terminals: 2,
+            ..Welcome::default()
+        };
+        write_json(&mut stream, &welcome).await.unwrap();
+    });
+    assert!(matches!(
+        Client::connect(&root, ClientKind::App).await,
+        Err(Error::HostOutdated {
+            kind: HostKind::Foreground,
+            pid: 42,
+            sessions: 2
+        })
+    ));
+    host.await.unwrap();
+}
+
 async fn hosted(kind: HostKind) -> (tempfile::TempDir, PathBuf, RuntimeHandle) {
     let storage = tempfile::tempdir().unwrap();
     let mut config =
