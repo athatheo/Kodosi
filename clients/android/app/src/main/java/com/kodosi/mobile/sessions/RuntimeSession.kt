@@ -53,6 +53,7 @@ data class RuntimeSession(
     val programLive: AgentLive? = null,
     val programPending: AgentSettings? = null,
     val workingDir: String? = null,
+    val repositoryDir: String? = null,
     val ownerUserId: String? = null,
     val ownerName: String? = null,
     val hostDeviceId: String? = null,

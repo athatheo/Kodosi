@@ -29,16 +29,24 @@ async fn repository() -> (tempfile::TempDir, PathBuf) {
 #[tokio::test]
 async fn a_new_branch_gets_its_own_folder_beside_the_repository() {
     let (_root, folder) = repository().await;
+    let plain = _root.path().join("Notes");
+    tokio::fs::create_dir(&plain).await.expect("plain folder");
+    assert_eq!(main_repository(&plain), None);
     let inside = folder.join("src");
     tokio::fs::create_dir(&inside).await.expect("subfolder");
-    assert!(is_repository(&inside));
+    assert_eq!(main_repository(&inside), Some(folder.clone()));
 
     let worktree = create(&inside, "fix/login", None).await.expect("worktree");
     assert_eq!(
         worktree.path,
         folder.parent().expect("parent").join("Project-fix-login")
     );
-    assert!(is_repository(&worktree.path));
+    assert_eq!(main_repository(&worktree.path), Some(folder.clone()));
+    let nested_wt = worktree.path.join("nested");
+    tokio::fs::create_dir(&nested_wt)
+        .await
+        .expect("worktree subfolder");
+    assert_eq!(main_repository(&nested_wt), Some(folder.clone()));
     assert_eq!(
         git(&worktree.path, &["branch", "--show-current"])
             .await

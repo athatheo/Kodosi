@@ -116,6 +116,7 @@ impl Actor {
         drop(self.output.send(PublishedFrame::Metadata(TerminalMetadata {
             connected_users: Vec::new(),
             directory: Some(self.folder.to_string_lossy().into_owned()),
+            repository_dir: None,
             title: None,
             program: None,
             account: None,

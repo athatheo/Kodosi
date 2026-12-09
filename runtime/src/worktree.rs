@@ -1,6 +1,8 @@
 #[cfg(feature = "host")]
 use std::{
-    path::{Path, PathBuf},
+    ffi::OsStr,
+    io::Read,
+    path::{Component, Path, PathBuf},
     time::Duration,
 };
 
@@ -39,8 +41,74 @@ pub(crate) fn repository(directory: &Path) -> Option<&Path> {
 }
 
 #[cfg(feature = "host")]
-pub(crate) fn is_repository(directory: &Path) -> bool {
-    repository(directory).is_some()
+pub(crate) fn main_repository(directory: &Path) -> Option<PathBuf> {
+    let root = repository(directory)?;
+    let dot_git = root.join(".git");
+    let metadata = std::fs::metadata(&dot_git).ok()?;
+    let resolved = if metadata.is_dir() {
+        root.to_path_buf()
+    } else if metadata.is_file()
+        && let Some(content) = read_small_text(&dot_git)
+        && let Some(raw_gitdir) = content.trim().strip_prefix("gitdir:")
+    {
+        let raw_gitdir = raw_gitdir.trim();
+        if !raw_gitdir.is_empty() {
+            let gitdir_path = Path::new(raw_gitdir);
+            let gitdir = if gitdir_path.is_absolute() {
+                gitdir_path.to_path_buf()
+            } else {
+                normalize_path(&root.join(gitdir_path))
+            };
+            if let Some(common_raw) = read_small_text(&gitdir.join("commondir")) {
+                let common_raw = common_raw.trim();
+                if !common_raw.is_empty() {
+                    let common_path = Path::new(common_raw);
+                    let common = if common_path.is_absolute() {
+                        normalize_path(common_path)
+                    } else {
+                        normalize_path(&gitdir.join(common_path))
+                    };
+                    if common.file_name() == Some(OsStr::new(".git"))
+                        && let Some(parent) = common.parent()
+                    {
+                        return Some(
+                            kodosi_os::fs::canonicalize(parent)
+                                .unwrap_or_else(|_| parent.to_path_buf()),
+                        );
+                    }
+                }
+            }
+        }
+        root.to_path_buf()
+    } else {
+        root.to_path_buf()
+    };
+    Some(kodosi_os::fs::canonicalize(&resolved).unwrap_or(resolved))
+}
+
+#[cfg(feature = "host")]
+fn read_small_text(path: &Path) -> Option<String> {
+    let file = std::fs::File::open(path).ok()?;
+    let mut bytes = Vec::new();
+    file.take(4096).read_to_end(&mut bytes).ok()?;
+    String::from_utf8(bytes).ok()
+}
+
+#[cfg(feature = "host")]
+fn normalize_path(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !normalized.pop() {
+                    normalized.push(component.as_os_str());
+                }
+            }
+            other => normalized.push(other.as_os_str()),
+        }
+    }
+    normalized
 }
 
 pub(crate) fn branch_name(name: &str) -> Result<()> {
@@ -116,6 +184,10 @@ pub(crate) async fn create(
 
 #[cfg(feature = "host")]
 impl Worktree {
+    pub(crate) fn repository_root(&self) -> &Path {
+        &self.repository
+    }
+
     pub(crate) async fn changes(&self) -> Result<Option<WorktreeChanges>> {
         let counts = git(
             &self.path,

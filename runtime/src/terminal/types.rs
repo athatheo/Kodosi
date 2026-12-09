@@ -220,6 +220,8 @@ pub(crate) const fn no_helpers(helpers: &u8) -> bool {
 pub struct TerminalMetadata {
     pub connected_users: Vec<String>,
     pub directory: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository_dir: Option<String>,
     pub title: Option<String>,
     pub program: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

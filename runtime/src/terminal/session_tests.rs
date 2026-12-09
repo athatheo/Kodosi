@@ -376,6 +376,7 @@ async fn revoked_pending_input_is_discarded_before_a_real_pty_write() {
         viewers: crate::canvas::Viewers::of(canvas.clone()),
         local_view: false,
         working_directory: directory.clone(),
+        repository_directory: None,
         observed_directory: None,
         title: None,
         published_title: None,

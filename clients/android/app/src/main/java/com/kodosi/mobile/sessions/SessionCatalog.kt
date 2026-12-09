@@ -55,7 +55,7 @@ object SessionCatalog {
     }
 
     fun folders(sessions: List<RuntimeSession>): List<Pair<String?, List<RuntimeSession>>> =
-        sessions.groupBy { it.workingDir }.toList().sortedWith(compareBy(nullsLast()) { it.first })
+        sessions.groupBy { it.repositoryDir ?: it.workingDir }.toList().sortedWith(compareBy(nullsLast()) { it.first })
 
     fun matching(sessions: List<RuntimeSession>, query: String): List<RuntimeSession> {
         val words = query.trim()

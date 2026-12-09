@@ -251,6 +251,7 @@ impl TerminalSession {
             prompt: false,
             viewers: crate::canvas::Viewers::of(canvas.clone()),
             local_view: false,
+            repository_directory: crate::worktree::main_repository(&launch_directory),
             working_directory: launch_directory,
             observed_directory: None,
             title: None,
@@ -764,6 +765,7 @@ struct LocalActor {
     viewers: crate::canvas::Viewers,
     local_view: bool,
     working_directory: PathBuf,
+    repository_directory: Option<PathBuf>,
     observed_directory: Option<PathBuf>,
     title: Option<String>,
     published_title: Option<String>,
@@ -832,6 +834,10 @@ impl LocalActor {
         super::TerminalMetadata {
             connected_users: self.connected_users(),
             directory: Some(self.working_directory.to_string_lossy().into_owned()),
+            repository_dir: self
+                .repository_directory
+                .as_ref()
+                .map(|path| path.to_string_lossy().into_owned()),
             title: self
                 .title
                 .as_ref()
@@ -1576,11 +1582,12 @@ impl LocalActor {
         if path == self.working_directory {
             return true;
         }
+        let repository_dir = crate::worktree::main_repository(&path);
         if self
             .changes
             .try_send(SessionChange::Cwd {
                 id: self.id,
-                repository: crate::worktree::is_repository(&path),
+                repository_dir: repository_dir.clone(),
                 path: path.clone(),
             })
             .is_err()
@@ -1589,6 +1596,7 @@ impl LocalActor {
         }
         self.canvas.moved_to(path.clone());
         self.working_directory = path;
+        self.repository_directory = repository_dir;
         self.metadata_dirty = true;
         true
     }

@@ -88,7 +88,7 @@ pub(crate) enum SessionChange {
     Cwd {
         id: Uuid,
         path: std::path::PathBuf,
-        repository: bool,
+        repository_dir: Option<std::path::PathBuf>,
     },
     #[cfg(feature = "host")]
     Program {

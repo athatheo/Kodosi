@@ -53,6 +53,11 @@ impl Runtime {
                     .working_dir
                     .clone()
                     .filter(|folder| crate::terminal::is_valid_folder(folder)),
+                repository_dir: local
+                    .entry
+                    .repository_dir
+                    .clone()
+                    .filter(|folder| crate::terminal::is_valid_folder(folder)),
                 summary: super::activity(&local.entry).and_then(|words| {
                     crate::terminal::display_text(&words, SessionDetail::MOST_CHARS)
                 }),
@@ -224,13 +229,17 @@ impl Runtime {
             let Some(entry) = self.remotes.get_mut(&id) else {
                 continue;
             };
-            if let Some(folder) = detail
-                .as_ref()
-                .and_then(|detail| detail.working_dir.clone())
-                && entry.working_dir.as_ref() != Some(&folder)
-            {
-                entry.working_dir = Some(folder);
-                changed = true;
+            if let Some(detail) = detail.as_ref() {
+                if let Some(folder) = detail.working_dir.clone()
+                    && entry.working_dir.as_ref() != Some(&folder)
+                {
+                    entry.working_dir = Some(folder);
+                    changed = true;
+                }
+                if entry.repository_dir != detail.repository_dir {
+                    entry.repository_dir.clone_from(&detail.repository_dir);
+                    changed = true;
+                }
             }
             if viewed {
                 continue;
