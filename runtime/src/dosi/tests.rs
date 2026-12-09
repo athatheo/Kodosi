@@ -179,6 +179,27 @@ fn reading_a_search_hit_stays_in_the_visible_exchange() {
 #[cfg(unix)]
 mod turns;
 
+#[test]
+fn a_turn_that_runs_past_four_leaves_one_fresh_start_due_after_it_finishes() {
+    use super::store::TurnTime;
+    use chrono::{Local, TimeZone};
+
+    let at = |hour, minute| {
+        Local
+            .with_ymd_and_hms(2026, 1, 16, hour, minute, 0)
+            .single()
+            .unwrap()
+            .timestamp_millis()
+    };
+    let first = TurnTime {
+        began: at(3, 59),
+        active: at(4, 1),
+    };
+    assert!(first.expired(at(4, 2)));
+    let next = TurnTime::began(at(4, 4));
+    assert!(!next.expired(at(4, 5)));
+}
+
 fn parse(agent: Agent, lines: &[Value]) -> Vec<Event> {
     let mut adapter = Adapter::new(agent).unwrap();
     lines

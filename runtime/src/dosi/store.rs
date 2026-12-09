@@ -147,6 +147,41 @@ fn remember(known: &mut VecDeque<String>, id: &str) -> bool {
 }
 
 #[cfg(feature = "host")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct TurnTime {
+    pub began: i64,
+    pub active: i64,
+}
+
+#[cfg(feature = "host")]
+impl TurnTime {
+    pub(super) fn began(at: i64) -> Self {
+        Self {
+            began: at,
+            active: at,
+        }
+    }
+
+    pub(super) fn expired(self, now: i64) -> bool {
+        use chrono::{DateTime, Local, Timelike};
+
+        let day = |at| {
+            let local = DateTime::from_timestamp_millis(at)?.with_timezone(&Local);
+            let date = local.date_naive();
+            if local.hour() < 4 {
+                date.pred_opt()
+            } else {
+                Some(date)
+            }
+        };
+        now.saturating_sub(self.active) >= 8 * 60 * 60 * 1000
+            || day(self.began)
+                .zip(day(now))
+                .is_some_and(|(then, today)| then < today)
+    }
+}
+
+#[cfg(feature = "host")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ProviderConversation {
@@ -155,6 +190,10 @@ pub(super) struct ProviderConversation {
     pub account: String,
     pub native_conversation_id: Option<String>,
     pub seen: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_turn: Option<TurnTime>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retired: bool,
 }
 
 #[cfg(feature = "host")]
@@ -168,6 +207,17 @@ pub(super) struct Saved {
     pub mirrored_soul: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mirrored_user: Option<String>,
+}
+
+#[cfg(feature = "host")]
+impl Saved {
+    pub(super) fn last_turn(&mut self, conversation: &str) -> Option<&mut TurnTime> {
+        self.conversations
+            .iter_mut()
+            .filter(|s| s.conversation == conversation)
+            .filter_map(|s| s.last_turn.as_mut())
+            .max_by_key(|t| (t.began, t.active))
+    }
 }
 
 #[cfg(feature = "host")]

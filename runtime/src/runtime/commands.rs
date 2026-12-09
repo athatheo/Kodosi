@@ -101,6 +101,8 @@ impl Runtime {
                 Ok(())
             }
             Command::Presence { state, .. } => {
+                #[cfg(feature = "host")]
+                self.dosi.check_fresh();
                 self.attention.present(consumer, *state, lifetime);
                 self.attend();
                 self.result(command);

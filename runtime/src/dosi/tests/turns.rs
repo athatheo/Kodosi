@@ -851,6 +851,99 @@ async fn queued_attachments_and_context_belong_to_their_own_turn() {
 }
 
 #[tokio::test]
+async fn two_waiting_phone_messages_after_sleep_use_one_fresh_provider_conversation() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut studio = Rig::shared(&server, user, "Studio");
+    studio.send("Keep this from last night");
+    studio.idle().await;
+    let first_launch = studio.file("arguments");
+    let first_input = studio.file("input");
+    let yesterday = crate::dosi::conversation::now() - 3 * 24 * 60 * 60 * 1000;
+    let store = crate::dosi::store::Store::open(&studio.base.join("data"));
+    let mut saved = store.load();
+    saved.conversations[0].last_turn = Some(crate::dosi::store::TurnTime::began(yesterday));
+    store.save(&saved);
+    {
+        let mut srv = server.lock().unwrap();
+        srv.records
+            .retain(|(_, record)| !matches!(record, DosiRecord::Turn { open: true, .. }));
+        for (_, record) in &mut srv.records {
+            if let DosiRecord::Item { item, .. } = record {
+                item.at = yesterday;
+            }
+        }
+    }
+
+    std::fs::remove_file(studio.base.join(format!("data/dosi/shared/{user}.jsonl"))).unwrap();
+    studio.restart("Studio");
+    studio.engine.check_fresh();
+    studio.engine.check_fresh();
+    assert_eq!(studio.file("arguments"), first_launch);
+    let mut phone = Phone::new(&server, user);
+    let target = studio.computer("Studio");
+    let mut out = Output::default();
+    studio.engine.turn(false, &mut out);
+    studio.apply(out);
+    phone.ask("While Studio is off", target.clone());
+    studio.nudge();
+    let mut out = Output::default();
+    studio.engine.turn(true, &mut out);
+    studio.apply(out);
+    assert_eq!(studio.file("arguments"), first_launch);
+    phone.nudge();
+    phone.ask("First message", target.clone());
+    phone.ask("Second message", target);
+    studio.nudge();
+    studio.idle().await;
+    assert_eq!(
+        studio
+            .items()
+            .iter()
+            .filter(|item| matches!(
+                item.body,
+                DosiBody::Notice {
+                    tone: DosiTone::Fresh,
+                    ..
+                }
+            ))
+            .count(),
+        1
+    );
+    let messages = studio.file("input");
+    let input = messages.strip_prefix(&first_input).unwrap();
+    assert!(input.contains("Keep this from last night"));
+    assert!(input.contains("First message") && input.contains("Second message"));
+    let launches = studio.file("arguments");
+    let fresh = launches.strip_prefix(&first_launch).unwrap();
+    assert_eq!(fresh.lines().count(), 1);
+    assert!(fresh.contains("--session-id") && !fresh.contains("--resume"));
+}
+
+#[tokio::test]
+async fn upgraded_saved_conversation_without_last_turn_does_not_retire_on_startup() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut studio = Rig::shared(&server, user, "Studio");
+    studio.send("Recent work before update");
+    studio.idle().await;
+    let first_launch = studio.file("arguments");
+    let store = crate::dosi::store::Store::open(&studio.base.join("data"));
+    let mut saved = store.load();
+    saved.conversations[0].last_turn = None;
+    saved.conversations[0].retired = false;
+    store.save(&saved);
+
+    studio.restart("Studio");
+    assert!(!studio.engine.check_fresh());
+    studio.send("Right after update");
+    studio.idle().await;
+    let fresh = studio.file("arguments");
+    let after = fresh.strip_prefix(&first_launch).unwrap();
+    assert!(after.contains("--resume"));
+}
+
+#[tokio::test]
 async fn records_that_the_server_loses_or_sends_again_do_not_run_again() {
     let server = Arc::new(Mutex::new(Server::default()));
     let user = Uuid::now_v7();

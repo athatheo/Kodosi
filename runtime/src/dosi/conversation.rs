@@ -141,27 +141,6 @@ impl Conversation {
         self.shown().map(|entry| &entry.item)
     }
 
-    /// How long ago the conversation got its newest item, in milliseconds.
-    #[cfg(feature = "host")]
-    pub(super) fn quiet_for(&self) -> Option<i64> {
-        self.items().next_back().map(|item| now() - item.at)
-    }
-
-    /// Tells whether the agent started fresh after the record `seen`.
-    #[cfg(feature = "host")]
-    pub(super) fn fresh_after(&self, seen: u64) -> bool {
-        self.entries.iter().any(|entry| {
-            entry.sequence.is_some_and(|sequence| sequence > seen)
-                && matches!(
-                    entry.item.body,
-                    DosiBody::Notice {
-                        tone: DosiTone::Fresh,
-                        ..
-                    }
-                )
-        })
-    }
-
     #[cfg(feature = "host")]
     fn messages(&self) -> impl DoubleEndedIterator<Item = (&DosiItem, bool, Cow<'_, str>)> {
         self.items().filter_map(|item| {
