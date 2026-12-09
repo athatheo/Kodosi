@@ -2,10 +2,13 @@ use std::{
     collections::HashMap,
     io::{self, Write as _},
     path::{Path, PathBuf},
+    time::{Duration, SystemTime},
 };
 
 use document::{Hash, Restored, Rev, Seq};
 use serde::{Deserialize, Serialize};
+
+use crate::memory::{self, Memory};
 
 const ORIGINAL: &str = "original";
 const RECORDS: &str = "records";
@@ -13,6 +16,7 @@ const META: &str = "meta.json";
 const CHANGE: u8 = 0;
 const SAVED: u8 = 1;
 const HEADER: usize = 1 + 4;
+const ORPHANED_UNSAVED_KEPT: Duration = Duration::from_hours(24 * 14);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -198,6 +202,143 @@ impl Journal {
     }
 }
 
+#[derive(Deserialize)]
+struct ChangeHead {
+    rev: Rev,
+    client: String,
+    seq: Seq,
+}
+
+enum Inspection {
+    Keep,
+    Discard,
+    Clean {
+        path: PathBuf,
+        seqs: HashMap<String, Seq>,
+    },
+}
+
+pub(crate) fn sweep(state_folder: &Path, memory: &Memory) {
+    sweep_at(state_folder, memory, SystemTime::now());
+}
+
+fn sweep_at(state_folder: &Path, memory: &Memory, now: SystemTime) {
+    let Ok(entries) = std::fs::read_dir(state_folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        let folder = entry.path();
+        match inspect(&folder, now) {
+            Inspection::Keep => {}
+            Inspection::Discard => {
+                if let Err(problem) = discard(&folder) {
+                    tracing::warn!(%problem, "an orphaned journal did not go away");
+                }
+            }
+            Inspection::Clean { path, seqs } => {
+                if seqs.is_empty() {
+                    if let Err(problem) = discard(&folder) {
+                        tracing::warn!(%problem, "a clean journal did not go away");
+                    }
+                    continue;
+                }
+                let before = memory.recall(&path);
+                let clients = memory::remembered(&before, seqs);
+                match memory.keep(&path, clients) {
+                    Ok(()) => {
+                        if let Err(problem) = discard(&folder) {
+                            tracing::warn!(%problem, "a clean journal did not go away");
+                        }
+                    }
+                    Err(problem) => {
+                        tracing::warn!(%problem, "the journal stays, as only it knows what the document took");
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn inspect(folder: &Path, now: SystemTime) -> Inspection {
+    let meta_bytes = match std::fs::read(folder.join(META)) {
+        Ok(bytes) => bytes,
+        Err(problem) if problem.kind() == io::ErrorKind::NotFound => return Inspection::Discard,
+        Err(_) => return Inspection::Keep,
+    };
+    let Ok(meta) = serde_json::from_slice::<Meta>(&meta_bytes) else {
+        return Inspection::Discard;
+    };
+    match std::fs::metadata(folder.join(ORIGINAL)) {
+        Ok(metadata) if metadata.is_file() => {}
+        Ok(_) => return Inspection::Discard,
+        Err(problem) if problem.kind() == io::ErrorKind::NotFound => return Inspection::Discard,
+        Err(_) => return Inspection::Keep,
+    }
+    let bytes = match std::fs::read(folder.join(RECORDS)) {
+        Ok(bytes) => bytes,
+        Err(problem) if problem.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(_) => return Inspection::Keep,
+    };
+    let mut rev = meta.first_rev;
+    let mut saved_rev = meta.first_rev;
+    let mut seqs = meta.seqs;
+    let mut rest = bytes.as_slice();
+    while let Some((&[kind, a, b, c, d], tail)) = rest.split_first_chunk::<HEADER>() {
+        let length = u32::from_be_bytes([a, b, c, d]) as usize;
+        let Some((body, tail)) = tail.split_at_checked(length) else {
+            break;
+        };
+        match kind {
+            CHANGE => {
+                let Ok(changed) = serde_json::from_slice::<ChangeHead>(body) else {
+                    return Inspection::Discard;
+                };
+                rev = changed.rev;
+                if changed.seq > 0 {
+                    seqs.insert(changed.client, changed.seq);
+                }
+            }
+            SAVED => {
+                if let Some((saved, _hash)) = body.split_first_chunk::<8>() {
+                    saved_rev = Rev::from_be_bytes(*saved);
+                }
+            }
+            _ => return Inspection::Discard,
+        }
+        rest = tail;
+    }
+    if rev == saved_rev {
+        return Inspection::Clean {
+            path: meta.path,
+            seqs,
+        };
+    }
+    match std::fs::metadata(&meta.path) {
+        Err(problem) if problem.kind() == io::ErrorKind::NotFound => {
+            let expired = journal_modified(folder).is_some_and(|modified| {
+                now.duration_since(modified)
+                    .is_ok_and(|age| age >= ORPHANED_UNSAVED_KEPT)
+            });
+            if expired {
+                Inspection::Discard
+            } else {
+                Inspection::Keep
+            }
+        }
+        _ => Inspection::Keep,
+    }
+}
+
+fn journal_modified(folder: &Path) -> Option<SystemTime> {
+    [RECORDS, META]
+        .into_iter()
+        .filter_map(|name| std::fs::metadata(folder.join(name)).ok()?.modified().ok())
+        .max()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -286,5 +427,73 @@ mod tests {
         let found = Journal::find(&folder, path);
         loose(&stuck);
         assert!(found.is_none_or(|(_, found)| found.records.is_empty()));
+    }
+
+    #[test]
+    fn sweep_drops_clean_and_expired_journals_but_keeps_unsaved_edits() {
+        let root = tempfile::tempdir().unwrap();
+        let state = root.path().join("state");
+        let memory = Memory::new(state.clone());
+
+        let existing = root.path().join("live.docx");
+        std::fs::write(&existing, b"live").unwrap();
+        let gone_unedited = root.path().join("gone-unedited.pdf");
+        let gone_saved = root.path().join("gone-saved.pdf");
+        let gone_unsaved = root.path().join("gone-unsaved.pdf");
+        let change_one =
+            br#"{"rev":1,"author":"Ana","client":"ana","seq":4,"body":["a","b"]}"#.as_slice();
+
+        let unedited = state.join("unedited");
+        drop(Journal::start(&unedited, &gone_unedited, b"pdf", 1, 0, HashMap::new()).unwrap());
+
+        let saved = state.join("saved");
+        let mut journal =
+            Journal::start(&saved, &gone_saved, b"pdf", 2, 0, HashMap::new()).unwrap();
+        journal.append(change_one).unwrap();
+        journal.saved(1, &[7; 32]).unwrap();
+        drop(journal);
+
+        let broken = state.join("broken");
+        std::fs::create_dir_all(&broken).unwrap();
+        std::fs::write(broken.join(META), b"{}").unwrap();
+
+        let live_unsaved = state.join("live-unsaved");
+        let mut journal =
+            Journal::start(&live_unsaved, &existing, b"live", 3, 0, HashMap::new()).unwrap();
+        journal.append(change_one).unwrap();
+        drop(journal);
+
+        let missing_unsaved = state.join("missing-unsaved");
+        let mut journal = Journal::start(
+            &missing_unsaved,
+            &gone_unsaved,
+            b"pdf",
+            4,
+            0,
+            HashMap::new(),
+        )
+        .unwrap();
+        journal.append(change_one).unwrap();
+        drop(journal);
+
+        let now = SystemTime::now();
+        sweep_at(&state, &memory, now);
+        assert!(!unedited.exists());
+        assert!(!saved.exists());
+        assert!(!broken.exists());
+        assert!(live_unsaved.exists());
+        assert!(missing_unsaved.exists());
+        assert_eq!(
+            memory::seqs_of(&memory.recall(&gone_saved)).get("ana"),
+            Some(&4)
+        );
+
+        sweep_at(
+            &state,
+            &memory,
+            now + ORPHANED_UNSAVED_KEPT + Duration::from_secs(60),
+        );
+        assert!(live_unsaved.exists());
+        assert!(!missing_unsaved.exists());
     }
 }

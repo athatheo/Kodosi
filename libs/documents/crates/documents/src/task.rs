@@ -464,6 +464,9 @@ impl Task {
             reason: ClosedReason::Removed,
         });
         self.send_all(effects);
+        if self.document.rev() == self.document.saved_rev() {
+            self.remove_clean_journal();
+        }
     }
 
     async fn finish(&mut self, reason: ClosedReason) {
@@ -472,12 +475,16 @@ impl Task {
         let effects = self.document.step(Input::Closing { reason });
         self.send_all(effects);
         if saved {
-            let clients = memory::remembered(&self.remembered, self.document.seqs());
-            match self.memory.keep(&self.path, clients) {
-                Ok(()) => self.journal.remove(),
-                Err(problem) => {
-                    tracing::warn!(%problem, "the journal stays, as only it knows what the document took");
-                }
+            self.remove_clean_journal();
+        }
+    }
+
+    fn remove_clean_journal(&mut self) {
+        let clients = memory::remembered(&self.remembered, self.document.seqs());
+        match self.memory.keep(&self.path, clients) {
+            Ok(()) => self.journal.remove(),
+            Err(problem) => {
+                tracing::warn!(%problem, "the journal stays, as only it knows what the document took");
             }
         }
     }
