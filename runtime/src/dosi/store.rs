@@ -18,11 +18,7 @@ const SHARED: &str = "shared";
 #[cfg(feature = "host")]
 const INSTRUCTIONS: &str = "instructions.md";
 #[cfg(feature = "host")]
-const USER: &str = "user.md";
-#[cfg(feature = "host")]
-const MEMORY: &str = "memory.json";
-#[cfg(feature = "host")]
-const MAX_MEMORY_BYTES: u64 = 256 * 1024;
+const MEMORY: &str = "memory.md";
 const MAX_LOG_BYTES: u64 = 8 * 1024 * 1024;
 const COMPACT_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_MARKS: usize = 1024;
@@ -211,7 +207,7 @@ pub(super) struct Saved {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mirrored_soul: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mirrored_user: Option<String>,
+    pub mirrored_memory: Option<String>,
 }
 
 #[cfg(feature = "host")]
@@ -233,7 +229,7 @@ impl Default for Saved {
             conversations: Vec::new(),
             on: true,
             mirrored_soul: None,
-            mirrored_user: None,
+            mirrored_memory: None,
         }
     }
 }
@@ -375,34 +371,6 @@ impl Store {
     }
 
     #[cfg(feature = "host")]
-    fn memory_path(&self, book: Book) -> PathBuf {
-        match book {
-            Book::Local => self.root.join(MEMORY),
-            Book::Shared(user) => self.root.join(SHARED).join(format!("{user}.{MEMORY}")),
-        }
-    }
-
-    #[cfg(feature = "host")]
-    pub(super) fn memory(&self, book: Book) -> super::memory::Memory {
-        let mut bytes = Vec::new();
-        std::fs::File::open(self.memory_path(book))
-            .and_then(|file| file.take(MAX_MEMORY_BYTES).read_to_end(&mut bytes))
-            .ok()
-            .and_then(|_| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
-    }
-
-    #[cfg(feature = "host")]
-    pub(super) fn set_memory(
-        &self,
-        book: Book,
-        memory: &super::memory::Memory,
-    ) -> std::io::Result<()> {
-        let bytes = serde_json::to_vec(memory)?;
-        kodosi_os::fs::write_private(&self.memory_path(book), &bytes)
-    }
-
-    #[cfg(feature = "host")]
     pub(super) fn instructions(&self) -> Option<String> {
         std::fs::read_to_string(self.root.join(INSTRUCTIONS))
             .ok()
@@ -415,23 +383,23 @@ impl Store {
     }
 
     #[cfg(feature = "host")]
-    fn user_path(&self, book: Book) -> PathBuf {
+    fn memory_path(&self, book: Book) -> PathBuf {
         match book {
-            Book::Local => self.root.join(USER),
-            Book::Shared(user) => self.root.join(SHARED).join(format!("{user}.{USER}")),
+            Book::Local => self.root.join(MEMORY),
+            Book::Shared(user) => self.root.join(SHARED).join(format!("{user}.{MEMORY}")),
         }
     }
 
     #[cfg(feature = "host")]
-    pub(super) fn user(&self, book: Book) -> Option<String> {
-        std::fs::read_to_string(self.user_path(book))
+    pub(super) fn memory(&self, book: Book) -> Option<String> {
+        std::fs::read_to_string(self.memory_path(book))
             .ok()
             .filter(|text| !text.trim().is_empty())
     }
 
     #[cfg(feature = "host")]
-    pub(super) fn set_user(&self, book: Book, text: Option<&str>) -> std::io::Result<()> {
-        write_optional(&self.user_path(book), text)
+    pub(super) fn set_memory(&self, book: Book, text: Option<&str>) -> std::io::Result<()> {
+        write_optional(&self.memory_path(book), text)
     }
 }
 

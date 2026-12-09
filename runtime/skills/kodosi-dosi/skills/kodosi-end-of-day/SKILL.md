@@ -5,17 +5,15 @@ description: Use when the user asks for an end-of-day recap or what their agents
 
 # End-of-day recap
 
-1. Run `kodosi --json session list`. For each session with an agent, run
-   `kodosi session info <session>` to get its directory.
-2. For each of those directories that is a Git checkout, run
-   `git -C <directory> log --since=midnight --oneline` and `git -C <directory> status --short`:
-   the commits of today, and the work that is not committed.
-3. For each session that is done, waits or failed, read the end of its work with
-   `kodosi session read <session> --conversation` and write one line with its result.
-4. Write the recap as a page `today.html` in your directory (`kodosi skill page` prints the
-   template) with the groups "Finished today", "Open for tomorrow" and "Waits for you". Give each
-   item its session's name, and its commits when it has some. Show the page with
-   `kodosi show today.html`.
-5. Answer in two or three sentences: what was finished, and what is the first thing for tomorrow.
+Give the user a concise end-of-day view of what their agents finished, what is still open, and what
+needs attention tomorrow.
 
-Check: each commit of step 2 is on the page under its session.
+- Start from `kodosi --json session list` (which already includes each session's agent, status, and
+  `workingDir`).
+- For sessions in a Git checkout, check today's commits (`git -C <workingDir> log --since=midnight
+  --oneline`) and uncommitted work (`git -C <workingDir> status --short`).
+- Read the conversations (`kodosi session read <session> --conversation`) of done, waiting, or
+  failed sessions to summarize each outcome accurately.
+- Write the recap to `today.html` in your folder (using `kodosi skill page` for styling) grouped by
+  what finished today (including commits), what's open for tomorrow, and what's waiting for the
+  user, then show it with `kodosi show today.html` and give a brief summary in chat.

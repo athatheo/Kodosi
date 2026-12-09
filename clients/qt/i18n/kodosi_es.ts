@@ -2006,12 +2006,8 @@
         <translation>Editar</translation>
     </message>
     <message>
-        <source>Saved in USER.md and synced across your computers.</source>
-        <translation>Se guarda en USER.md y se sincroniza en todos tus ordenadores.</translation>
-    </message>
-    <message>
-        <source>About you</source>
-        <translation>Sobre ti</translation>
+        <source>Saved in MEMORY.md and synced across your computers.</source>
+        <translation>Se guarda en MEMORY.md y se sincroniza en todos tus ordenadores.</translation>
     </message>
     <message>
         <source>Empty</source>
@@ -2022,32 +2018,12 @@
         <translation>Borrar</translation>
     </message>
     <message>
-        <source>Dosi reads these lines in every conversation, on all your computers.</source>
-        <translation>Dosi lee estas líneas en cada conversación, en todos tus ordenadores.</translation>
-    </message>
-    <message>
         <source>Memory</source>
         <translation>Memoria</translation>
     </message>
     <message>
-        <source>Dosi keeps nothing about you yet.</source>
-        <translation>Dosi aún no guarda nada sobre ti.</translation>
-    </message>
-    <message>
-        <source>Limit</source>
-        <translation>Límite</translation>
-    </message>
-    <message>
-        <source>Remove</source>
-        <translation>Quitar</translation>
-    </message>
-    <message>
-        <source>A limit for Dosi, in your own words</source>
-        <translation>Un límite para Dosi, con tus propias palabras</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>Añadir</translation>
+        <source>%1/%2 lines · %3/%4 KB</source>
+        <translation>%1/%2 líneas · %3/%4 KB</translation>
     </message>
     <message>
         <source>Dosi&apos;s folder</source>
@@ -2497,38 +2473,6 @@
     <message>
         <source>asking a helper about %1</source>
         <translation>preguntando a un ayudante sobre %1</translation>
-    </message>
-    <message>
-        <source>remembered</source>
-        <translation>memorizó</translation>
-    </message>
-    <message>
-        <source>remembered: %1</source>
-        <translation>memorizó: %1</translation>
-    </message>
-    <message>
-        <source>remembering</source>
-        <translation>memorizando</translation>
-    </message>
-    <message>
-        <source>remembering: %1</source>
-        <translation>memorizando: %1</translation>
-    </message>
-    <message>
-        <source>forgot</source>
-        <translation>olvidó</translation>
-    </message>
-    <message>
-        <source>forgot: %1</source>
-        <translation>olvidó: %1</translation>
-    </message>
-    <message>
-        <source>forgetting</source>
-        <translation>olvidando</translation>
-    </message>
-    <message>
-        <source>forgetting: %1</source>
-        <translation>olvidando: %1</translation>
     </message>
     <message>
         <source>used</source>

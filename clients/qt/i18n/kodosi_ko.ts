@@ -1995,12 +1995,8 @@
         <translation>편집</translation>
     </message>
     <message>
-        <source>Saved in USER.md and synced across your computers.</source>
-        <translation>USER.md에 저장되어 모든 컴퓨터에 동기화됩니다.</translation>
-    </message>
-    <message>
-        <source>About you</source>
-        <translation>사용자 정보</translation>
+        <source>Saved in MEMORY.md and synced across your computers.</source>
+        <translation>MEMORY.md에 저장되어 모든 컴퓨터에 동기화됩니다.</translation>
     </message>
     <message>
         <source>Empty</source>
@@ -2011,32 +2007,12 @@
         <translation>지우기</translation>
     </message>
     <message>
-        <source>Dosi reads these lines in every conversation, on all your computers.</source>
-        <translation>Dosi는 대화할 때마다 이 줄들을 읽어요. 모든 컴퓨터에 적용돼요.</translation>
-    </message>
-    <message>
         <source>Memory</source>
         <translation>기억</translation>
     </message>
     <message>
-        <source>Dosi keeps nothing about you yet.</source>
-        <translation>Dosi가 아직 나에 대해 기억하는 게 없어요.</translation>
-    </message>
-    <message>
-        <source>Limit</source>
-        <translation>제한</translation>
-    </message>
-    <message>
-        <source>Remove</source>
-        <translation>제거</translation>
-    </message>
-    <message>
-        <source>A limit for Dosi, in your own words</source>
-        <translation>Dosi에 대한 제한을 내 말로 입력</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>추가</translation>
+        <source>%1/%2 lines · %3/%4 KB</source>
+        <translation>%1/%2줄 · %3/%4KB</translation>
     </message>
     <message>
         <source>Dosi&apos;s folder</source>
@@ -2486,38 +2462,6 @@
     <message>
         <source>asking a helper about %1</source>
         <translation>%1 관련해 서브에이전트에게 맡기는 중</translation>
-    </message>
-    <message>
-        <source>remembered</source>
-        <translation>기억함</translation>
-    </message>
-    <message>
-        <source>remembered: %1</source>
-        <translation>기억함: %1</translation>
-    </message>
-    <message>
-        <source>remembering</source>
-        <translation>기억하는 중</translation>
-    </message>
-    <message>
-        <source>remembering: %1</source>
-        <translation>기억하는 중: %1</translation>
-    </message>
-    <message>
-        <source>forgot</source>
-        <translation>잊음</translation>
-    </message>
-    <message>
-        <source>forgot: %1</source>
-        <translation>잊음: %1</translation>
-    </message>
-    <message>
-        <source>forgetting</source>
-        <translation>잊는 중</translation>
-    </message>
-    <message>
-        <source>forgetting: %1</source>
-        <translation>잊는 중: %1</translation>
     </message>
     <message>
         <source>used</source>

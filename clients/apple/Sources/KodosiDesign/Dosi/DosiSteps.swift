@@ -132,7 +132,6 @@ struct DosiWork: View {
     @State private var open = false
     @State private var railOpen = false
     @State private var thoughtOpen = false
-    @State private var memoryOpen = false
     @State private var decisionsOpen = false
     @State private var filesOpen = false
     @State private var attention: String?
@@ -162,10 +161,6 @@ struct DosiWork: View {
             }
             return nil
         }
-    }
-
-    private var memories: [(DosiItem, DosiTool)] {
-        tools.filter { [.remember, .forget].contains($0.1.action) }
     }
 
     private var fileEdits: [(DosiItem, DosiTool)] {
@@ -231,12 +226,11 @@ struct DosiWork: View {
         let running = tools.contains { $0.1.status == .running }
         let failedCount = tools.count(where: { $0.1.status == .failed })
         let decisions = answeredQuestions
-        let memorySteps = memories
         let changed = fileEdits
         let touched = touchedTargets
         let rail = railItems
         let secs = seconds
-        let hasChips = failedCount > 0 || !reasoningTexts.isEmpty || !touched.isEmpty || !memorySteps.isEmpty || !decisions.isEmpty || !changed.isEmpty
+        let hasChips = failedCount > 0 || !reasoningTexts.isEmpty || !touched.isEmpty || !decisions.isEmpty || !changed.isEmpty
         let showRail = !hasChips || railOpen
 
         VStack(alignment: .leading, spacing: 6) {
@@ -335,15 +329,6 @@ struct DosiWork: View {
                                     Image(icon: .open).font(mac: 8.5, ios: .caption2).foregroundStyle(theme.colors.inkFaint)
                                 }
                             }
-                            if !memorySteps.isEmpty {
-                                TrailChip(active: memoryOpen) {
-                                    hold()
-                                    memoryOpen.toggle()
-                                } label: {
-                                    Image(icon: .pin).font(mac: 9, ios: .caption2, weight: .semibold)
-                                    Text("Memory", bundle: .module)
-                                }
-                            }
                             if !decisions.isEmpty {
                                 TrailChip(active: decisionsOpen) {
                                     hold()
@@ -391,24 +376,6 @@ struct DosiWork: View {
                                 .padding(10)
                         }
                         .frame(maxHeight: 160).fixedSize(horizontal: false, vertical: true)
-                        .well(Radius.sm)
-                        .transition(.opacity)
-                    }
-
-                    if memoryOpen, !memorySteps.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(memorySteps, id: \.0.id) { _, tool in
-                                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                    Image(icon: .pin).font(mac: 9.5, ios: .caption2, weight: .semibold)
-                                        .foregroundStyle(theme.colors.inkFaint)
-                                    Text(DosiWords.receipt(tool))
-                                        .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-                                        .textSelection(.enabled)
-                                }
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
                         .well(Radius.sm)
                         .transition(.opacity)
                     }
@@ -475,7 +442,6 @@ struct DosiWork: View {
         .animation(theme.motion.snappy, value: open)
         .animation(theme.motion.snappy, value: railOpen)
         .animation(theme.motion.snappy, value: thoughtOpen)
-        .animation(theme.motion.snappy, value: memoryOpen)
         .animation(theme.motion.snappy, value: decisionsOpen)
         .animation(theme.motion.snappy, value: filesOpen)
         .onChange(of: findTarget, initial: true) { _, target in

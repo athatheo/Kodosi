@@ -84,7 +84,8 @@ class DosiCanvasTest {
                 "t1",
                 fields(
                     "kind" to "tool",
-                    "action" to "remember",
+                    "action" to "edit",
+                    "target" to fields("kind" to "file", "value" to "MEMORY.md"),
                     "text" to "Prefer monotonic clocks",
                     "status" to "done"
                 ),

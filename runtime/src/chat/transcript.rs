@@ -9,6 +9,7 @@ use super::{
 };
 
 const MOST: usize = 64 * 1024;
+const HEAD: usize = 12 * 1024;
 const MOST_TARGET: usize = 200;
 
 pub(crate) fn transcript(chat: &ChatSnapshot, folders: &[PathBuf]) -> Option<String> {
@@ -126,10 +127,22 @@ pub(crate) fn transcript(chat: &ChatSnapshot, folders: &[PathBuf]) -> Option<Str
     if text.len() <= MOST {
         return Some(text);
     }
-    let start = text.ceil_char_boundary(text.len() - MOST);
+    let head_cap = text.floor_char_boundary(HEAD);
+    let head_end = text[..head_cap]
+        .rfind("\n\n")
+        .filter(|&at| at >= HEAD / 2)
+        .or_else(|| text[..head_cap].rfind('\n').filter(|&at| at >= HEAD / 2))
+        .unwrap_or(head_cap);
+    let tail_floor = text.ceil_char_boundary(text.len() - (MOST - HEAD));
+    let tail_start = text[tail_floor..]
+        .find('\n')
+        .filter(|&offset| offset < 256)
+        .map_or(tail_floor, |offset| tail_floor + offset + 1);
+    let omitted_kb = tail_start.saturating_sub(head_end).div_ceil(1024);
+    let head = text[..head_end].trim_end();
+    let tail = text[tail_start..].trim_start_matches('\n');
     Some(format!(
-        "(The earlier part is left out.)\n\n{}",
-        &text[start..]
+        "{head}\n\n(… middle of conversation omitted: ~{omitted_kb} KB …)\n\n{tail}"
     ))
 }
 

@@ -236,14 +236,13 @@ private func testApp(prefix: String) throws -> AppDependencies {
             "setup": .object(["picks": .array([]), "viewChosen": .bool(false)]),
             "agents": .array([]),
             "instructionsEdited": .bool(false),
-            "userEdited": .bool(false),
+            "memoryEdited": .bool(false),
             "folder": .string("/tmp/dosi"),
             "shared": .bool(true),
             "items": .array([]),
             "earlier": .bool(false),
             "queued": .array([]),
             "asks": .array([]),
-            "memory": .array([]),
         ]
         if let remote {
             dosi["remote"] = .object(["computer": .string(remote)])

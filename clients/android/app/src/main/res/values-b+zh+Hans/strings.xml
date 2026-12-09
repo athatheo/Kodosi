@@ -697,7 +697,6 @@
     <string name="continue_task">继续</string>
     <string name="show_changes">显示更改</string>
     <string name="branch_changes">新增行：%1$d。删除行：%2$d。</string>
-    <string name="dosi_memory">记忆</string>
     <string name="dosi_stopped">Dosi 已停止</string>
     <string name="dosi_sign_in">Dosi 需要你登录</string>
     <string name="dosi_not_answered">未回答</string>
@@ -787,14 +786,6 @@
     <string name="dosi_act_delegate_doing">正在询问助手</string>
     <string name="dosi_act_delegate_done_about">就 %1$s 询问了助手</string>
     <string name="dosi_act_delegate_doing_about">正在就 %1$s 询问助手</string>
-    <string name="dosi_act_remember_done">已记住</string>
-    <string name="dosi_act_remember_doing">正在记住</string>
-    <string name="dosi_act_remember_done_about">已记住：%1$s</string>
-    <string name="dosi_act_remember_doing_about">正在记住：%1$s</string>
-    <string name="dosi_act_forget_done">已忘记</string>
-    <string name="dosi_act_forget_doing">正在忘记</string>
-    <string name="dosi_act_forget_done_about">已忘记：%1$s</string>
-    <string name="dosi_act_forget_doing_about">正在忘记：%1$s</string>
     <string name="dosi_act_other_done">已使用</string>
     <string name="dosi_act_other_doing">正在使用</string>
     <string name="dosi_act_other_done_about">使用了 %1$s</string>

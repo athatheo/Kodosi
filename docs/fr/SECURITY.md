@@ -171,10 +171,10 @@ sans compte, qui rejoignent le compte qui s'y connecte ensuite. Si vous créez u
 le backend les supprime également, et chaque appareil que vous approuvez à nouveau rapporte les
 notes qu'il a gardées.
 
-Votre conversation avec Dosi, les instructions de Dosi et les lignes que Dosi retient sur vous sont
-stockées de la même façon : le backend ne conserve que le texte chiffré, et seuls vos appareils
-approuvés les lisent. L'agent sur lequel Dosi fonctionne, Claude Code ou Codex, reçoit les lignes
-avec chaque conversation, comme il reçoit vos messages.
+Votre conversation avec Dosi, les instructions de Dosi et le fichier de mémoire de Dosi sont
+stockés de la même façon : le backend ne conserve que le texte chiffré, et seuls vos appareils
+approuvés les lisent. L'agent sur lequel Dosi fonctionne, Claude Code ou Codex, reçoit les
+instructions et la mémoire de Dosi avec chaque conversation, comme il reçoit vos messages.
 
 Les notifications push mobiles transitent par APNs d'Apple ou FCM de Google. Ces fournisseurs
 voient les identifiants des sessions en attente, terminées ou en échec, ainsi que leur type d'agent

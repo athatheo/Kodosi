@@ -245,20 +245,6 @@ impl Runtime {
                 None
             }
             #[cfg(feature = "host")]
-            Command::DosiRemember {
-                token, text, limit, ..
-            } => {
-                let line = self
-                    .dosi
-                    .remember(token.as_deref(), text, *limit, &mut out)?;
-                Some(json!({"line":line}))
-            }
-            #[cfg(feature = "host")]
-            Command::DosiForget { token, line, .. } => {
-                let line = self.dosi.forget(token.as_deref(), line, &mut out)?;
-                Some(json!({"line":line}))
-            }
-            #[cfg(feature = "host")]
             Command::DosiSearch { words, .. } => Some(json!({"found":self.dosi.search(words)})),
             #[cfg(feature = "host")]
             Command::DosiRead { item_id, .. } => Some(json!({"found":self.dosi.read(item_id)?})),
@@ -304,11 +290,13 @@ impl Runtime {
                 Some(json!({"instructions":instructions}))
             }
             #[cfg(feature = "host")]
-            Command::DosiReadUser { .. } => Some(json!({"user":self.dosi.read_user(&mut out)})),
+            Command::DosiReadMemory { .. } => {
+                Some(json!({"memory":self.dosi.read_memory(&mut out)}))
+            }
             #[cfg(feature = "host")]
-            Command::DosiWriteUser { text, .. } => {
-                let user = self.dosi.write_user(text.as_deref(), &mut out)?;
-                Some(json!({"user":user}))
+            Command::DosiWriteMemory { text, .. } => {
+                let memory = self.dosi.write_memory(text.as_deref(), &mut out)?;
+                Some(json!({"memory":memory}))
             }
             Command::DosiHistory { before, .. } => Some(json!({"page":self.dosi.page(before)})),
             #[cfg(feature = "host")]
@@ -327,8 +315,6 @@ impl Runtime {
             }
             #[cfg(not(feature = "host"))]
             Command::DosiAsk { .. }
-            | Command::DosiRemember { .. }
-            | Command::DosiForget { .. }
             | Command::DosiSearch { .. }
             | Command::DosiRead { .. }
             | Command::DosiListenStart { .. }
@@ -340,8 +326,8 @@ impl Runtime {
             | Command::DosiConfigure { .. }
             | Command::DosiReadInstructions { .. }
             | Command::DosiWriteInstructions { .. }
-            | Command::DosiReadUser { .. }
-            | Command::DosiWriteUser { .. } => {
+            | Command::DosiReadMemory { .. }
+            | Command::DosiWriteMemory { .. } => {
                 return Err(Error::Text(super::commands::no_dosi()));
             }
             _ => return Err(Error::Invalid("expected a Dosi command".to_owned())),
@@ -474,12 +460,8 @@ impl Runtime {
             self.dosi_save(instructions);
         }
         #[cfg(feature = "host")]
-        if let Some(user) = out.save_user {
-            self.dosi_save_user(user);
-        }
-        #[cfg(feature = "host")]
-        if out.keep {
-            self.dosi_keep();
+        if let Some(memory) = out.save_memory {
+            self.dosi_save_memory(memory);
         }
         #[cfg(feature = "host")]
         if let Some(file) = out.gone {
@@ -596,28 +578,6 @@ impl Runtime {
     }
 
     #[cfg(feature = "host")]
-    fn dosi_keep(&self) {
-        let (network, messages, generation) = (
-            self.network.clone(),
-            self.dosi.sender(),
-            self.dosi.generation(),
-        );
-        let (lines, changes) = self.dosi.unshared_memory();
-        tokio::spawn(async move {
-            let result = network
-                .dosi_keep(lines, &changes)
-                .await
-                .map_err(|error| failure(&error));
-            let kept = Message::Kept {
-                generation,
-                sent: changes.len(),
-                result,
-            };
-            drop(messages.send(kept).await);
-        });
-    }
-
-    #[cfg(feature = "host")]
     fn dosi_save(&self, instructions: SharedInstructions) {
         let (network, messages, generation) = (
             self.network.clone(),
@@ -639,7 +599,7 @@ impl Runtime {
     }
 
     #[cfg(feature = "host")]
-    fn dosi_save_user(&self, user: crate::dosi::SharedUser) {
+    fn dosi_save_memory(&self, memory: crate::dosi::SharedMemory) {
         let (network, messages, generation) = (
             self.network.clone(),
             self.dosi.sender(),
@@ -647,12 +607,12 @@ impl Runtime {
         );
         tokio::spawn(async move {
             let result = network
-                .dosi_save_user(user.clone())
+                .dosi_save_memory(memory.clone())
                 .await
                 .map_err(|error| failure(&error));
-            let saved = Message::SavedUser {
+            let saved = Message::SavedMemory {
                 generation,
-                user,
+                memory,
                 result,
             };
             drop(messages.send(saved).await);

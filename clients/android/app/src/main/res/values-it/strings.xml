@@ -737,7 +737,6 @@
     <string name="continue_task">Continua</string>
     <string name="show_changes">Mostra le modifiche</string>
     <string name="branch_changes">Righe aggiunte: %1$d. Righe rimosse: %2$d.</string>
-    <string name="dosi_memory">Memoria</string>
     <string name="dosi_stopped">Dosi si è fermato</string>
     <string name="dosi_sign_in">Dosi richiede l\’accesso</string>
     <string name="dosi_not_answered">senza risposta</string>
@@ -827,14 +826,6 @@
     <string name="dosi_act_delegate_doing">sta chiedendo a un assistente</string>
     <string name="dosi_act_delegate_done_about">ha chiesto a un assistente su %1$s</string>
     <string name="dosi_act_delegate_doing_about">sta chiedendo a un assistente su %1$s</string>
-    <string name="dosi_act_remember_done">ha memorizzato</string>
-    <string name="dosi_act_remember_doing">sta memorizzando</string>
-    <string name="dosi_act_remember_done_about">ha memorizzato: %1$s</string>
-    <string name="dosi_act_remember_doing_about">sta memorizzando: %1$s</string>
-    <string name="dosi_act_forget_done">ha dimenticato</string>
-    <string name="dosi_act_forget_doing">sta dimenticando</string>
-    <string name="dosi_act_forget_done_about">ha dimenticato: %1$s</string>
-    <string name="dosi_act_forget_doing_about">sta dimenticando: %1$s</string>
     <string name="dosi_act_other_done">ha usato</string>
     <string name="dosi_act_other_doing">sta usando</string>
     <string name="dosi_act_other_done_about">ha usato %1$s</string>

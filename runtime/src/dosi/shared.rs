@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::{DosiBody, DosiRecord, conversation::clip};
 #[cfg(feature = "host")]
-use super::{SharedInstructions, SharedUser};
+use super::{SharedInstructions, SharedMemory};
 use crate::network::Backoff;
 
 const MAX_PENDING: usize = 512;
@@ -68,15 +68,6 @@ enum Reading {
     Wanted,
 }
 
-#[cfg(feature = "host")]
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Keeping {
-    Idle,
-    Running,
-    Again,
-    Wanted,
-}
-
 pub(super) struct Written {
     pub settled: Option<DosiRecord>,
     pub write: Option<DosiRecord>,
@@ -89,9 +80,7 @@ pub(super) struct Again {
     #[cfg(feature = "host")]
     pub save: Option<SharedInstructions>,
     #[cfg(feature = "host")]
-    pub save_user: Option<SharedUser>,
-    #[cfg(feature = "host")]
-    pub keep: bool,
+    pub save_memory: Option<SharedMemory>,
 }
 
 pub(super) struct Shared {
@@ -109,11 +98,9 @@ pub(super) struct Shared {
     #[cfg(feature = "host")]
     instructions: PendingSave<SharedInstructions>,
     #[cfg(feature = "host")]
-    user_profile: PendingSave<SharedUser>,
+    memory: PendingSave<SharedMemory>,
     #[cfg(feature = "host")]
     offer: bool,
-    #[cfg(feature = "host")]
-    keeping: Keeping,
     backoff: Backoff,
 }
 
@@ -130,11 +117,9 @@ impl Shared {
             #[cfg(feature = "host")]
             instructions: PendingSave::default(),
             #[cfg(feature = "host")]
-            user_profile: PendingSave::default(),
+            memory: PendingSave::default(),
             #[cfg(feature = "host")]
             offer: false,
-            #[cfg(feature = "host")]
-            keeping: Keeping::Idle,
             backoff: Backoff::new(),
         }
     }
@@ -248,18 +233,18 @@ impl Shared {
     }
 
     #[cfg(feature = "host")]
-    pub(super) fn save_user(&mut self, user: SharedUser) -> Option<SharedUser> {
-        self.user_profile.save(user)
+    pub(super) fn save_memory(&mut self, memory: SharedMemory) -> Option<SharedMemory> {
+        self.memory.save(memory)
     }
 
     #[cfg(feature = "host")]
-    pub(super) fn saved_user(&mut self, failed: Option<SharedUser>) -> Option<SharedUser> {
-        self.user_profile.saved(failed)
+    pub(super) fn saved_memory(&mut self, failed: Option<SharedMemory>) -> Option<SharedMemory> {
+        self.memory.saved(failed)
     }
 
     #[cfg(feature = "host")]
-    pub(super) const fn saving_user(&self) -> bool {
-        self.user_profile.saving()
+    pub(super) const fn saving_memory(&self) -> bool {
+        self.memory.saving()
     }
 
     /// Tells one time, after the server lost the records, that this computer gives it again what
@@ -267,31 +252,6 @@ impl Shared {
     #[cfg(feature = "host")]
     pub(super) const fn offers(&mut self) -> bool {
         std::mem::replace(&mut self.offer, false)
-    }
-
-    /// Tells whether the memory's changes go to the server now. One write is under way at a time,
-    /// and a change that comes during it goes with the next.
-    #[cfg(feature = "host")]
-    pub(super) const fn keep(&mut self) -> bool {
-        let starts = matches!(self.keeping, Keeping::Idle | Keeping::Wanted);
-        self.keeping = if starts {
-            Keeping::Running
-        } else {
-            Keeping::Again
-        };
-        starts
-    }
-
-    /// The write ended. `waits` tells that it failed and goes again later.
-    #[cfg(feature = "host")]
-    pub(super) const fn kept(&mut self, waits: bool) -> bool {
-        let again = matches!(self.keeping, Keeping::Again);
-        self.keeping = if waits {
-            Keeping::Wanted
-        } else {
-            Keeping::Idle
-        };
-        !waits && again && self.keep()
     }
 
     pub(super) fn retry(&mut self) -> Again {
@@ -305,9 +265,7 @@ impl Shared {
             #[cfg(feature = "host")]
             save: self.instructions.next(),
             #[cfg(feature = "host")]
-            save_user: self.user_profile.next(),
-            #[cfg(feature = "host")]
-            keep: self.keeping == Keeping::Wanted && self.keep(),
+            save_memory: self.memory.next(),
         }
     }
 

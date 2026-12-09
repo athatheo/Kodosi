@@ -210,18 +210,6 @@ private fun dosiDeedRes(action: String, running: Boolean): Pair<Int, Int> = when
         R.string.dosi_act_delegate_done to R.string.dosi_act_delegate_done_about
     }
 
-    "remember" -> if (running) {
-        R.string.dosi_act_remember_doing to R.string.dosi_act_remember_doing_about
-    } else {
-        R.string.dosi_act_remember_done to R.string.dosi_act_remember_done_about
-    }
-
-    "forget" -> if (running) {
-        R.string.dosi_act_forget_doing to R.string.dosi_act_forget_doing_about
-    } else {
-        R.string.dosi_act_forget_done to R.string.dosi_act_forget_done_about
-    }
-
     else -> if (running) {
         R.string.dosi_act_other_doing to R.string.dosi_act_other_doing_about
     } else {
@@ -282,7 +270,6 @@ private fun DosiItem.toolSymbol(): AppSymbol = when (targetRef()?.kind) {
         "fetch" -> AppSymbol.WEB
         "plan" -> AppSymbol.TASKS
         "delegate" -> AppSymbol.AGENTS
-        "remember", "forget" -> AppSymbol.SPARKLE
         else -> AppSymbol.TOOLS
     }
 }
@@ -314,7 +301,6 @@ internal fun DosiWork(
     var openStage by rememberSaveable(rowKey) { mutableStateOf(false) }
     var railOpen by rememberSaveable(rowKey) { mutableStateOf(false) }
     var thoughtOpen by rememberSaveable(rowKey) { mutableStateOf(false) }
-    var memoryOpen by rememberSaveable(rowKey) { mutableStateOf(false) }
     var decisionsOpen by rememberSaveable(rowKey) { mutableStateOf(false) }
     var filesOpen by rememberSaveable(rowKey) { mutableStateOf(false) }
     var attention by remember(rowKey) { mutableStateOf<String?>(null) }
@@ -334,7 +320,6 @@ internal fun DosiWork(
             it.body.string("kind") == "question" && it.body["answer"]?.toString()?.takeIf { a -> a != "null" } != null
         }
     }
-    val memories = remember(tools) { tools.filter { it.body.string("action") in setOf("remember", "forget") } }
     val fileEdits = remember(tools) {
         tools.filter { it.body.string("action") in setOf("edit", "write") && it.targetRef()?.kind == "file" }
     }
@@ -461,7 +446,7 @@ internal fun DosiWork(
             }
         }
 
-        val hasChips = failedCount > 0 || reasoning.isNotEmpty() || touched.isNotEmpty() || memories.isNotEmpty() ||
+        val hasChips = failedCount > 0 || reasoning.isNotEmpty() || touched.isNotEmpty() ||
             decisions.isNotEmpty() || fileEdits.isNotEmpty()
         val showRail = !hasChips || railOpen
         AnimatedVisibility(
@@ -510,16 +495,6 @@ internal fun DosiWork(
                                 sessions = sessions,
                                 projects = projects
                             ) { openTarget(ref.kind, ref.value) }
-                        }
-                        if (memories.isNotEmpty()) {
-                            TrailChip(
-                                label = stringResource(R.string.dosi_memory),
-                                active = memoryOpen,
-                                leading = AppSymbol.SPARKLE
-                            ) {
-                                hold()
-                                memoryOpen = !memoryOpen
-                            }
                         }
                         if (decisions.isNotEmpty()) {
                             TrailChip(
@@ -597,32 +572,6 @@ internal fun DosiWork(
                     ) {
                         SelectionContainer {
                             Text(reasoning.joinToString("\n\n"), style = KodosiType.footnote, color = colors.inkMuted)
-                        }
-                    }
-                }
-
-                if (memoryOpen && memories.isNotEmpty()) {
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.well)
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        memories.forEach { item ->
-                            Row(
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                AppIcon(
-                                    AppSymbol.SPARKLE,
-                                    Modifier.padding(top = 2.dp).size(11.dp),
-                                    tint = colors.inkFaint
-                                )
-                                SelectionContainer {
-                                    Text(item.toolReceipt(), style = KodosiType.footnote, color = colors.inkMuted)
-                                }
-                            }
                         }
                     }
                 }

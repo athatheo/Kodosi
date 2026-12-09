@@ -18,7 +18,7 @@ fn a_skill_description_reaches_the_provider_as_one_line() {
         "---\r\nname: compare\r\ndescription: >-\r\n  Compare two files\r\n  before editing.\r\n---\r\nDon't put the body in the index.",
     )
     .unwrap();
-    let prompt = super::folder::system_prompt(dir.path(), "", "", "");
+    let prompt = super::folder::system_prompt(dir.path(), "", "");
     assert!(prompt.contains("`skills/compare/SKILL.md`: Compare two files before editing."));
     assert!(!prompt.contains("Don't put the body in the index."));
     assert!(prompt.contains("independent personal assistant inside Kodosi"));
@@ -37,8 +37,8 @@ fn prepare_seeds_workspace_files_without_overwriting_user_edits_and_migrates_leg
 
     super::folder::prepare(
         &root,
-        super::folder::DEFAULT_SOUL,
-        super::folder::DEFAULT_USER,
+        Some(super::folder::DEFAULT_SOUL),
+        Some(super::folder::DEFAULT_MEMORY),
     )
     .unwrap();
 
@@ -53,8 +53,8 @@ fn prepare_seeds_workspace_files_without_overwriting_user_edits_and_migrates_leg
         super::folder::DEFAULT_SOUL
     );
     assert_eq!(
-        std::fs::read_to_string(root.join("USER.md")).unwrap(),
-        super::folder::DEFAULT_USER
+        std::fs::read_to_string(root.join("MEMORY.md")).unwrap(),
+        super::folder::DEFAULT_MEMORY
     );
     for bundled in ["kodosi", "kodosi-canvas", "kodosi-documents", "kodosi-dosi"] {
         assert!(
@@ -68,8 +68,8 @@ fn prepare_seeds_workspace_files_without_overwriting_user_edits_and_migrates_leg
     std::fs::write(root.join("CLAUDE.md"), "@AGENTS.md\nCustom Claude note.\n").unwrap();
     super::folder::prepare(
         &root,
-        super::folder::DEFAULT_SOUL,
-        super::folder::DEFAULT_USER,
+        Some(super::folder::DEFAULT_SOUL),
+        Some(super::folder::DEFAULT_MEMORY),
     )
     .unwrap();
     assert_eq!(

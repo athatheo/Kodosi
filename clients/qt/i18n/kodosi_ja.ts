@@ -1995,12 +1995,8 @@
         <translation>編集</translation>
     </message>
     <message>
-        <source>Saved in USER.md and synced across your computers.</source>
-        <translation>USER.md に保存され、すべてのコンピュータ間で同期されます。</translation>
-    </message>
-    <message>
-        <source>About you</source>
-        <translation>あなたについて</translation>
+        <source>Saved in MEMORY.md and synced across your computers.</source>
+        <translation>MEMORY.md に保存され、すべてのコンピュータ間で同期されます。</translation>
     </message>
     <message>
         <source>Empty</source>
@@ -2011,32 +2007,12 @@
         <translation>消去</translation>
     </message>
     <message>
-        <source>Dosi reads these lines in every conversation, on all your computers.</source>
-        <translation>Dosi は毎回の会話でこれらの行を読みます。すべてのコンピュータで共通です。</translation>
-    </message>
-    <message>
         <source>Memory</source>
         <translation>記憶</translation>
     </message>
     <message>
-        <source>Dosi keeps nothing about you yet.</source>
-        <translation>Dosi はまだあなたについて何も記憶していません。</translation>
-    </message>
-    <message>
-        <source>Limit</source>
-        <translation>制限</translation>
-    </message>
-    <message>
-        <source>Remove</source>
-        <translation>削除</translation>
-    </message>
-    <message>
-        <source>A limit for Dosi, in your own words</source>
-        <translation>Dosi への制限を自分の言葉で入力</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>追加</translation>
+        <source>%1/%2 lines · %3/%4 KB</source>
+        <translation>%1/%2 行 · %3/%4 KB</translation>
     </message>
     <message>
         <source>Dosi&apos;s folder</source>
@@ -2486,38 +2462,6 @@
     <message>
         <source>asking a helper about %1</source>
         <translation>%1 についてサブエージェントに依頼中</translation>
-    </message>
-    <message>
-        <source>remembered</source>
-        <translation>記憶済み</translation>
-    </message>
-    <message>
-        <source>remembered: %1</source>
-        <translation>記憶済み：%1</translation>
-    </message>
-    <message>
-        <source>remembering</source>
-        <translation>記憶中</translation>
-    </message>
-    <message>
-        <source>remembering: %1</source>
-        <translation>記憶中：%1</translation>
-    </message>
-    <message>
-        <source>forgot</source>
-        <translation>記憶から削除済み</translation>
-    </message>
-    <message>
-        <source>forgot: %1</source>
-        <translation>記憶から削除済み：%1</translation>
-    </message>
-    <message>
-        <source>forgetting</source>
-        <translation>記憶から削除中</translation>
-    </message>
-    <message>
-        <source>forgetting: %1</source>
-        <translation>記憶から削除中：%1</translation>
     </message>
     <message>
         <source>used</source>

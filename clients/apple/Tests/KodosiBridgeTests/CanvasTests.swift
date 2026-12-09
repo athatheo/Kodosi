@@ -187,7 +187,7 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     let itemsJSON: [JSONValue] = [
         dosiItem("r1", "t1", 1000, ["kind": .string("reasoning"), "text": .string("Inspecting api-refactor and staging memory"), "live": .bool(false), "seconds": .int(2)]),
         dosiItem("s1", "t1", 1500, ["kind": .string("tool"), "action": .string("read"), "target": .object(["kind": .string("terminal"), "value": .string("api-refactor")]), "status": .string("done")]),
-        dosiItem("s2", "t1", 2000, ["kind": .string("tool"), "action": .string("remember"), "text": .string("Prefer monotonic clocks"), "status": .string("done")]),
+        dosiItem("s2", "t1", 2000, ["kind": .string("tool"), "action": .string("edit"), "target": .object(["kind": .string("file"), "value": .string("MEMORY.md")]), "text": .string("Prefer monotonic clocks"), "status": .string("done")]),
         dosiItem("q1", "t1", 2500, ["kind": .string("question"), "question": .string("Deploy to staging?"), "options": .array([.string("Yes"), .string("No")]), "multiple": .bool(false), "answer": .array([.string("Yes")])]),
         dosiItem("f1", "t1", 3000, ["kind": .string("tool"), "action": .string("show"), "target": .object(["kind": .string("file"), "value": .string("/tmp/summary.md")]), "status": .string("done"), "output": .string("shown on canvas")]),
         dosiItem("a1", "t1", 3500, ["kind": .string("text"), "text": .string("All agents look green."), "live": .bool(false)]),

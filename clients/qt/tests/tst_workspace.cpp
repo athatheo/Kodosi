@@ -300,7 +300,7 @@ private slots:
                     { QStringLiteral("body"), body } } } }, 0);
         };
         add("r1", 1000, { { QStringLiteral("kind"), QStringLiteral("reasoning") }, { QStringLiteral("text"), QStringLiteral("Checking cluster") }, { QStringLiteral("live"), false }, { QStringLiteral("seconds"), 3 } });
-        add("s1", 1500, { { QStringLiteral("kind"), QStringLiteral("tool") }, { QStringLiteral("action"), QStringLiteral("remember") }, { QStringLiteral("text"), QStringLiteral("Prefer monotonic clocks") }, { QStringLiteral("status"), QStringLiteral("done") } });
+        add("s1", 1500, { { QStringLiteral("kind"), QStringLiteral("tool") }, { QStringLiteral("action"), QStringLiteral("edit") }, { QStringLiteral("target"), QJsonObject { { QStringLiteral("kind"), QStringLiteral("file") }, { QStringLiteral("value"), QStringLiteral("MEMORY.md") } } }, { QStringLiteral("text"), QStringLiteral("Prefer monotonic clocks") }, { QStringLiteral("status"), QStringLiteral("done") } });
         add("q1", 2000, { { QStringLiteral("kind"), QStringLiteral("question") }, { QStringLiteral("question"), QStringLiteral("Deploy?") }, { QStringLiteral("options"), QJsonArray { QStringLiteral("Yes") } }, { QStringLiteral("answer"), QJsonArray { QStringLiteral("Yes") } } });
         add("f1", 2500, { { QStringLiteral("kind"), QStringLiteral("tool") }, { QStringLiteral("action"), QStringLiteral("show") }, { QStringLiteral("status"), QStringLiteral("done") }, { QStringLiteral("target"), QJsonObject { { QStringLiteral("kind"), QStringLiteral("file") }, { QStringLiteral("value"), QStringLiteral("/tmp/summary.md") } } } });
         add("a1", 3000, { { QStringLiteral("kind"), QStringLiteral("text") }, { QStringLiteral("text"), QStringLiteral("Everything is green.") }, { QStringLiteral("live"), false } });
@@ -320,7 +320,7 @@ private slots:
         QCOMPARE(work.value(QStringLiteral("stepCount")).toInt(), 1);
         QCOMPARE(work.value(QStringLiteral("decisionCount")).toInt(), 1);
         QCOMPARE(work.value(QStringLiteral("thoughts")).toStringList(), QStringList { QStringLiteral("Checking cluster") });
-        QCOMPARE(work.value(QStringLiteral("memories")).toList().size(), 1);
+        QCOMPARE(work.value(QStringLiteral("changedFiles")).toList().size(), 1);
         QCOMPARE(work.value(QStringLiteral("duration")).toString(), QStringLiteral("3s"));
     }
 

@@ -339,7 +339,6 @@ impl Content {
             }
             Payload::Dosi { .. }
             | Payload::DosiInstructions { .. }
-            | Payload::DosiUser { .. }
             | Payload::DosiMemory { .. }
             | Payload::Note { .. } => {}
             _ => return Err(invalid("Project content has a different type.")),

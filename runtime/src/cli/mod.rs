@@ -223,18 +223,6 @@ enum DosiAction {
         #[arg(long)]
         session: Option<String>,
     },
-    /// Keep one line about the person for every later conversation, on all their computers. Only Dosi in the Kodosi app keeps lines.
-    Remember {
-        /// A fact in one sentence, as "Their Linux computer is named tower."
-        text: String,
-        /// Keep it as a limit that the person set in their own words. Only the person lifts a limit.
-        #[arg(long)]
-        limit: bool,
-    },
-    /// Remove a line that is no longer true: its ID, the end of its ID, or its words.
-    Forget { line: String },
-    /// List the lines that Dosi keeps about the person, with their IDs.
-    Memory,
     /// Find earlier words of the person and of Dosi in this conversation: the newest that have every word.
     Search { words: String },
     /// Read a message found by `dosi search` and the nearby messages, oldest first.
@@ -882,6 +870,23 @@ async fn dispatch(args: Arguments) -> Result<u8> {
     if let Action::Show { things } = args.command {
         return canvas::show(things, &mut client, &mut context, json_output).await;
     }
+    if let Action::Session(SessionAction::Wait {
+        session,
+        until,
+        timeout,
+    }) = args.command
+    {
+        let session = context.session_id(&session)?;
+        return wait_for(
+            &mut client,
+            &mut context,
+            session,
+            &until,
+            timeout,
+            json_output,
+        )
+        .await;
+    }
     match args.command {
         Action::Project(arguments) => {
             projects::run(arguments, &mut client, &mut context, json_output).await
@@ -897,22 +902,6 @@ async fn dispatch(args: Arguments) -> Result<u8> {
         }
         Action::Session(SessionAction::List) => {
             print_status(&context, json_output, render::sessions)
-        }
-        Action::Session(SessionAction::Wait {
-            session,
-            until,
-            timeout,
-        }) => {
-            let session = context.session_id(&session)?;
-            wait_for(
-                &mut client,
-                &mut context,
-                session,
-                &until,
-                timeout,
-                json_output,
-            )
-            .await
         }
         Action::Session(SessionAction::Info { session }) => {
             let entry = context.session(context.session_id(&session)?)?;
@@ -2221,7 +2210,7 @@ async fn wait_for(
     until: &[WaitState],
     seconds: u64,
     json_output: bool,
-) -> Result<()> {
+) -> Result<u8> {
     let id = session.to_string();
     let reached = tokio::time::timeout(Duration::from_secs(seconds), async {
         let mut listed = true;
@@ -2243,11 +2232,32 @@ async fn wait_for(
             }
         }
     })
-    .await
-    .map_err(|_| Error::Other("The session did not reach that state in time.".into()))?;
+    .await;
+    let Ok(reached) = reached else {
+        let entry = context
+            .sessions
+            .iter()
+            .find(|entry| entry["id"] == id.as_str());
+        let current = entry.map(render::state).filter(|state| !state.is_empty());
+        if json_output {
+            print_json(&json!({
+                "timedOut": true,
+                "afterSeconds": seconds,
+                "currentState": current,
+                "session": entry.cloned().unwrap_or(Value::Null),
+            }))?;
+            return Ok(1);
+        }
+        let message = match current {
+            Some(state) => format!("Timed out after {seconds}s; session is currently {state}."),
+            None => format!("Timed out after {seconds}s."),
+        };
+        return Err(Error::Other(message));
+    };
     let (state, entry) = reached?;
     let reached = json!({"state":state.name(),"session":entry});
-    output(&reached, json_output, state.name())
+    output(&reached, json_output, state.name())?;
+    Ok(0)
 }
 
 fn print_status(context: &Context, json_output: bool, text: fn(&Context) -> String) -> Result<()> {

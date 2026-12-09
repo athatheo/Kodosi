@@ -5,19 +5,14 @@ description: Use when the user asks what a session did, or asks you to review th
 
 # Review of a session's work
 
-Change no file of the session and send it no message. You only read.
+Review the session read-only: don't modify its files or message the session.
 
-1. Run `kodosi session info <session>` for its agent and directory, and
-   `kodosi session read <session> --conversation` for what the agent was asked and what it says
-   it did.
-2. In the directory, run `git -C <directory> status --short` and
-   `git -C <directory> diff --stat`, then read the diff of the files that carry the change.
-3. Compare the three: what was asked, what the agent says, and what the diff does. Look for a part
-   of the task that the diff does not have, a change that nobody asked for, and tests: find their
-   run and their result in the conversation.
-4. Write the review as a page `review.html` in your directory (`kodosi skill page` prints the
-   template) with the groups "Asked", "Done", "Not done" and "Check before you accept". Show the
-   page with `kodosi show review.html`.
-5. Answer in two or three sentences with your verdict and the one thing to check first.
-
-Check: each line under "Done" names a file of the diff.
+- Gather what was asked and what the agent claims from `kodosi session read <session> --conversation`,
+  and locate its directory via `kodosi --json session list` or `kodosi session info <session>`.
+- Inspect the actual changes in the repo (`git -C <workingDir> status --short` and `git -C
+  <workingDir> diff`), comparing what was asked, what the agent claimed, and what the diff actually
+  does—noting missing requirements, unrequested changes, and whether tests ran and passed.
+- Ground every claimed accomplishment in the diff, write the review to `review.html` in your folder
+  (using `kodosi skill page` for styling) covering what was asked, what's done, what's missing, and
+  what to verify before accepting, then show it with `kodosi show review.html` and give a concise
+  verdict in chat.

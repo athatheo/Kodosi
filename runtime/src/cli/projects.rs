@@ -185,10 +185,10 @@ const TASK: &str =
 const REPOSITORY: &str =
     "The repository: its name or address that `kodosi project repo list` shows";
 
-const POSTED_BY_AGENT: &str =
-    "Done. People read each post. Post again only for a result, a question or a no.";
-
 fn this_agent(context: &Context) -> Option<String> {
+    if std::env::var_os(crate::dosi::TOKEN_VARIABLE).is_some() {
+        return Some("Dosi".to_owned());
+    }
     let id = Uuid::parse_str(&this_session()?).ok()?;
     let program = context.session(id).ok()?["program"].as_str()?;
     crate::agents::Agent::named(program).map(|agent| agent.label().to_owned())
@@ -316,19 +316,13 @@ async fn post(
     agent: Option<String>,
     json_output: bool,
 ) -> Result<()> {
-    let agent = agent.or_else(|| this_agent(context));
-    let by_agent = agent.is_some();
     let action = Action::Post {
         text,
-        agent,
+        agent: agent.or_else(|| this_agent(context)),
         terminal_id: this_session(),
     };
     let result = call(client, context, project, action).await?;
-    if by_agent {
-        output(&result, json_output, POSTED_BY_AGENT)
-    } else {
-        done(&result, json_output)
-    }
+    done(&result, json_output)
 }
 
 async fn repository(
@@ -525,7 +519,12 @@ async fn wait(
     .await;
     match next {
         Ok(value) => print_json(&value?),
-        Err(_) => print_json(&json!({"projectId":project,"sequence":after,"timedOut":true})),
+        Err(_) => print_json(&json!({
+            "projectId": project,
+            "sequence": after,
+            "timedOut": true,
+            "afterSeconds": timeout,
+        })),
     }
 }
 

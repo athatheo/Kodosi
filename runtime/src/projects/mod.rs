@@ -209,11 +209,8 @@ pub(crate) enum Payload {
     DosiInstructions {
         text: Option<String>,
     },
-    DosiUser {
-        text: Option<String>,
-    },
     DosiMemory {
-        lines: Vec<crate::dosi::DosiMemoryLine>,
+        text: Option<String>,
     },
     Note {
         unit: String,

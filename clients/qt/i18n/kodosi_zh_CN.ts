@@ -1995,12 +1995,8 @@
         <translation>编辑</translation>
     </message>
     <message>
-        <source>Saved in USER.md and synced across your computers.</source>
-        <translation>保存在 USER.md 中，并在你的所有电脑间同步。</translation>
-    </message>
-    <message>
-        <source>About you</source>
-        <translation>关于你</translation>
+        <source>Saved in MEMORY.md and synced across your computers.</source>
+        <translation>保存在 MEMORY.md 中，并在你的所有电脑间同步。</translation>
     </message>
     <message>
         <source>Empty</source>
@@ -2011,32 +2007,12 @@
         <translation>清除</translation>
     </message>
     <message>
-        <source>Dosi reads these lines in every conversation, on all your computers.</source>
-        <translation>在你的所有电脑上，Dosi 都会在每次对话中读取这些条目。</translation>
-    </message>
-    <message>
         <source>Memory</source>
         <translation>记忆</translation>
     </message>
     <message>
-        <source>Dosi keeps nothing about you yet.</source>
-        <translation>Dosi 还没有记住关于你的任何内容。</translation>
-    </message>
-    <message>
-        <source>Limit</source>
-        <translation>限制</translation>
-    </message>
-    <message>
-        <source>Remove</source>
-        <translation>移除</translation>
-    </message>
-    <message>
-        <source>A limit for Dosi, in your own words</source>
-        <translation>用你自己的话为 Dosi 设定限制</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>添加</translation>
+        <source>%1/%2 lines · %3/%4 KB</source>
+        <translation>%1/%2 行 · %3/%4 KB</translation>
     </message>
     <message>
         <source>Dosi&apos;s folder</source>
@@ -2486,38 +2462,6 @@
     <message>
         <source>asking a helper about %1</source>
         <translation>正在就 %1 询问助手</translation>
-    </message>
-    <message>
-        <source>remembered</source>
-        <translation>已记住</translation>
-    </message>
-    <message>
-        <source>remembered: %1</source>
-        <translation>已记住：%1</translation>
-    </message>
-    <message>
-        <source>remembering</source>
-        <translation>正在记住</translation>
-    </message>
-    <message>
-        <source>remembering: %1</source>
-        <translation>正在记住：%1</translation>
-    </message>
-    <message>
-        <source>forgot</source>
-        <translation>已忘记</translation>
-    </message>
-    <message>
-        <source>forgot: %1</source>
-        <translation>已忘记：%1</translation>
-    </message>
-    <message>
-        <source>forgetting</source>
-        <translation>正在忘记</translation>
-    </message>
-    <message>
-        <source>forgetting: %1</source>
-        <translation>正在忘记：%1</translation>
     </message>
     <message>
         <source>used</source>

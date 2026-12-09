@@ -4,6 +4,10 @@ import KodosiDesign
 import SwiftUI
 
 struct DosiSettingsView: View {
+    private static let maxMemoryLines = 200
+    private static let maxMemoryBytes = 12 * 1024
+    private static let maxMemoryKB = maxMemoryBytes / 1024
+
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @State private var instructions: DosiInstructions?
@@ -11,15 +15,13 @@ struct DosiSettingsView: View {
     @State private var saving = false
     @State private var renewing = false
     @State private var editing = false
-    @State private var user: DosiInstructions?
-    @State private var userDraft = ""
-    @State private var savingUser = false
-    @State private var editingUser = false
+    @State private var memory: DosiInstructions?
+    @State private var memoryDraft = ""
+    @State private var savingMemory = false
+    @State private var editingMemory = false
     @State private var message: String?
     @State private var saves = 0
     @State private var saved = false
-    @State private var limit = ""
-    @State private var memoryMessage: String?
 
     private var choice: AgentChoice {
         deps.dosi.snapshot?.setup ?? AgentChoice()
@@ -77,7 +79,7 @@ struct DosiSettingsView: View {
             }
         }
         .task(id: "\(deps.accountEpoch):\(deps.dosi.snapshot?.instructionsEdited ?? false)") { await loadInstructions() }
-        .task(id: "\(deps.accountEpoch):\(deps.dosi.snapshot?.userEdited ?? false)") { await loadUser() }
+        .task(id: "\(deps.accountEpoch):\(deps.dosi.snapshot?.memoryEdited ?? false)") { await loadMemory() }
         .task(id: saves) {
             guard saves > 0 else { return }
             withAnimation(theme.motion.snappy) { saved = true }
@@ -104,7 +106,6 @@ struct DosiSettingsView: View {
             }
         }
         instructionsGroup
-        userGroup
         memoryGroup
         ListGroup {
             ListRow(String(localized: "Dosi's folder"), subtitle: deps.dosi.snapshot?.folder, monoSubtitle: true,
@@ -239,117 +240,69 @@ struct DosiSettingsView: View {
         .animation(theme.motion.spring, value: editing)
     }
 
-    private var userGroup: some View {
-        let changed = user.map { userDraft != $0.text } ?? false
+    private var memoryGroup: some View {
+        let changed = memory.map { memoryDraft != $0.text } ?? false
+        let lines = Self.memoryLineCount(memoryDraft)
+        let bytes = memoryDraft.utf8.count
+        let kb = String(format: "%.1f", Double(bytes) / 1024.0)
+        let overLimit = lines > Self.maxMemoryLines || bytes > Self.maxMemoryBytes
         return VStack(alignment: .leading, spacing: 8) {
-            ListGroup(footer: editingUser ? "Saved in USER.md and synced across your computers." : nil) {
-                ListRow(String(localized: "About you"),
-                        subtitle: user?.edited == true ? String(localized: "Yours") : String(localized: "Empty"),
-                        symbol: .doc, tint: TileTint.blue)
+            ListGroup(footer: editingMemory ? "Saved in MEMORY.md and synced across your computers." : nil) {
+                ListRow(String(localized: "Memory"),
+                        subtitle: memory?.edited == true ? String(localized: "Yours") : String(localized: "Empty"),
+                        symbol: .pin, tint: TileTint.purple)
                 {
                     HStack(spacing: 6) {
-                        if editingUser, user?.edited == true {
-                            Button("Clear") { saveUser(nil) }
-                                .buttonStyle(.kodosi(.ghost, size: .small)).disabled(savingUser)
-                                .accessibilityIdentifier("settings.dosi.user.reset")
+                        if editingMemory, memory?.edited == true {
+                            Button("Clear") { saveMemory(nil) }
+                                .buttonStyle(.kodosi(.ghost, size: .small)).disabled(savingMemory)
+                                .accessibilityIdentifier("settings.dosi.memory.reset")
                         }
-                        if editingUser, changed {
-                            Button("Save") { saveUser(userDraft) }
-                                .buttonStyle(.kodosi(.primary, size: .small)).disabled(savingUser)
-                                .accessibilityIdentifier("settings.dosi.user.save")
+                        if editingMemory, changed {
+                            Button("Save") { saveMemory(memoryDraft) }
+                                .buttonStyle(.kodosi(.primary, size: .small)).disabled(savingMemory || overLimit)
+                                .accessibilityIdentifier("settings.dosi.memory.save")
                                 .transition(AnyTransition.pop)
                         } else {
-                            Button(editingUser ? "Done" : "Edit") {
-                                editingUser.toggle()
-                                if editingUser {
-                                    Task { await loadUser() }
+                            Button(editingMemory ? "Done" : "Edit") {
+                                editingMemory.toggle()
+                                if editingMemory {
+                                    Task { await loadMemory() }
                                 }
                             }
-                            .buttonStyle(.kodosi(.secondary, size: .small)).disabled(user == nil)
-                            .accessibilityIdentifier("settings.dosi.user.edit")
+                            .buttonStyle(.kodosi(.secondary, size: .small)).disabled(memory == nil)
+                            .accessibilityIdentifier("settings.dosi.memory.edit")
                         }
                     }
                 }
             }
-            if editingUser {
-                TextEditor(text: $userDraft)
+            if editingMemory {
+                TextEditor(text: $memoryDraft)
                     .font(scaled: 12, design: .monospaced).foregroundStyle(theme.colors.ink)
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: 180, maxHeight: 360)
                     .padding(10)
                     .well(Radius.lg)
-                    .accessibilityIdentifier("settings.dosi.user")
+                    .accessibilityIdentifier("settings.dosi.memory")
                     .transition(AnyTransition.unfold)
+                Text("\(lines)/\(Self.maxMemoryLines) lines · \(kb)/\(Self.maxMemoryKB) KB")
+                    .appTextStyle(.caption).monospacedDigit()
+                    .foregroundStyle(overLimit ? theme.colors.danger : theme.colors.inkFaint)
+                    .padding(.horizontal, 4)
+                    .accessibilityIdentifier("settings.dosi.memory.usage")
             }
         }
         .animation(theme.motion.snappy, value: changed)
-        .animation(theme.motion.spring, value: editingUser)
+        .animation(theme.motion.spring, value: editingMemory)
     }
 
-    private var memoryGroup: some View {
-        let lines = deps.dosi.snapshot?.memory ?? []
-        return VStack(alignment: .leading, spacing: 8) {
-            memoryLines(lines)
-            if let memoryMessage {
-                ErrorNote(message: memoryMessage)
-            }
+    private static func memoryLineCount(_ text: String) -> Int {
+        var trimmed = text[...]
+        while let last = trimmed.last, last.isNewline {
+            trimmed = trimmed.dropLast()
         }
-    }
-
-    private func memoryLines(_ lines: [DosiMemoryLine]) -> some View {
-        ListGroup(footer: "Dosi reads these lines in every conversation, on all your computers.") {
-            ListRow(String(localized: "Memory"),
-                    subtitle: lines.isEmpty ? String(localized: "Dosi keeps nothing about you yet.") : nil,
-                    symbol: .pin, tint: TileTint.purple)
-            ForEach(lines) { line in
-                HStack(spacing: 12) {
-                    Image(icon: line.limit ? .shieldCheck : .pin).font(scaled: 12, weight: .semibold)
-                        .foregroundStyle(line.limit ? theme.colors.ready : theme.colors.inkFaint)
-                        .frame(width: 28)
-                        .accessibilityLabel(line.limit ? Text("Limit") : Text(verbatim: ""))
-                    Text(verbatim: line.text).appTextStyle(.callout).foregroundStyle(theme.colors.ink)
-                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    IconButton(title: "Remove", symbol: .minusCircle,
-                               identifier: "settings.dosi.memory.remove.\(AccessibilityIdentifier.token(line.id))")
-                    {
-                        change { try await deps.dosi.forget(line) }
-                    }
-                }
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .accessibilityIdentifier("settings.dosi.memory.\(AccessibilityIdentifier.token(line.id))")
-            }
-            HStack(spacing: 12) {
-                Image(icon: .shieldCheck).font(scaled: 12, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
-                    .frame(width: 28).accessibilityHidden(true)
-                TextField("A limit for Dosi, in your own words", text: $limit)
-                    .textFieldStyle(.plain).appTextStyle(.callout).onSubmit(addLimit)
-                    .accessibilityIdentifier("settings.dosi.memory.limit")
-                Button("Add", action: addLimit)
-                    .buttonStyle(.kodosi(.secondary, size: .small))
-                    .disabled(limit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier("settings.dosi.memory.add")
-            }
-            .padding(.horizontal, 14).frame(minHeight: 46)
-        }
-    }
-
-    private func addLimit() {
-        let text = limit.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        change {
-            try await deps.dosi.remember(limit: text)
-            limit = ""
-        }
-    }
-
-    private func change(_ work: @escaping () async throws -> Void) {
-        Task {
-            do {
-                try await work()
-                memoryMessage = nil
-            } catch { memoryMessage = error.localizedDescription }
-        }
+        guard !trimmed.isEmpty else { return 0 }
+        return trimmed.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).count
     }
 
     private func loadInstructions() async {
@@ -374,23 +327,23 @@ struct DosiSettingsView: View {
         }
     }
 
-    private func loadUser() async {
-        guard user.map({ userDraft == $0.text }) ?? true else { return }
+    private func loadMemory() async {
+        guard memory.map({ memoryDraft == $0.text }) ?? true else { return }
         do {
-            let loaded = try await deps.dosi.user()
-            user = loaded
-            userDraft = loaded.text
+            let loaded = try await deps.dosi.memory()
+            memory = loaded
+            memoryDraft = loaded.text
         } catch { message = error.localizedDescription }
     }
 
-    private func saveUser(_ text: String?) {
-        savingUser = true
+    private func saveMemory(_ text: String?) {
+        savingMemory = true
         Task {
-            defer { savingUser = false }
+            defer { savingMemory = false }
             do {
-                let saved = try await deps.dosi.writeUser(text)
-                user = saved
-                userDraft = saved.text
+                let saved = try await deps.dosi.writeMemory(text)
+                memory = saved
+                memoryDraft = saved.text
                 message = nil
             } catch { message = error.localizedDescription }
         }
