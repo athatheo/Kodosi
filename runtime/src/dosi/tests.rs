@@ -182,14 +182,23 @@ mod turns;
 #[test]
 fn a_turn_that_runs_past_four_leaves_one_fresh_start_due_after_it_finishes() {
     use super::store::TurnTime;
-    use chrono::{Local, TimeZone};
+    use time::{Date, Month, PrimitiveDateTime, Time, UtcOffset};
 
+    let sample_secs = Date::from_calendar_date(2026, Month::January, 16)
+        .unwrap()
+        .midnight()
+        .assume_utc()
+        .unix_timestamp();
+    let offset =
+        UtcOffset::from_whole_seconds(kodosi_os::clock::utc_offset_at(sample_secs).unwrap())
+            .unwrap();
     let at = |hour, minute| {
-        Local
-            .with_ymd_and_hms(2026, 1, 16, hour, minute, 0)
-            .single()
-            .unwrap()
-            .timestamp_millis()
+        let date = Date::from_calendar_date(2026, Month::January, 16).unwrap();
+        let time = Time::from_hms(hour, minute, 0).unwrap();
+        PrimitiveDateTime::new(date, time)
+            .assume_offset(offset)
+            .unix_timestamp()
+            * 1000
     };
     let first = TurnTime {
         began: at(3, 59),

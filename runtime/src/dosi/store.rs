@@ -163,13 +163,18 @@ impl TurnTime {
     }
 
     pub(super) fn expired(self, now: i64) -> bool {
-        use chrono::{DateTime, Local, Timelike};
+        use time::{OffsetDateTime, UtcOffset};
 
-        let day = |at| {
-            let local = DateTime::from_timestamp_millis(at)?.with_timezone(&Local);
-            let date = local.date_naive();
+        let day = |at_ms: i64| {
+            let secs = at_ms.div_euclid(1000);
+            let offset =
+                UtcOffset::from_whole_seconds(kodosi_os::clock::utc_offset_at(secs)?).ok()?;
+            let local = OffsetDateTime::from_unix_timestamp(secs)
+                .ok()?
+                .to_offset(offset);
+            let date = local.date();
             if local.hour() < 4 {
-                date.pred_opt()
+                date.previous_day()
             } else {
                 Some(date)
             }
