@@ -238,6 +238,7 @@ mod host {
         pub window: String,
         pub address: String,
         pub folder: PathBuf,
+        pub shared: bool,
     }
 
     pub struct Browsers {
@@ -245,6 +246,7 @@ mod host {
         profiles: PathBuf,
         system_keychain: bool,
         adblock: Arc<AdblockControl>,
+        shared_adblocks: Mutex<HashMap<String, Arc<AdblockControl>>>,
         engines: Mutex<HashMap<String, Arc<Engine>>>,
         windows: Mutex<HashMap<(String, String), Window>>,
     }
@@ -256,30 +258,63 @@ mod host {
                 profiles: settings.profiles,
                 system_keychain: settings.system_keychain,
                 adblock: Arc::new(AdblockControl::new(settings.privacy, settings.on_privacy)),
+                shared_adblocks: Mutex::default(),
                 engines: Mutex::default(),
                 windows: Mutex::default(),
             }
         }
 
+        pub fn privacy(&self) -> Privacy {
+            self.adblock.privacy()
+        }
+
+        async fn adblock_for(&self, profile: &str, shared: bool) -> Arc<AdblockControl> {
+            if !shared {
+                return Arc::clone(&self.adblock);
+            }
+            let mut shared_adblocks = self.shared_adblocks.lock().await;
+            Arc::clone(
+                shared_adblocks
+                    .entry(profile.to_owned())
+                    .or_insert_with(|| {
+                        let host = self.adblock.privacy();
+                        Arc::new(AdblockControl::new(
+                            Privacy {
+                                excluded_hosts: Vec::new(),
+                                ..host
+                            },
+                            None,
+                        ))
+                    }),
+            )
+        }
+
         pub async fn open(&self, place: Place) -> Result<Window, Error> {
             let key = (place.profile.clone(), place.window.clone());
             let mut windows = self.windows.lock().await;
-            if let Some(window) = windows.get(&key).filter(|window| window.is_open()) {
+            windows.retain(|_, window| window.is_open());
+            if let Some(window) = windows.get(&key) {
                 return Ok(window.clone());
             }
-            let engine = self.engine(&place.profile).await?;
-            let window = crate::window::open(
-                engine,
-                &place.address,
-                place.folder,
-                Arc::clone(&self.adblock),
-            )?;
+            let adblock = self.adblock_for(&place.profile, place.shared).await;
+            let engine = self.engine(&place.profile, &adblock).await?;
+            let window = crate::window::open(engine, &place.address, place.folder, adblock)?;
             windows.insert(key, window.clone());
             drop(windows);
             Ok(window)
         }
 
-        async fn engine(&self, profile: &str) -> Result<Arc<Engine>, Error> {
+        pub async fn remove_window(&self, profile: &str, window: &str) {
+            let mut windows = self.windows.lock().await;
+            windows.remove(&(profile.to_owned(), window.to_owned()));
+            windows.retain(|_, existing| existing.is_open());
+        }
+
+        async fn engine(
+            &self,
+            profile: &str,
+            adblock: &Arc<AdblockControl>,
+        ) -> Result<Arc<Engine>, Error> {
             let mut engines = self.engines.lock().await;
             if let Some(engine) = engines.get(profile).filter(|engine| !engine.is_stopped()) {
                 return Ok(Arc::clone(engine));
@@ -289,14 +324,14 @@ mod host {
                 .read()
                 .unwrap_or_else(PoisonError::into_inner)
                 .clone();
-            let privacy = self.adblock.privacy();
+            let privacy = adblock.privacy();
             let engine = Engine::start(
                 &program,
                 &self.profiles,
                 profile,
                 self.system_keychain,
                 &privacy,
-                self.adblock.watch(),
+                adblock.watch(),
             )
             .await?;
             engines.insert(profile.to_owned(), Arc::clone(&engine));
@@ -311,10 +346,17 @@ mod host {
         pub async fn use_privacy(&self, privacy: Privacy) {
             let (earlier, privacy) = self.adblock.replace(privacy);
             if !earlier.needs_restart(&privacy) {
+                let shared_adblocks = self.shared_adblocks.lock().await;
+                for control in shared_adblocks.values() {
+                    let mut current = control.privacy();
+                    current.adblock = privacy.adblock;
+                    control.replace(current);
+                }
                 return;
             }
             let mut windows = self.windows.lock().await;
             let mut engines = self.engines.lock().await;
+            let mut shared_adblocks = self.shared_adblocks.lock().await;
             for window in windows.values() {
                 window.restart().await;
             }
@@ -324,6 +366,7 @@ mod host {
                 engine.stop().await;
             }
             engines.clear();
+            shared_adblocks.clear();
         }
 
         pub async fn host_page(
@@ -333,7 +376,7 @@ mod host {
             (width, height): (u32, u32),
             script: &str,
         ) -> Result<HostPage, Error> {
-            let engine = self.engine(profile).await?;
+            let engine = self.engine(profile, &self.adblock).await?;
             let page = HostPage::open(Arc::clone(&engine), folder, width, height, script).await;
             if page.is_err() {
                 engine.stop_if_idle().await;
@@ -346,7 +389,7 @@ mod host {
             profile: &str,
             sign_ins: SignIns,
         ) -> Result<usize, CopyError> {
-            let engine = self.engine(profile).await?;
+            let engine = self.engine(profile, &self.adblock).await?;
             let folder = self.profiles.join(profile);
             let added = sign_ins::add(engine.devtools(), &folder, sign_ins).await;
             engine.stop_if_idle().await;
@@ -357,7 +400,7 @@ mod host {
             if sign_ins::copied_sites(&self.profiles, profile) == 0 {
                 return Ok(0);
             }
-            let engine = self.engine(profile).await?;
+            let engine = self.engine(profile, &self.adblock).await?;
             let folder = self.profiles.join(profile);
             let removed = sign_ins::remove(engine.devtools(), &folder).await;
             engine.stop_if_idle().await;
@@ -379,6 +422,7 @@ mod host {
             if let Some(engine) = engine {
                 engine.stop().await;
             }
+            self.shared_adblocks.lock().await.remove(profile);
             match tokio::fs::remove_dir_all(self.profiles.join(profile)).await {
                 Err(problem) if problem.kind() != io::ErrorKind::NotFound => Err(problem.into()),
                 _ => Ok(()),
@@ -394,6 +438,7 @@ mod host {
             for engine in engines.values() {
                 engine.stop().await;
             }
+            self.shared_adblocks.lock().await.clear();
         }
     }
 }

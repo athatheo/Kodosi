@@ -432,6 +432,8 @@ impl Runtime {
     pub(super) fn dosi_output(&mut self, out: Output) {
         #[cfg(feature = "talk")]
         let items = out.items;
+        #[cfg(feature = "host")]
+        let publish_live = out.snapshot || !out.events.is_empty();
         for event in out.events {
             self.emit(event);
         }
@@ -440,9 +442,11 @@ impl Runtime {
         }
         #[cfg(feature = "host")]
         {
-            let version = self.dosi.live_version();
-            self.dosi_live
-                .send_if_modified(|told| std::mem::replace(told, version) != version);
+            if publish_live {
+                let version = self.dosi.live_version();
+                self.dosi_live
+                    .send_if_modified(|told| std::mem::replace(told, version) != version);
+            }
             self.power.dosi_works(self.dosi.works());
         }
         #[cfg(feature = "host")]

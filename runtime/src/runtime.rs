@@ -168,6 +168,10 @@ enum Request {
         consumer: Uuid,
         reply: oneshot::Sender<Result<Observation>>,
     },
+    #[cfg(feature = "host")]
+    Scope {
+        reply: oneshot::Sender<(Option<String>, u64, broadcast::Receiver<Event>)>,
+    },
     Direct {
         consumer: Uuid,
         lifetime: CancellationToken,
@@ -296,11 +300,10 @@ impl RuntimeHandle {
                 "Your other devices cannot do this on this computer."
             )));
         }
-        let (events, mut receiver) = self.observe().await?;
-        let scope = events.first().ok_or(Error::Stopped)?;
+        let (account_user_id, account_epoch, mut receiver) = self.subscribe_scope().await?;
         self.try_send(CommandEnvelope {
-            account_user_id: scope.account_user_id.clone(),
-            account_epoch: scope.account_epoch,
+            account_user_id,
+            account_epoch,
             computer: None,
             command,
         })?;
@@ -371,6 +374,13 @@ impl RuntimeHandle {
             reply,
         })?;
         response.await.map_err(|_| Error::Stopped)?
+    }
+
+    #[cfg(feature = "host")]
+    async fn subscribe_scope(&self) -> Result<(Option<String>, u64, broadcast::Receiver<Event>)> {
+        let (reply, response) = oneshot::channel();
+        self.send(Request::Scope { reply })?;
+        response.await.map_err(|_| Error::Stopped)
     }
 
     pub async fn direct(&self) -> Result<mpsc::Receiver<Event>> {
@@ -3504,6 +3514,12 @@ impl Runtime {
                 drop(reply.send(self.snapshot_events()));
             }
             Request::Observe { consumer, reply } => drop(reply.send(self.observation(consumer))),
+            #[cfg(feature = "host")]
+            Request::Scope { reply } => drop(reply.send((
+                self.scope.user.clone(),
+                self.scope.epoch,
+                self.events.subscribe(),
+            ))),
             Request::Direct {
                 consumer,
                 lifetime,

@@ -919,6 +919,21 @@ impl Notes {
         Ok(())
     }
 
+    fn seen_seq(&self, view: &str, leaf: &str) -> u32 {
+        let Some((unit, _)) = book::unit_of(leaf) else {
+            return 0;
+        };
+        self.units
+            .get(&unit)
+            .and_then(|replica| {
+                replica
+                    .receipts
+                    .iter()
+                    .find(|r| r.view == view && r.leaf == leaf)
+            })
+            .map_or(0, |r| r.seq)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn edit_part(
         &mut self,
@@ -931,9 +946,9 @@ impl Notes {
         part: String,
         out: &mut Vec<ToView>,
     ) -> io::Result<()> {
-        let Some((unit, _)) = book::unit_of(&leaf) else {
+        if book::unit_of(&leaf).is_none() {
             return Ok(());
-        };
+        }
         if !book::is_id(&view)
             || seq == 0
             || total < 2
@@ -943,16 +958,7 @@ impl Notes {
         {
             return Ok(());
         }
-        let seen = self
-            .units
-            .get(&unit)
-            .and_then(|replica| {
-                replica
-                    .receipts
-                    .iter()
-                    .find(|r| r.view == view && r.leaf == leaf)
-            })
-            .map_or(0, |r| r.seq);
+        let seen = self.seen_seq(&view, &leaf);
         if epoch != self.epoch {
             if index + 1 == total {
                 out.push(ToView::Rebase {
@@ -994,8 +1000,18 @@ impl Notes {
             self.partials.remove(&key);
             if self.partials.len() >= MOST_PARTIAL_EDITS
                 && let Some(oldest) = self.partials.keys().next().cloned()
+                && let Some(evicted) = self.partials.remove(&oldest)
             {
-                self.partials.remove(&oldest);
+                let evicted_seen = self.seen_seq(&oldest.0, &oldest.1);
+                out.push(ToView::Rebase {
+                    to: oldest.0,
+                    leaf: oldest.1.clone(),
+                    seq: evicted.seq,
+                    epoch: self.epoch.clone(),
+                    rev: self.rev(&oldest.1),
+                    body: self.body(&oldest.1),
+                    seen: evicted_seen,
+                });
             }
             self.partials.insert(
                 key.clone(),
@@ -1017,21 +1033,28 @@ impl Notes {
                 return Ok(());
             }
             self.partials.remove(&key);
+            out.push(ToView::Rebase {
+                to: view,
+                leaf: leaf.clone(),
+                seq,
+                epoch: self.epoch.clone(),
+                rev: self.rev(&leaf),
+                body: self.body(&leaf),
+                seen,
+            });
             return Ok(());
         }
         if entry.bytes.saturating_add(part.len()) > MOST_EDIT_BYTES {
             self.partials.remove(&key);
-            if index + 1 == total {
-                out.push(ToView::Full {
-                    to: view,
-                    leaf: leaf.clone(),
-                    seq,
-                    epoch: self.epoch.clone(),
-                    seen,
-                    rev: self.rev(&leaf),
-                    body: self.body(&leaf),
-                });
-            }
+            out.push(ToView::Full {
+                to: view,
+                leaf: leaf.clone(),
+                seq,
+                epoch: self.epoch.clone(),
+                seen,
+                rev: self.rev(&leaf),
+                body: self.body(&leaf),
+            });
             return Ok(());
         }
         let needed = part.len();
@@ -1039,7 +1062,18 @@ impl Notes {
             let Some(victim) = self.partials.keys().find(|other| *other != &key).cloned() else {
                 break;
             };
-            self.partials.remove(&victim);
+            if let Some(evicted) = self.partials.remove(&victim) {
+                let evicted_seen = self.seen_seq(&victim.0, &victim.1);
+                out.push(ToView::Rebase {
+                    to: victim.0,
+                    leaf: victim.1.clone(),
+                    seq: evicted.seq,
+                    epoch: self.epoch.clone(),
+                    rev: self.rev(&victim.1),
+                    body: self.body(&victim.1),
+                    seen: evicted_seen,
+                });
+            }
         }
         let Some(entry) = self.partials.get_mut(&key) else {
             return Ok(());
@@ -1047,6 +1081,18 @@ impl Notes {
         entry.bytes += part.len();
         entry.parts[slot] = Some(part);
         if entry.parts.iter().any(Option::is_none) {
+            if index + 1 == total {
+                self.partials.remove(&key);
+                out.push(ToView::Rebase {
+                    to: view,
+                    leaf: leaf.clone(),
+                    seq,
+                    epoch: self.epoch.clone(),
+                    rev: self.rev(&leaf),
+                    body: self.body(&leaf),
+                    seen,
+                });
+            }
             return Ok(());
         }
         let Some(complete) = self.partials.remove(&key) else {
@@ -1066,9 +1112,27 @@ impl Notes {
             change,
         }) = serde_json::from_str::<ToNotes>(&assembled)
         else {
+            out.push(ToView::Rebase {
+                to: view,
+                leaf: leaf.clone(),
+                seq,
+                epoch: self.epoch.clone(),
+                rev: self.rev(&leaf),
+                body: self.body(&leaf),
+                seen,
+            });
             return Ok(());
         };
         if inner_view != view || inner_leaf != leaf || inner_seq != seq || inner_epoch != epoch {
+            out.push(ToView::Rebase {
+                to: view,
+                leaf: leaf.clone(),
+                seq,
+                epoch: self.epoch.clone(),
+                rev: self.rev(&leaf),
+                body: self.body(&leaf),
+                seen,
+            });
             return Ok(());
         }
         self.edit(

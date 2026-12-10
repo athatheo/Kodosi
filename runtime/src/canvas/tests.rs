@@ -169,17 +169,31 @@ fn the_browser_keeps_its_session_and_hides_what_an_agent_types() {
     for arguments in [
         &["--session", "x", "open"][..],
         &["open", "--profile=/x"],
+        &["-p=x", "open"],
+        &["-px", "open"],
         &["connect", "9222"],
         &["--cdp", "9222", "snapshot"],
+        &["--cdp=9222", "--help"],
         &["install"],
         &["close", "--all"],
+        &["--timeout", "1000", "close", "--all"],
+        &["--timeout", "1000", "close", "-a"],
     ] {
         assert!(refused(arguments).is_some(), "{arguments:?}");
     }
+    assert!(!browser::answers_alone(&[
+        "--cdp=9222".to_owned(),
+        "--help".to_owned(),
+    ]));
+    assert!(!browser::answers_alone(&["--cdp=9222".to_owned()]));
+    assert!(browser::answers_alone(&[]));
+    assert!(browser::answers_alone(&["--help".to_owned()]));
     for arguments in [
         &["open", "https://example.com"][..],
         &["snapshot", "-i", "--json"],
         &["fill", "@e3", "--all"],
+        &["fill", "@e3", "dashboard"],
+        &["fill", "@e3", "install"],
         &["skills", "get", "--all"],
         &["close"],
     ] {
@@ -197,7 +211,20 @@ fn the_browser_keeps_its_session_and_hides_what_an_agent_types() {
         words(&["open", "https://example.com"]),
         "open https://example.com"
     );
+    assert_eq!(
+        words(&[
+            "--headers",
+            "{\"Authorization\":\"Bearer secret\"}",
+            "open",
+            "https://example.com"
+        ]),
+        "open https://example.com"
+    );
     assert_eq!(words(&["fill", "@e3", "secret"]), "fill");
+    assert_eq!(
+        words(&["--timeout", "5000", "fill", "@e3", "secret"]),
+        "fill"
+    );
     assert_eq!(words(&["click", "@e2", "--new-tab"]), "click @e2");
 }
 

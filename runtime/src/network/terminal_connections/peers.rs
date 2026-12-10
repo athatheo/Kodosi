@@ -295,9 +295,27 @@ impl Drop for Use {
     }
 }
 
+const LANE_QUEUE: usize = 32;
+
+pub(super) enum LaneReader {
+    Quic(mpsc::Receiver<Vec<u8>>),
+    #[cfg(test)]
+    Memory(mpsc::UnboundedReceiver<Vec<u8>>),
+}
+
+impl LaneReader {
+    pub(super) async fn recv(&mut self) -> Option<Vec<u8>> {
+        match self {
+            Self::Quic(receiver) => receiver.recv().await,
+            #[cfg(test)]
+            Self::Memory(receiver) => receiver.recv().await,
+        }
+    }
+}
+
 pub(super) struct Lane {
     writer: Writer,
-    pub(super) reader: mpsc::UnboundedReceiver<Vec<u8>>,
+    pub(super) reader: LaneReader,
     used: Option<Use>,
 }
 
@@ -309,11 +327,11 @@ enum Writer {
 
 impl Lane {
     fn quic(send: noq::SendStream, receive: noq::RecvStream, used: Use) -> Self {
-        let (messages, reader) = mpsc::unbounded_channel();
+        let (messages, reader) = mpsc::channel(LANE_QUEUE);
         tokio::spawn(read_lane(receive, messages));
         Self {
             writer: Writer::Quic(send),
-            reader,
+            reader: LaneReader::Quic(reader),
             used: Some(used),
         }
     }
@@ -362,7 +380,7 @@ impl Lane {
     ) -> Self {
         Self {
             writer: Writer::Memory(writer, wire),
-            reader,
+            reader: LaneReader::Memory(reader),
             used: None,
         }
     }
@@ -391,8 +409,17 @@ async fn open_lane(joined: &Arc<Joined>, pipe: Uuid) -> Option<Lane> {
     Some(Lane::quic(send, receive, used))
 }
 
-async fn read_lane(mut receive: noq::RecvStream, messages: mpsc::UnboundedSender<Vec<u8>>) {
+async fn read_lane(mut receive: noq::RecvStream, messages: mpsc::Sender<Vec<u8>>) {
     loop {
+        let permit = tokio::select! {
+            permit = messages.reserve() => match permit {
+                Ok(permit) => permit,
+                Err(_) => {
+                    drop(receive.stop(VarInt::from_u32(0)));
+                    return;
+                }
+            },
+        };
         let message = tokio::select! {
             () = messages.closed() => {
                 drop(receive.stop(VarInt::from_u32(0)));
@@ -403,9 +430,7 @@ async fn read_lane(mut receive: noq::RecvStream, messages: mpsc::UnboundedSender
         let Some(message) = message else {
             return;
         };
-        if messages.send(message).is_err() {
-            return;
-        }
+        permit.send(message);
     }
 }
 

@@ -248,3 +248,119 @@ fn a_redaction_refuses_a_page_that_draws_what_it_cannot_look_into() {
     assert!(matches!(redacted(&mut model), Err(Refused::Invalid(_))));
     assert_eq!(saved(&model, &file), file);
 }
+
+#[test]
+fn a_redaction_removes_shifted_tj_text_vectors_and_preserves_shared_forms_on_other_pages() {
+    let mut document = Document::with_version("1.7");
+    let pages = document.new_object_id();
+    let font = document.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type1",
+        "BaseFont" => "Helvetica",
+    });
+    let shared_form = document.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+        },
+        page_content(&[("shared footer", 72, 600)]),
+    ));
+    // Shifted TJ + consecutive Tj + vector path inside redaction rect [250, 590, 420, 620]
+    let page1_ops = b"BT /F1 12 Tf 72 600 Td [(Prefix) -18000 (CONFIDENTIAL)] TJ ET \
+        q 0 0 0 RG 260 600 m 320 610 l S Q \
+        q 0 0 0 RG 72 700 m 120 710 l S Q \
+        q 1 0 0 1 0 0 cm /Fm0 Do Q";
+    let content1 = document.add_object(Stream::new(Dictionary::new(), page1_ops.to_vec()));
+    let content2 = document.add_object(Stream::new(
+        Dictionary::new(),
+        b"q 1 0 0 1 0 0 cm /Fm0 Do Q".to_vec(),
+    ));
+    let page1 = document.add_object(dictionary! {
+        "Type" => "Page",
+        "Parent" => pages,
+        "Contents" => content1,
+        "Resources" => dictionary! {
+            "Font" => dictionary! { "F1" => font },
+            "XObject" => dictionary! { "Fm0" => shared_form },
+        },
+    });
+    let page2 = document.add_object(dictionary! {
+        "Type" => "Page",
+        "Parent" => pages,
+        "Contents" => content2,
+        "Resources" => dictionary! {
+            "XObject" => dictionary! { "Fm0" => shared_form },
+        },
+    });
+    document.objects.insert(
+        pages,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Kids" => vec![Object::Reference(page1), Object::Reference(page2)],
+            "Count" => 2,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        }),
+    );
+    let struct_tree = document.add_object(dictionary! {
+        "Type" => "StructTreeRoot",
+        "ActualText" => Object::string_literal("CONFIDENTIAL"),
+    });
+    let catalog = document.add_object(dictionary! {
+        "Type" => "Catalog",
+        "Pages" => pages,
+        "StructTreeRoot" => struct_tree,
+    });
+    document.trailer.set("Root", catalog);
+    let mut file = Vec::new();
+    document.save_to(&mut file).unwrap();
+
+    let mut model = read(&file);
+    ops(
+        &mut model,
+        vec![Op::Redact {
+            page: 1,
+            rects: vec![[60.0, 590.0, 420.0, 620.0]],
+        }],
+    )
+    .unwrap();
+    let new_file = saved(&model, &file);
+    assert!(!contains_bytes(&new_file, b"CONFIDENTIAL"));
+    // Page 1's cloned Form XObject was redacted while page 2's shared Form XObject stayed intact.
+    let reloaded = Document::load_mem(&new_file).unwrap();
+    let p1 = reloaded.get_pages()[&1];
+    let p2 = reloaded.get_pages()[&2];
+    let form_bytes = |page_id| {
+        let form_id = reloaded
+            .get_dictionary(page_id)
+            .unwrap()
+            .get(b"Resources")
+            .unwrap()
+            .as_dict()
+            .unwrap()
+            .get(b"XObject")
+            .unwrap()
+            .as_dict()
+            .unwrap()
+            .get(b"Fm0")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        reloaded
+            .get_object(form_id)
+            .unwrap()
+            .as_stream()
+            .unwrap()
+            .decompressed_content()
+            .unwrap()
+    };
+    assert!(!contains_bytes(&form_bytes(p1), b"shared footer"));
+    assert!(contains_bytes(&form_bytes(p2), b"shared footer"));
+    // The vector stroke inside the redaction rect was removed while the untouched one at y=700 stayed.
+    let ops_p1 = Content::decode(&reloaded.get_page_content(p1))
+        .unwrap()
+        .operations;
+    let strokes = ops_p1.iter().filter(|op| op.operator == "S").count();
+    assert_eq!(strokes, 1);
+}
