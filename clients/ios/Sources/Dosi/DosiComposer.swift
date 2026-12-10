@@ -5,6 +5,7 @@ import SwiftUI
 struct DosiComposer: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    @Environment(\.horizontalSizeClass) private var width
     var focused: FocusState<Bool>.Binding
     @State private var sent = 0
 
@@ -53,7 +54,7 @@ struct DosiComposer: View {
                     .transition(AnyTransition.rise)
             }
             if talks {
-                DosiTalkBar(turn: talk.turn(thinking: dosi.mood()), level: talk.level) { talk.end() }
+                DosiTalking(talk: talk, mood: dosi.mood())
                     .transition(.opacity)
             } else {
                 DraftAttachmentError(dosi.attachments)
@@ -124,6 +125,18 @@ struct DosiComposer: View {
     private func send() {
         guard canSend else { return }
         model.sendToDosi { sent += 1 }
+        if width == .compact {
+            focused.wrappedValue = false
+        }
+    }
+}
+
+private struct DosiTalking: View {
+    let talk: DosiTalk
+    let mood: DosiFace.Mood
+
+    var body: some View {
+        DosiTalkBar(turn: talk.turn(thinking: mood), level: talk.level) { talk.end() }
     }
 }
 

@@ -23,6 +23,11 @@ final class LiveReading {
     @ObservationIgnored private var read: [ProseBlock] = []
     @ObservationIgnored private var rows: [ProseBlock] = []
     @ObservationIgnored private let pages = NSHashTable<LiveTextView>.weakObjects()
+    @ObservationIgnored private var toldTable: ContinuousClock.Instant?
+    @ObservationIgnored private var tableDue: Task<Void, Never>?
+
+    /// SwiftUI lays out a whole table again for each new cell, so a table that grows is told at this pace.
+    private static let tablePace = Duration.milliseconds(250)
 
     /// The blocks for SwiftUI to draw. The last one comes without its words when a page draws them.
     func rows(of writing: ChatWriting, folder: String?, shown: [String]) -> [ProseBlock] {
@@ -41,6 +46,8 @@ final class LiveReading {
     func stop() {
         watch &+= 1
         source = nil
+        tableDue?.cancel()
+        tableDue = nil
     }
 
     var blocks: [ProseBlock] {
@@ -70,6 +77,9 @@ final class LiveReading {
         settled = 0
         read = []
         rows = []
+        toldTable = nil
+        tableDue?.cancel()
+        tableDue = nil
     }
 
     private func follow() {
@@ -113,11 +123,41 @@ final class LiveReading {
             drawnNow[drawnNow.endIndex - 1] = last.hollow
         }
         guard rows.count < open || !rows[open...].elementsEqual(drawnNow) else { return }
+        if tells, onlyTableGrew(from: open, to: drawnNow), waitsForTablePace() {
+            return
+        }
         if tells {
             withMutation(keyPath: \.rows) { rows.replaceSubrange(min(open, rows.count)..., with: drawnNow) }
         } else {
             rows.replaceSubrange(min(open, rows.count)..., with: drawnNow)
         }
+    }
+}
+
+private extension LiveReading {
+    func onlyTableGrew(from open: Int, to next: ArraySlice<ProseBlock>) -> Bool {
+        guard rows.count == open + next.count, case .table? = next.last?.body else { return false }
+        return rows[open...].dropLast().elementsEqual(next.dropLast())
+    }
+
+    func waitsForTablePace() -> Bool {
+        let now = ContinuousClock.now
+        guard let told = toldTable, now - told < Self.tablePace else {
+            toldTable = now
+            return false
+        }
+        if tableDue == nil {
+            let mine = watch
+            tableDue = Task { [weak self] in
+                try? await Task.sleep(until: told + Self.tablePace, clock: .continuous)
+                guard let self, !Task.isCancelled else { return }
+                tableDue = nil
+                if watch == mine {
+                    readMore(tells: true)
+                }
+            }
+        }
+        return true
     }
 }
 

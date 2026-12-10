@@ -9,6 +9,7 @@ struct ChatDock<ModelKey: View>: View {
     @Environment(\.theme) private var theme
     @Environment(\.chatTakesKeys) private var takesKeys
     @Environment(\.meetingUsesMicrophone) private var meetingUsesMicrophone
+    @Environment(\.horizontalSizeClass) private var width
     @Bindable var chat: SessionChat
     let agent: AgentKind
     let names: [String]
@@ -302,6 +303,9 @@ struct ChatDock<ModelKey: View>: View {
         mentioning.sent()
         sends += 1
         sent()
+        if width == .compact {
+            focused.wrappedValue = false
+        }
     }
 
     private func mention(_ target: ProjectMention) {
