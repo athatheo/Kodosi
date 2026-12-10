@@ -119,8 +119,10 @@ request, verifying a friend, and trusting a changed identity each ask for your O
 block or report users from their profile, request, project member list, or chat message.
 
 **Dosi** provides your synced conversation, choice prompts, and target-computer picker (any online
-computer, or the one that answered last, which is the default). Messages for an offline computer
-queue until it returns, and you can stop a turn, cancel a queued message, or start a new chat.
+computer, or the one that answered last, which is the default). The picker shows above the composer
+only when you have more than one computer or the chosen one is not connected. Messages for an
+offline computer queue until it returns, and you can stop a turn from the composer, cancel a queued
+message, or start a new chat.
 Pictures and files use the same picker, previews, and remove keys as session chat. A message with
 attachments waits in the composer until its computer is online. Sharing text, links, photos, or
 files to Kodosi from another Android app lets you add an optional note and tap Dosi or any running

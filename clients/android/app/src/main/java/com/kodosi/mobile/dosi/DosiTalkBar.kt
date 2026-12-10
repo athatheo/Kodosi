@@ -1,9 +1,11 @@
 package com.kodosi.mobile.dosi
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +22,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kodosi.mobile.R
 import com.kodosi.mobile.chat.VoiceLevel
+import com.kodosi.mobile.ui.DosiFace
+import com.kodosi.mobile.ui.DosiMood
 import com.kodosi.mobile.ui.Elevation
 import com.kodosi.mobile.ui.KodosiStopKey
 import com.kodosi.mobile.ui.KodosiTheme
@@ -29,8 +33,14 @@ import com.kodosi.mobile.ui.raised
 private const val LINES = 3
 
 @Composable
-internal fun DosiTalkBar(shown: DosiTalk.Shown?, level: Float, end: () -> Unit) {
+internal fun DosiTalkBar(shown: DosiTalk.Shown?, level: Float, thinking: DosiMood, end: () -> Unit) {
     val colors = KodosiTheme.colors
+    val mood = when (shown?.phase) {
+        null -> DosiMood.RESTING
+        DosiTalk.Turn.LISTENING -> DosiMood.LISTENING
+        DosiTalk.Turn.THINKING -> thinking
+        DosiTalk.Turn.SPEAKING -> DosiMood.TALKING
+    }
     val listens = shown == null || shown.phase == DosiTalk.Turn.LISTENING
     val said = when (shown?.phase) {
         DosiTalk.Turn.LISTENING -> shown.words.takeUnless { shown.heard }
@@ -43,8 +53,9 @@ internal fun DosiTalkBar(shown: DosiTalk.Shown?, level: Float, end: () -> Unit) 
             .padding(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(Modifier.size(44.dp), Alignment.Center) { DosiFace(mood, 24.dp) }
         Row(
-            Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)
+            Modifier.weight(1f).padding(start = 4.dp, end = 8.dp)
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically
         ) {

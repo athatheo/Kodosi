@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -244,19 +245,28 @@ private fun Home(model: AppModel) {
     }
     val stacks = Place.entries.map { rememberNavBackStack(Destination(it.kind)) }
     val stack = stacks[tab]
-    val catalog by model.sessions.state.collectAsStateWithLifecycle()
+    val catalog = model.sessions.state.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
-    val dosi by model.dosi.state.collectAsStateWithLifecycle()
+    val dosi = model.dosi.state.collectAsStateWithLifecycle()
     val shown = stack.lastOrNull() as? Destination
-    val visibleSessionId = when (shown?.kind) {
-        "session", "canvas" -> shown.id
-        "dosi" -> dosi.canvas(account)?.id
-        else -> null
+    val visibleSessionId = remember(shown) {
+        derivedStateOf {
+            when (shown?.kind) {
+                "session", "canvas" -> shown.id
+                "dosi" -> dosi.value.canvas(account)?.id
+                else -> null
+            }
+        }
+    }.value
+    val visibleOpens by remember(visibleSessionId) {
+        derivedStateOf {
+            val visible = catalog.value.sessions.firstOrNull { it.id == visibleSessionId }
+                ?: dosi.value.canvases.firstOrNull { it.id == visibleSessionId }
+            visible?.canOpen == true
+        }
     }
-    val visibleSession = catalog.sessions.firstOrNull { it.id == visibleSessionId }
-        ?: dosi.canvases.firstOrNull { it.id == visibleSessionId }
-    LaunchedEffect(visibleSessionId, visibleSession?.canOpen) {
-        visibleSession?.takeIf { it.canOpen }?.let { model.sessions.open(it.id) }
+    LaunchedEffect(visibleSessionId, visibleOpens) {
+        if (visibleOpens) visibleSessionId?.let { model.sessions.open(it) }
     }
     LifecycleResumeEffect(visibleSessionId) {
         visibleSessionId?.let { model.sessions.watch(it, true) }
@@ -322,14 +332,19 @@ private fun Home(model: AppModel) {
         }
     }
     var starting by remember { mutableStateOf<NewSessionRequest?>(null) }
-    val waiting = catalog.sessions.count { !it.hidden && it.needsUser && (it.isOwner || it.canControl) }
+    val waiting by remember {
+        derivedStateOf {
+            catalog.value.sessions.count { !it.hidden && it.needsUser && (it.isOwner || it.canControl) }
+        }
+    }
+    val dosiBadge by remember { derivedStateOf { dosi.value.badge } }
     val count: (Place) -> Int = {
         when (it) {
             Place.SESSIONS -> waiting
 
             Place.PROJECTS -> projects.badge
 
-            Place.DOSI -> dosi.badge
+            Place.DOSI -> dosiBadge
 
             Place.SETTINGS ->
                 people.incoming.size + account.requests.size + if (account.reset?.thisDevice == false) 1 else 0

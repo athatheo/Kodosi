@@ -323,6 +323,7 @@
     <string name="new_chat_title">Έναρξη νέας συνομιλίας;</string>
     <string name="new_chat_message">Αυτό τερματίζει την τρέχουσα συνομιλία με το Dosi.</string>
     <string name="dosi_welcome">Ο προσωπικός σου βοηθός στο Kodosi</string>
+    <string name="ask_dosi">Ρωτήστε το Dosi</string>
     <string name="dosi_ask_needs_me">Τι χρειάζεται την προσοχή μου;</string>
     <string name="dosi_ask_projects">Κάνε μου μια σύνοψη των έργων μου</string>
     <string name="dosi_ask_finished">Πες μου όταν τελειώσουν οι agents μου</string>

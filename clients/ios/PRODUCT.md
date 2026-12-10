@@ -77,8 +77,9 @@ device that kept a notebook has a **Notes** key on the sign-in pages, which open
 a sheet that stays up when the sign-in comes back.
 
 ### Remote Dosi
-Dosi runs on your computers. You pick which of your computers to message and can attach photos or
-files to the message. Sharing text, links, photos, or files from another app to Kodosi lets you add
+Dosi runs on your computers. You pick which of your computers to message, in a key above the
+composer that shows only when you have more than one computer or the chosen one is offline, and can
+attach photos or files to the message. Sharing text, links, photos, or files from another app to Kodosi lets you add
 an optional note and tap Dosi or any running session to send it straight there. If the selected
 computer is offline while sending files, the attachments stay in the composer for retry. Dosi's page
 also follows the canvas of the selected computer's Dosi while it is in front:

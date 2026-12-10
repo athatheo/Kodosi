@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -92,6 +93,7 @@ import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.strings
 import com.kodosi.mobile.sessions.RuntimeSession
 import com.kodosi.mobile.ui.ActionIcon
+import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ButtonKind
 import com.kodosi.mobile.ui.ButtonSize
@@ -271,7 +273,6 @@ fun DosiScreen(
     var dosiMenu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().imePadding()) {
         PageHeader(stringResource(R.string.dosi), back, actions = {
-            if (state.busy) ActionIcon(AppSymbol.STOP, R.string.stop, model.dosi::stop, solid = true)
             if (shown?.canvas != null) ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(shown, null) })
             ActionIcon(AppSymbol.COMPOSE, R.string.new_chat, { renewing = true }, enabled = state.connected)
             if (rows.isNotEmpty()) {
@@ -476,14 +477,29 @@ fun DosiScreen(
             }
             LatestKey(following, scroll, end, Modifier.align(Alignment.BottomCenter))
         }
-        computer?.let { chosen ->
-            val reachable = account.online && chosen.device in account.onlineHosts &&
-                (attachments.attached.isEmpty() || shown?.isConnected == true)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                KodosiTextButton(onClick = { choosing = true }) {
+        val reachable = computer != null && account.online && computer.device in account.onlineHosts &&
+            (attachments.attached.isEmpty() || shown?.isConnected == true)
+        Unfolding(computer != null && (computers.size > 1 || !reachable)) {
+            val chosen = computer ?: return@Unfolding
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                KodosiButton(
+                    { choosing = true },
+                    kind = ButtonKind.SECONDARY,
+                    size = ButtonSize.SMALL,
+                    enabled = !talking && !draft.sending
+                ) {
+                    AppIcon(if (reachable) AppSymbol.COMPUTER else AppSymbol.OFFLINE)
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        if (reachable) chosen.name else "${chosen.name} · ${stringResource(R.string.not_connected)}"
+                        if (reachable) chosen.name else "${chosen.name} · ${stringResource(R.string.not_connected)}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (computers.size > 1) {
+                        Spacer(Modifier.width(6.dp))
+                        AppIcon(AppSymbol.CHEVRONS, tint = KodosiTheme.colors.inkFaint)
+                    }
                 }
                 KodosiMenu(choosing, onDismissRequest = { choosing = false }) {
                     computers.forEach { option ->
@@ -544,13 +560,20 @@ fun DosiScreen(
             label = "talk bar"
         ) { inTalk ->
             if (inTalk) {
-                DosiTalkBar(talk.shown.takeIf { talk.phase == DosiTalk.Phase.ON }, talk.level, talk::end)
+                DosiTalkBar(talk.shown.takeIf { talk.phase == DosiTalk.Phase.ON }, talk.level, state.mood(), talk::end)
             } else {
                 MessageComposer(
                     draft.words,
                     draft.sending,
                     focusRequester = composer,
+                    placeholder = stringResource(R.string.ask_dosi),
+                    stop = (model.dosi::stop).takeIf { state.busy },
                     interaction = typing,
+                    leading = {
+                        Box(Modifier.size(44.dp), Alignment.Center) {
+                            DosiFace(state.mood(listening = composing), 24.dp)
+                        }
+                    },
                     send = {
                         if (!model.lock.locked.value && model.dosi.draft === draft) {
                             model.dosi.submit(model.account.state.value)

@@ -323,6 +323,7 @@
     <string name="new_chat_title">새 채팅을 시작할까요?</string>
     <string name="new_chat_message">Dosi와의 현재 대화가 종료됩니다.</string>
     <string name="dosi_welcome">Kodosi의 개인 어시스턴트</string>
+    <string name="ask_dosi">Dosi에게 묻기</string>
     <string name="dosi_ask_needs_me">내가 봐야 할 게 있어?</string>
     <string name="dosi_ask_projects">내 프로젝트들을 요약해 줘</string>
     <string name="dosi_ask_finished">에이전트 작업이 끝나면 알려 줘</string>

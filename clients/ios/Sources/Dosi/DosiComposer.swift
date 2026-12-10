@@ -29,25 +29,29 @@ struct DosiComposer: View {
         let talks = talk.phase != .off
         let connected = model.dosiConnected
         let computer = model.dosiComputer
+        let chooses = computer.map { model.dosiComputers.count > 1 || model.dosiAway($0) } ?? true
         VStack(alignment: .leading, spacing: 8) {
             DosiQueue(dosi)
-            ZStack(alignment: .leading) {
-                if !connected {
-                    ProgressCaption(text: String(localized: "Connecting…"))
-                        .accessibilityIdentifier("dosi.connecting")
-                        .transition(.opacity)
-                } else if let computer {
-                    DosiComputerMenu(computer: computer)
-                        .disabled(talks || dosi.sending)
-                        .transition(.opacity)
-                } else {
-                    Label("Open Kodosi on one of your computers to talk with Dosi.", icon: .machines)
-                        .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-                        .padding(.horizontal, 12).padding(.vertical, 9)
-                        .raised(Radius.md, fill: theme.colors.raised)
-                        .accessibilityIdentifier("dosi.noComputer")
-                        .transition(.opacity)
+            if !connected || chooses {
+                ZStack(alignment: .leading) {
+                    if !connected {
+                        ProgressCaption(text: String(localized: "Connecting…"))
+                            .accessibilityIdentifier("dosi.connecting")
+                            .transition(.opacity)
+                    } else if let computer {
+                        DosiComputerMenu(computer: computer)
+                            .disabled(talks || dosi.sending)
+                            .transition(.opacity)
+                    } else {
+                        Label("Open Kodosi on one of your computers to talk with Dosi.", icon: .machines)
+                            .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                            .padding(.horizontal, 12).padding(.vertical, 9)
+                            .raised(Radius.md, fill: theme.colors.raised)
+                            .accessibilityIdentifier("dosi.noComputer")
+                            .transition(.opacity)
+                    }
                 }
+                .transition(.opacity)
             }
             if let trouble = talk.trouble {
                 TalkTroubleNote(trouble: trouble, identifier: "dosi.talk") { talk.trouble = nil }
@@ -79,6 +83,7 @@ struct DosiComposer: View {
         .animation(theme.motion.hover, value: focused.wrappedValue)
         .animation(theme.motion.fade, value: connected)
         .animation(theme.motion.fade, value: computer == nil)
+        .animation(theme.motion.snappy, value: chooses)
         .animation(theme.motion.fade, value: talk.trouble)
         .animation(theme.motion.fade, value: talk.available)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
