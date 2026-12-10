@@ -170,8 +170,7 @@ the same tile body. The header shows where the session runs as a single plain li
 than badges or form fields. Dosi's keys on a header never shorten their labels: as the header
 narrows, the activity line shortens and then gives way, then the keys become one Answer key, and
 then Dosi's face alone. The launcher is styled as the session about to open, using this Mac's
-theme: agent tabs and the computer on its band, the task on the prompt line, and the folder,
-account, model and other choices on its foot beside the start key.
+theme.
 
 ### Canvas and drag-and-drop
 A session and its open canvas form two lobes of one body, with a soft waist at the seam between

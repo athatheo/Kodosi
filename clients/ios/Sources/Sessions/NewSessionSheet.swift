@@ -37,7 +37,6 @@ struct NewSessionSheet: View {
     @State private var folders: [FolderRoute] = []
     @State private var made = 0
     @State private var asking: AgentInfo?
-    @State private var showsMore = false
     @FocusState private var typing: Bool
     let started: (String) -> Void
 
@@ -157,7 +156,6 @@ struct NewSessionSheet: View {
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) { startBar(launcher, agent: agent) }
         .animation(theme.motion.spring, value: agent?.agent)
-        .onChange(of: agent?.agent) { showsMore = false }
         .animation(theme.motion.spring, value: draft.failure)
         .animation(theme.motion.spring, value: launcher.catalog)
         .task(id: launcher.computer) { await load(launcher) }
@@ -182,30 +180,18 @@ struct NewSessionSheet: View {
 
     private func programs(_ launcher: LauncherState, chosen: AgentInfo?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            ScrollViewReader { strip in
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ProgramChoice(id: "shell", kind: .shell, selected: chosen == nil) { launcher.choose(.tab(nil)) }
-                            .id("shell")
-                        ForEach(launcher.installed) { info in
-                            ProgramChoice(id: info.agent, kind: info.kind, selected: chosen?.agent == info.agent) {
-                                launcher.choose(.tab(info.agent))
-                            }
-                            .id(info.agent)
-                            .transition(AnyTransition.pop)
-                        }
-                        if launcher.catalog == nil, launcher.failure == nil {
-                            ForEach(0 ..< 2, id: \.self) { _ in
-                                SkeletonBlock(width: 112, height: 38, radius: 19)
-                            }
-                        }
+            FlowLayout(spacing: 8) {
+                ProgramChoice(id: "shell", kind: .shell, selected: chosen == nil) { launcher.choose(.tab(nil)) }
+                ForEach(launcher.installed) { info in
+                    ProgramChoice(id: info.agent, kind: info.kind, selected: chosen?.agent == info.agent) {
+                        launcher.choose(.tab(info.agent))
                     }
-                    .padding(.horizontal, 20).padding(.vertical, 4)
+                    .transition(AnyTransition.pop)
                 }
-                .scrollIndicators(.hidden)
-                .padding(.horizontal, -20)
-                .onChange(of: chosen?.agent ?? "shell", initial: true) { _, agent in
-                    withAnimation(theme.motion.snappy) { strip.scrollTo(agent, anchor: .center) }
+                if launcher.catalog == nil, launcher.failure == nil {
+                    ForEach(0 ..< 2, id: \.self) { _ in
+                        SkeletonBlock(width: 112, height: 38, radius: 19)
+                    }
                 }
             }
             if launcher.catalog == nil, let failure = launcher.failure {
@@ -225,66 +211,24 @@ struct NewSessionSheet: View {
         if plan.listsModels {
             modelRow(agent, plan: plan, launcher: launcher)
         }
-        let folds = Self.rareChoices(agent, plan) > 1
-        if folds {
-            moreRow(agent, plan: plan)
+        if !plan.efforts.isEmpty {
+            effortRow(plan, launcher: launcher)
         }
-        if !folds || showsMore {
-            if !plan.efforts.isEmpty {
-                effortRow(plan, launcher: launcher)
-            }
-            if !plan.contexts.isEmpty {
-                contextRow(plan, launcher: launcher)
-            }
-            if agent.fast {
-                fastRow(agent, plan: plan, launcher: launcher)
-            }
-            if agent.chat {
-                viewRow(agent, plan: plan, launcher: launcher)
-            }
-            if agent.permissions.count > 1 {
-                permissionsRow(agent, plan: plan, launcher: launcher)
-            }
-            if !plan.outputs.isEmpty {
-                outputRow(plan, launcher: launcher)
-            }
+        if !plan.contexts.isEmpty {
+            contextRow(plan, launcher: launcher)
         }
-    }
-
-    private static func rareChoices(_ agent: AgentInfo, _ plan: LaunchPlan) -> Int {
-        [!plan.efforts.isEmpty, !plan.contexts.isEmpty, agent.fast, agent.chat, agent.permissions.count > 1, !plan.outputs.isEmpty]
-            .count { $0 }
-    }
-
-    private func moreRow(_ agent: AgentInfo, plan: LaunchPlan) -> some View {
-        let chosen: [String?] = [
-            plan.efforts.first { $0.id == plan.effortId }?.label,
-            plan.context?.label,
-            agent.fast && plan.fast ? String(localized: "Fast mode") : nil,
-            agent.chat && plan.chat ? SessionFace.chat.label : nil,
-            agent.permissions.count > 1 && (plan.permissions != agent.defaultPermissions || plan.permissions == .unrestricted)
-                ? plan.permissions.label : nil,
-            !plan.outputs.isEmpty && plan.output != agent.defaultOutput ? plan.output.label : nil,
-        ]
-        let summary = chosen.compactMap(\.self).joined(separator: " · ")
-        return Button {
-            withAnimation(theme.motion.spring) { showsMore.toggle() }
-        } label: {
-            SheetRow(title: String(localized: "More")) {
-                IconTile(symbol: .more, tint: plan.permissions == .unrestricted ? TileTint.amber : TileTint.graphite, size: 28)
-            } trailing: {
-                HStack(spacing: 7) {
-                    Text(verbatim: summary).appTextStyle(.body).foregroundStyle(theme.colors.inkMuted).lineLimit(1)
-                    Image(icon: .chevronDown).font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(theme.colors.inkFaint)
-                        .rotationEffect(.degrees(showsMore ? 180 : 0))
-                }
-            }
+        if agent.fast {
+            fastRow(agent, plan: plan, launcher: launcher)
         }
-        .buttonStyle(ListRowButtonStyle())
-        .accessibilityValue(Text(verbatim: summary))
-        .accessibilityAddTraits(showsMore ? .isSelected : [])
-        .accessibilityIdentifier("terminals.new.more")
+        if agent.chat {
+            viewRow(agent, plan: plan, launcher: launcher)
+        }
+        if agent.permissions.count > 1 {
+            permissionsRow(agent, plan: plan, launcher: launcher)
+        }
+        if !plan.outputs.isEmpty {
+            outputRow(plan, launcher: launcher)
+        }
     }
 
     private func computerRow(_ launcher: LauncherState) -> some View {
@@ -308,20 +252,14 @@ struct NewSessionSheet: View {
     private func folderRow(_ launcher: LauncherState) -> some View {
         let folder = draft.folder(in: launcher)
         let places = launcher.places
-        let shown = folder.map { places?.shown($0) ?? $0 } ?? "~"
         return NavigationLink(value: FolderRoute(computer: launcher.computer ?? "", path: nil)) {
-            SheetRow(title: String(localized: "Folder")) {
+            SheetRow(title: String(localized: "Folder"), subtitle: folder.map { places?.shown($0) ?? $0 } ?? "~", monoSubtitle: true) {
                 IconTile(symbol: .folder, tint: TileTint.teal, size: 28)
             } trailing: {
-                HStack(spacing: 7) {
-                    Text(verbatim: folder.map { places?.name(of: $0) ?? HostPath.folderName($0) } ?? "~")
-                        .appTextStyle(.body).foregroundStyle(theme.colors.inkMuted).lineLimit(1).truncationMode(.middle)
-                    Disclosure()
-                }
+                Disclosure()
             }
         }
         .buttonStyle(ListRowButtonStyle())
-        .accessibilityValue(Text(verbatim: shown))
         .accessibilityIdentifier("terminals.new.folder")
     }
 

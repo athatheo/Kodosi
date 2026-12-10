@@ -104,8 +104,6 @@ data class FolderList(
             else -> folder
         }
     }
-
-    fun name(folder: String): String = if (folder == home) "~" else lastName(folder)
 }
 
 @Serializable

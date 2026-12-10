@@ -2,16 +2,19 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-struct LauncherCommandLine: View {
+struct LauncherCommandLine<Folder: View, Choices: View>: View {
     @Environment(\.theme) private var theme
     let info: AgentInfo?
     @Binding var prompt: String
     let hint: String
     let focus: Int
     let submit: () -> Void
+    @ContentBuilder let folder: () -> Folder
+    @ContentBuilder let choices: () -> Choices
 
     var body: some View {
         FlowLayout(spacing: 6) {
+            folder()
             Text(verbatim: "❯")
                 .foregroundStyle(theme.colors.accent)
                 .controlHeight(PromptTextView.rowHeight)
@@ -20,6 +23,7 @@ struct LauncherCommandLine: View {
                     Text(verbatim: info.program)
                         .foregroundStyle(info.kind.commandInk(in: theme))
                         .controlHeight(PromptTextView.rowHeight)
+                    choices()
                 } else {
                     Text(verbatim: info.install)
                         .foregroundStyle(theme.colors.inkMuted)
@@ -34,7 +38,7 @@ struct LauncherCommandLine: View {
                     label: info == nil ? String(localized: "Command") : String(localized: "First prompt"),
                     focus: focus, submit: submit,
                 )
-                .layoutValue(key: FillsRow.self, value: max(120, PromptTextView.width(hint: hint, theme: theme)))
+                .layoutValue(key: FillsRow.self, value: info == nil ? max(120, PromptTextView.width(hint: hint, theme: theme)) : .infinity)
                 .accessibilityIdentifier("launcher.prompt")
             }
         }

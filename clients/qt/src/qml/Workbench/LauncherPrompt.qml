@@ -12,6 +12,7 @@ TextEdit {
     property bool holds: true
     property bool lit: true
     readonly property real cell: cellMetrics.advanceWidth
+    readonly property real fitWidth: Math.ceil(leftPadding + hintMetrics.advanceWidth + rightPadding)
 
     signal submitted
 
@@ -69,6 +70,11 @@ TextEdit {
         id: cellMetrics
         font: root.font
         text: "M"
+    }
+    TextMetrics {
+        id: hintMetrics
+        font: root.font
+        text: root.hint
     }
     Timer {
         id: blink

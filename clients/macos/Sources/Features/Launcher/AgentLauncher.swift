@@ -24,7 +24,7 @@ struct AgentLauncher: View {
     @State private var focusRequest = 1
 
     private static let bandHeight: CGFloat = 42
-    private static let width: CGFloat = 620
+    private static let width: CGFloat = 560
 
     private var computer: String? {
         guard let wanted = deps.settings.lastComputer,
@@ -97,8 +97,9 @@ struct AgentLauncher: View {
     }
 
     var body: some View {
-        VStack(alignment: centered ? .center : .leading, spacing: 14) {
+        VStack(alignment: centered ? .center : .leading, spacing: centered ? 22 : 14) {
             card
+            actions
             if let error {
                 ErrorNote(message: error).frame(maxWidth: 520).transition(.opacity)
             }
@@ -148,16 +149,6 @@ struct AgentLauncher: View {
                     closeMenu()
                 }
                 Spacer(minLength: 8)
-                if computer == nil {
-                    IconButton(
-                        title: "Resume a conversation", symbol: .history, identifier: "launcher.resume", size: 26,
-                    ) {
-                        deps.workbench.launcher = nil
-                        deps.workbench.showsHistory = true
-                    }
-                    .padding(.bottom, 6)
-                    .transition(.opacity)
-                }
                 place
                 if let close {
                     IconButton(title: "Close", symbol: .close, identifier: "launcher.close", size: 26, action: close)
@@ -167,50 +158,28 @@ struct AgentLauncher: View {
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: Self.bandHeight, maxHeight: Self.bandHeight, alignment: .bottomLeading)
             .background(ink.band)
-            .animation(theme.motion.fade, value: computer == nil)
-            VStack(alignment: .leading, spacing: 10) {
-                LauncherCommandLine(
-                    info: info, prompt: Bindable(deps.workbench).launcherDraft.prompt, hint: hint, focus: focus + focusRequest,
-                    submit: start,
-                )
-                .frame(maxWidth: .infinity, minHeight: centered ? 60 : 44, alignment: .topLeading)
-                foot
+            LauncherCommandLine(
+                info: info, prompt: Bindable(deps.workbench).launcherDraft.prompt, hint: hint, focus: focus + focusRequest, submit: start,
+            ) {
+                folderKey
+            } choices: {
+                if let info, info.accounts.count > 1 || info.addsAccounts {
+                    accountKey(info).transition(AnyTransition.pop)
+                }
+                if let info, plan.listsModels || !plan.efforts.isEmpty || info.fast {
+                    modelKey(info).transition(AnyTransition.pop)
+                }
+                if let info, info.permissions.count > 1 || !info.outputs.isEmpty || info.chat {
+                    modesKey(info).transition(AnyTransition.pop)
+                }
             }
-            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 18)
+            .frame(maxWidth: .infinity, minHeight: centered ? 124 : 92, alignment: .topLeading)
             .background(ink.terminal)
             .contentShape(Rectangle())
             .onTapGesture { focusRequest += 1 }
         }
         .terminalScope(deps.terminalLook)
-    }
-
-    private var foot: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .bottom, spacing: 10) {
-                FlowLayout(spacing: 6) {
-                    folderKey
-                    if let info, info.installed {
-                        if info.accounts.count > 1 || info.addsAccounts {
-                            accountKey(info).transition(AnyTransition.pop)
-                        }
-                        if plan.listsModels || !plan.efforts.isEmpty || info.fast {
-                            modelKey(info).transition(AnyTransition.pop)
-                        }
-                        if info.permissions.count > 1 || !info.outputs.isEmpty || info.chat {
-                            modesKey(info).transition(AnyTransition.pop)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                startKeys.fixedSize()
-            }
-            if plan.offersBothViews {
-                Text("Terminal and chat use separate conversations.")
-                    .appTextStyle(.footnote).foregroundStyle(ink.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("launcher.start.note")
-            }
-        }
     }
 
     private var place: some View {
@@ -383,35 +352,55 @@ struct AgentLauncher: View {
         }
     }
 
-    private var startKeys: some View {
-        HStack(spacing: 8) {
-            if plan.offersBothViews {
-                startKey(chat: false)
-                startKey(chat: true)
-            } else {
-                Button(action: start) {
-                    HStack(spacing: 8) {
-                        Text(startTitle)
-                        Image(icon: .return).font(scaled: 11, weight: .bold).opacity(0.6)
+    private var actions: some View {
+        VStack(alignment: centered ? .center : .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                if plan.offersBothViews {
+                    startKey(chat: false)
+                    startKey(chat: true)
+                } else {
+                    Button(action: start) {
+                        HStack(spacing: 8) {
+                            Text(startTitle)
+                            Image(icon: .return).font(scaled: 11, weight: .bold).opacity(0.6)
+                        }
+                        .shimmer(starting)
                     }
-                    .shimmer(starting)
+                    .buttonStyle(.kodosi(.primary))
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(starting || !ready)
+                    .accessibilityIdentifier("launcher.start")
+                    .kodosiPopover(isPresented: $asking, alignment: centered ? .center : .leading) {
+                        if info != nil {
+                            ViewQuestion(chat: plan.chat, answer: answer)
+                        }
+                    }
+                    .onChange(of: asking) { _, asking in
+                        if !asking {
+                            focusRequest += 1
+                        }
+                    }
                 }
-                .buttonStyle(.kodosi(.primary))
-                .keyboardShortcut(.defaultAction)
-                .disabled(starting || !ready)
-                .accessibilityIdentifier("launcher.start")
-                .kodosiPopover(isPresented: $asking, alignment: .trailing) {
-                    if info != nil {
-                        ViewQuestion(chat: plan.chat, answer: answer)
+                if computer == nil {
+                    IconButton(
+                        title: "Resume a conversation", symbol: .history, identifier: "launcher.resume", size: 32,
+                    ) {
+                        deps.workbench.launcher = nil
+                        deps.workbench.showsHistory = true
                     }
-                }
-                .onChange(of: asking) { _, asking in
-                    if !asking {
-                        focusRequest += 1
-                    }
+                    .transition(.opacity)
                 }
             }
+            if plan.offersBothViews {
+                Text("Terminal and chat use separate conversations.")
+                    .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    .multilineTextAlignment(centered ? .center : .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: Self.width, alignment: centered ? .center : .leading)
+                    .accessibilityIdentifier("launcher.start.note")
+            }
         }
+        .animation(theme.motion.fade, value: computer == nil)
     }
 
     private func startKey(chat: Bool) -> some View {
