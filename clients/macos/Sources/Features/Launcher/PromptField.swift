@@ -15,14 +15,17 @@ struct PromptField: NSViewRepresentable {
         Coordinator(self)
     }
 
-    func makeNSView(context: Context) -> PromptTextView {
-        let view = PromptTextView(usingTextLayoutManager: false)
+    func makeNSView(context: Context) -> PromptScrollView {
+        let scroll = PromptScrollView()
+        let view = scroll.textView
         view.delegate = context.coordinator
         view.isRichText = false
         view.importsGraphics = false
         view.drawsBackground = false
         view.isHorizontallyResizable = false
-        view.isVerticallyResizable = false
+        view.isVerticallyResizable = true
+        view.minSize = .zero
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.textContainer?.lineFragmentPadding = 0
         view.textContainer?.widthTracksTextView = false
         view.allowsUndo = true
@@ -33,11 +36,12 @@ struct PromptField: NSViewRepresentable {
         view.isContinuousSpellCheckingEnabled = false
         view.isGrammarCheckingEnabled = false
         view.smartInsertDeleteEnabled = false
-        return view
+        return scroll
     }
 
-    func updateNSView(_ view: PromptTextView, context: Context) {
+    func updateNSView(_ scroll: PromptScrollView, context: Context) {
         context.coordinator.parent = self
+        let view = scroll.textView
         if view.string != text {
             view.string = text
             context.coordinator.undo.removeAllActions()
@@ -54,15 +58,19 @@ struct PromptField: NSViewRepresentable {
         view.hint = hint
         view.setAccessibilityLabel(label)
         view.setAccessibilityPlaceholderValue(hint)
+        scroll.syncDocumentSize()
         if context.coordinator.focus != focus {
             context.coordinator.focus = focus
-            DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
+            DispatchQueue.main.async { scroll.window?.makeFirstResponder(view) }
         }
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView view: PromptTextView, context _: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: PromptScrollView, context _: Context) -> CGSize? {
         let width = proposal.width ?? 260
-        return CGSize(width: width, height: view.height(forWidth: width))
+        let view = scroll.textView
+        let content = view.height(forWidth: width)
+        let cap = view.maxHeight
+        return CGSize(width: width, height: min(content, cap))
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -87,7 +95,9 @@ struct PromptField: NSViewRepresentable {
                 view.insertText(text.replacing(/[\v\t]+/, with: " "), replacementRange: range)
                 return false
             }
-            guard text.contains(/[\r\t\u{000B}\u{000C}\u{0085}\u{2028}\u{2029}]/) else { return true }
+            guard text.contains(where: { $0 == "\r" || $0 == "\t" || $0 == "\u{000B}" || $0 == "\u{000C}" || $0 == "\u{0085}" || $0 == "\u{2028}" || $0 == "\u{2029}" }) else {
+                return true
+            }
             let clean = text
                 .replacing("\r\n", with: "\n")
                 .replacing(/[\r\u{000B}\u{000C}\u{0085}\u{2028}\u{2029}]/, with: "\n")
@@ -101,6 +111,10 @@ struct PromptField: NSViewRepresentable {
             guard let view = notification.object as? PromptTextView else { return }
             parent.text = view.string
             view.wake()
+            (view.enclosingScrollView as? PromptScrollView)?.syncDocumentSize()
+            DispatchQueue.main.async {
+                view.scrollRangeToVisible(view.selectedRange())
+            }
         }
 
         func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -129,8 +143,45 @@ struct PromptField: NSViewRepresentable {
     }
 }
 
+final class PromptScrollView: NSScrollView {
+    let textView = PromptTextView(usingTextLayoutManager: false)
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        drawsBackground = false
+        borderType = .noBorder
+        hasHorizontalScroller = false
+        hasVerticalScroller = true
+        autohidesScrollers = true
+        scrollerStyle = .overlay
+        documentView = textView
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layout() {
+        super.layout()
+        syncDocumentSize()
+    }
+
+    func syncDocumentSize() {
+        let width = contentSize.width
+        guard width > 0 else { return }
+        let contentHeight = textView.height(forWidth: width)
+        let targetHeight = max(contentHeight, contentSize.height)
+        if textView.frame.size != NSSize(width: width, height: targetHeight) {
+            textView.frame = NSRect(origin: .zero, size: NSSize(width: width, height: targetHeight))
+        }
+    }
+}
+
 final class PromptTextView: NSTextView {
     static let rowHeight: CGFloat = 24
+    private static let maxPromptLines: CGFloat = 9
+    private static let maxCommandLines: CGFloat = 5
 
     static func font(_ theme: AppTheme, monospaced: Bool = true) -> NSFont {
         if monospaced {
@@ -181,21 +232,31 @@ final class PromptTextView: NSTextView {
                height: layoutManager?.defaultLineHeight(for: promptFont) ?? 17)
     }
 
+    var maxHeight: CGFloat {
+        let lines = monospaced ? Self.maxCommandLines : Self.maxPromptLines
+        return ceil(cell.height * lines) + textContainerInset.height * 2
+    }
+
     private var focused: Bool {
         window?.firstResponder === self
+    }
+
+    private func containerWidth(for width: CGFloat) -> CGFloat {
+        let reserve = monospaced ? cell.width : 0
+        return max(cell.width, width - reserve)
     }
 
     func height(forWidth width: CGFloat) -> CGFloat {
         let inset = textContainerInset.height * 2
         guard let layoutManager, let textContainer else { return cell.height + inset }
-        textContainer.containerSize = NSSize(width: max(cell.width, width - cell.width), height: .greatestFiniteMagnitude)
+        textContainer.containerSize = NSSize(width: containerWidth(for: width), height: .greatestFiniteMagnitude)
         layoutManager.ensureLayout(for: textContainer)
         return max(cell.height, ceil(layoutManager.usedRect(for: textContainer).height)) + inset
     }
 
     override func setFrameSize(_ size: NSSize) {
         super.setFrameSize(size)
-        textContainer?.containerSize = NSSize(width: max(cell.width, size.width - cell.width), height: .greatestFiniteMagnitude)
+        textContainer?.containerSize = NSSize(width: containerWidth(for: size.width), height: .greatestFiniteMagnitude)
     }
 
     func wake() {
