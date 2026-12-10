@@ -61,6 +61,7 @@ interface Hooks {
   copied(line: number): void;
   getFile(id: string): LoadedFile | undefined;
   saveFile(id: string, meta: FileMeta): void;
+  showFile?: ((path: string) => void) | undefined;
   attachFiles(files: readonly File[]): void;
   linkClicked(url: string): void;
   selectionChanged(): void;
@@ -1170,6 +1171,13 @@ export class Editor {
     info.append(make("span", "file-meta", details));
 
     const actions = make("div", "file-actions");
+    const path = meta.localPath;
+    const showFile = this.hooks.showFile;
+    if (path && showFile) {
+      const showBtn = iconButton("file-btn", "folder", say("Show in folder"));
+      showBtn.addEventListener("click", () => showFile(path));
+      actions.append(showBtn);
+    }
     if (loaded?.data) {
       const saveBtn = iconButton("file-btn", "download", say("Save file"));
       saveBtn.addEventListener("click", () => this.hooks.saveFile(id, meta));
@@ -1283,7 +1291,6 @@ export class Editor {
       if (child instanceof HTMLElement && child.classList.contains("text")) {
         out.push(...child.childNodes);
       } else if (child instanceof HTMLElement && child.dataset.kind === "table-block") {
-        // Count how many consecutive table lines map to this widget.
         let count = 0;
         for (const el of this.elements) {
           if (el === child) count += 1;

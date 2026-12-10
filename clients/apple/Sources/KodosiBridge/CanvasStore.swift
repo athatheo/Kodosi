@@ -181,8 +181,8 @@ public final class CanvasStore {
                 noticed[session.id] = started
             }
         }
-        firstSeen = firstSeen.filter { ids.contains($0.key) }
-        marks = marks.filter { ids.contains($0.key) }
+        drop(\.firstSeen, except: ids)
+        drop(\.marks, except: ids)
         for session in sessions {
             if let section = opening[session.id], session.canvas?.sections.contains(section) == true {
                 opening[session.id] = nil
@@ -193,12 +193,16 @@ public final class CanvasStore {
                 picks[session.id] = nil
             }
         }
-        opening = opening.filter { ids.contains($0.key) }
-        shut.formIntersection(ids)
-        closed = closed.filter { ids.contains($0.key) }
-        picks = picks.filter { ids.contains($0.key) }
-        lastFiles = lastFiles.filter { ids.contains($0.key) }
-        shelves.formIntersection(ids)
+        drop(\.opening, except: ids)
+        drop(\.closed, except: ids)
+        drop(\.picks, except: ids)
+        drop(\.lastFiles, except: ids)
+        if !shut.isSubset(of: ids) {
+            shut.formIntersection(ids)
+        }
+        if !shelves.isSubset(of: ids) {
+            shelves.formIntersection(ids)
+        }
         let browsing = Set(sessions.filter { $0.canvas?.browser != nil }.map(\.id))
         feeds = feeds.filter { browsing.contains($0.key) }
         let watching = Set(sessions.filter { $0.canvas?.screen != nil }.map(\.id))
@@ -210,6 +214,12 @@ public final class CanvasStore {
         chats = chats.filter { ids.contains($0.key) }
         for key in stored.keys where !ids.contains(key.session) {
             forget(key)
+        }
+    }
+
+    private func drop(_ map: ReferenceWritableKeyPath<CanvasStore, [String: some Any]>, except ids: Set<String>) {
+        if self[keyPath: map].keys.contains(where: { !ids.contains($0) }) {
+            self[keyPath: map] = self[keyPath: map].filter { ids.contains($0.key) }
         }
     }
 

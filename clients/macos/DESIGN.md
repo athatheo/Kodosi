@@ -54,6 +54,7 @@ motion:
   spring: {stiffness: 420, damping: 34, mass: 0.9}
   soft: {stiffness: 260, damping: 30}
   snappy: {stiffness: 620, damping: 40}
+  select: "snappy at 1.45x speed"
   fade: "200ms cubic-bezier(0.23, 1, 0.32, 1)"
   hover: "120ms ease"
 components:

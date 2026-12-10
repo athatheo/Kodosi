@@ -351,6 +351,16 @@ JNIEXPORT jstring JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_lastStart
     return (*env)->NewStringUTF(env, failure.message);
 }
 
+JNIEXPORT jstring JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_failureWords(JNIEnv *env, jclass type,
+                                                                                   jint code) {
+    (void)type;
+    char words[KODOSI_FAILURE_WORDS_BYTES];
+    if (kodosi_failure_words(code, words, sizeof(words)) != 1) {
+        return NULL;
+    }
+    return (*env)->NewStringUTF(env, words);
+}
+
 JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_sendCommand(JNIEnv *env, jclass type, jlong handle,
                                                                                 jbyteArray json) {
     (void)type;

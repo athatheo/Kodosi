@@ -218,7 +218,6 @@ export class Sidebar {
     this.hooks = hooks;
     this.root.setAttribute("aria-label", say("Notes"));
 
-    // Row 1: Unmistakably selectable Notes | [DEC 6] Calendar segmented tabs + quiet Search toggle
     this.modeTrack.setAttribute("role", "tablist");
     this.notesTabBtn.setAttribute("role", "tab");
     this.notesTabBtn.append(make("span", "", say("Notes")));
@@ -242,7 +241,6 @@ export class Sidebar {
 
     this.headRow.append(this.modeTrack, this.searchToggleBtn);
 
-    // Row 2 (Notes only): Effortless wide "+ New note" key (⌘N on hover) + compact Category picker
     this.categoryPopover.id = "notes-categories";
     this.categoryPopover.popover = "auto";
     this.categoryPopover.setAttribute("role", "dialog");
@@ -252,13 +250,12 @@ export class Sidebar {
     const newLhs = make("span", "new-wide-lhs");
     newLhs.append(icon("plus"), make("span", "", say("New note")));
     const kbd = document.createElement("kbd");
-    kbd.textContent = "⌘N";
+    kbd.textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘N" : "Ctrl+N";
     this.newBtn.append(newLhs, kbd);
     label(this.newBtn, say("New note"));
 
     this.actionRow.append(this.newBtn, this.catPickerBtn);
 
-    // Expandable Search + Filter row (hidden at rest for maximum calm!)
     const searchWrap = make("div", "search-well");
     const searchIcon = icon("search");
     searchIcon.classList.add("search-icon");
@@ -298,7 +295,6 @@ export class Sidebar {
 
     this.notesPane.append(this.actionRow, this.searchRow, this.activeChips, this.list, notesFoot);
 
-    // Calendar pane
     const calTop = make("div", "cal-pane-top");
     calTop.append(this.todayBanner, this.calCard);
     const calFoot = make("div", "rail-foot");
@@ -307,7 +303,6 @@ export class Sidebar {
 
     this.root.append(this.headRow, this.notesPane, this.calPane);
 
-    // Drag-and-drop .md files onto sidebar to import as new notes
     this.root.addEventListener("dragenter", (event) => {
       if (!hooks.canImport || !event.dataTransfer?.types.includes("Files")) return;
       event.preventDefault();
@@ -453,7 +448,6 @@ export class Sidebar {
     this.notesPane.hidden = isCal;
     this.calPane.hidden = !isCal;
 
-    // Live solid mini Desk-Calendar leaf inside the clearly labeled "Calendar" tab
     if (data.today !== this.lastCalTabDay) {
       this.lastCalTabDay = data.today;
       const todayInfo = formatDayHeading(data.today);
@@ -871,7 +865,6 @@ export class Sidebar {
   private drawCalendarPane(data: SidebarData): void {
     const selectedDay = data.activeLeaf.startsWith("day:") ? data.activeLeaf.slice(4) : data.today;
 
-    // Desk-calendar leaf Today banner
     const todayInfo = formatDayHeading(data.today);
     const todayBody = data.bodyOf(`day:${data.today}`);
     const todayPreview = extractPreview(todayBody.text);
@@ -893,7 +886,6 @@ export class Sidebar {
     }
     this.todayBanner.replaceChildren(leaf, meta, right);
 
-    // Written days index (from both DayEntry summaries and loaded drafts)
     const writtenDays = new Map<string, { title: string; preview: string; openTasks: number }>();
     for (const d of data.days) {
       writtenDays.set(d.day, { title: d.title, preview: d.preview, openTasks: d.openTasks });
@@ -922,7 +914,6 @@ export class Sidebar {
       }
     }
 
-    // Mini month calendar grid
     const head = make("div", "cal-nav");
     const prev = iconButton("cal-nav-btn", "before", say("Previous month"));
     const next = iconButton("cal-nav-btn", "after", say("Next month"));
@@ -968,7 +959,6 @@ export class Sidebar {
 
     this.calCard.replaceChildren(head, weekdays, grid);
 
-    // Calendar journal entries list (strictly daily entries only!)
     const monthPrefix = `${this.calYear}-${String(this.calMonth + 1).padStart(2, "0")}-`;
     const allDays = [...writtenDays.entries()].sort(([a], [b]) => b.localeCompare(a));
     const inMonth = allDays.filter(([day]) => day.startsWith(monthPrefix));

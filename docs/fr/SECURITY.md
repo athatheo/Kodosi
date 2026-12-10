@@ -135,6 +135,19 @@ la pièce seulement le micro ; les programmes de vos terminaux héritent des deu
 des autres autorisations de Kodosi. Les modèles vocaux viennent de Hugging Face par une connexion
 chiffrée, chacun dans une version fixe, la première fois que vous cliquez sur le bouton d'écoute.
 
+### Versions et installations des agents
+
+**Machines** indique quelle version de chaque agent un ordinateur possède et s'il en existe une plus
+récente. Pour connaître la version la plus récente, cet ordinateur interroge l'éditeur de l'agent,
+uniquement pour les agents qu'il possède et au plus toutes les 30 minutes, sauf si vous lui demandez
+de vérifier à nouveau : pour Claude Code sur `downloads.claude.ai` ; pour Codex, Copilot CLI et
+OpenCode sur leurs pages de versions sur `github.com` (pour OpenCode, d'abord sur
+`registry.npmjs.org`) ; pour Cursor sur `cursor.com` ; et pour Antigravity CLI à l'adresse de son
+programme de mise à jour sur Google Cloud. Chaque requête contient la version de Kodosi et rien sur
+vous, votre compte ou vos sessions. **Installer** et **Mettre à jour** exécutent sur cet ordinateur
+le programme d'installation ou la commande de mise à jour de l'agent lui-même, et seuls vos propres
+appareils peuvent les lancer.
+
 ## Connexions directes
 
 Lorsque deux de vos propres appareils peuvent se joindre directement, sur le même réseau local ou

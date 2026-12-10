@@ -17,6 +17,7 @@ use super::{
     pictures,
     state::{Chat, ends_of, start_of},
 };
+use crate::text::without_escapes;
 
 pub(crate) const MODULE: &str = include_str!("../../links/claude.js");
 pub(super) const VERSION: u64 = 1;
@@ -1591,39 +1592,6 @@ fn shows_view(name: &str) -> bool {
 fn between<'a>(row: &'a str, start: &str, end: &str) -> Option<&'a str> {
     let after = &row[row.find(start)? + start.len()..];
     Some(&after[..after.find(end)?])
-}
-
-fn without_escapes(text: &str) -> String {
-    let mut plain = String::with_capacity(text.len());
-    let mut letters = text.chars().peekable();
-    while let Some(letter) = letters.next() {
-        if letter != '\u{1b}' {
-            plain.push(letter);
-            continue;
-        }
-        match letters.next() {
-            Some('[') => {
-                for code in letters.by_ref() {
-                    if ('\u{40}'..='\u{7e}').contains(&code) {
-                        break;
-                    }
-                }
-            }
-            Some(']' | 'P' | '_' | '^') => {
-                while let Some(code) = letters.next() {
-                    if code == '\u{7}' || (code == '\u{1b}' && letters.next_if_eq(&'\\').is_some())
-                    {
-                        break;
-                    }
-                }
-            }
-            Some(code) if ('\u{20}'..='\u{2f}').contains(&code) => {
-                letters.next();
-            }
-            _ => {}
-        }
-    }
-    plain
 }
 
 fn refusal(words: &str) -> Value {

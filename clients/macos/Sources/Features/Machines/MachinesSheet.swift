@@ -137,6 +137,7 @@ private struct MachineSign: View {
 
 private struct MachinePage: View {
     @Environment(AppDependencies.self) private var deps
+    @Environment(\.closePanel) private var dismiss
     @Environment(\.theme) private var theme
     @State private var confirmingSleep = false
     @State private var confirmingTest = false
@@ -193,7 +194,7 @@ private struct MachinePage: View {
                 }
             }
             if machine.online {
-                MachineAgentsSection(launcher: launcher)
+                MachineAgentsSection(launcher: launcher, runInSession: run)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -227,6 +228,20 @@ private struct MachinePage: View {
             .accessibilityIdentifier("panel.machines.confirmTestWake")
         } message: {
             Text("Kodosi puts it to sleep, then wakes it.")
+        }
+    }
+
+    private func run(_ command: String) {
+        dismiss()
+        Task {
+            do {
+                try await deps.createSession(
+                    directory: machine.own ? deps.settings.lastWorkingDir : nil, computer: machine.own ? nil : machine.id, command: command,
+                )
+            } catch RuntimeError.refused {
+            } catch {
+                deps.errorMessage = error.localizedDescription
+            }
         }
     }
 

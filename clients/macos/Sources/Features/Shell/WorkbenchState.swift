@@ -241,6 +241,18 @@ final class WorkbenchState {
         step(["type": "notClosing", "id": id])
     }
 
+    func closeOverlays() {
+        detailsSessionId = nil
+        sharingSessionId = nil
+        showsHistory = false
+        showsMachines = false
+        showsPalette = false
+        showsNewProject = false
+        reporting = nil
+        blocking = nil
+        launcher = nil
+    }
+
     func switchAccount(_ userId: String?) {
         let key = "stage." + (userId.map { Data($0.utf8).base64EncodedString() } ?? "local")
         accountKey = nil
@@ -252,17 +264,9 @@ final class WorkbenchState {
             "folderOrder": defaults.stringArray(forKey: key + ".folders") ?? [],
         ])
         accountKey = key
-        detailsSessionId = nil
-        sharingSessionId = nil
+        closeOverlays()
         selectedProjectId = nil
-        showsHistory = false
-        showsMachines = false
-        showsPalette = false
-        showsNewProject = false
-        reporting = nil
-        blocking = nil
         friendDraft = ""
-        launcher = nil
         launcherDraft = LauncherDraft()
         dismissedDeviceRequests = []
         dismissedReset = nil

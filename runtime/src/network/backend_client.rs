@@ -100,8 +100,8 @@ struct AppLogin {
 }
 
 enum OperationGuard<'a> {
-    Read(#[expect(dead_code, reason = "held for lock lifetime")] RwLockReadGuard<'a, ()>),
-    Write(#[expect(dead_code, reason = "held for lock lifetime")] RwLockWriteGuard<'a, ()>),
+    Shared(#[expect(dead_code, reason = "held for lock lifetime")] RwLockReadGuard<'a, ()>),
+    Exclusive(#[expect(dead_code, reason = "held for lock lifetime")] RwLockWriteGuard<'a, ()>),
 }
 
 pub(crate) const SIGN_IN_LIFE: Duration = Duration::from_mins(15);
@@ -514,10 +514,10 @@ impl BackendClient {
     }
 
     async fn operation_guard(&self, operation: &str) -> OperationGuard<'_> {
-        if is_read_operation(operation) {
-            OperationGuard::Read(self.inner.operations.read().await)
+        if runs_beside_others(operation) {
+            OperationGuard::Shared(self.inner.operations.read().await)
         } else {
-            OperationGuard::Write(self.inner.operations.write().await)
+            OperationGuard::Exclusive(self.inner.operations.write().await)
         }
     }
 
@@ -1555,7 +1555,7 @@ impl BackendClient {
     }
 }
 
-fn is_read_operation(operation: &str) -> bool {
+fn runs_beside_others(operation: &str) -> bool {
     matches!(
         operation,
         "friends.refresh"

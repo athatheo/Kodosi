@@ -26,7 +26,6 @@ struct TerminalSurfaceWrapper: View {
     let onFocus: () -> Void
     let onFocusChange: (Bool) -> Void
     let registerFocusRevoker: (TerminalFocusRevoker?) -> Void
-    let onShareShortcut: () -> Void
     @Environment(\.theme) private var theme
     @Environment(\.terminalTileVisible) private var tileVisible
     @Environment(\.terminalStageVisible) private var stageVisible
@@ -55,7 +54,6 @@ struct TerminalSurfaceWrapper: View {
             onFocus: onFocus,
             onFocusChange: onFocusChange,
             registerFocusRevoker: registerFocusRevoker,
-            onShareShortcut: onShareShortcut,
         )
         .background(theme.colors.terminal)
         .onChange(of: inputAllowed, initial: true) { _, enabled in

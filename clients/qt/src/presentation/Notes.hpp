@@ -3,8 +3,10 @@
 #include "runtime/RuntimeBridge.hpp"
 
 #include <QJsonObject>
+#include <QList>
 #include <QObject>
 #include <QString>
+#include <QUrl>
 
 #include <optional>
 
@@ -23,12 +25,14 @@ public:
 
     Q_INVOKABLE void send(qulonglong notebook, const QString& frame);
     Q_INVOKABLE void add(const QString& words);
+    void read(bool markdown, const QList<QUrl>& files);
     void apply(const QJsonObject& event);
     void renew();
     void reset();
 
 signals:
     void received(const QString& frame);
+    void filesRead(bool markdown, const QString& files);
     void lost();
     void notebookChanged();
 

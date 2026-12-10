@@ -9,6 +9,7 @@ use super::{
     shell::Facts,
     shell_word,
 };
+use crate::text::without_escapes;
 
 const RUN_TIME: Duration = Duration::from_secs(10);
 const MAX_OUTPUT: usize = 4 * 1024 * 1024;
@@ -93,9 +94,12 @@ pub(super) async fn run(
     }
     kodosi_os::process::without_terminal(command.as_std_mut());
     let mut child = command.spawn().ok()?;
+    let group = child
+        .id()
+        .and_then(|pid| kodosi_os::process::Group::of(pid).ok());
     let stdout = child.stdout.take()?;
     let mut output = Vec::new();
-    let success = tokio::time::timeout(RUN_TIME, async {
+    let succeeded = tokio::time::timeout(RUN_TIME, async {
         stdout
             .take(MAX_OUTPUT as u64 + 1)
             .read_to_end(&mut output)
@@ -107,8 +111,14 @@ pub(super) async fn run(
         child.wait().await.ok().map(|status| status.success())
     })
     .await
-    .ok()??;
-    success.then(|| without_escapes(&String::from_utf8_lossy(&output)))
+    .ok()
+    .flatten();
+    if succeeded.is_none()
+        && let Some(group) = &group
+    {
+        group.end(true);
+    }
+    succeeded?.then(|| without_escapes(&String::from_utf8_lossy(&output)))
 }
 
 async fn copilot_server(facts: &Facts, program: Option<&Path>, home: &Path) -> Option<Value> {
@@ -464,22 +474,4 @@ pub(super) fn antigravity(list: Option<&str>) -> (Vec<AgentModel>, Vec<AgentOpti
         .filter_map(|level| effort(Agent::Antigravity, level))
         .collect();
     (models, efforts)
-}
-
-pub(super) fn without_escapes(text: &str) -> String {
-    let mut clean = String::with_capacity(text.len());
-    let mut characters = text.chars().peekable();
-    while let Some(character) = characters.next() {
-        if character != '\u{1b}' {
-            clean.push(character);
-            continue;
-        }
-        if characters.next_if_eq(&'[').is_some() {
-            while characters
-                .next()
-                .is_some_and(|code| !code.is_ascii_alphabetic())
-            {}
-        }
-    }
-    clean
 }

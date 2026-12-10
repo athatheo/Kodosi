@@ -102,9 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     private func configureMainWindow() {
-        guard let window = AppWindow.main.window else { return }
-        window.backgroundColor = NSColor(red: 0.04, green: 0.035, blue: 0.025, alpha: 1)
-        window.isOpaque = true
+        dependencies.paintMainWindow()
+        AppWindow.main.window?.isOpaque = true
     }
 
     private func ensureWindowOnAvailableScreen() {

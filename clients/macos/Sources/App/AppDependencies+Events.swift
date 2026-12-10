@@ -174,15 +174,7 @@ extension AppDependencies {
     }
 
     func openNotification(of session: String) {
-        workbench.showsHistory = false
-        workbench.showsMachines = false
-        workbench.showsPalette = false
-        workbench.showsNewProject = false
-        workbench.launcher = nil
-        workbench.detailsSessionId = nil
-        workbench.sharingSessionId = nil
-        workbench.reporting = nil
-        workbench.blocking = nil
+        workbench.closeOverlays()
         workbench.section = .sessions
         notified = (session, .now + .seconds(30))
         showNotifiedSession()
@@ -406,7 +398,7 @@ extension AppDependencies {
         }
     }
 
-    private func isShown(_ id: String) -> Bool {
+    func isShown(_ id: String) -> Bool {
         guard workbench.stagedSessionIds.contains(id) else { return false }
         switch workbench.section {
         case .sessions: return workbench.focusedSessionId == nil || workbench.focusedSessionId == id

@@ -3,8 +3,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(super) fn find_executable(name: &str, paths: &OsStr) -> Option<PathBuf> {
-    std::env::split_paths(paths).find_map(|directory| {
+pub(super) fn find_executables<'a>(
+    name: &'a str,
+    paths: &'a OsStr,
+) -> impl Iterator<Item = PathBuf> + 'a {
+    std::env::split_paths(paths).filter_map(move |directory| {
         let path = directory.join(name);
         crate::fs::is_executable(&path)
             .then(|| crate::fs::canonicalize(&path).ok())

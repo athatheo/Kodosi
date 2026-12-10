@@ -202,6 +202,10 @@ public extension AppTheme {
             reduced ? nil : .interpolatingSpring(Self.snappyShape)
         }
 
+        public var select: Animation? {
+            snappy?.speed(1.45)
+        }
+
         public static let outCurve: [Float] = [0.23, 1, 0.32, 1]
         public static let outUnit = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.23, y: 1), endControlPoint: UnitPoint(x: 0.32, y: 1))
 

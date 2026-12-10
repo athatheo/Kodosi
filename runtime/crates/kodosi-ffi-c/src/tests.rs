@@ -9,6 +9,24 @@ fn opaque_unknown_and_stopped_handles_are_not_dereferenced() {
     }
 }
 #[test]
+fn failure_words_stay_inside_the_callers_buffer() {
+    let mut small = [c_char::from_ne_bytes([0x7f]); 8];
+    assert_eq!(
+        unsafe { kodosi_failure_words(KODOSI_FFI_BUSY, small.as_mut_ptr(), 4) },
+        1
+    );
+    assert_eq!(small[3], 0);
+    assert!(small[4..].iter().all(|byte| byte.to_ne_bytes() == [0x7f]));
+    assert_eq!(
+        unsafe { kodosi_failure_words(KODOSI_FFI_DESER_FAILED, small.as_mut_ptr(), 8) },
+        0
+    );
+    assert_eq!(
+        unsafe { kodosi_failure_words(KODOSI_FFI_BUSY, std::ptr::null_mut(), 8) },
+        KODOSI_FFI_NULL_HANDLE
+    );
+}
+#[test]
 fn start_rejects_missing_or_wrong_callback_table() {
     assert!(unsafe { kodosi_start(std::ptr::null(), 0, std::ptr::null_mut()) }.is_null());
     let callbacks = KodosiCallbacks {

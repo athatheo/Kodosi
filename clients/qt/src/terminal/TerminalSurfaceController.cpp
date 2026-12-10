@@ -2,13 +2,27 @@
 
 #include "terminal/TerminalView.hpp"
 
+#include <kodosi_runtime.h>
+
 #include <QUuid>
 
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <ranges>
 
 namespace kodosi {
+
+namespace {
+    QString failureWords(const std::int32_t code)
+    {
+        std::array<char, KODOSI_FAILURE_WORDS_BYTES> words {};
+        if (kodosi_failure_words(code, words.data(), words.size()) != 1) {
+            return {};
+        }
+        return QString::fromUtf8(words.data());
+    }
+}
 
 TerminalSurfaceController::TerminalSurfaceController(
     TerminalSessionRegistry& registry,
@@ -141,9 +155,8 @@ bool TerminalSurfaceController::bind(
                 binding->subscription = {};
                 binding->surfaceGeneration = 0;
                 binding->attached = false;
-                scheduleRemoteRetry(
-                    *binding,
-                    tr("The session could not connect (%1).").arg(result));
+                const QString words = failureWords(result);
+                scheduleRemoteRetry(*binding, words.isEmpty() ? tr("The session could not connect.") : words);
             });
         connect(view, &TerminalView::terminalClosed, this, [this, view] {
             const auto binding = std::ranges::find_if(

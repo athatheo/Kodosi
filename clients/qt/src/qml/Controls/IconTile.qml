@@ -28,6 +28,6 @@ Item {
         width: root.size * 0.56
         height: width
         name: root.iconName
-        color: "#ffffff"
+        color: KodosiTheme.onTint
     }
 }

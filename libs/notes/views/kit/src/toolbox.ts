@@ -214,7 +214,6 @@ export class Toolbox {
 
     this.body.append(make("span", "sep"));
 
-    // 3 quick-access preset dots (1 tap switches color+width; tap active dot to customize!)
     for (let i = 0; i < this.presets.length; i += 1) {
       const btn = button("nib preset-nib");
       const dot = make("span", "dot");

@@ -221,6 +221,29 @@ test("continuous typing saves a revision and keeps the edits made before its ack
   }
 });
 
+test("a note that the notebook does not acknowledge shows as unsaved until it is kept", () => {
+  jest.useFakeTimers();
+  try {
+    const { book, leaf, sent } = opened({ text: "", ink: {}, files: {} });
+    book.edited(leaf, "kept only in this view", {}, {});
+    book.flush(leaf);
+    expect(book.hasFailed(leaf)).toBe(false);
+    jest.advanceTimersByTime(4000);
+    expect(book.hasFailed(leaf)).toBe(false);
+    jest.advanceTimersByTime(4000);
+    expect(book.hasFailed(leaf)).toBe(true);
+    book.edited(leaf, "kept only in this view, and more", {}, {});
+    expect(book.hasFailed(leaf)).toBe(true);
+    const first = sent[0];
+    if (!first) throw new Error("No edit reached the notebook.");
+    book.take({ type: "saved", epoch: "original", to: book.view, leaf, seq: first.seq, rev: 6 });
+    expect(book.hasFailed(leaf)).toBe(false);
+  } finally {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  }
+});
+
 test("canonicalPage prunes orphan ink and file entries while keeping undo snapshots intact", () => {
   const stroke = { id: 1, width: 3, points: [0, 0, 1] };
   const fileMeta = { name: "doc.txt", mime: "text/plain", size: 5 };

@@ -23,6 +23,6 @@ TextField {
     background: Well {
         radius: root.compact ? KodosiTheme.radiusSm : KodosiTheme.radiusMd
         border.width: root.activeFocus ? 1.5 : 1
-        border.color: root.activeFocus ? KodosiTheme.alpha(KodosiTheme.accent, 0.75) : Qt.tint(KodosiTheme.well, KodosiTheme.alpha(KodosiTheme.isDark ? "#000000" : KodosiTheme.hairline, KodosiTheme.isDark ? 0.4 : 0.6))
+        border.color: root.activeFocus ? KodosiTheme.alpha(KodosiTheme.accent, 0.75) : edge
     }
 }

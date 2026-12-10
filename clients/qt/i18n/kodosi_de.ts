@@ -3141,6 +3141,10 @@
         <translation>Prüfen…</translation>
     </message>
     <message>
+        <source>Run in a session</source>
+        <translation>In einer Session ausführen</translation>
+    </message>
+    <message>
         <source>Check that %1 wakes from sleep?</source>
         <translation>Prüfen, ob %1 aus dem Ruhezustand aufwacht?</translation>
     </message>
@@ -5634,6 +5638,10 @@
         <translation>Dateien für diese Seite auswählen</translation>
     </message>
     <message>
+        <source>Import Markdown</source>
+        <translation>Markdown importieren</translation>
+    </message>
+    <message>
         <source>A file dialog is already open.</source>
         <translation>Ein Dateidialog ist bereits geöffnet.</translation>
     </message>
@@ -6099,6 +6107,10 @@
         <translation>Details</translation>
     </message>
     <message>
+        <source>Share</source>
+        <translation>Teilen</translation>
+    </message>
+    <message>
         <source>Previous session</source>
         <translation>Vorherige Session</translation>
     </message>
@@ -6168,10 +6180,6 @@
     <message>
         <source>This session can no longer be shown.</source>
         <translation>Diese Session kann nicht mehr angezeigt werden.</translation>
-    </message>
-    <message>
-        <source>The session could not connect (%1).</source>
-        <translation>Die Session konnte keine Verbindung herstellen (%1).</translation>
     </message>
     <message>
         <source>This session was replaced or closed.</source>

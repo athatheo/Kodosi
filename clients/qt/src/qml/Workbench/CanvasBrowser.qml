@@ -842,7 +842,7 @@ Item {
                     radius: 9.25
                     color: "transparent"
                     border.width: 1.25
-                    border.color: Qt.rgba(1, 1, 1, 0.96)
+                    border.color: KodosiTheme.alpha(KodosiTheme.onTint, 0.96)
                 }
                 Rectangle {
                     x: highlight.boxX
@@ -867,7 +867,7 @@ Item {
 
                     ShapePath {
                         fillColor: highlight.tint
-                        strokeColor: "#ffffff"
+                        strokeColor: KodosiTheme.onTint
                         strokeWidth: 1.4
                         joinStyle: ShapePath.RoundJoin
 
@@ -972,7 +972,7 @@ Item {
 
                         ShapePath {
                             fillColor: pointer.tint
-                            strokeColor: "#ffffff"
+                            strokeColor: KodosiTheme.onTint
                             strokeWidth: 1.4
                             joinStyle: ShapePath.RoundJoin
 
@@ -1008,7 +1008,7 @@ Item {
 
                         anchors.centerIn: parent
                         text: parent.modelData.name
-                        color: "#ffffff"
+                        color: KodosiTheme.onTint
                         font.pixelSize: KodosiTheme.fontCaption
                     }
                 }

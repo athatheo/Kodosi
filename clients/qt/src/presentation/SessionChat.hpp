@@ -9,6 +9,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QStringList>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
@@ -92,6 +93,7 @@ public:
     Q_INVOKABLE void watch();
     Q_INVOKABLE void unwatch();
     Q_INVOKABLE bool submit();
+    void sendAlone(const QString& words, const QString& agent, const QString& incarnation, std::function<void(bool)> done);
     Q_INVOKABLE bool pasteFiles();
     Q_INVOKABLE void addFiles(const QList<QUrl>& files);
     Q_INVOKABLE void removePicture(int index);
@@ -176,6 +178,13 @@ private:
         QStringList pictures;
         QStringList files;
     };
+    struct Alone {
+        QString words;
+        QString agent;
+        QString incarnation;
+        QString request;
+        std::function<void(bool)> done;
+    };
 
     [[nodiscard]] static std::optional<Snapshot> snapshotFrom(const QJsonObject& value);
     [[nodiscard]] static bool apply(Snapshot& chat, const QJsonObject& change);
@@ -191,6 +200,8 @@ private:
     void renew();
     void shape();
     void setLinked(bool linked);
+    void deliverAlone();
+    void finishAlone(bool sent);
     [[nodiscard]] QVariantList blocks(const QString& id, const QString& text);
     [[nodiscard]] ChatProse::Lines said(const QString& id, const QString& text);
     [[nodiscard]] QVariantMap shapedAsk(const QJsonObject& ask);
@@ -214,6 +225,8 @@ private:
     QList<Waiting> m_waiting;
     QList<File> m_files;
     Sent m_sent;
+    std::optional<Alone> m_alone;
+    QTimer m_aloneWait;
     QString m_refusal;
     QStringList m_opened;
     QHash<QString, Prose> m_prose;
@@ -245,9 +258,12 @@ public:
     void pictureFile(const QString& sessionId, const QString& name, bool smallCopy, std::function<void(const QString&)> done);
     Q_INVOKABLE void copyPicture(const QString& sessionId, const QString& name);
     Q_INVOKABLE void savePicture(const QString& sessionId, const QString& name);
+    Q_INVOKABLE void sendAlone(const QString& request, const QString& sessionId, const QString& incarnation, const QString& agent,
+        const QString& words);
 
 signals:
     void copyReady(const QString& name, const QByteArray& content);
+    void aloneSent(const QString& request, bool sent);
 
 private:
     [[nodiscard]] SessionChat* byPipe(const QString& pipe) const;

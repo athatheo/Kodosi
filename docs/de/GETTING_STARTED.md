@@ -130,22 +130,35 @@ Ein Computer hat sein Notizbuch schon, bevor du dich anmeldest, und was du dort 
 der Anmeldung zu deinem Konto. Deine Notizen öffnen sich auch ohne Verbindung und nach dem Abmelden:
 Sie bleiben auf dem Gerät und werden wieder synchronisiert, sobald du angemeldet bist.
 
-- **Tage** hat für jeden Tag eine Seite. Schreib in die erste Zeile, wofür der Tag da ist, und
-  darunter deine Aufgaben; mit der Wochenleiste unten wechselst du zwischen den Tagen. Offene
+- **Notizen** listet auf, was du schreibst. Klicke auf **Neue Notiz** oder drücke ⌘N (Strg+N unter
+  Linux und Windows) und schreib den Namen der Notiz in ihre erste Zeile. **Kategorie hinzufügen**
+  unter dem Namen ordnet die Notiz ein, das Menü neben **Neue Notiz** zeigt eine einzelne Kategorie,
+  und die Lupe durchsucht alle deine Notizen. Im Menü **Mehr** einer Notiz hält **Notiz anheften**
+  sie oben in der Liste, und **Notiz entfernen** entfernt sie.
+- **Kalender** hat für jeden Tag eine Seite. Schreib, wofür der Tag da ist, und darunter deine
+  Aufgaben; im Monat oder mit der Wochenleiste unten wechselst du zwischen den Tagen. Offene
   Aufgaben wandern auf den heutigen Tag, wenn du deine Notizen das nächste Mal öffnest.
 - Beginne eine Zeile mit `[]` und einem Leerzeichen, um daraus eine Aufgabe zu machen, oder klicke
   auf das blasse Kästchen neben einer Zeile. Klicke auf das Kästchen einer Aufgabe oder drücke
   ⌘Return (Strg+Eingabe unter Linux und Windows), um sie abzuhaken.
-- Die Reiter am Rand sind deine eigenen Seiten. Klicke auf **+**, um eine Seite mit dem Namen eines
-  deiner Projekte, eine leere Seite oder **Prompts** hinzuzufügen. Eine Seite, die leer und ohne
-  Namen bleibt, verschwindet von selbst, und der Papierkorb neben dem Namen einer Seite entfernt
-  sie.
-- Auf einer **Prompts**-Seite schreibst du einen Namen und darunter den Prompt, mit einer Leerzeile
-  zwischen den Prompts. Klicke auf die Kopieren-Taste neben einem Namen oder drücke ⌘C (Strg+C),
-  wenn nichts ausgewählt ist, um den Prompt zu kopieren. Auf einem Computer bleibt das Notizbuch
-  offen; auf einem Smartphone oder Tablet macht es Platz für Sessions, damit du den Prompt direkt in
-  eine Session einfügen kannst.
-- Auf dem iPad und auf Android-Tablets schreibst du mit einem Stift in den leeren Teil einer Seite.
+- Tippe `/` am Anfang einer Zeile, um eine Überschrift, eine Liste, eine Tabelle, ein Zitat, einen
+  Codeblock, eine Trennlinie, eine Skizze, eine Datei oder Datum und Uhrzeit einzufügen. Auf einem
+  Computer skizzierst du mit **Zeichnen** per Maus oder Trackpad, und auf dem iPad und auf
+  Android-Tablets zeichnet ein Stift auf jeder Seite. **Datei anhängen** fügt Bilder und kleine
+  Dateien hinzu, die mit der Notiz synchronisiert werden; auf einem Computer wird eine größere Datei
+  mit ihrem Namen und ihrem Ort auf diesem Computer eingefügt, und **Im Ordner zeigen** auf ihrer
+  Karte zeigt sie dort.
+- **Teilen** sendet die Notiz oder den ausgewählten Text an Dosi oder an eine deiner Sessions mit
+  einem Agent, die ihren Chat zeigt: Klicke auf einen Namen, um den Text in dessen Nachrichtenfeld
+  zu setzen, oder auf den Pfeil daneben, um ihn sofort zu senden. **Teilen** kopiert die Notiz
+  außerdem als Markdown oder als reinen Text und exportiert sie als `.md`-Datei, und **.md
+  importieren** unter der Liste macht aus Markdown-Dateien Notizen.
+- **Als Prompts-Seite verwenden** im Menü **Mehr** einer Notiz macht aus der Notiz eine Liste von
+  Prompts. Schreib einen Namen und darunter den Prompt, mit einer Leerzeile zwischen den Prompts.
+  Klicke auf die Kopieren-Taste neben einem Namen oder drücke ⌘C (Strg+C), wenn nichts ausgewählt
+  ist, um den Prompt zu kopieren. Auf einem Computer bleibt das Notizbuch offen; auf einem
+  Smartphone oder Tablet macht es Platz für Sessions, damit du den Prompt direkt in eine Session
+  einfügen kannst.
 
 ### Schließen, Beenden und macOS-Berechtigungen
 
@@ -495,10 +508,13 @@ Leiste; tippe dann auf einen Computer, um seine Seite zu öffnen. **Immer** häl
 wach, solange er am Strom hängt; im Akkubetrieb bleibt er wach, während Agenten arbeiten. Du kannst
 einen Computer weiterhin selbst in den Ruhezustand versetzen.
 
-Um einen anderen deiner Computer in den Ruhezustand zu versetzen, klicke in **Rechner** bei
-ihm auf **Ruhezustand…** (auf einem Smartphone auf seiner Seite). Seine Sessions pausieren, bis er
-wieder aufwacht. Wenn ihn danach nichts mehr wecken könnte, sagt Kodosi es dir vorher. **Meine
-Rechner** zeigt auch die Agenten, die jeder Computer hat.
+Um einen anderen deiner Computer in den Ruhezustand zu versetzen, klicke in **Rechner** bei ihm auf
+**Ruhezustand…** (auf einem Smartphone auf seiner Seite). Seine Sessions pausieren, bis er wieder
+aufwacht. Wenn ihn danach nichts mehr wecken könnte, sagt Kodosi es dir vorher. **Rechner** zeigt
+auch die Agenten, die jeder Computer hat, und ihre Versionen: **Installieren** bringt einen Agent
+auf diesen Computer, und **Aktualisieren** bringt ihn auf seine neueste Version. Schlägt eines davon
+fehl, öffnet **In einer Session ausführen** auf diesem Computer eine Session mit dem Befehl. So
+siehst du, was er ausgibt, und kannst darauf antworten.
 
 ### Einen Computer aufwecken
 

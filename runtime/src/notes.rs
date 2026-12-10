@@ -1,7 +1,7 @@
 use std::{
     io,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 
@@ -87,6 +87,7 @@ struct Desk {
     news: Notify,
     voice: Voice,
     quiet: Duration,
+    unkept: Mutex<Repeats>,
 }
 
 struct Place {
@@ -145,6 +146,13 @@ impl Desk {
                 };
                 failures.worked();
                 drop(failures);
+                let unreadable = notes.unreadable();
+                if unreadable > 0 {
+                    tracing::warn!(
+                        unreadable,
+                        "some note files could not be read and stay on the disk"
+                    );
+                }
                 while let Some(job) = work.blocking_recv() {
                     job(&mut notes);
                     said.say(notes.sync());
@@ -156,12 +164,17 @@ impl Desk {
             news: Notify::new(),
             voice,
             quiet,
+            unkept: Mutex::new(Repeats::new()),
         };
         Ok((desk, ended))
     }
 
     fn closed(&self) -> bool {
         self.jobs.is_closed()
+    }
+
+    fn unkept(&self) -> MutexGuard<'_, Repeats> {
+        self.unkept.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn give(&self, job: impl FnOnce(&mut Notes) + Send + 'static) {
@@ -389,11 +402,16 @@ impl Notebook {
             Ok(answer) => {
                 // Before the views hear of the change, so that whatever they ask next comes after it.
                 if answer.changed {
+                    desk.unkept().worked();
                     desk.ask(|asked| asked.edited(Instant::now(), desk.quiet));
                 }
                 desk.voice.say(answer.frames);
             }
-            Err(error) => tracing::warn!(%error, "the notes did not keep what a view sent"),
+            Err(error) => {
+                if desk.unkept().new_failure(&error) {
+                    tracing::warn!(%error, "the notes did not keep what a view sent");
+                }
+            }
         });
     }
 

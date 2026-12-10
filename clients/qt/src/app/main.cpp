@@ -97,6 +97,8 @@ int main(int argc, char* argv[])
 #ifdef Q_OS_LINUX
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORMTHEME"))
         qputenv("QT_QPA_PLATFORMTHEME", "xdgdesktopportal");
+    // Qt WebEngine draws the web view of a second window, as Notes is, black on X11 unless the windows share their OpenGL contexts.
+    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
 #endif
 #ifdef Q_OS_WIN
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
@@ -318,6 +320,7 @@ int main(int argc, char* argv[])
     QObject::connect(&files, &kodosi::DesktopFileIntegration::filesPicked, &workspace, &kodosi::Workspace::addFiles);
     QObject::connect(&files, &kodosi::DesktopFileIntegration::dosiFilesPicked, &workspace.dosi(), &kodosi::DosiModel::addFiles);
     QObject::connect(&files, &kodosi::DesktopFileIntegration::pageFilesPicked, &canvas, &kodosi::CanvasModel::giveFiles);
+    QObject::connect(&files, &kodosi::DesktopFileIntegration::noteFilesPicked, &notes, &kodosi::Notes::read);
     QObject::connect(&canvas, &kodosi::CanvasModel::copyReady, &files, &kodosi::DesktopFileIntegration::saveCopy);
     QObject::connect(&chats, &kodosi::SessionChats::copyReady, &files, &kodosi::DesktopFileIntegration::saveCopy);
     QObject::connect(&canvas, &kodosi::CanvasModel::problem, &workspace, &kodosi::Workspace::setError);
@@ -356,6 +359,7 @@ int main(int argc, char* argv[])
     files.setTransientParent(window);
     desktop.attachWindow(window, windowSize);
     desktop.attachNotesWindow(notesWindow);
+    files.setNotesWindow(notesWindow);
     if (quietly)
         window->showMinimized();
     const auto open = [&](const kodosi::AppActivation& activation) {

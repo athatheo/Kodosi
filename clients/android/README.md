@@ -11,7 +11,8 @@ Requires JDK 21, the Android SDK at `~/Library/Android/sdk` (override with `ANDR
 `platform-tools` plus the exact `compileSdk`, `buildTools`, `ndk`, and `cmake` versions pinned in
 [libs.versions.toml](gradle/libs.versions.toml), and the pinned Rust toolchain with the Android
 target and `cargo-ndk` (`scripts/dev/install-rust-tools.sh --android`). On Linux, default paths are
-`.tools/android/sdk/` and `.tools/java/` (overridable via `ANDROID_HOME` and `JAVA_HOME`).
+`.tools/android/sdk/` and `.tools/java/` inside the main checkout, so worktrees share them
+(overridable via `ANDROID_HOME` and `JAVA_HOME`).
 
 Setup on macOS from the repository root:
 

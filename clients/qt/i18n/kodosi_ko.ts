@@ -3128,6 +3128,10 @@
         <translation>확인…</translation>
     </message>
     <message>
+        <source>Run in a session</source>
+        <translation>세션에서 실행</translation>
+    </message>
+    <message>
         <source>Check that %1 wakes from sleep?</source>
         <translation>%1이(가) 잠자기에서 깨어나는지 확인할까요?</translation>
     </message>
@@ -5604,6 +5608,10 @@
         <translation>이 페이지에 쓸 파일 선택</translation>
     </message>
     <message>
+        <source>Import Markdown</source>
+        <translation>Markdown 가져오기</translation>
+    </message>
+    <message>
         <source>A file dialog is already open.</source>
         <translation>파일 대화 상자가 이미 열려 있어요.</translation>
     </message>
@@ -6067,6 +6075,10 @@
         <translation>세부 정보</translation>
     </message>
     <message>
+        <source>Share</source>
+        <translation>공유</translation>
+    </message>
+    <message>
         <source>Previous session</source>
         <translation>이전 세션</translation>
     </message>
@@ -6136,10 +6148,6 @@
     <message>
         <source>This session can no longer be shown.</source>
         <translation>이 세션은 더 이상 표시할 수 없어요.</translation>
-    </message>
-    <message>
-        <source>The session could not connect (%1).</source>
-        <translation>세션에 연결하지 못했어요(%1).</translation>
     </message>
     <message>
         <source>This session was replaced or closed.</source>

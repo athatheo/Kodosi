@@ -2640,7 +2640,7 @@ impl Runtime {
                 Some(sign_in) = sign_ins.recv() => self.sign_in_asked(sign_in),
                 Ok(()) = link.changed() => {}
                 () = &mut timer, if due.is_some() => {}
-                _ = retry.tick(), if !background => { #[cfg(feature = "host")] { self.dosi.check_fresh(); self.keep_dosi_canvas(); self.publish_locals(); self.retire_publications(); self.remember_conversations(); self.save_terminals(HashMap::new()); self.check_mentions(); self.tell_mentions(); self.type_agent_changes(); self.continue_restored(); self.count_branches(); self.tell_restart(); } self.started_remotes(); self.ask_wakes(); }
+                _ = retry.tick(), if !background => { #[cfg(feature = "host")] { self.dosi.check_fresh(); self.keep_dosi_canvas(); self.publish_locals(); self.retire_publications(); self.remember_conversations(); self.save_terminals(HashMap::new()); self.check_mentions(); self.tell_mentions(); self.type_agent_changes(); self.continue_restored(); self.count_branches(); self.follow_installs(); self.tell_restart(); } self.started_remotes(); self.ask_wakes(); }
             }
         }
         self.send_waiting_list();

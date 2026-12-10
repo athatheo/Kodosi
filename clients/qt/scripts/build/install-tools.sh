@@ -74,6 +74,12 @@ case "$(uname -s)-$(uname -m)" in
         ;;
 esac
 
+main="$(python3 ../../scripts/dev/worktree.py root)/clients/qt"
+if [ "$HOST" = linux ] && [ "$main" != "$PWD" ] && [ ! -e .tools ] && [ ! -L .tools ]; then
+    mkdir -p "$main/.tools"
+    ln -s "$main/.tools" .tools
+fi
+
 CMAKE_SHA256=$(lock_value tools cmake sha256 "$TOOL_HOST")
 NINJA_SHA256=$(lock_value tools ninja sha256 "$TOOL_HOST")
 CMAKE_URL="https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/${CMAKE_ARCHIVE}"

@@ -20,7 +20,6 @@
     <string name="connect">接続</string>
     <string name="connecting">接続中</string>
     <string name="did_not_work">うまくいきませんでした。</string>
-    <string name="did_not_work_code">うまくいきませんでした（%1$d）。</string>
     <string name="encrypted_end_to_end">エンドツーエンドで暗号化</string>
     <string name="feature_answer_detail">承認や質問は、まずあなたに届きます。</string>
     <string name="feature_answer_title">質問されたら回答</string>
@@ -242,6 +241,7 @@
     <string name="not_installed">未インストール</string>
     <string name="installing">インストール中…</string>
     <string name="updating">アップデート中…</string>
+    <string name="run_in_session">セッションで実行</string>
     <string name="up_to_date">最新</string>
     <string name="wake_computer">スリープ解除</string>
     <string name="waking">スリープ解除中…</string>
@@ -712,7 +712,9 @@
     <string name="chat_sent_by">送信者:</string>
     <string name="chat_sent_by_your">あなたの</string>
     <string name="chat_sent_by_possessive">%1$sの</string>
-    <string name="chat_relay_batch">%2$sに%1$d件のメッセージ</string>
+    <plurals name="chat_relay_batch">
+        <item quantity="other">%2$sに%1$d件のメッセージ</item>
+    </plurals>
     <string name="dosi_target_sessions">すべてのセッション</string>
     <string name="dosi_target_projects">すべてのプロジェクト</string>
     <string name="dosi_act_look_done">確認済み</string>

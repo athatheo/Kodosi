@@ -6,9 +6,13 @@ import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
+import androidx.annotation.WorkerThread
 import com.kodosi.mobile.MainActivity
 import com.kodosi.mobile.R
 import com.kodosi.mobile.sessions.RuntimeSession
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 internal object ShareShortcuts {
     const val DOSI = "share-dosi"
@@ -16,16 +20,17 @@ internal object ShareShortcuts {
     private const val CATEGORY = "com.kodosi.mobile.category.SHARE_TARGET"
     private const val MAX_SESSIONS = 3
 
+    private val oneAtATime = Dispatchers.IO.limitedParallelism(1)
     private var published: List<Pair<String, String>>? = null
 
     fun update(
         context: Context,
+        scope: CoroutineScope,
         signedIn: Boolean,
         locked: Boolean,
         dosiAvailable: Boolean,
         sessions: List<RuntimeSession>
     ) {
-        val manager = context.getSystemService(ShortcutManager::class.java) ?: return
         val wanted = buildList {
             if (signedIn && !locked) {
                 if (dosiAvailable) {
@@ -44,6 +49,12 @@ internal object ShareShortcuts {
         }
         if (wanted == published) return
         published = wanted
+        scope.launch(oneAtATime) { publish(context, wanted) }
+    }
+
+    @WorkerThread
+    private fun publish(context: Context, wanted: List<Pair<String, String>>) {
+        val manager = context.getSystemService(ShortcutManager::class.java) ?: return
         val keep = wanted.map { it.first }.toSet()
         val stale = manager.dynamicShortcuts
             .map { it.id }

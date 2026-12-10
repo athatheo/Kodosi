@@ -1,4 +1,5 @@
 import Foundation
+import KodosiKit
 
 public struct RuntimeEvent: Decodable, Sendable {
     public let type: String
@@ -70,11 +71,17 @@ public enum RuntimeError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .unavailable: String(localized: "Kodosi is not ready.", bundle: .module)
-        case let .rejected(code): String(localized: "That did not work (\(code)).", bundle: .module)
+        case let .rejected(code): Self.words(for: code) ?? String(localized: "That did not work.", bundle: .module)
         case let .invalidResponse(message), let .operation(message), let .refused(message): message
         case .timedOut: String(localized: "Kodosi cannot tell if that worked. Check before you try again.", bundle: .module)
         case .accountChanged: String(localized: "Your account changed before that finished.", bundle: .module)
         }
+    }
+
+    public static func words(for code: Int32) -> String? {
+        var words = [CChar](repeating: 0, count: Int(KODOSI_FAILURE_WORDS_BYTES))
+        guard kodosi_failure_words(code, &words, UInt(words.count)) == 1 else { return nil }
+        return String(decoding: words.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 }
 

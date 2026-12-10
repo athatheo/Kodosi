@@ -116,7 +116,7 @@ ColumnLayout {
                 implicitWidth: 32
                 implicitHeight: 32
                 PersonAvatar { visible: Models.Account.signedIn; name: Identity.selfName; isSelf: true; size: 32 }
-                IconTile { visible: !Models.Account.signedIn; iconName: "person.fill"; tint: "#54433a"; size: 32 }
+                IconTile { visible: !Models.Account.signedIn; iconName: "person.fill"; tint: KodosiTheme.tileGraphite; size: 32 }
             }
 
             KButton {
@@ -139,7 +139,7 @@ ColumnLayout {
         ListRow {
             visible: Models.Account.signedIn
             iconName: "close"
-            tint: "#b23a32"
+            tint: KodosiTheme.tileRed
             title: Models.Account.deleting ? qsTr("Confirm the deletion in your browser") : qsTr("Delete your account")
             subtitle: Models.Account.deleting
                 ? qsTr("Kodosi waits for your confirmation on the page.")
@@ -178,7 +178,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "language"
-            tint: "#3f7fbf"
+            tint: KodosiTheme.tileTeal
             title: qsTr("Language")
             subtitle: Models.DesktopSettings.nextLanguage !== Models.DesktopSettings.currentLanguage
                 ? qsTr("Quit and reopen Kodosi to switch to %1.").arg(Models.DesktopSettings.languageName(Models.DesktopSettings.nextLanguage))
@@ -276,7 +276,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "power"
-            tint: "#54433a"
+            tint: KodosiTheme.tileGraphite
             title: qsTr("Quit Kodosi")
             subtitle: Models.ApplicationLifecycle.hostForeground
                 ? qsTr("Your sessions keep running after Kodosi quits.")
@@ -305,7 +305,7 @@ ColumnLayout {
 
         ListRow {
             iconName: "display"
-            tint: "#3f7fbf"
+            tint: KodosiTheme.tileBlue
             title: qsTr("Let my other devices see and control this computer")
 
             KSwitch {
@@ -325,7 +325,7 @@ ColumnLayout {
             visible: screenGroup.sharing.allowed === true && !!screenGroup.access
                 && (screenGroup.access.screen === false || screenGroup.access.input === false)
             iconName: "shield-check"
-            tint: "#8a6cc9"
+            tint: KodosiTheme.tilePurple
             title: qsTr("Allow on this computer")
 
             KButton {

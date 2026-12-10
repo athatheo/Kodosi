@@ -1130,7 +1130,7 @@ async fn a_device_uploads_its_kept_friend_list_only_to_a_server_without_one() {
 }
 
 #[test]
-fn credential_and_identity_operations_take_write_lock() {
+fn credential_and_identity_operations_run_alone() {
     for exclusive in [
         "auth.login.start",
         "auth.login.finish",
@@ -1149,10 +1149,7 @@ fn credential_and_identity_operations_take_write_lock() {
         "friends.block",
         "future.unknown.operation",
     ] {
-        assert!(
-            !is_read_operation(exclusive),
-            "{exclusive} must require exclusive write lock"
-        );
+        assert!(!runs_beside_others(exclusive), "{exclusive} must run alone");
     }
     for concurrent in [
         "friends.refresh",
@@ -1161,8 +1158,8 @@ fn credential_and_identity_operations_take_write_lock() {
         "project.act",
     ] {
         assert!(
-            is_read_operation(concurrent),
-            "{concurrent} should allow concurrent read lock"
+            runs_beside_others(concurrent),
+            "{concurrent} should run beside other operations"
         );
     }
 }

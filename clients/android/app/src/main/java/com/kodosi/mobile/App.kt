@@ -431,7 +431,7 @@ private fun Home(model: AppModel) {
 
                         "more" -> MoreScreen(rest, count, openRest)
 
-                        "machines" -> MachinesScreen(model, toList) { stack.add(Destination("computer", it)) }
+                        "machines" -> MachinesScreen(model, toList, openHere) { stack.add(Destination("computer", it)) }
 
                         "projects" -> ProjectsScreen(model, toList) { stack.add(Destination("project", it)) }
 
@@ -483,7 +483,7 @@ private fun Home(model: AppModel) {
                             computer = { stack.add(Destination("computer", it)) }
                         )
 
-                        "computer" -> ComputerScreen(model, destination.id, back)
+                        "computer" -> ComputerScreen(model, destination.id, back, openHere)
 
                         "licenses" -> LicensesScreen(back)
 

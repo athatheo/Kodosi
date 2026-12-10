@@ -129,21 +129,33 @@ Un ordenador tiene su cuaderno antes de que inicies sesión, y lo que escribas a
 cuando la inicies. Tus notas también se abren sin conexión y después de cerrar sesión: se quedan en
 ese dispositivo y vuelven a sincronizarse cuando inicies sesión.
 
-- **Días** tiene una página para cada día. Escribe en la primera línea para qué es el día y debajo
-  tus tareas, y cambia de día con la fila de la semana de la parte inferior. Las tareas que dejes
+- **Notas** muestra lo que escribes. Haz clic en **Nueva nota**, o pulsa ⌘N (Ctrl+N en Linux y
+  Windows), y escribe el nombre de la nota en su primera línea. **Añadir categoría**, debajo del
+  nombre, clasifica la nota; el menú situado junto a **Nueva nota** muestra una sola categoría, y la
+  lupa busca en todas tus notas. En el menú **Más** de una nota, **Fijar nota** la mantiene al
+  principio de la lista y **Eliminar nota** la quita.
+- **Calendario** tiene una página para cada día. Escribe para qué es el día y debajo tus tareas, y
+  cambia de día en el mes o con la fila de la semana de la parte inferior. Las tareas que dejes
   abiertas pasan al día de hoy la próxima vez que abras tus notas.
 - Empieza una línea con `[]` y un espacio para convertirla en tarea, o haz clic en la casilla tenue
   que aparece junto a una línea. Haz clic en la casilla de una tarea, o pulsa ⌘Return (Ctrl+Intro en
   Linux y Windows), para marcarla como hecha.
-- Las pestañas del borde son tus propias páginas. Haz clic en **+** para añadir una página con el
-  nombre de uno de tus proyectos, una página vacía o **Prompts**. Una página que dejes vacía y sin
-  nombre desaparece sola, y la papelera situada junto al nombre de una página la quita.
-- En una página de **Prompts**, escribe un nombre y debajo el prompt, y deja una línea vacía entre
-  un prompt y otro. Haz clic en el botón de copiar situado junto a un nombre, o pulsa ⌘C (Ctrl+C)
-  sin nada seleccionado, para copiar el prompt. En un ordenador el cuaderno permanece abierto; en un
-  teléfono o una tableta deja paso a Sesiones, para que puedas pegar el prompt directamente en una
-  sesión.
-- En iPad y en tabletas Android, escribe con un lápiz en la parte vacía de una página.
+- Escribe `/` al principio de una línea para añadir un título, una lista, una tabla, una cita, un
+  bloque de código, un separador, un boceto, un archivo o la fecha y la hora. En un ordenador,
+  **Dibujar** te deja hacer bocetos con el ratón o el trackpad, y en un iPad o una tableta Android
+  el lápiz dibuja en cualquier página. **Adjuntar archivo** añade imágenes y archivos pequeños que
+  se sincronizan con la nota; en un ordenador, un archivo más grande se añade con su nombre y su
+  ubicación en ese ordenador, y **Mostrar en la carpeta** en su tarjeta lo muestra allí.
+- **Compartir** envía la nota, o el texto que hayas seleccionado, a Dosi o a una de tus sesiones con
+  un agente que muestre su chat: haz clic en un nombre para poner el texto en su campo de mensaje, o
+  en la flecha situada a su lado para enviarlo al momento. **Compartir** también copia la nota como
+  Markdown o como texto sin formato y la exporta como archivo `.md`, e **Importar .md**, debajo de
+  la lista, convierte archivos Markdown en notas.
+- **Usar como página de prompts**, en el menú **Más** de una nota, convierte la nota en una lista de
+  prompts. Escribe un nombre y debajo el prompt, y deja una línea vacía entre un prompt y otro. Haz
+  clic en el botón de copiar situado junto a un nombre, o pulsa ⌘C (Ctrl+C) sin nada seleccionado,
+  para copiar el prompt. En un ordenador el cuaderno permanece abierto; en un teléfono o una tableta
+  deja paso a Sesiones, para que puedas pegar el prompt directamente en una sesión.
 
 ### Cerrar, salir y permisos de macOS
 
@@ -480,8 +492,10 @@ tú mismo.
 
 Para suspender otro de tus ordenadores, haz clic en **Suspender…** en él, en **Equipos** (en un
 teléfono, en su página). Sus sesiones se pausan hasta que se reactive. Si nada pudiera reactivarlo
-después, Kodosi te lo dice antes. **Equipos** muestra también los agentes que tiene cada
-ordenador.
+después, Kodosi te lo dice antes. **Equipos** muestra también los agentes que tiene cada ordenador y
+sus versiones: **Instalar** pone un agente en ese ordenador, y **Actualizar** lo lleva a su versión
+más reciente. Si alguna falla, **Ejecutar en una sesión** abre una sesión en ese ordenador con el
+comando, para que veas lo que dice y puedas responderle.
 
 ### Reactivar un ordenador
 

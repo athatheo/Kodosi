@@ -81,12 +81,10 @@ Row {
         implicitWidth: keys.implicitWidth + 4
         implicitHeight: KodosiTheme.scaled(24) + 4
 
-        Rectangle {
+        Well {
             anchors.fill: parent
+            look: root.look
             radius: height / 2
-            color: root.look.well
-            border.width: 1
-            border.color: Qt.tint(root.look.well, root.look.dark ? KodosiTheme.alpha("#000000", 0.4) : KodosiTheme.alpha(root.look.hairline, 0.6))
         }
         Row {
             id: keys

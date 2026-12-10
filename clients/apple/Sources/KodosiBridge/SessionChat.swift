@@ -244,7 +244,7 @@ public final class SessionChat {
             try? await Task.sleep(for: .milliseconds(30))
         }
         guard linked, state != .away, question == nil, let link else {
-            throw RuntimeError.unavailable
+            throw failure.map(RuntimeError.operation) ?? RuntimeError.unavailable
         }
         if let promptFor, facts.agent != promptFor.agent {
             throw RuntimeError.unavailable

@@ -82,6 +82,7 @@ enum AppShortcut: String, CaseIterable, Identifiable {
     case newTerminal, sameAgent, quickTerminal, resume, close, minimize, zoom, details
     case previousTerminal, nextTerminal, leftTerminal, rightTerminal, upTerminal, downTerminal, numberedTerminal
     case goTo, sidebar, dosi, stopDosi, notes, settings, fullScreen
+    case share
 
     var id: String {
         rawValue
@@ -89,7 +90,7 @@ enum AppShortcut: String, CaseIterable, Identifiable {
 
     var actsOnStage: Bool {
         switch self {
-        case .minimize, .zoom, .details, .previousTerminal, .nextTerminal, .numberedTerminal,
+        case .minimize, .zoom, .details, .share, .previousTerminal, .nextTerminal, .numberedTerminal,
              .leftTerminal, .rightTerminal, .upTerminal, .downTerminal: true
         default: false
         }
@@ -105,6 +106,7 @@ enum AppShortcut: String, CaseIterable, Identifiable {
         case .minimize: String(localized: "Minimize")
         case .zoom: String(localized: "Zoom")
         case .details: String(localized: "Details")
+        case .share: String(localized: "Share")
         case .previousTerminal: String(localized: "Previous Session")
         case .nextTerminal: String(localized: "Next Session")
         case .leftTerminal: String(localized: "Session on the Left")
@@ -132,6 +134,7 @@ enum AppShortcut: String, CaseIterable, Identifiable {
         case .minimize: [KeyChord("w", [.shift, .command])]
         case .zoom: [KeyChord("f", [.shift, .command]), KeyChord("↩", [.shift, .command])]
         case .details: [KeyChord("i")]
+        case .share: [KeyChord("s", [.shift, .command])]
         case .previousTerminal: [KeyChord("[", [.shift, .command]), KeyChord("["), KeyChord("⇥", [.control, .shift])]
         case .nextTerminal: [KeyChord("]", [.shift, .command]), KeyChord("]"), KeyChord("⇥", .control)]
         case .leftTerminal: [KeyChord("←", [.option, .command])]

@@ -52,6 +52,8 @@
 
 #define KODOSI_START_FAILURE_MESSAGE_BYTES 512
 
+#define KODOSI_FAILURE_WORDS_BYTES 256
+
 #define KODOSI_HOST_KIND_UNKNOWN 0
 
 #define KODOSI_HOST_KIND_FOREGROUND 1
@@ -215,6 +217,8 @@ extern "C" {
  uint32_t kodosi_protocol_version(void) ;
 
  int32_t kodosi_set_language(const char *tag) ;
+
+ int32_t kodosi_failure_words(int32_t code, char *out, uintptr_t capacity) ;
 
  int32_t kodosi_last_start_failure(struct kodosi_start_failure_t *out) ;
 

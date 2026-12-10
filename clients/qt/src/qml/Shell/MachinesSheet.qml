@@ -517,17 +517,23 @@ KPopover {
                                     }
                                 }
                                 KButton {
+                                    readonly property string command: failedRow.modelData.command || ""
+
                                     Accessible.id: objectName
                                     objectName: "machines.agent." + (failedRow.modelData.agent || "") + ".retry"
                                     compact: true
                                     variant: KButton.Secondary
-                                    text: qsTr("Try again")
+                                    text: command.length > 0 ? qsTr("Run in a session") : qsTr("Try again")
 
                                     onClicked: {
-                                        if (failedRow.modelData.kind === "install")
+                                        if (command.length > 0) {
+                                            if (Models.SessionActions.create("", "", command, "", "", ({}), root.own ? "" : root.machine.deviceId))
+                                                root.close();
+                                        } else if (failedRow.modelData.kind === "install") {
                                             root.launcher.installAgent(failedRow.modelData.agent);
-                                        else
+                                        } else {
                                             root.launcher.updateAgent(failedRow.modelData.agent);
+                                        }
                                     }
                                 }
                             }

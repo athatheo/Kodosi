@@ -649,15 +649,22 @@ fn validate_pixels(size: TerminalSize, geometry: Option<TerminalPixelGeometry>) 
     Ok(())
 }
 
-fn command_path() -> Option<String> {
+fn session_path() -> Option<String> {
+    let inherited = std::env::var_os("PATH").filter(|path| !path.is_empty())?;
     if cfg!(windows) {
         return None;
     }
-    let program = std::env::current_exe().ok()?;
-    path_with_command(
-        &std::env::var_os("PATH").unwrap_or_default(),
-        program.parent()?,
-    )
+    let with_command = std::env::current_exe()
+        .ok()
+        .and_then(|program| path_with_command(&inherited, program.parent()?));
+    let listed = with_command
+        .as_deref()
+        .map_or(inherited.as_os_str(), std::ffi::OsStr::new);
+    kodosi_os::fs::home_dir()
+        .ok()
+        .and_then(|home| crate::agents::path_with_installed_agents(listed, &home))
+        .and_then(|path| path.into_string().ok())
+        .or(with_command)
 }
 
 fn kodosi_variables(
@@ -674,7 +681,7 @@ fn kodosi_variables(
         ),
     ];
     variables.extend(chat);
-    variables.extend(command_path().map(|path| ("PATH", path)));
+    variables.extend(session_path().map(|path| ("PATH", path)));
     if let Some(notes) = notes {
         variables.extend(
             copilot_notes(notes).map(|folders| (crate::agents::COPILOT_INSTRUCTIONS, folders)),

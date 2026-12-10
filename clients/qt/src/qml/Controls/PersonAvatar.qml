@@ -38,6 +38,6 @@ Item {
         anchors.centerIn: parent
         circle: root.size
         text: Identity.initials(root.name)
-        color: root.isSelf ? KodosiTheme.accentInk : "#ffffff"
+        color: root.isSelf ? KodosiTheme.accentInk : KodosiTheme.onTint
     }
 }

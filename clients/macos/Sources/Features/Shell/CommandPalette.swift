@@ -36,7 +36,7 @@ struct CommandPalette: View {
     var body: some View {
         let results = items
         ZStack(alignment: .top) {
-            Color.black.opacity(theme.isDark ? 0.45 : 0.18).ignoresSafeArea()
+            theme.dim.ignoresSafeArea()
                 .contentShape(Rectangle()).onTapGesture(perform: close)
             VStack(spacing: 0) {
                 HStack(spacing: 10) {

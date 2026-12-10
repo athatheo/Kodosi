@@ -1,6 +1,7 @@
 package com.kodosi.mobile
 
 import android.content.Context
+import com.kodosi.mobile.runtime.NativeRuntime
 import com.kodosi.mobile.runtime.Words
 import com.kodosi.mobile.sessions.TerminalWords
 
@@ -21,5 +22,5 @@ class AndroidWords(private val context: Context) :
     val damaged: String get() = context.getString(R.string.runtime_damaged)
     val couldNotStart: String get() = context.getString(R.string.runtime_could_not_start)
 
-    override fun rejected(code: Int): String = context.getString(R.string.did_not_work_code, code)
+    override fun rejected(code: Int): String = NativeRuntime.failureWords(code) ?: didNotWork
 }

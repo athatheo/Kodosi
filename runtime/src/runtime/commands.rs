@@ -2950,19 +2950,14 @@ async fn provider_reply(
     match command {
         Command::InspectAgents { .. } => {
             return Ok(serde_json::to_value(
-                launcher.cached_catalog().await.map_err(Error::Invalid)?,
+                launcher.catalog().await.map_err(Error::Invalid)?,
             )?);
         }
         Command::InspectAgentModels { agent, ask, .. } => {
             return Ok(serde_json::to_value(launcher.models(*agent, *ask).await)?);
         }
         Command::InspectAgentUpdates { force, .. } => {
-            return Ok(serde_json::to_value(
-                launcher
-                    .agent_updates(*force)
-                    .await
-                    .map_err(Error::Invalid)?,
-            )?);
+            return Ok(serde_json::to_value(launcher.agent_updates(*force).await)?);
         }
         Command::InstallAgent { agent, .. } => {
             return Ok(serde_json::to_value(launcher.install_agent(*agent))?);

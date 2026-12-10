@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -696,7 +697,7 @@ private fun Relayed(entry: ThreadEntry.Person, relay: ChatRelay, terminals: Ment
             ) {
                 if (relay.count > 1) {
                     Text(
-                        stringResource(R.string.chat_relay_batch, relay.count, relay.project),
+                        pluralStringResource(R.plurals.chat_relay_batch, relay.count, relay.count, relay.project),
                         style = KodosiType.body,
                         fontWeight = FontWeight.Medium,
                         color = colors.ink

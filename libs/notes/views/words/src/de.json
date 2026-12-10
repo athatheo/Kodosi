@@ -132,6 +132,8 @@
   "Row": "Zeile",
   "Ruled": "Liniert",
   "Save file": "Datei speichern",
+  "Show in folder": "Im Ordner zeigen",
+  "This file is not on this computer.": "Diese Datei ist nicht auf diesem Computer.",
   "Saved on this device. Sign in to sync your notes.": "Auf diesem Gerät gespeichert. Melde dich an, um deine Notizen zu synchronisieren.",
   "Saved on this device. Update Kodosi to sync your notes.": "Auf diesem Gerät gespeichert. Aktualisiere Kodosi, um deine Notizen zu synchronisieren.",
   "Saved on this device. Your notes sync when Kodosi has connected.": "Auf diesem Gerät gespeichert. Deine Notizen werden synchronisiert, sobald Kodosi verbunden ist.",

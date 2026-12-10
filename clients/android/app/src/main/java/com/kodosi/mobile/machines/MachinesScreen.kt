@@ -36,12 +36,12 @@ import com.kodosi.mobile.ui.PageHeader
 import com.kodosi.mobile.ui.TileTint
 
 @Composable
-fun MachinesScreen(model: AppModel, back: (() -> Unit)?, open: (String) -> Unit) {
+fun MachinesScreen(model: AppModel, back: (() -> Unit)?, terminal: (String) -> Unit, open: (String) -> Unit) {
     val account by model.account.state.collectAsStateWithLifecycle()
     val colors = KodosiTheme.colors
     val machines = account.machines
     machines.singleOrNull()?.let {
-        ComputerScreen(model, it.deviceId, back)
+        ComputerScreen(model, it.deviceId, back, terminal)
         return
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {

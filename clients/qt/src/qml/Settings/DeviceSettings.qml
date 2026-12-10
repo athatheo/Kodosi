@@ -49,7 +49,7 @@ ColumnLayout {
             Layout.alignment: Qt.AlignHCenter
             spacing: 14
 
-            IconTile { iconName: "pair"; tint: "#54433a"; size: 44 }
+            IconTile { iconName: "pair"; tint: KodosiTheme.tileGraphite; size: 44 }
             Row {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 5
@@ -283,7 +283,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "pair"
-            tint: "#7dbb99"
+            tint: KodosiTheme.tileGreen
             title: qsTr("Code")
 
             KTextField {

@@ -33,6 +33,7 @@ const QList<Action>& actions()
         { u"zoom"_s, 0, QT_TRANSLATE_NOOP("kodosi::ShortcutsModel", "Zoom"),
             { u"Ctrl+Shift+F"_s, u"Ctrl+Shift+Return"_s } },
         { u"details"_s, 0, QT_TRANSLATE_NOOP("kodosi::ShortcutsModel", "Details"), { u"Ctrl+Shift+I"_s } },
+        { u"share"_s, 0, QT_TRANSLATE_NOOP("kodosi::ShortcutsModel", "Share"), { u"Ctrl+Shift+S"_s } },
         { u"previousTerminal"_s, 1, QT_TRANSLATE_NOOP("kodosi::ShortcutsModel", "Previous session"),
             { u"Ctrl+Shift+["_s, u"Ctrl+Shift+Left"_s, u"Ctrl+PgUp"_s, u"Ctrl+Shift+Tab"_s } },
         { u"nextTerminal"_s, 1, QT_TRANSLATE_NOOP("kodosi::ShortcutsModel", "Next session"),

@@ -17,7 +17,6 @@ Item {
         anchors.fill: parent
         radius: KodosiTheme.radiusXl
         look: KodosiTheme.lightLook
-        fill: "#fefbf5"
     }
     Canvas {
         id: modules
@@ -34,7 +33,7 @@ Item {
             const module = Math.floor(Math.min(width, height) / (count + 2 * root.quietZone));
             const left = Math.floor((width - module * count) / 2);
             const top = Math.floor((height - module * count) / 2);
-            context.fillStyle = "#25160e";
+            context.fillStyle = String(KodosiTheme.lightLook.ink);
             for (let y = 0; y < count; ++y) {
                 const row = root.rows[y];
                 for (let x = 0; x < row.length; ++x) {

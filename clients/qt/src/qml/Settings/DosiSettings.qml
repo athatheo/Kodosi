@@ -119,7 +119,7 @@ ColumnLayout {
 
         ListRow {
             iconName: "dosi"
-            tint: "#d97757"
+            tint: KodosiTheme.tileOrange
             title: qsTr("Use Dosi")
             subtitle: qsTr("On this computer")
 
@@ -162,7 +162,7 @@ ColumnLayout {
             ListRow {
                 title: qsTr("Model")
                 iconName: "agent"
-                tint: "#8660d9"
+                tint: KodosiTheme.tilePurple
 
                 KPicker {
                     objectName: "settings.dosi.model"
@@ -465,7 +465,7 @@ ColumnLayout {
             title: qsTr("Chat")
             subtitle: root.details.conversation || ""
             iconName: "chat"
-            tint: "#d97757"
+            tint: KodosiTheme.tileOrange
 
             KButton {
                 id: renew
@@ -523,7 +523,7 @@ ColumnLayout {
             title: qsTr("Full access")
             subtitle: qsTr("Dosi uses all its agent's tools without asking.")
             iconName: "check"
-            tint: "#2f7d54"
+            tint: KodosiTheme.tileGreen
         }
     }
     PlainLabel {

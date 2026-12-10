@@ -21,6 +21,7 @@ import { sameInks } from "./ink";
 const QUIET = 250;
 const SAVE_WITHIN = 2000;
 const PATIENCE = 4000;
+const SILENCES_BEFORE_UNSAVED = 2;
 const MOST_IN_FLIGHT = 8;
 const MOST_FILE_CACHE_BYTES = 4 * 1024 * 1024;
 const MOST_LOCALLY_REMOVED_IDS = 128;
@@ -74,6 +75,7 @@ interface Draft {
   flights: Flight[];
   save: PendingSave | undefined;
   patience: ReturnType<typeof setTimeout> | undefined;
+  silences: number;
   fullRebased?: boolean;
 }
 
@@ -391,7 +393,17 @@ export class Book {
   }
 
   hasFailed(leaf: string): boolean {
-    return this.failed.has(leaf);
+    return this.failed.has(leaf) || this.isUnanswered(this.drafts.get(leaf));
+  }
+
+  private isUnanswered(draft: Draft | undefined): boolean {
+    return (draft?.silences ?? 0) >= SILENCES_BEFORE_UNSAVED;
+  }
+
+  private answered(leaf: string, draft: Draft): void {
+    const wasUnanswered = this.isUnanswered(draft);
+    draft.silences = 0;
+    if (wasUnanswered) this.hooks.unsaved(leaf);
   }
 
   discardDraft(leaf: string): void {
@@ -601,6 +613,7 @@ export class Book {
       flights: [],
       save: undefined,
       patience: undefined,
+      silences: 0,
     };
     this.drafts.set(leaf, draft);
     Object.assign(draft, {
@@ -719,6 +732,8 @@ export class Book {
     if (draft.flights.length) {
       clearTimeout(draft.patience);
       draft.patience = setTimeout(() => this.again(leaf), PATIENCE);
+      draft.silences += 1;
+      if (draft.silences === SILENCES_BEFORE_UNSAVED) this.hooks.unsaved(leaf);
       for (const flight of draft.flights) {
         const frames = framesOf(flight.edit);
         if (frames) for (const frame of frames) this.post(frame);
@@ -835,6 +850,7 @@ export class Book {
           body: flight.body,
         };
         if (flight.version > 0) this.settleSaveWaiters(message.leaf, flight.version, true);
+        this.answered(message.leaf, draft);
         if (this.failed.delete(message.leaf)) this.hooks.unsaved(message.leaf);
         if (draft.flights.length) {
           clearTimeout(draft.patience);
@@ -859,6 +875,7 @@ export class Book {
           break;
         }
         clearTimeout(draft.patience);
+        this.answered(leaf, draft);
         const from = draft.flights.find((f) => f.edit.seq === seen)?.body ?? draft.origin.body;
         this.leaves.set(leaf, { epoch, rev, body });
         draft.origin = { epoch, base: rev, body: from, restore: changes(body, from) };

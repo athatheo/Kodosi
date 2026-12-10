@@ -128,20 +128,33 @@ Un computer ha il suo taccuino prima che tu acceda, e ciò che scrivi lì passa 
 accedi. Le tue note si aprono anche senza connessione e dopo l'uscita: restano sul dispositivo e
 tornano a sincronizzarsi quando hai effettuato l'accesso.
 
-- **Giorni** ha una pagina per ogni giorno. Scrivi sulla prima riga a cosa serve la giornata e sotto
-  le tue attività, e passa da un giorno all'altro con la riga della settimana in basso. Le attività
-  che lasci aperte passano a oggi la prossima volta che apri le note.
+- **Note** elenca ciò che scrivi. Fai clic su **Nuova nota**, o premi ⌘N (Ctrl+N su Linux e
+  Windows), e scrivi il nome della nota sulla sua prima riga. **Aggiungi categoria**, sotto il nome,
+  classifica la nota, il menu accanto a **Nuova nota** mostra una sola categoria, e la lente cerca
+  in tutte le tue note. Nel menu **Altro** di una nota, **Fissa nota** la tiene in cima all'elenco e
+  **Rimuovi nota** la rimuove.
+- **Calendario** ha una pagina per ogni giorno. Scrivi a cosa serve la giornata e sotto le tue
+  attività, e passa da un giorno all'altro nel mese o con la riga della settimana in basso. Le
+  attività che lasci aperte passano a oggi la prossima volta che apri le note.
 - Inizia una riga con `[]` e uno spazio per trasformarla in un'attività, oppure fai clic sulla
   casella tenue accanto a una riga. Fai clic sulla casella di un'attività, o premi ⌘Return
   (Ctrl+Invio su Linux e Windows), per spuntarla.
-- Le linguette sul bordo sono le tue pagine. Fai clic su **+** per aggiungere una pagina con il nome
-  di uno dei tuoi progetti, una pagina vuota oppure **Prompt**. Una pagina lasciata vuota e senza
-  nome sparisce da sola, e il cestino accanto al nome di una pagina la rimuove.
-- In una pagina **Prompt**, scrivi un nome e sotto il prompt, lasciando una riga vuota tra un prompt
-  e l'altro. Fai clic sul pulsante di copia accanto a un nome, o premi ⌘C (Ctrl+C) senza nulla di
-  selezionato, per copiare il prompt. Su un computer il taccuino resta aperto; su un telefono o un
-  tablet lascia il posto a Sessioni, così puoi incollare il prompt direttamente in una sessione.
-- Su iPad e sui tablet Android, scrivi con una penna nella parte vuota di una pagina.
+- Digita `/` all'inizio di una riga per aggiungere un titolo, un elenco, una tabella, una citazione,
+  un blocco di codice, un divisore, uno schizzo, un file oppure la data e l'ora. Su un computer,
+  **Disegna** ti permette di fare schizzi con il mouse o il trackpad, e su iPad o su un tablet
+  Android la penna disegna su qualsiasi pagina. **Allega file** aggiunge immagini e file piccoli che
+  si sincronizzano con la nota; su un computer, un file più grande viene aggiunto con il suo nome e
+  la sua posizione su quel computer, e **Mostra nella cartella** sulla sua scheda lo mostra lì.
+- **Condividi** invia la nota, o il testo che hai selezionato, a Dosi o a una delle tue sessioni con
+  un agente che mostra la sua chat: fai clic su un nome per mettere il testo nel suo campo del
+  messaggio, o sulla freccia accanto per inviarlo subito. **Condividi** copia inoltre la nota come
+  Markdown o come testo semplice e la esporta come file `.md`, e **Importa .md**, sotto l'elenco,
+  trasforma i file Markdown in note.
+- **Usa come pagina di prompt**, nel menu **Altro** di una nota, trasforma la nota in un elenco di
+  prompt. Scrivi un nome e sotto il prompt, lasciando una riga vuota tra un prompt e l'altro. Fai
+  clic sul pulsante di copia accanto a un nome, o premi ⌘C (Ctrl+C) senza nulla di selezionato, per
+  copiare il prompt. Su un computer il taccuino resta aperto; su un telefono o un tablet lascia il
+  posto a Sessioni, così puoi incollare il prompt direttamente in una sessione.
 
 ### Chiusura, uscita e autorizzazioni su macOS
 
@@ -480,8 +493,10 @@ resta attivo mentre gli agenti lavorano. Puoi sempre sospendere un computer tu.
 
 Per sospendere un altro dei tuoi computer, fai clic su **Sospendi…** su di esso, in **I miei
 computer** (su un telefono, nella sua pagina). Le sue sessioni restano in pausa finché non si
-riattiva. Se poi niente potesse riattivarlo, Kodosi te lo dice prima. **Computer** mostra
-anche gli agenti di ogni computer.
+riattiva. Se poi niente potesse riattivarlo, Kodosi te lo dice prima. **Computer** mostra anche gli
+agenti di ogni computer e le loro versioni: **Installa** mette un agente su quel computer, e
+**Aggiorna** lo porta alla sua versione più recente. Se una delle due non riesce, **Esegui in una
+sessione** apre una sessione su quel computer con il comando, così vedi cosa dice e puoi rispondere.
 
 ### Riattivare un computer
 

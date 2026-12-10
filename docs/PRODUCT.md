@@ -76,20 +76,21 @@ with friends. A computer that does not let Kodosi control it never passes for a 
 device says so beside the picture, with where the person at the computer allows control.
 
 ### Notes
-Everyone has a notebook of their own split cleanly into **Notes** and **Calendar**: timestamped notes
-with custom categories, pinning, instant search, date and content filters, and optional prompt pages
-whose blocks copy in one click, plus a dedicated **Calendar** with a month picker and one page for
-each day with its tasks. Notes support live Markdown headings, nested bullets, numbered lists,
-checklists, quotes, copyable code blocks, interactive editable tables, inline images and files,
-freehand sketches, and importing/exporting `.md` files. You can send any note or selection straight
-to Dosi or any running session from the Share menu or by right-clicking, copy Markdown, or use the
-system share sheet. On a computer it has a window of its own, which stays open beside the work until
-the person closes it, and on a phone or a tablet it is a page of the app. The notebook lives on the
-device, and an account only syncs it: a computer has one before anyone signs in, a device keeps its
-notebook open with no connection and after a sign-out, and the notes that it wrote with no account
-join the account that signs in. It is never shared with anyone.
+Everyone has a notebook of their own with two parts. **Notes** holds the notes that the person
+writes, each with its time, in categories of their own, with pinning, search, and filters by date
+and content; a note can be a prompts page, whose blocks copy with one click. **Calendar** has a
+month to pick a day from and one page for each day with its tasks. A note takes Markdown as it is
+typed: headings, nested bullets, numbered lists, checklists, quotes, code blocks that copy, tables
+that are edited in place, images and files, and sketches. Notes import and export `.md` files. A
+note or a selection goes to Dosi or to a running session from the Share menu or the context menu,
+copies as Markdown, or goes to the system's share sheet. On a computer it has a window of its own,
+which stays open beside the work until the person closes it, and on a phone or a tablet it is a page
+of the app. The notebook lives on the device, and an account only syncs it: a computer has one
+before anyone signs in, a device keeps its notebook open with no connection and after a sign-out,
+and the notes that it wrote with no account join the account that signs in. It is never shared with
+anyone.
 
-A pen writes and draws on any page, while fingers keep scrolling it, and a desktop user can toggle the pen toolbar to sketch with mouse or trackpad as well. Once a pen comes near or Draw mode is turned on, the page offers its collapsible stylus studio pill: Pen, Fineliner, Marker, Shapes (line, arrow, rectangle, circle), Eraser, Lasso, instant presets, paper templates (blank, dot grid, ruled, square grid), and undo and redo. A scribble over strokes erases them, a line held still at its end straightens, the lasso moves, recolors, or removes the strokes it surrounds, and a tap of two fingers undoes, of three redoes.
+A pen writes and draws on any page, while fingers keep scrolling it, and on a computer Draw mode lets a mouse or a trackpad sketch as well. Once a pen comes near or Draw mode is on, the page offers its pen toolbox, which collapses: Pen, Fineliner, Marker, Shapes (line, arrow, rectangle, circle), Eraser, Lasso, three presets, paper templates (blank, dot grid, ruled, square grid), and undo and redo. A scribble over strokes erases them, a line held still at its end straightens, the lasso moves, recolors, or removes the strokes it surrounds, and a tap of two fingers undoes, of three redoes.
 
 ### Dosi
 Dosi is your independent personal assistant in Kodosi. It runs on one of your computers with full
@@ -138,11 +139,12 @@ The iOS and Android apps let you watch, answer, and control sessions running on 
 as well as participate in projects while away from your desk.
 
 ### Sleep and wake
-A computer doesn't go to sleep by itself while an agent works on it, but an agent that waits for
-you doesn't keep it awake. From any of your devices you can set a computer to stay awake always,
-or never, put it to sleep and wake it again. Kodosi says for each computer whether it can wake it,
-in plain can or cannot words. It gives no setup steps for systems that it cannot see into: the one
-hint is to turn on Wake-on-LAN. Before it puts a computer to sleep, it says when it cannot wake it.
+A computer doesn't go to sleep by itself while an agent works on it or while Kodosi installs or
+updates an agent there, but an agent that waits for you doesn't keep it awake. From any of your
+devices you can set a computer to stay awake always, or never, put it to sleep and wake it again.
+Kodosi says for each computer whether it can wake it, in plain can or cannot words. It gives no
+setup steps for systems that it cannot see into: the one hint is to turn on Wake-on-LAN. Before it
+puts a computer to sleep, it says when it cannot wake it.
 
 ## Design decisions
 

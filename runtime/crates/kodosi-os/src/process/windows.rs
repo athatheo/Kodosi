@@ -52,14 +52,17 @@ fn present(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|metadata| !metadata.is_dir())
 }
 
-pub(super) fn find_executable(name: &str, paths: &OsStr) -> Option<PathBuf> {
+pub(super) fn find_executables<'a>(
+    name: &'a str,
+    paths: &'a OsStr,
+) -> impl Iterator<Item = PathBuf> + 'a {
     let extensions = executable_extensions();
     let named = Path::new(name).extension().is_some_and(|extension| {
         extensions
             .iter()
             .any(|known| extension.eq_ignore_ascii_case(known))
     });
-    std::env::split_paths(paths).find_map(|directory| {
+    std::env::split_paths(paths).filter_map(move |directory| {
         if named {
             let path = directory.join(name);
             return present(&path).then_some(path);

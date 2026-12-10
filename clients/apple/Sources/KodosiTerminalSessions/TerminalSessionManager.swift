@@ -168,22 +168,7 @@ public final class TerminalSessionManager {
     }
 
     private func replaceSession(sessionId: String) -> ManagedTerminalSession {
-        let previous = sessions.removeValue(forKey: sessionId)
-        previous?.renderer.releaseLeftView()
-        previous?.pendingResize?.cancel()
-        previous?.controls.close()
-        previous?.controlTask?.cancel()
-        previous?.resizeDelivery.reset()
-        previous?.token.deactivate()
-        resizeNotesBySession.removeValue(forKey: sessionId)
-        TerminalInputQueue.shared.cancel(sessionId: sessionId)
-        if let previous {
-            disconnectTerminal(
-                sessionId,
-                previous.token.subscriptionId,
-                previous.token.subscriptionGeneration,
-            )
-        }
+        disconnect(sessionId)
         let managed = createSession(sessionId: sessionId)
         sessions[sessionId] = managed
         return managed
@@ -205,6 +190,13 @@ public final class TerminalSessionManager {
     }
 
     public func releaseSession(for sessionId: String) {
+        disconnect(sessionId)
+        inputErrorsBySession.removeValue(forKey: sessionId)
+        filesBySession.removeValue(forKey: sessionId)
+        renderStateBySession.removeValue(forKey: sessionId)
+    }
+
+    private func disconnect(_ sessionId: String) {
         let existing = sessions.removeValue(forKey: sessionId)
         existing?.renderer.releaseLeftView()
         existing?.pendingResize?.cancel()
@@ -212,9 +204,6 @@ public final class TerminalSessionManager {
         existing?.controlTask?.cancel()
         existing?.resizeDelivery.reset()
         existing?.token.deactivate()
-        inputErrorsBySession.removeValue(forKey: sessionId)
-        filesBySession.removeValue(forKey: sessionId)
-        renderStateBySession.removeValue(forKey: sessionId)
         resizeNotesBySession.removeValue(forKey: sessionId)
         TerminalInputQueue.shared.cancel(sessionId: sessionId)
         guard let existing else { return }

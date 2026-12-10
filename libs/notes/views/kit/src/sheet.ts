@@ -54,6 +54,7 @@ export interface Host {
   readonly pickFile?: (() => Promise<readonly PickedFile[] | undefined>) | undefined;
   readonly importMarkdown?: (() => Promise<readonly ImportedMarkdown[] | undefined>) | undefined;
   readonly saveFile?: ((file: { name: string; mime: string; data: string }) => void) | undefined;
+  readonly showFile?: ((path: string) => Promise<boolean> | boolean | void) | undefined;
   readonly openUrl?: ((url: string) => void) | undefined;
   readonly canAttach?: boolean | undefined;
   readonly canImport?: boolean | undefined;
@@ -179,6 +180,7 @@ export class Sheet {
       copied: (line) => void this.copy(this.thing(line)),
       getFile: (id) => this.book.file(id),
       saveFile: (id, meta) => this.saveAttachment(id, meta),
+      showFile: this.host.showFile ? (path) => void this.showAttachment(path) : undefined,
       attachFiles: (files) => void this.attachBrowserFiles(files),
       linkClicked: (url) => {
         if (this.host.openUrl) this.host.openUrl(url);
@@ -1303,6 +1305,12 @@ export class Sheet {
     if (!saved && prepared.synced) this.book.dropFile(prepared.id);
   }
 
+  private async showAttachment(path: string): Promise<void> {
+    if ((await this.host.showFile?.(path)) === false) {
+      this.tell(say("This file is not on this computer."));
+    }
+  }
+
   private saveAttachment(id: string, meta: FileMeta): void {
     if (this.host.canExport === false) return;
     const loaded = this.book.file(id);
@@ -1584,12 +1592,21 @@ export class Sheet {
   }
 
   private async copy(text: string, key?: HTMLElement): Promise<void> {
-    if (!text.trim()) return;
+    if (!(await this.toClipboard(text, key))) return;
+    const { close } = this.host;
+    if (close) {
+      clearTimeout(this.lowering);
+      this.lowering = setTimeout(close, LOWERS_AFTER);
+    }
+  }
+
+  private async toClipboard(text: string, key?: HTMLElement): Promise<boolean> {
+    if (!text.trim()) return false;
     try {
       await this.host.copy(text);
     } catch {
       this.tell(say("Could not copy"));
-      return;
+      return false;
     }
     this.tell(say("Copied"));
     if (key) {
@@ -1600,11 +1617,7 @@ export class Sheet {
         setTimeout(() => delete key.dataset.copied, COPIED_FOR),
       );
     }
-    const { close } = this.host;
-    if (close) {
-      clearTimeout(this.lowering);
-      this.lowering = setTimeout(close, LOWERS_AFTER);
-    }
+    return true;
   }
 
   private tell(words: string, action?: { label: string; run(): void }): void {
@@ -1636,7 +1649,7 @@ export class Sheet {
       delete this.said.dataset.quiet;
       const copyKey = button("act", say("Copy"));
       copyKey.addEventListener("click", () => {
-        void this.copy(this.buildPayload("note").text);
+        void this.toClipboard(this.buildPayload("note").text);
       });
       const discardKey = button("act", say("Discard edits"));
       discardKey.addEventListener("click", () => {

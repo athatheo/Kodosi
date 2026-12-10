@@ -20,7 +20,6 @@
     <string name="connect">연결</string>
     <string name="connecting">연결 중</string>
     <string name="did_not_work">실패했어요.</string>
-    <string name="did_not_work_code">실패했어요(%1$d).</string>
     <string name="encrypted_end_to_end">종단 간 암호화됨</string>
     <string name="feature_answer_detail">승인과 질문은 먼저 나에게 와요.</string>
     <string name="feature_answer_title">물어보면 답하기</string>
@@ -242,6 +241,7 @@
     <string name="not_installed">설치되지 않음</string>
     <string name="installing">설치 중…</string>
     <string name="updating">업데이트 중…</string>
+    <string name="run_in_session">세션에서 실행</string>
     <string name="up_to_date">최신 상태</string>
     <string name="wake_computer">깨우기</string>
     <string name="waking">깨우는 중…</string>
@@ -712,7 +712,9 @@
     <string name="chat_sent_by">보낸 사람:</string>
     <string name="chat_sent_by_your">내</string>
     <string name="chat_sent_by_possessive">%1$s의</string>
-    <string name="chat_relay_batch">%2$s의 메시지 %1$d개</string>
+    <plurals name="chat_relay_batch">
+        <item quantity="other">%2$s의 메시지 %1$d개</item>
+    </plurals>
     <string name="dosi_target_sessions">모든 세션</string>
     <string name="dosi_target_projects">모든 프로젝트</string>
     <string name="dosi_act_look_done">확인함</string>

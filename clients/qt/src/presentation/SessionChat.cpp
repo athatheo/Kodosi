@@ -492,6 +492,10 @@ SessionChat::SessionChat(CanvasDocuments& documents, QString sessionId, QObject*
     , m_documents(&documents)
     , m_sessionId(std::move(sessionId))
 {
+    m_aloneWait.setSingleShot(true);
+    m_aloneWait.setInterval(8000);
+    connect(&m_aloneWait, &QTimer::timeout, this, [this] { finishAlone(false); });
+    connect(this, &SessionChat::stateChanged, this, &SessionChat::deliverAlone);
 }
 
 SessionChat::~SessionChat()
@@ -618,8 +622,56 @@ bool SessionChat::submit()
     return true;
 }
 
+void SessionChat::sendAlone(const QString& words, const QString& agent, const QString& incarnation, std::function<void(bool)> done)
+{
+    if (m_alone || words.isEmpty()) {
+        done(false);
+        return;
+    }
+    m_alone = Alone { .words = words, .agent = agent, .incarnation = incarnation, .request = {}, .done = std::move(done) };
+    m_aloneWait.start();
+    watch();
+    deliverAlone();
+}
+
+void SessionChat::deliverAlone()
+{
+    if (!m_alone || !m_alone->request.isEmpty() || !m_linked || !m_chat)
+        return;
+    // The words reach only the agent that the person chose: another agent in this session, or a question of this one, takes none.
+    if (!canWrite() || !question().isEmpty() || text(m_chat->facts, "agent") != m_alone->agent || !m_documents || m_pipe.isEmpty()) {
+        finishAlone(false);
+        return;
+    }
+    const auto request = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
+    const QJsonObject message { { QStringLiteral("type"), QStringLiteral("chat.send") }, { QStringLiteral("requestId"), request },
+        { QStringLiteral("pipe"), m_pipe }, { QStringLiteral("messageId"), QUuid::createUuidV7().toString(QUuid::WithoutBraces) },
+        { QStringLiteral("text"), m_alone->words },
+        { QStringLiteral("promptFor"), QJsonObject { { QStringLiteral("agent"), m_alone->agent },
+                                             { QStringLiteral("incarnationId"), m_alone->incarnation } } } };
+    if (!m_documents->commands().send(QJsonDocument(message).toJson(QJsonDocument::Compact))) {
+        finishAlone(false);
+        return;
+    }
+    m_alone->request = request;
+}
+
+void SessionChat::finishAlone(const bool sent)
+{
+    if (!m_alone)
+        return;
+    m_aloneWait.stop();
+    const auto done = std::exchange(m_alone, std::nullopt)->done;
+    unwatch();
+    done(sent);
+}
+
 bool SessionChat::answered(const QJsonObject& event)
 {
+    if (m_alone && !m_alone->request.isEmpty() && event.value(QStringLiteral("requestId")).toString() == m_alone->request) {
+        finishAlone(event.value(QStringLiteral("type")).toString() == QStringLiteral("chat.result"));
+        return true;
+    }
     if (!sending() || event.value(QStringLiteral("requestId")).toString() != m_sent.request)
         return false;
     const auto sent = std::exchange(m_sent, {});
@@ -644,6 +696,7 @@ bool SessionChat::answered(const QJsonObject& event)
 
 void SessionChat::abandonSend(const QString& reason)
 {
+    finishAlone(false);
     if (!sending())
         return;
     m_sent = {};
@@ -907,12 +960,14 @@ void SessionChat::lose(const QString& reason)
     m_failure = reason;
     setLinked(false);
     emit stateChanged();
+    finishAlone(false);
 }
 
 void SessionChat::pipeClosed()
 {
     m_pipe.clear();
     setLinked(false);
+    finishAlone(false);
 }
 
 void SessionChat::setLinked(bool linked)
@@ -1922,6 +1977,12 @@ void SessionChats::savePicture(const QString& sessionId, const QString& name)
             });
         });
     });
+}
+
+void SessionChats::sendAlone(const QString& request, const QString& sessionId, const QString& incarnation, const QString& agent,
+    const QString& words)
+{
+    chat(sessionId)->sendAlone(words, agent, incarnation, [this, request](const bool sent) { emit aloneSent(request, sent); });
 }
 
 SessionChat* SessionChats::byPipe(const QString& pipe) const

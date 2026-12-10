@@ -41,6 +41,7 @@ pub(super) struct Power {
     slept: bool,
     agents_work: bool,
     dosi_works: bool,
+    installs: bool,
     wanted: watch::Sender<Wanted>,
     saver: Saver,
 }
@@ -83,6 +84,7 @@ impl Power {
             slept: false,
             agents_work: false,
             dosi_works: false,
+            installs: false,
             wanted,
             saver: Saver::file(file, "the power setting"),
         };
@@ -140,10 +142,21 @@ impl Power {
         }
     }
 
+    fn installs(&mut self, installs: bool) {
+        if self.installs != installs {
+            self.installs = installs;
+            self.want();
+        }
+    }
+
+    pub(super) const fn installing(&self) -> bool {
+        self.installs
+    }
+
     fn want(&self) {
         let wanted = match self.keep_awake {
             KeepAwake::Never => Wanted::Off,
-            _ if self.agents_work || self.dosi_works => Wanted::Awake,
+            _ if self.agents_work || self.dosi_works || self.installs => Wanted::Awake,
             KeepAwake::Always => Wanted::Plugged,
             KeepAwake::Agents => Wanted::Idle,
         };
@@ -165,6 +178,10 @@ fn agent_works(entry: &SessionEntry) -> bool {
 impl Runtime {
     pub(super) fn follow_agents(&mut self, entries: &[SessionEntry]) {
         self.power.agents_work(entries.iter().any(agent_works));
+    }
+
+    pub(super) fn follow_installs(&mut self) {
+        self.power.installs(self.launcher.installs());
     }
 
     pub(super) fn keep_awake(&mut self, command: &Command, keep_awake: KeepAwake) {

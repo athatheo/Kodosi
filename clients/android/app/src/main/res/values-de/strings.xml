@@ -20,7 +20,6 @@
     <string name="connect">Verbinden</string>
     <string name="connecting">Verbindung wird hergestellt</string>
     <string name="did_not_work">Das hat nicht geklappt.</string>
-    <string name="did_not_work_code">Das hat nicht geklappt (%1$d).</string>
     <string name="encrypted_end_to_end">Ende-zu-Ende-verschlüsselt</string>
     <string name="feature_answer_detail">Freigaben und Fragen kommen zuerst zu dir.</string>
     <string name="feature_answer_title">Antworte, wenn sie fragen</string>
@@ -242,6 +241,7 @@
     <string name="not_installed">Nicht installiert</string>
     <string name="installing">Wird installiert…</string>
     <string name="updating">Wird aktualisiert…</string>
+    <string name="run_in_session">In einer Session ausführen</string>
     <string name="up_to_date">Aktuell</string>
     <string name="wake_computer">Aufwecken</string>
     <string name="waking">Wird aufgeweckt…</string>
@@ -732,7 +732,10 @@
     <string name="chat_sent_by">Gesendet von</string>
     <string name="chat_sent_by_your">Gesendet von deinem</string>
     <string name="chat_sent_by_possessive">Gesendet von %1$ss</string>
-    <string name="chat_relay_batch">%1$d Nachrichten in %2$s</string>
+    <plurals name="chat_relay_batch">
+        <item quantity="one">%1$d Nachricht in %2$s</item>
+        <item quantity="other">%1$d Nachrichten in %2$s</item>
+    </plurals>
     <string name="dosi_target_sessions">Sessions</string>
     <string name="dosi_target_projects">Projekte</string>
     <string name="dosi_act_look_done">angesehen</string>

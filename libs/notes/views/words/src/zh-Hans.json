@@ -130,6 +130,8 @@
   "Row": "行",
   "Ruled": "横线",
   "Save file": "保存文件",
+  "Show in folder": "在文件夹中显示",
+  "This file is not on this computer.": "此文件不在这台电脑上。",
   "Saved on this device. Sign in to sync your notes.": "已保存在此设备上。登录后即可同步笔记。",
   "Saved on this device. Update Kodosi to sync your notes.": "已保存在此设备上。更新 Kodosi 后即可同步笔记。",
   "Saved on this device. Your notes sync when Kodosi has connected.": "已保存在此设备上。Kodosi 连接后会同步笔记。",

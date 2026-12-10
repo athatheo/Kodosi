@@ -89,7 +89,7 @@ ColumnLayout {
                 required property var modelData
 
                 iconName: "doc"
-                tint: fileRow.modelData.exists ? "#607fcc" : "#54433a"
+                tint: fileRow.modelData.exists ? KodosiTheme.tileBlue : KodosiTheme.tileGraphite
                 title: fileRow.modelData.label
                 subtitle: fileRow.modelData.path
 

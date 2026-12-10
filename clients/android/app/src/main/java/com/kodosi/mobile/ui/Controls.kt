@@ -293,8 +293,8 @@ private fun ComposerKey(
     fill: Color,
     quiet: Boolean,
     ring: Boolean,
-    ghost: Boolean = false,
     modifier: Modifier = Modifier,
+    ghost: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = KodosiTheme.colors

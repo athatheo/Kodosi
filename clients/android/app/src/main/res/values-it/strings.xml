@@ -20,7 +20,6 @@
     <string name="connect">Collega</string>
     <string name="connecting">Connessione in corso</string>
     <string name="did_not_work">Operazione non riuscita.</string>
-    <string name="did_not_work_code">Operazione non riuscita (%1$d).</string>
     <string name="encrypted_end_to_end">Crittografato end-to-end</string>
     <string name="feature_answer_detail">Approvazioni e domande arrivano prima a te.</string>
     <string name="feature_answer_title">Rispondi quando chiedono</string>
@@ -242,6 +241,7 @@
     <string name="not_installed">Non installato</string>
     <string name="installing">Installazione…</string>
     <string name="updating">Aggiornamento…</string>
+    <string name="run_in_session">Esegui in una sessione</string>
     <string name="up_to_date">Aggiornato</string>
     <string name="wake_computer">Riattiva</string>
     <string name="waking">Riattivazione…</string>
@@ -752,7 +752,11 @@
     <string name="chat_sent_by">Inviato da</string>
     <string name="chat_sent_by_your">Inviato dal tuo</string>
     <string name="chat_sent_by_possessive">Inviato da quello di %1$s</string>
-    <string name="chat_relay_batch">%1$d messaggi in %2$s</string>
+    <plurals name="chat_relay_batch">
+        <item quantity="one">%1$d messaggio in %2$s</item>
+        <item quantity="many">%1$d messaggi in %2$s</item>
+        <item quantity="other">%1$d messaggi in %2$s</item>
+    </plurals>
     <string name="dosi_target_sessions">tutte le sessioni</string>
     <string name="dosi_target_projects">tutti i progetti</string>
     <string name="dosi_act_look_done">ha guardato</string>
@@ -849,6 +853,7 @@
     <string name="share_session_unavailable">Questa sessione non è più disponibile.</string>
     <plurals name="share_items_count">
         <item quantity="one">%d file</item>
+        <item quantity="many">%d file</item>
         <item quantity="other">%d file</item>
     </plurals>
 </resources>

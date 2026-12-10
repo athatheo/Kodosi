@@ -258,12 +258,6 @@ struct SessionTileView: View {
                 }
             } registerFocusRevoker: { revoker in
                 deps.terminalFocus.registerRevoker(surfaceId: surfaceId, revoker: revoker)
-            } onShareShortcut: {
-                if session.isOwner {
-                    deps.workbench.sharingSessionId = session.id
-                } else {
-                    deps.workbench.detailsSessionId = session.id
-                }
             }
             .id(managed.token.subscriptionId)
             .accessibilityHidden(state != .rendered)

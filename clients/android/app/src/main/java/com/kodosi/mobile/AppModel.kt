@@ -165,6 +165,7 @@ class AppModel(
         val current = account.state.value
         ShareShortcuts.update(
             context = application,
+            scope = scope,
             signedIn = current.isReady,
             locked = preferences.state.value.lock,
             dosiAvailable = dosi.state.value.computer(current) != null,

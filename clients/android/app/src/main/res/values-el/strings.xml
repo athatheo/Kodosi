@@ -20,7 +20,6 @@
     <string name="connect">Σύνδεση</string>
     <string name="connecting">Γίνεται σύνδεση</string>
     <string name="did_not_work">Η ενέργεια απέτυχε.</string>
-    <string name="did_not_work_code">Η ενέργεια απέτυχε (%1$d).</string>
     <string name="encrypted_end_to_end">Κρυπτογραφημένο από άκρο σε άκρο</string>
     <string name="feature_answer_detail">Οι εγκρίσεις και οι ερωτήσεις έρχονται πρώτα σε εσάς.</string>
     <string name="feature_answer_title">Απαντήστε όταν ρωτούν</string>
@@ -242,6 +241,7 @@
     <string name="not_installed">Δεν έχει εγκατασταθεί</string>
     <string name="installing">Γίνεται εγκατάσταση…</string>
     <string name="updating">Γίνεται ενημέρωση…</string>
+    <string name="run_in_session">Εκτέλεση σε συνεδρία</string>
     <string name="up_to_date">Ενημερωμένο</string>
     <string name="wake_computer">Αφύπνιση</string>
     <string name="waking">Αφύπνιση…</string>
@@ -732,7 +732,10 @@
     <string name="chat_sent_by">Εστάλη από</string>
     <string name="chat_sent_by_your">Εστάλη από τον δικό σου</string>
     <string name="chat_sent_by_possessive">Εστάλη από του/της %1$s</string>
-    <string name="chat_relay_batch">%1$d μηνύματα στο %2$s</string>
+    <plurals name="chat_relay_batch">
+        <item quantity="one">%1$d μήνυμα στο %2$s</item>
+        <item quantity="other">%1$d μηνύματα στο %2$s</item>
+    </plurals>
     <string name="dosi_target_sessions">συνεδρίες</string>
     <string name="dosi_target_projects">έργα</string>
     <string name="dosi_act_look_done">κοίταξε</string>

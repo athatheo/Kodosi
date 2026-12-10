@@ -239,6 +239,40 @@ fn cut(mut words: String, most: usize) -> String {
     words
 }
 
+#[cfg(feature = "host")]
+pub(crate) fn without_escapes(text: &str) -> String {
+    let mut plain = String::with_capacity(text.len());
+    let mut letters = text.chars().peekable();
+    while let Some(letter) = letters.next() {
+        if letter != '\u{1b}' {
+            plain.push(letter);
+            continue;
+        }
+        match letters.next() {
+            Some('[') => {
+                for code in letters.by_ref() {
+                    if ('\u{40}'..='\u{7e}').contains(&code) {
+                        break;
+                    }
+                }
+            }
+            Some(']' | 'P' | '_' | '^') => {
+                while let Some(code) = letters.next() {
+                    if code == '\u{7}' || (code == '\u{1b}' && letters.next_if_eq(&'\\').is_some())
+                    {
+                        break;
+                    }
+                }
+            }
+            Some(code) if ('\u{20}'..='\u{2f}').contains(&code) => {
+                letters.next();
+            }
+            _ => {}
+        }
+    }
+    plain
+}
+
 pub(crate) fn escape_html(words: &str) -> String {
     let mut escaped = String::with_capacity(words.len());
     for character in words.chars() {

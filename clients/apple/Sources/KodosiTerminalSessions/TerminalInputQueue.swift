@@ -1,4 +1,5 @@
 import Foundation
+import KodosiBridge
 import KodosiKit
 import Synchronization
 
@@ -17,7 +18,7 @@ public enum TerminalInputFailure: Equatable, Sendable {
         case .runtimeUnavailable:
             return String(localized: "Kodosi stopped before it sent your typing.", bundle: .module)
         case let .rejected(code):
-            return String(localized: "Kodosi did not send your typing (error \(code)).", bundle: .module)
+            return RuntimeError.words(for: code) ?? String(localized: "Kodosi did not send your typing.", bundle: .module)
         }
     }
 }

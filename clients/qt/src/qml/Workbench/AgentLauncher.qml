@@ -768,7 +768,7 @@ ColumnLayout {
                         height: KodosiTheme.scaled(26)
                         verticalAlignment: Text.AlignVCenter
                         text: root.info ? root.info.program : ""
-                        color: KodosiTheme.mix(Identity.kindTint(root.agentId), root.look.dark ? "#ffffff" : root.look.ink, 0.35)
+                        color: KodosiTheme.mix(Identity.kindTint(root.agentId), root.look.ink, 0.35)
                         font: root.commandFont
                     }
                     PickerKey {
