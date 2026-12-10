@@ -461,6 +461,22 @@
         <source>Sites forget you in your private sessions on this computer, and open pages reload.</source>
         <translation>このコンピュータのプライベートなセッションでサイトからサインアウトした状態になり、開いているページは再読み込みされます。</translation>
     </message>
+    <message>
+        <source>Applies right away without restarting the browser.</source>
+        <translation>ブラウザを再起動せずにすぐ適用されます。</translation>
+    </message>
+    <message>
+        <source>Block ads and trackers</source>
+        <translation>広告とトラッカーをブロック</translation>
+    </message>
+    <message>
+        <source>Uses EasyList and EasyPrivacy filter lists</source>
+        <translation>EasyListとEasyPrivacyのフィルターリストを使用</translation>
+    </message>
+    <message>
+        <source>Excluded sites</source>
+        <translation>除外するサイト</translation>
+    </message>
 </context>
 <context>
     <name>CanvasBrowser</name>
@@ -535,6 +551,44 @@
     <message>
         <source>Getting the browser, %1%</source>
         <translation>ブラウザをダウンロード中（%1%）</translation>
+    </message>
+    <message>
+        <source>Ad blocking</source>
+        <translation>広告ブロック</translation>
+    </message>
+    <message>
+        <source>Nothing blocked</source>
+        <translation>ブロックなし</translation>
+    </message>
+    <message>
+        <source>Paused on this site</source>
+        <translation>このサイトで一時停止中</translation>
+    </message>
+    <message>
+        <source>Off everywhere</source>
+        <translation>すべてオフ</translation>
+    </message>
+    <message>
+        <source>Block on this site</source>
+        <translation>このサイトでブロック</translation>
+    </message>
+    <message>
+        <source>Block ads and trackers</source>
+        <translation>広告とトラッカーをブロック</translation>
+    </message>
+    <message>
+        <source>Turn off everywhere</source>
+        <translation>すべてオフにする</translation>
+    </message>
+    <message>
+        <source>Reloads page</source>
+        <translation>ページを再読み込みします</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n blocked</source>
+        <translation>
+            <numerusform>%n件ブロック</numerusform>
+        </translation>
     </message>
 </context>
 <context>

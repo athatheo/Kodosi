@@ -1,8 +1,10 @@
+pub mod adblock;
 pub mod link;
 mod message;
 
 pub use message::{
-    Chooser, Dialog, DialogKind, Download, Menu, MenuContext, MenuItem, Pointer, State, Tab, Viewer,
+    Adblock, Chooser, Dialog, DialogKind, Download, Menu, MenuContext, MenuItem, Pointer, State,
+    Tab, Viewer,
 };
 
 #[cfg(feature = "host")]
@@ -25,7 +27,7 @@ mod window;
 #[cfg(feature = "host")]
 pub use driver::Driver;
 #[cfg(feature = "host")]
-pub use host::{Browsers, Error, Place, Privacy, Settings};
+pub use host::{Browsers, Error, Place, Privacy, SavePrivacy, Settings};
 #[cfg(feature = "host")]
 pub use page::HostPage;
 #[cfg(feature = "host")]
@@ -43,7 +45,7 @@ mod host {
     };
 
     use serde::{Deserialize, Serialize};
-    use tokio::sync::Mutex;
+    use tokio::sync::{Mutex, watch};
 
     use crate::{
         engine::Engine,
@@ -51,6 +53,8 @@ mod host {
         sign_ins::{self, CopyError, SignIns},
         window::Window,
     };
+
+    pub type SavePrivacy = Arc<dyn Fn(Privacy) + Send + Sync>;
 
     #[derive(Debug, thiserror::Error)]
     pub enum Error {
@@ -64,19 +68,168 @@ mod host {
         Io(#[from] io::Error),
     }
 
-    #[derive(Debug, Clone)]
+    #[derive(Clone)]
     pub struct Settings {
         pub engine: PathBuf,
         pub profiles: PathBuf,
         pub system_keychain: bool,
         pub privacy: Privacy,
+        pub on_privacy: Option<SavePrivacy>,
     }
 
-    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+    const fn default_adblock() -> bool {
+        true
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
     #[serde(rename_all = "camelCase")]
     pub struct Privacy {
+        #[serde(default)]
         pub form_predictions: bool,
+        #[serde(default)]
         pub cross_site_cookies: bool,
+        #[serde(default = "default_adblock")]
+        pub adblock: bool,
+        #[serde(default)]
+        pub excluded_hosts: Vec<String>,
+    }
+
+    impl Default for Privacy {
+        fn default() -> Self {
+            Self {
+                form_predictions: false,
+                cross_site_cookies: false,
+                adblock: true,
+                excluded_hosts: Vec::new(),
+            }
+        }
+    }
+
+    impl Privacy {
+        pub fn normalized(mut self) -> Self {
+            self.excluded_hosts = crate::adblock::normalize_hosts(self.excluded_hosts);
+            self
+        }
+
+        pub fn needs_restart(&self, other: &Self) -> bool {
+            self.form_predictions != other.form_predictions
+                || self.cross_site_cookies != other.cross_site_cookies
+        }
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(crate) struct AdblockConfig {
+        pub(crate) enabled: bool,
+        pub(crate) excluded: Vec<String>,
+    }
+
+    impl AdblockConfig {
+        pub(crate) fn from_privacy(privacy: &Privacy) -> Self {
+            Self {
+                enabled: privacy.adblock,
+                excluded: privacy.excluded_hosts.clone(),
+            }
+        }
+
+        pub(crate) fn state_for(&self, address: Option<&str>) -> crate::message::Adblock {
+            let paused = self.enabled
+                && address
+                    .and_then(crate::adblock::page_host)
+                    .is_some_and(|host| self.excluded.binary_search(&host).is_ok());
+            crate::message::Adblock {
+                enabled: self.enabled,
+                paused,
+            }
+        }
+    }
+
+    pub(crate) struct AdblockControl {
+        privacy: RwLock<Privacy>,
+        adblock: watch::Sender<AdblockConfig>,
+        on_privacy: Option<SavePrivacy>,
+    }
+
+    impl AdblockControl {
+        pub(crate) fn new(privacy: Privacy, on_privacy: Option<SavePrivacy>) -> Self {
+            let privacy = privacy.normalized();
+            let adblock = watch::Sender::new(AdblockConfig::from_privacy(&privacy));
+            Self {
+                privacy: RwLock::new(privacy),
+                adblock,
+                on_privacy,
+            }
+        }
+
+        pub(crate) fn privacy(&self) -> Privacy {
+            self.privacy
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
+        }
+
+        pub(crate) fn watch(&self) -> watch::Receiver<AdblockConfig> {
+            self.adblock.subscribe()
+        }
+
+        pub(crate) fn replace(&self, privacy: Privacy) -> (Privacy, Privacy) {
+            let privacy = privacy.normalized();
+            let next_adblock = AdblockConfig::from_privacy(&privacy);
+            let earlier = std::mem::replace(
+                &mut *self.privacy.write().unwrap_or_else(PoisonError::into_inner),
+                privacy.clone(),
+            );
+            self.adblock.send_if_modified(|current| {
+                if *current == next_adblock {
+                    false
+                } else {
+                    *current = next_adblock;
+                    true
+                }
+            });
+            (earlier, privacy)
+        }
+
+        pub(crate) fn change(&self, site: Option<&str>, enabled: bool) -> Option<AdblockConfig> {
+            let (updated, config) = {
+                let mut privacy = self.privacy.write().unwrap_or_else(PoisonError::into_inner);
+                let changed = match site {
+                    Some(host) => {
+                        let host = crate::adblock::normalize_host(host)?;
+                        if enabled {
+                            let before = privacy.excluded_hosts.len();
+                            privacy.excluded_hosts.retain(|known| known != &host);
+                            privacy.excluded_hosts.len() != before
+                        } else if privacy.excluded_hosts.binary_search(&host).is_err()
+                            && privacy.excluded_hosts.len() < crate::adblock::MOST_EXCLUDED_HOSTS
+                        {
+                            privacy.excluded_hosts.push(host);
+                            privacy.excluded_hosts.sort();
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    None => std::mem::replace(&mut privacy.adblock, enabled) != enabled,
+                };
+                if !changed {
+                    return None;
+                }
+                let config = AdblockConfig::from_privacy(&privacy);
+                (privacy.clone(), config)
+            };
+            if let Some(save) = &self.on_privacy {
+                save(updated);
+            }
+            self.adblock.send_if_modified(|current| {
+                if *current == config {
+                    false
+                } else {
+                    *current = config.clone();
+                    true
+                }
+            });
+            Some(config)
+        }
     }
 
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,7 +244,7 @@ mod host {
         program: RwLock<PathBuf>,
         profiles: PathBuf,
         system_keychain: bool,
-        privacy: RwLock<Privacy>,
+        adblock: Arc<AdblockControl>,
         engines: Mutex<HashMap<String, Arc<Engine>>>,
         windows: Mutex<HashMap<(String, String), Window>>,
     }
@@ -102,7 +255,7 @@ mod host {
                 program: RwLock::new(settings.engine),
                 profiles: settings.profiles,
                 system_keychain: settings.system_keychain,
-                privacy: RwLock::new(settings.privacy),
+                adblock: Arc::new(AdblockControl::new(settings.privacy, settings.on_privacy)),
                 engines: Mutex::default(),
                 windows: Mutex::default(),
             }
@@ -115,7 +268,12 @@ mod host {
                 return Ok(window.clone());
             }
             let engine = self.engine(&place.profile).await?;
-            let window = crate::window::open(engine, &place.address, place.folder)?;
+            let window = crate::window::open(
+                engine,
+                &place.address,
+                place.folder,
+                Arc::clone(&self.adblock),
+            )?;
             windows.insert(key, window.clone());
             drop(windows);
             Ok(window)
@@ -131,13 +289,14 @@ mod host {
                 .read()
                 .unwrap_or_else(PoisonError::into_inner)
                 .clone();
-            let privacy = *self.privacy.read().unwrap_or_else(PoisonError::into_inner);
+            let privacy = self.adblock.privacy();
             let engine = Engine::start(
                 &program,
                 &self.profiles,
                 profile,
                 self.system_keychain,
-                privacy,
+                &privacy,
+                self.adblock.watch(),
             )
             .await?;
             engines.insert(profile.to_owned(), Arc::clone(&engine));
@@ -150,11 +309,8 @@ mod host {
         }
 
         pub async fn use_privacy(&self, privacy: Privacy) {
-            let earlier = std::mem::replace(
-                &mut *self.privacy.write().unwrap_or_else(PoisonError::into_inner),
-                privacy,
-            );
-            if earlier == privacy {
+            let (earlier, privacy) = self.adblock.replace(privacy);
+            if !earlier.needs_restart(&privacy) {
                 return;
             }
             let mut windows = self.windows.lock().await;

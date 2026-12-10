@@ -82,6 +82,11 @@ pub(crate) enum Act {
     Files {
         paths: Vec<String>,
     },
+    Adblock {
+        enabled: bool,
+        #[serde(default)]
+        site: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]

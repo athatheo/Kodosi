@@ -120,6 +120,7 @@ such as a status sign.
 | Canvas | `canvas` | | Shows or hides the canvas |
 | Files | `stack` | solid when selected | The files on the canvas |
 | Browser | `browser-a` | solid when selected | The shared browser |
+| Ad blocking | `shield`, `shield-off` | solid when selected | Blocks ads and trackers in the shared browser |
 | Screen | `display` | solid when selected | A computer's screen, and one of its displays |
 | Window | `window` | | One window |
 | Web page | `web` | | A web page |

@@ -376,6 +376,15 @@
     <string name="browser_back">戻る</string>
     <string name="browser_forward">進む</string>
     <string name="browser_reload">再読み込み</string>
+    <string name="adblock">広告ブロック</string>
+    <string name="adblock_blocked">%1$d件ブロック</string>
+    <string name="adblock_none">ブロックなし</string>
+    <string name="adblock_paused">このサイトで一時停止中</string>
+    <string name="adblock_off">すべてオフ</string>
+    <string name="adblock_site">このサイトでブロック</string>
+    <string name="adblock_all">広告とトラッカーをブロック</string>
+    <string name="adblock_turn_off">すべてオフにする</string>
+    <string name="adblock_reloads">ページを再読み込みします</string>
     <string name="screen">画面</string>
     <string name="screen_main_display">メインディスプレイ</string>
     <string name="screen_display">ディスプレイ %1$d</string>

@@ -461,6 +461,22 @@
         <source>Sites forget you in your private sessions on this computer, and open pages reload.</source>
         <translation>这台电脑上你的私有会话中的网站将不再记得你，已打开的页面会重新加载。</translation>
     </message>
+    <message>
+        <source>Applies right away without restarting the browser.</source>
+        <translation>立即生效，无需重启浏览器。</translation>
+    </message>
+    <message>
+        <source>Block ads and trackers</source>
+        <translation>拦截广告和跟踪器</translation>
+    </message>
+    <message>
+        <source>Uses EasyList and EasyPrivacy filter lists</source>
+        <translation>使用 EasyList 和 EasyPrivacy 过滤列表</translation>
+    </message>
+    <message>
+        <source>Excluded sites</source>
+        <translation>已排除的网站</translation>
+    </message>
 </context>
 <context>
     <name>CanvasBrowser</name>
@@ -535,6 +551,44 @@
     <message>
         <source>Getting the browser, %1%</source>
         <translation>正在下载浏览器，%1%</translation>
+    </message>
+    <message>
+        <source>Ad blocking</source>
+        <translation>广告拦截</translation>
+    </message>
+    <message>
+        <source>Nothing blocked</source>
+        <translation>未拦截任何内容</translation>
+    </message>
+    <message>
+        <source>Paused on this site</source>
+        <translation>已在此网站暂停</translation>
+    </message>
+    <message>
+        <source>Off everywhere</source>
+        <translation>已全局关闭</translation>
+    </message>
+    <message>
+        <source>Block on this site</source>
+        <translation>在此网站拦截</translation>
+    </message>
+    <message>
+        <source>Block ads and trackers</source>
+        <translation>拦截广告和跟踪器</translation>
+    </message>
+    <message>
+        <source>Turn off everywhere</source>
+        <translation>全局关闭</translation>
+    </message>
+    <message>
+        <source>Reloads page</source>
+        <translation>将重新加载页面</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n blocked</source>
+        <translation>
+            <numerusform>已拦截 %n 个</numerusform>
+        </translation>
     </message>
 </context>
 <context>

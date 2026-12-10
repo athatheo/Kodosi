@@ -11,6 +11,8 @@ struct BrowserSettingsView: View {
     private struct Privacy: Equatable {
         var formPredictions: Bool
         var crossSiteCookies: Bool
+        var adblock: Bool
+        var excludedHosts: [String]
     }
 
     @Environment(AppDependencies.self) private var deps
@@ -35,6 +37,24 @@ struct BrowserSettingsView: View {
                             if status.engine != nil, status.engine == fresh.engine {
                                 done[Self.engineKey] = String(localized: "Up to date")
                             }
+                        }
+                    }
+                }
+            }
+            ListGroup(footer: "Applies right away without restarting the browser.") {
+                privacyChoice("Block ads and trackers", "Uses EasyList and EasyPrivacy filter lists",
+                              symbol: .shield, tint: TileTint.teal, isOn: privacy(\.adblock))
+                    .accessibilityIdentifier("settings.browser.adblock")
+            }
+            if let excluded = privacyChoices?.excludedHosts, !excluded.isEmpty {
+                ListGroup(title: "Excluded sites") {
+                    ForEach(excluded, id: \.self) { host in
+                        ListRow(host, symbol: .shieldOff, tint: TileTint.amber) {
+                            let token = AccessibilityIdentifier.token(host)
+                            Button("Remove") { removeExcludedHost(host) }
+                                .buttonStyle(.kodosi(.secondary, size: .small))
+                                .disabled(working != nil)
+                                .accessibilityIdentifier("settings.browser.excluded.\(token)")
                         }
                     }
                 }
@@ -134,7 +154,10 @@ struct BrowserSettingsView: View {
     }
 
     private var privacyChoices: Privacy? {
-        chosen ?? status.map { Privacy(formPredictions: $0.formPredictions, crossSiteCookies: $0.crossSiteCookies) }
+        chosen ?? status.map {
+            Privacy(formPredictions: $0.formPredictions, crossSiteCookies: $0.crossSiteCookies,
+                    adblock: $0.adblock, excludedHosts: $0.excludedHosts)
+        }
     }
 
     private func privacy(_ choice: WritableKeyPath<Privacy, Bool>) -> Binding<Bool> {
@@ -143,11 +166,25 @@ struct BrowserSettingsView: View {
         } set: { on in
             guard var changed = privacyChoices else { return }
             changed[keyPath: choice] = on
-            chosen = changed
-            run(Self.privacyKey) {
-                try await deps.canvas.setBrowserPrivacy(formPredictions: changed.formPredictions,
-                                                        crossSiteCookies: changed.crossSiteCookies)
-            }
+            savePrivacy(changed)
+        }
+    }
+
+    private func removeExcludedHost(_ host: String) {
+        guard var changed = privacyChoices else { return }
+        changed.excludedHosts.removeAll { $0 == host }
+        savePrivacy(changed)
+    }
+
+    private func savePrivacy(_ changed: Privacy) {
+        chosen = changed
+        run(Self.privacyKey) {
+            try await deps.canvas.setBrowserPrivacy(
+                formPredictions: changed.formPredictions,
+                crossSiteCookies: changed.crossSiteCookies,
+                adblock: changed.adblock,
+                excludedHosts: changed.excludedHosts,
+            )
         }
     }
 

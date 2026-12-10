@@ -3,7 +3,10 @@ use std::{
     collections::{BTreeMap, HashMap},
     os::raw::c_int,
     rc::Rc,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -19,7 +22,7 @@ use stream_encode::{Encoder, Settings};
 #[cfg(target_os = "macos")]
 use crate::layer::Layer;
 use crate::{
-    client,
+    client, filters,
     link::{Link, Pictures},
     renderer,
 };
@@ -32,6 +35,8 @@ const RELOAD_WAIT: Duration = Duration::from_mins(1);
 pub(crate) const OPAQUE_WHITE: u32 = 0xFFFF_FFFF;
 const SEEN_FRAME_RATE: c_int = 60;
 const UNSEEN_FRAME_RATE: c_int = 4;
+
+static BLOCKED_REPORT: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static ENGINE: RefCell<Option<Engine>> = const { RefCell::new(None) };
@@ -97,6 +102,24 @@ wrap_task! {
             if let Some(command) = command {
                 run(command);
             }
+        }
+    }
+}
+
+pub(crate) fn blocked_soon() {
+    if !BLOCKED_REPORT.swap(true, Ordering::AcqRel) {
+        let mut task = BlockedTaskBuilder::new();
+        post_task(ThreadId::UI, Some(&mut task));
+    }
+}
+
+wrap_task! {
+    struct BlockedTaskBuilder;
+
+    impl Task {
+        fn execute(&self) {
+            BLOCKED_REPORT.store(false, Ordering::Release);
+            with(|engine| engine.report_soon());
         }
     }
 }
@@ -427,6 +450,7 @@ impl Engine {
                     .get(&tab.window)
                     .is_some_and(|window| window.active == Some(*id)),
                 loading: tab.loading,
+                blocked: filters::blocked(*id),
             })
             .collect();
         self.link.send(&FromEngine::Tabs { tabs });
@@ -544,6 +568,7 @@ impl Engine {
     }
 
     fn closed(&mut self, browser: i64) -> Closed {
+        filters::reset(browser);
         let Some(tab) = self.tabs.remove(&browser) else {
             if let Some(page) = self.page_of_browser.remove(&browser) {
                 self.pages.remove(&page);
@@ -726,6 +751,13 @@ impl Engine {
         }
     }
 
+    pub(crate) fn navigation_started(&mut self, browser: i64) {
+        if self.tabs.contains_key(&browser) {
+            filters::reset(browser);
+            self.report_soon();
+        }
+    }
+
     pub(crate) fn shape(&mut self, browser: i64, shape: &str) {
         if let Some(tab) = self.tabs.get_mut(&browser)
             && tab.shape != shape
@@ -848,6 +880,12 @@ fn run(command: ToEngine) {
             height,
         } => resize_page(page, width, height),
         ToEngine::ClosePage { page } => close(with(|engine| engine.close_page(page)).flatten()),
+        ToEngine::Adblock { enabled, excluded } => filters::configure(enabled, excluded),
+        ToEngine::Reload { tab } => {
+            if let Some(browser) = with(|engine| engine.browser_of(tab)).flatten() {
+                browser.reload();
+            }
+        }
         ToEngine::Quit => quit(),
     }
 }

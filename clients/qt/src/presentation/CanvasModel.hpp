@@ -36,6 +36,8 @@ class CanvasModel final : public QObject {
     Q_PROPERTY(QString screenProblem READ screenProblem NOTIFY screenSharingChanged FINAL)
     Q_PROPERTY(bool browserFormPredictions READ browserFormPredictions NOTIFY browserChanged FINAL)
     Q_PROPERTY(bool browserCrossSiteCookies READ browserCrossSiteCookies NOTIFY browserChanged FINAL)
+    Q_PROPERTY(bool browserAdblock READ browserAdblock NOTIFY browserChanged FINAL)
+    Q_PROPERTY(QStringList browserExcludedHosts READ browserExcludedHosts NOTIFY browserChanged FINAL)
 
 public:
     struct ViewerKey {
@@ -62,13 +64,16 @@ public:
     [[nodiscard]] QString browserProblem() const { return m_browserProblem; }
     [[nodiscard]] bool browserFormPredictions() const { return m_browserFormPredictions; }
     [[nodiscard]] bool browserCrossSiteCookies() const { return m_browserCrossSiteCookies; }
+    [[nodiscard]] bool browserAdblock() const { return m_browserAdblock; }
+    [[nodiscard]] QStringList browserExcludedHosts() const { return m_browserExcludedHosts; }
     Q_INVOKABLE void openBrowserSettings();
     Q_INVOKABLE void refreshBrowser();
     Q_INVOKABLE void getBrowser();
     Q_INVOKABLE void copySignIns(const QString& source);
     Q_INVOKABLE void forgetSignIns();
     Q_INVOKABLE void removeBrowsingData();
-    Q_INVOKABLE void setBrowserPrivacy(bool formPredictions, bool crossSiteCookies);
+    Q_INVOKABLE void setBrowserPrivacy(
+        bool formPredictions, bool crossSiteCookies, bool adblock, const QStringList& excludedHosts);
     void applyBrowser(const QJsonObject& event);
     [[nodiscard]] QVariantMap screenSharing() const { return m_screenSharing; }
     [[nodiscard]] QString screenProblem() const { return m_screenProblem; }
@@ -210,6 +215,8 @@ private:
     int m_browserGetting = -1;
     bool m_browserFormPredictions = false;
     bool m_browserCrossSiteCookies = false;
+    bool m_browserAdblock = true;
+    QStringList m_browserExcludedHosts;
     std::optional<QString> m_browserChecked;
     QString m_browserStatusRequest;
     QString m_browserStepRequest;

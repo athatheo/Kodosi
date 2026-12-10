@@ -32,6 +32,23 @@ pub struct State {
     /// Any process that knows this ID can show the page, so only a local hosting view receives it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layer: Option<u32>,
+    pub adblock: Adblock,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Adblock {
+    pub enabled: bool,
+    pub paused: bool,
+}
+
+impl Default for Adblock {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            paused: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -42,6 +59,7 @@ pub struct Tab {
     pub address: String,
     pub active: bool,
     pub loading: bool,
+    pub blocked: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

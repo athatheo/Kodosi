@@ -20,6 +20,7 @@ use crate::{
     Error,
     driver::{self, Driver},
     engine::Engine,
+    host::{AdblockConfig, AdblockControl},
     input,
     link::{EncodedFrame, EngineTab, MOST_ICON, ToEngine},
     message::{
@@ -304,13 +305,21 @@ impl Drop for Pipe {
     }
 }
 
-pub(crate) fn open(engine: Arc<Engine>, address: &str, folder: PathBuf) -> Result<Window, Error> {
+pub(crate) fn open(
+    engine: Arc<Engine>,
+    address: &str,
+    folder: PathBuf,
+    adblock: Arc<AdblockControl>,
+) -> Result<Window, Error> {
     let driver = driver::Listener::bind()?;
     let (events_in, events) = mpsc::channel(EVENTS);
     let id = engine.open_window(address, FIRST_SIZE, events_in.clone());
+    let adblock_watch = adblock.watch();
+    let initial_adblock = adblock_watch.borrow().state_for(Some(address));
     let (state_in, state) = watch::channel(State {
         width: FIRST_SIZE.width,
         height: FIRST_SIZE.height,
+        adblock: initial_adblock,
         ..State::default()
     });
     let (open_in, open) = watch::channel(true);
@@ -336,6 +345,8 @@ pub(crate) fn open(engine: Arc<Engine>, address: &str, folder: PathBuf) -> Resul
         state_in,
         used_in,
         window.events.downgrade(),
+        adblock,
+        adblock_watch,
     );
     tokio::spawn(async move {
         emptied.store(
@@ -475,9 +486,12 @@ struct Live {
     may_download: bool,
     refused: HashSet<String>,
     waiting: Vec<(&'static str, serde_json::Value)>,
+    adblock_control: Arc<AdblockControl>,
+    adblock: watch::Receiver<AdblockConfig>,
 }
 
 impl Live {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         engine: Arc<Engine>,
         id: i64,
@@ -485,6 +499,8 @@ impl Live {
         published: watch::Sender<State>,
         used: watch::Sender<Option<Instant>>,
         events: mpsc::WeakSender<Event>,
+        adblock_control: Arc<AdblockControl>,
+        adblock: watch::Receiver<AdblockConfig>,
     ) -> Self {
         let state = published.borrow().clone();
         let now = Instant::now();
@@ -525,6 +541,8 @@ impl Live {
             may_download: true,
             refused: HashSet::new(),
             waiting: Vec::new(),
+            adblock_control,
+            adblock,
         }
     }
 
@@ -547,6 +565,11 @@ impl Live {
                     emptied = self.handle(event).await;
                     if emptied {
                         break;
+                    }
+                }
+                Ok(()) = self.adblock.changed() => {
+                    if self.sync_adblock() {
+                        self.publish();
                     }
                 }
                 _ = tick.tick() => {
@@ -975,9 +998,11 @@ impl Live {
                 address: cut(&tab.address, MOST_ADDRESS),
                 active: Some(tab.id) == self.active,
                 loading: tab.loading,
+                blocked: tab.blocked,
             })
             .collect();
         self.reported = tabs;
+        self.sync_adblock();
         let open: HashSet<&str> = self.state.tabs.iter().map(|tab| tab.id.as_str()).collect();
         self.icons.retain(|tab, _| open.contains(tab.as_str()));
         self.new_icons.retain(|tab, _| open.contains(tab.as_str()));
@@ -985,6 +1010,20 @@ impl Live {
         self.send_waiting();
         self.update_capture();
         emptied
+    }
+
+    fn sync_adblock(&mut self) -> bool {
+        let address = self
+            .active
+            .and_then(|id| self.reported.iter().find(|tab| tab.id == id))
+            .map(|tab| tab.address.as_str());
+        let next = self.adblock.borrow_and_update().state_for(address);
+        if self.state.adblock == next {
+            false
+        } else {
+            self.state.adblock = next;
+            true
+        }
     }
 
     fn icon(&mut self, tab: i64, png: String) {
@@ -1339,6 +1378,36 @@ impl Live {
             Act::Choose { menu, choice } => self.choose(viewer, menu, choice),
             Act::Dialog { accept, text } => self.answer_dialog(accept, text),
             Act::Files { paths } => self.give_files(&paths),
+            Act::Adblock { enabled, site } => self.set_adblock(site, enabled),
+        }
+    }
+
+    fn set_adblock(&mut self, site: bool, enabled: bool) {
+        let active_tab = self
+            .active
+            .and_then(|id| self.reported.iter().find(|tab| tab.id == id));
+        let host = if site {
+            let Some(host) = active_tab.and_then(|tab| crate::adblock::page_host(&tab.address))
+            else {
+                return;
+            };
+            Some(host)
+        } else {
+            None
+        };
+        let Some(config) = self.adblock_control.change(host.as_deref(), enabled) else {
+            return;
+        };
+        self.engine.command(ToEngine::Adblock {
+            enabled: config.enabled,
+            excluded: config.excluded,
+        });
+        if let Some(tab) = active_tab.filter(|tab| !tab.address.is_empty() && tab.address != BLANK)
+        {
+            self.engine.command(ToEngine::Reload { tab: tab.id });
+        }
+        if self.sync_adblock() {
+            self.publish();
         }
     }
 
@@ -1677,6 +1746,8 @@ mod tests {
     use super::*;
 
     fn live() -> Live {
+        let adblock = Arc::new(AdblockControl::new(crate::Privacy::default(), None));
+        let watch = adblock.watch();
         Live::new(
             Engine::idle(),
             1,
@@ -1684,6 +1755,8 @@ mod tests {
             watch::channel(State::default()).0,
             watch::channel(None).0,
             mpsc::channel(1).0.downgrade(),
+            adblock,
+            watch,
         )
     }
 
@@ -1850,6 +1923,7 @@ mod tests {
                 address: String::new(),
                 active: true,
                 loading: false,
+                blocked: 0,
             }],
             active: Some(id),
         }
@@ -1948,5 +2022,89 @@ mod tests {
         let numbered = deliver(&second, folder.path(), "report.pdf").await.unwrap();
         assert_eq!(numbered, folder.path().join("report 2.pdf"));
         assert_eq!(std::fs::read_to_string(delivered).unwrap(), "one");
+    }
+
+    #[tokio::test]
+    async fn adblock_toggle_applies_before_reload_and_keeps_excluded_list_out_of_viewer_state() {
+        let saved = Arc::new(Mutex::new(Vec::<crate::Privacy>::new()));
+        let sink = Arc::clone(&saved);
+        let initial = crate::Privacy {
+            excluded_hosts: vec!["private.example".to_owned()],
+            ..crate::Privacy::default()
+        };
+        let adblock = Arc::new(AdblockControl::new(
+            initial,
+            Some(Arc::new(move |privacy| {
+                sink.lock().unwrap().push(privacy);
+            })),
+        ));
+        let watch = adblock.watch();
+        let (engine, mut commands) = Engine::idle_with_commands();
+        let mut live = Live::new(
+            engine,
+            1,
+            PathBuf::new(),
+            watch::channel(State::default()).0,
+            watch::channel(None).0,
+            mpsc::channel(1).0.downgrade(),
+            Arc::clone(&adblock),
+            watch,
+        );
+        let viewer = watching(&mut live, "ana").await;
+        live.handle(Event::Tabs {
+            tabs: vec![EngineTab {
+                id: 9,
+                window: 1,
+                target: None,
+                title: "News".to_owned(),
+                address: "https://News.Example.com/story".to_owned(),
+                active: true,
+                loading: false,
+                blocked: 14,
+            }],
+            active: Some(9),
+        })
+        .await;
+        live.publish();
+        let first = newest(&viewer).unwrap();
+        let encoded = serde_json::to_string(&first).unwrap();
+        assert!(!encoded.contains("private.example"));
+        assert_eq!(
+            first.adblock,
+            crate::Adblock {
+                enabled: true,
+                paused: false,
+            }
+        );
+        assert_eq!(first.tabs[0].blocked, 14);
+        while commands.try_recv().is_ok() {}
+
+        say(
+            &mut live,
+            "ana",
+            json!({ "kind": "adblock", "site": true, "enabled": false }),
+        )
+        .await;
+
+        let updated = newest(&viewer).unwrap();
+        assert_eq!(
+            updated.adblock,
+            crate::Adblock {
+                enabled: true,
+                paused: true,
+            }
+        );
+        assert_eq!(
+            saved.lock().unwrap().last().unwrap().excluded_hosts,
+            vec!["news.example.com".to_owned(), "private.example".to_owned()]
+        );
+        assert_eq!(
+            commands.try_recv().unwrap(),
+            ToEngine::Adblock {
+                enabled: true,
+                excluded: vec!["news.example.com".to_owned(), "private.example".to_owned()],
+            }
+        );
+        assert_eq!(commands.try_recv().unwrap(), ToEngine::Reload { tab: 9 });
     }
 }

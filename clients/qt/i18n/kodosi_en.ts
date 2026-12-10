@@ -12,6 +12,16 @@
     </message>
 </context>
 <context>
+    <name>CanvasBrowser</name>
+    <message numerus="yes">
+        <source>%n blocked</source>
+        <translation>
+            <numerusform>%n blocked</numerusform>
+            <numerusform>%n blocked</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>ChatDock</name>
     <message numerus="yes">
         <source>%n helpers work</source>

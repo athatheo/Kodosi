@@ -462,6 +462,22 @@
         <source>Sites forget you in your private sessions on this computer, and open pages reload.</source>
         <translation>Οι ιστότοποι σας ξεχνούν στις ιδιωτικές συνεδρίες σας σε αυτόν τον υπολογιστή, και οι ανοιχτές σελίδες φορτώνουν ξανά.</translation>
     </message>
+    <message>
+        <source>Applies right away without restarting the browser.</source>
+        <translation>Εφαρμόζεται αμέσως χωρίς επανεκκίνηση του προγράμματος περιήγησης.</translation>
+    </message>
+    <message>
+        <source>Block ads and trackers</source>
+        <translation>Αποκλεισμός διαφημίσεων και ιχνηλατών</translation>
+    </message>
+    <message>
+        <source>Uses EasyList and EasyPrivacy filter lists</source>
+        <translation>Χρησιμοποιεί τις λίστες φίλτρων EasyList και EasyPrivacy</translation>
+    </message>
+    <message>
+        <source>Excluded sites</source>
+        <translation>Ιστότοποι εξαίρεσης</translation>
+    </message>
 </context>
 <context>
     <name>CanvasBrowser</name>
@@ -536,6 +552,45 @@
     <message>
         <source>Getting the browser, %1%</source>
         <translation>Λήψη του browser, %1%</translation>
+    </message>
+    <message>
+        <source>Ad blocking</source>
+        <translation>Αποκλεισμός διαφημίσεων</translation>
+    </message>
+    <message>
+        <source>Nothing blocked</source>
+        <translation>Δεν αποκλείστηκε τίποτα</translation>
+    </message>
+    <message>
+        <source>Paused on this site</source>
+        <translation>Σε παύση σε αυτόν τον ιστότοπο</translation>
+    </message>
+    <message>
+        <source>Off everywhere</source>
+        <translation>Ανενεργό παντού</translation>
+    </message>
+    <message>
+        <source>Block on this site</source>
+        <translation>Αποκλεισμός σε αυτόν τον ιστότοπο</translation>
+    </message>
+    <message>
+        <source>Block ads and trackers</source>
+        <translation>Αποκλεισμός διαφημίσεων και ιχνηλατών</translation>
+    </message>
+    <message>
+        <source>Turn off everywhere</source>
+        <translation>Απενεργοποίηση παντού</translation>
+    </message>
+    <message>
+        <source>Reloads page</source>
+        <translation>Επαναφορτώνει τη σελίδα</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n blocked</source>
+        <translation>
+            <numerusform>%n αποκλείστηκε</numerusform>
+            <numerusform>%n αποκλείστηκαν</numerusform>
+        </translation>
     </message>
 </context>
 <context>
