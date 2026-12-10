@@ -37,6 +37,7 @@ final class AppDependencies {
     var themePreference = ThemePreference.system
     @ObservationIgnored var reportedLook: TerminalLook?
     @ObservationIgnored var appearanceWatch: NSKeyValueObservation?
+    @ObservationIgnored var defaultsWatch: any NSObjectProtocol?
     var restoreAsked = false
     var hostForeground = false
     var isFront: () -> Bool = { NSApp?.isActive == true }
@@ -506,6 +507,13 @@ final class AppDependencies {
 
     func perform(_ type: String, _ fields: [String: JSONValue] = [:]) {
         commandSink.perform(type, fields)
+    }
+
+    isolated deinit {
+        appearanceWatch?.invalidate()
+        if let defaultsWatch {
+            NotificationCenter.default.removeObserver(defaultsWatch)
+        }
     }
 }
 

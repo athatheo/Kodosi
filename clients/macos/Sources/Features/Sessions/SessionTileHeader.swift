@@ -2,6 +2,12 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
+@MainActor
+@Observable
+final class TileHover {
+    var inside = false
+}
+
 struct SessionTileHeader: View {
     static let height: CGFloat = 38
 
@@ -12,7 +18,8 @@ struct SessionTileHeader: View {
     let isFocused: Bool
     let projectEmbedded: Bool
     let inTitleBar: Bool
-    let showsActions: Bool
+    let hover: TileHover
+    let lit: Bool
     let viewers: [AvatarStack.Person]
     let fill: Color
     let isClosing: Bool
@@ -22,6 +29,10 @@ struct SessionTileHeader: View {
     let close: () -> Void
     /// The name view starts again when renaming turns the drag off, so its draft lives here.
     @State private var draft = ""
+
+    private var showsActions: Bool {
+        hover.inside || lit
+    }
 
     private var stageId: String {
         AccessibilityIdentifier.stageSession(session.id)

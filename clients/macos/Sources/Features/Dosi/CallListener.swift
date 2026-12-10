@@ -74,6 +74,13 @@ final class CallListener {
         network.start(queue: .main)
     }
 
+    isolated deinit {
+        if let sleeps {
+            NSWorkspace.shared.notificationCenter.removeObserver(sleeps)
+        }
+        network.cancel()
+    }
+
     static var languages: [String] {
         var codes: [String] = []
         for identifier in Locale.preferredLanguages + ["en"] {

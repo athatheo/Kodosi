@@ -45,6 +45,7 @@ final class DosiTalk {
     @ObservationIgnored private var opening: Task<Void, Never>?
     @ObservationIgnored private var stopping: Task<Void, Never>?
     @ObservationIgnored private var readyLimit: Task<Void, Never>?
+    @ObservationIgnored private var settling: Task<Void, Never>?
     @ObservationIgnored private var attempt = 0
     @ObservationIgnored private var pending = ""
     @ObservationIgnored private var settled = false
@@ -207,6 +208,8 @@ final class DosiTalk {
         ending = false
         opening?.cancel()
         readyLimit?.cancel()
+        settling?.cancel()
+        settling = nil
         for observer in observers {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -243,9 +246,12 @@ final class DosiTalk {
 
     private func settle() {
         guard let recognizer else { return }
-        Task {
+        let currentAttempt = attempt
+        settling?.cancel()
+        settling = Task { [weak self] in
             await recognizer.settle()
             try? await Task.sleep(for: Self.lateWords)
+            guard let self, !Task.isCancelled, current(currentAttempt) else { return }
             settled = true
             tellSettled()
         }

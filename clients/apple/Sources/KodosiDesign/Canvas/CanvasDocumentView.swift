@@ -19,12 +19,23 @@ struct CanvasDocumentView: View {
     var body: some View {
         ZStack {
             if let page {
-                WebView(page.page)
-                    .webViewLinkPreviews(.disabled)
-                    .webViewBackForwardNavigationGestures(.disabled)
-                    .webViewMagnificationGestures(.disabled)
-                    .modifier(CanvasPageCover(kind: item.kind, ready: page.shown))
-                    .task(id: page.joined) { await page.present() }
+                if let failure = page.failure {
+                    SessionStateCard(
+                        symbol: .warning,
+                        title: String(localized: "This did not load", bundle: .module),
+                        message: failure,
+                        working: false,
+                    ) {
+                        Button { page.retry() } label: { Text("Try again", bundle: .module) }.buttonStyle(.kodosi(.secondary))
+                    }
+                } else {
+                    WebView(page.page)
+                        .webViewLinkPreviews(.disabled)
+                        .webViewBackForwardNavigationGestures(.disabled)
+                        .webViewMagnificationGestures(.disabled)
+                        .modifier(CanvasPageCover(kind: item.kind, ready: page.shown))
+                        .task(id: page.joined) { await page.present() }
+                }
             } else {
                 CanvasLoading(kind: item.kind)
             }
@@ -95,6 +106,10 @@ public final class CanvasDocumentPages {
             return
         }
         held.remove(place)
+        if page.failure != nil {
+            close(place)
+            return
+        }
         waiting.append((place, Task { [weak self] in
             guard await (try? Task.sleep(for: Self.kept)) != nil else { return }
             self?.close(place)
@@ -138,8 +153,10 @@ final class CanvasDocumentPage {
     @ObservationIgnored private var preferences: [String: Bool]
     @ObservationIgnored private var inbound: AsyncStream<Inbound>.Continuation?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
+    @ObservationIgnored private var opener: Task<Void, Never>?
     private(set) var joined = false
     private(set) var shown = false
+    private(set) var failure: String?
 
     init(link: DocumentLink, view: CanvasItem.View, look: [String: String], preferences: [String: Bool]) {
         self.link = link
@@ -167,8 +184,8 @@ final class CanvasDocumentPage {
                     await self?.take(item)
                 }
             },
-            Task { [weak self] in await self?.stayOpen() },
         ]
+        opener = Task { [weak self] in await self?.stayOpen() }
     }
 
     isolated deinit {
@@ -195,11 +212,22 @@ final class CanvasDocumentPage {
     }
 
     func close() {
+        opener?.cancel()
+        opener = nil
         tasks.forEach { $0.cancel() }
         tasks = []
         inbound?.finish()
         inbound = nil
         link.close()
+    }
+
+    func retry() {
+        opener?.cancel()
+        failure = nil
+        joined = false
+        shown = false
+        link.close()
+        opener = Task { [weak self] in await self?.stayOpen() }
     }
 
     func watch(_ watched: Bool) {
@@ -243,6 +271,9 @@ final class CanvasDocumentPage {
             do {
                 try await link.open()
             } catch {
+                if !Task.isCancelled {
+                    failure = error.localizedDescription
+                }
                 return
             }
             let opened = ContinuousClock.now

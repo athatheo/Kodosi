@@ -8,7 +8,7 @@ import VideoToolbox
 
 final class VideoPlayer: VideoDisplay, @unchecked Sendable {
     let layer: CAMetalLayer
-    private var decoder = VideoDecoder()
+    private let decoder = Mutex(VideoDecoder())
     private let pictures = Mutex(Pictures())
     private let drawing = DispatchQueue(label: "com.kodosi.video", qos: .userInteractive)
 
@@ -25,15 +25,17 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
     }
 
     func enqueue(_ sample: VideoSample) -> Bool {
-        guard let decoded = decoder.decode(sample.buffer) else { return false }
+        let buffer = SampleBuffer(buffer: sample.buffer)
+        guard let decoded = decoder.withLock({ $0.decode(buffer.buffer) }) else { return false }
         pictures.withLock { $0.newest = Picture(buffer: decoded.buffer, region: sample.region) }
         redraw()
         return true
     }
 
     func stop() {
-        decoder.stop()
+        decoder.withLock { $0.stop() }
         pictures.withLock { $0.newest = nil }
+        VideoGPU.shared?.flush()
     }
 
     func seed(_ still: VideoStill?) {
@@ -145,7 +147,11 @@ private struct Picture: @unchecked Sendable {
     let region: CGRect?
 }
 
-private struct VideoDecoder: ~Copyable {
+private struct SampleBuffer: @unchecked Sendable {
+    let buffer: CMSampleBuffer
+}
+
+private struct VideoDecoder: ~Copyable, @unchecked Sendable {
     private var session: VTDecompressionSession?
     private var format: CMFormatDescription?
 
@@ -293,6 +299,11 @@ private final class VideoGPU: @unchecked Sendable {
         // The GPU reads `luma` and `chroma` until the command buffer completes.
         commands.addCompletedHandler { _ in withExtendedLifetime((luma, chroma)) {} }
         commands.commit()
+        CVMetalTextureCacheFlush(textures, 0)
+    }
+
+    func flush() {
+        CVMetalTextureCacheFlush(textures, 0)
     }
 
     private static func rect(of picture: Picture, _ placement: VideoPlacement?, in target: CGSize) -> CGRect {

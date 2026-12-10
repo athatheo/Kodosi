@@ -53,9 +53,9 @@ public final class TerminalSessionManager {
     private var filesBySession: [String: TerminalFile] = [:]
     var renderStateBySession: [String: TerminalRenderState] = [:]
     var resizeNotesBySession: [String: String] = [:]
-    private var runtimeIncarnationsBySession: [String: String] = [:]
-    private var resizeAuthorityBySession: [String: Bool] = [:]
-    private var looksBySession: [String: TerminalLook] = [:]
+    @ObservationIgnored private var runtimeIncarnationsBySession: [String: String] = [:]
+    @ObservationIgnored private var resizeAuthorityBySession: [String: Bool] = [:]
+    @ObservationIgnored private var looksBySession: [String: TerminalLook] = [:]
 
     let runtimeHandle: RuntimeHandle
     private let commandSink: CommandSink
@@ -63,7 +63,7 @@ public final class TerminalSessionManager {
     let beep: @MainActor () -> Void
     let onFocusResult: @MainActor (String, String, String, Bool) -> Void
     private let disconnectTerminal: Disconnect
-    var sessions: [String: ManagedTerminalSession] = [:]
+    @ObservationIgnored var sessions: [String: ManagedTerminalSession] = [:]
 
     public init(
         runtimeHandle: RuntimeHandle,

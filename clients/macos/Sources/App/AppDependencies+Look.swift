@@ -14,14 +14,17 @@ extension AppDependencies {
             let dark = change.newValue?.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             MainActor.assumeIsolated { self?.systemChanged(dark: dark) }
         }
-        readThemePreference()
-        _ = NotificationCenter.default.addObserver(
+        _ = readThemePreference()
+        defaultsWatch = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: storageBootstrap.defaults, queue: .main,
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.readThemePreference()
-                self?.reportLook()
-                self?.paintMainWindow()
+                guard let self else { return }
+                let themeChanged = self.readThemePreference()
+                self.reportLook()
+                if themeChanged {
+                    self.paintMainWindow()
+                }
             }
         }
     }
@@ -46,10 +49,10 @@ extension AppDependencies {
         paintMainWindow()
     }
 
-    private func readThemePreference() {
+    private func readThemePreference() -> Bool {
         let preference = ThemePreference(rawValue: storageBootstrap.defaults.string(forKey: ThemePreference.storageKey) ?? "") ?? .system
-        if preference != themePreference {
-            themePreference = preference
-        }
+        guard preference != themePreference else { return false }
+        themePreference = preference
+        return true
     }
 }

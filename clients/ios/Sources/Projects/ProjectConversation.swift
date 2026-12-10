@@ -87,7 +87,9 @@ struct ProjectConversation: View {
             touching = phase == .interacting || phase == .decelerating
         }
         .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.contentOffset.y + geometry.contentInsets.top + geometry.containerSize.height >= geometry.contentSize.height - 40
+            let visible = max(0, geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom)
+            let end = max(0, geometry.contentSize.height - visible)
+            return geometry.contentOffset.y + geometry.contentInsets.top >= end - 40
         } action: { _, bottom in
             if bottom {
                 state.followsLatest = true

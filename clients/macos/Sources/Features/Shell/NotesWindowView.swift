@@ -74,7 +74,7 @@ struct NotesWindowView: View {
 
     private var shareTargets: [NotesTarget] {
         var list: [NotesTarget] = []
-        if deps.dosi.state != .unavailable {
+        if deps.dosi.state != .unavailable, deps.dosi.state != .off {
             let state = deps.dosi.state == .working ? "working" : "idle"
             list.append(NotesTarget(id: "dosi", name: "Dosi", subtitle: deps.dosiLine, kind: "dosi", state: state))
         }
@@ -134,8 +134,7 @@ struct NotesWindowView: View {
             return await chat.sendStandalone(text, promptFor: (expectedAgent, expectedIncarnation))
         }
         chat.write(text)
-        deps.workbench.section = .sessions
-        deps.workbench.selectSession(session.id)
+        _ = deps.activateSession(session.id, inProject: session.projectId)
         deps.showWindow()
         return true
     }

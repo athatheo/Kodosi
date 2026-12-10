@@ -12,6 +12,7 @@ public final class DosiStore {
     public var draft = ""
     public private(set) var attachments = DraftAttachments()
     public private(set) var sending = false
+    public private(set) var openQuestions: [DosiItem] = []
 
     @ObservationIgnored private let commands: CommandSink
     @ObservationIgnored private var primed = false
@@ -51,16 +52,6 @@ public final class DosiStore {
 
     public func waiting(_ item: DosiItem) -> DosiComputer? {
         snapshot?.asks.first { $0.item == item.id }?.computer
-    }
-
-    public var openQuestions: [DosiItem] {
-        items.filter {
-            if case let .question(question) = $0.body {
-                question.open
-            } else {
-                false
-            }
-        }
     }
 
     public var unseen: Bool {
@@ -155,6 +146,7 @@ public final class DosiStore {
     private func upsert(_ item: DosiItem) {
         guard let index = kept.firstIndex(where: { $0.id == item.id }) else {
             withMutation(keyPath: \.items) { kept.append(item) }
+            syncOpenQuestions()
             follow(item)
             return
         }
@@ -162,6 +154,7 @@ public final class DosiStore {
             kept[index] = item
         } else {
             withMutation(keyPath: \.items) { kept[index] = item }
+            syncOpenQuestions()
         }
         follow(item)
     }
@@ -170,8 +163,22 @@ public final class DosiStore {
         if kept != items {
             withMutation(keyPath: \.items) { kept = items }
         }
+        syncOpenQuestions()
         writings = writings.filter { writing in kept.contains { $0.id == writing.key } }
         kept.forEach(follow)
+    }
+
+    private func syncOpenQuestions() {
+        let next = kept.filter {
+            if case let .question(question) = $0.body {
+                question.open
+            } else {
+                false
+            }
+        }
+        if next != openQuestions {
+            openQuestions = next
+        }
     }
 
     private func follow(_ item: DosiItem) {

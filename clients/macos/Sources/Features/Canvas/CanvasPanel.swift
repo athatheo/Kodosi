@@ -138,7 +138,7 @@ struct CanvasPanel: View {
     let widen: ((Bool) -> Void)?
     let hide: () -> Void
     @State private var frames = CanvasFrames()
-    @State private var hovered = false
+    @State private var hover = TileHover()
     @State private var adding = false
     @State private var revealed = false
 
@@ -204,8 +204,7 @@ struct CanvasPanel: View {
         .onAppear {
             revealed = true
         }
-        .onHover { hovered = $0 }
-        .animation(theme.motion.hover, value: hovered)
+        .onHover { inside in withAnimation(theme.motion.hover) { hover.inside = inside } }
         .onChange(of: current, initial: true) { _, current in
             if let current {
                 deps.canvas.saw(current, in: session.id)
@@ -241,8 +240,7 @@ struct CanvasPanel: View {
                     DosiCanvasComputer(canvas: session)
                 }
                 Color.clear.frame(minWidth: 6, maxWidth: .infinity).titleBarGap()
-                IconButton(title: "Hide canvas", symbol: .canvas, identifier: "canvas.hide", size: 26, action: hide)
-                    .opacity(hovered ? 1 : 0.28)
+                DosiCanvasHideButton(hover: hover, hide: hide)
             }
             .padding(.leading, wide ? 7 : 7 + CanvasBody.clearance).padding(.trailing, 6).frame(height: CanvasBody.band)
         } else {
@@ -584,5 +582,15 @@ struct CanvasHandle: View {
             }.onEnded { _ in start = nil })
             .onTapGesture(count: 2, perform: widen)
             .accessibilityHidden(true)
+    }
+}
+
+private struct DosiCanvasHideButton: View {
+    let hover: TileHover
+    let hide: () -> Void
+
+    var body: some View {
+        IconButton(title: "Hide canvas", symbol: .canvas, identifier: "canvas.hide", size: 26, action: hide)
+            .opacity(hover.inside ? 1 : 0.28)
     }
 }
