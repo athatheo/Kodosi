@@ -36,12 +36,12 @@ public sealed class PlanTests(PostgresFixture postgres)
         return project;
     }
 
-    private static ProjectService.ContentWrite Item(TestUser author, Guid project, Guid id, string kind, int ciphertextBytes = 40 * 1024)
+    private static ProjectService.ContentWrite Item(TestUser author, Guid project, Guid id, string kind, int ciphertextBytes = 40 * 1024, long expected = 0)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(new { roomId = project, id, kind, version = 1, keyVersion = 1, epoch = 1,
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new { roomId = project, id, kind, version = expected + 1, keyVersion = 1, epoch = 1,
             authorId = author.User.Id, deviceId = author.Device.Id, nonce = Convert.ToBase64String(new byte[12]),
             ciphertext = Convert.ToBase64String(new byte[ciphertextBytes]) }, TestJson.Options);
-        return new(0, author.Device.Id, Convert.ToBase64String(bytes),
+        return new(expected, author.Device.Id, Convert.ToBase64String(bytes),
             Convert.ToBase64String(author.Fixture.Sign(Proofs.Tagged("kodosi-room-content-v1"u8, bytes))));
     }
 
@@ -160,6 +160,11 @@ public sealed class PlanTests(PostgresFixture postgres)
         Assert.InRange(stored.ContentBytes, 1, PlanCatalog.LeastProjectBytes);
         var page = JsonSerializer.SerializeToElement(await store.Projects.ContentAsync(project, alice.User.Id, null, 0, null, null, ct), TestJson.Options);
         Assert.True(page.GetProperty("historyTrimmed").GetBoolean());
+        var note = Guid.CreateVersion7();
+        await store.Projects.PutContentAsync(project, note, alice.User.Id, Item(alice, project, note, "task", 5 * 1024), ct);
+        await store.Projects.PutContentAsync(project, messages[1], alice.User.Id, Item(alice, project, messages[1], "message", 45 * 1024, expected: 1), ct);
+        store.Db.ChangeTracker.Clear();
+        Assert.Equal([messages[1]], await store.Db.ProjectItems.Where(x => x.ProjectId == project && x.Kind == "message").Select(x => x.Id).ToListAsync(ct));
 
         var tasks = await KeyedProjectAsync(store, bob);
         foreach (var id in new[] { Guid.CreateVersion7(), Guid.CreateVersion7() })

@@ -204,15 +204,17 @@ public sealed class ConnectionDirectory
         afterUnlock.Apply(this);
     }
 
-    internal void Host(DeviceConnection connection, Data.Session session)
+    internal long Host(DeviceConnection connection, Data.Session session)
     {
         var afterUnlock = new AfterUnlock();
+        long revocation;
         lock (sync)
         {
             if (!entries.TryGetValue(connection, out var entry) || !connection.IsOpen) throw ApiException.Conflict("The device connection closed.");
             if (hosted.TryGetValue(session.Id, out var live))
             {
-                if (live.Host == entry && live.IncarnationId == session.IncarnationId) return;
+                if (live.Host == entry && live.IncarnationId == session.IncarnationId)
+                    return SessionRevocation(connection.UserId, session.Id);
                 EndPipesLocked(live.Pipes, 409, "This session was replaced.", afterUnlock);
                 if (live.Status is not null) afterUnlock.Reports.Add(new SessionReport(session.Id, live.Host.Connection.UserId, null));
                 live.Host.Hosted.Remove(session.Id);
@@ -225,8 +227,10 @@ public sealed class ConnectionDirectory
             }
             entry.Hosted.Add(session.Id);
             afterUnlock.Changed.Add(session.Id);
+            revocation = SessionRevocation(connection.UserId, session.Id);
         }
         afterUnlock.Apply(this);
+        return revocation;
     }
 
     internal void Share(DeviceConnection connection, Guid sessionId, Guid incarnationId, SessionStatus? status)

@@ -145,9 +145,16 @@ internal static partial class ConnectionEndpoints
                 {
                     var refusal = await AdmitAsync(scopes, ct, async (sessions, admission) =>
                     {
+                        var beforeRevocation = directory.SessionRevocation(connection.UserId, host.SessionId);
                         var session = await sessions.HostAsync(host.SessionId, connection.UserId, connection.DeviceId, admission);
                         SessionService.Incarnation(session, host.IncarnationId);
-                        directory.Host(connection, session);
+                        var afterRevocation = directory.Host(connection, session);
+                        // Re-check only if a matching revocation swept the directory while hosting was in flight.
+                        if (afterRevocation != beforeRevocation)
+                        {
+                            try { await sessions.HostAsync(host.SessionId, connection.UserId, connection.DeviceId, admission); }
+                            catch { directory.Unhost(connection, host.SessionId); throw; }
+                        }
                     });
                     if (refusal is not null) connection.Send(Wire.Encode(new UnhostedNotice(host.SessionId, refusal.Status, refusal.Message)));
                     else await AdmitAsync(scopes, ct, (sessions, admission) => sessions.ShowAgainAsync(host.SessionId, admission));

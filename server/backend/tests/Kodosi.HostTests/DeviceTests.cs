@@ -394,4 +394,17 @@ public sealed class DeviceTests(PostgresFixture postgres)
         Assert.False(await store.Db.Devices.AnyAsync(x => x.Id == nextDevice.DeviceId, ct));
         Assert.Equal("pending", (await store.Db.DeviceLinks.SingleAsync(ct)).State);
     }
+
+    [Fact]
+    public async Task BannedUserDevicesAreRefusedByDeviceChecks()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var owner = await store.UserAsync("owner");
+        Assert.Contains((owner.User.Id, owner.Device.Id), await store.Devices.ApprovedAsync([(owner.User.Id, owner.Device.Id)], ct));
+        (await store.Db.Users.SingleAsync(x => x.Id == owner.User.Id, ct)).BannedAt = DateTimeOffset.UtcNow;
+        await store.Db.SaveChangesAsync(ct);
+        await Assert.ThrowsAsync<ApiException>(() => store.Devices.RequireDeviceAsync(owner.User.Id, owner.Device.Id, ct));
+        Assert.Empty(await store.Devices.ApprovedAsync([(owner.User.Id, owner.Device.Id)], ct));
+    }
 }

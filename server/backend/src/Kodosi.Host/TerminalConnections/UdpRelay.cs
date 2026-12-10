@@ -100,13 +100,13 @@ internal sealed partial class UdpRelay(RelaySettings settings, RelayAllocations 
 
     private void TakeBind(Socket socket, Span<byte> packet, SocketAddress from)
     {
-        if (packet.Length != BindBytes || allocations.Find(Id(packet)) is not { } allocation || !allocation.MayBind()) return;
+        if (packet.Length != BindBytes || allocations.Find(Id(packet)) is not { } allocation) return;
         var slot = packet[HeaderBytes];
         if (slot > 1) return;
         var time = BinaryPrimitives.ReadInt64BigEndian(packet[(HeaderBytes + 1)..]);
         var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
         var skew = (long)BindSkew.TotalMilliseconds;
-        if (time < now - skew || time > now + skew || !Signed(packet, allocation.Secrets[slot]) || !allocation.Bind(slot, time, from)) return;
+        if (time < now - skew || time > now + skew || !Signed(packet, allocation.Secrets[slot]) || !allocation.MayBind() || !allocation.Bind(slot, time, from)) return;
         packet[0] = Bound;
         Send(socket, packet[..BoundBytes], from);
     }
